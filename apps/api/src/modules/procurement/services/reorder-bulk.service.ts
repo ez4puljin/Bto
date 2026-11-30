@@ -59,14 +59,14 @@ export interface BulkItem {
   /** Why the caller may not write it there (the grid's rule); null: may. */
   blocked: 'NO_HOME' | 'SCOPE' | 'NOT_EDITABLE' | null;
   /**
-   * The last purchase price of one suggested unit, MNT (ADR-0264): price readers only; null
+   * The last purchase price of one suggested unit, MNT (ADR-0266): price readers only; null
    * without a price or without the right.
    */
   unitPrice: Decimal | null;
 }
 
 /**
- * The money beside the suggestions (ADR-0264), for price readers: this month's plan of the
+ * The money beside the suggestions (ADR-0266), for price readers: this month's plan of the
  * supplier and what is left of it after the received and ordered, and its smallest order.
  */
 export interface BulkMoney {
@@ -226,7 +226,9 @@ export class ReorderBulkService {
       this.units.describe([...new Set(lines.map((line) => line.productUnitId))]),
     ]);
     const productOf = new Map(products.map((product) => [product.id, product]));
-    const basePrices = prices ? await this.plans.lastBasePrices(offeredIds) : new Map();
+    const basePrices = prices
+      ? await this.plans.lastBasePrices(offeredIds)
+      : new Map<number, Decimal>();
     const right = editRight(ctx, chosen.status, ordererId);
     const items = offered.flatMap((row): BulkItem[] => {
       const product = productOf.get(row.productId);

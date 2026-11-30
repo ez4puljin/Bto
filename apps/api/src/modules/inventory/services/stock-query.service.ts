@@ -634,7 +634,7 @@ export class StockQueryService {
 
   /**
    * The days each product could be sold over `from` … `to` and over `recentFrom` … `to`, its stock
-   * over `warehouseIds` taken together (ADR-0264): product → { days, recentDays }.
+   * over `warehouseIds` taken together (ADR-0266): product → { days, recentDays }.
    */
   stockedDaysOf(
     productIds: readonly number[],

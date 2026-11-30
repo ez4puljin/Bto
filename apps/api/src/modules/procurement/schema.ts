@@ -361,7 +361,7 @@ export const purchasePlans = pgTable(
 );
 
 /**
- * A supplier's ordering rule (ADR-0264): the smallest order it takes, MNT, entered by a manager on
+ * A supplier's ordering rule (ADR-0266): the smallest order it takes, MNT, entered by a manager on
  * «Худалдан авалтын төлөвлөгөө»; «Саналыг захиалгад нэмэх» warns when the chosen lines fall short.
  */
 export const supplierOrderRules = pgTable(

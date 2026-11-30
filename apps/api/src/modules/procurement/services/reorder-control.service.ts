@@ -28,7 +28,7 @@ import {
 } from '../schema';
 
 /**
- * The owner's numbers (ADR-0257, ADR-0258), since ADR-0259 and ADR-0264 only the defaults of a
+ * The owner's numbers (ADR-0257, ADR-0258), since ADR-0259 and ADR-0266 only the defaults of a
  * supplier without history: each main supplier's delivery days, the days between its orders and
  * its safety days are learned from its own orders (`SupplierLeadTimesService`).
  */
@@ -39,29 +39,29 @@ export const REORDER_CYCLE_DAYS = DEFAULT_CYCLE_DAYS;
 export const REORDER_SAFETY_DAYS = DEFAULT_SAFETY_DAYS;
 /**
  * Days of cover below which a product is «Дуусаж буй» (ADR-0257): the delivery plus the safety
- * stock; 12 with the defaults (ADR-0264: the main supplier's own lead + its own safety).
+ * stock; 12 with the defaults (ADR-0266: the main supplier's own lead + its own safety).
  */
 export const REORDER_ATTENTION_DAYS = REORDER_LEAD_DAYS + REORDER_SAFETY_DAYS;
 /**
  * The days of sales an order should bring the company up to (ADR-0258): the delivery, the days to
- * the next order and the safety stock — 27 with the defaults (ADR-0264: the supplier's own).
+ * the next order and the safety stock — 27 with the defaults (ADR-0266: the supplier's own).
  */
 export const REORDER_TARGET_DAYS = REORDER_LEAD_DAYS + REORDER_CYCLE_DAYS + REORDER_SAFETY_DAYS;
 
-/** «Дуусаж буй» below this many days of cover for a supplier (ADR-0259, ADR-0264). */
+/** «Дуусаж буй» below this many days of cover for a supplier (ADR-0259, ADR-0266). */
 export function attentionDaysOf(lead: Pick<SupplierLead, 'days' | 'safetyDays'>): number {
   return lead.days + lead.safetyDays;
 }
 
-/** The days of sales an order brings the stock up to for a supplier (ADR-0259, ADR-0264). */
+/** The days of sales an order brings the stock up to for a supplier (ADR-0259, ADR-0266). */
 export function targetDaysOf(
   lead: Pick<SupplierLead, 'days' | 'cycleDays' | 'safetyDays'>,
 ): number {
   return lead.days + lead.cycleDays + lead.safetyDays;
 }
-/** The sales window: the last 90 days up to yesterday, moving every day (ADR-0264). */
+/** The sales window: the last 90 days up to yesterday, moving every day (ADR-0266). */
 export const REORDER_SALES_DAYS = 90;
-/** The recent part of it, weighed apart for the trend (ADR-0264). */
+/** The recent part of it, weighed apart for the trend (ADR-0266). */
 export const REORDER_RECENT_DAYS = 28;
 /** The sales are divided by the days the product could be sold, never by fewer than these. */
 export const REORDER_MIN_STOCKED_DAYS = 14;
@@ -69,7 +69,7 @@ export const REORDER_MIN_STOCKED_DAYS = 14;
 export const REORDER_RECENT_MIN_DAYS = 7;
 /** The recent weeks' share of the daily rate (the rest is the whole window's). */
 export const REORDER_RECENT_WEIGHT = new Decimal('0.5');
-/** Last year's next days compared with last year's window: the season (ADR-0264). */
+/** Last year's next days compared with last year's window: the season (ADR-0266). */
 export const REORDER_SEASON_AHEAD_DAYS = 30;
 /** Last year's window must have sold this many base units for a season to be read. */
 export const REORDER_SEASON_MIN_SALES = 10;
@@ -139,7 +139,7 @@ export interface ReorderFigures {
   onTheWay: Decimal;
   /** Σ of the minimums set in the scope; null when none is set. */
   minQty: Decimal | null;
-  /** The forecast daily sales × 30 (ADR-0264: days out of stock left out, trend and season). */
+  /** The forecast daily sales × 30 (ADR-0266: days out of stock left out, trend and season). */
   monthlySales: Decimal;
   /** available ÷ the forecast daily sales, 1 decimal; null without sales. */
   daysLeft: Decimal | null;
@@ -149,7 +149,7 @@ export interface ReorderFigures {
 }
 
 /**
- * How a product's daily sales are forecast (ADR-0264): its sales over the window ÷ `days` (the
+ * How a product's daily sales are forecast (ADR-0266): its sales over the window ÷ `days` (the
  * days it could be sold, at least 14) × `factor` (the trend of the recent weeks × last year's
  * season).
  */
@@ -184,7 +184,7 @@ function clampFactor(value: Decimal): Decimal {
 
 /**
  * A product's rate from its sales and stocked days over the window and the recent weeks, and
- * last year's window and next days (ADR-0264). Pure, for the tests.
+ * last year's window and next days (ADR-0266). Pure, for the tests.
  */
 export function salesRateOf(input: {
   sales: Decimal;
@@ -241,12 +241,12 @@ export interface ReorderUnit {
 export interface ReorderSuggestion {
   /**
    * The stock to reach, base units: the forecast sales of the target days, at least the summed
-   * minimum; the summed maximum only for a product without sales (ADR-0264).
+   * minimum; the summed maximum only for a product without sales (ADR-0266).
    */
   target: Decimal;
   /** The days of sales the target is: the supplier's delivery + cycle + safety days. */
   targetDays: number;
-  /** The sales need more than the summed maximum: the maximum is too low (ADR-0264). */
+  /** The sales need more than the summed maximum: the maximum is too low (ADR-0266). */
   overMax: boolean;
   qty: Decimal;
   base: Decimal;
@@ -272,7 +272,7 @@ export interface CompanyFigures {
   maxQty: Decimal | null;
   /** Σ of the minimums set; null when none is set. */
   minQty: Decimal | null;
-  /** How the daily sales are forecast (ADR-0264). */
+  /** How the daily sales are forecast (ADR-0266). */
   rate: SalesRate;
   /** The main supplier's delivery, cycle and safety days (the defaults without one). */
   lead: SupplierLead;
@@ -301,7 +301,7 @@ export interface ReorderRow extends ReorderFigures {
   skip: ReorderSkip | null;
   /** The main supplier's delivery, cycle and safety days and how many orders said so. */
   lead: SupplierLead;
-  /** How the daily sales were forecast over every location (ADR-0264). */
+  /** How the daily sales were forecast over every location (ADR-0266). */
   rate: SalesRate;
   /** The earliest expected delivery of the goods on the way; null when none is said. */
   arrival: ReorderArrival | null;
@@ -358,7 +358,7 @@ const NOTHING: ReorderSuggestion = {
 };
 
 /**
- * The sales window (ADR-0264): the last 90 days up to yesterday, business dates, both ends
+ * The sales window (ADR-0266): the last 90 days up to yesterday, business dates, both ends
  * included; its last four weeks; last year's same window and the 30 days after it.
  */
 export function salesWindow(now: Date): {
@@ -401,7 +401,7 @@ const emptyCell = (): ReorderCell => ({
 });
 
 /**
- * The status rule of the reorder window (ADR-0257, ADR-0264), over one scope: «Дууссан» when
+ * The status rule of the reorder window (ADR-0257, ADR-0266), over one scope: «Дууссан» when
  * nothing is available and the product sold in the window or has a minimum; «Дуусаж буй» when
  * available plus on the way is below the minimum or lasts fewer days than `attentionDays` (the
  * main supplier's lead + safety); otherwise «Хэвийн». What is on the way counts, so an ordered
@@ -443,7 +443,7 @@ export function reorderFigures(
 }
 
 /**
- * The suggested quantity over every location (ADR-0258, ADR-0264), base units before rounding:
+ * The suggested quantity over every location (ADR-0258, ADR-0266), base units before rounding:
  * the target — the forecast daily sales × the target days (the main supplier's lead + cycle +
  * safety; 27 with the defaults), at least the summed minimum; the summed maximum only when the
  * product has no sales — less what is available and on the way, never below 0. `overMax`: the
@@ -507,7 +507,7 @@ export interface ReorderWindowRow {
   held: boolean;
   /** Σ of the window's sales over the scope, transfers between its locations taken out. */
   sales: Decimal;
-  /** How its daily sales are forecast (ADR-0264). */
+  /** How its daily sales are forecast (ADR-0266). */
   rate: SalesRate;
 }
 
@@ -886,7 +886,7 @@ export class ReorderControlService {
       return figures;
     };
     for (const id of productIds) of(id);
-    // The target days follow the main supplier's lead, cycle and safety (ADR-0259, ADR-0264).
+    // The target days follow the main supplier's lead, cycle and safety (ADR-0259, ADR-0266).
     const mains = await this.mainSuppliersOf(productIds);
     const leads = await this.leadTimes.leadsOf([...new Set(mains.values())]);
     for (const [productId, supplierId] of mains) {
@@ -1111,7 +1111,7 @@ export class ReorderControlService {
   }
 
   /**
-   * Each product's sales per location over the window (ADR-0264: the last 90 days up to
+   * Each product's sales per location over the window (ADR-0266: the last 90 days up to
    * yesterday) — inventory's outflow: wholesale deliveries less credit-note returns plus transfers
    * to a supermarket, the tills' sales less their returns — with the transfers to each store apart,
    * and its rate over every counted location: the days it could be sold, the trend of the last four

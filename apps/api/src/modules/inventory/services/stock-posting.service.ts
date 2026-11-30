@@ -1268,7 +1268,7 @@ export class StockPostingService implements OnModuleInit {
   }
 
   /**
-   * The days each product could be sold over business dates `from` … `to` (ADR-0264): the days whose
+   * The days each product could be sold over business dates `from` … `to` (ADR-0266): the days whose
    * closing stock over `warehouseIds` together was above zero, plus the days it sold although it
    * closed at zero or below. Days before its first stock count as out. `recentFrom` (≥ `from`) gives
    * the same count over `recentFrom` … `to`. The reorder window divides its sales by these days so

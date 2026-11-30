@@ -56,6 +56,17 @@ export function usePurchasePlanMutations() {
         ),
       onSuccess: refresh,
     }),
+    /** A supplier's smallest order, any month (ADR-0266); `null` removes it. */
+    setMinOrder: useMutation({
+      mutationFn: async ({ supplierId, amount }: { supplierId: number; amount: string | null }) =>
+        unwrap(
+          await api.PUT('/api/v1/procurement/plans/suppliers/{supplierId}/min-order', {
+            params: { path: { supplierId } },
+            body: { amount },
+          }),
+        ),
+      onSuccess: refresh,
+    }),
     copyPrevious: useMutation({
       mutationFn: async ({ month, key }: { month: string; key: string }) =>
         unwrap(

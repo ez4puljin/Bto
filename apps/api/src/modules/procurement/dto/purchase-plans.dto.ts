@@ -44,7 +44,7 @@ export class PlanRowDto extends PlanFiguresDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'The supplier’s smallest order, MNT (ADR-0264); null: none entered',
+    description: 'The supplier’s smallest order, MNT (ADR-0266); null: none entered',
   })
   minOrder: string | null;
 }

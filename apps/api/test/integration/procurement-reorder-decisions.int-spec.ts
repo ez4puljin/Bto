@@ -95,7 +95,7 @@ describe('the reorder window’s decisions', () => {
   const p: Record<string, ProductJson> = {};
   const http = () => request(app.getHttpServer());
   // The sales of these products fall on one day while they had no stock yet (their stock comes
-  // in today): one day in stock, so the window divides by its floor of 14 days (ADR-0264), and
+  // in today): one day in stock, so the window divides by its floor of 14 days (ADR-0266), and
   // one recent day is too few for a trend.
   const salesDays = 14;
   const lastMonth = addDays(businessDate(), -10);

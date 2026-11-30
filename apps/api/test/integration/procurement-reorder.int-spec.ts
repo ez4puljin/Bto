@@ -54,7 +54,7 @@ interface PageJson {
 /**
  * «Захиалах барааны хяналт» (ADR-0257): the reorder window over every location, one location or
  * the supermarket's; on hand, reserved, available, on the way (open purchase orders to the home),
- * the minimum and the forecast sales of the last 90 days up to yesterday (ADR-0264: wholesale
+ * the minimum and the forecast sales of the last 90 days up to yesterday (ADR-0266: wholesale
  * deliveries, the tills' sales less their returns, over the days in stock, the recent four weeks
  * weighed in); the status rule with its 12 days of cover; the order and the pages. Synthetic data
  * only: the past sales are ledger rows written with their caches, as the pos module's posting

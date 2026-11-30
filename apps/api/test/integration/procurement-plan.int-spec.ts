@@ -81,7 +81,7 @@ describe('delivery times and the purchase plan', () => {
   const lastMonth = addMonths(monthStart, -1).slice(0, 7);
   const nextMonth = addMonths(monthStart, 1).slice(0, 7);
   // Y sold 900 forty days ago and had stock through the whole window: 900 ÷ 90 days a day, halved
-  // by the trend (nothing sold in the recent four weeks), so 5 a day (ADR-0264).
+  // by the trend (nothing sold in the recent four weeks), so 5 a day (ADR-0266).
   const yDaily = new Decimal(900).div(90).times('0.5');
 
   const pcs = (product: ProductJson) => unitOf(product, 'PCS').id;

@@ -1,3 +1,4 @@
+import { Decimal } from '@tugeel/shared/money';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFormFooter, FormField } from '@/components/form';
@@ -13,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatCount, formatQty } from '@/lib/money';
+import { formatCount, formatQty, formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
@@ -124,6 +125,12 @@ export function BulkAddDialog(props: { supplierId: number; onClose: () => void }
         </DialogHeader>
         <ProblemAlert problem={problemFromError(preview.error)} onRetry={preview.refetch} />
         {data ? body(data) : null}
+        {data?.money ? (
+          <MoneyLines
+            money={data.money}
+            lines={chosen.map((item) => ({ qty: typed(item), unitPrice: item.unitPrice }))}
+          />
+        ) : null}
         {result ? <ResultLines result={result.value} names={result.names} /> : null}
         <ProblemAlert problem={action.problem} />
         <DialogFormFooter
@@ -290,6 +297,67 @@ export function BulkAddDialog(props: { supplierId: number; onClose: () => void }
       </>
     );
   }
+}
+
+/**
+ * The money beside the chosen lines (ADR-0266), for price readers: their value at the last
+ * purchase prices, against the supplier's smallest order and what is left of this month's plan.
+ */
+function MoneyLines(props: {
+  money: NonNullable<BulkPreview['money']>;
+  lines: { qty: string; unitPrice: string | null }[];
+}) {
+  const { t } = useTranslation();
+  const { money, lines } = props;
+  let value = new Decimal(0);
+  let unpriced = 0;
+  for (const line of lines) {
+    if (line.unitPrice === null || !validQty(line.qty)) {
+      unpriced += line.unitPrice === null ? 1 : 0;
+      continue;
+    }
+    value = value.plus(new Decimal(line.qty).times(line.unitPrice));
+  }
+  const amount = value.toFixed(2);
+  const min = money.minOrder === null ? null : new Decimal(money.minOrder);
+  const left = money.planLeft === null ? null : new Decimal(money.planLeft).minus(value);
+  return (
+    <div className="space-y-0.5 rounded-md border bg-fill/40 px-3 py-2 text-[0.8125rem]">
+      <p>
+        {t('procurement.reorder.bulk.money.value', { amount: formatTugrik(amount) })}
+        {unpriced > 0
+          ? ` · ${t('procurement.reorder.bulk.money.unpriced', { count: formatCount(unpriced) })}`
+          : null}
+      </p>
+      {min !== null ? (
+        value.lt(min) ? (
+          <p className="text-warning">
+            {t('procurement.reorder.bulk.money.belowMin', {
+              min: formatTugrik(min.toFixed(2)),
+              short: formatTugrik(min.minus(value).toFixed(2)),
+            })}
+          </p>
+        ) : (
+          <p className="text-muted-foreground">
+            {t('procurement.reorder.bulk.money.minReached', { min: formatTugrik(min.toFixed(2)) })}
+          </p>
+        )
+      ) : null}
+      {left === null ? (
+        <p className="text-muted-foreground">{t('procurement.reorder.noPlan')}</p>
+      ) : left.lt(0) ? (
+        <p className="text-destructive">
+          {t('procurement.reorder.bulk.money.overPlan', {
+            over: formatTugrik(left.negated().toFixed(2)),
+          })}
+        </p>
+      ) : (
+        <p className="text-muted-foreground">
+          {t('procurement.reorder.bulk.money.planLeft', { left: formatTugrik(left.toFixed(2)) })}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** What «Нэмэх» did: added, replaced, left (with why) and refused (with why). */

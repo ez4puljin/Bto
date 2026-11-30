@@ -11990,7 +11990,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** A supplier's smallest order, MNT (ADR-0264); null or 0 removes it. */
+        /** A supplier's smallest order, MNT (ADR-0266); null or 0 removes it. */
         put: operations["PurchasePlans_setMinOrder"];
         post?: never;
         delete?: never;
@@ -28757,7 +28757,7 @@ export interface components {
             target: string;
             /** @description The days of sales the target is: delivery + cycle + safety */
             targetDays: number;
-            /** @description The sales need more than the summed maximum (ADR-0264) */
+            /** @description The sales need more than the summed maximum (ADR-0266) */
             overMax: boolean;
             /** @description Whole units of `unit` to order; 0: nothing suggested */
             qty: string;
@@ -28777,11 +28777,11 @@ export interface components {
             days: number;
             /** @description Deliveries it was learned from; 0: the default */
             samples: number;
-            /** @description The usual days between its orders (ADR-0264) */
+            /** @description The usual days between its orders (ADR-0266) */
             cycleDays: number;
             /** @description Gaps between orders it was learned from; 0: the default */
             cycleSamples: number;
-            /** @description Safety days against a late delivery (ADR-0264) */
+            /** @description Safety days against a late delivery (ADR-0266) */
             safetyDays: number;
         };
         ReorderRate: {
@@ -28835,7 +28835,7 @@ export interface components {
             /** @description «Энэ удаа захиалахгүй» on an open order (the newest) */
             skip: components["schemas"]["ReorderSkip"] | null;
             lead: components["schemas"]["ReorderLead"];
-            /** @description How the sales are forecast (ADR-0264) */
+            /** @description How the sales are forecast (ADR-0266) */
             rate: components["schemas"]["ReorderRate"];
             /** @description The earliest expected delivery of the goods on the way (ADR-0259) */
             arrival: components["schemas"]["ReorderArrival"] | null;
@@ -28961,7 +28961,7 @@ export interface components {
             overstock: components["schemas"]["ReorderAlertProduct"][];
             /** @description One line per product and store */
             transfers: components["schemas"]["ReorderAlertTransfer"][];
-            /** @description Out or running low without a main supplier (ADR-0264) */
+            /** @description Out or running low without a main supplier (ADR-0266) */
             noSupplier: components["schemas"]["ReorderAlertProduct"][];
             /** @description Null without procurement.prices.read */
             plan: components["schemas"]["ReorderAlertPlan"][] | null;
@@ -29002,7 +29002,7 @@ export interface components {
              * @enum {string|null}
              */
             blocked: "NO_HOME" | "SCOPE" | "NOT_EDITABLE" | null;
-            /** @description Last purchase price of one suggested unit, MNT; price readers only (ADR-0264) */
+            /** @description Last purchase price of one suggested unit, MNT; price readers only (ADR-0266) */
             unitPrice: string | null;
         };
         ReorderBulkMoney: {
@@ -29169,7 +29169,7 @@ export interface components {
             supplierId: number;
             supplierCode: string;
             supplierName: string;
-            /** @description The supplier’s smallest order, MNT (ADR-0264); null: none entered */
+            /** @description The supplier’s smallest order, MNT (ADR-0266); null: none entered */
             minOrder: string | null;
         };
         PurchasePlanFigures: {

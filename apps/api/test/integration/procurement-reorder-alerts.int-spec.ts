@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Decimal } from '@tugeel/shared/money';
-import { addDays, addMonths, businessDate, businessMonthStart } from '@tugeel/shared/time';
+import { addDays, businessDate, businessMonthStart } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { ReorderAlertsService } from '../../src/modules/procurement/services/reorder-alerts.service';
@@ -155,7 +155,7 @@ describe('the reorder window’s alerts and bulk add', () => {
     );
   };
   /**
-   * Stock through the whole sales window (ADR-0264: its days count): in long before it, out again
+   * Stock through the whole sales window (ADR-0266: its days count): in long before it, out again
    * today, after it (test data only).
    */
   const inStockAllWindow = async (product: ProductJson) => {
@@ -311,7 +311,7 @@ describe('the reorder window’s alerts and bulk add', () => {
     // About one a day for three months, 20 today: a surge.
     await make('SURGE', '9566', 'Анхааруулга 06 огцом');
     await adjust(w1.id, bins.W1 ?? 0, P('SURGE'), '132');
-    // (Sold before the recent four weeks: no trend lifts its days of cover, ADR-0264.)
+    // (Sold before the recent four weeks: no trend lifts its days of cover, ADR-0266.)
     await sold(P('SURGE'), 92, addDays(today, -40));
     await sold(P('SURGE'), 20, today);
     await inStockAllWindow(P('SURGE'));

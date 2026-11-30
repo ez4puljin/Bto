@@ -54,7 +54,7 @@ export interface PlanRow {
   receivedPct: Decimal | null;
   /** (received + ordered) ÷ plan, %. */
   totalPct: Decimal | null;
-  /** The supplier's smallest order, MNT (ADR-0264); null: none entered. */
+  /** The supplier's smallest order, MNT (ADR-0266); null: none entered. */
   minOrder: Decimal | null;
 }
 
@@ -248,7 +248,7 @@ export class PurchasePlansService {
     });
   }
 
-  /** Each supplier's smallest order (ADR-0264); `undefined`: every supplier with one. */
+  /** Each supplier's smallest order (ADR-0266); `undefined`: every supplier with one. */
   async minOrdersOf(supplierIds?: readonly number[]): Promise<Map<number, Decimal>> {
     if (supplierIds !== undefined && supplierIds.length === 0) return new Map();
     const rows = await this.db
@@ -266,7 +266,7 @@ export class PurchasePlansService {
   }
 
   /**
-   * Enters, changes or (null) removes a supplier's smallest order, MNT (ADR-0264); managers only,
+   * Enters, changes or (null) removes a supplier's smallest order, MNT (ADR-0266); managers only,
    * audited as `CREATE` / `UPDATE` / `DELETE supplier_order_rules`.
    */
   setMinOrder(

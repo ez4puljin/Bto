@@ -48816,7 +48816,7 @@
             "bearer": []
           }
         ],
-        "summary": "A supplier's smallest order, MNT (ADR-0264); null or 0 removes it.",
+        "summary": "A supplier's smallest order, MNT (ADR-0266); null or 0 removes it.",
         "tags": [
           "procurement"
         ]
@@ -106959,7 +106959,7 @@
           },
           "overMax": {
             "type": "boolean",
-            "description": "The sales need more than the summed maximum (ADR-0264)"
+            "description": "The sales need more than the summed maximum (ADR-0266)"
           },
           "qty": {
             "type": "string",
@@ -107025,7 +107025,7 @@
           },
           "cycleDays": {
             "type": "number",
-            "description": "The usual days between its orders (ADR-0264)"
+            "description": "The usual days between its orders (ADR-0266)"
           },
           "cycleSamples": {
             "type": "number",
@@ -107033,7 +107033,7 @@
           },
           "safetyDays": {
             "type": "number",
-            "description": "Safety days against a late delivery (ADR-0264)"
+            "description": "Safety days against a late delivery (ADR-0266)"
           }
         },
         "required": [
@@ -107192,7 +107192,7 @@
             "$ref": "#/components/schemas/ReorderLead"
           },
           "rate": {
-            "description": "How the sales are forecast (ADR-0264)",
+            "description": "How the sales are forecast (ADR-0266)",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReorderRate"
@@ -107670,7 +107670,7 @@
             }
           },
           "noSupplier": {
-            "description": "Out or running low without a main supplier (ADR-0264)",
+            "description": "Out or running low without a main supplier (ADR-0266)",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReorderAlertProduct"
@@ -107820,7 +107820,7 @@
           "unitPrice": {
             "type": "string",
             "nullable": true,
-            "description": "Last purchase price of one suggested unit, MNT; price readers only (ADR-0264)"
+            "description": "Last purchase price of one suggested unit, MNT; price readers only (ADR-0266)"
           }
         },
         "required": [
@@ -108496,7 +108496,7 @@
           "minOrder": {
             "type": "string",
             "nullable": true,
-            "description": "The supplier’s smallest order, MNT (ADR-0264); null: none entered"
+            "description": "The supplier’s smallest order, MNT (ADR-0266); null: none entered"
           }
         },
         "required": [

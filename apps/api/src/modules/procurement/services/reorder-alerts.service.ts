@@ -30,7 +30,7 @@ import { PRICES } from './support';
 /**
  * «Борлуулалт огцом өссөн» (ADR-0260, owner 2026-11-30): the last `ALERT_SURGE_DAYS` days' sales at
  * least `ALERT_SURGE_FACTOR` times the usual week (the window's daily average over the days the
- * product could be sold × 7, ADR-0264) …
+ * product could be sold × 7, ADR-0266) …
  *
  * A product with no sales in those three months is never a surge (owner 2026-11-30): 2 × 0 would
  * flag any new product as soon as it sells the floor.
@@ -139,7 +139,7 @@ export interface ReorderAlerts {
   surge: AlertSurge[];
   overstock: AlertProduct[];
   transfers: AlertTransfer[];
-  /** «Нийлүүлэгчгүй бараа»: out or running low without a main supplier (ADR-0264). */
+  /** «Нийлүүлэгчгүй бараа»: out or running low without a main supplier (ADR-0266). */
   noSupplier: AlertProduct[];
   /** Null without `procurement.prices.read`: the money alert is not shown. */
   plan: AlertPlan[] | null;
@@ -275,7 +275,7 @@ export class ReorderAlertsService {
     const rowOf = new Map(rows.map((row) => [row.productId, row]));
 
     // «Дууссан бараа»: out over every location, not left this time on an open order and not
-    // already on its way (ADR-0264: «Хоцорсон хүргэлт» tells of a late one).
+    // already on its way (ADR-0266: «Хоцорсон хүргэлт» tells of a late one).
     const outIds = rows
       .filter((row) => row.figures.status === 'OUT' && !row.held && !row.figures.onTheWay.gt(0))
       .map((row) => row.productId);
@@ -533,7 +533,7 @@ export class ReorderAlertsService {
 const SLICE = 5_000;
 
 /**
- * What a supermarket location would ask a wholesale location for (ADR-0260, ADR-0264), base units:
+ * What a supermarket location would ask a wholesale location for (ADR-0260, ADR-0266), base units:
  * the window's suggestion rule on the store's own figures — its forecast sales of the target days,
  * at least its minimum, its maximum only without sales — less what it has free; at least 1;
  * rounded up and never more than the source has free. The request is a draft, changed before it

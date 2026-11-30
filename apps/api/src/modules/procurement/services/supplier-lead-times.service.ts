@@ -7,15 +7,15 @@ import { purchaseOrderSuppliers } from '../schema';
 
 /** The delivery days of a supplier without history (ADR-0257's constant, ADR-0259). */
 export const DEFAULT_LEAD_DAYS = 5;
-/** The days to the next order of a supplier without history (ADR-0258's constant, ADR-0264). */
+/** The days to the next order of a supplier without history (ADR-0258's constant, ADR-0266). */
 export const DEFAULT_CYCLE_DAYS = 15;
-/** The safety days of a supplier with fewer than `SAFETY_MIN_SAMPLES` deliveries (ADR-0264). */
+/** The safety days of a supplier with fewer than `SAFETY_MIN_SAMPLES` deliveries (ADR-0266). */
 export const DEFAULT_SAFETY_DAYS = 7;
 /** The completed deliveries a supplier's lead time is learned from, newest first (ADR-0259). */
 export const LEAD_SAMPLES = 5;
 /** The shortest lead a supplier is given, days: a delivery within hours still takes a part of one. */
 export const MIN_LEAD_DAYS = 0.5;
-/** The orders whose gaps teach the cycle, newest first (ADR-0264): 6 orders, 5 gaps. */
+/** The orders whose gaps teach the cycle, newest first (ADR-0266): 6 orders, 5 gaps. */
 export const CYCLE_ORDERS = 6;
 /** The cycle is learned from this many gaps or more; fewer keep the default. */
 export const CYCLE_MIN_GAPS = 2;
@@ -31,7 +31,7 @@ export const SAFETY_MAX_DAYS = 14;
 
 /**
  * A supplier's delivery days and how many deliveries said so (0: the default), the days between
- * its orders and the safety days (ADR-0264: learned from its own history).
+ * its orders and the safety days (ADR-0266: learned from its own history).
  */
 export interface SupplierLead {
   /** Days from the supplier's line being opened on an order («Бэлдэж») to «Ирсэн», 1 decimal. */
@@ -66,7 +66,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * The days of a supplier's deliveries (ADR-0259, ADR-0264): the median of the elapsed days,
+ * The days of a supplier's deliveries (ADR-0259, ADR-0266): the median of the elapsed days,
  * rounded up to one decimal, at least half a day; the safety days from the slowest of them beyond
  * the median. `gaps` are the days between its orders: their median, rounded up, is the cycle.
  */
@@ -99,7 +99,7 @@ export function leadOfSamples(
 }
 
 /**
- * Each supplier's real lead time, cycle and safety (ADR-0259, ADR-0264): the days between the
+ * Each supplier's real lead time, cycle and safety (ADR-0259, ADR-0266): the days between the
  * supplier's line being opened on an order («Бэлдэж») and «Ирсэн» over its last `LEAD_SAMPLES`
  * completed deliveries (still at or past «Ирсэн»), whatever the order's archive; the days between
  * its last `CYCLE_ORDERS` orders. Two statements over this module's table.

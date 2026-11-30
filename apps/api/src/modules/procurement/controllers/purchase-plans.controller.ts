@@ -91,7 +91,7 @@ export class PurchasePlansController {
     return { ...result, plan: result.plan === null ? null : money(result.plan) };
   }
 
-  /** A supplier's smallest order, MNT (ADR-0264); null or 0 removes it. */
+  /** A supplier's smallest order, MNT (ADR-0266); null or 0 removes it. */
   @Put('suppliers/:supplierId/min-order')
   @RequirePermission(MANAGE)
   @ApiOkResponse({ type: MinOrderResultDto })

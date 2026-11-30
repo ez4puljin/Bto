@@ -139,7 +139,7 @@ export class ReorderSuggestionDto {
   target: string;
   @ApiProperty({ description: 'The days of sales the target is: delivery + cycle + safety' })
   targetDays: number;
-  @ApiProperty({ description: 'The sales need more than the summed maximum (ADR-0264)' })
+  @ApiProperty({ description: 'The sales need more than the summed maximum (ADR-0266)' })
   overMax: boolean;
   @ApiProperty({ description: 'Whole units of `unit` to order; 0: nothing suggested' })
   qty: string;
@@ -164,10 +164,10 @@ export class ReorderSkipDto {
 export class ReorderLeadDto {
   @ApiProperty({ description: 'The main supplier’s delivery days (ADR-0259)' }) days: number;
   @ApiProperty({ description: 'Deliveries it was learned from; 0: the default' }) samples: number;
-  @ApiProperty({ description: 'The usual days between its orders (ADR-0264)' }) cycleDays: number;
+  @ApiProperty({ description: 'The usual days between its orders (ADR-0266)' }) cycleDays: number;
   @ApiProperty({ description: 'Gaps between orders it was learned from; 0: the default' })
   cycleSamples: number;
-  @ApiProperty({ description: 'Safety days against a late delivery (ADR-0264)' })
+  @ApiProperty({ description: 'Safety days against a late delivery (ADR-0266)' })
   safetyDays: number;
 }
 
@@ -213,7 +213,7 @@ export class ReorderRowDto extends ReorderFiguresDto {
   })
   skip: ReorderSkipDto | null;
   @ApiProperty({ type: ReorderLeadDto }) lead: ReorderLeadDto;
-  @ApiProperty({ type: ReorderRateDto, description: 'How the sales are forecast (ADR-0264)' })
+  @ApiProperty({ type: ReorderRateDto, description: 'How the sales are forecast (ADR-0266)' })
   rate: ReorderRateDto;
   @ApiProperty({
     type: ReorderArrivalDto,
@@ -518,7 +518,7 @@ export class AlertsDto {
   transfers: AlertTransferDto[];
   @ApiProperty({
     type: [AlertProductDto],
-    description: 'Out or running low without a main supplier (ADR-0264)',
+    description: 'Out or running low without a main supplier (ADR-0266)',
   })
   noSupplier: AlertProductDto[];
   @ApiProperty({
@@ -578,10 +578,11 @@ export class BulkItemDto {
   @ApiProperty({ type: BulkCurrentLineDto, nullable: true, description: 'Its line there now' })
   line: BulkCurrentLineDto | null;
   @ApiProperty({ enum: BLOCKS, nullable: true, description: 'Why the caller may not write it' })
-  blocked: (typeof BLOCKS)[number] | null;  @ApiProperty({
+  blocked: (typeof BLOCKS)[number] | null;
+  @ApiProperty({
     type: String,
     nullable: true,
-    description: 'Last purchase price of one suggested unit, MNT; price readers only (ADR-0264)',
+    description: 'Last purchase price of one suggested unit, MNT; price readers only (ADR-0266)',
   })
   unitPrice: string | null;
 }

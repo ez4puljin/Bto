@@ -33,7 +33,7 @@ interface BulkJson {
 }
 
 /**
- * The smarter reorder window (ADR-0264): sales over the days in stock, the recent weeks' trend
+ * The smarter reorder window (ADR-0266): sales over the days in stock, the recent weeks' trend
  * and last year's season; what is on the way lifts «Дуусаж буй» and «Дууссан бараа»; the
  * maximum no longer caps a selling product; a product without a main supplier is alerted; a
  * supplier's smallest order and the plan's money beside the bulk add. Synthetic ledger rows with
