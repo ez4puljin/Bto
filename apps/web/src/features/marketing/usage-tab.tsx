@@ -19,6 +19,7 @@ import { problemFromError } from '@/lib/problem';
 import { type MarketingUsage, type MarketingUsageTotals, useMarketingUsage } from './api';
 
 const PERIODS = [7, 30, 90] as const;
+type ImageQualityName = 'low' | 'medium' | 'high';
 
 const AXIS = (colors: ChartColors) => ({
   axisLine: { lineStyle: { color: colors.grid } },
@@ -214,7 +215,7 @@ function UsageBody({ data }: { data: MarketingUsage }) {
                     </TableCell>
                     <TableCell>{row.userName ?? t('marketing.usage.unknown')}</TableCell>
                     <TableCell>{row.title ?? row.skillId}</TableCell>
-                    <TableCell>{t(`aiSettings.image.qualities.${row.quality}`)}</TableCell>
+                    <TableCell>{t(`aiSettings.image.qualities.${row.quality as ImageQualityName}`)}</TableCell>
                     <TableCell>
                       <Badge
                         variant={
