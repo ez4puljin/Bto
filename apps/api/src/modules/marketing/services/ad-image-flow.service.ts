@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { businessDate, businessInstant } from '@tugeel/shared/time';
@@ -9,6 +9,7 @@ import { AppError, invalid } from '../../../common/errors/app-error';
 import { inTransaction } from '../../../common/db/transaction';
 import {
   normalisedPhoto,
+  stampedAd,
   thumbnailOf,
   UnreadablePictureError,
 } from '../../../common/images/product-picture';
@@ -17,6 +18,7 @@ import {
   type ImageReference,
   type ImageResult,
 } from '../../../integrations/image-gen';
+import { PictureGateway } from '../../../integrations/picture';
 import { CatalogService } from '../../catalog';
 import { actorUserId, type AuthContext, StorageService } from '../../identity';
 import {
@@ -94,6 +96,7 @@ export class AdImageFlowService implements OnModuleInit {
   private readonly logger = new Logger(AdImageFlowService.name);
   private skills: MarketingSkill[] = [];
   private common = '';
+  private styles: string[] = [];
   private readonly jobs = new Map<string, Job>();
 
   constructor(
@@ -101,6 +104,7 @@ export class AdImageFlowService implements OnModuleInit {
     private readonly settings: ImageSettingsFlowService,
     private readonly catalog: CatalogService,
     private readonly storage: StorageService,
+    private readonly pictures: PictureGateway,
   ) {}
 
   onModuleInit(): void {
@@ -109,6 +113,7 @@ export class AdImageFlowService implements OnModuleInit {
     );
     this.skills = loaded.skills;
     this.common = loaded.common;
+    this.styles = loaded.styles;
   }
 
   list(): MarketingSkill[] {
@@ -164,7 +169,19 @@ export class AdImageFlowService implements OnModuleInit {
       values[productField.key] = PHOTO_PRODUCT;
     }
     references.push(...uploaded);
-    const prompt = renderPrompt(skill, values, this.common);
+    // ADR-0265: a look at random unless the skill has its own «style» field, the company's name
+    // and the corner left for its logo, which is drawn on afterwards
+    const logo = await this.logo();
+    const ownStyle = skill.fields.some((field) => field.key === 'style');
+    const style =
+      ownStyle || this.styles.length === 0
+        ? null
+        : (this.styles[randomInt(this.styles.length)] ?? null);
+    const prompt = renderPrompt(skill, values, this.common, {
+      style,
+      brand: connection.brandName,
+      logo: logo !== null,
+    });
 
     const size = SHAPE_SIZE[skill.shape];
     const { quality } = connection;
@@ -191,7 +208,8 @@ export class AdImageFlowService implements OnModuleInit {
     };
     this.jobs.set(job.id, job);
     void connection.client.generate({ prompt, size, quality, references }).then(
-      (result) => {
+      async (made) => {
+        const result = logo ? { ...made, png: await this.withLogo(made.png, logo) } : made;
         job.image = result.png;
         // DONE only once it is kept, so the window can offer the gallery's sharing at once
         void this.finish(logged.id, result, null, () =>
@@ -324,6 +342,31 @@ export class AdImageFlowService implements OnModuleInit {
     }
   }
 
+  /** The company's logo (the one of «AI → Барааны зураг», ADR-0198), or null. */
+  private async logo(): Promise<Buffer | null> {
+    try {
+      const fileId = await this.pictures.stampFileId();
+      if (fileId === null) return null;
+      const file = await this.storage.get(fileId);
+      if (!file) return null;
+      const opened = await this.storage.openPublic(file.key);
+      return opened ? await bytesOf(opened.body) : null;
+    } catch (error: unknown) {
+      this.logger.warn({ err: error }, 'the logo for a marketing picture was not read');
+      return null;
+    }
+  }
+
+  /** The picture with the logo drawn on; the picture alone when that fails. */
+  private async withLogo(png: Buffer, logo: Buffer): Promise<Buffer> {
+    try {
+      return await stampedAd(png, logo);
+    } catch (error: unknown) {
+      this.logger.warn({ err: error }, 'the logo was not drawn on a marketing picture');
+      return png;
+    }
+  }
+
   /** The values of the skill's fields, trimmed and checked; a field-level 422 otherwise. */
   private checked(
     skill: MarketingSkill,
@@ -346,6 +389,10 @@ export class AdImageFlowService implements OnModuleInit {
       }
       if (field.type === 'product' && !/^[1-9]\d{0,15}$/.test(value)) {
         throw invalid(path, 'product', `${field.key} is not a product id`);
+      }
+      if (field.type === 'check') {
+        if (['1', 'yes', 'true'].includes(value.toLowerCase())) values[field.key] = '1';
+        continue;
       }
       if (field.type === 'select' && !field.options.includes(value)) {
         throw invalid(path, 'option', `${field.key} is not one of its choices`);

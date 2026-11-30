@@ -31,6 +31,7 @@ import {
   MarketingSkillDto,
   MarketingStatusDto,
   MarketingUsageDto,
+  ProductFactsDto,
   StartAdImageDto,
   TestImageSettingsDto,
   UpdateImageSettingsDto,
@@ -38,6 +39,7 @@ import {
 import { AdImageFlowService } from '../services/ad-image-flow.service';
 import { ImageSettingsFlowService } from '../services/image-settings-flow.service';
 import { MarketingGalleryService } from '../services/marketing-gallery.service';
+import { ProductFactsService } from '../services/product-facts.service';
 import {
   MarketingUsageService,
   USAGE_PERIODS,
@@ -60,6 +62,7 @@ export class MarketingController {
     private readonly settings: ImageSettingsFlowService,
     private readonly usageService: MarketingUsageService,
     private readonly gallery: MarketingGalleryService,
+    private readonly productFacts: ProductFactsService,
   ) {}
 
   @Get('skills')
@@ -80,6 +83,14 @@ export class MarketingController {
   @ApiOkResponse({ type: MarketingStatusDto })
   status(): Promise<MarketingStatusDto> {
     return this.images.status();
+  }
+
+  /** What a skill's fields take from a product: its name, prices and discount (ADR-0265). */
+  @Get('products/:id/facts')
+  @RequirePermission(CREATE)
+  @ApiOkResponse({ type: ProductFactsDto })
+  facts(@Param('id', ParseIntPipe) id: number): Promise<ProductFactsDto> {
+    return this.productFacts.facts(id);
   }
 
   /** Starts a picture and answers at once; GET images/:id tells when it is done. */

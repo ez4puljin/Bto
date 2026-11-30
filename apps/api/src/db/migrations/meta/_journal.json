@@ -925,6 +925,13 @@
       "when": 1796048672064,
       "tag": "0135_marketing_gallery",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1796049855827,
+      "tag": "0136_marketing_brand",
+      "breakpoints": true
     }
   ]
 }

@@ -56095,6 +56095,52 @@
         ]
       }
     },
+    "/api/v1/marketing/products/{id}/facts": {
+      "get": {
+        "operationId": "Marketing_facts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingProductFacts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What a skill's fields take from a product: its name, prices and discount (ADR-0265).",
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
     "/api/v1/marketing/images": {
       "post": {
         "operationId": "Marketing_start",
@@ -117184,7 +117230,8 @@
               "product",
               "text",
               "textarea",
-              "select"
+              "select",
+              "check"
             ],
             "type": "string"
           },
@@ -117205,6 +117252,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "fill": {
+            "nullable": true,
+            "enum": [
+              "name",
+              "regularPrice",
+              "price",
+              "discount"
+            ],
+            "type": "string",
+            "description": "Filled from the chosen product (ADR-0265)"
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "A check that starts ticked"
           }
         },
         "required": [
@@ -117213,7 +117275,9 @@
           "label",
           "required",
           "placeholder",
-          "options"
+          "options",
+          "fill",
+          "checked"
         ]
       },
       "MarketingSkill": {
@@ -117262,6 +117326,44 @@
         },
         "required": [
           "configured"
+        ]
+      },
+      "MarketingProductFacts": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "regularPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "«15 900₮», before the discounts"
+          },
+          "price": {
+            "type": "string",
+            "nullable": true,
+            "description": "«12 900₮», with the discounts"
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true,
+            "description": "«-20%»; null without a discount"
+          },
+          "list": {
+            "nullable": true,
+            "enum": [
+              "RETAIL",
+              "WHOLESALE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "regularPrice",
+          "price",
+          "discount",
+          "list"
         ]
       },
       "AdImageRequest": {
@@ -117450,6 +117552,11 @@
             ],
             "type": "string"
           },
+          "brandName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The name on every picture"
+          },
           "updatedAt": {
             "type": "string",
             "nullable": true,
@@ -117466,6 +117573,7 @@
           "secretReady",
           "model",
           "quality",
+          "brandName",
           "updatedAt",
           "updatedBy"
         ]
@@ -117494,6 +117602,12 @@
               "high"
             ],
             "type": "string"
+          },
+          "brandName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "The company name written on every picture; null or empty writes none"
           }
         }
       },

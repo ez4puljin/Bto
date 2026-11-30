@@ -19,7 +19,7 @@ import type { ImageSize } from '../../../integrations/image-gen';
  * the model), `text`, `textarea` or `select` (the hint lists the choices, split by `/`).
  */
 
-export const SKILL_FIELD_TYPES = ['product', 'text', 'textarea', 'select'] as const;
+export const SKILL_FIELD_TYPES = ['product', 'text', 'textarea', 'select', 'check'] as const;
 export type SkillFieldType = (typeof SKILL_FIELD_TYPES)[number];
 
 export const SKILL_SHAPES = ['square', 'portrait', 'landscape'] as const;
@@ -37,6 +37,26 @@ export const FIELD_MAX_LENGTH: Readonly<Record<SkillFieldType, number>> = {
   text: 200,
   textarea: 800,
   select: 200,
+  check: 3,
+};
+
+/**
+ * What a field takes from the chosen product (ADR-0265), named in the skill table's sixth column:
+ * its name, its price today without and with the discount programs, and the discount in percent.
+ */
+export const PRODUCT_FACTS = ['name', 'regularPrice', 'price', 'discount'] as const;
+export type ProductFact = (typeof PRODUCT_FACTS)[number];
+
+/** The field every skill gets last: the person's own wishes, sent after the rules (ADR-0265). */
+export const EXTRA_FIELD: SkillField = {
+  key: 'extra',
+  type: 'textarea',
+  label: 'Нэмэлт заавар (заавал биш)',
+  required: false,
+  placeholder: 'Жишээ: цэнхэр өнгө давамгайлсан, шинэ жилийн чимэглэлтэй, текст зүүн талд',
+  options: [],
+  fill: null,
+  checked: false,
 };
 
 export interface SkillField {
@@ -48,6 +68,10 @@ export interface SkillField {
   placeholder: string | null;
   /** A select's choices; empty otherwise. */
   options: string[];
+  /** Filled from the chosen product when it is picked (ADR-0265); null otherwise. */
+  fill: ProductFact | null;
+  /** A check that starts ticked. */
+  checked: boolean;
 }
 
 export interface MarketingSkill {
@@ -96,6 +120,7 @@ export function parseSkill(id: string, text: string): MarketingSkill {
       throw new SkillFileError(`${id}: {{${key}}} is not a field`);
     }
   }
+  if (!fields.some((field) => field.key === EXTRA_FIELD.key)) fields.push(EXTRA_FIELD);
   return {
     id,
     title,
@@ -122,20 +147,25 @@ export function parseCommon(text: string): string {
 export function loadSkills(
   folder: string,
   report: (message: string) => void,
-): { skills: MarketingSkill[]; common: string } {
+): { skills: MarketingSkill[]; common: string; styles: string[] } {
   let names: string[];
   try {
     names = readdirSync(folder).filter((name) => name.endsWith('.md'));
   } catch {
     report(`the skills folder ${folder} cannot be read`);
-    return { skills: [], common: '' };
+    return { skills: [], common: '', styles: [] };
   }
   const skills: MarketingSkill[] = [];
   let common = '';
+  let styles: string[] = [];
   for (const name of names.sort()) {
     const text = readFileSync(join(folder, name), 'utf8');
     if (name === '_common.md') {
       common = parseCommon(text);
+      continue;
+    }
+    if (name === '_styles.md') {
+      styles = parseStyles(text);
       continue;
     }
     if (name.startsWith('_')) continue;
@@ -147,7 +177,20 @@ export function loadSkills(
     }
   }
   skills.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
-  return { skills, common };
+  return { skills, common, styles };
+}
+
+/**
+ * The looks a picture is given one of at random (`_styles.md`, ADR-0265): every `- ` line below
+ * its prompt heading, so two pictures of one skill do not share a background.
+ */
+export function parseStyles(text: string): string[] {
+  return parseCommon(text)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('- '))
+    .map((line) => line.slice(2).trim())
+    .filter(Boolean);
 }
 
 /**
@@ -158,17 +201,42 @@ export function renderPrompt(
   skill: MarketingSkill,
   values: Readonly<Record<string, string>>,
   common: string,
+  extras: { style?: string | null; brand?: string | null; logo?: boolean } = {},
 ): string {
   const value = (key: string) => (values[key] ?? '').replace(/\s+/g, ' ').trim();
-  const kept = skill.prompt.replace(
-    /\{\{#([A-Za-z][A-Za-z0-9_]*)\}\}([\s\S]*?)\{\{\/\1\}\}/g,
-    (_all, key: string, inner: string) => (value(key) ? inner : ''),
-  );
+  // sections may sit inside each other ({{#showBadge}}{{#badge}}…{{/badge}}{{/showBadge}})
+  let kept = skill.prompt;
+  for (let round = 0; round < 5; round += 1) {
+    const next = kept.replace(
+      /\{\{#([A-Za-z][A-Za-z0-9_]*)\}\}([\s\S]*?)\{\{\/\1\}\}/g,
+      (_all, key: string, inner: string) => (value(key) ? inner : ''),
+    );
+    if (next === kept) break;
+    kept = next;
+  }
   const filled = kept.replace(/\{\{([A-Za-z][A-Za-z0-9_]*)\}\}/g, (_all, key: string) =>
     value(key),
   );
-  const tidy = filled.replace(/\n{3,}/g, '\n\n').trim();
-  return common ? `${tidy}\n\n${common}` : tidy;
+  const parts = [filled.replace(/\n{3,}/g, '\n\n').trim()];
+  if (extras.style) parts.push(`Visual style for this picture: ${extras.style}`);
+  if (extras.brand) {
+    parts.push(
+      `Show the store's name "${extras.brand.replace(/\s+/g, ' ').trim()}" on the picture, smaller than the headline but clearly readable, written exactly like that.`,
+    );
+  }
+  if (extras.logo) {
+    parts.push(
+      "Keep the top-right corner (about a fifth of the width and a sixth of the height) plain and free of text and important details: the store's logo is placed there afterwards. Do not draw any logo yourself.",
+    );
+  }
+  if (common) parts.push(common);
+  const extra = value(EXTRA_FIELD.key);
+  if (extra) {
+    parts.push(
+      `Extra wishes from the store (follow them unless they break the rules above): ${extra}`,
+    );
+  }
+  return parts.join('\n\n');
 }
 
 function splitHeader(text: string): { header: Map<string, string>; body: string } {
@@ -203,7 +271,7 @@ function parseFields(id: string, lines: readonly string[]): SkillField[] {
   // The first row names the columns, the second is the --- line.
   const fields: SkillField[] = [];
   for (const cells of rows.slice(2)) {
-    const [key = '', type = '', label = '', required = '', hint = ''] = cells;
+    const [key = '', type = '', label = '', required = '', hint = '', fillText = ''] = cells;
     if (!KEY.test(key)) throw new SkillFileError(`${id}: field key "${key}" is not a plain word`);
     if (!SKILL_FIELD_TYPES.includes(type as SkillFieldType)) {
       throw new SkillFileError(`${id}: field ${key} has type "${type}"`);
@@ -223,13 +291,20 @@ function parseFields(id: string, lines: readonly string[]): SkillField[] {
     if (fieldType === 'select' && options.length < 2) {
       throw new SkillFileError(`${id}: select ${key} needs at least two choices split by /`);
     }
+    const fill = fillText ? (fillText as ProductFact) : null;
+    if (fill !== null && !PRODUCT_FACTS.includes(fill)) {
+      throw new SkillFileError(`${id}: field ${key} fills "${fillText}" from the product`);
+    }
+    const plain = fieldType === 'select' || fieldType === 'check';
     fields.push({
       key,
       type: fieldType,
       label,
-      required: YES.has(required.toLowerCase()),
-      placeholder: fieldType === 'select' || !hint ? null : hint,
+      required: fieldType !== 'check' && YES.has(required.toLowerCase()),
+      placeholder: plain || !hint ? null : hint,
       options,
+      fill,
+      checked: fieldType === 'check' && YES.has(hint.toLowerCase()),
     });
   }
   if (fields.filter((field) => field.type === 'product').length > 1) {

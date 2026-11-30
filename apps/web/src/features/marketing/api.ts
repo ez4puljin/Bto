@@ -71,6 +71,16 @@ export function useAdImage(id: string) {
   });
 }
 
+/** A product's name, prices and discount for the skill fields that fill from it (ADR-0265). */
+export function useFetchProductFacts() {
+  const api = useApiClient();
+  return useCallback(
+    async (id: number) =>
+      unwrap(await api.GET('/api/v1/marketing/products/{id}/facts', { params: { path: { id } } })),
+    [api],
+  );
+}
+
 /** «Хадгалсан зургууд» (ADR-0264): the company's kept pictures, newest first. */
 export function useGallery(mine: boolean) {
   const api = useApiClient();

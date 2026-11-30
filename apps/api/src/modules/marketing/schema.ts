@@ -30,6 +30,8 @@ export const marketingImageSettings = pgTable(
     apiKeyHint: text('api_key_hint'),
     model: text('model').notNull().default('gpt-image-1'),
     quality: text('quality').notNull().default('medium'),
+    /** The company's name written on every picture (ADR-0265); null writes none. */
+    brandName: text('brand_name'),
     updatedBy: ref('updated_by').references(() => users.id),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -41,6 +43,10 @@ export const marketingImageSettings = pgTable(
     ),
     check('marketing_image_settings_quality', sql`${t.quality} IN ('low', 'medium', 'high')`),
     check('marketing_image_settings_model', sql`length(${t.model}) BETWEEN 1 AND 80`),
+    check(
+      'marketing_image_settings_brand',
+      sql`${t.brandName} IS NULL OR length(btrim(${t.brandName})) BETWEEN 1 AND 80`,
+    ),
   ],
 );
 

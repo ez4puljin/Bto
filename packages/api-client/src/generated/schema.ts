@@ -14158,6 +14158,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/marketing/products/{id}/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a skill's fields take from a product: its name, prices and discount (ADR-0265). */
+        get: operations["Marketing_facts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/marketing/images": {
         parameters: {
             query?: never;
@@ -31525,13 +31542,20 @@ export interface components {
         MarketingSkillField: {
             key: string;
             /** @enum {string} */
-            type: "product" | "text" | "textarea" | "select";
+            type: "product" | "text" | "textarea" | "select" | "check";
             /** @description The field's name in the skill file (Mongolian) */
             label: string;
             required: boolean;
             placeholder: string | null;
             /** @description A select's choices */
             options: string[];
+            /**
+             * @description Filled from the chosen product (ADR-0265)
+             * @enum {string|null}
+             */
+            fill: "name" | "regularPrice" | "price" | "discount" | null;
+            /** @description A check that starts ticked */
+            checked: boolean;
         };
         MarketingSkill: {
             /** @description The skill file name without .md */
@@ -31545,6 +31569,17 @@ export interface components {
         MarketingStatus: {
             /** @description An image service key is saved and readable */
             configured: boolean;
+        };
+        MarketingProductFacts: {
+            name: string;
+            /** @description «15 900₮», before the discounts */
+            regularPrice: string | null;
+            /** @description «12 900₮», with the discounts */
+            price: string | null;
+            /** @description «-20%»; null without a discount */
+            discount: string | null;
+            /** @enum {string|null} */
+            list: "RETAIL" | "WHOLESALE" | null;
         };
         AdImageRequest: {
             /** @description A skill id from GET /marketing/skills */
@@ -31597,6 +31632,8 @@ export interface components {
             model: string;
             /** @enum {string} */
             quality: "low" | "medium" | "high";
+            /** @description The name on every picture */
+            brandName: string | null;
             /** Format: date-time */
             updatedAt: string | null;
             updatedBy: string | null;
@@ -31608,6 +31645,8 @@ export interface components {
             model?: string;
             /** @enum {string} */
             quality?: "low" | "medium" | "high";
+            /** @description The company name written on every picture; null or empty writes none */
+            brandName?: string | null;
         };
         MarketingImageSettingsTestRequest: {
             /** @description A typed key; without it the saved one */
@@ -64699,6 +64738,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarketingStatus"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Marketing_facts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketingProductFacts"];
                 };
             };
             /** @description RFC 9457 problem details */
