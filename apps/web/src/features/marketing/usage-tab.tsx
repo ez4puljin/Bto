@@ -215,7 +215,9 @@ function UsageBody({ data }: { data: MarketingUsage }) {
                     </TableCell>
                     <TableCell>{row.userName ?? t('marketing.usage.unknown')}</TableCell>
                     <TableCell>{row.title ?? row.skillId}</TableCell>
-                    <TableCell>{t(`aiSettings.image.qualities.${row.quality as ImageQualityName}`)}</TableCell>
+                    <TableCell>
+                      {t(`aiSettings.image.qualities.${row.quality as ImageQualityName}`)}
+                    </TableCell>
                     <TableCell>
                       <Badge
                         variant={
