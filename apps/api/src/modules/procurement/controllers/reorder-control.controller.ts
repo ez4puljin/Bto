@@ -202,7 +202,10 @@ export class ReorderControlController {
     );
   }
 
-  /** The menu's badge (ADR-0260): the alerts' total, an answer up to 30 s old. */
+  /**
+   * The menu's badge (ADR-0260): the alerts' total, an answer up to 30 s old; «Шилжүүлэх боломжтой»
+   * counted only for holders of inventory.transfers.manage.
+   */
   @Get('alerts/count')
   @RequirePermission(READ)
   @ApiOkResponse({ type: AlertTotalDto })

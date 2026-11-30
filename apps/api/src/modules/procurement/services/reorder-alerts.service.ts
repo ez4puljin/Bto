@@ -28,6 +28,9 @@ import { PRICES } from './support';
  * «Борлуулалт огцом өссөн» (ADR-0260, owner 2026-11-30): the last `ALERT_SURGE_DAYS` days' sales at
  * least `ALERT_SURGE_FACTOR` times the usual week (the daily average of the window's three full
  * months × 7) …
+ *
+ * A product with no sales in those three months is never a surge (owner 2026-11-30): 2 × 0 would
+ * flag any new product as soon as it sells the floor.
  */
 export const ALERT_SURGE_FACTOR = 2;
 /** … over the last this many days, today included … */
@@ -116,7 +119,10 @@ export interface AlertPlan {
 
 export interface ReorderAlerts {
   counts: Record<ReorderAlertKind, number>;
-  /** Σ of the counts the viewer sees: the menu's badge. */
+  /**
+   * The menu's badge: Σ of the counts the viewer sees, TRANSFER only with
+   * `inventory.transfers.manage` (the line is still shown, for information).
+   */
   total: number;
   out: AlertProduct[];
   late: AlertLate[];
@@ -143,6 +149,12 @@ interface Core {
 const ZERO = new Decimal(0);
 
 /**
+ * The right «Шилжүүлэг үүсгэх» needs (inventory's transfers): without it «Шилжүүлэх боломжтой» is
+ * shown for information but never counted in the badge (ADR-0260).
+ */
+const TRANSFERS = 'inventory.transfers.manage';
+
+/**
  * The window's alerts (ADR-0260, smart ordering phase 4): computed live from the same data as
  * «Захиалах барааны хяналт» over every location — nothing is stored. Sold out, late deliveries,
  * a sudden rise of sales, too much stock, a supermarket short of what a wholesale location has
@@ -152,8 +164,14 @@ const ZERO = new Decimal(0);
  */
 @Injectable()
 export class ReorderAlertsService {
+  /** One answer per category for every viewer: the viewer's rights are applied after reading it. */
   private cache = new Map<string, { at: number; core: Core }>();
   private planCache: { at: number; month: string; rows: AlertPlan[] } | null = null;
+  /**
+   * Raised by `forget()`: a computation that started before it may answer its own caller but never
+   * stores what it read, so a decision made meanwhile is not hidden for the TTL.
+   */
+  private generation = 0;
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -182,9 +200,13 @@ export class ReorderAlertsService {
       TRANSFER: core.ids.TRANSFER.length,
       PLAN: plan?.length ?? 0,
     };
+    // «Шилжүүлэх боломжтой» is shown to every reader, counted only for who may make the transfer.
+    const counted = REORDER_ALERT_KINDS.filter(
+      (kind) => kind !== 'TRANSFER' || ctx.permissions.has(TRANSFERS),
+    );
     return {
       counts,
-      total: Object.values(counts).reduce((sum, value) => sum + value, 0),
+      total: counted.reduce((sum, kind) => sum + counts[kind], 0),
       out: core.out,
       late: core.late,
       surge: core.surge,
@@ -211,6 +233,7 @@ export class ReorderAlertsService {
 
   /** A decision or an order changed what the alerts read: the next answer is computed afresh. */
   forget(): void {
+    this.generation += 1;
     this.cache.clear();
     this.planCache = null;
   }
@@ -225,8 +248,9 @@ export class ReorderAlertsService {
     const key = categoryId === undefined ? 'all' : `category:${categoryId}`;
     const cached = this.cache.get(key);
     if (cached && maxAgeMs !== undefined && Date.now() - cached.at < maxAgeMs) return cached.core;
+    const generation = this.generation;
     const core = await this.compute(categoryId, now);
-    this.cache.set(key, { at: Date.now(), core });
+    if (generation === this.generation) this.cache.set(key, { at: Date.now(), core });
     return core;
   }
 
@@ -258,12 +282,11 @@ export class ReorderAlertsService {
     const lastDays = await this.lastDaysSales(window, now);
     const surgeRows: { productId: number; last: Decimal; usual: Decimal }[] = [];
     for (const row of rows) {
+      // No sales in the three full months: nothing to compare with, never a surge.
+      if (!row.sales.gt(0) || window.salesDays <= 0) continue;
       const last = lastDays.get(row.productId) ?? ZERO;
       if (last.lt(ALERT_SURGE_FLOOR)) continue;
-      const usual =
-        window.salesDays > 0
-          ? Decimal.max(row.sales, ZERO).times(ALERT_SURGE_DAYS).div(window.salesDays)
-          : ZERO;
+      const usual = row.sales.times(ALERT_SURGE_DAYS).div(window.salesDays);
       if (last.gte(usual.times(ALERT_SURGE_FACTOR))) {
         surgeRows.push({ productId: row.productId, last, usual });
       }
@@ -466,6 +489,7 @@ export class ReorderAlertsService {
     ) {
       return cached.rows;
     }
+    const generation = this.generation;
     const rows = (await this.plans.month(ctx, month)).rows.flatMap((row): AlertPlan[] =>
       row.plan !== null && row.total.gt(row.plan)
         ? [
@@ -479,7 +503,7 @@ export class ReorderAlertsService {
           ]
         : [],
     );
-    this.planCache = { at: Date.now(), month, rows };
+    if (generation === this.generation) this.planCache = { at: Date.now(), month, rows };
     return rows;
   }
 }

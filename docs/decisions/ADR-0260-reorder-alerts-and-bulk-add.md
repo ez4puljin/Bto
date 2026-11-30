@@ -27,7 +27,8 @@ draft order made with one button.
      included; inventory's outflow over every location, transfers between them taken out, as the
      window) ≥ `ALERT_SURGE_FACTOR` = 2 × the usual week (the window's three full months' daily
      average × 7) and ≥ `ALERT_SURGE_FLOOR` = 5 base units. A product without sales in the three
-     months qualifies by the floor alone (the rule as stated: 2 × 0).
+     months is never a surge (corrected 2026-11-30: 2 × 0 = 0 flagged every new product once it
+     sold the floor).
    - «Хэт их нөөц» (`OVERSTOCK`): days of cover over every location > `ALERT_OVERSTOCK_DAYS` = 90,
      with sales in the window.
    - «Шилжүүлэх боломжтой» (`TRANSFER`): a STORE location whose own figures are «Дууссан» or
@@ -37,7 +38,9 @@ draft order made with one button.
      target days) less its free, at least up to its minimum, at least 1, rounded up, never above
      the source's free. «Шилжүүлэг үүсгэх» calls the existing `POST /transfers` (origin REQUEST, a
      draft, the base unit) with that endpoint's own rights; the web shows it to holders of
-     `inventory.transfers.manage` who may write the store. Inventory is not changed.
+     `inventory.transfers.manage` who may write the store. Every reader sees the line and its
+     count, but it adds to `total` (the badge) only for a holder of `inventory.transfers.manage`
+     (corrected 2026-11-30). Inventory is not changed.
    - «Төлөвлөгөө хэтэрсэн» (`PLAN`): only for `procurement.prices.read` — this Ulaanbaatar month's
      suppliers whose received + ordered (`PurchasePlansService.month`) exceed a plan they have.
      Without the right the answer carries `plan: null` and counts 0 for it.
@@ -49,12 +52,17 @@ draft order made with one button.
    that line's products (the web sends status `ALL` with it).
 3. **Cache.** The badge and the list's alert filter may reuse an answer up to `ALERTS_TTL_MS` = 30 s
    old, kept in the process (as the window's sales cache); the panel always computes afresh and
-   refreshes it; every decision and bulk add forgets it.
+   refreshes it; every decision and bulk add forgets it. The cached answer is the same for every
+   viewer: the viewer's rights (the plan line, the transfer line's share of the total) are applied
+   after reading it, never stored per user. `forget` raises a generation; a computation that began
+   before it answers its caller but does not store its answer (corrected 2026-11-30: it could keep a
+   stale answer for the TTL).
 4. **The panel.** «Анхааруулга» at the top of the window, collapsible, one line per kind with its
    count (0: disabled; PLAN only with the price right), read every 60 s. A product line filters the
    list (`?alert=`, shown «Зөвхөн: …» with «Шүүлтийг арилгах»); LATE and PLAN open their orders /
    suppliers under the lines; TRANSFER filters and lists the stores with «Шилжүүлэг үүсгэх». The
-   menu entry «Захиалах барааны хяналт» shows the total as a badge, read every 60 s.
+   menu entry «Захиалах барааны хяналт» shows the total as a badge, read every 60 s (TRANSFER in it
+   only with the transfer right).
 5. **«Саналыг захиалгад нэмэх».** With the supplier filter naming one supplier, a holder of
    `procurement.orders.edit` opens a dialog:
    - `GET /procurement/reorder/suppliers/:supplierId/bulk?orderId` (read right): the open orders

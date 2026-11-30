@@ -4,6 +4,8 @@ import { Decimal } from '@tugeel/shared/money';
 import { addDays, addMonths, businessDate, businessMonthStart } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
+import { ReorderAlertsService } from '../../src/modules/procurement/services/reorder-alerts.service';
+import { ReorderControlService } from '../../src/modules/procurement/services/reorder-control.service';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
@@ -63,7 +65,9 @@ interface BulkJson {
  * out (not never-ordered, not left this time on an open order), late deliveries, a sudden rise of
  * sales (twice the usual week and at least the floor), too much stock (over 90 days of cover), a
  * supermarket short of what a wholesale location has free, and the suppliers over their monthly
- * plan for price readers only —; the list filtered to an alert line; and «Саналыг захиалгад нэмэх»
+ * plan for price readers only —; the menu's badge counting a transfer only for who may make it; a
+ * product without sales in the three months never a surge; a cached answer never stored by a
+ * computation a decision overtook; the list filtered to an alert line; and «Саналыг захиалгад нэмэх»
  * through the order grid's save (added, a line already there left unless replaced, skipped and
  * never-ordered products left, the stale check, the rights). Synthetic data only.
  */
@@ -285,6 +289,10 @@ describe('the reorder window’s alerts and bulk add', () => {
     await make('SLOW', '9567', 'Анхааруулга 07 удаан');
     await adjust(w1.id, bins.W1 ?? 0, P('SLOW'), '10');
     await sold(P('SLOW'), 3, today);
+    // No sales in the three months, 6 today: over the floor, but nothing to compare with, no surge.
+    await make('NEW', '9560', 'Анхааруулга 10 шинэ');
+    await adjust(w1.id, bins.W1 ?? 0, P('NEW'), '20');
+    await sold(P('NEW'), 6, today);
     // The supermarket holds 2 of a minimum of 10 while the wholesale location has 50 free.
     await make('MOVE', '9568', 'Анхааруулга 08 шилжүүлэх');
     await adjust(w1.id, bins.W1 ?? 0, P('MOVE'), '50');
@@ -327,7 +335,9 @@ describe('the reorder window’s alerts and bulk add', () => {
 
   it('alerts a surge only above twice the usual week and the floor', async () => {
     const found = await alerts();
+    // SURGE has three months of sales behind it; NEW sold over the floor but has no history.
     expect(ids(found.surge)).toEqual([P('SURGE').id]);
+    expect(found.surge.some((row) => row.productId === P('NEW').id)).toBe(false);
     const surge = found.surge[0];
     expect(surge?.lastDays).toBe('20');
     expect(new Decimal(surge?.usualDays ?? '0').times(2).lte(20)).toBe(true);
@@ -379,6 +389,69 @@ describe('the reorder window’s alerts and bulk add', () => {
       })
       .expect(201);
     expect((created.body as { id: number }).id).toBeGreaterThan(0);
+  });
+
+  it('counts a possible transfer in the badge only for who may make it', async () => {
+    const sum = (found: AlertsJson, kinds: (keyof AlertsJson['counts'])[]) =>
+      kinds.reduce((total, kind) => total + found.counts[kind], 0);
+    const others = ['OUT', 'LATE', 'SURGE', 'OVERSTOCK', 'PLAN'] as const;
+    // The keeper holds inventory.transfers.manage: the line is shown and counted.
+    const keeperView = await alerts(keeper);
+    expect(keeperView.counts.TRANSFER).toBe(1);
+    expect(ids(keeperView.transfers)).toEqual([P('MOVE').id]);
+    expect(keeperView.total).toBe(sum(keeperView, [...others, 'TRANSFER']));
+    // The office reads the window without that right: the line is shown, not counted.
+    const officeView = await alerts(office);
+    expect(officeView.counts.TRANSFER).toBe(1);
+    expect(ids(officeView.transfers)).toEqual([P('MOVE').id]);
+    expect(officeView.total).toBe(sum(officeView, [...others]));
+    // The menu's badge, from one cached answer for both (neither reads prices): the keeper's
+    // exceeds the office's by exactly the possible transfers.
+    const everything = await alerts(keeper, {});
+    expect(everything.counts.TRANSFER).toBeGreaterThanOrEqual(1);
+    const badge = async (token: string) =>
+      (
+        (
+          await http()
+            .get('/api/v1/procurement/reorder/alerts/count')
+            .set(bearer(token))
+            .expect(200)
+        ).body as { total: number }
+      ).total;
+    const keeperBadge = await badge(keeper);
+    const officeBadge = await badge(office);
+    expect(keeperBadge - officeBadge).toBe(everything.counts.TRANSFER);
+    expect(keeperBadge).toBe(everything.total);
+    app.get(ReorderAlertsService).forget();
+  });
+
+  it('never stores an answer that a decision overtook while it was computed', async () => {
+    const service = app.get(ReorderAlertsService);
+    const reorder = app.get(ReorderControlService);
+    const original = reorder.window.bind(reorder);
+    const window = jest.spyOn(reorder, 'window');
+    try {
+      service.forget();
+      // A decision lands (forget) while the computation is reading the window.
+      window.mockImplementationOnce(async (...args) => {
+        const read = await original(...args);
+        service.forget();
+        return read;
+      });
+      await service.productIdsOf('OUT', { categoryId: category });
+      expect(window).toHaveBeenCalledTimes(1);
+      // The overtaken answer was not kept: the next read computes afresh …
+      await service.productIdsOf('OUT', { categoryId: category });
+      expect(window).toHaveBeenCalledTimes(2);
+      // … and that one, undisturbed, is reused within the TTL.
+      expect(await service.productIdsOf('OUT', { categoryId: category })).toEqual(
+        new Set([P('OUT').id]),
+      );
+      expect(window).toHaveBeenCalledTimes(2);
+    } finally {
+      window.mockRestore();
+      service.forget();
+    }
   });
 
   it('alerts late deliveries before «Ирсэн»', async () => {
@@ -435,7 +508,7 @@ describe('the reorder window’s alerts and bulk add', () => {
       await http().get('/api/v1/procurement/reorder/alerts/count').set(bearer(office)).expect(200)
     ).body as { total: number };
     expect(badge.total).toBeGreaterThanOrEqual(
-      plain.counts.OUT + plain.counts.SURGE + plain.counts.OVERSTOCK + plain.counts.TRANSFER,
+      plain.counts.OUT + plain.counts.LATE + plain.counts.SURGE + plain.counts.OVERSTOCK,
     );
   });
 
