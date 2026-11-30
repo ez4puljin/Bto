@@ -1,0 +1,14 @@
+{
+  "who": "brain",
+  "slug": "receipt-inactive",
+  "paths": [
+    "apps/api/src/common/errors/error-status.ts",
+    "apps/api/src/modules/inventory/services/receipts.service.ts",
+    "apps/api/test/integration/receipts-inactive.int-spec.ts",
+    "docs/decisions/ADR-0258-reorder-decisions.md",
+    "docs/modules/inventory.md",
+    "packages/shared/src/errors/error-codes.ts"
+  ],
+  "what": "brain task receipt-inactive",
+  "since": "2026-11-30T08:40:34.046Z"
+}
