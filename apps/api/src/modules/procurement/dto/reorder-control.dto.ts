@@ -105,10 +105,19 @@ export class ReorderFiguresDto {
   onTheWay: string;
   @ApiProperty({ type: String, nullable: true, description: 'Σ of the minimums set' })
   minQty: string | null;
-  @ApiProperty({ description: 'Average sales per month over the last full months' })
+  @ApiProperty({
+    description:
+      'Forecast sales per 30 days: the window’s sales over the days in stock × trend × season',
+  })
   monthlySales: string;
   @ApiProperty({ type: String, nullable: true, description: 'Days of cover; null without sales' })
   daysLeft: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Days of cover with what is on the way; null without sales',
+  })
+  daysWithIncoming: string | null;
   @ApiProperty({ enum: STATUSES }) status: (typeof STATUSES)[number];
 }
 
@@ -128,6 +137,10 @@ export class ReorderUnitDto {
 export class ReorderSuggestionDto {
   @ApiProperty({ description: 'The stock to reach over every location, base units' })
   target: string;
+  @ApiProperty({ description: 'The days of sales the target is: delivery + cycle + safety' })
+  targetDays: number;
+  @ApiProperty({ description: 'The sales need more than the summed maximum (ADR-0264)' })
+  overMax: boolean;
   @ApiProperty({ description: 'Whole units of `unit` to order; 0: nothing suggested' })
   qty: string;
   @ApiProperty({ description: 'The same in base units' }) base: string;
@@ -151,6 +164,24 @@ export class ReorderSkipDto {
 export class ReorderLeadDto {
   @ApiProperty({ description: 'The main supplier’s delivery days (ADR-0259)' }) days: number;
   @ApiProperty({ description: 'Deliveries it was learned from; 0: the default' }) samples: number;
+  @ApiProperty({ description: 'The usual days between its orders (ADR-0264)' }) cycleDays: number;
+  @ApiProperty({ description: 'Gaps between orders it was learned from; 0: the default' })
+  cycleSamples: number;
+  @ApiProperty({ description: 'Safety days against a late delivery (ADR-0264)' })
+  safetyDays: number;
+}
+
+@ApiSchema({ name: 'ReorderRate' })
+export class ReorderRateDto {
+  @ApiProperty({ description: 'The days its sales are divided by (in stock, at least 14)' })
+  days: string;
+  @ApiProperty({ description: 'The days of the window it had stock or sold' })
+  stockedDays: number;
+  @ApiProperty({ description: 'The recent four weeks against the window; 1: steady' })
+  trend: string;
+  @ApiProperty({ description: 'Last year’s next 30 days against its window; 1: none known' })
+  season: string;
+  @ApiProperty({ description: 'trend × season' }) factor: string;
 }
 
 @ApiSchema({ name: 'ReorderArrival' })
@@ -182,6 +213,8 @@ export class ReorderRowDto extends ReorderFiguresDto {
   })
   skip: ReorderSkipDto | null;
   @ApiProperty({ type: ReorderLeadDto }) lead: ReorderLeadDto;
+  @ApiProperty({ type: ReorderRateDto, description: 'How the sales are forecast (ADR-0264)' })
+  rate: ReorderRateDto;
   @ApiProperty({
     type: ReorderArrivalDto,
     nullable: true,
@@ -222,6 +255,8 @@ export class ReorderPageDto {
   @ApiProperty({ description: 'First day of the sales window (YYYY-MM-DD)' }) salesFrom: string;
   @ApiProperty({ description: 'Last day of the sales window (YYYY-MM-DD)' }) salesTo: string;
   @ApiProperty() salesDays: number;
+  @ApiProperty({ description: 'First day of the recent weeks weighed for the trend' })
+  recentFrom: string;
   @ApiProperty({ description: 'Days of cover below which a product is running low' })
   attentionDays: number;
   @ApiProperty({ description: 'Days of sales a suggested order brings the stock up to' })
@@ -410,6 +445,7 @@ export class AlertCountsDto {
   @ApiProperty() SURGE: number;
   @ApiProperty() OVERSTOCK: number;
   @ApiProperty() TRANSFER: number;
+  @ApiProperty() NO_SUPPLIER: number;
   @ApiProperty({ description: '0 without procurement.prices.read' }) PLAN: number;
 }
 
@@ -481,6 +517,11 @@ export class AlertsDto {
   @ApiProperty({ type: [AlertTransferDto], description: 'One line per product and store' })
   transfers: AlertTransferDto[];
   @ApiProperty({
+    type: [AlertProductDto],
+    description: 'Out or running low without a main supplier (ADR-0264)',
+  })
+  noSupplier: AlertProductDto[];
+  @ApiProperty({
     type: [AlertPlanDto],
     nullable: true,
     description: 'Null without procurement.prices.read',
@@ -537,7 +578,26 @@ export class BulkItemDto {
   @ApiProperty({ type: BulkCurrentLineDto, nullable: true, description: 'Its line there now' })
   line: BulkCurrentLineDto | null;
   @ApiProperty({ enum: BLOCKS, nullable: true, description: 'Why the caller may not write it' })
-  blocked: (typeof BLOCKS)[number] | null;
+  blocked: (typeof BLOCKS)[number] | null;  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Last purchase price of one suggested unit, MNT; price readers only (ADR-0264)',
+  })
+  unitPrice: string | null;
+}
+
+@ApiSchema({ name: 'ReorderBulkMoney' })
+export class BulkMoneyDto {
+  @ApiProperty({ type: String, nullable: true, description: 'This month’s plan, MNT' })
+  plan: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'plan − (received + ordered) this month; null without a plan',
+  })
+  planLeft: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'The supplier’s smallest order' })
+  minOrder: string | null;
 }
 
 @ApiSchema({ name: 'ReorderBulkPreview' })
@@ -547,6 +607,12 @@ export class BulkPreviewDto {
   @ApiProperty({ type: [BulkOrderDto] }) orders: BulkOrderDto[];
   @ApiProperty({ type: Number, nullable: true }) orderId: number | null;
   @ApiProperty({ type: [BulkItemDto] }) items: BulkItemDto[];
+  @ApiProperty({
+    type: BulkMoneyDto,
+    nullable: true,
+    description: 'Null without procurement.prices.read',
+  })
+  money: BulkMoneyDto | null;
 }
 
 @ApiSchema({ name: 'ReorderBulkRequestLine' })

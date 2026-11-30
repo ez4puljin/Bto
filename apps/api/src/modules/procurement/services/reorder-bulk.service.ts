@@ -23,6 +23,7 @@ import {
   type GridRefusalReason,
   PurchaseOrderGridService,
 } from './purchase-order-grid.service';
+import { businessMonth, PurchasePlansService } from './purchase-plans.service';
 import { ReorderAlertsService } from './reorder-alerts.service';
 import {
   byAttention,
@@ -30,7 +31,7 @@ import {
   type ReorderStatus,
   type ReorderSuggestion,
 } from './reorder-control.service';
-import { canWriteHome, editRight, ordererOf } from './support';
+import { canWriteHome, editRight, ordererOf, PRICES } from './support';
 
 /** The open orders the dialog offers, newest first, at most (as «Захиалах», ADR-0258). */
 const ORDER_OPTIONS = 50;
@@ -57,6 +58,22 @@ export interface BulkItem {
   line: { productUnitId: number; unitName: string; qty: Decimal } | null;
   /** Why the caller may not write it there (the grid's rule); null: may. */
   blocked: 'NO_HOME' | 'SCOPE' | 'NOT_EDITABLE' | null;
+  /**
+   * The last purchase price of one suggested unit, MNT (ADR-0264): price readers only; null
+   * without a price or without the right.
+   */
+  unitPrice: Decimal | null;
+}
+
+/**
+ * The money beside the suggestions (ADR-0264), for price readers: this month's plan of the
+ * supplier and what is left of it after the received and ordered, and its smallest order.
+ */
+export interface BulkMoney {
+  plan: Decimal | null;
+  /** plan − (received + ordered) this month; null without a plan. */
+  planLeft: Decimal | null;
+  minOrder: Decimal | null;
 }
 
 export interface BulkPreview {
@@ -66,6 +83,8 @@ export interface BulkPreview {
   /** The order the items were read for: the one asked, else the newest; null: none open. */
   orderId: number | null;
   items: BulkItem[];
+  /** Null without `procurement.prices.read`. */
+  money: BulkMoney | null;
 }
 
 /** One product as the dialog sends it, with the line it showed. */
@@ -112,6 +131,7 @@ export class ReorderBulkService {
     private readonly grid: PurchaseOrderGridService,
     private readonly reorder: ReorderControlService,
     private readonly alerts: ReorderAlertsService,
+    private readonly plans: PurchasePlansService,
   ) {}
 
   async preview(
@@ -153,7 +173,18 @@ export class ReorderBulkService {
     if (orderId !== undefined && !chosen) {
       throw invalid('orderId', 'open', 'not an open order of this supplier in an editable status');
     }
-    const base = { supplierId, supplierName: supplier.name, orders };
+    const prices = ctx.permissions.has(PRICES);
+    let money: BulkMoney | null = null;
+    if (prices) {
+      const [row] = (await this.plans.month(ctx, businessMonth(now), supplierId)).rows;
+      const plan = row?.plan ?? null;
+      money = {
+        plan,
+        planLeft: plan === null || !row ? null : plan.minus(row.total),
+        minOrder: row?.minOrder ?? null,
+      };
+    }
+    const base = { supplierId, supplierName: supplier.name, orders, money };
     if (!chosen) return { ...base, orderId: null, items: [] };
 
     const window = await this.reorder.window({ supplierId }, now);
@@ -195,6 +226,7 @@ export class ReorderBulkService {
       this.units.describe([...new Set(lines.map((line) => line.productUnitId))]),
     ]);
     const productOf = new Map(products.map((product) => [product.id, product]));
+    const basePrices = prices ? await this.plans.lastBasePrices(offeredIds) : new Map();
     const right = editRight(ctx, chosen.status, ordererId);
     const items = offered.flatMap((row): BulkItem[] => {
       const product = productOf.get(row.productId);
@@ -210,6 +242,12 @@ export class ReorderBulkService {
           status: row.figures.status,
           daysLeft: row.figures.daysLeft,
           suggestion,
+          unitPrice: (() => {
+            const price = basePrices.get(row.productId);
+            return price && suggestion.unit
+              ? price.times(suggestion.unit.factor).toDecimalPlaces(2)
+              : null;
+          })(),
           line: line
             ? {
                 productUnitId: line.productUnitId,

@@ -31,6 +31,7 @@ import {
 } from '../schema';
 import { type GridSaveResult, PurchaseOrderGridService } from './purchase-order-grid.service';
 import {
+  REORDER_TARGET_DAYS,
   type ReorderSuggestion,
   type ReorderUnit,
   ReorderControlService,
@@ -169,6 +170,8 @@ export class ReorderDecisionsService {
     const company = await this.reorder.companyFigures([productId]);
     const suggestion = (await this.reorder.suggestionsOf(company)).get(productId) ?? {
       target: ZERO,
+      targetDays: REORDER_TARGET_DAYS,
+      overMax: false,
       qty: ZERO,
       base: ZERO,
       unit: null,

@@ -87,7 +87,7 @@ describe('the reorder window’s alerts and bulk add', () => {
   const p: Record<string, ProductJson> = {};
   const http = () => request(app.getHttpServer());
   const monthStart = businessMonthStart();
-  const lastMonth = addDays(addMonths(monthStart, -1), 9);
+  const lastMonth = addDays(businessDate(), -10);
   const today = businessDate();
 
   const P = (key: string) => {
@@ -153,6 +153,34 @@ describe('the reorder window’s alerts and bulk add', () => {
         WHERE warehouse_id = $1 AND product_id = $2`,
       [w1.id, product.id, qty],
     );
+  };
+  /**
+   * Stock through the whole sales window (ADR-0264: its days count): in long before it, out again
+   * today, after it (test data only).
+   */
+  const inStockAllWindow = async (product: ProductJson) => {
+    const bin = bins.W1 ?? 0;
+    for (const [day, qty] of [
+      [addDays(today, -200), 1000],
+      [today, -1000],
+    ] as const) {
+      await sql.query(
+        `INSERT INTO stock_ledger (posted_at, effective_date, warehouse_id, bin_id, product_id, qty_base,
+           unit_cost, movement_type, doc_type, doc_id, doc_line_id, leg, entered_qty, product_unit_id, factor_snapshot)
+         VALUES (now(), $1::date, $2, $3, $4, $5, 1000, 'ADJUSTMENT', 'SO', $6, $7, 1, $8, $9, 1)`,
+        [
+          day,
+          w1.id,
+          bin,
+          product.id,
+          qty,
+          randomInt(1, 2 ** 31),
+          randomInt(1, 2 ** 31),
+          Math.abs(qty),
+          pcs(product),
+        ],
+      );
+    }
   };
   const levels = (warehouseId: number, product: ProductJson, body: Record<string, string>) =>
     http()
@@ -283,8 +311,10 @@ describe('the reorder window’s alerts and bulk add', () => {
     // About one a day for three months, 20 today: a surge.
     await make('SURGE', '9566', 'Анхааруулга 06 огцом');
     await adjust(w1.id, bins.W1 ?? 0, P('SURGE'), '132');
-    await sold(P('SURGE'), 92);
+    // (Sold before the recent four weeks: no trend lifts its days of cover, ADR-0264.)
+    await sold(P('SURGE'), 92, addDays(today, -40));
     await sold(P('SURGE'), 20, today);
+    await inStockAllWindow(P('SURGE'));
     // No sales before, 3 today: under the floor, no surge.
     await make('SLOW', '9567', 'Анхааруулга 07 удаан');
     await adjust(w1.id, bins.W1 ?? 0, P('SLOW'), '10');

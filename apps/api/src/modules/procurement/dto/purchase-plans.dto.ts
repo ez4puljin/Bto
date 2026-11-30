@@ -41,6 +41,12 @@ export class PlanRowDto extends PlanFiguresDto {
   @ApiProperty() supplierId: number;
   @ApiProperty() supplierCode: string;
   @ApiProperty() supplierName: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The supplier’s smallest order, MNT (ADR-0264); null: none entered',
+  })
+  minOrder: string | null;
 }
 
 @ApiSchema({ name: 'PurchasePlanMonth' })
@@ -64,6 +70,12 @@ export class PlanSetResultDto {
   @ApiProperty() supplierId: number;
   @ApiProperty() month: string;
   @ApiProperty({ type: String, nullable: true }) plan: string | null;
+}
+
+@ApiSchema({ name: 'SupplierMinOrderResult' })
+export class MinOrderResultDto {
+  @ApiProperty() supplierId: number;
+  @ApiProperty({ type: String, nullable: true }) minOrder: string | null;
 }
 
 @ApiSchema({ name: 'PurchasePlanCopyResult' })

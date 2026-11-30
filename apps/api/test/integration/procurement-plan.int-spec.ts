@@ -7,7 +7,6 @@ import {
   businessDate,
   businessInstant,
   businessMonthStart,
-  daysInMonth,
 } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
@@ -81,10 +80,9 @@ describe('delivery times and the purchase plan', () => {
   const month = monthStart.slice(0, 7);
   const lastMonth = addMonths(monthStart, -1).slice(0, 7);
   const nextMonth = addMonths(monthStart, 1).slice(0, 7);
-  const salesFrom = addMonths(monthStart, -3);
-  const salesDays = [0, 1, 2]
-    .map((offset) => daysInMonth(addMonths(salesFrom, offset).slice(0, 7)))
-    .reduce((a, b) => a + b, 0);
+  // Y sold 900 forty days ago and had stock through the whole window: 900 ÷ 90 days a day, halved
+  // by the trend (nothing sold in the recent four weeks), so 5 a day (ADR-0264).
+  const yDaily = new Decimal(900).div(90).times('0.5');
 
   const pcs = (product: ProductJson) => unitOf(product, 'PCS').id;
   const plans = (token: string, query: Record<string, string | number>, status = 200) =>
@@ -183,21 +181,27 @@ describe('delivery times and the purchase plan', () => {
       .expect(200);
   };
   /** A past wholesale delivery with its caches (test data only; the ledger is append-only). */
-  const sold = async (product: ProductJson, qty: number) => {
+  const sold = async (
+    product: ProductJson,
+    qty: number,
+    day = addDays(businessDate(), -40),
+    movement = 'DELIVERY_ISSUE',
+  ) => {
     await sql.query(
       `INSERT INTO stock_ledger (posted_at, effective_date, warehouse_id, bin_id, product_id, qty_base,
          unit_cost, movement_type, doc_type, doc_id, doc_line_id, leg, entered_qty, product_unit_id, factor_snapshot)
-       VALUES (now(), $1::date, $2, $3, $4, $5, 1000, 'DELIVERY_ISSUE', 'SO', $6, $7, 1, $8, $9, 1)`,
+       VALUES (now(), $1::date, $2, $3, $4, $5, 1000, $10, 'SO', $6, $7, 1, $8, $9, 1)`,
       [
-        addDays(addMonths(monthStart, -1), 9),
+        day,
         w1.id,
         bin,
         product.id,
         -qty,
         randomInt(1, 2 ** 31),
         randomInt(1, 2 ** 31),
-        qty,
+        Math.abs(qty),
         pcs(product),
+        movement,
       ],
     );
     await sql.query(
@@ -244,7 +248,7 @@ describe('delivery times and the purchase plan', () => {
     x = await make('9591', 'Төлөвлөгөө 01', supplierA);
     y = await make('9592', 'Хүргэлт 02 борлуулалт', supplierC);
     z = await make('9593', 'Хүргэлт 03 түүх', supplierC);
-    // Y: 108 left after 900 sold over the window: about 11 days of cover, «Дуусаж буй» with the
+    // Y: 50 left after 900 sold in the window at 5 a day: 10 days of cover, «Дуусаж буй» with the
     // default 5 + 7 days. Written before any reorder read: the window keeps past sales a while.
     const adjusted = (
       await http()
@@ -254,7 +258,7 @@ describe('delivery times and the purchase plan', () => {
         .send({
           warehouseId: w1.id,
           reason: 'SURPLUS',
-          lines: [{ productUnitId: pcs(y), enteredQty: '1008', binId: bin, unitCost: '1000' }],
+          lines: [{ productUnitId: pcs(y), enteredQty: '950', binId: bin, unitCost: '1000' }],
         })
         .expect(201)
     ).body as { id: number };
@@ -266,6 +270,9 @@ describe('delivery times and the purchase plan', () => {
       .send({})
       .expect(200);
     await sold(y, 900);
+    // In stock through the whole window: in long before it, out again today (test data).
+    await sold(y, -1000, addDays(businessDate(), -200), 'ADJUSTMENT');
+    await sold(y, 1000, businessDate(), 'ADJUSTMENT');
   });
   afterAll(async () => {
     await expectReconciled(app);
@@ -434,13 +441,18 @@ describe('delivery times and the purchase plan', () => {
   it('learns the supplier’s lead time and feeds the status and the suggestion', async () => {
     // No delivery of C yet: the default.
     const before = await reorderRow(y);
-    expect(before.lead).toEqual({ days: 5, samples: 0 });
+    expect(before.lead).toEqual({
+      days: 5,
+      samples: 0,
+      cycleDays: 15,
+      cycleSamples: 0,
+      safetyDays: 7,
+    });
     expect(before.status).toBe('LOW');
-    expect(before.suggestion.target).toBe(
-      new Decimal(900).times(27).div(salesDays).toDecimalPlaces(3).toFixed(),
-    );
-    // Three deliveries of C, each stamped by its moves; their days made 2, 3 and 9.5 (test data).
-    const days = ['2 days', '3 days', '9 days 12 hours'];
+    expect(before.suggestion.target).toBe(yDaily.times(27).toDecimalPlaces(3).toFixed());
+    // Three deliveries of C, each stamped by its moves; their days from the supplier's line being
+    // opened made 2, 3 and 4 (test data).
+    const days = ['2 days', '3 days', '4 days'];
     for (const span of days) {
       const orderId = await newOrder(supplierC);
       await order(orderId, supplierC, z, '1');
@@ -454,7 +466,7 @@ describe('delivery times and the purchase plan', () => {
       );
       expect(stamped.rows[0]).toEqual({ sent: true, arrived: true });
       await sql.query(
-        `UPDATE purchase_order_suppliers SET sent_at = arrived_at - $2::interval WHERE order_id = $1`,
+        `UPDATE purchase_order_suppliers SET created_at = arrived_at - $2::interval WHERE order_id = $1`,
         [orderId, span],
       );
     }
@@ -468,18 +480,25 @@ describe('delivery times and the purchase plan', () => {
       [open],
     );
     expect(cleared.rows[0]?.sent_at).toBeNull();
-    // Median 3 days: «Дуусаж буй» below 3 + 7 = 10 days, so about 11 days is normal now; the
-    // suggestion brings 3 + 15 + 7 = 25 days of sales.
+    // Median 3 days, the slowest one day later: 3 + 1 safety days, so «Дуусаж буй» below 3 + 4 = 7
+    // days and 10 days of cover is normal now. Its orders came a day or so apart: the cycle is
+    // the floor of 3 days. The suggestion brings 3 + 3 + 4 = 10 days of sales: what Y holds.
     const after = await reorderRow(y);
-    expect(after.lead).toEqual({ days: 3, samples: 3 });
-    expect(after.status).toBe('OK');
-    const target = new Decimal(900).times(25).div(salesDays);
-    expect(after.suggestion).toMatchObject({
-      target: target.toDecimalPlaces(3).toFixed(),
-      qty: target.minus(108).ceil().toFixed(),
+    expect(after.lead).toEqual({
+      days: 3,
+      samples: 3,
+      cycleDays: 3,
+      cycleSamples: 3,
+      safetyDays: 4,
     });
-    // A's one delivery above took minutes: at least one day.
-    expect((await reorderRow(x)).lead).toEqual({ days: 1, samples: 1 });
+    expect(after.status).toBe('OK');
+    expect(after.suggestion).toMatchObject({
+      target: yDaily.times(10).toDecimalPlaces(3).toFixed(),
+      targetDays: 10,
+      qty: '0',
+    });
+    // A's one delivery above took minutes: half a day at least.
+    expect((await reorderRow(x)).lead).toMatchObject({ days: 0.5, samples: 1 });
   });
 
   it('puts the supplier on the truck chosen with its delivery and weighs the truck’s day', async () => {

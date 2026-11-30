@@ -47998,7 +47998,8 @@
                 "OUT",
                 "SURGE",
                 "OVERSTOCK",
-                "TRANSFER"
+                "TRANSFER",
+                "NO_SUPPLIER"
               ]
             }
           },
@@ -48760,6 +48761,62 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/plans/suppliers/{supplierId}/min-order": {
+      "put": {
+        "operationId": "PurchasePlans_setMinOrder",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchasePlanSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierMinOrderResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A supplier's smallest order, MNT (ADR-0264); null or 0 removes it.",
         "tags": [
           "procurement"
         ]
@@ -106628,12 +106685,17 @@
           },
           "monthlySales": {
             "type": "string",
-            "description": "Average sales per month over the last full months"
+            "description": "Forecast sales per 30 days: the window’s sales over the days in stock × trend × season"
           },
           "daysLeft": {
             "type": "string",
             "nullable": true,
             "description": "Days of cover; null without sales"
+          },
+          "daysWithIncoming": {
+            "type": "string",
+            "nullable": true,
+            "description": "Days of cover with what is on the way; null without sales"
           },
           "status": {
             "enum": [
@@ -106655,6 +106717,7 @@
           "minQty",
           "monthlySales",
           "daysLeft",
+          "daysWithIncoming",
           "status",
           "warehouseId"
         ]
@@ -106686,6 +106749,14 @@
             "type": "string",
             "description": "The stock to reach over every location, base units"
           },
+          "targetDays": {
+            "type": "number",
+            "description": "The days of sales the target is: delivery + cycle + safety"
+          },
+          "overMax": {
+            "type": "boolean",
+            "description": "The sales need more than the summed maximum (ADR-0264)"
+          },
           "qty": {
             "type": "string",
             "description": "Whole units of `unit` to order; 0: nothing suggested"
@@ -106707,6 +106778,8 @@
         },
         "required": [
           "target",
+          "targetDays",
+          "overMax",
           "qty",
           "base",
           "unit"
@@ -106745,11 +106818,58 @@
           "samples": {
             "type": "number",
             "description": "Deliveries it was learned from; 0: the default"
+          },
+          "cycleDays": {
+            "type": "number",
+            "description": "The usual days between its orders (ADR-0264)"
+          },
+          "cycleSamples": {
+            "type": "number",
+            "description": "Gaps between orders it was learned from; 0: the default"
+          },
+          "safetyDays": {
+            "type": "number",
+            "description": "Safety days against a late delivery (ADR-0264)"
           }
         },
         "required": [
           "days",
-          "samples"
+          "samples",
+          "cycleDays",
+          "cycleSamples",
+          "safetyDays"
+        ]
+      },
+      "ReorderRate": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "string",
+            "description": "The days its sales are divided by (in stock, at least 14)"
+          },
+          "stockedDays": {
+            "type": "number",
+            "description": "The days of the window it had stock or sold"
+          },
+          "trend": {
+            "type": "string",
+            "description": "The recent four weeks against the window; 1: steady"
+          },
+          "season": {
+            "type": "string",
+            "description": "Last year’s next 30 days against its window; 1: none known"
+          },
+          "factor": {
+            "type": "string",
+            "description": "trend × season"
+          }
+        },
+        "required": [
+          "days",
+          "stockedDays",
+          "trend",
+          "season",
+          "factor"
         ]
       },
       "ReorderArrival": {
@@ -106795,12 +106915,17 @@
           },
           "monthlySales": {
             "type": "string",
-            "description": "Average sales per month over the last full months"
+            "description": "Forecast sales per 30 days: the window’s sales over the days in stock × trend × season"
           },
           "daysLeft": {
             "type": "string",
             "nullable": true,
             "description": "Days of cover; null without sales"
+          },
+          "daysWithIncoming": {
+            "type": "string",
+            "nullable": true,
+            "description": "Days of cover with what is on the way; null without sales"
           },
           "status": {
             "enum": [
@@ -106862,6 +106987,14 @@
           "lead": {
             "$ref": "#/components/schemas/ReorderLead"
           },
+          "rate": {
+            "description": "How the sales are forecast (ADR-0264)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderRate"
+              }
+            ]
+          },
           "arrival": {
             "nullable": true,
             "description": "The earliest expected delivery of the goods on the way (ADR-0259)",
@@ -106881,6 +107014,7 @@
           "minQty",
           "monthlySales",
           "daysLeft",
+          "daysWithIncoming",
           "status",
           "productId",
           "sku",
@@ -106893,6 +107027,7 @@
           "suggestion",
           "skip",
           "lead",
+          "rate",
           "arrival"
         ]
       },
@@ -106989,6 +107124,10 @@
           "salesDays": {
             "type": "number"
           },
+          "recentFrom": {
+            "type": "string",
+            "description": "First day of the recent weeks weighed for the trend"
+          },
           "attentionDays": {
             "type": "number",
             "description": "Days of cover below which a product is running low"
@@ -107012,6 +107151,7 @@
           "salesFrom",
           "salesTo",
           "salesDays",
+          "recentFrom",
           "attentionDays",
           "targetDays",
           "refreshedAt"
@@ -107035,6 +107175,9 @@
           "TRANSFER": {
             "type": "number"
           },
+          "NO_SUPPLIER": {
+            "type": "number"
+          },
           "PLAN": {
             "type": "number",
             "description": "0 without procurement.prices.read"
@@ -107046,6 +107189,7 @@
           "SURGE",
           "OVERSTOCK",
           "TRANSFER",
+          "NO_SUPPLIER",
           "PLAN"
         ]
       },
@@ -107321,6 +107465,13 @@
               "$ref": "#/components/schemas/ReorderAlertTransfer"
             }
           },
+          "noSupplier": {
+            "description": "Out or running low without a main supplier (ADR-0264)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderAlertProduct"
+            }
+          },
           "plan": {
             "nullable": true,
             "description": "Null without procurement.prices.read",
@@ -107342,6 +107493,7 @@
           "surge",
           "overstock",
           "transfers",
+          "noSupplier",
           "plan",
           "computedAt"
         ]
@@ -107460,6 +107612,11 @@
             ],
             "type": "string",
             "description": "Why the caller may not write it"
+          },
+          "unitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Last purchase price of one suggested unit, MNT; price readers only (ADR-0264)"
           }
         },
         "required": [
@@ -107470,7 +107627,33 @@
           "daysLeft",
           "suggestion",
           "line",
-          "blocked"
+          "blocked",
+          "unitPrice"
+        ]
+      },
+      "ReorderBulkMoney": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "nullable": true,
+            "description": "This month’s plan, MNT"
+          },
+          "planLeft": {
+            "type": "string",
+            "nullable": true,
+            "description": "plan − (received + ordered) this month; null without a plan"
+          },
+          "minOrder": {
+            "type": "string",
+            "nullable": true,
+            "description": "The supplier’s smallest order"
+          }
+        },
+        "required": [
+          "plan",
+          "planLeft",
+          "minOrder"
         ]
       },
       "ReorderBulkPreview": {
@@ -107497,6 +107680,16 @@
             "items": {
               "$ref": "#/components/schemas/ReorderBulkItem"
             }
+          },
+          "money": {
+            "nullable": true,
+            "description": "Null without procurement.prices.read",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderBulkMoney"
+              }
+            ]
           }
         },
         "required": [
@@ -107504,7 +107697,8 @@
           "supplierName",
           "orders",
           "orderId",
-          "items"
+          "items",
+          "money"
         ]
       },
       "ReorderBulkRequestLine": {
@@ -108094,6 +108288,11 @@
           },
           "supplierName": {
             "type": "string"
+          },
+          "minOrder": {
+            "type": "string",
+            "nullable": true,
+            "description": "The supplier’s smallest order, MNT (ADR-0264); null: none entered"
           }
         },
         "required": [
@@ -108105,7 +108304,8 @@
           "totalPct",
           "supplierId",
           "supplierCode",
-          "supplierName"
+          "supplierName",
+          "minOrder"
         ]
       },
       "PurchasePlanFigures": {
@@ -108207,6 +108407,22 @@
           "supplierId",
           "month",
           "plan"
+        ]
+      },
+      "SupplierMinOrderResult": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number"
+          },
+          "minOrder": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "supplierId",
+          "minOrder"
         ]
       },
       "PurchasePlanCopyResult": {

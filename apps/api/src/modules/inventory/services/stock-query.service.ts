@@ -632,6 +632,20 @@ export class StockQueryService {
     return this.posting.outflowWithTransfers(productIds, from, to);
   }
 
+  /**
+   * The days each product could be sold over `from` … `to` and over `recentFrom` … `to`, its stock
+   * over `warehouseIds` taken together (ADR-0264): product → { days, recentDays }.
+   */
+  stockedDaysOf(
+    productIds: readonly number[],
+    warehouseIds: readonly number[],
+    from: string,
+    to: string,
+    recentFrom: string,
+  ): Promise<Map<number, { days: number; recentDays: number }>> {
+    return this.posting.stockedDays(productIds, warehouseIds, from, to, recentFrom);
+  }
+
   /** The outflow per calendar month (ADR-0118): product → warehouse → `YYYY-MM` → base quantity. */
   outflowByMonth(
     productIds: readonly number[],

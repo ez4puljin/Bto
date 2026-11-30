@@ -15,6 +15,7 @@ import {
   purchaseOrders,
   purchaseOrderSuppliers,
   purchasePlans,
+  supplierOrderRules,
 } from '../schema';
 import { MANAGE } from './support';
 
@@ -53,13 +54,15 @@ export interface PlanRow {
   receivedPct: Decimal | null;
   /** (received + ordered) ÷ plan, %. */
   totalPct: Decimal | null;
+  /** The supplier's smallest order, MNT (ADR-0264); null: none entered. */
+  minOrder: Decimal | null;
 }
 
 export interface PlanMonth {
   month: string;
   rows: PlanRow[];
   /** The sums of the rows; percentages over the summed plans. */
-  totals: Omit<PlanRow, 'supplierId' | 'supplierCode' | 'supplierName'>;
+  totals: Omit<PlanRow, 'supplierId' | 'supplierCode' | 'supplierName' | 'minOrder'>;
   /** May enter and change the plans (managers). */
   canEdit: boolean;
 }
@@ -129,6 +132,7 @@ export class PurchasePlansService {
     );
     const received = await this.receivedIn(month, supplierId);
     const ordered = await this.orderedIn(month, supplierId);
+    const minOrders = await this.minOrdersOf(supplierId === undefined ? undefined : [supplierId]);
     const ids = new Set<number>([...plans.keys(), ...received.keys(), ...ordered.keys()]);
     if (supplierId !== undefined) ids.add(supplierId);
     const suppliers = (await this.suppliers.getMany([...ids])).filter(
@@ -151,6 +155,7 @@ export class PurchasePlansService {
           total,
           receivedPct: pct(got, plan),
           totalPct: pct(total, plan),
+          minOrder: minOrders.get(supplier.id) ?? null,
         };
       })
       .sort((a, b) => a.supplierName.localeCompare(b.supplierName));
@@ -241,6 +246,99 @@ export class PurchasePlansService {
       }
       return { supplierId, month, plan: amount };
     });
+  }
+
+  /** Each supplier's smallest order (ADR-0264); `undefined`: every supplier with one. */
+  async minOrdersOf(supplierIds?: readonly number[]): Promise<Map<number, Decimal>> {
+    if (supplierIds !== undefined && supplierIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        supplierId: supplierOrderRules.supplierId,
+        amount: supplierOrderRules.minOrderAmount,
+      })
+      .from(supplierOrderRules)
+      .where(
+        supplierIds === undefined
+          ? undefined
+          : inArray(supplierOrderRules.supplierId, [...supplierIds]),
+      );
+    return new Map(rows.map((row) => [row.supplierId, row.amount]));
+  }
+
+  /**
+   * Enters, changes or (null) removes a supplier's smallest order, MNT (ADR-0264); managers only,
+   * audited as `CREATE` / `UPDATE` / `DELETE supplier_order_rules`.
+   */
+  setMinOrder(
+    ctx: AuthContext,
+    supplierId: number,
+    amount: Decimal | null,
+  ): Promise<{ supplierId: number; minOrder: Decimal | null }> {
+    assertManager(ctx);
+    if (amount !== null && (amount.lt(0) || amount.decimalPlaces() > 2)) {
+      throw invalid('amount', 'min', 'an amount of at least 0 with at most 2 decimals');
+    }
+    return inTransaction(this.db, async (tx) => {
+      const [supplier] = await this.suppliers.getMany([supplierId], tx);
+      if (!supplier) throw notFound('supplier', supplierId);
+      const [current] = await tx
+        .select()
+        .from(supplierOrderRules)
+        .where(eq(supplierOrderRules.supplierId, supplierId))
+        .for('update');
+      const entityId = String(supplierId);
+      if (amount === null || amount.isZero()) {
+        if (current) {
+          await tx.delete(supplierOrderRules).where(eq(supplierOrderRules.supplierId, supplierId));
+          await this.audit.record(tx, ctx, {
+            action: 'DELETE',
+            entity: 'supplier_order_rules',
+            entityId,
+            before: { minOrderAmount: current.minOrderAmount.toFixed(2) },
+          });
+        }
+        return { supplierId, minOrder: null };
+      }
+      if (current) {
+        if (!current.minOrderAmount.equals(amount)) {
+          await tx
+            .update(supplierOrderRules)
+            .set({ minOrderAmount: amount, updatedBy: actorUserId(ctx), updatedAt: sql`now()` })
+            .where(eq(supplierOrderRules.supplierId, supplierId));
+          await this.audit.record(tx, ctx, {
+            action: 'UPDATE',
+            entity: 'supplier_order_rules',
+            entityId,
+            before: { minOrderAmount: current.minOrderAmount.toFixed(2) },
+            after: { minOrderAmount: amount.toFixed(2) },
+          });
+        }
+      } else {
+        await tx.insert(supplierOrderRules).values({
+          supplierId,
+          minOrderAmount: amount,
+          createdBy: actorUserId(ctx),
+          updatedBy: actorUserId(ctx),
+        });
+        await this.audit.record(tx, ctx, {
+          action: 'CREATE',
+          entity: 'supplier_order_rules',
+          entityId,
+          after: { supplierId, minOrderAmount: amount.toFixed(2) },
+        });
+      }
+      return { supplierId, minOrder: amount };
+    });
+  }
+
+  /** The last purchase price per base unit of each product (the plan's «Захиалсан» uses it). */
+  async lastBasePrices(productIds: readonly number[]): Promise<Map<number, Decimal>> {
+    return new Map(
+      (await this.receipts.lastPrices(productIds)).map((price) => [
+        price.productId,
+        price.basePrice,
+      ]),
+    );
   }
 
   /**

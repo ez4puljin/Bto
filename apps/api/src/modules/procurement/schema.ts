@@ -359,3 +359,22 @@ export const purchasePlans = pgTable(
     check('purchase_plans_amount', sql`${t.amount} >= 0`),
   ],
 );
+
+/**
+ * A supplier's ordering rule (ADR-0264): the smallest order it takes, MNT, entered by a manager on
+ * «Худалдан авалтын төлөвлөгөө»; «Саналыг захиалгад нэмэх» warns when the chosen lines fall short.
+ */
+export const supplierOrderRules = pgTable(
+  'supplier_order_rules',
+  {
+    supplierId: ref('supplier_id')
+      .primaryKey()
+      .references(() => suppliers.id),
+    minOrderAmount: money('min_order_amount').notNull(),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+    updatedBy: userRef('updated_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('supplier_order_rules_amount', sql`${t.minOrderAmount} >= 0`)],
+);

@@ -918,6 +918,13 @@
       "when": 1796033631182,
       "tag": "0134_marketing_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1796052121405,
+      "tag": "0135_supplier_order_rules",
+      "breakpoints": true
     }
   ]
 }
