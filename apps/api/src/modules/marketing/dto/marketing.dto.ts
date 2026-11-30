@@ -11,6 +11,7 @@ import {
   IsString,
   Length,
   Matches,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { queryBoolean, queryInteger } from '../../../common/pagination/page';
@@ -21,6 +22,8 @@ import {
   type ImageQuality,
 } from '../services/image-settings-flow.service';
 import {
+  PRODUCT_FACTS,
+  type ProductFact,
   SKILL_FIELD_TYPES,
   SKILL_SHAPES,
   type SkillFieldType,
@@ -38,6 +41,14 @@ export class MarketingSkillFieldDto {
   @ApiProperty() required: boolean;
   @ApiProperty({ type: String, nullable: true }) placeholder: string | null;
   @ApiProperty({ type: [String], description: "A select's choices" }) options: string[];
+  @ApiProperty({
+    type: String,
+    enum: PRODUCT_FACTS,
+    nullable: true,
+    description: 'Filled from the chosen product (ADR-0265)',
+  })
+  fill: ProductFact | null;
+  @ApiProperty({ description: 'A check that starts ticked' }) checked: boolean;
 }
 
 @ApiSchema({ name: 'MarketingSkill' })
@@ -109,6 +120,19 @@ export class AdImageDto {
   savedId: number | null;
 }
 
+@ApiSchema({ name: 'MarketingProductFacts' })
+export class ProductFactsDto {
+  @ApiProperty() name: string;
+  @ApiProperty({ type: String, nullable: true, description: '«15 900₮», before the discounts' })
+  regularPrice: string | null;
+  @ApiProperty({ type: String, nullable: true, description: '«12 900₮», with the discounts' })
+  price: string | null;
+  @ApiProperty({ type: String, nullable: true, description: '«-20%»; null without a discount' })
+  discount: string | null;
+  @ApiProperty({ type: String, enum: ['RETAIL', 'WHOLESALE'], nullable: true })
+  list: 'RETAIL' | 'WHOLESALE' | null;
+}
+
 @ApiSchema({ name: 'MarketingGalleryQuery' })
 export class GalleryQueryDto {
   @ApiPropertyOptional({ description: 'The last id of the previous page' })
@@ -159,6 +183,8 @@ export class ImageSettingsDto {
   @ApiProperty() secretReady: boolean;
   @ApiProperty() model: string;
   @ApiProperty({ enum: IMAGE_QUALITIES }) quality: ImageQuality;
+  @ApiProperty({ type: String, nullable: true, description: 'The name on every picture' })
+  brandName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) updatedAt: Date | null;
   @ApiProperty({ type: String, nullable: true }) updatedBy: string | null;
 }
@@ -189,6 +215,17 @@ export class UpdateImageSettingsDto {
   @IsOptional()
   @IsIn(IMAGE_QUALITIES)
   quality?: ImageQuality;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'The company name written on every picture; null or empty writes none',
+  })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(80)
+  brandName?: string | null;
 }
 
 @ApiSchema({ name: 'MarketingImageSettingsTestRequest' })

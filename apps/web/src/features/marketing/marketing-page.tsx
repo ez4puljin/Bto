@@ -10,6 +10,7 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
@@ -35,6 +36,7 @@ import {
   pngBlobOf,
   useAdImage,
   useMarketingSkills,
+  useFetchProductFacts,
   useMarketingStatus,
   useRefreshGallery,
   useStartAdImage,
@@ -186,11 +188,36 @@ function SkillDialog(props: {
   const start = useStartAdImage();
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      skill.fields
-        .filter((field) => field.type === 'select' && field.required && field.options.length > 0)
-        .map((field) => [field.key, field.options[0] ?? '']),
+      skill.fields.flatMap((field): [string, string][] => {
+        if (field.type === 'select' && field.required && field.options.length > 0) {
+          return [[field.key, field.options[0] ?? '']];
+        }
+        return field.type === 'check' && field.checked ? [[field.key, '1']] : [];
+      }),
     ),
   );
+  const facts = useFetchProductFacts();
+  const [filling, setFilling] = useState(false);
+  // ADR-0265: a chosen product fills its name, prices and discount into the fields that ask
+  const fillFrom = async (productId: number) => {
+    if (!skill.fields.some((field) => field.fill)) return;
+    setFilling(true);
+    try {
+      const known = await facts(productId);
+      const next: Record<string, string> = {};
+      for (const field of skill.fields) {
+        if (!field.fill) continue;
+        const value = known[field.fill];
+        next[field.key] = value ?? '';
+      }
+      setValues((before) => ({ ...before, ...next }));
+      setMissing((before) => before.filter((key) => !(key in next) || !next[key]));
+    } catch {
+      // the fields stay as typed: the person fills them by hand
+    } finally {
+      setFilling(false);
+    }
+  };
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   useRevokeOnUnmount(photos);
   const [productNames, setProductNames] = useState<Record<string, string>>({});
@@ -252,9 +279,16 @@ function SkillDialog(props: {
                 onProduct={(id, name) => {
                   set(field.key, id);
                   setProductNames((before) => ({ ...before, [field.key]: name }));
+                  void fillFrom(Number.parseInt(id, 10));
                 }}
               />
             ))}
+            {filling ? (
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 aria-hidden className="size-4 animate-spin" />
+                {t('marketing.filling')}
+              </p>
+            ) : null}
             <FormField label={t('marketing.photos.label')}>
               <PhotoPicker photos={photos} onChange={setPhotos} />
             </FormField>
@@ -338,6 +372,18 @@ function SkillFieldInput(props: {
           />
         )}
       </FormField>
+    );
+  }
+  if (field.type === 'check') {
+    return (
+      <label htmlFor={id} className="flex items-center gap-3 text-sm touch:min-h-11">
+        <Checkbox
+          id={id}
+          checked={props.value === '1'}
+          onCheckedChange={(next) => props.onChange(next === true ? '1' : '')}
+        />
+        {field.label}
+      </label>
     );
   }
   if (field.type === 'select') {

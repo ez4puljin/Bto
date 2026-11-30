@@ -20,8 +20,7 @@ order: 30
 ## Prompt
 
 A square business-to-business wholesale offer picture for shop owners. Several boxes and a
-neat stack of the product "{{product}}" in a clean warehouse setting, trustworthy and
-professional, deep blue and white colours.
+neat stack of the product "{{product}}", trustworthy and professional.
 
 Text on the picture, in Mongolian exactly as written:
 - The headline "{{headline}}" at the top.

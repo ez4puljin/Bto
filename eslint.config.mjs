@@ -104,7 +104,7 @@ const MODULE_DEPS = {
   'stock-problems': ['identity', 'catalog', 'partners', 'inventory', 'pos'],
   // «Маркетингийн зураг» (ADR-0261): product names and photos (catalog) for advertising pictures;
   // it writes only its own settings; nobody imports it.
-  marketing: ['identity', 'catalog'],
+  marketing: ['identity', 'catalog', 'pricing'], // ADR-0265: a product's prices for its skill fields
   // ADR-0062: sales only for the SALE_LISTENER token, its payload type and the order's foreign key.
   // ADR-0082: sales' ORDER_LISTENER, finance's PAYMENT_LISTENER, the invoice and payment foreign
   // keys and the open invoices the reminders read.

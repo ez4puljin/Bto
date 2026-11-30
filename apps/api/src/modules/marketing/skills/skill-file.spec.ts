@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { loadSkills, parseSkill, renderPrompt, SkillFileError } from './skill-file';
+import { loadSkills, parseSkill, parseStyles, renderPrompt, SkillFileError } from './skill-file';
 
 const SAMPLE = `---
 title: Sample
@@ -31,6 +31,7 @@ describe('marketing skill files (ADR-0261)', () => {
       ['price', 'text', true],
       ['badge', 'text', false],
       ['tone', 'select', true],
+      ['extra', 'textarea', false],
     ]);
     expect(skill.fields[1]?.placeholder).toBe('9 900');
     expect(skill.fields[3]?.options).toEqual(['Bright', 'Calm']);
@@ -66,15 +67,84 @@ describe('marketing skill files (ADR-0261)', () => {
 
   it('loads every shipped skill without a fault', () => {
     const problems: string[] = [];
-    const { skills, common } = loadSkills(join(__dirname), (message) => problems.push(message));
+    const { skills, common, styles } = loadSkills(join(__dirname), (message) =>
+      problems.push(message),
+    );
     expect(problems).toEqual([]);
     expect(common).toMatch(/Mongolian Cyrillic/);
+    expect(styles.length).toBeGreaterThan(5);
     expect(skills.map((skill) => skill.id)).toEqual([
       'sale-poster',
       'new-product',
       'wholesale-offer',
       'social-post',
       'holiday-greeting',
+    ]);
+  });
+
+  it('reads the product a field fills from and a check that starts ticked (ADR-0265)', () => {
+    const skill = parseSkill(
+      'facts',
+      `---
+title: Facts
+---
+
+| key | type | label | required | hint | fill |
+| --- | --- | --- | --- | --- | --- |
+| product | product | Product | yes | | |
+| was | text | Was | no | 15 900₮ | regularPrice |
+| off | text | Off | no | -20% | discount |
+| showOff | check | Show it | | yes | |
+
+## Prompt
+
+{{product}} was {{was}}.{{#showOff}}{{#off}} Badge "{{off}}".{{/off}}{{/showOff}}
+`,
+    );
+    expect(skill.fields.map((field) => [field.key, field.fill, field.checked])).toEqual([
+      ['product', null, false],
+      ['was', 'regularPrice', false],
+      ['off', 'discount', false],
+      ['showOff', null, true],
+      ['extra', null, false],
+    ]);
+    const values = { product: 'Tea', was: '15 900₮', off: '-20%' };
+    expect(renderPrompt(skill, { ...values, showOff: '1' }, '')).toBe(
+      'Tea was 15 900₮. Badge "-20%".',
+    );
+    expect(renderPrompt(skill, values, '')).toBe('Tea was 15 900₮.');
+    expect(() =>
+      parseSkill(
+        'bad',
+        SAMPLE.replace(
+          '| price | text | Price | yes | 9 900 |',
+          '| price | text | Price | yes | 9 900 | cost |',
+        ),
+      ),
+    ).toThrow(SkillFileError);
+  });
+
+  it('adds the style, the name, the logo corner and the extra wishes after the rules', () => {
+    const skill = parseSkill('sample', SAMPLE);
+    const prompt = renderPrompt(
+      skill,
+      { product: 'Tea', price: '9 900', tone: 'Calm', extra: 'blue  please' },
+      'RULES',
+      { style: 'Paper collage.', brand: 'Оргил', logo: true },
+    );
+    const at = (text: string) => prompt.indexOf(text);
+    expect(at('Visual style for this picture: Paper collage.')).toBeGreaterThan(at('End.'));
+    expect(prompt).toContain('"Оргил"');
+    expect(prompt).toContain('top-right corner');
+    expect(at('RULES')).toBeGreaterThan(at('top-right corner'));
+    expect(at('Extra wishes from the store')).toBeGreaterThan(at('RULES'));
+    expect(prompt).toContain('blue please');
+  });
+
+  it('reads the styles as the list lines below the prompt heading', () => {
+    expect(parseStyles('# Styles\n\nNotes.\n\n## Prompt\n\n- One.\n- Two.\nnot a line\n')).toEqual([
+      'One.',
+      'Two.',
     ]);
   });
 });

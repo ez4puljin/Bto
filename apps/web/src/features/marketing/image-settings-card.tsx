@@ -63,9 +63,14 @@ function ImageSettingsForm({ view }: { view: ImageSettings }) {
   const [key, setKey] = useState('');
   const [model, setModel] = useState(view.model);
   const [quality, setQuality] = useState(view.quality);
+  const [brandName, setBrandName] = useState(view.brandName ?? '');
   const [check, setCheck] = useState<ImageCheck | null>(null);
   const typed = key.trim();
-  const changed = typed.length >= 8 || model.trim() !== view.model || quality !== view.quality;
+  const changed =
+    typed.length >= 8 ||
+    model.trim() !== view.model ||
+    quality !== view.quality ||
+    brandName.trim() !== (view.brandName ?? '');
 
   const save = async () => {
     const saved = await settle(
@@ -73,6 +78,7 @@ function ImageSettingsForm({ view }: { view: ImageSettings }) {
         ...(typed ? { apiKey: typed } : {}),
         model: model.trim(),
         quality,
+        brandName: brandName.trim() || null,
       }),
     );
     if (saved) {
@@ -149,6 +155,19 @@ function ImageSettingsForm({ view }: { view: ImageSettings }) {
           </NativeSelect>
         </FormField>
       </div>
+      <FormField
+        label={t('aiSettings.image.brandName')}
+        htmlFor="marketing-image-brand"
+        hint={t('aiSettings.image.brandHint')}
+      >
+        <Input
+          id="marketing-image-brand"
+          className="sm:w-80"
+          maxLength={80}
+          value={brandName}
+          onChange={(event) => setBrandName(event.target.value)}
+        />
+      </FormField>
       {check ? <CheckLine check={check} /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button

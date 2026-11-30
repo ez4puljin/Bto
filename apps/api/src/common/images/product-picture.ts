@@ -154,3 +154,42 @@ export async function composedPicture(
       .toBuffer();
   });
 }
+
+/**
+ * An advertising picture with the company's logo in its top-right corner (ADR-0265): the logo
+ * scaled to a fifth of the width (at most a sixth of the height), on a white rounded card so it
+ * reads on any background. The model is asked to leave that corner plain. Returns a PNG.
+ */
+export async function stampedAd(png: Buffer, logo: Buffer): Promise<Buffer> {
+  return reading(async () => {
+    const sharp = await vips();
+    const meta = await (await open(png)).metadata();
+    const margin = Math.round(meta.width * 0.03);
+    const pad = Math.round(meta.width * 0.012);
+    const fitted = await (
+      await open(logo)
+    )
+      .resize({
+        width: Math.round(meta.width * 0.2),
+        height: Math.round(meta.height / 6),
+        fit: 'inside',
+        withoutEnlargement: false,
+      })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+    const cardWidth = fitted.info.width + pad * 2;
+    const cardHeight = fitted.info.height + pad * 2;
+    const radius = Math.round(pad * 1.5);
+    const card = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${cardWidth}" height="${cardHeight}"><rect width="${cardWidth}" height="${cardHeight}" rx="${radius}" ry="${radius}" fill="#ffffff" fill-opacity="0.92"/></svg>`,
+    );
+    const left = meta.width - margin - cardWidth;
+    return sharp(png)
+      .composite([
+        { input: card, left, top: margin },
+        { input: fitted.data, left: left + pad, top: margin + pad },
+      ])
+      .png()
+      .toBuffer();
+  });
+}
