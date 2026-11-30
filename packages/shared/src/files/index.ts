@@ -47,6 +47,13 @@ export const FILE_KINDS = {
     visibility: 'private',
     permissions: ['catalog.products.register'],
   },
+  /** A photo given to «Маркетингийн зураг» for the model to use (ADR-0263), private, never attached. */
+  'marketing.photo': {
+    contentTypes: IMAGE_TYPES,
+    maxBytes: 5 * 1024 * 1024,
+    visibility: 'private',
+    permissions: ['marketing.images.create'],
+  },
   /** The company's logo drawn on a product picture made by «AI ашиглах» (ADR-0198). */
   'ai.picture_stamp': {
     contentTypes: IMAGE_TYPES,

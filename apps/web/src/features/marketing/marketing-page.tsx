@@ -1,5 +1,5 @@
-import { Download, ImagePlus, Loader2, RefreshCw, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Download, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { type PickedPhoto, PhotoPicker } from './photo-picker';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -26,6 +27,7 @@ import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
 import { ProductSearch } from '../inventory/shared';
 import {
+  adImageFailureCodeOf,
   adImageFailureOf,
   type MarketingSkill,
   type MarketingSkillField,
@@ -176,7 +178,15 @@ function SkillDialog(props: {
   const { t } = useTranslation();
   const { skill } = props;
   const start = useStartAdImage();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      skill.fields
+        .filter((field) => field.type === 'select' && field.required && field.options.length > 0)
+        .map((field) => [field.key, field.options[0] ?? '']),
+    ),
+  );
+  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  useRevokeOnUnmount(photos);
   const [productNames, setProductNames] = useState<Record<string, string>>({});
   const [missing, setMissing] = useState<string[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -189,11 +199,20 @@ function SkillDialog(props: {
   const submit = async () => {
     const empty = skill.fields
       .filter((field) => field.required && !(values[field.key] ?? '').trim())
+      // a photo of their own stands in for the product (ADR-0263)
+      .filter((field) => !(field.type === 'product' && photos.length > 0))
       .map((field) => field.key);
     setMissing(empty);
-    if (empty.length > 0) return;
+    if (empty.length > 0) {
+      document.getElementById(`marketing-field-${empty[0]}`)?.focus();
+      return;
+    }
     try {
-      const { id } = await start.mutateAsync({ skillId: skill.id, values });
+      const { id } = await start.mutateAsync({
+        skillId: skill.id,
+        values,
+        ...(photos.length > 0 ? { photoFileIds: photos.map((photo) => photo.fileId) } : {}),
+      });
       setCurrent(id);
       props.onStarted(id);
     } catch {
@@ -230,6 +249,14 @@ function SkillDialog(props: {
                 }}
               />
             ))}
+            <FormField label={t('marketing.photos.label')}>
+              <PhotoPicker photos={photos} onChange={setPhotos} />
+            </FormField>
+            {missing.length > 0 ? (
+              <p role="alert" className="text-sm text-destructive">
+                {t('marketing.missingFields')}
+              </p>
+            ) : null}
             <ProblemAlert problem={problemFromError(start.error)} />
             <button type="submit" hidden aria-hidden tabIndex={-1} />
           </form>
@@ -237,7 +264,10 @@ function SkillDialog(props: {
             {current ? (
               <PictureView id={current} skill={skill} large />
             ) : (
-              <ImagePlus aria-hidden className="size-10 text-muted-foreground" />
+              <div className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
+                <Sparkles aria-hidden className="size-10" />
+                <span>{t('marketing.previewHint')}</span>
+              </div>
             )}
           </div>
         </div>
@@ -356,10 +386,17 @@ function PictureView(props: { id: string; skill: MarketingSkill; large?: boolean
   }
   if (data.status === 'FAILED' || !url) {
     return (
-      <p role="alert" className="flex items-center gap-2 p-4 text-sm text-destructive">
-        <RefreshCw aria-hidden className="size-4 shrink-0" />
-        {t(`marketing.${adImageFailureOf(data)}`)}
-      </p>
+      <div role="alert" className="flex flex-col gap-1 p-4 text-sm text-destructive">
+        <p className="flex items-center gap-2">
+          <RefreshCw aria-hidden className="size-4 shrink-0" />
+          {t(`marketing.${adImageFailureOf(data)}`)}
+        </p>
+        {adImageFailureCodeOf(data) ? (
+          <p className="text-xs text-muted-foreground">
+            {t('marketing.failureCode', { code: adImageFailureCodeOf(data) })}
+          </p>
+        ) : null}
+      </div>
     );
   }
   return (
@@ -399,4 +436,16 @@ function useObjectUrl(base64: string | null | undefined): string | null {
     return () => URL.revokeObjectURL(next);
   }, [blob]);
   return url;
+}
+
+/** Frees the photos' preview URLs when the window closes. */
+function useRevokeOnUnmount(photos: PickedPhoto[]) {
+  const latest = useRef(photos);
+  latest.current = photos;
+  useEffect(
+    () => () => {
+      for (const photo of latest.current) URL.revokeObjectURL(photo.url);
+    },
+    [],
+  );
 }

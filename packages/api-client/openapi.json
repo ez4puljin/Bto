@@ -58406,6 +58406,7 @@
               "catalog.product_image",
               "catalog.product_thumb",
               "catalog.ai_photo",
+              "marketing.photo",
               "ai.picture_stamp",
               "notifications.notice_image",
               "catalog.category_image",
@@ -117119,6 +117120,15 @@
               "type": "string"
             },
             "description": "The skill's fields by key; a product field carries the product id"
+          },
+          "photoFileIds": {
+            "maxItems": 3,
+            "description": "Up to 3 uploads of kind marketing.photo the model is shown (ADR-0263)",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
           }
         },
         "required": [
