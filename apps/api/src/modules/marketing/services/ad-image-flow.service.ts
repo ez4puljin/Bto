@@ -61,7 +61,14 @@ interface Job {
 export interface AdImageInput {
   skillId: string;
   values: Record<string, string>;
+  /** Photos the person uploaded (kind marketing.photo), shown to the model (ADR-0263). */
+  photoFileIds?: number[];
 }
+
+/** The file kind of a photo given to «Маркетингийн зураг», private and never attached. */
+export const MARKETING_PHOTO = 'marketing.photo';
+/** What stands for the product in the prompt when only an uploaded photo shows it. */
+const PHOTO_PRODUCT = 'the product shown in the attached photo';
 
 /**
  * «Маркетингийн зураг» (ADR-0261): the skills of `skills/*.md`, and a picture made from one with the
@@ -129,7 +136,11 @@ export class AdImageFlowService implements OnModuleInit {
       });
     }
 
-    const values = this.checked(skill, input.values);
+    const uploaded: ImageReference[] = [];
+    for (const fileId of [...new Set(input.photoFileIds ?? [])].slice(0, 3)) {
+      uploaded.push(await this.uploadedPhoto(ctx, fileId));
+    }
+    const values = this.checked(skill, input.values, uploaded.length > 0);
     const references: ImageReference[] = [];
     const productField = skill.fields.find((field) => field.type === 'product');
     if (productField && values[productField.key]) {
@@ -138,7 +149,10 @@ export class AdImageFlowService implements OnModuleInit {
       values[productField.key] = product.name;
       const photo = await this.productPhoto(product.images);
       if (photo) references.push(photo);
+    } else if (productField && uploaded.length > 0) {
+      values[productField.key] = PHOTO_PRODUCT;
     }
+    references.push(...uploaded);
     const prompt = renderPrompt(skill, values, this.common);
 
     const size = SHAPE_SIZE[skill.shape];
@@ -249,14 +263,20 @@ export class AdImageFlowService implements OnModuleInit {
   }
 
   /** The values of the skill's fields, trimmed and checked; a field-level 422 otherwise. */
-  private checked(skill: MarketingSkill, raw: Record<string, string>): Record<string, string> {
+  private checked(
+    skill: MarketingSkill,
+    raw: Record<string, string>,
+    withPhoto: boolean,
+  ): Record<string, string> {
     const values: Record<string, string> = {};
     for (const field of skill.fields) {
       const given = raw[field.key];
       const value = typeof given === 'string' ? given.trim() : '';
       const path = `values.${field.key}`;
       if (!value) {
-        if (field.required) throw invalid(path, 'required', `${field.key} is required`);
+        // An uploaded photo stands for the product (ADR-0263).
+        const shown = field.type === 'product' && withPhoto;
+        if (field.required && !shown) throw invalid(path, 'required', `${field.key} is required`);
         continue;
       }
       if (value.length > FIELD_MAX_LENGTH[field.type]) {
@@ -273,6 +293,22 @@ export class AdImageFlowService implements OnModuleInit {
     return values;
   }
 
+  /** A photo the person uploaded for this picture, as a JPEG for the model. */
+  private async uploadedPhoto(ctx: AuthContext, fileId: number): Promise<ImageReference> {
+    const { file, body } = await this.storage.openUploaded(fileId, MARKETING_PHOTO);
+    if (file.ownerId !== actorUserId(ctx)) {
+      throw new AppError('NOT_FOUND', `file ${fileId} not found`, { id: fileId });
+    }
+    try {
+      return { data: await normalisedPhoto(await bytesOf(body)), mediaType: 'image/jpeg' };
+    } catch (error: unknown) {
+      if (!(error instanceof UnreadablePictureError)) throw error;
+      throw new AppError('UNSUPPORTED_MEDIA_TYPE', `file ${fileId} is not a readable photo`, {
+        id: fileId,
+      });
+    }
+  }
+
   /** The product's main photo as a JPEG for the model, or null when it has none readable. */
   private async productPhoto(
     images: readonly { url: string | null; isPrimary: boolean }[],
@@ -282,11 +318,7 @@ export class AdImageFlowService implements OnModuleInit {
     const opened = await this.storage.openPublic(main.url.slice(PUBLIC_PREFIX.length));
     if (!opened) return null;
     try {
-      const chunks: Buffer[] = [];
-      for await (const chunk of opened.body) {
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
-      }
-      return { data: await normalisedPhoto(Buffer.concat(chunks)), mediaType: 'image/jpeg' };
+      return { data: await normalisedPhoto(await bytesOf(opened.body)), mediaType: 'image/jpeg' };
     } catch (error: unknown) {
       if (error instanceof UnreadablePictureError) return null;
       throw error;
@@ -301,4 +333,12 @@ export class AdImageFlowService implements OnModuleInit {
       if (job.status === 'PENDING' && now - job.createdAt > 4 * KEEP_MS) this.jobs.delete(id);
     }
   }
+}
+
+async function bytesOf(body: AsyncIterable<unknown>): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of body) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+  }
+  return Buffer.concat(chunks);
 }

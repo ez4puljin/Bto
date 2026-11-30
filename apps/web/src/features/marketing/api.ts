@@ -110,7 +110,7 @@ export function useImageSettingsMutations() {
 /** Which sentence tells why a picture failed. */
 export function adImageFailureOf(
   image: AdImage,
-): 'failedKey' | 'failedBlocked' | 'failedTimeout' | 'failed' {
+): 'failedKey' | 'failedBlocked' | 'failedTimeout' | 'failedVerify' | 'failed' {
   const failure = image.failure;
   if (!failure) return 'failed';
   if (failure.reason === 'TIMEOUT') return 'failedTimeout';
@@ -121,12 +121,23 @@ export function adImageFailureOf(
     failure.providerCode === 'invalid_api_key'
   )
     return 'failedKey';
+  // OpenAI answers 403 until the organisation is verified for gpt-image-1
+  if (failure.status === 403) return 'failedVerify';
   if (
     failure.providerCode === 'moderation_blocked' ||
     failure.providerCode === 'content_policy_violation'
   )
     return 'failedBlocked';
   return 'failed';
+}
+
+/** The provider's own code of a failure, shown beside the text so the cause can be looked up. */
+export function adImageFailureCodeOf(image: AdImage): string | null {
+  const failure = image.failure;
+  if (!failure) return null;
+  const parts = [failure.status === null ? null : String(failure.status), failure.providerCode];
+  const code = parts.filter((part): part is string => Boolean(part)).join(' · ');
+  return code || failure.reason;
 }
 
 /** The picture's bytes as a file to save or show. */

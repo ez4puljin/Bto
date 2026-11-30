@@ -56,4 +56,4 @@ its `## Prompt`) is added to every prompt. A broken file is logged and left out;
 
 ## 5. Status
 
-Built 2026-11-30: five starter skills, the page «AI → Маркетингийн зураг», the settings card; the same day the usage record and the tab «Хэрэглээ» (ADR-0262).
+Built 2026-11-30: five starter skills, the page «AI → Маркетингийн зураг», the settings card; the same day the usage record and the tab «Хэрэглээ» (ADR-0262).; the same evening the window's own photos (ADR-0263): up to three private `marketing.photo` uploads go to the model beside the product's photo and may stand in for the product.

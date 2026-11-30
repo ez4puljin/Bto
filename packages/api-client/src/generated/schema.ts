@@ -14827,7 +14827,7 @@ export interface components {
         };
         FileUploadRequest: {
             /** @enum {string} */
-            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "finance.bank_statement" | "ebarimt.source" | "imports.source";
+            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "finance.bank_statement" | "ebarimt.source" | "imports.source";
             /** @example image/jpeg */
             contentType: string;
             sizeBytes: number;
@@ -31504,6 +31504,8 @@ export interface components {
             values: {
                 [key: string]: string;
             };
+            /** @description Up to 3 uploads of kind marketing.photo the model is shown (ADR-0263) */
+            photoFileIds?: number[];
         };
         AdImageStarted: {
             id: string;

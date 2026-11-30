@@ -1,6 +1,17 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsObject, IsOptional, IsString, Length, Matches } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsObject,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  Min,
+} from 'class-validator';
 import {
   IMAGE_CHECK_REASONS,
   IMAGE_QUALITIES,
@@ -55,6 +66,17 @@ export class StartAdImageDto {
   })
   @IsObject()
   values: Record<string, string>;
+
+  @ApiPropertyOptional({
+    type: [Number],
+    description: 'Up to 3 uploads of kind marketing.photo the model is shown (ADR-0263)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  photoFileIds?: number[];
 }
 
 @ApiSchema({ name: 'AdImageStarted' })
