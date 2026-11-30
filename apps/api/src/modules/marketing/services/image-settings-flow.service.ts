@@ -35,6 +35,7 @@ export interface ImageSettingsView {
   secretReady: boolean;
   model: string;
   quality: ImageQuality;
+  brandName: string | null;
   updatedAt: Date | null;
   updatedBy: string | null;
 }
@@ -44,6 +45,8 @@ export interface ImageSettingsInput {
   apiKey?: string | null;
   model?: string;
   quality?: ImageQuality;
+  /** The name on every picture; null or empty writes none. */
+  brandName?: string | null;
 }
 
 export interface ImageCheck {
@@ -58,6 +61,7 @@ export interface ImageConnection {
   client: OpenAiImageClient;
   model: string;
   quality: ImageQuality;
+  brandName: string | null;
 }
 
 /**
@@ -91,6 +95,7 @@ export class ImageSettingsFlowService {
       client: new OpenAiImageClient(apiKey, row.model),
       model: row.model,
       quality: row.quality as ImageQuality,
+      brandName: row.brandName,
     };
   }
 
@@ -103,6 +108,7 @@ export class ImageSettingsFlowService {
       secretReady: Boolean(this.config.get('AI_KEY_SECRET')),
       model: row?.model ?? DEFAULT_IMAGE_MODEL,
       quality: (row?.quality ?? 'medium') as ImageQuality,
+      brandName: row?.brandName ?? null,
       updatedAt: row?.updatedAt ?? null,
       updatedBy: row?.updatedBy ? (names?.get(row.updatedBy) ?? null) : null,
     };
@@ -124,6 +130,10 @@ export class ImageSettingsFlowService {
         apiKeyHint: before?.apiKeyHint ?? null,
         model: input.model ?? before?.model ?? DEFAULT_IMAGE_MODEL,
         quality: input.quality ?? before?.quality ?? 'medium',
+        brandName:
+          input.brandName === undefined
+            ? (before?.brandName ?? null)
+            : input.brandName?.replace(/\s+/g, ' ').trim() || null,
       };
       if (typeof input.apiKey === 'string' && secret) {
         next.apiKeySealed = seal(input.apiKey, secret, KEY_CONTEXT);
@@ -198,6 +208,11 @@ export class ImageSettingsFlowService {
 }
 
 /** What an audit row keeps of the settings: never the sealed key or its last characters. */
-function facts(row: Pick<SettingsRow, 'apiKeySealed' | 'model' | 'quality'>) {
-  return { hasKey: row.apiKeySealed !== null, model: row.model, quality: row.quality };
+function facts(row: Pick<SettingsRow, 'apiKeySealed' | 'model' | 'quality' | 'brandName'>) {
+  return {
+    hasKey: row.apiKeySealed !== null,
+    model: row.model,
+    quality: row.quality,
+    brandName: row.brandName,
+  };
 }

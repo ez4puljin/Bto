@@ -56152,6 +56152,52 @@
         ]
       }
     },
+    "/api/v1/marketing/products/{id}/facts": {
+      "get": {
+        "operationId": "Marketing_facts",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingProductFacts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What a skill's fields take from a product: its name, prices and discount (ADR-0265).",
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
     "/api/v1/marketing/images": {
       "post": {
         "operationId": "Marketing_start",
@@ -56222,6 +56268,162 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/gallery": {
+      "get": {
+        "operationId": "Marketing_galleryPage",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "The last id of the previous page",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "Only the caller's own pictures",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingGalleryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хадгалсан зургууд» (ADR-0264): the company's kept pictures, newest first.",
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/gallery/{id}/picture": {
+      "get": {
+        "operationId": "Marketing_galleryPicture",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "thumb",
+            "required": false,
+            "in": "query",
+            "description": "The JPEG thumbnail instead of the PNG",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/gallery/{id}": {
+      "delete": {
+        "operationId": "Marketing_removeFromGallery",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           },
           "default": {
             "description": "RFC 9457 problem details",
@@ -58464,6 +58666,8 @@
               "catalog.product_thumb",
               "catalog.ai_photo",
               "marketing.photo",
+              "marketing.image",
+              "marketing.thumb",
               "ai.picture_stamp",
               "notifications.notice_image",
               "catalog.category_image",
@@ -58487,7 +58691,7 @@
           "sizeBytes": {
             "type": "number",
             "minimum": 1,
-            "maximum": 10485760
+            "maximum": 16777216
           }
         },
         "required": [
@@ -117242,7 +117446,8 @@
               "product",
               "text",
               "textarea",
-              "select"
+              "select",
+              "check"
             ],
             "type": "string"
           },
@@ -117263,6 +117468,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "fill": {
+            "nullable": true,
+            "enum": [
+              "name",
+              "regularPrice",
+              "price",
+              "discount"
+            ],
+            "type": "string",
+            "description": "Filled from the chosen product (ADR-0265)"
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "A check that starts ticked"
           }
         },
         "required": [
@@ -117271,7 +117491,9 @@
           "label",
           "required",
           "placeholder",
-          "options"
+          "options",
+          "fill",
+          "checked"
         ]
       },
       "MarketingSkill": {
@@ -117320,6 +117542,44 @@
         },
         "required": [
           "configured"
+        ]
+      },
+      "MarketingProductFacts": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "regularPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "«15 900₮», before the discounts"
+          },
+          "price": {
+            "type": "string",
+            "nullable": true,
+            "description": "«12 900₮», with the discounts"
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true,
+            "description": "«-20%»; null without a discount"
+          },
+          "list": {
+            "nullable": true,
+            "enum": [
+              "RETAIL",
+              "WHOLESALE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "regularPrice",
+          "price",
+          "discount",
+          "list"
         ]
       },
       "AdImageRequest": {
@@ -117412,13 +117672,75 @@
                 "$ref": "#/components/schemas/AdImageFailure"
               }
             ]
+          },
+          "savedId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The picture in the gallery once kept (ADR-0264)"
           }
         },
         "required": [
           "id",
           "status",
           "image",
-          "failure"
+          "failure",
+          "savedId"
+        ]
+      },
+      "MarketingGalleryItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "skillId": {
+            "type": "string"
+          },
+          "skillTitle": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string",
+            "nullable": true
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "skillId",
+          "skillTitle",
+          "size",
+          "userName",
+          "mine",
+          "createdAt"
+        ]
+      },
+      "MarketingGalleryPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketingGalleryItem"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
         ]
       },
       "MarketingImageSettings": {
@@ -117446,6 +117768,11 @@
             ],
             "type": "string"
           },
+          "brandName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The name on every picture"
+          },
           "updatedAt": {
             "type": "string",
             "nullable": true,
@@ -117462,6 +117789,7 @@
           "secretReady",
           "model",
           "quality",
+          "brandName",
           "updatedAt",
           "updatedBy"
         ]
@@ -117490,6 +117818,12 @@
               "high"
             ],
             "type": "string"
+          },
+          "brandName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "The company name written on every picture; null or empty writes none"
           }
         }
       },

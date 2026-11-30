@@ -3,6 +3,7 @@ import {
   composedPicture,
   normalisedPhoto,
   PHOTO_MAX_SIDE,
+  stampedAd,
   thumbnailOf,
   UnreadablePictureError,
 } from './product-picture';
@@ -129,5 +130,17 @@ describe('photos and pictures on the server (ADR-0199)', () => {
 
   it('answers null when nothing is left of the cut-out', async () => {
     expect(await composedPicture(await cutOut(50, 50, []), null, null)).toBeNull();
+  });
+
+  it('puts the logo on a white card in the top-right corner of an ad (ADR-0265)', async () => {
+    const ad = await solid(1536, 1024, '#0000ff').png().toBuffer();
+    const logo = await solid(200, 100, '#ff0000').png().toBuffer();
+    const stamped = await stampedAd(ad, logo);
+    const meta = await sharp(stamped).metadata();
+    expect([meta.width, meta.height, meta.format]).toEqual([1536, 1024, 'png']);
+    // the logo, a fifth of the width wide, sits left of the right margin
+    expect(isRed(await colourAt(stamped, 1536 - 46 - 18 - 100, 46 + 18 + 40))).toBe(true);
+    expect(isBlue(await colourAt(stamped, 100, 900))).toBe(true);
+    expect(isBlue(await colourAt(stamped, 1530, 1000))).toBe(true);
   });
 });

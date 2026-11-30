@@ -1,5 +1,5 @@
 {
-  "id": "8f806409-196a-4122-8c77-ed49a6833220",
+  "id": "2a509af8-968e-4e90-8eac-a10445ed7f1d",
   "prevId": "0bf3292c-8b5e-4f86-9ef1-d9c830da2502",
   "version": "7",
   "dialect": "postgresql",
@@ -26310,6 +26310,30 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "file_id": {
+          "name": "file_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "thumb_file_id": {
+          "name": "thumb_file_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_by": {
+          "name": "removed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -26348,6 +26372,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "marketing_images_gallery_idx": {
+          "name": "marketing_images_gallery_idx",
+          "columns": [
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"marketing_images\".\"file_id\" IS NOT NULL AND \"marketing_images\".\"removed_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -26363,12 +26403,55 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "marketing_images_file_id_files_id_fk": {
+          "name": "marketing_images_file_id_files_id_fk",
+          "tableFrom": "marketing_images",
+          "tableTo": "files",
+          "columnsFrom": [
+            "file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "marketing_images_thumb_file_id_files_id_fk": {
+          "name": "marketing_images_thumb_file_id_files_id_fk",
+          "tableFrom": "marketing_images",
+          "tableTo": "files",
+          "columnsFrom": [
+            "thumb_file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "marketing_images_removed_by_users_id_fk": {
+          "name": "marketing_images_removed_by_users_id_fk",
+          "tableFrom": "marketing_images",
+          "tableTo": "users",
+          "columnsFrom": [
+            "removed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "marketing_images_files": {
+          "name": "marketing_images_files",
+          "value": "(\"marketing_images\".\"file_id\" IS NULL) = (\"marketing_images\".\"thumb_file_id\" IS NULL)"
+        },
         "marketing_images_status": {
           "name": "marketing_images_status",
           "value": "\"marketing_images\".\"status\" IN ('PENDING', 'DONE', 'FAILED')"
@@ -46113,102 +46196,6 @@
         "supplier_contacts_someone": {
           "name": "supplier_contacts_someone",
           "value": "\"supplier_contacts\".\"name\" IS NOT NULL OR \"supplier_contacts\".\"phone\" IS NOT NULL"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.supplier_order_rules": {
-      "name": "supplier_order_rules",
-      "schema": "",
-      "columns": {
-        "supplier_id": {
-          "name": "supplier_id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "min_order_amount": {
-          "name": "min_order_amount",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "supplier_order_rules_supplier_id_suppliers_id_fk": {
-          "name": "supplier_order_rules_supplier_id_suppliers_id_fk",
-          "tableFrom": "supplier_order_rules",
-          "tableTo": "suppliers",
-          "columnsFrom": [
-            "supplier_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "supplier_order_rules_created_by_users_id_fk": {
-          "name": "supplier_order_rules_created_by_users_id_fk",
-          "tableFrom": "supplier_order_rules",
-          "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "supplier_order_rules_updated_by_users_id_fk": {
-          "name": "supplier_order_rules_updated_by_users_id_fk",
-          "tableFrom": "supplier_order_rules",
-          "tableTo": "users",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "supplier_order_rules_amount": {
-          "name": "supplier_order_rules_amount",
-          "value": "\"supplier_order_rules\".\"min_order_amount\" >= 0"
         }
       },
       "isRLSEnabled": false

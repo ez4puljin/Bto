@@ -1,4 +1,4 @@
--- ADR-0264: a supplier's smallest order, MNT, entered by a manager on the purchase plan page; only adds a table.
+-- ADR-0266: a supplier's smallest order, MNT, entered by a manager on the purchase plan page; only adds a table.
 CREATE TABLE "supplier_order_rules" (
 	"supplier_id" bigint PRIMARY KEY NOT NULL,
 	"min_order_amount" numeric(14, 2) NOT NULL,
