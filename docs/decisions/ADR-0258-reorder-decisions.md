@@ -53,10 +53,25 @@ plan lets the buyer act on each row without leaving it: a suggested quantity, an
    «Сэргээх» (edit right) deletes the row.
 5. **Deactivation.** «Идэвхгүй болгох» on that tab, for a holder of the edit right **and**
    `catalog.products.manage` (the product page's right), is enabled only when every location's on
-   hand is 0. The server reads the balances at that moment and refuses with 409
-   `PRODUCT_HAS_STOCK` (`onHand`, `warehouses`) otherwise, then sets the product INACTIVE through
-   the catalog's public `ProductBulkService.setStatus`, which audits it. The row stays on the list
-   (shown «Идэвхгүй»), so a product made active again is still not suggested.
+   hand is 0. The server refuses with 409 `PRODUCT_HAS_STOCK` (`onHand`, `warehouses`) otherwise.
+   The check and the change are one transaction (2026-11-30; first built as two): the catalog's
+   `ProductBulkService.setStatusInTx` locks the product row FOR UPDATE as every product writer does,
+   the balances of every location are read under that lock, and the same call sets the product
+   INACTIVE and audits it (`setStatus` is that call in its own transaction).
+   - **Why the product row.** Every stock posting inserts ledger rows (and, where stock first
+     arrives, a balance row) that reference the product, so PostgreSQL holds `FOR KEY SHARE` on the
+     product from that insert to the posting's commit, and `FOR KEY SHARE` waits for `FOR UPDATE`.
+     A posting that inserted first makes the deactivation wait until it commits, and its stock is
+     then seen and refused; a posting that comes later waits until the product is INACTIVE.
+   - **No balance rows are locked.** A posting locks `warehouse_stock` before its ledger insert
+     (architecture §5.3); taking those rows after the product would deadlock with a posting that
+     holds them and waits for the product, so the product row alone is the meeting point.
+   - **A posting after the deactivation.** `StockPostingService.post` does not check the product's
+     status, and neither does a goods receipt's posting, so a receipt posted after the deactivation
+     puts its stock on the INACTIVE product. That is not changed here: the product page and this
+     tab show the stock, and the product is made active again or its stock written off by hand.
+   The row stays on the list (shown «Идэвхгүй»), so a product made active again is still not
+   suggested.
 6. **Archived orders.** `saveLines` now refuses an archived order (409 `PO_NOT_EDITABLE`,
    `reason: 'ARCHIVED'`), and the grid shows its rows read-only; the skip and its undo refuse it too.
 7. **Rights.** Viewing stays `procurement.orders.read` (the window, the dialogs' options, the never
@@ -73,9 +88,8 @@ plan lets the buyer act on each row without leaving it: a suggested quantity, an
 
 - **Phase 3:** lead time, cycle and safety days per supplier, replacing the three constants.
 - **Phase 4:** orders made from the suggestions in bulk (a whole supplier's suggestions at once).
-- The stock check and the catalog's status change run in two transactions (the catalog's status
-  service takes none from outside); a receipt posted between the two is the only way an inactive
-  product could keep stock, and the product page shows it.
+- Whether a posting (a receipt above all) should refuse an INACTIVE product is the owner's
+  question; today the posting service does not (#5).
 
 ## Consequences
 

@@ -4,7 +4,12 @@ import { Decimal } from '@tugeel/shared/money';
 import { addDays, addMonths, businessMonthStart, daysInMonth } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
-import { connectAs, createHttpApp } from '../harness/apps';
+import { DB } from '../../src/common/db/db.tokens';
+import type { Db } from '../../src/common/db/db.types';
+import { inTransaction } from '../../src/common/db/transaction';
+import { systemActor } from '../../src/modules/identity';
+import { type Movement, StockPostingService, StockQueryService } from '../../src/modules/inventory';
+import { connectAs, createHttpApp, waitFor } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
 import { expectReconciled, inventoryApi, type WarehouseJson } from '../harness/inventory';
@@ -71,7 +76,8 @@ interface NeverRowJson {
  * unit); «Захиалах» through the order grid's save with its stale check; «Энэ удаа захиалахгүй»
  * locking the product's cell in one order until «Буцаах»; an archived order refused; «Огт
  * захиалахгүй» leaving the window, «Сэргээх», and «Идэвхгүй болгох» only with no stock anywhere;
- * the rights. Synthetic data only: past sales are ledger rows written with their caches.
+ * the rights; a stock posting and a deactivation of the same product serialized on the product row.
+ * Synthetic data only: past sales are ledger rows written with their caches.
  */
 describe('the reorder window’s decisions', () => {
   let app: NestExpressApplication;
@@ -242,6 +248,72 @@ describe('the reorder window’s decisions', () => {
       ).body as { data: NeverRowJson[] }
     ).data;
 
+  /** Sessions of this database waiting for a lock. */
+  const lockWaiters = async () =>
+    Number.parseInt(
+      (
+        await sql.query<{ n: string }>(
+          `SELECT count(*)::text AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        )
+      ).rows[0]?.n ?? '0',
+      10,
+    );
+  const untilWaiting = () =>
+    waitFor(async () => ((await lockWaiters()) >= 1 ? true : undefined), 10_000, 20);
+  /**
+   * A surplus of `qty` into W1's shelf posted through `StockPostingService.post` in a transaction
+   * that stays open until `commit` is called: the lock footprint of every posting (a receipt's too).
+   */
+  const heldPosting = async (product: ProductJson, qty: number) => {
+    const { rows } = await sql.query<{ id: string }>(
+      `INSERT INTO adjustments (warehouse_id, reason, status) VALUES ($1, 'SURPLUS', 'SUBMITTED')
+       RETURNING id`,
+      [w1.id],
+    );
+    const docId = Number.parseInt(rows[0]?.id ?? '0', 10);
+    const movement: Movement = {
+      docType: 'ADJ',
+      docId,
+      docLineId: randomInt(1, 2 ** 31),
+      movementType: 'ADJUSTMENT',
+      leg: 1,
+      warehouseId: w1.id,
+      binId: bins.W1 ?? 0,
+      productId: product.id,
+      qtyBase: new Decimal(qty),
+      enteredQty: new Decimal(qty),
+      productUnitId: pcs(product),
+      factorSnapshot: new Decimal(1),
+      unitCost: new Decimal(1000),
+    };
+    let commit!: () => void;
+    const gate = new Promise<void>((resolve) => (commit = resolve));
+    let started!: () => void;
+    const begun = new Promise<void>((resolve) => (started = resolve));
+    let wrote!: () => void;
+    const posted = new Promise<void>((resolve) => (wrote = resolve));
+    const done = inTransaction(app.get<Db>(DB), async (tx) => {
+      const posting = app.get(StockPostingService).post(tx, systemActor('reorder-test'), {
+        docs: [{ docType: 'ADJ', docId, expectedStatus: 'SUBMITTED', nextStatus: 'POSTED' }],
+        movements: [movement],
+      });
+      started();
+      await posting;
+      wrote();
+      await gate;
+    });
+    return { begun, posted, done, commit };
+  };
+  const onHandIn = async (warehouseId: number, product: ProductJson) =>
+    (
+      await sql.query<{ on_hand: string }>(
+        `SELECT trim_scale(coalesce(sum(on_hand), 0))::text AS on_hand FROM warehouse_stock
+          WHERE warehouse_id = $1 AND product_id = $2`,
+        [warehouseId, product.id],
+      )
+    ).rows[0]?.on_hand;
+
   beforeAll(async () => {
     app = await createHttpApp();
     sql = await connectAs('app');
@@ -301,6 +373,11 @@ describe('the reorder window’s decisions', () => {
     await make('S5', '9585', 'Шийдвэр 05 огт үгүй', true);
     await adjust(w1.id, bins.W1 ?? 0, P('S5'), '5');
     await levels(w1.id, P('S5'), { minQty: '10' });
+    // S6: never held stock (no balance row); S7: a balance row at 0. Both never to be ordered.
+    await make('S6', '9586', 'Шийдвэр 06 уралдаан', true);
+    await make('S7', '9587', 'Шийдвэр 07 уралдаан', true);
+    await adjust(w1.id, bins.W1 ?? 0, P('S7'), '2');
+    await adjust(w1.id, bins.W1 ?? 0, P('S7'), '2', 'SHORTAGE');
   });
   afterAll(async () => {
     await expectReconciled(app);
@@ -694,6 +771,81 @@ describe('the reorder window’s decisions', () => {
       .post(`/api/v1/procurement/reorder/never/${P('S3').id}/deactivate`)
       .set(bearer(admin))
       .expect(404);
+  });
+
+  it('sees the stock of a posting that commits while the deactivation waits for it', async () => {
+    const S6 = P('S6');
+    await http()
+      .put(`/api/v1/procurement/reorder/never/${S6.id}`)
+      .set(bearer(manager))
+      .send({ reason: 'Уралдаан' })
+      .expect(204);
+    // A posting of 5 is open (its first balance row and ledger row hold the product) …
+    const posting = await heldPosting(S6, 5);
+    await posting.posted;
+    expect(await onHandIn(w1.id, S6)).toBe('0');
+    // … so the deactivation waits for the product row,
+    const deactivation = http()
+      .post(`/api/v1/procurement/reorder/never/${S6.id}/deactivate`)
+      .set(bearer(admin))
+      .then((response) => response);
+    await untilWaiting();
+    // and once the posting commits it sees the 5 and refuses.
+    posting.commit();
+    await posting.done;
+    const refused = await deactivation;
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ code: 'PRODUCT_HAS_STOCK', params: { onHand: '5' } });
+    expect((await catalogApi(app, admin).get(S6.id)).status).toBe('ACTIVE');
+    expect(await onHandIn(w1.id, S6)).toBe('5');
+  });
+
+  it('makes a posting that comes during the deactivation wait until the product is inactive', async () => {
+    const S7 = P('S7');
+    await http()
+      .put(`/api/v1/procurement/reorder/never/${S7.id}`)
+      .set(bearer(manager))
+      .send({ reason: 'Уралдаан' })
+      .expect(204);
+    // The deactivation is held after it locked the product, just before it reads the balances.
+    const stock = app.get(StockQueryService);
+    const read = stock.balancesOf.bind(stock);
+    let reached!: () => void;
+    const atCheck = new Promise<void>((resolve) => (reached = resolve));
+    let resume!: () => void;
+    const held = new Promise<void>((resolve) => (resume = resolve));
+    const spy = jest.spyOn(stock, 'balancesOf').mockImplementationOnce(async (ids) => {
+      reached();
+      await held;
+      return read(ids);
+    });
+    try {
+      const deactivation = http()
+        .post(`/api/v1/procurement/reorder/never/${S7.id}/deactivate`)
+        .set(bearer(admin))
+        .then((response) => response);
+      await atCheck;
+      // A posting of 3 onto the existing balance row locks that row, then waits for the product
+      // at its ledger insert: no deadlock, as the deactivation holds no balance row.
+      const posting = await heldPosting(S7, 3);
+      await posting.begun;
+      await untilWaiting();
+      posting.commit();
+      // The check sees 0 (the posting has not committed), the product becomes INACTIVE …
+      resume();
+      expect((await deactivation).status).toBe(204);
+      // … and only then does the posting commit, onto the INACTIVE product (ADR-0258 #5).
+      await posting.done;
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await catalogApi(app, admin).get(S7.id)).status).toBe('INACTIVE');
+    expect(await onHandIn(w1.id, S7)).toBe('3');
+    expect((await neverList()).find((row) => row.productId === S7.id)).toMatchObject({
+      status: 'INACTIVE',
+      onHand: '3',
+      canDeactivate: false,
+    });
   });
 
   it('keeps the dialogs and decisions behind the orders rights', async () => {

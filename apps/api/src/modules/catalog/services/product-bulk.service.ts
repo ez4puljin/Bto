@@ -39,19 +39,36 @@ export class ProductBulkService {
     productIds: readonly number[],
     status: ProductStatus,
   ): Promise<BulkChange> {
-    return inTransaction(this.db, async (tx) => {
-      const rows = await this.lockRows(tx, productIds);
-      return this.apply(
-        tx,
-        actor,
-        rows,
-        (row) => row.status === status,
-        { status },
-        (row) => ({
-          status: row.status,
-        }),
-      );
-    });
+    return inTransaction(this.db, (tx) => this.setStatusInTx(tx, actor, productIds, status));
+  }
+
+  /**
+   * `setStatus` in the caller's transaction (ADR-0258 #5). `whileLocked` runs once the products are
+   * held FOR UPDATE and before anything changes, so a check it makes stands until the caller's
+   * transaction ends; a refusal it throws changes nothing. The product row is the point every stock
+   * posting meets: its ledger rows (and a new balance row) reference the product, so the posting
+   * holds `FOR KEY SHARE` on it from its first such insert to its commit. A posting that holds it
+   * already makes this wait until it commits, and one that comes later waits here.
+   */
+  async setStatusInTx(
+    tx: Tx,
+    actor: Actor,
+    productIds: readonly number[],
+    status: ProductStatus,
+    whileLocked?: () => Promise<void>,
+  ): Promise<BulkChange> {
+    const rows = await this.lockRows(tx, productIds);
+    if (whileLocked) await whileLocked();
+    return this.apply(
+      tx,
+      actor,
+      rows,
+      (row) => row.status === status,
+      { status },
+      (row) => ({
+        status: row.status,
+      }),
+    );
   }
 
   /** Moves products to another category; their codes stay (ADR-0044 #1). */

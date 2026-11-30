@@ -557,9 +557,14 @@ export class ReorderDecisionsService {
   }
 
   /**
-   * «Идэвхгүй болгох» of a never-ordered product (ADR-0258): with the catalog's right, only when
-   * nothing is on hand in any location at this moment (409 `PRODUCT_HAS_STOCK` otherwise); the
-   * catalog's own status change sets it INACTIVE and audits it.
+   * «Идэвхгүй болгох» of a never-ordered product (ADR-0258 #5): with the catalog's right, only when
+   * nothing is on hand in any location (409 `PRODUCT_HAS_STOCK` otherwise). One transaction: the
+   * catalog locks the product row, the balances are read under that lock, and the catalog sets it
+   * INACTIVE and audits it. Every stock posting holds `FOR KEY SHARE` on the product from its first
+   * ledger (or new balance) row to its commit, so a posting either commits before the read and is
+   * seen, or waits until the product is INACTIVE. No `warehouse_stock` row is locked here: a
+   * posting takes those before its ledger insert, so holding them after the product would deadlock
+   * with it.
    */
   async deactivate(ctx: AuthContext, productId: number): Promise<void> {
     if (!ctx.permissions.has(CATALOG_MANAGE)) {
@@ -567,21 +572,26 @@ export class ReorderDecisionsService {
         permission: CATALOG_MANAGE,
       });
     }
-    const [row] = await this.db
-      .select({ productId: productNeverOrder.productId })
-      .from(productNeverOrder)
-      .where(eq(productNeverOrder.productId, productId));
-    if (!row) throw notFound('never-ordered product', productId);
-    const held = (await this.stock.balancesOf([productId])).get(productId) ?? [];
-    const stocked = held.filter((line) => !line.onHand.isZero());
-    if (stocked.length > 0) {
-      throw new AppError('PRODUCT_HAS_STOCK', `product ${productId} still has stock`, {
-        productId,
-        onHand: stocked.reduce((total, line) => total.plus(line.onHand), ZERO).toFixed(),
-        warehouses: stocked.length,
+    await inTransaction(this.db, async (tx) => {
+      const [row] = await tx
+        .select({ productId: productNeverOrder.productId })
+        .from(productNeverOrder)
+        .where(eq(productNeverOrder.productId, productId));
+      if (!row) throw notFound('never-ordered product', productId);
+      await this.bulk.setStatusInTx(tx, ctx, [productId], 'INACTIVE', async () => {
+        // Read after the lock is granted: under READ COMMITTED this statement sees every posting
+        // committed before it, and no posting of this product can commit until this transaction does.
+        const held = (await this.stock.balancesOf([productId])).get(productId) ?? [];
+        const stocked = held.filter((line) => !line.onHand.isZero());
+        if (stocked.length > 0) {
+          throw new AppError('PRODUCT_HAS_STOCK', `product ${productId} still has stock`, {
+            productId,
+            onHand: stocked.reduce((total, line) => total.plus(line.onHand), ZERO).toFixed(),
+            warehouses: stocked.length,
+          });
+        }
       });
-    }
-    await this.bulk.setStatus(ctx, [productId], 'INACTIVE');
+    });
   }
 
   // -------------------------------------------------------------------------------------------
