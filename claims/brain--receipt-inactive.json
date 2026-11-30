@@ -3,10 +3,14 @@
   "slug": "receipt-inactive",
   "paths": [
     "apps/api/src/common/errors/error-status.ts",
+    "apps/api/src/modules/catalog/services/catalog.service.ts",
     "apps/api/src/modules/inventory/services/receipts.service.ts",
     "apps/api/test/integration/receipts-inactive.int-spec.ts",
     "docs/decisions/ADR-0258-reorder-decisions.md",
+    "docs/modules/catalog.md",
     "docs/modules/inventory.md",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/schema.ts",
     "packages/shared/src/errors/error-codes.ts"
   ],
   "what": "brain task receipt-inactive",
