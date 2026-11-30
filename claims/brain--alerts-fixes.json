@@ -1,0 +1,14 @@
+{
+  "who": "brain",
+  "slug": "alerts-fixes",
+  "paths": [
+    "apps/api/src/modules/procurement/controllers/reorder-control.controller.ts",
+    "apps/api/src/modules/procurement/services/reorder-alerts.service.ts",
+    "apps/api/test/integration/procurement-reorder-alerts.int-spec.ts",
+    "apps/web/src/features/guide/content/inventory/74-anhaaruulga-sanal-nemeh.md",
+    "docs/decisions/ADR-0260-reorder-alerts-and-bulk-add.md",
+    "docs/modules/procurement.md"
+  ],
+  "what": "brain task alerts-fixes",
+  "since": "2026-11-30T07:53:16.667Z"
+}
