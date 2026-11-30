@@ -614,7 +614,7 @@ export function EmptyState(props: {
   const Icon = props.icon ?? Inbox;
   return (
     <div className="flex flex-col items-center gap-2.5 px-6 py-10 text-center">
-      <span className="grid size-11 place-items-center rounded-full bg-fill text-muted-foreground">
+      <span className="grid size-12 place-items-center rounded-2xl bg-secondary text-primary ring-1 ring-primary/10">
         <Icon aria-hidden className="size-5" />
       </span>
       <p className="max-w-sm text-sm text-muted-foreground">{props.title}</p>
@@ -654,7 +654,7 @@ export function SkeletonRows(props: { columns: number; rows?: number }) {
   return Array.from({ length: props.rows ?? 4 }, (_, row) => (
     <tr key={row} aria-hidden className="border-b border-border/80">
       {Array.from({ length: props.columns }, (_, column) => (
-        <td key={column} className="h-9 px-3 first:pl-4 last:pr-4">
+        <td key={column} className="h-10 px-3 first:pl-5 last:pr-5">
           <div className="h-3 w-full max-w-28 animate-pulse rounded bg-fill" />
         </td>
       ))}

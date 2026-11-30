@@ -1,7 +1,7 @@
 import { Decimal } from '@tugeel/shared/money';
 import { matchesQuery, queryTerms, searchKeys } from '@tugeel/shared/text';
 import dayjs from 'dayjs';
-import { Copy, Target } from 'lucide-react';
+import { ClipboardList, Copy, Info, PackageCheck, Target, TrendingUp } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -17,6 +17,7 @@ import {
   TruncateCell,
 } from '@/components/list';
 import { PageHeader } from '@/components/page-header';
+import { StatCard, StatGrid } from '@/components/stat-card';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -114,6 +115,7 @@ export function PurchasePlanPage() {
           </>
         }
       />
+      {data ? <PlanSummary totals={data.totals} rows={data.rows} /> : null}
       <FilterBar>
         <SearchField
           aria-label={t('procurement.plan.search')}
@@ -175,8 +177,11 @@ export function PurchasePlanPage() {
           <EmptyState icon={Target} title={t('procurement.plan.empty')} />
         ) : null}
       </ListCard>
-      <p className="mt-3 text-[0.8125rem] text-muted-foreground">
-        {t('procurement.plan.receivedHint')} {t('procurement.plan.orderedHint')}
+      <p className="mt-3 flex gap-2 rounded-xl bg-info-soft/60 px-4 py-3 text-[0.8125rem] text-muted-foreground ring-1 ring-primary/10">
+        <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+        <span>
+          {t('procurement.plan.receivedHint')} {t('procurement.plan.orderedHint')}
+        </span>
       </p>
       <ConfirmDialog
         open={copying}
@@ -205,11 +210,60 @@ export function PurchasePlanPage() {
   );
 }
 
+/** The bar's width for a percent: within 0–100, one decimal. */
+function barWidth(pct: string | null): string {
+  return pct === null ? '0' : Decimal.min(Decimal.max(new Decimal(pct), 0), 100).toFixed(1);
+}
+
+/** The month's totals as four figures above the table: plan, received, ordered, fulfilment. */
+function PlanSummary({ totals, rows }: { totals: PlanFigures; rows: readonly PlanRow[] }) {
+  const { t } = useTranslation();
+  const planned = rows.filter((row) => row.plan !== null).length;
+  return (
+    <StatGrid>
+      <StatCard
+        icon={Target}
+        label={t('procurement.plan.columns.plan')}
+        value={totals.plan === null ? t('common.none') : formatTugrik(totals.plan)}
+        hint={t('procurement.plan.plannedSuppliers', { count: planned })}
+      />
+      <StatCard
+        icon={PackageCheck}
+        tone="success"
+        label={t('procurement.plan.columns.received')}
+        value={formatTugrik(totals.received)}
+        hint={
+          totals.receivedPct === null
+            ? undefined
+            : t('procurement.plan.receivedPct', { pct: totals.receivedPct })
+        }
+      />
+      <StatCard
+        icon={ClipboardList}
+        tone="warning"
+        label={t('procurement.plan.columns.ordered')}
+        value={formatTugrik(totals.ordered)}
+        hint={`${t('procurement.plan.columns.total')}: ${formatTugrik(totals.total)}`}
+      />
+      <StatCard
+        icon={TrendingUp}
+        label={t('procurement.plan.columns.fulfilment')}
+        value={totals.receivedPct === null ? t('common.none') : `${totals.receivedPct}%`}
+        progress={totals.receivedPct === null ? null : barWidth(totals.receivedPct)}
+        progressSoft={totals.totalPct === null ? null : barWidth(totals.totalPct)}
+        hint={
+          totals.totalPct === null
+            ? undefined
+            : t('procurement.plan.totalPct', { pct: totals.totalPct })
+        }
+      />
+    </StatGrid>
+  );
+}
+
 /** Received, ordered, their sum and the fulfilment bar of a row or the total. */
 function Figures({ row }: { row: PlanFigures }) {
   const { t } = useTranslation();
-  const width = (pct: string | null) =>
-    pct === null ? 0 : Decimal.min(Decimal.max(new Decimal(pct), 0), 100).toFixed(1);
   return (
     <>
       <TableCell className="text-right font-mono">{formatTugrik(row.received)}</TableCell>
@@ -226,11 +280,11 @@ function Figures({ row }: { row: PlanFigures }) {
             >
               <span
                 className="absolute inset-y-0 left-0 bg-primary/30"
-                style={{ width: `${width(row.totalPct)}%` }}
+                style={{ width: `${barWidth(row.totalPct)}%` }}
               />
               <span
                 className="absolute inset-y-0 left-0 bg-primary"
-                style={{ width: `${width(row.receivedPct)}%` }}
+                style={{ width: `${barWidth(row.receivedPct)}%` }}
               />
             </span>
             <span className="shrink-0 font-mono text-xs">

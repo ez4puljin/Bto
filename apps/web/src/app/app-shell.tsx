@@ -77,7 +77,7 @@ export function AppShell() {
 
   return (
     <div
-      className="flex min-h-svh flex-col bg-canvas"
+      className="flex min-h-svh flex-col bg-canvas bg-[linear-gradient(to_bottom,var(--background),var(--canvas)_18rem)] bg-no-repeat"
       style={qaLabel ? ({ '--qa-banner-height': '2rem' } as CSSProperties) : undefined}
     >
       <TopBar
