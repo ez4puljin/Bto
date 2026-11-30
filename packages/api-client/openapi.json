@@ -46757,6 +46757,207 @@
         ]
       }
     },
+    "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/delivery": {
+      "put": {
+        "operationId": "PurchaseOrders_setDelivery",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseOrderDeliveryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хүргэх огноо, цаг» (ADR-0259): who types the quantities sets it, until «Ирсэн».",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/truck-plan": {
+      "get": {
+        "operationId": "PurchaseOrders_truckPlan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "truckId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "The delivery day",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierTruckPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The truck picker's figures beside the delivery time (ADR-0259): kg, no money.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/truck": {
+      "put": {
+        "operationId": "PurchaseOrders_placeSupplier",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseOrderTruckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Машин» chosen with the delivery (ADR-0259): the supplier onto that truck's load (made when\nmissing), moved from the one truck it rode on, its unassigned quantities with it.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/rows": {
       "get": {
         "operationId": "PurchaseOrders_rows",
@@ -48229,6 +48430,181 @@
           }
         ],
         "summary": "«Буцаах»: the cell is open again.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/plans": {
+      "get": {
+        "operationId": "PurchasePlans_month",
+        "parameters": [
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM; default this month",
+            "schema": {
+              "example": "2026-11",
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "description": "That supplier’s row alone (always answered)",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasePlanMonth"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/plans/{month}/suppliers/{supplierId}": {
+      "put": {
+        "operationId": "PurchasePlans_set",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchasePlanSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasePlanSetResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/plans/{month}/copy-previous": {
+      "post": {
+        "operationId": "PurchasePlans_copy",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasePlanCopyResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хуулах»: last month's plans into this month where none is entered yet.",
         "tags": [
           "procurement"
         ]
@@ -103750,6 +104126,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "expectedDeliveryAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "«Хүргэх огноо, цаг» (ADR-0259); null: not said"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "«Хоцорсон»: the time passed before «Ирсэн»"
+          },
           "ordererId": {
             "type": "number",
             "nullable": true
@@ -103831,6 +104217,10 @@
           "canEdit": {
             "type": "boolean"
           },
+          "canSetDelivery": {
+            "type": "boolean",
+            "description": "May set or change the expected delivery now (ADR-0259)"
+          },
           "canShip": {
             "type": "boolean",
             "description": "May type the shipped quantities now"
@@ -103856,6 +104246,8 @@
           "supplierName",
           "status",
           "statusChangedAt",
+          "expectedDeliveryAt",
+          "late",
           "ordererId",
           "ordererName",
           "lineCount",
@@ -103875,6 +104267,7 @@
           "loadIds",
           "loadedBoxes",
           "canEdit",
+          "canSetDelivery",
           "canShip",
           "canCount",
           "canPrice",
@@ -103904,6 +104297,47 @@
           "supplierId",
           "productId",
           "qty"
+        ]
+      },
+      "TruckDayPlan": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The Ulaanbaatar delivery day; null: this order’s suppliers without one"
+          },
+          "capacityKg": {
+            "type": "string",
+            "nullable": true,
+            "description": "«Даац», kg"
+          },
+          "plannedKg": {
+            "type": "string",
+            "description": "«Төлөвлөгдсөн»: kg on the truck that day across all orders"
+          },
+          "leftKg": {
+            "type": "string",
+            "nullable": true,
+            "description": "«Үлдэх»: capacity − planned, kg"
+          },
+          "over": {
+            "type": "boolean",
+            "description": "«Даац хэтэрсэн»"
+          },
+          "unweighted": {
+            "type": "number",
+            "description": "«Жингүй бараа»: products counted as 0 kg"
+          }
+        },
+        "required": [
+          "date",
+          "capacityKg",
+          "plannedKg",
+          "leftKg",
+          "over",
+          "unweighted"
         ]
       },
       "PurchaseOrderLoad": {
@@ -103940,6 +104374,13 @@
             "items": {
               "$ref": "#/components/schemas/PurchaseOrderLoadItem"
             }
+          },
+          "days": {
+            "description": "The truck’s weight on each delivery day of its suppliers (ADR-0259)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TruckDayPlan"
+            }
           }
         },
         "required": [
@@ -103950,7 +104391,8 @@
           "capacityKg",
           "truckActive",
           "note",
-          "items"
+          "items",
+          "days"
         ]
       },
       "PurchaseOrderDetail": {
@@ -104262,6 +104704,16 @@
               "$ref": "#/components/schemas/PurchaseOrderStatusCount"
             }
           },
+          "nextDeliveryAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "The earliest expected delivery of a supplier before «Ирсэн» (ADR-0259)"
+          },
+          "lateCount": {
+            "type": "number",
+            "description": "Suppliers late («Хоцорсон»)"
+          },
           "archivedAt": {
             "type": "string",
             "nullable": true,
@@ -104281,6 +104733,8 @@
           "supplierCount",
           "supplierNames",
           "statusCounts",
+          "nextDeliveryAt",
+          "lateCount",
           "archivedAt",
           "createdAt"
         ]
@@ -104393,6 +104847,87 @@
         },
         "required": [
           "to"
+        ]
+      },
+      "PurchaseOrderDeliveryRequest": {
+        "type": "object",
+        "properties": {
+          "expectedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "«Хүргэх огноо, цаг» as an ISO instant; null clears it (ADR-0259)"
+          }
+        },
+        "required": [
+          "expectedAt"
+        ]
+      },
+      "SupplierTruckPlan": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The Ulaanbaatar delivery day; null: this order’s suppliers without one"
+          },
+          "capacityKg": {
+            "type": "string",
+            "nullable": true,
+            "description": "«Даац», kg"
+          },
+          "plannedKg": {
+            "type": "string",
+            "description": "«Төлөвлөгдсөн»: kg on the truck that day across all orders"
+          },
+          "leftKg": {
+            "type": "string",
+            "nullable": true,
+            "description": "«Үлдэх»: capacity − planned, kg"
+          },
+          "over": {
+            "type": "boolean",
+            "description": "«Даац хэтэрсэн»"
+          },
+          "unweighted": {
+            "type": "number",
+            "description": "«Жингүй бараа»: products counted as 0 kg"
+          },
+          "truckId": {
+            "type": "number"
+          },
+          "truckName": {
+            "type": "string"
+          },
+          "supplierKg": {
+            "type": "string",
+            "description": "«Энэ нийлүүлэгч»: what it would carry once chosen, kg"
+          }
+        },
+        "required": [
+          "date",
+          "capacityKg",
+          "plannedKg",
+          "leftKg",
+          "over",
+          "unweighted",
+          "truckId",
+          "truckName",
+          "supplierKg"
+        ]
+      },
+      "PurchaseOrderTruckRequest": {
+        "type": "object",
+        "properties": {
+          "truckId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The truck the supplier delivers on (ADR-0259)"
+          }
+        },
+        "required": [
+          "truckId"
         ]
       },
       "PurchaseOrderGridUnit": {
@@ -105144,7 +105679,8 @@
               "LOADED",
               "INVOICE_CHECKED",
               "SKIPPED",
-              "UNSKIPPED"
+              "UNSKIPPED",
+              "DELIVERY"
             ],
             "type": "string"
           },
@@ -105642,6 +106178,40 @@
           "reason"
         ]
       },
+      "ReorderLead": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "description": "The main supplier’s delivery days (ADR-0259)"
+          },
+          "samples": {
+            "type": "number",
+            "description": "Deliveries it was learned from; 0: the default"
+          }
+        },
+        "required": [
+          "days",
+          "samples"
+        ]
+      },
+      "ReorderArrival": {
+        "type": "object",
+        "properties": {
+          "expectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "«Хоцорсон»: the time has passed before «Ирсэн»"
+          }
+        },
+        "required": [
+          "expectedAt",
+          "late"
+        ]
+      },
       "ReorderRow": {
         "type": "object",
         "properties": {
@@ -105731,6 +106301,19 @@
                 "$ref": "#/components/schemas/ReorderSkip"
               }
             ]
+          },
+          "lead": {
+            "$ref": "#/components/schemas/ReorderLead"
+          },
+          "arrival": {
+            "nullable": true,
+            "description": "The earliest expected delivery of the goods on the way (ADR-0259)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderArrival"
+              }
+            ]
           }
         },
         "required": [
@@ -105751,7 +106334,9 @@
           "mainSupplierName",
           "locations",
           "suggestion",
-          "skip"
+          "skip",
+          "lead",
+          "arrival"
         ]
       },
       "ReorderCounts": {
@@ -106274,6 +106859,176 @@
           "reason",
           "previousUnitId",
           "previousQty"
+        ]
+      },
+      "PurchasePlanRow": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "nullable": true,
+            "description": "The plan, MNT; null: «Сарын төлөвлөгөө оруулаагүй»"
+          },
+          "received": {
+            "type": "string",
+            "description": "Posted goods receipts dated in the month"
+          },
+          "ordered": {
+            "type": "string",
+            "description": "Open order suppliers not yet received, in this month"
+          },
+          "total": {
+            "type": "string",
+            "description": "received + ordered"
+          },
+          "receivedPct": {
+            "type": "string",
+            "nullable": true,
+            "description": "received ÷ plan, %"
+          },
+          "totalPct": {
+            "type": "string",
+            "nullable": true,
+            "description": "(received + ordered) ÷ plan, %"
+          },
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierCode": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "received",
+          "ordered",
+          "total",
+          "receivedPct",
+          "totalPct",
+          "supplierId",
+          "supplierCode",
+          "supplierName"
+        ]
+      },
+      "PurchasePlanFigures": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "nullable": true,
+            "description": "The plan, MNT; null: «Сарын төлөвлөгөө оруулаагүй»"
+          },
+          "received": {
+            "type": "string",
+            "description": "Posted goods receipts dated in the month"
+          },
+          "ordered": {
+            "type": "string",
+            "description": "Open order suppliers not yet received, in this month"
+          },
+          "total": {
+            "type": "string",
+            "description": "received + ordered"
+          },
+          "receivedPct": {
+            "type": "string",
+            "nullable": true,
+            "description": "received ÷ plan, %"
+          },
+          "totalPct": {
+            "type": "string",
+            "nullable": true,
+            "description": "(received + ordered) ÷ plan, %"
+          }
+        },
+        "required": [
+          "plan",
+          "received",
+          "ordered",
+          "total",
+          "receivedPct",
+          "totalPct"
+        ]
+      },
+      "PurchasePlanMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchasePlanRow"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PurchasePlanFigures"
+          },
+          "canEdit": {
+            "type": "boolean",
+            "description": "May enter and change the plans"
+          }
+        },
+        "required": [
+          "month",
+          "rows",
+          "totals",
+          "canEdit"
+        ]
+      },
+      "PurchasePlanSetRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "description": "MNT; null removes the plan"
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
+      "PurchasePlanSetResult": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number"
+          },
+          "month": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "supplierId",
+          "month",
+          "plan"
+        ]
+      },
+      "PurchasePlanCopyResult": {
+        "type": "object",
+        "properties": {
+          "copied": {
+            "type": "number",
+            "description": "Plans copied into the month"
+          },
+          "from": {
+            "type": "string",
+            "description": "The month they came from"
+          }
+        },
+        "required": [
+          "copied",
+          "from"
         ]
       },
       "EbarimtEmployeeMonthsDto": {

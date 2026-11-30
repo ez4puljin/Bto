@@ -114,6 +114,10 @@ export class ReorderControlController {
         })),
         suggestion: suggestion(row.suggestion),
         skip: row.skip,
+        lead: row.lead,
+        arrival: row.arrival
+          ? { expectedAt: row.arrival.expectedAt.toISOString(), late: row.arrival.late }
+          : null,
       })),
     };
   }

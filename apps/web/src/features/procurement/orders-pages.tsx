@@ -35,7 +35,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useCompanyName } from '@/features/company/api';
-import { BUSINESS_TZ } from '@/lib/dayjs';
+import { BUSINESS_TZ, formatUbMinute } from '@/lib/dayjs';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatCount, formatQty } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
@@ -195,6 +195,20 @@ export function PurchaseOrdersPage() {
                     ))}
                     {order.archivedAt !== null ? (
                       <Badge variant="outline">{t('procurement.detail.archived')}</Badge>
+                    ) : null}
+                    {order.nextDeliveryAt !== null ? (
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {t('procurement.delivery.next', {
+                          time: formatUbMinute(order.nextDeliveryAt),
+                        })}
+                      </span>
+                    ) : null}
+                    {order.lateCount > 0 ? (
+                      <Badge variant="destructive">
+                        {order.lateCount > 1
+                          ? t('procurement.delivery.lateCount', { count: order.lateCount })
+                          : t('procurement.delivery.late')}
+                      </Badge>
                     ) : null}
                   </span>
                 </TableCell>

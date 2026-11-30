@@ -57,10 +57,15 @@ import {
   RunInvoiceCheckDto,
   SaveArrivalsDto,
   SaveGridDto,
+  PlaceSupplierDto,
+  SetDeliveryDto,
   SetLoadLinesDto,
   SetOrdererDto,
   SupplierCandidatePageDto,
   SupplierOrdererDto,
+  SupplierTruckPlanDto,
+  SupplierTruckPlanQueryDto,
+  TruckDayPlanDto,
   TruckDto,
   UpdatePurchaseOrderDto,
   UpdateTruckDto,
@@ -70,7 +75,7 @@ import {
   type InvoiceCheckView,
 } from '../services/invoice-check-flow.service';
 import { OrderHistoryService } from '../services/order-history.service';
-import { OrderLoadsService, type Truck } from '../services/order-loads.service';
+import { OrderLoadsService, type Truck, type TruckDayPlan } from '../services/order-loads.service';
 import { type GridRow, PurchaseOrderGridService } from '../services/purchase-order-grid.service';
 import {
   type PurchaseOrderDetail,
@@ -101,6 +106,7 @@ function toDetailDto(order: PurchaseOrderDetail): PurchaseOrderDetailDto {
     suppliers: order.suppliers.map((supplier) => ({
       ...supplier,
       statusChangedAt: supplier.statusChangedAt.toISOString(),
+      expectedDeliveryAt: supplier.expectedDeliveryAt?.toISOString() ?? null,
       boxes: supplier.boxes.toFixed(),
       qtyBase: supplier.qtyBase.toFixed(),
       weightKg: supplier.weightKg.toFixed(),
@@ -121,9 +127,19 @@ function toDetailDto(order: PurchaseOrderDetail): PurchaseOrderDetailDto {
       truckActive: load.truckActive,
       note: load.note,
       items: load.items.map((item) => ({ ...item, qty: item.qty.toFixed() })),
+      days: load.days.map(dayPlanDto),
     })),
   };
 }
+
+const dayPlanDto = (plan: TruckDayPlan): TruckDayPlanDto => ({
+  date: plan.date,
+  capacityKg: fixed(plan.capacityKg),
+  plannedKg: plan.plannedKg.toFixed(),
+  leftKg: fixed(plan.leftKg),
+  over: plan.over,
+  unweighted: plan.unweighted,
+});
 
 const toTruckDto = (truck: Truck): TruckDto => ({ ...truck, capacityKg: fixed(truck.capacityKg) });
 
@@ -363,6 +379,7 @@ export class PurchaseOrdersController {
     return {
       data: page.data.map((order) => ({
         ...order,
+        nextDeliveryAt: order.nextDeliveryAt?.toISOString() ?? null,
         archivedAt: order.archivedAt?.toISOString() ?? null,
         createdAt: order.createdAt.toISOString(),
       })),
@@ -483,6 +500,61 @@ export class PurchaseOrdersController {
     @Body() body: MoveSupplierDto,
   ): Promise<PurchaseOrderDetailDto> {
     return toDetailDto(await this.orders.move(ctx, id, supplierId, body.to));
+  }
+
+  /** «Хүргэх огноо, цаг» (ADR-0259): who types the quantities sets it, until «Ирсэн». */
+  @Put(':id/suppliers/:supplierId/delivery')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: PurchaseOrderDetailDto })
+  async setDelivery(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('supplierId', ParseIntPipe) supplierId: number,
+    @Body() body: SetDeliveryDto,
+  ): Promise<PurchaseOrderDetailDto> {
+    return toDetailDto(
+      await this.orders.setDelivery(
+        ctx,
+        id,
+        supplierId,
+        body.expectedAt === null ? null : new Date(body.expectedAt),
+      ),
+    );
+  }
+
+  /** The truck picker's figures beside the delivery time (ADR-0259): kg, no money. */
+  @Get(':id/suppliers/:supplierId/truck-plan')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: SupplierTruckPlanDto })
+  async truckPlan(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('supplierId', ParseIntPipe) supplierId: number,
+    @Query() query: SupplierTruckPlanQueryDto,
+  ): Promise<SupplierTruckPlanDto> {
+    const plan = await this.loads.truckPlan(id, supplierId, query.truckId, query.date ?? null);
+    return {
+      ...dayPlanDto(plan),
+      truckId: plan.truckId,
+      truckName: plan.truckName,
+      supplierKg: plan.supplierKg.toFixed(),
+    };
+  }
+
+  /**
+   * «Машин» chosen with the delivery (ADR-0259): the supplier onto that truck's load (made when
+   * missing), moved from the one truck it rode on, its unassigned quantities with it.
+   */
+  @Put(':id/suppliers/:supplierId/truck')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: PurchaseOrderDetailDto })
+  async placeSupplier(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('supplierId', ParseIntPipe) supplierId: number,
+    @Body() body: PlaceSupplierDto,
+  ): Promise<PurchaseOrderDetailDto> {
+    await this.loads.placeSupplier(ctx, id, supplierId, body.truckId);
+    return toDetailDto(await this.orders.get(ctx, id));
   }
 
   @Get(':id/suppliers/:supplierId/rows')

@@ -8,6 +8,7 @@ import {
   SupplierOrderersController,
   TrucksController,
 } from './controllers/purchase-orders.controller';
+import { PurchasePlansController } from './controllers/purchase-plans.controller';
 import { ReorderControlController } from './controllers/reorder-control.controller';
 import { InvoiceCheckFlowService } from './services/invoice-check-flow.service';
 import { OrderHistoryService } from './services/order-history.service';
@@ -15,8 +16,10 @@ import { OrderLoadsService } from './services/order-loads.service';
 import { OrderProgressService } from './services/order-progress.service';
 import { PurchaseOrderGridService } from './services/purchase-order-grid.service';
 import { PurchaseOrdersService } from './services/purchase-orders.service';
+import { PurchasePlansService } from './services/purchase-plans.service';
 import { ReorderControlService } from './services/reorder-control.service';
 import { ReorderDecisionsService } from './services/reorder-decisions.service';
+import { SupplierLeadTimesService } from './services/supplier-lead-times.service';
 import { SupplierOrderersService } from './services/supplier-orderers.service';
 
 /**
@@ -36,6 +39,8 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
     InvoiceCheckFlowService,
     ReorderControlService,
     ReorderDecisionsService,
+    SupplierLeadTimesService,
+    PurchasePlansService,
     { provide: RECEIPT_PROGRESS, useExisting: OrderProgressService },
   ],
   exports: [
@@ -47,6 +52,8 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
     InvoiceCheckFlowService,
     ReorderControlService,
     ReorderDecisionsService,
+    SupplierLeadTimesService,
+    PurchasePlansService,
     RECEIPT_PROGRESS,
   ],
 })
@@ -60,6 +67,7 @@ export class ProcurementModule {}
     SupplierOrderersController,
     TrucksController,
     ReorderControlController,
+    PurchasePlansController,
   ],
 })
 export class ProcurementHttpModule {}

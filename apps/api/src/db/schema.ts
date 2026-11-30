@@ -91,6 +91,7 @@ export {
   purchaseOrders,
   purchaseOrderSkips,
   purchaseOrderSuppliers,
+  purchasePlans,
   supplierOrdererHistory,
   supplierOrderers,
   trucks,

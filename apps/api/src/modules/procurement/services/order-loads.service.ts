@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { addDays, businessDate, businessInstant } from '@tugeel/shared/time';
+import { and, asc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -40,6 +41,30 @@ export interface OrderLoadItem {
   qty: Decimal;
 }
 
+/**
+ * A truck's planned load on one delivery day (ADR-0259): every load line on the truck whose order
+ * supplier is expected that Ulaanbaatar day, across all orders (`date` null: this order's load
+ * alone, its suppliers without a day). Products without a weight count 0 and are counted apart.
+ */
+export interface TruckDayPlan {
+  date: string | null;
+  capacityKg: Decimal | null;
+  plannedKg: Decimal;
+  /** capacity − planned; null without a capacity. */
+  leftKg: Decimal | null;
+  over: boolean;
+  /** Products on it without a weight («Жингүй бараа»). */
+  unweighted: number;
+}
+
+/** The picker's figures for one supplier and one truck (ADR-0259). */
+export interface SupplierTruckPlan extends TruckDayPlan {
+  truckId: number;
+  truckName: string;
+  /** What this supplier would carry on the truck once chosen. */
+  supplierKg: Decimal;
+}
+
 export interface OrderLoad {
   id: number;
   orderId: number;
@@ -51,6 +76,8 @@ export interface OrderLoad {
   truckActive: boolean;
   note: string | null;
   items: OrderLoadItem[];
+  /** The truck's planned weight on each delivery day of the suppliers riding on it (ADR-0259). */
+  days: TruckDayPlan[];
 }
 
 /** What the dispatcher puts on a load: a quantity of a supplier's product (0 takes it off). */
@@ -202,6 +229,7 @@ export class OrderLoadsService {
         qty: purchaseOrderLoadLines.qty,
         supplierId: purchaseOrderSuppliers.supplierId,
         productId: purchaseOrderLines.productId,
+        expectedDeliveryAt: purchaseOrderSuppliers.expectedDeliveryAt,
       })
       .from(purchaseOrderLoadLines)
       .innerJoin(purchaseOrderLines, eq(purchaseOrderLines.id, purchaseOrderLoadLines.lineId))
@@ -216,6 +244,27 @@ export class OrderLoadsService {
         ),
       )
       .orderBy(asc(purchaseOrderLoadLines.id));
+    const days = new Map<number, TruckDayPlan[]>();
+    for (const { load, truck } of rows) {
+      const dates = [
+        ...new Set(
+          items
+            .filter((item) => item.loadId === load.id)
+            .map((item) =>
+              item.expectedDeliveryAt === null ? null : businessDate(item.expectedDeliveryAt),
+            ),
+        ),
+      ].sort((a, b) => (a ?? '9999').localeCompare(b ?? '9999'));
+      const plans: TruckDayPlan[] = [];
+      for (const date of dates) {
+        const weighed = await this.weigh(
+          await this.dayLines(executor, truck.id, date, orderId),
+          executor,
+        );
+        plans.push(planOf(date, truck.capacityKg, weighed.kg, weighed.unweighted));
+      }
+      days.set(load.id, plans);
+    }
     return rows.map(({ load, truck }) => ({
       id: load.id,
       orderId: load.orderId,
@@ -233,7 +282,242 @@ export class OrderLoadsService {
           productId: item.productId,
           qty: item.qty,
         })),
+      days: days.get(load.id) ?? [],
     }));
+  }
+
+  /**
+   * The picker beside «Хүргэх огноо, цаг» (ADR-0259): the truck's capacity, what is planned on it
+   * for `date` across all orders with this supplier as it would ride once chosen, the supplier's
+   * own weight and what is left.
+   */
+  async truckPlan(
+    orderId: number,
+    supplierId: number,
+    truckId: number,
+    date: string | null,
+  ): Promise<SupplierTruckPlan> {
+    const [truck] = await this.db.select().from(trucks).where(eq(trucks.id, truckId));
+    if (!truck) throw notFound('truck', truckId);
+    const [row] = await this.db
+      .select()
+      .from(purchaseOrderSuppliers)
+      .where(
+        and(
+          eq(purchaseOrderSuppliers.orderId, orderId),
+          eq(purchaseOrderSuppliers.supplierId, supplierId),
+        ),
+      );
+    if (!row) throw notFound('purchase order supplier', supplierId);
+    const projected = await this.projection(this.db, orderId, row.id, truckId);
+    const others = (await this.dayLines(this.db, truckId, date, orderId)).filter(
+      (line) => line.orderSupplierId !== row.id,
+    );
+    const own = await this.weigh(
+      projected.map((line) => ({ ...line, orderSupplierId: row.id })),
+      this.db,
+    );
+    const rest = await this.weigh(others, this.db);
+    const unweighted = new Set([...own.unweightedIds, ...rest.unweightedIds]).size;
+    return {
+      truckId,
+      truckName: truck.name,
+      supplierKg: own.kg,
+      ...planOf(date, truck.capacityKg, own.kg.plus(rest.kg), unweighted),
+    };
+  }
+
+  /**
+   * «Машин» chosen with the supplier's delivery (ADR-0259), a manager's step like every load: the
+   * truck's load on this order (made when missing), this supplier's quantities moved onto it from
+   * the one other truck it rode on (a supplier split over several trucks keeps its split), and
+   * whatever of its lines is still off every truck put on it.
+   */
+  placeSupplier(
+    ctx: AuthContext,
+    orderId: number,
+    supplierId: number,
+    truckId: number,
+  ): Promise<void> {
+    assertManage(ctx);
+    return inTransaction(this.db, async (tx) => {
+      const { order, supplier } = await lockOrderSupplier(tx, orderId, supplierId);
+      assertLive(order.archivedAt, orderId);
+      const [truck] = await tx.select().from(trucks).where(eq(trucks.id, truckId));
+      if (!truck || !truck.isActive) throw notFound('truck', truckId);
+      let [load] = await tx
+        .select()
+        .from(purchaseOrderLoads)
+        .where(
+          and(eq(purchaseOrderLoads.orderId, orderId), eq(purchaseOrderLoads.truckId, truckId)),
+        )
+        .for('update');
+      if (!load) {
+        [load] = await tx
+          .insert(purchaseOrderLoads)
+          .values({ orderId, truckId, note: null, createdBy: actorUserId(ctx) })
+          .returning();
+        if (!load) throw new Error('load insert returned nothing');
+        await this.audit.record(tx, ctx, {
+          action: 'LOAD_ADD',
+          entity: 'purchase_orders',
+          entityId: order.id,
+          after: { loadId: load.id, truckId, truckName: truck.name, note: null },
+        });
+      }
+      const loadId = load.id;
+      const lines = await tx
+        .select()
+        .from(purchaseOrderLines)
+        .where(eq(purchaseOrderLines.orderSupplierId, supplier.id))
+        .for('update');
+      const loaded = await this.loadedOf(
+        tx,
+        lines.map((line) => line.id),
+      );
+      const previous = singleOtherLoad(loaded, loadId);
+      let placed = 0;
+      for (const line of lines) {
+        const byLoad = loaded.get(line.id) ?? new Map<number, Decimal>();
+        const onThis = byLoad.get(loadId) ?? new Decimal(0);
+        const total = [...byLoad.values()].reduce((sum, qty) => sum.plus(qty), new Decimal(0));
+        const moved = previous === null ? new Decimal(0) : (byLoad.get(previous) ?? new Decimal(0));
+        const free = Decimal.max(line.qty.minus(total), 0);
+        const target = onThis.plus(moved).plus(free);
+        if (target.equals(onThis)) continue;
+        if (previous !== null && moved.gt(0)) {
+          await tx
+            .delete(purchaseOrderLoadLines)
+            .where(
+              and(
+                eq(purchaseOrderLoadLines.loadId, previous),
+                eq(purchaseOrderLoadLines.lineId, line.id),
+              ),
+            );
+        }
+        await this.upsertLoadLine(tx, ctx, loadId, line.id, target);
+        placed += 1;
+      }
+      if (placed === 0) return;
+      await this.audit.record(tx, ctx, {
+        action: 'LOAD_ASSIGN',
+        entity: 'purchase_order_suppliers',
+        entityId: supplier.id,
+        before: { supplierId, ...(previous === null ? {} : { loadId: previous }) },
+        after: { supplierId, loadId, truckName: truck.name, lines: placed },
+      });
+    });
+  }
+
+  /** What this supplier would carry on `truckId` once chosen: per line, in base units. */
+  private async projection(
+    executor: Db | Tx,
+    orderId: number,
+    orderSupplierId: number,
+    truckId: number,
+  ): Promise<{ lineId: number; productId: number; qty: Decimal; factor: Decimal }[]> {
+    const lines = await executor
+      .select()
+      .from(purchaseOrderLines)
+      .where(eq(purchaseOrderLines.orderSupplierId, orderSupplierId));
+    if (lines.length === 0) return [];
+    const [load] = await executor
+      .select({ id: purchaseOrderLoads.id })
+      .from(purchaseOrderLoads)
+      .where(and(eq(purchaseOrderLoads.orderId, orderId), eq(purchaseOrderLoads.truckId, truckId)));
+    const rows = await executor
+      .select({
+        lineId: purchaseOrderLoadLines.lineId,
+        loadId: purchaseOrderLoadLines.loadId,
+        qty: purchaseOrderLoadLines.qty,
+      })
+      .from(purchaseOrderLoadLines)
+      .where(
+        inArray(
+          purchaseOrderLoadLines.lineId,
+          lines.map((line) => line.id),
+        ),
+      );
+    const loaded = new Map<number, Map<number, Decimal>>();
+    for (const row of rows) {
+      const byLoad = loaded.get(row.lineId) ?? new Map<number, Decimal>();
+      byLoad.set(row.loadId, row.qty);
+      loaded.set(row.lineId, byLoad);
+    }
+    const target = load?.id ?? -1;
+    const previous = singleOtherLoad(loaded, target);
+    return lines.map((line) => {
+      const byLoad = loaded.get(line.id) ?? new Map<number, Decimal>();
+      const total = [...byLoad.values()].reduce((sum, qty) => sum.plus(qty), new Decimal(0));
+      const qty = (byLoad.get(target) ?? new Decimal(0))
+        .plus(previous === null ? 0 : (byLoad.get(previous) ?? 0))
+        .plus(Decimal.max(line.qty.minus(total), 0));
+      return { lineId: line.id, productId: line.productId, qty, factor: line.factorSnapshot };
+    });
+  }
+
+  /**
+   * The load lines on `truckId` for one Ulaanbaatar day: of order suppliers expected that day,
+   * across all orders; without a day, this order's load of the truck, its suppliers without one.
+   */
+  private async dayLines(
+    executor: Db | Tx,
+    truckId: number,
+    date: string | null,
+    orderId: number,
+  ): Promise<
+    { lineId: number; orderSupplierId: number; productId: number; qty: Decimal; factor: Decimal }[]
+  > {
+    const day =
+      date === null
+        ? and(
+            eq(purchaseOrderLoads.orderId, orderId),
+            isNull(purchaseOrderSuppliers.expectedDeliveryAt),
+          )
+        : and(
+            gte(purchaseOrderSuppliers.expectedDeliveryAt, businessInstant(`${date} 00:00:00`)),
+            lt(
+              purchaseOrderSuppliers.expectedDeliveryAt,
+              businessInstant(`${addDays(date, 1)} 00:00:00`),
+            ),
+          );
+    return executor
+      .select({
+        lineId: purchaseOrderLines.id,
+        orderSupplierId: purchaseOrderLines.orderSupplierId,
+        productId: purchaseOrderLines.productId,
+        qty: purchaseOrderLoadLines.qty,
+        factor: purchaseOrderLines.factorSnapshot,
+      })
+      .from(purchaseOrderLoadLines)
+      .innerJoin(purchaseOrderLoads, eq(purchaseOrderLoads.id, purchaseOrderLoadLines.loadId))
+      .innerJoin(purchaseOrderLines, eq(purchaseOrderLines.id, purchaseOrderLoadLines.lineId))
+      .innerJoin(
+        purchaseOrderSuppliers,
+        eq(purchaseOrderSuppliers.id, purchaseOrderLines.orderSupplierId),
+      )
+      .where(and(eq(purchaseOrderLoads.truckId, truckId), day));
+  }
+
+  /** Σ qty × factor × the product's weight, kg; products without a weight counted apart. */
+  private async weigh(
+    lines: readonly { productId: number; qty: Decimal; factor: Decimal }[],
+    executor: Db | Tx,
+  ): Promise<{ kg: Decimal; unweighted: number; unweightedIds: number[] }> {
+    const weights = new Map(
+      (await this.catalog.getMany([...new Set(lines.map((line) => line.productId))], executor)).map(
+        (product) => [product.id, product.weightKg],
+      ),
+    );
+    let kg = new Decimal(0);
+    const missing = new Set<number>();
+    for (const line of lines) {
+      if (line.qty.isZero()) continue;
+      const weight = weights.get(line.productId) ?? null;
+      if (weight === null || weight.isZero()) missing.add(line.productId);
+      else kg = kg.plus(line.qty.times(line.factor).times(weight));
+    }
+    return { kg: kg.toDecimalPlaces(1), unweighted: missing.size, unweightedIds: [...missing] };
   }
 
   /**
@@ -624,6 +908,32 @@ function assertLive(archivedAt: Date | null, orderId: number): void {
   if (archivedAt !== null) {
     throw new AppError('PO_NOT_EDITABLE', `order ${orderId} is archived`, { reason: 'ARCHIVED' });
   }
+}
+
+/** The one load other than `loadId` a supplier's lines ride on, or null (none, or several). */
+function singleOtherLoad(loaded: Map<number, Map<number, Decimal>>, loadId: number): number | null {
+  const others = new Set<number>();
+  for (const byLoad of loaded.values()) {
+    for (const [id, qty] of byLoad) if (id !== loadId && qty.gt(0)) others.add(id);
+  }
+  return others.size === 1 ? ([...others][0] ?? null) : null;
+}
+
+function planOf(
+  date: string | null,
+  capacityKg: Decimal | null,
+  plannedKg: Decimal,
+  unweighted: number,
+): TruckDayPlan {
+  const leftKg = capacityKg === null ? null : capacityKg.minus(plannedKg);
+  return {
+    date,
+    capacityKg,
+    plannedKg,
+    leftKg,
+    over: leftKg !== null && leftKg.lt(0),
+    unweighted,
+  };
 }
 
 function offsetOf(cursor: string | undefined): number {

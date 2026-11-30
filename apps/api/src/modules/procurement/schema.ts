@@ -79,12 +79,27 @@ export const purchaseOrderSuppliers = pgTable(
     receiptId: ref('receipt_id').references(() => goodsReceipts.id),
     statusChangedAt: timestamp('status_changed_at', { withTimezone: true }).notNull().defaultNow(),
     statusChangedBy: userRef('status_changed_by'),
+    /**
+     * «Хүргэх огноо, цаг» (ADR-0259): when the supplier is expected to deliver, typed by whoever
+     * may edit its quantities, until «Ирсэн»; NULL: not said. Past it before «Ирсэн»: «Хоцорсон».
+     */
+    expectedDeliveryAt: timestamp('expected_delivery_at', { withTimezone: true }),
+    /**
+     * When it last reached «Илгээсэн» and «Ирсэн» (ADR-0259): the supplier's real lead time is
+     * learned from the two. Cleared by the step back out of that status; migration 0132 filled
+     * them from the audit rows of the moves before it.
+     */
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    arrivedAt: timestamp('arrived_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
     unique('purchase_order_suppliers_key').on(t.orderId, t.supplierId),
     unique('purchase_order_suppliers_receipt_key').on(t.receiptId),
     index('purchase_order_suppliers_supplier_idx').on(t.supplierId, t.orderId),
+    index('purchase_order_suppliers_arrived_idx')
+      .on(t.supplierId, t.arrivedAt)
+      .where(sql`${t.arrivedAt} IS NOT NULL`),
     check('purchase_order_suppliers_status', inList(t.status, PO_SUPPLIER_STATUSES)),
     check(
       'purchase_order_suppliers_receipt',
@@ -317,4 +332,30 @@ export const productNeverOrder = pgTable(
     createdAt: createdAt(),
   },
   (t) => [check('product_never_order_reason', sql`length(${t.reason}) BETWEEN 1 AND 300`)],
+);
+
+/**
+ * «Худалдан авалтын төлөвлөгөө» (ADR-0259): the month's planned purchases from one supplier, in
+ * MNT; no row: «Сарын төлөвлөгөө оруулаагүй». Kept by managers; every change audited.
+ */
+export const purchasePlans = pgTable(
+  'purchase_plans',
+  {
+    supplierId: ref('supplier_id')
+      .notNull()
+      .references(() => suppliers.id),
+    /** The Ulaanbaatar month, `YYYY-MM`. */
+    month: text('month').notNull(),
+    amount: money('amount').notNull(),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+    updatedBy: userRef('updated_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'purchase_plans_pkey', columns: [t.supplierId, t.month] }),
+    index('purchase_plans_month_idx').on(t.month),
+    check('purchase_plans_month', sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check('purchase_plans_amount', sql`${t.amount} >= 0`),
+  ],
 );

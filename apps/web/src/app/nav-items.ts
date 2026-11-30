@@ -88,6 +88,7 @@ import {
   TabletSmartphone,
   Tag,
   Tags,
+  Target,
   TicketPercent,
   Timer,
   TrendingUp,
@@ -283,6 +284,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'nav.reorderControl',
         icon: Radar,
         permission: 'procurement.orders.read',
+      },
+      {
+        // The monthly purchase plan per supplier and its fulfilment (ADR-0259): money.
+        to: '/procurement/plan',
+        label: 'nav.purchasePlan',
+        icon: Target,
+        permission: 'procurement.prices.read',
       },
     ],
   },

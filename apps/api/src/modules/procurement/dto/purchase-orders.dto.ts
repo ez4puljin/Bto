@@ -23,6 +23,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   Matches,
@@ -59,6 +60,14 @@ export class PurchaseOrderSupplierDto {
   @ApiProperty() supplierName: string;
   @ApiProperty({ enum: PO_SUPPLIER_STATUSES }) status: PoSupplierStatus;
   @ApiProperty({ type: String, format: 'date-time' }) statusChangedAt: string;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: '«Хүргэх огноо, цаг» (ADR-0259); null: not said',
+  })
+  expectedDeliveryAt: string | null;
+  @ApiProperty({ description: '«Хоцорсон»: the time passed before «Ирсэн»' }) late: boolean;
   @ApiProperty({ type: Number, nullable: true }) ordererId: number | null;
   @ApiProperty({ type: String, nullable: true }) ordererName: string | null;
   @ApiProperty() lineCount: number;
@@ -102,6 +111,8 @@ export class PurchaseOrderSupplierDto {
   @ApiProperty({ description: 'Σ quantity on the loads, in the lines’ own unit (boxes)' })
   loadedBoxes: string;
   @ApiProperty() canEdit: boolean;
+  @ApiProperty({ description: 'May set or change the expected delivery now (ADR-0259)' })
+  canSetDelivery: boolean;
   @ApiProperty({ description: 'May type the shipped quantities now' }) canShip: boolean;
   @ApiProperty({ description: 'May type a count on at least one line now' }) canCount: boolean;
   @ApiProperty({ description: 'May run the price check now' }) canPrice: boolean;
@@ -147,6 +158,49 @@ export class OrderLoadItemDto {
   @ApiProperty({ description: 'In the line’s own unit (boxes)' }) qty: string;
 }
 
+@ApiSchema({ name: 'TruckDayPlan' })
+export class TruckDayPlanDto {
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description: 'The Ulaanbaatar delivery day; null: this order’s suppliers without one',
+  })
+  date: string | null;
+  @ApiProperty({ type: String, nullable: true, description: '«Даац», kg' })
+  capacityKg: string | null;
+  @ApiProperty({ description: '«Төлөвлөгдсөн»: kg on the truck that day across all orders' })
+  plannedKg: string;
+  @ApiProperty({ type: String, nullable: true, description: '«Үлдэх»: capacity − planned, kg' })
+  leftKg: string | null;
+  @ApiProperty({ description: '«Даац хэтэрсэн»' }) over: boolean;
+  @ApiProperty({ description: '«Жингүй бараа»: products counted as 0 kg' }) unweighted: number;
+}
+
+@ApiSchema({ name: 'SupplierTruckPlan' })
+export class SupplierTruckPlanDto extends TruckDayPlanDto {
+  @ApiProperty() truckId: number;
+  @ApiProperty() truckName: string;
+  @ApiProperty({ description: '«Энэ нийлүүлэгч»: what it would carry once chosen, kg' })
+  supplierKg: string;
+}
+
+export class SupplierTruckPlanQueryDto {
+  @ApiProperty() @Type(() => Number) @IsInt() @Min(1) truckId: number;
+  @ApiPropertyOptional({ type: String, format: 'date', description: 'The delivery day' })
+  @IsOptional()
+  @Matches(ISO_DATE)
+  date?: string;
+}
+
+@ApiSchema({ name: 'PurchaseOrderTruckRequest' })
+export class PlaceSupplierDto {
+  @ApiProperty({ description: 'The truck the supplier delivers on (ADR-0259)' })
+  @IsInt()
+  @Min(1)
+  truckId: number;
+}
+
 @ApiSchema({ name: 'PurchaseOrderLoad' })
 export class OrderLoadDto {
   @ApiProperty() id: number;
@@ -158,6 +212,11 @@ export class OrderLoadDto {
   @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({ type: [OrderLoadItemDto], description: 'What rides on this load, by line' })
   items: OrderLoadItemDto[];
+  @ApiProperty({
+    type: [TruckDayPlanDto],
+    description: 'The truck’s weight on each delivery day of its suppliers (ADR-0259)',
+  })
+  days: TruckDayPlanDto[];
 }
 
 export class LoadLineInputDto {
@@ -353,6 +412,14 @@ export class PurchaseOrderSummaryDto {
     description: 'Suppliers per status, zeros left out',
   })
   statusCounts: PurchaseOrderStatusCountDto[];
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'The earliest expected delivery of a supplier before «Ирсэн» (ADR-0259)',
+  })
+  nextDeliveryAt: string | null;
+  @ApiProperty({ description: 'Suppliers late («Хоцорсон»)' }) lateCount: number;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) archivedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
 }
@@ -433,6 +500,19 @@ export class MoveSupplierDto {
   @ApiProperty({ enum: PO_SUPPLIER_STATUSES, description: 'The next status, or the one before' })
   @IsIn(PO_SUPPLIER_STATUSES)
   to: PoSupplierStatus;
+}
+
+@ApiSchema({ name: 'PurchaseOrderDeliveryRequest' })
+export class SetDeliveryDto {
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: '«Хүргэх огноо, цаг» as an ISO instant; null clears it (ADR-0259)',
+  })
+  @ValidateIf((_, value) => value !== null)
+  @IsISO8601({ strict: true })
+  expectedAt: string | null;
 }
 
 export class GridQueryDto {

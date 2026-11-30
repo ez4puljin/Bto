@@ -32,13 +32,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCategories } from '@/features/catalog/api';
 import { useWarehouses } from '@/features/identity/api';
 import type { ColumnSpec } from '@/lib/column-layout';
-import { formatUbDateTime } from '@/lib/dayjs';
-import { formatCount, formatQty } from '@/lib/money';
+import { formatUbDateTime, formatUbMinute } from '@/lib/dayjs';
+import { formatCount, formatQty, formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { useSupplierCandidates } from './api';
+import { LateBadge } from './delivery-time';
+import { usePurchasePlanMonth } from './plan-api';
 import {
   REORDER_STATUS_FILTERS,
   type ReorderLocationRow,
@@ -135,6 +137,7 @@ function ReorderWindow() {
   const [params] = useSearchParams();
   const setParam = useSetParam();
   const mayEdit = useHasPermission('procurement.orders.edit');
+  const mayPrices = useHasPermission('procurement.prices.read');
   const decisions = useReorderDecisions();
   const undo = useAction();
   const [dialog, setDialog] = useState<DecisionDialog | null>(null);
@@ -197,6 +200,10 @@ function ReorderWindow() {
     sku: row.sku,
     name: row.name,
   });
+  const leadBasis = (row: ReorderRow) =>
+    row.lead.samples > 0
+      ? t('procurement.reorder.leadLearned', { count: row.lead.samples })
+      : t('procurement.reorder.leadDefault');
   const unskip = (row: ReorderRow) => {
     const skip = row.skip;
     if (!skip) return;
@@ -206,12 +213,27 @@ function ReorderWindow() {
     });
   };
 
-  const figures = (row: ReorderRow | ReorderLocationRow, unit: string) => (
+  const figures = (
+    row: ReorderRow | ReorderLocationRow,
+    unit: string,
+    arrival: ReorderRow['arrival'] = null,
+  ) => (
     <>
       <TableCell className="text-right font-mono">{qty(row.onHand, unit)}</TableCell>
       <TableCell className="text-right font-mono">{qty(row.reserved, unit)}</TableCell>
       <TableCell className="text-right font-mono font-medium">{qty(row.available, unit)}</TableCell>
-      <TableCell className="text-right font-mono">{qty(row.onTheWay, unit)}</TableCell>
+      <TableCell className="text-right font-mono">
+        {qty(row.onTheWay, unit)}
+        {/* The earliest expected delivery of what is on the way (ADR-0259). */}
+        {arrival ? (
+          <span className="flex flex-wrap items-center justify-end gap-1 font-sans text-[0.6875rem] text-muted-foreground">
+            {t('procurement.reorder.arrival', {
+              date: formatUbMinute(arrival.expectedAt).slice(5, 10),
+            })}
+            {arrival.late ? <LateBadge /> : null}
+          </span>
+        ) : null}
+      </TableCell>
       <TableCell className="text-right font-mono">
         {row.minQty === null ? t('common.none') : qty(row.minQty, unit)}
       </TableCell>
@@ -309,13 +331,12 @@ function ReorderWindow() {
               ? ` · ${t('procurement.reorder.skippedCount', { count: formatCount(first.skipped) })}`
               : null}
             {' · '}
-            {t('procurement.reorder.salesWindow', {
+            {t('procurement.reorder.salesWindowLead', {
               from: first.salesFrom,
               to: first.salesTo,
               days: first.salesDays,
-              attention: first.attentionDays,
             })}{' '}
-            {t('procurement.reorder.targetWindow', { days: first.targetDays })}
+            {t('procurement.reorder.targetWindowLead')}
           </p>
         ) : (
           <span />
@@ -328,6 +349,7 @@ function ReorderWindow() {
           </span>
         ) : null}
       </div>
+      {supplierId !== undefined && mayPrices ? <PlanLine supplierId={supplierId} /> : null}
       <ProblemAlert problem={problemFromError(reorder.error)} onRetry={reorder.refetch} />
       <ProblemAlert problem={undo.problem} />
       <ListCard scroll>
@@ -427,8 +449,25 @@ function ReorderWindow() {
                         ) : null}
                       </span>
                     </TruncateCell>
-                    <TruncateCell text={row.mainSupplierName ?? t('common.none')} />
-                    {figures(row, row.baseUnitName)}
+                    <TruncateCell text={row.mainSupplierName ?? t('common.none')}>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">{row.mainSupplierName ?? t('common.none')}</span>
+                        {row.mainSupplierId !== null ? (
+                          <span
+                            className="truncate text-[0.6875rem] text-muted-foreground"
+                            title={t('procurement.reorder.leadTitle', {
+                              days: row.lead.days,
+                              basis: leadBasis(row),
+                            })}
+                          >
+                            {t('procurement.reorder.lead', { days: row.lead.days })}
+                            {' · '}
+                            {leadBasis(row)}
+                          </span>
+                        ) : null}
+                      </span>
+                    </TruncateCell>
+                    {figures(row, row.baseUnitName, row.arrival)}
                     <TableCell className="text-right font-mono font-medium">
                       {row.suggestion.unit === null
                         ? t('common.none')
@@ -525,5 +564,27 @@ function ReorderWindow() {
         ) : null}
       </Dialog>
     </div>
+  );
+}
+
+/**
+ * The chosen supplier's plan this month (ADR-0259), for price readers: «Энэ сарын төлөвлөгөө: X ₮ ·
+ * Биелэлт Y%», or «Сарын төлөвлөгөө оруулаагүй».
+ */
+function PlanLine({ supplierId }: { supplierId: number }) {
+  const { t } = useTranslation();
+  const plan = usePurchasePlanMonth({ supplierId });
+  const row = plan.data?.rows.find((candidate) => candidate.supplierId === supplierId);
+  if (!row) return null;
+  return (
+    <p className="mb-3 text-[0.8125rem]">
+      {row.plan === null ? (
+        <span className="text-muted-foreground">{t('procurement.reorder.noPlan')}</span>
+      ) : row.receivedPct === null ? (
+        t('procurement.reorder.planLineNoPct', { plan: formatTugrik(row.plan) })
+      ) : (
+        t('procurement.reorder.planLine', { plan: formatTugrik(row.plan), pct: row.receivedPct })
+      )}
+    </p>
   );
 }

@@ -40,6 +40,21 @@ export const PO_EDITABLE_STATUSES: readonly PoSupplierStatus[] = [
   'IN_TRANSIT',
 ];
 
+/**
+ * «Хоцорсон» (ADR-0259): the supplier's expected delivery time has passed and it is still before
+ * «Ирсэн».
+ */
+export function isDeliveryLate(
+  expectedAt: Date | string | null,
+  status: PoSupplierStatus,
+  now: Date = new Date(),
+): boolean {
+  if (expectedAt === null) return false;
+  if (poStatusRank(status) >= PO_SUPPLIER_STATUSES.indexOf('ARRIVED')) return false;
+  const at = typeof expectedAt === 'string' ? new Date(expectedAt) : expectedAt;
+  return at.getTime() < now.getTime();
+}
+
 /** The shipped quantities are typed in this status only (owner 2026-10-29, ADR-0118 #1). */
 export const PO_SHIPPING_STATUS: PoSupplierStatus = 'SHIPPING';
 
@@ -166,5 +181,6 @@ export const PO_HISTORY_KINDS = [
   'INVOICE_CHECKED',
   'SKIPPED',
   'UNSKIPPED',
+  'DELIVERY',
 ] as const;
 export type PoHistoryKind = (typeof PO_HISTORY_KINDS)[number];

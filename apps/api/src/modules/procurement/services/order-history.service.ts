@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { PO_HISTORY_PAGE, type PoHistoryKind } from '@tugeel/shared/procurement';
+import { businessDateTime } from '@tugeel/shared/time';
 import { eq } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
@@ -278,6 +279,18 @@ export class OrderHistoryService {
           },
         ];
       }
+      // «Хүргэх огноо, цаг» (ADR-0259): Ulaanbaatar wall-clock time before → after.
+      if (audit.action === 'DELIVERY') {
+        return [
+          {
+            ...base,
+            kind: 'DELIVERY',
+            supplierId,
+            from: wallClock(before.expectedDeliveryAt),
+            to: wallClock(after.expectedDeliveryAt),
+          },
+        ];
+      }
       if (typeof after.status === 'string') {
         return [
           {
@@ -506,4 +519,11 @@ function qtyOf(value: unknown, unitId: unknown): { qty: string; unitId: number |
 function same(a: unknown, b: unknown): boolean {
   if (a == null || b == null) return a == null && b == null;
   return text(a) === text(b);
+}
+
+/** An ISO instant from an audit row as Ulaanbaatar `YYYY-MM-DD HH:mm`; null for none. */
+function wallClock(value: unknown): string | null {
+  if (typeof value !== 'string' || value === '') return null;
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? null : businessDateTime(at);
 }

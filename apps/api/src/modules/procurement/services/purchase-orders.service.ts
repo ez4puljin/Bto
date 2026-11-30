@@ -2,11 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 import { formatDocNumber } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import {
+  isDeliveryLate,
   lowestPoStatus,
   MAX_PO_SUPPLIERS,
   nextPoStatus,
+  PO_EDITABLE_STATUSES,
   PO_SUPPLIER_STATUSES,
   type PoSupplierStatus,
+  poStatusRank,
   previousPoStatus,
 } from '@tugeel/shared/procurement';
 import { businessDate, businessYear } from '@tugeel/shared/time';
@@ -46,6 +49,7 @@ import {
   canCount,
   canPrice,
   canShip,
+  EDIT,
   editRight,
   lockOrderSupplier,
   MANAGE,
@@ -69,6 +73,10 @@ export interface PurchaseOrderSupplierView {
   supplierName: string;
   status: PoSupplierStatus;
   statusChangedAt: Date;
+  /** «Хүргэх огноо, цаг» (ADR-0259); null: not said. */
+  expectedDeliveryAt: Date | null;
+  /** «Хоцорсон»: the time has passed and the supplier is still before «Ирсэн». */
+  late: boolean;
   ordererId: number | null;
   ordererName: string | null;
   /** Ordered products and their base quantity and weight (kg, lines with a weight). */
@@ -101,6 +109,8 @@ export interface PurchaseOrderSupplierView {
   loadedBoxes: Decimal;
   /** What the caller may do now. */
   canEdit: boolean;
+  /** May set or change the expected delivery (the quantities' rule, not archived; ADR-0259). */
+  canSetDelivery: boolean;
   canShip: boolean;
   canCount: boolean;
   canPrice: boolean;
@@ -135,6 +145,10 @@ export interface PurchaseOrderSummary {
   supplierNames: string[];
   /** Suppliers per status, in status order, zeros left out. */
   statusCounts: { status: PoSupplierStatus; count: number }[];
+  /** The earliest expected delivery of a supplier still before «Ирсэн» (ADR-0259). */
+  nextDeliveryAt: Date | null;
+  /** Suppliers whose expected delivery has passed before «Ирсэн» («Хоцорсон»). */
+  lateCount: number;
   archivedAt: Date | null;
   createdAt: Date;
 }
@@ -160,6 +174,9 @@ export interface SupplierCandidate {
   tin: string | null;
   mainProductCount: number;
 }
+
+/** «Ирсэн»'s place among the statuses: a delivery is open before it. */
+const ARRIVED_RANK = poStatusRank('ARRIVED');
 
 /** Most active products counted for the candidates' main-product counts, and most suppliers read. */
 const CANDIDATE_PRODUCT_CAP = 200_000;
@@ -445,6 +462,11 @@ export class PurchaseOrdersService {
           receiptId,
           statusChangedAt: sql`now()`,
           statusChangedBy: actorUserId(ctx),
+          // When it was sent and when it arrived: the supplier's lead time (ADR-0259).
+          ...(!back && to === 'SENT' ? { sentAt: sql`now()` } : {}),
+          ...(!back && to === 'ARRIVED' ? { arrivedAt: sql`now()` } : {}),
+          ...(back && supplier.status === 'SENT' ? { sentAt: null } : {}),
+          ...(back && supplier.status === 'ARRIVED' ? { arrivedAt: null } : {}),
         })
         .where(eq(purchaseOrderSuppliers.id, supplier.id));
       await this.audit.record(tx, ctx, {
@@ -455,6 +477,56 @@ export class PurchaseOrdersService {
         after: { status: to, receiptId },
       });
       await this.refreshStatus(tx, id);
+      return this.get(ctx, id, tx);
+    });
+  }
+
+  /**
+   * «Хүргэх огноо, цаг» of one supplier (ADR-0259): set, changed or cleared (null) by whoever may
+   * type its quantities (`editRight`), until «Ирсэн», on an order not archived; audited as
+   * `DELIVERY purchase_order_suppliers`. The order's `updated_at` moves, so an open page shows its
+   * yellow bar.
+   */
+  setDelivery(
+    ctx: AuthContext,
+    id: number,
+    supplierId: number,
+    expectedAt: Date | null,
+  ): Promise<PurchaseOrderDetail> {
+    return inTransaction(this.db, async (tx) => {
+      const { order, supplier } = await lockOrderSupplier(tx, id, supplierId);
+      if (order.archivedAt !== null) {
+        throw new AppError('PO_NOT_EDITABLE', `order ${id} is archived`, { reason: 'ARCHIVED' });
+      }
+      if (!PO_EDITABLE_STATUSES.includes(supplier.status)) {
+        throw new AppError('PO_NOT_EDITABLE', `supplier ${supplierId} is ${supplier.status}`, {
+          reason: supplier.status,
+        });
+      }
+      const ordererId = await ordererOf(tx, supplierId);
+      if (editRight(ctx, supplier.status, ordererId) === null) {
+        throw new AppError('FORBIDDEN', 'the delivery is set by who types the quantities', {
+          permission: EDIT,
+        });
+      }
+      const before = supplier.expectedDeliveryAt;
+      if ((before?.getTime() ?? null) !== (expectedAt?.getTime() ?? null)) {
+        await tx
+          .update(purchaseOrderSuppliers)
+          .set({ expectedDeliveryAt: expectedAt })
+          .where(eq(purchaseOrderSuppliers.id, supplier.id));
+        await tx
+          .update(purchaseOrders)
+          .set({ updatedAt: sql`now()` })
+          .where(eq(purchaseOrders.id, id));
+        await this.audit.record(tx, ctx, {
+          action: 'DELIVERY',
+          entity: 'purchase_order_suppliers',
+          entityId: supplier.id,
+          before: { expectedDeliveryAt: before?.toISOString() ?? null },
+          after: { expectedDeliveryAt: expectedAt?.toISOString() ?? null },
+        });
+      }
       return this.get(ctx, id, tx);
     });
   }
@@ -588,6 +660,7 @@ export class PurchaseOrdersService {
     }
     const zero = new Decimal(0);
     const manage = ctx.permissions.has(MANAGE);
+    const now = new Date();
     return {
       id: order.id,
       number: order.number,
@@ -614,6 +687,8 @@ export class PurchaseOrdersService {
             supplierName: supplier?.name ?? '',
             status: row.status,
             statusChangedAt: row.statusChangedAt,
+            expectedDeliveryAt: row.expectedDeliveryAt,
+            late: isDeliveryLate(row.expectedDeliveryAt, row.status, now),
             ordererId,
             ordererName: ordererId === null ? null : (names.get(ordererId) ?? null),
             lineCount: own.length,
@@ -668,6 +743,8 @@ export class PurchaseOrdersService {
               zero,
             ),
             canEdit: editRight(ctx, row.status, ordererId) !== null,
+            canSetDelivery:
+              order.archivedAt === null && editRight(ctx, row.status, ordererId) !== null,
             canShip: canShip(ctx, row.status, ordererId),
             canCount:
               detail?.status === 'DRAFT' &&
@@ -756,6 +833,7 @@ export class PurchaseOrdersService {
               orderId: purchaseOrderSuppliers.orderId,
               supplierId: purchaseOrderSuppliers.supplierId,
               status: purchaseOrderSuppliers.status,
+              expectedDeliveryAt: purchaseOrderSuppliers.expectedDeliveryAt,
             })
             .from(purchaseOrderSuppliers)
             .where(
@@ -769,9 +847,20 @@ export class PurchaseOrdersService {
         (supplier) => [supplier.id, supplier.name],
       ),
     );
+    const now = new Date();
     return {
       data: page.data.map((row) => {
         const own = links.filter((link) => link.orderId === row.id);
+        const open = own.filter(
+          (link) => link.expectedDeliveryAt !== null && poStatusRank(link.status) < ARRIVED_RANK,
+        );
+        let nextDeliveryAt: Date | null = null;
+        for (const link of open) {
+          if (link.expectedDeliveryAt === null) continue;
+          if (nextDeliveryAt === null || link.expectedDeliveryAt < nextDeliveryAt) {
+            nextDeliveryAt = link.expectedDeliveryAt;
+          }
+        }
         return {
           id: row.id,
           number: row.number,
@@ -786,6 +875,9 @@ export class PurchaseOrdersService {
             const count = own.filter((link) => link.status === status).length;
             return count === 0 ? [] : [{ status, count }];
           }),
+          nextDeliveryAt,
+          lateCount: own.filter((link) => isDeliveryLate(link.expectedDeliveryAt, link.status, now))
+            .length,
           archivedAt: row.archivedAt,
           createdAt: row.createdAt,
         };

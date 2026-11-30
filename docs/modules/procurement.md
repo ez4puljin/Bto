@@ -4,7 +4,8 @@ Status: **built** as slice 1 (ADR-0115, migration `0052_procurement`, 2026-10-29
 - **Built:** purchase orders by supplier with seven statuses, the order's detail page as in Butenorgil (every supplier's products in one table, every stage's columns side by side), receiving against the order, the price check, the history screen, the order's Excel, archiving.
 - **Built 2026-11-30 (ADR-0257):** «Захиалах барааны хяналт», the buyer's reorder window over every location (smart ordering, phase 1).
 - **Built 2026-11-30 (ADR-0258, migration `0131_reorder_decisions`):** the window's suggested quantity and its three decisions — «Захиалах», «Энэ удаа захиалахгүй», «Огт захиалахгүй» — reaching the order grid (smart ordering, phase 2).
-- **Not built yet:** smart ordering phases 3–4 (per-supplier days, bulk orders from the suggestions), supplier price history, trucks and kg fill (the next slice).
+- **Built 2026-11-30 (ADR-0259, migration `0132_delivery_and_plans`):** smart ordering phase 3 — «Хүргэх огноо, цаг» per supplier of an order with «Хоцорсон», the truck chosen with it and the truck's weight for the day, each supplier's lead days learned from its deliveries feeding the reorder window, and «Худалдан авалтын төлөвлөгөө» (a monthly plan per supplier with its fulfilment).
+- **Not built yet:** smart ordering phase 4 (bulk orders from the suggestions), supplier price history.
 
 The work is walked by the owner on the development environment only; no real business transaction enters Bto during the trial.
 
@@ -28,12 +29,12 @@ The scope is in `docs/workflows.md` §4 (slice 1, four question rounds of 2026-1
 
 **Menu.** A «Татан авалт» group inside «Агуулах».
 
-## 2. Owned tables (migrations `0052_procurement`, `0055_po_detail`, `0056_po_loads`, `0057_po_load_lines`)
+## 2. Owned tables (migrations `0052_procurement`, `0055_po_detail`, `0056_po_loads`, `0057_po_load_lines`, `0131_reorder_decisions`, `0132_delivery_and_plans`)
 
 | Table | What | Guards |
 |---|---|---|
 | `purchase_orders` | One order, numbered at creation `PO-YYYY-NNNNNN` (`NumberingService`, scope `PO`, Ulaanbaatar year). Holds `order_date`, `note`, `status` (the lowest supplier status, refreshed in every transaction that moves a supplier), `archived_at` / `archived_by` (ADR-0118 #5). | Number unique; status CHECK (seven values); note ≤ 500; index `(archived_at, id)`; `REVOKE DELETE, TRUNCATE` |
-| `purchase_order_suppliers` | A supplier inside an order: `status`, `receipt_id` (the draft or posted goods receipt from «Ирсэн» on) and `status_changed_at/by`. | (order, supplier) unique; `receipt_id` unique; CHECK `receipt_id IS NOT NULL ⇔ status ∈ {ARRIVED, ACCOUNTING, RECEIVED}`; deleted only by `removeSupplier` in «Бэлдэж» |
+| `purchase_order_suppliers` | A supplier inside an order: `status`, `receipt_id` (the draft or posted goods receipt from «Ирсэн» on) and `status_changed_at/by`; `expected_delivery_at` («Хүргэх огноо, цаг», ADR-0259); `sent_at` / `arrived_at` (stamped by the moves into «Илгээсэн» / «Ирсэн», cleared by the step back; the lead time). | (order, supplier) unique; `receipt_id` unique; CHECK `receipt_id IS NOT NULL ⇔ status ∈ {ARRIVED, ACCOUNTING, RECEIVED}`; deleted only by `removeSupplier` in «Бэлдэж» |
 | `purchase_order_lines` | An ordered product: `product_unit_id`, `qty`, `factor_snapshot`, `qty_base`, `shipped_qty` (in the line's unit; NULL until typed, 0 = not shipped), `updated_by/at`. | (order supplier, product) unique; qty > 0 (a zero deletes the row); `shipped_qty IS NULL OR ≥ 0` |
 | `supplier_orderers` | The orderer of a supplier, by user. | Primary key on the supplier; index on the user |
 | `supplier_orderer_history` | Every change of a supplier's orderer with its date (ADR-0170, migration `0086_ebarimt_review`); user NULL: none. Those standing at the migration are its first rows, dated 2000-01-01. Append-only: role app holds no UPDATE or DELETE (`0087_ebarimt_history_guard`). | Index on supplier, date, id |
@@ -41,6 +42,7 @@ The scope is in `docs/workflows.md` §4 (slice 1, four question rounds of 2026-1
 | `purchase_order_loads` | A truck named on an order (ADR-0121): `order_id`, `truck_id`, `note`, `created_by`. Removing one deletes its load lines (what rode on it is unassigned again). | (order, truck) unique; note NULL or 1–300 |
 | `purchase_order_load_lines` | A quantity of one order line on one load (ADR-0122), in the line's own unit: `load_id`, `line_id`, `qty`, `created_by`. The sum over a line's loads never exceeds its ordered quantity (checked by `OrderLoadsService.setLines`, `PO_LOAD_OVER`). | (load, line) unique; qty > 0; index on the line |
 | `purchase_order_skips` | «Энэ удаа захиалахгүй» (ADR-0258): `order_supplier_id`, `product_id`, `reason`, `created_by`, `created_at`. While it stands the product's line there is empty and its cell locked; deleted by «Буцаах» and with its supplier by `removeSupplier`. | Primary key (order supplier, product); reason 1–300; index on the product |
+| `purchase_plans` | «Худалдан авалтын төлөвлөгөө» (ADR-0259): `supplier_id`, `month` (`YYYY-MM`), `amount`, `created_by/at`, `updated_by/at`. | Primary key (supplier, month); month CHECK; amount ≥ 0; index on the month |
 | `product_never_order` | «Огт захиалахгүй» (ADR-0258): `product_id`, `reason`, `created_by`, `created_at`; the product leaves the reorder window. Deleted by «Сэргээх». | Primary key on the product; reason 1–300 |
 | `purchase_order_invoice_checks` | The AI's reading of a supplier's invoice photo (ADR-0122): `order_supplier_id`, `file_id` (identity's `files`, kind `procurement.invoice_image`, private), `status` PENDING / DONE / FAILED, `model`, `invoice_total`, `ordered_total` (the order's estimate for the supplier at the time), `result` (the structured comparison), `error_reason`, `created_by`, `finished_at`. The prompt and the raw answer are never stored. | status CHECK; index on the supplier row |
 
@@ -81,7 +83,8 @@ Services (the rest are not exported beyond the module):
 - `list`: the reorder window over a scope of locations, its figures, status, counts and per-location breakdown, a page of 100;
 - sales from inventory's `StockQueryService.outflowWithTransfersOf`; over several locations a transfer whose source and destination are both in the scope is taken out (the store's till sale counts it), one location keeps its own outflow;
 - `onTheWay`: Σ base quantity per product on open purchase orders (PREPARING … IN_TRANSIT, not archived; shipped × factor once typed at SHIPPING / IN_TRANSIT);
-- `REORDER_LEAD_DAYS` = 5, `REORDER_CYCLE_DAYS` = 15, `REORDER_SAFETY_DAYS` = 7; `REORDER_ATTENTION_DAYS` = lead + safety = 12, `reorderFigures` (the status rule); `REORDER_TARGET_DAYS` = 27, `reorderNeed` and `wholeUnitsUp` (the suggestion, ADR-0258);
+- `REORDER_LEAD_DAYS` = 5 (the default lead), `REORDER_CYCLE_DAYS` = 15, `REORDER_SAFETY_DAYS` = 7; since ADR-0259 each product takes its main supplier's learned lead: `attentionDaysOf(lead)` = lead + 7 for `reorderFigures` (the status rule), `targetDaysOf(lead)` = lead + 22 for `reorderNeed` (the suggestion); `wholeUnitsUp`;
+- `arrivalsOf`: the earliest expected delivery of the goods on the way per product, late when passed (ADR-0259);
 - `companyFigures`: available, on the way, sales and the summed maximum over every location of the window, whatever the scope; `suggestionsOf` / `purchaseUnitsOf`: the suggestion in whole default purchase units (the base unit when none), the units in one statement through catalog's `UnitConversionService.defaultPurchaseUnits`;
 - `neverOrdered`, `openSkips`: the decisions the window leaves out or marks.
 
@@ -90,6 +93,14 @@ Services (the rest are not exported beyond the module):
 - `order`: through `PurchaseOrderGridService.saveLines` for the main supplier (`PO_LINE_SKIPPED` for a skipped product);
 - `skip` / `unskip`: «Энэ удаа захиалахгүй» and «Буцаах» under the grid's cell rule, the order locked as the grid locks it, against the line the dialog showed;
 - `neverOrder`, `restore`, `neverList`; `deactivate`: the catalog's right, 0 on hand everywhere at that moment (`PRODUCT_HAS_STOCK`), then `ProductBulkService.setStatus(INACTIVE)`.
+
+**`SupplierLeadTimesService`** (ADR-0259)
+- `leadsOf(supplierIds?)`: each supplier's delivery days — the median of `arrived_at − sent_at` over its last 5 completed deliveries, rounded up, at least 1; `DEFAULT_LEAD_DAYS` = 5 without history.
+
+**`PurchasePlansService`** (ADR-0259)
+- `month(ctx, month, supplierId?)`: the rows (plan, received, ordered, total, both percentages) and the total; `set` (managers; null removes); `copyPrevious` (last month's plans where this month has none).
+
+**`OrderLoadsService`** also `truckPlan` (the picker's kg for a truck and a day) and `placeSupplier` (the truck chosen with the delivery); each load answers `days[]` (ADR-0259).
 
 **`OrderProgressService`**
 - ARRIVED → ACCOUNTING on `receiptPostedInTx`; ACCOUNTING → RECEIVED on `receiptCostedInTx`.
@@ -125,6 +136,11 @@ Services (the rest are not exported beyond the module):
 | `PUT /procurement/reorder/products/:productId/skip`, `DELETE …/skip?orderId` | edit | «Энэ удаа захиалахгүй» `{orderId, reason, previousUnitId, previousQty}` → `{applied, conflict, refused}`; «Буцаах» (204) |
 | `GET /procurement/reorder/never?q&cursor&limit` | read | «Огт захиалахгүй бараа»: reason, who, when, on hand / reserved / free per location and in total, `canDeactivate`; 100 a page |
 | `PUT /procurement/reorder/never/:productId {reason}`, `DELETE …/never/:productId`, `POST …/never/:productId/deactivate` | edit (deactivate also `catalog.products.manage`) | «Огт захиалахгүй», «Сэргээх», «Идэвхгүй болгох» (204; 409 `PRODUCT_HAS_STOCK`) |
+| `PUT /purchase-orders/:id/suppliers/:supplierId/delivery` | read + the grid's cell rule | `{expectedAt | null}` «Хүргэх огноо, цаг» until «Ирсэн» (ADR-0259) → the detail; suppliers carry `expectedDeliveryAt`, `late`, `canSetDelivery`, the list `nextDeliveryAt`, `lateCount` |
+| `GET /purchase-orders/:id/suppliers/:supplierId/truck-plan?truckId&date` | read | The truck's «Даац», «Төлөвлөгдсөн» for that day across all orders, «Энэ нийлүүлэгч», «Үлдэх», `over`, `unweighted` (ADR-0259) |
+| `PUT /purchase-orders/:id/suppliers/:supplierId/truck` | manage | `{truckId}`: the supplier onto that truck's load (made when missing), moved from the one truck it rode on, its unassigned quantities with it (ADR-0259) |
+| `GET /procurement/plans?month&supplierId` | `procurement.prices.read` | «Худалдан авалтын төлөвлөгөө» of a month (ADR-0259) |
+| `PUT /procurement/plans/:month/suppliers/:supplierId`, `POST /procurement/plans/:month/copy-previous` (`Idempotency-Key`) | manage | `{amount | null}`; «Хуулах» → `{copied, from}` |
 | `GET /procurement/supplier-candidates` | read | Every ACTIVE supplier by name with `mainProductCount` (active products it is the main supplier of), one list (`nextCursor` null): the supplier picker's «Бүгдийг сонгох» |
 
 ## 5. Rules worth knowing
@@ -210,9 +226,11 @@ The receipt codes of the slice are in `docs/modules/inventory.md` §6.
 | An invoice check | `INVOICE_CHECK purchase_order_suppliers` (status, totals, the summary's first 300 characters) |
 | Trucks | `CREATE` / `UPDATE trucks` |
 | «Энэ удаа захиалахгүй» and «Буцаах» (the removed line as an ordered cell) | `SKIP` / `UNSKIP purchase_order_suppliers` (`productId`, `reason`) |
+| «Хүргэх огноо, цаг» | `DELIVERY purchase_order_suppliers` (`expectedDeliveryAt` before, after; history kind DELIVERY) |
+| A purchase plan entered, changed, removed or copied | `CREATE` / `UPDATE` / `DELETE purchase_plans` (entity id `supplier:month`) |
 | «Огт захиалахгүй», a new reason, «Сэргээх» | `CREATE` / `UPDATE` / `DELETE product_never_order`; the deactivation is catalog's `UPDATE products` |
 
-The **history** (`OrderHistoryService`, ADR-0118 #5) is a view over those rows and the receipts' `CONFIRM`, `WITHDRAW`, `POST`, `CANCEL` and `COST` rows: kinds `PO_HISTORY_KINDS` (CREATED, NOTE, SUPPLIERS_ADDED, SUPPLIER_REMOVED, STATUS, ORDER_QTY, SHIPPED_QTY, ARRIVED_QTY, LINE_NOTE, LINE_ADDED, LINE_REMOVED, RECEIPT_CONFIRMED, RECEIPT_WITHDRAWN, RECEIPT_POSTED, RECEIPT_CANCELLED, PRICES, ARCHIVED, UNARCHIVED, SKIPPED, UNSKIPPED), each with the user, the time, the supplier, the product and «from → to» (a status code for STATUS, quantities with their unit otherwise). Filters: user, supplier, product (`before`/`after` JSON, or a COST row's `lines[].productId`).
+The **history** (`OrderHistoryService`, ADR-0118 #5) is a view over those rows and the receipts' `CONFIRM`, `WITHDRAW`, `POST`, `CANCEL` and `COST` rows: kinds `PO_HISTORY_KINDS` (CREATED, NOTE, SUPPLIERS_ADDED, SUPPLIER_REMOVED, STATUS, ORDER_QTY, SHIPPED_QTY, ARRIVED_QTY, LINE_NOTE, LINE_ADDED, LINE_REMOVED, RECEIPT_CONFIRMED, RECEIPT_WITHDRAWN, RECEIPT_POSTED, RECEIPT_CANCELLED, PRICES, ARCHIVED, UNARCHIVED, SKIPPED, UNSKIPPED, DELIVERY), each with the user, the time, the supplier, the product and «from → to» (a status code for STATUS, quantities with their unit otherwise). Filters: user, supplier, product (`before`/`after` JSON, or a COST row's `lines[].productId`).
 
 ## 8. Screens (`apps/web`)
 
@@ -225,6 +243,8 @@ All in «Агуулах → Татан авалт»:
 - **The history** (`/procurement/orders/:id/history`, wide): user / supplier / product filters, «Excel».
 - **The order sheets** (`/procurement/orders/:id/print?supplierId=`, browser print, ADR-0058).
 - **«Захиалах барааны хяналт»** (`/procurement/reorder`, full width, ADR-0257): filters «Байршил» (Бүгд байршил / a location), «Зөвхөн супермаркет», «Төлөв» (Анхаарах бараа by default, Бүгд, Дууссан, Дуусаж буй, with counts), «Нийлүүлэгч» (main), «Ангилал», a search; columns product, main supplier, «Бэлэн», «Бэлдэж буй», «Чөлөөт», «Замд яваа», «Доод хэмжээ», «Сарын дундаж борлуулалт», «Хүрэх хоног», «Төлөв», «Санал болгох тоо» (ADR-0258); a row opens one line per location under it; refreshed every 15 s while visible, «Шинэчлэгдсэн: HH:mm:ss». Each row's menu: «Захиалах», «Энэ удаа захиалахгүй», «Буцаах (<захиалга>)» when one stands, «Огт захиалахгүй» (dialogs that keep their product through the refresh); a skipped product carries «Энэ удаа захиалахгүй» in «Бүгд». A second tab «Огт захиалахгүй бараа» (`?tab=never`) with «Сэргээх» and «Идэвхгүй болгох». The order grid shows «Захиалахгүй: <шалтгаан>» with «Буцаах» on a skipped row.
+- **«Хүргэх огноо, цаг»** (ADR-0259) on each supplier of the order page and the detail's supplier strip, with «Хоцорсон» and, for managers, «Машин» with the truck's day in kg; each load card shows its days; the list shows the next delivery and the late count. The reorder window shows «Хүргэх хоног: N» under the main supplier, the earliest arrival under «Замд яваа», and the chosen supplier's plan line for price readers.
+- **«Худалдан авалтын төлөвлөгөө»** (`/procurement/plan`, wide, `procurement.prices.read`, ADR-0259): month, search, the plan typed in place by managers, received, ordered, total, the fulfilment bar, the total row, «Хуулах».
 - **«Захиалагч» card** on the supplier page.
 
 The scanner screen and the receipt window are inventory's (`docs/modules/inventory.md` §9).
@@ -243,6 +263,7 @@ The scanner screen and the receipt window are inventory's (`docs/modules/invento
   - an order of 252 suppliers created in one request under 10 s, the candidates' main-product counts, 1,001 ids and adding past the limit refused (422), an unknown id failing the whole batch (404).
 - **Integration:** `procurement-reorder.int-spec.ts` (ADR-0257): the right and a location outside the window refused; the status rule (out after selling, all of it reserved with a minimum, below the minimum, under 12 days of cover, normal) and the order; the sales window (a sale four months back left out, the till's sales less its returns at the supermarket); one location, the supermarket only and every location with the per-location breakdown; a wholesale → supermarket transfer counted once over every location and kept at the wholesale location alone; on the way through «Бэлдэж» → «Замд» (ordered, then shipped × factor), an archived order and «Ирсэн» leaving it, the supermarket never counting a wholesale home's order; paging by cursor.
 - **Integration:** `procurement-reorder-decisions.int-spec.ts` (ADR-0258): the suggestion of 27 days of sales in whole boxes, up to the summed maximum with the supermarket counted whatever the scope, in pieces without a purchase unit; «Захиалах» through the grid's save with the stale check, the line replaced, a keeper's `SCOPE`, a quantity of 0 refused; «Энэ удаа захиалахгүй» (reason required, stale, the line removed, the cell locked, the grid's `SKIPPED` and `PO_LINE_SKIPPED`, out of the attention views with `skipped`, the badge in «Бүгд», the history) and «Буцаах» (readers refused); an archived order refused by the grid, «Захиалах» and the skip and left out of the dialog; «Огт захиалахгүй» leaving every view, the list with stock per location, «Сэргээх»; «Идэвхгүй болгох» refused with stock, without the catalog's right, off the list, and accepted at 0; the rights.
+- **Integration:** `procurement-plan.int-spec.ts` (ADR-0259): the plan's rights, the no-plan row, entering, removing and the audit; received by the receipts' month; ordered in the month of the order, moved by the delivery to the next; «Хуулах»; the delivery time under the grid's rule (a keeper in «Бэлдэж», not after «Илгээсэн», a reader refused, none at «Ирсэн»), «Хоцорсон» on the order, the list and the reorder window, the history; the stamps and their clearing, the median lead of three deliveries turning «Дуусаж буй» normal and changing the suggestion, a one-day minimum; the truck chosen with the delivery, a keeper refused, the day's kg across two orders over the capacity, the move to another truck.
 - **Integrity:** `procurement-races.spec.ts`: two saves of one empty cell → one applied, one conflict; two keepers confirming at once → posted once; two counts of one line from two pages → one applied, one conflict.
 - **Shared (Vitest):** `procurement.test.ts` (seven statuses, the editable ones, boxes × pieces, the groups a stage requires, the 1₮ check).
 - **Web:** `features/procurement/reorder-page.test.tsx` (the default «Анхаарах бараа» request, a row, its per-location lines, «Зөвхөн супермаркет» and the status sent to the server, a new request after 15 s; the suggestion in boxes, «Захиалах» from the row's menu kept with what was typed through a refresh and saved against the line it showed); `features/procurement/orders-pages.test.tsx` (the list with «Архив», one table with two suppliers and one request per supplier and kind, conflicts kept, shipped cells and the locked column group, the price check through the receipt's costs, the yellow bar and reload, a keeper without prices, the history page; the new-order dialog's «Бүгдийг сонгох» with the skipped count, the browser search and the one create request with its key; an order of eight suppliers with closed groups, no rows request until one opens, «Зөвхөн захиалсан» and the supplier filter opening a group; the filter bar typed into: a warehouse found by its name hiding the supplier without a product there, the supplier list with its counts, the orderer filter, «N нийлүүлэгч · M бараа»; typed cells kept across a filter change and saved cell by cell beside another user's cell, which is a conflict shown with their value).
@@ -250,7 +271,7 @@ The scanner screen and the receipt window are inventory's (`docs/modules/invento
 ## 10. Open items
 
 - **Trucks and kg fill:** the next slice.
-- **Supplier price history:** delivery 8's remainder; the reorder window's phases 3–4 (ADR-0258: lead, cycle and safety days per supplier; orders made from the suggestions in bulk).
+- **Supplier price history:** delivery 8's remainder; the reorder window's phase 4 (orders made from the suggestions in bulk).
 - **The assistant's views:** `ai.purchase_orders` / `ai.purchase_order_lines`.
 - **The staff app's receiving.**
 - **The driver's fee in the goods' cost:** for the accountant (TODO-VERIFY, `docs/workflows.md` §1).

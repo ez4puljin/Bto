@@ -39,6 +39,7 @@ import {
   useTrucks,
 } from './api';
 import { TruckDialog } from './trucks-page';
+import { TruckFigures } from './delivery-time';
 
 /** What rides on a load, summed per supplier from its items. */
 interface LoadRider {
@@ -352,6 +353,17 @@ function LoadCard(props: {
           </span>
         </div>
       ) : null}
+      {/* The truck's planned weight on each delivery day across all orders (ADR-0259). */}
+      {load.days.map((day) => (
+        <div key={day.date ?? 'none'} className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+          <span className="font-mono text-[0.75rem] text-muted-foreground">
+            {day.date === null
+              ? t('procurement.delivery.noDay')
+              : t('procurement.delivery.dayOf', { date: day.date })}
+          </span>
+          <TruckFigures plan={day} />
+        </div>
+      ))}
       {props.riders.length > 0 ? (
         <ul className="mt-2 flex flex-col gap-1">
           {props.riders.map((rider) => (

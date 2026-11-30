@@ -11496,6 +11496,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Хүргэх огноо, цаг» (ADR-0259): who types the quantities sets it, until «Ирсэн». */
+        put: operations["PurchaseOrders_setDelivery"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/truck-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The truck picker's figures beside the delivery time (ADR-0259): kg, no money. */
+        get: operations["PurchaseOrders_truckPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/truck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * «Машин» chosen with the delivery (ADR-0259): the supplier onto that truck's load (made when
+         *     missing), moved from the one truck it rode on, its unassigned quantities with it.
+         */
+        put: operations["PurchaseOrders_placeSupplier"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/rows": {
         parameters: {
             query?: never;
@@ -11833,6 +11887,55 @@ export interface paths {
         post?: never;
         /** «Буцаах»: the cell is open again. */
         delete: operations["ReorderControl_unskip"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchasePlans_month"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/plans/{month}/suppliers/{supplierId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PurchasePlans_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/plans/{month}/copy-previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Хуулах»: last month's plans into this month where none is entered yet. */
+        post: operations["PurchasePlans_copy"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -27830,6 +27933,13 @@ export interface components {
             status: "PREPARING" | "SENT" | "SHIPPING" | "IN_TRANSIT" | "ARRIVED" | "ACCOUNTING" | "RECEIVED";
             /** Format: date-time */
             statusChangedAt: string;
+            /**
+             * Format: date-time
+             * @description «Хүргэх огноо, цаг» (ADR-0259); null: not said
+             */
+            expectedDeliveryAt: string | null;
+            /** @description «Хоцорсон»: the time passed before «Ирсэн» */
+            late: boolean;
             ordererId: number | null;
             ordererName: string | null;
             lineCount: number;
@@ -27860,6 +27970,8 @@ export interface components {
             /** @description Σ quantity on the loads, in the lines’ own unit (boxes) */
             loadedBoxes: string;
             canEdit: boolean;
+            /** @description May set or change the expected delivery now (ADR-0259) */
+            canSetDelivery: boolean;
             /** @description May type the shipped quantities now */
             canShip: boolean;
             /** @description May type a count on at least one line now */
@@ -27876,6 +27988,23 @@ export interface components {
             /** @description In the line’s own unit (boxes) */
             qty: string;
         };
+        TruckDayPlan: {
+            /**
+             * Format: date
+             * @description The Ulaanbaatar delivery day; null: this order’s suppliers without one
+             */
+            date: string | null;
+            /** @description «Даац», kg */
+            capacityKg: string | null;
+            /** @description «Төлөвлөгдсөн»: kg on the truck that day across all orders */
+            plannedKg: string;
+            /** @description «Үлдэх»: capacity − planned, kg */
+            leftKg: string | null;
+            /** @description «Даац хэтэрсэн» */
+            over: boolean;
+            /** @description «Жингүй бараа»: products counted as 0 kg */
+            unweighted: number;
+        };
         PurchaseOrderLoad: {
             id: number;
             truckId: number;
@@ -27887,6 +28016,8 @@ export interface components {
             note: string | null;
             /** @description What rides on this load, by line */
             items: components["schemas"]["PurchaseOrderLoadItem"][];
+            /** @description The truck’s weight on each delivery day of its suppliers (ADR-0259) */
+            days: components["schemas"]["TruckDayPlan"][];
         };
         PurchaseOrderDetail: {
             id: number;
@@ -27973,6 +28104,13 @@ export interface components {
             supplierNames: string[];
             /** @description Suppliers per status, zeros left out */
             statusCounts: components["schemas"]["PurchaseOrderStatusCount"][];
+            /**
+             * Format: date-time
+             * @description The earliest expected delivery of a supplier before «Ирсэн» (ADR-0259)
+             */
+            nextDeliveryAt: string | null;
+            /** @description Suppliers late («Хоцорсон») */
+            lateCount: number;
             /** Format: date-time */
             archivedAt: string | null;
             /** Format: date-time */
@@ -28006,6 +28144,38 @@ export interface components {
              * @enum {string}
              */
             to: "PREPARING" | "SENT" | "SHIPPING" | "IN_TRANSIT" | "ARRIVED" | "ACCOUNTING" | "RECEIVED";
+        };
+        PurchaseOrderDeliveryRequest: {
+            /**
+             * Format: date-time
+             * @description «Хүргэх огноо, цаг» as an ISO instant; null clears it (ADR-0259)
+             */
+            expectedAt: string | null;
+        };
+        SupplierTruckPlan: {
+            /**
+             * Format: date
+             * @description The Ulaanbaatar delivery day; null: this order’s suppliers without one
+             */
+            date: string | null;
+            /** @description «Даац», kg */
+            capacityKg: string | null;
+            /** @description «Төлөвлөгдсөн»: kg on the truck that day across all orders */
+            plannedKg: string;
+            /** @description «Үлдэх»: capacity − planned, kg */
+            leftKg: string | null;
+            /** @description «Даац хэтэрсэн» */
+            over: boolean;
+            /** @description «Жингүй бараа»: products counted as 0 kg */
+            unweighted: number;
+            truckId: number;
+            truckName: string;
+            /** @description «Энэ нийлүүлэгч»: what it would carry once chosen, kg */
+            supplierKg: string;
+        };
+        PurchaseOrderTruckRequest: {
+            /** @description The truck the supplier delivers on (ADR-0259) */
+            truckId: number;
         };
         PurchaseOrderGridUnit: {
             id: number;
@@ -28209,7 +28379,7 @@ export interface components {
             userId: number | null;
             userName: string | null;
             /** @enum {string} */
-            kind: "CREATED" | "NOTE" | "SUPPLIERS_ADDED" | "SUPPLIER_REMOVED" | "STATUS" | "ORDER_QTY" | "SHIPPED_QTY" | "ARRIVED_QTY" | "LINE_NOTE" | "LINE_ADDED" | "LINE_REMOVED" | "RECEIPT_CONFIRMED" | "RECEIPT_WITHDRAWN" | "RECEIPT_POSTED" | "RECEIPT_CANCELLED" | "PRICES" | "ARCHIVED" | "UNARCHIVED" | "LOAD_ADDED" | "LOAD_REMOVED" | "LOADED" | "INVOICE_CHECKED" | "SKIPPED" | "UNSKIPPED";
+            kind: "CREATED" | "NOTE" | "SUPPLIERS_ADDED" | "SUPPLIER_REMOVED" | "STATUS" | "ORDER_QTY" | "SHIPPED_QTY" | "ARRIVED_QTY" | "LINE_NOTE" | "LINE_ADDED" | "LINE_REMOVED" | "RECEIPT_CONFIRMED" | "RECEIPT_WITHDRAWN" | "RECEIPT_POSTED" | "RECEIPT_CANCELLED" | "PRICES" | "ARCHIVED" | "UNARCHIVED" | "LOAD_ADDED" | "LOAD_REMOVED" | "LOADED" | "INVOICE_CHECKED" | "SKIPPED" | "UNSKIPPED" | "DELIVERY";
             supplierId: number | null;
             supplierName: string | null;
             productId: number | null;
@@ -28340,6 +28510,18 @@ export interface components {
             supplierId: number;
             reason: string;
         };
+        ReorderLead: {
+            /** @description The main supplier’s delivery days (ADR-0259) */
+            days: number;
+            /** @description Deliveries it was learned from; 0: the default */
+            samples: number;
+        };
+        ReorderArrival: {
+            /** Format: date-time */
+            expectedAt: string;
+            /** @description «Хоцорсон»: the time has passed before «Ирсэн» */
+            late: boolean;
+        };
         ReorderRow: {
             /** @description On hand, base units */
             onHand: string;
@@ -28370,6 +28552,9 @@ export interface components {
             suggestion: components["schemas"]["ReorderSuggestion"];
             /** @description «Энэ удаа захиалахгүй» on an open order (the newest) */
             skip: components["schemas"]["ReorderSkip"] | null;
+            lead: components["schemas"]["ReorderLead"];
+            /** @description The earliest expected delivery of the goods on the way (ADR-0259) */
+            arrival: components["schemas"]["ReorderArrival"] | null;
         };
         ReorderCounts: {
             OUT: number;
@@ -28502,6 +28687,60 @@ export interface components {
             reason: string;
             previousUnitId: number | null;
             previousQty: string | null;
+        };
+        PurchasePlanRow: {
+            /** @description The plan, MNT; null: «Сарын төлөвлөгөө оруулаагүй» */
+            plan: string | null;
+            /** @description Posted goods receipts dated in the month */
+            received: string;
+            /** @description Open order suppliers not yet received, in this month */
+            ordered: string;
+            /** @description received + ordered */
+            total: string;
+            /** @description received ÷ plan, % */
+            receivedPct: string | null;
+            /** @description (received + ordered) ÷ plan, % */
+            totalPct: string | null;
+            supplierId: number;
+            supplierCode: string;
+            supplierName: string;
+        };
+        PurchasePlanFigures: {
+            /** @description The plan, MNT; null: «Сарын төлөвлөгөө оруулаагүй» */
+            plan: string | null;
+            /** @description Posted goods receipts dated in the month */
+            received: string;
+            /** @description Open order suppliers not yet received, in this month */
+            ordered: string;
+            /** @description received + ordered */
+            total: string;
+            /** @description received ÷ plan, % */
+            receivedPct: string | null;
+            /** @description (received + ordered) ÷ plan, % */
+            totalPct: string | null;
+        };
+        PurchasePlanMonth: {
+            /** @example 2026-11 */
+            month: string;
+            rows: components["schemas"]["PurchasePlanRow"][];
+            totals: components["schemas"]["PurchasePlanFigures"];
+            /** @description May enter and change the plans */
+            canEdit: boolean;
+        };
+        PurchasePlanSetRequest: {
+            /** @description MNT; null removes the plan */
+            amount: string | null;
+        };
+        PurchasePlanSetResult: {
+            supplierId: number;
+            month: string;
+            plan: string | null;
+        };
+        PurchasePlanCopyResult: {
+            /** @description Plans copied into the month */
+            copied: number;
+            /** @description The month they came from */
+            from: string;
         };
         EbarimtEmployeeMonthsDto: {
             userId: number | null;
@@ -58292,6 +58531,111 @@ export interface operations {
             };
         };
     };
+    PurchaseOrders_setDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseOrderDeliveryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PurchaseOrders_truckPlan: {
+        parameters: {
+            query: {
+                truckId: number;
+                /** @description The delivery day */
+                date?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierTruckPlan"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PurchaseOrders_placeSupplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseOrderTruckRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     PurchaseOrders_rows: {
         parameters: {
             query?: {
@@ -59076,6 +59420,107 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PurchasePlans_month: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM; default this month */
+                month?: string;
+                /** @description That supplier’s row alone (always answered) */
+                supplierId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchasePlanMonth"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PurchasePlans_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: string;
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchasePlanSetRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchasePlanSetResult"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PurchasePlans_copy: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchasePlanCopyResult"];
+                };
             };
             /** @description RFC 9457 problem details */
             default: {

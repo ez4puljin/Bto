@@ -48,6 +48,7 @@ import {
   usePurchaseOrderMutations,
   useSetSupplierOrderer,
 } from './api';
+import { DeliveryChip } from './delivery-time';
 import { PoStatusBadge, SupplierTicks } from './parts';
 
 /**
@@ -210,7 +211,9 @@ export function OrderHeader(props: {
         }
       />
       <ProblemAlert problem={exporting.problem ?? archiving.problem} />
-      {props.focus ? <SupplierStrip supplier={props.focus} canManage={canManage} /> : null}
+      {props.focus ? (
+        <SupplierStrip orderId={detail.id} supplier={props.focus} canManage={canManage} />
+      ) : null}
       <StatusSteps
         suppliers={detail.suppliers}
         focus={props.focus}
@@ -292,9 +295,11 @@ function Fact({ label, value }: { label: string; value: string }) {
  * in place by a manager) and the receipt, in the header instead of the group row.
  */
 function SupplierStrip({
+  orderId,
   supplier,
   canManage,
 }: {
+  orderId: number;
   supplier: PurchaseOrderSupplier;
   canManage: boolean;
 }) {
@@ -322,6 +327,7 @@ function SupplierStrip({
           </span>
         )}
       </span>
+      <DeliveryChip orderId={orderId} supplier={supplier} />
       {supplier.receiptId !== null ? (
         <Link
           to={`/inventory/receipts/${supplier.receiptId}`}

@@ -131,6 +131,18 @@ export class ReorderSkipDto {
   @ApiProperty() reason: string;
 }
 
+@ApiSchema({ name: 'ReorderLead' })
+export class ReorderLeadDto {
+  @ApiProperty({ description: 'The main supplier’s delivery days (ADR-0259)' }) days: number;
+  @ApiProperty({ description: 'Deliveries it was learned from; 0: the default' }) samples: number;
+}
+
+@ApiSchema({ name: 'ReorderArrival' })
+export class ReorderArrivalDto {
+  @ApiProperty({ type: String, format: 'date-time' }) expectedAt: string;
+  @ApiProperty({ description: '«Хоцорсон»: the time has passed before «Ирсэн»' }) late: boolean;
+}
+
 @ApiSchema({ name: 'ReorderRow' })
 export class ReorderRowDto extends ReorderFiguresDto {
   @ApiProperty() productId: number;
@@ -153,6 +165,13 @@ export class ReorderRowDto extends ReorderFiguresDto {
     description: '«Энэ удаа захиалахгүй» on an open order (the newest)',
   })
   skip: ReorderSkipDto | null;
+  @ApiProperty({ type: ReorderLeadDto }) lead: ReorderLeadDto;
+  @ApiProperty({
+    type: ReorderArrivalDto,
+    nullable: true,
+    description: 'The earliest expected delivery of the goods on the way (ADR-0259)',
+  })
+  arrival: ReorderArrivalDto | null;
 }
 
 @ApiSchema({ name: 'ReorderLocation' })

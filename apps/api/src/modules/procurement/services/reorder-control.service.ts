@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import { type PoSupplierStatus } from '@tugeel/shared/procurement';
 import { addDays, addMonths, businessMonthStart, daysInMonth } from '@tugeel/shared/time';
-import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { invalid } from '../../../common/errors/app-error';
@@ -12,6 +12,11 @@ import { OrgService } from '../../identity';
 import { ProductLocationsService, StockQueryService } from '../../inventory';
 import { ProductSuppliersService, SuppliersService } from '../../partners';
 import {
+  DEFAULT_LEAD,
+  type SupplierLead,
+  SupplierLeadTimesService,
+} from './supplier-lead-times.service';
+import {
   productNeverOrder,
   purchaseOrderLines,
   purchaseOrders,
@@ -19,7 +24,11 @@ import {
   purchaseOrderSuppliers,
 } from '../schema';
 
-/** The owner's numbers (ADR-0257, ADR-0258); phase 3 makes them per supplier. Delivery, days. */
+/**
+ * The owner's numbers (ADR-0257, ADR-0258). Delivery, days: since ADR-0259 only the default of a
+ * supplier without history; each main supplier's own lead is learned from its deliveries
+ * (`SupplierLeadTimesService`). The cycle and the safety stay constants (owner 2026-11-30).
+ */
 export const REORDER_LEAD_DAYS = 5;
 /** The days until the next order of the same supplier. */
 export const REORDER_CYCLE_DAYS = 15;
@@ -27,14 +36,24 @@ export const REORDER_CYCLE_DAYS = 15;
 export const REORDER_SAFETY_DAYS = 7;
 /**
  * Days of cover below which a product is «Дуусаж буй» (ADR-0257): the delivery plus the safety
- * stock.
+ * stock; with the default delivery 12 (ADR-0259: the main supplier's lead + 7).
  */
 export const REORDER_ATTENTION_DAYS = REORDER_LEAD_DAYS + REORDER_SAFETY_DAYS;
 /**
  * The days of sales an order should bring the company up to (ADR-0258): the delivery, the days to
- * the next order and the safety stock — 27.
+ * the next order and the safety stock — 27 with the default delivery (ADR-0259: lead + 22).
  */
 export const REORDER_TARGET_DAYS = REORDER_LEAD_DAYS + REORDER_CYCLE_DAYS + REORDER_SAFETY_DAYS;
+
+/** «Дуусаж буй» below this many days of cover for a supplier of `leadDays` (ADR-0259). */
+export function attentionDaysOf(leadDays: number): number {
+  return leadDays + REORDER_SAFETY_DAYS;
+}
+
+/** The days of sales an order brings the stock up to for a supplier of `leadDays` (ADR-0259). */
+export function targetDaysOf(leadDays: number): number {
+  return leadDays + REORDER_CYCLE_DAYS + REORDER_SAFETY_DAYS;
+}
 /** The sales averages look back this many full calendar months. */
 export const REORDER_SALES_MONTHS = 3;
 /** One page of the window. */
@@ -144,6 +163,15 @@ export interface CompanyFigures {
   /** Σ of the maximums set; null when none is set. */
   maxQty: Decimal | null;
   salesDays: number;
+  /** The main supplier's delivery days (ADR-0259; the default without one or without history). */
+  leadDays: number;
+}
+
+/** The earliest expected delivery of what is on the way (ADR-0259). */
+export interface ReorderArrival {
+  expectedAt: Date;
+  /** Past it, the supplier still before «Ирсэн»: «Хоцорсон». */
+  late: boolean;
 }
 
 export interface ReorderRow extends ReorderFigures {
@@ -160,6 +188,10 @@ export interface ReorderRow extends ReorderFigures {
   suggestion: ReorderSuggestion;
   /** The newest open order where it is not ordered this time; null: none. */
   skip: ReorderSkip | null;
+  /** The main supplier's delivery days and how many deliveries said so (0: the default). */
+  lead: SupplierLead;
+  /** The earliest expected delivery of the goods on the way; null when none is said. */
+  arrival: ReorderArrival | null;
 }
 
 export interface ReorderPage {
@@ -232,12 +264,13 @@ const emptyCell = (): Cell => ({
 /**
  * The status rule of the reorder window (ADR-0257), over one scope: «Дууссан» when nothing is
  * available and the product sold in the window or has a minimum; «Дуусаж буй» when available plus
- * on the way is below the minimum, or the days of cover are under `REORDER_ATTENTION_DAYS`;
- * otherwise «Хэвийн». Sales at or below zero count as none.
+ * on the way is below the minimum, or the days of cover are under `attentionDays` (the main
+ * supplier's lead + 7, ADR-0259); otherwise «Хэвийн». Sales at or below zero count as none.
  */
 export function reorderFigures(
   cell: Pick<Cell, 'onHand' | 'reserved' | 'available' | 'onTheWay' | 'minQty' | 'sales'>,
   salesDays: number,
+  attentionDays: number = REORDER_ATTENTION_DAYS,
 ): ReorderFigures {
   const sold = cell.sales.gt(0);
   const hasMin = cell.minQty !== null && cell.minQty.gt(0);
@@ -247,7 +280,7 @@ export function reorderFigures(
   if (cell.available.lte(0) && (sold || hasMin)) status = 'OUT';
   else if (
     (hasMin && cell.minQty !== null && cell.available.plus(cell.onTheWay).lt(cell.minQty)) ||
-    (cover !== null && cover.lt(REORDER_ATTENTION_DAYS))
+    (cover !== null && cover.lt(attentionDays))
   ) {
     status = 'LOW';
   }
@@ -265,17 +298,21 @@ export function reorderFigures(
 
 /**
  * The suggested quantity over every location (ADR-0258), base units before rounding: the target —
- * the summed maximum when one is set above 0, otherwise the daily average sales ×
- * `REORDER_TARGET_DAYS` — less what is available and on the way, never below 0.
+ * the summed maximum when one is set above 0, otherwise the daily average sales × the target days
+ * (the main supplier's lead + 15 + 7, ADR-0259; 27 with the default lead) — less what is available
+ * and on the way, never below 0.
  */
 export function reorderNeed(
-  figures: Pick<CompanyFigures, 'available' | 'onTheWay' | 'sales' | 'maxQty' | 'salesDays'>,
+  figures: Pick<CompanyFigures, 'available' | 'onTheWay' | 'sales' | 'maxQty' | 'salesDays'> & {
+    leadDays?: number;
+  },
 ): { target: Decimal; need: Decimal } {
+  const targetDays = targetDaysOf(figures.leadDays ?? REORDER_LEAD_DAYS);
   const target =
     figures.maxQty !== null && figures.maxQty.gt(0)
       ? figures.maxQty
       : figures.sales.gt(0) && figures.salesDays > 0
-        ? figures.sales.times(REORDER_TARGET_DAYS).div(figures.salesDays)
+        ? figures.sales.times(targetDays).div(figures.salesDays)
         : ZERO;
   const need = target.minus(figures.available).minus(figures.onTheWay);
   return { target, need: need.gt(0) ? need : ZERO };
@@ -317,6 +354,7 @@ export class ReorderControlService {
     private readonly suppliers: SuppliersService,
     private readonly locations: ProductLocationsService,
     private readonly stock: StockQueryService,
+    private readonly leadTimes: SupplierLeadTimesService,
   ) {}
 
   async list(query: ReorderQuery, now: Date = new Date()): Promise<ReorderPage> {
@@ -363,6 +401,13 @@ export class ReorderControlService {
     const never = await this.neverOrdered();
     const ids = indexed.map((row) => row.id).filter((id) => !never.has(id));
     const skips = await this.openSkips(ids);
+    // The status rule takes each product's main supplier's lead (ADR-0259).
+    const mainsAll = await this.mainSuppliersOf(ids);
+    const leads = await this.leadTimes.leadsOf();
+    const leadOf = (productId: number): SupplierLead => {
+      const supplierId = mainsAll.get(productId);
+      return (supplierId === undefined ? undefined : leads.get(supplierId)) ?? DEFAULT_LEAD;
+    };
 
     // productId → warehouseId → cell (scope locations only), and the product's home.
     const cells = new Map<number, Map<number, Cell>>();
@@ -452,7 +497,7 @@ export class ReorderControlService {
         if (cell.minQty !== null) sum.minQty = (sum.minQty ?? ZERO).plus(cell.minQty);
       }
       if (extra !== undefined) sum.onTheWay = sum.onTheWay.plus(extra);
-      const figures = reorderFigures(sum, salesDays);
+      const figures = reorderFigures(sum, salesDays, attentionDaysOf(leadOf(productId).days));
       // Not ordered this time on an open order: out of the views that need attention (ADR-0258).
       const held = figures.status !== 'OK' && skips.has(productId);
       if (held) skipped += 1;
@@ -490,15 +535,19 @@ export class ReorderControlService {
         : 0;
     const page = kept.slice(offset, offset + limit);
     const pageIds = page.map((row) => row.productId);
-    const [products, mains, company] = await Promise.all([
+    const [products, company, arrivals] = await Promise.all([
       this.catalog.getMany(pageIds),
-      this.links.mainSupplierOf(pageIds),
       this.companyFigures(pageIds, now),
+      this.arrivalsOf(pageIds, now),
     ]);
+    const mains = mainsAll;
     const suggestions = await this.suggestionsOf(company);
     const productOf = new Map(products.map((product) => [product.id, product]));
+    const pageMains = [
+      ...new Set(pageIds.flatMap((id) => (mains.has(id) ? [mains.get(id) ?? 0] : []))),
+    ];
     const supplierNames = new Map(
-      (await this.suppliers.getMany([...new Set(mains.values())])).map((row) => [row.id, row.name]),
+      (await this.suppliers.getMany(pageMains)).map((row) => [row.id, row.name]),
     );
     const data = page.flatMap((row): ReorderRow[] => {
       const product = productOf.get(row.productId);
@@ -519,12 +568,23 @@ export class ReorderControlService {
             ? scope.flatMap((location) => {
                 const cell = byWarehouse?.get(location.id);
                 return cell?.present
-                  ? [{ warehouseId: location.id, ...reorderFigures(cell, salesDays) }]
+                  ? [
+                      {
+                        warehouseId: location.id,
+                        ...reorderFigures(
+                          cell,
+                          salesDays,
+                          attentionDaysOf(leadOf(row.productId).days),
+                        ),
+                      },
+                    ]
                   : [];
               })
             : [],
           suggestion: suggestions.get(row.productId) ?? NOTHING,
           skip: skips.get(row.productId) ?? null,
+          lead: leadOf(row.productId),
+          arrival: arrivals.get(row.productId) ?? null,
         },
       ];
     });
@@ -562,12 +622,25 @@ export class ReorderControlService {
     const of = (productId: number): CompanyFigures => {
       let figures = result.get(productId);
       if (!figures) {
-        figures = { available: ZERO, onTheWay: ZERO, sales: ZERO, maxQty: null, salesDays };
+        figures = {
+          available: ZERO,
+          onTheWay: ZERO,
+          sales: ZERO,
+          maxQty: null,
+          salesDays,
+          leadDays: REORDER_LEAD_DAYS,
+        };
         result.set(productId, figures);
       }
       return figures;
     };
     for (const id of productIds) of(id);
+    // The suggestion's target days follow the main supplier's lead (ADR-0259).
+    const mains = await this.mainSuppliersOf(productIds);
+    const leads = await this.leadTimes.leadsOf([...new Set(mains.values())]);
+    for (const [productId, supplierId] of mains) {
+      of(productId).leadDays = (leads.get(supplierId) ?? DEFAULT_LEAD).days;
+    }
     for (let at = 0; at < productIds.length; at += SLICE) {
       const slice = productIds.slice(at, at + SLICE);
       const [levels, balances] = await Promise.all([
@@ -676,6 +749,62 @@ export class ReorderControlService {
       .orderBy(purchaseOrders.id);
     const wanted = new Set(productIds);
     for (const row of rows) if (wanted.has(row.productId)) result.set(row.productId, row);
+    return result;
+  }
+
+  /** Each product's main supplier, read in slices. */
+  private async mainSuppliersOf(productIds: readonly number[]): Promise<Map<number, number>> {
+    const result = new Map<number, number>();
+    for (let at = 0; at < productIds.length; at += SLICE) {
+      for (const [productId, supplierId] of await this.links.mainSupplierOf(
+        productIds.slice(at, at + SLICE),
+      )) {
+        result.set(productId, supplierId);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * The earliest expected delivery (ADR-0259) of each product's goods on the way: order suppliers
+   * in «Бэлдэж» … «Замд» on orders not archived, with a line of the product and a delivery time
+   * typed; late when it has passed. One statement over this module's tables.
+   */
+  async arrivalsOf(
+    productIds: readonly number[],
+    now: Date = new Date(),
+  ): Promise<Map<number, ReorderArrival>> {
+    const result = new Map<number, ReorderArrival>();
+    if (productIds.length === 0) return result;
+    const rows = await this.db
+      .select({
+        productId: purchaseOrderLines.productId,
+        expectedAt: sql<Date>`min(${purchaseOrderSuppliers.expectedDeliveryAt})`.mapWith(
+          purchaseOrderSuppliers.expectedDeliveryAt,
+        ),
+      })
+      .from(purchaseOrderLines)
+      .innerJoin(
+        purchaseOrderSuppliers,
+        eq(purchaseOrderSuppliers.id, purchaseOrderLines.orderSupplierId),
+      )
+      .innerJoin(purchaseOrders, eq(purchaseOrders.id, purchaseOrderSuppliers.orderId))
+      .where(
+        and(
+          inArray(purchaseOrderLines.productId, [...productIds]),
+          inArray(purchaseOrderSuppliers.status, [...ON_THE_WAY_STATUSES]),
+          isNull(purchaseOrders.archivedAt),
+          isNotNull(purchaseOrderSuppliers.expectedDeliveryAt),
+        ),
+      )
+      .groupBy(purchaseOrderLines.productId);
+    for (const row of rows) {
+      if (row.expectedAt === null) continue;
+      result.set(row.productId, {
+        expectedAt: row.expectedAt,
+        late: row.expectedAt.getTime() < now.getTime(),
+      });
+    }
     return result;
   }
 

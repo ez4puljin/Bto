@@ -79,6 +79,7 @@ import { PurchaseOrderDetailPage } from '@/features/procurement/order-detail-pag
 import { PurchaseOrderOverviewPage } from '@/features/procurement/order-overview-page';
 import { PurchaseOrderHistoryPage } from '@/features/procurement/order-history-page';
 import { TrucksPage } from '@/features/procurement/trucks-page';
+import { PurchasePlanPage } from '@/features/procurement/plan-page';
 import { ReorderPage } from '@/features/procurement/reorder-page';
 import { ReceiptReceivePage } from '@/features/inventory/receipt-receive-page';
 import { ModulePage } from '@/features/home/module-page';
@@ -624,6 +625,16 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission="procurement.orders.read">
                 <ReorderPage />
+              </RequirePermission>
+            ),
+          },
+          // «Худалдан авалтын төлөвлөгөө» (ADR-0259): money, so price readers only.
+          {
+            path: 'procurement/plan',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="procurement.prices.read">
+                <PurchasePlanPage />
               </RequirePermission>
             ),
           },

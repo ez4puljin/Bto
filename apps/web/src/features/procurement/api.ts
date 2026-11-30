@@ -39,6 +39,8 @@ export type LoadLine = Schemas['PurchaseOrderLoadLine'];
 export type InvoiceCheck = Schemas['PurchaseOrderInvoiceCheck'];
 export type InvoiceCheckLine = Schemas['PurchaseOrderInvoiceCheckLine'];
 export type SupplierCandidate = Schemas['PurchaseOrderSupplierCandidate'];
+export type TruckDayPlan = Schemas['TruckDayPlan'];
+export type SupplierTruckPlan = Schemas['SupplierTruckPlan'];
 export type GridFilter = 'ALL' | 'ORDERED' | 'BELOW_MIN';
 
 /** A supplier's statuses inside an order, in their order (ADR-0115, ADR-0118). */
@@ -477,6 +479,47 @@ export function usePurchaseOrderMutations() {
           }),
         ),
     }),
+    /** «Хүргэх огноо, цаг» of one supplier (ADR-0259); null clears it. */
+    setDelivery: useMutation({
+      mutationFn: async ({
+        id,
+        supplierId,
+        expectedAt,
+      }: {
+        id: number;
+        supplierId: number;
+        expectedAt: string | null;
+      }) =>
+        unwrap(
+          await api.PUT('/api/v1/purchase-orders/{id}/suppliers/{supplierId}/delivery', {
+            params: { path: { id, supplierId } },
+            body: { expectedAt },
+          }),
+        ),
+      onSuccess: orderChanged,
+    }),
+    /** «Машин» chosen with the delivery (ADR-0259): the supplier onto that truck's load. */
+    placeSupplier: useMutation({
+      mutationFn: async ({
+        id,
+        supplierId,
+        truckId,
+      }: {
+        id: number;
+        supplierId: number;
+        truckId: number;
+      }) =>
+        unwrap(
+          await api.PUT('/api/v1/purchase-orders/{id}/suppliers/{supplierId}/truck', {
+            params: { path: { id, supplierId } },
+            body: { truckId },
+          }),
+        ),
+      onSuccess: async (order) => {
+        await orderChanged(order);
+        await invalidate([...KEYS.orders, 'truck-plan']);
+      },
+    }),
     /** After the page's own saves: the order's figures, its rows and its version again. */
     refreshOrder: (id: number) =>
       invalidate(
@@ -559,6 +602,33 @@ export function useTrucks(enabled = true, all = false) {
       unwrap(
         await api.GET('/api/v1/procurement/trucks', {
           params: { query: all ? { all: 'true' } : {} },
+          signal,
+        }),
+      ),
+  });
+}
+
+/**
+ * The truck picker's figures beside the delivery time (ADR-0259): capacity, what is planned on the
+ * truck that day across all orders, this supplier's weight and what is left.
+ */
+export function useSupplierTruckPlan(
+  orderId: number,
+  supplierId: number,
+  truckId: number | undefined,
+  date: string | undefined,
+) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.orders, 'truck-plan', orderId, supplierId, truckId, date],
+    enabled: truckId !== undefined,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/purchase-orders/{id}/suppliers/{supplierId}/truck-plan', {
+          params: {
+            path: { id: orderId, supplierId },
+            query: { truckId: truckId ?? 0, ...(date ? { date } : {}) },
+          },
           signal,
         }),
       ),

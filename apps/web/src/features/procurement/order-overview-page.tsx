@@ -47,6 +47,7 @@ import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import { cn } from '@/lib/utils';
 import { AddProductDialog } from './add-product-dialog';
+import { DeliveryChip } from './delivery-time';
 import {
   PO_STATUSES,
   type GridRow,
@@ -706,6 +707,7 @@ function SupplierRow(props: {
             >
               {supplier.supplierName}
             </Link>
+            <DeliveryChip orderId={props.orderId} supplier={supplier} />
             {props.truckNames.length > 0 || partlyLoaded ? (
               <span className="flex flex-wrap items-center gap-1">
                 {props.truckNames.map((name) => (

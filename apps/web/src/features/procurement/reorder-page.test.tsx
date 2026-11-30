@@ -57,6 +57,8 @@ const COLA: Schemas['ReorderRow'] = {
     unit: { id: 112, name: 'хайрцаг', factor: '12' },
   },
   skip: null,
+  lead: { days: 5, samples: 0 },
+  arrival: null,
 };
 
 const OPTIONS: Schemas['ReorderDecisionOptions'] = {
