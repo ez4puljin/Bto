@@ -54,6 +54,20 @@ export const FILE_KINDS = {
     visibility: 'private',
     permissions: ['marketing.images.create'],
   },
+  /** A finished advertising picture kept for the gallery (ADR-0264); written by the server only, so nobody uploads one. */
+  'marketing.image': {
+    contentTypes: ['image/png'],
+    maxBytes: 16 * 1024 * 1024,
+    visibility: 'private',
+    permissions: [],
+  },
+  /** Its JPEG thumbnail for the gallery's grid (ADR-0264). */
+  'marketing.thumb': {
+    contentTypes: ['image/jpeg'],
+    maxBytes: 1024 * 1024,
+    visibility: 'private',
+    permissions: [],
+  },
   /** The company's logo drawn on a product picture made by «AI ашиглах» (ADR-0198). */
   'ai.picture_stamp': {
     contentTypes: IMAGE_TYPES,

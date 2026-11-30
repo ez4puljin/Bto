@@ -56187,6 +56187,162 @@
         ]
       }
     },
+    "/api/v1/marketing/gallery": {
+      "get": {
+        "operationId": "Marketing_galleryPage",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "The last id of the previous page",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "Only the caller's own pictures",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingGalleryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хадгалсан зургууд» (ADR-0264): the company's kept pictures, newest first.",
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/gallery/{id}/picture": {
+      "get": {
+        "operationId": "Marketing_galleryPicture",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "thumb",
+            "required": false,
+            "in": "query",
+            "description": "The JPEG thumbnail instead of the PNG",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/gallery/{id}": {
+      "delete": {
+        "operationId": "Marketing_removeFromGallery",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
     "/api/v1/marketing/settings": {
       "get": {
         "operationId": "Marketing_view",
@@ -58407,6 +58563,8 @@
               "catalog.product_thumb",
               "catalog.ai_photo",
               "marketing.photo",
+              "marketing.image",
+              "marketing.thumb",
               "ai.picture_stamp",
               "notifications.notice_image",
               "catalog.category_image",
@@ -58430,7 +58588,7 @@
           "sizeBytes": {
             "type": "number",
             "minimum": 1,
-            "maximum": 10485760
+            "maximum": 16777216
           }
         },
         "required": [
@@ -117196,13 +117354,75 @@
                 "$ref": "#/components/schemas/AdImageFailure"
               }
             ]
+          },
+          "savedId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The picture in the gallery once kept (ADR-0264)"
           }
         },
         "required": [
           "id",
           "status",
           "image",
-          "failure"
+          "failure",
+          "savedId"
+        ]
+      },
+      "MarketingGalleryItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "skillId": {
+            "type": "string"
+          },
+          "skillTitle": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string",
+            "nullable": true
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "skillId",
+          "skillTitle",
+          "size",
+          "userName",
+          "mine",
+          "createdAt"
+        ]
+      },
+      "MarketingGalleryPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketingGalleryItem"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
         ]
       },
       "MarketingImageSettings": {

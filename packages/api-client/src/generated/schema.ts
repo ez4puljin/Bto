@@ -14191,6 +14191,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/marketing/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Хадгалсан зургууд» (ADR-0264): the company's kept pictures, newest first. */
+        get: operations["Marketing_galleryPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketing/gallery/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Marketing_galleryPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/marketing/gallery/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["Marketing_removeFromGallery"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/marketing/settings": {
         parameters: {
             query?: never;
@@ -14827,7 +14876,7 @@ export interface components {
         };
         FileUploadRequest: {
             /** @enum {string} */
-            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "finance.bank_statement" | "ebarimt.source" | "imports.source";
+            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "finance.bank_statement" | "ebarimt.source" | "imports.source";
             /** @example image/jpeg */
             contentType: string;
             sizeBytes: number;
@@ -31523,6 +31572,22 @@ export interface components {
             /** @description A PNG in base64, once DONE */
             image: string | null;
             failure: components["schemas"]["AdImageFailure"] | null;
+            /** @description The picture in the gallery once kept (ADR-0264) */
+            savedId: number | null;
+        };
+        MarketingGalleryItem: {
+            id: number;
+            skillId: string;
+            skillTitle: string;
+            size: string;
+            userName: string | null;
+            mine: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MarketingGalleryPage: {
+            data: components["schemas"]["MarketingGalleryItem"][];
+            nextCursor: string | null;
         };
         MarketingImageSettings: {
             /** @description The saved key's last characters */
@@ -64697,6 +64762,101 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdImage"];
                 };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Marketing_galleryPage: {
+        parameters: {
+            query?: {
+                /** @description The last id of the previous page */
+                cursor?: number;
+                /** @description Only the caller's own pictures */
+                mine?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketingGalleryPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Marketing_galleryPicture: {
+        parameters: {
+            query?: {
+                /** @description The JPEG thumbnail instead of the PNG */
+                thumb?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Marketing_removeFromGallery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description RFC 9457 problem details */
             default: {
