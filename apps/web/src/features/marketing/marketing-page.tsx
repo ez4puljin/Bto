@@ -1,0 +1,367 @@
+import { Download, ImagePlus, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { useHasPermission } from '@/app/auth-context';
+import { FormField } from '@/components/form';
+import { PageHeader } from '@/components/page-header';
+import { NativeSelect } from '@/components/native-select';
+import { ProblemAlert } from '@/components/problem-alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { saveBlob } from '@/lib/download';
+import { problemFromError } from '@/lib/problem';
+import { ProductSearch } from '../inventory/shared';
+import {
+  adImageFailureOf,
+  type MarketingSkill,
+  type MarketingSkillField,
+  pngBlobOf,
+  useAdImage,
+  useMarketingSkills,
+  useMarketingStatus,
+  useStartAdImage,
+} from './api';
+
+/** A picture asked for on this visit: its id and the skill it was made with. */
+interface Made {
+  id: string;
+  skill: MarketingSkill;
+}
+
+/**
+ * «Маркетингийн зураг» (ADR-0261): the skills of the server's `skills/*.md` as cards; a card opens
+ * a window with that skill's fields, and «Зураг үүсгэх» makes a new advertising picture shown in
+ * the window, to download. The pictures of this visit stay below the cards until the page closes;
+ * nothing is stored on the server.
+ */
+export function MarketingPage() {
+  const { t } = useTranslation();
+  const skills = useMarketingSkills();
+  const status = useMarketingStatus();
+  const mayConfigure = useHasPermission('ai.settings.manage');
+  const [open, setOpen] = useState<MarketingSkill | null>(null);
+  const [made, setMade] = useState<Made[]>([]);
+
+  return (
+    <>
+      <PageHeader title={t('marketing.title')} description={t('marketing.description')} />
+      <div className="flex flex-col gap-4">
+        <ProblemAlert
+          problem={problemFromError(skills.error ?? status.error)}
+          onRetry={skills.error ? skills.refetch : undefined}
+        />
+        {status.data && !status.data.configured ? (
+          <Alert variant="destructive">
+            <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span>
+                {t('marketing.notConfigured')}{' '}
+                {mayConfigure
+                  ? t('marketing.notConfiguredAdmin')
+                  : t('marketing.notConfiguredStaff')}
+              </span>
+              {mayConfigure ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/settings?tab=ai">{t('marketing.openSettings')}</Link>
+                </Button>
+              ) : null}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {skills.data && skills.data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('marketing.empty')}</p>
+        ) : null}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
+          {(skills.data ?? []).map((skill) => (
+            <Card key={skill.id} className="flex flex-col">
+              <CardHeader>
+                <CardTitle className="flex items-start justify-between gap-2">
+                  <span>{skill.title}</span>
+                  <Badge variant="secondary">{t(`marketing.shapes.${skill.shape}`)}</Badge>
+                </CardTitle>
+                <CardDescription>{skill.description}</CardDescription>
+              </CardHeader>
+              <CardContent className="mt-auto">
+                <Button type="button" className="w-full" onClick={() => setOpen(skill)}>
+                  <Sparkles aria-hidden />
+                  {t('marketing.pick')}
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+        {made.length > 0 ? (
+          <section aria-labelledby="marketing-gallery" className="flex flex-col gap-2">
+            <h2 id="marketing-gallery" className="text-base font-semibold">
+              {t('marketing.gallery')}
+            </h2>
+            <p className="text-sm text-muted-foreground">{t('marketing.galleryHint')}</p>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
+              {made.map((item) => (
+                <Card key={item.id}>
+                  <CardContent className="flex flex-col gap-2 pt-4">
+                    <PictureView id={item.id} skill={item.skill} />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </div>
+      {open ? (
+        <SkillDialog
+          key={open.id}
+          skill={open}
+          onClose={() => setOpen(null)}
+          onStarted={(id) => setMade((list) => [{ id, skill: open }, ...list])}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The window of one skill: its fields, then the picture as it is made. */
+function SkillDialog(props: {
+  skill: MarketingSkill;
+  onClose: () => void;
+  onStarted: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { skill } = props;
+  const start = useStartAdImage();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [productNames, setProductNames] = useState<Record<string, string>>({});
+  const [missing, setMissing] = useState<string[]>([]);
+  const [current, setCurrent] = useState<string | null>(null);
+
+  const set = (key: string, value: string) => {
+    setValues((before) => ({ ...before, [key]: value }));
+    setMissing((before) => before.filter((item) => item !== key));
+  };
+
+  const submit = async () => {
+    const empty = skill.fields
+      .filter((field) => field.required && !(values[field.key] ?? '').trim())
+      .map((field) => field.key);
+    setMissing(empty);
+    if (empty.length > 0) return;
+    try {
+      const { id } = await start.mutateAsync({ skillId: skill.id, values });
+      setCurrent(id);
+      props.onStarted(id);
+    } catch {
+      // shown by the ProblemAlert below
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(next) => (next ? undefined : props.onClose())}>
+      <DialogContent size="xl" guard={false}>
+        <DialogHeader>
+          <DialogTitle>{skill.title}</DialogTitle>
+          <DialogDescription>{skill.description}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-5 @container md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            {skill.fields.map((field) => (
+              <SkillFieldInput
+                key={field.key}
+                field={field}
+                value={values[field.key] ?? ''}
+                productName={productNames[field.key] ?? null}
+                error={missing.includes(field.key) ? t('marketing.required') : undefined}
+                onChange={(value) => set(field.key, value)}
+                onProduct={(id, name) => {
+                  set(field.key, id);
+                  setProductNames((before) => ({ ...before, [field.key]: name }));
+                }}
+              />
+            ))}
+            <ProblemAlert problem={problemFromError(start.error)} />
+            <button type="submit" hidden aria-hidden tabIndex={-1} />
+          </form>
+          <div className="flex min-h-64 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-3">
+            {current ? (
+              <PictureView id={current} skill={skill} large />
+            ) : (
+              <ImagePlus aria-hidden className="size-10 text-muted-foreground" />
+            )}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={props.onClose}>
+            {t('common.close')}
+          </Button>
+          <Button type="button" disabled={start.isPending} onClick={() => void submit()}>
+            {start.isPending ? (
+              <Loader2 aria-hidden className="animate-spin" />
+            ) : (
+              <Sparkles aria-hidden />
+            )}
+            {current ? t('marketing.recreate') : t('marketing.create')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SkillFieldInput(props: {
+  field: MarketingSkillField;
+  value: string;
+  productName: string | null;
+  error: string | undefined;
+  onChange: (value: string) => void;
+  onProduct: (id: string, name: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { field } = props;
+  const id = `marketing-field-${field.key}`;
+  const [searching, setSearching] = useState(false);
+  if (field.type === 'product') {
+    const chosen = props.value && props.productName && !searching;
+    return (
+      <FormField
+        label={field.label}
+        htmlFor={id}
+        hint={t('marketing.productHint')}
+        error={props.error}
+      >
+        {chosen ? (
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate rounded-lg border border-input px-3 py-2 text-sm">
+              {props.productName}
+            </span>
+            <Button type="button" variant="outline" size="sm" onClick={() => setSearching(true)}>
+              {t('marketing.productChange')}
+            </Button>
+          </div>
+        ) : (
+          <ProductSearch
+            id={id}
+            className="max-w-none"
+            autoFocus={searching}
+            pickLabel={t('marketing.pick')}
+            onPick={(product) => {
+              props.onProduct(String(product.id), product.name);
+              setSearching(false);
+            }}
+          />
+        )}
+      </FormField>
+    );
+  }
+  if (field.type === 'select') {
+    return (
+      <FormField label={field.label} htmlFor={id} error={props.error}>
+        <NativeSelect
+          id={id}
+          value={props.value}
+          onChange={(event) => props.onChange(event.target.value)}
+        >
+          <option value="" />
+          {field.options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </NativeSelect>
+      </FormField>
+    );
+  }
+  const common = {
+    id,
+    value: props.value,
+    placeholder: field.placeholder ?? undefined,
+    maxLength: field.type === 'textarea' ? 800 : 200,
+  };
+  return (
+    <FormField label={field.label} htmlFor={id} error={props.error}>
+      {field.type === 'textarea' ? (
+        <Textarea {...common} rows={3} onChange={(event) => props.onChange(event.target.value)} />
+      ) : (
+        <Input {...common} onChange={(event) => props.onChange(event.target.value)} />
+      )}
+    </FormField>
+  );
+}
+
+/** A picture being made, made or failed; made ones show with «Татах». */
+function PictureView(props: { id: string; skill: MarketingSkill; large?: boolean }) {
+  const { t } = useTranslation();
+  const image = useAdImage(props.id);
+  const data = image.data;
+  const url = useObjectUrl(data?.status === 'DONE' ? data.image : null);
+  if (image.error) return <ProblemAlert problem={problemFromError(image.error)} />;
+  if (!data || data.status === 'PENDING') {
+    return (
+      <p role="status" className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
+        <Loader2 aria-hidden className="size-4 shrink-0 animate-spin" />
+        {t('marketing.making')}
+      </p>
+    );
+  }
+  if (data.status === 'FAILED' || !url) {
+    return (
+      <p role="alert" className="flex items-center gap-2 p-4 text-sm text-destructive">
+        <RefreshCw aria-hidden className="size-4 shrink-0" />
+        {t(`marketing.${adImageFailureOf(data)}`)}
+      </p>
+    );
+  }
+  return (
+    <>
+      <img
+        src={url}
+        alt={t('marketing.imageAlt', { title: props.skill.title })}
+        className={props.large ? 'max-h-[60svh] w-auto rounded-lg' : 'w-full rounded-lg'}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          if (data.image)
+            saveBlob(pngBlobOf(data.image), `${props.skill.id}-${props.id.slice(0, 8)}.png`);
+        }}
+      >
+        <Download aria-hidden />
+        {t('marketing.download')}
+      </Button>
+    </>
+  );
+}
+
+/** An object URL of a base64 PNG, revoked when it changes or the view goes. */
+function useObjectUrl(base64: string | null | undefined): string | null {
+  const blob = useMemo(() => (base64 ? pngBlobOf(base64) : null), [base64]);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blob) {
+      setUrl(null);
+      return undefined;
+    }
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [blob]);
+  return url;
+}

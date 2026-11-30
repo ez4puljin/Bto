@@ -75,6 +75,8 @@ export const PERMISSIONS = [
   'ai.data.pricing',
   'ai.data.sales',
   'ai.data.finance',
+  // «Маркетингийн зураг» (ADR-0261): making advertising pictures from the skills.
+  'marketing.images.create',
   // Segments (ADR-0049): creating, changing and archiving them; everyone reads and uses them.
   'segments.manage',
   // Customer orders (ADR-0055): reading them, and entering, submitting and cancelling them.

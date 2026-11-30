@@ -39,6 +39,7 @@ import {
   Hourglass,
   House,
   IdCard,
+  ImagePlus,
   Inbox,
   KeyRound,
   Landmark,
@@ -816,6 +817,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'nav.aiReports',
         icon: FileChartColumn,
         permission: 'ai.ask',
+      },
+      // ADR-0261: advertising pictures made by an image model from the skills.
+      {
+        to: '/ai/marketing',
+        label: 'nav.marketing',
+        icon: ImagePlus,
+        permission: 'marketing.images.create',
       },
     ],
   },
