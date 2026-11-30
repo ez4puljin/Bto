@@ -4,6 +4,7 @@
   "paths": [
     "apps/api/src/common/errors/error-status.ts",
     "apps/api/src/db",
+    "apps/api/src/modules/catalog/services/unit-conversion.service.ts",
     "apps/api/src/modules/procurement",
     "apps/api/test/integration/procurement-reorder-decisions.int-spec.ts",
     "apps/api/test/integration/procurement-reorder.int-spec.ts",
