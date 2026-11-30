@@ -16,13 +16,14 @@ describe('OpenAiImageClient (ADR-0261)', () => {
       calls.push({ url, init });
       return Promise.resolve(answer(200, { data: [{ b64_json: PNG.toString('base64') }] }));
     });
-    const png = await client.generate({
+    const { png, usage } = await client.generate({
       prompt: 'A poster',
       size: '1024x1536',
       quality: 'medium',
       references: [],
     });
     expect(png.equals(PNG)).toBe(true);
+    expect(usage).toBeNull();
     expect(calls[0]?.url).toBe('https://api.openai.com/v1/images/generations');
     expect((calls[0]?.init.headers as Record<string, string>).authorization).toBe(
       'Bearer sk-test-key',

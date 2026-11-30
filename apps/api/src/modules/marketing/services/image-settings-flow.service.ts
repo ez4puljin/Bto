@@ -56,6 +56,7 @@ export interface ImageCheck {
 /** What a picture is made with: the client and the quality saved. */
 export interface ImageConnection {
   client: OpenAiImageClient;
+  model: string;
   quality: ImageQuality;
 }
 
@@ -88,6 +89,7 @@ export class ImageSettingsFlowService {
     if (apiKey === undefined) return null;
     return {
       client: new OpenAiImageClient(apiKey, row.model),
+      model: row.model,
       quality: row.quality as ImageQuality,
     };
   }

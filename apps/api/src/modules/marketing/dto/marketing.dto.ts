@@ -145,3 +145,62 @@ export class ImageCheckDto {
   @ApiProperty({ type: Number, nullable: true }) status: number | null;
   @ApiProperty({ type: String, nullable: true }) providerCode: string | null;
 }
+
+@ApiSchema({ name: 'MarketingUsageTotals' })
+export class MarketingUsageTotalsDto {
+  @ApiProperty() pictures: number;
+  @ApiProperty() done: number;
+  @ApiProperty() failed: number;
+  @ApiProperty({ description: 'Estimated cost in USD, 4 decimals' }) costUsd: string;
+}
+
+@ApiSchema({ name: 'MarketingUsageDay' })
+export class MarketingUsageDayDto {
+  @ApiProperty({ description: 'Ulaanbaatar date' }) date: string;
+  @ApiProperty() done: number;
+  @ApiProperty() failed: number;
+  @ApiProperty() costUsd: string;
+}
+
+@ApiSchema({ name: 'MarketingUsageByUser' })
+export class MarketingUsageByUserDto extends MarketingUsageTotalsDto {
+  @ApiProperty({ type: Number, nullable: true }) userId: number | null;
+  @ApiProperty({ type: String, nullable: true }) name: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastAt: Date | null;
+}
+
+@ApiSchema({ name: 'MarketingUsageBySkill' })
+export class MarketingUsageBySkillDto extends MarketingUsageTotalsDto {
+  @ApiProperty() skillId: string;
+  @ApiProperty({ type: String, nullable: true, description: 'Null for a skill file since removed' })
+  title: string | null;
+}
+
+@ApiSchema({ name: 'MarketingUsageRow' })
+export class MarketingUsageRowDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ type: String, format: 'date-time' }) at: Date;
+  @ApiProperty({ type: String, nullable: true }) userName: string | null;
+  @ApiProperty() skillId: string;
+  @ApiProperty({ type: String, nullable: true }) title: string | null;
+  @ApiProperty() model: string;
+  @ApiProperty() quality: string;
+  @ApiProperty() size: string;
+  @ApiProperty() withPhoto: boolean;
+  @ApiProperty({ enum: ['PENDING', 'DONE', 'FAILED'] }) status: string;
+  @ApiProperty({ type: String, nullable: true }) failureReason: string | null;
+  @ApiProperty({ type: String, nullable: true }) providerCode: string | null;
+  @ApiProperty({ type: String, nullable: true }) costUsd: string | null;
+}
+
+@ApiSchema({ name: 'MarketingUsage' })
+export class MarketingUsageDto {
+  @ApiProperty({ enum: [7, 30, 90] }) days: number;
+  @ApiProperty({ type: MarketingUsageTotalsDto }) today: MarketingUsageTotalsDto;
+  @ApiProperty({ type: MarketingUsageTotalsDto }) month: MarketingUsageTotalsDto;
+  @ApiProperty({ type: MarketingUsageTotalsDto }) period: MarketingUsageTotalsDto;
+  @ApiProperty({ type: [MarketingUsageDayDto] }) byDay: MarketingUsageDayDto[];
+  @ApiProperty({ type: [MarketingUsageByUserDto] }) byUser: MarketingUsageByUserDto[];
+  @ApiProperty({ type: [MarketingUsageBySkillDto] }) bySkill: MarketingUsageBySkillDto[];
+  @ApiProperty({ type: [MarketingUsageRowDto] }) recent: MarketingUsageRowDto[];
+}

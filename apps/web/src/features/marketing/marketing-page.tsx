@@ -1,7 +1,7 @@
 import { Download, ImagePlus, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { FormField } from '@/components/form';
 import { PageHeader } from '@/components/page-header';
@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
@@ -34,6 +35,7 @@ import {
   useMarketingStatus,
   useStartAdImage,
 } from './api';
+import { UsageTab } from './usage-tab';
 
 /** A picture asked for on this visit: its id and the skill it was made with. */
 interface Made {
@@ -49,15 +51,48 @@ interface Made {
  */
 export function MarketingPage() {
   const { t } = useTranslation();
+  const mayConfigure = useHasPermission('ai.settings.manage');
+  const [search, setSearch] = useSearchParams();
+  // ADR-0262: the usage is the AI settings holder's, like the key.
+  const tab = mayConfigure && search.get('tab') === 'usage' ? 'usage' : 'make';
+  return (
+    <>
+      <PageHeader title={t('marketing.title')} description={t('marketing.description')} />
+      {mayConfigure ? (
+        <Tabs
+          value={tab}
+          onValueChange={(next) =>
+            setSearch(next === 'usage' ? { tab: next } : {}, { replace: true })
+          }
+        >
+          <TabsList aria-label={t('marketing.tabs.label')} className="mb-4">
+            <TabsTrigger value="make">{t('marketing.tabs.make')}</TabsTrigger>
+            <TabsTrigger value="usage">{t('marketing.tabs.usage')}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="make">
+            <MakeTab mayConfigure />
+          </TabsContent>
+          <TabsContent value="usage">
+            <UsageTab />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <MakeTab mayConfigure={false} />
+      )}
+    </>
+  );
+}
+
+/** The skills' cards, the window of the chosen one and this visit's pictures. */
+function MakeTab({ mayConfigure }: { mayConfigure: boolean }) {
+  const { t } = useTranslation();
   const skills = useMarketingSkills();
   const status = useMarketingStatus();
-  const mayConfigure = useHasPermission('ai.settings.manage');
   const [open, setOpen] = useState<MarketingSkill | null>(null);
   const [made, setMade] = useState<Made[]>([]);
 
   return (
     <>
-      <PageHeader title={t('marketing.title')} description={t('marketing.description')} />
       <div className="flex flex-col gap-4">
         <ProblemAlert
           problem={problemFromError(skills.error ?? status.error)}

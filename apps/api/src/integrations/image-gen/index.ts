@@ -10,6 +10,8 @@ export {
   ImageGenError,
   type ImageQuality,
   type ImageReference,
+  type ImageResult,
+  type ImageUsage,
   type ImageRequest,
   type ImageSize,
   OPENAI_IMAGES_BASE_URL,

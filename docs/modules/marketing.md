@@ -8,7 +8,9 @@ ADR-0261. Advertising pictures made by an image model from skill files.
 | --- | --- |
 | `marketing_image_settings` | one row (id 1): OpenAI's key sealed under `AI_KEY_SECRET` (context `marketing_image_settings.api_key`), its last four characters, the model (`gpt-image-1`) and the quality (`low`/`medium`/`high`); `app` cannot delete it (0133) |
 
-Pictures are never stored: they live in the primary api's memory for 30 minutes.
+| `marketing_images` | one row per picture asked for (ADR-0262, 0134): user, skill, model, quality, size, `with_photo`, status PENDING/DONE/FAILED, failure reason and provider code, tokens, estimated `cost_usd`, `created_at`, `finished_at`; never the prompt, values or picture; `app` cannot delete it |
+
+The pictures themselves are never stored: they live in the primary api's memory for 30 minutes.
 
 ## 2. Skills
 
@@ -41,8 +43,9 @@ its `## Prompt`) is added to every prompt. A broken file is logged and left out;
 | --- | --- | --- |
 | `GET /marketing/skills` | `marketing.images.create` | the skills with their fields |
 | `GET /marketing/status` | `marketing.images.create` | `{ configured }` |
-| `POST /marketing/images` | `marketing.images.create` | `{ skillId, values }` → 202 `{ id }`; 2 at once and 60 a day per person |
+| `POST /marketing/images` | `marketing.images.create` | `{ skillId, values }` → 202 `{ id }`; 2 at once and 60 a Ulaanbaatar day per person (counted in `marketing_images`) |
 | `GET /marketing/images/:id` | `marketing.images.create` | `{ status: PENDING/DONE/FAILED, image (PNG base64), failure }`, the caller's own only |
+| `GET /marketing/usage?days=7\|30\|90` | `ai.settings.manage` | totals today / month / period, by day, by person, by skill, the latest 30 (ADR-0262) |
 | `GET/PATCH /marketing/settings`, `POST /marketing/settings/test` | `ai.settings.manage` | the key (never returned), model, quality; a free check (`GET /models/<model>`) |
 
 ## 4. Invariants
@@ -53,4 +56,4 @@ its `## Prompt`) is added to every prompt. A broken file is logged and left out;
 
 ## 5. Status
 
-Built 2026-11-30: five starter skills, the page «AI → Маркетингийн зураг», the settings card.
+Built 2026-11-30: five starter skills, the page «AI → Маркетингийн зураг», the settings card; the same day the usage record and the tab «Хэрэглээ» (ADR-0262).

@@ -10,12 +10,15 @@ export type AdImage = Schemas['AdImage'];
 export type ImageSettings = Schemas['MarketingImageSettings'];
 export type ImageSettingsUpdate = Schemas['MarketingImageSettingsUpdateRequest'];
 export type ImageCheck = Schemas['MarketingImageSettingsTestResult'];
+export type MarketingUsage = Schemas['MarketingUsage'];
+export type MarketingUsageTotals = Schemas['MarketingUsageTotals'];
 
 const KEYS = {
   skills: ['marketing', 'skills'] as const,
   status: ['marketing', 'status'] as const,
   settings: ['marketing', 'settings'] as const,
   image: (id: string) => ['marketing', 'image', id] as const,
+  usage: (days: number) => ['marketing', 'usage', days] as const,
 };
 
 /** How often a picture being made is asked about. */
@@ -61,6 +64,17 @@ export function useAdImage(id: string) {
         : POLL_MS,
     staleTime: Infinity,
     retry: 1,
+  });
+}
+
+/** Who made how many pictures and at what estimated cost (ADR-0262). */
+export function useMarketingUsage(days: 7 | 30 | 90) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.usage(days),
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/marketing/usage', { params: { query: { days } }, signal })),
+    refetchInterval: 60_000,
   });
 }
 
