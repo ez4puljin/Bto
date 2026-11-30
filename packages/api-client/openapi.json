@@ -48133,7 +48133,7 @@
             "bearer": []
           }
         ],
-        "summary": "The menu's badge (ADR-0260): the alerts' total, an answer up to 30 s old.",
+        "summary": "The menu's badge (ADR-0260): the alerts' total, an answer up to 30 s old; «Шилжүүлэх боломжтой»\ncounted only for holders of inventory.transfers.manage.",
         "tags": [
           "procurement"
         ]
@@ -116761,6 +116761,7 @@
           "RECEIPT_NOTHING_ARRIVED",
           "RECEIPT_WAREHOUSE_CONFIRMED",
           "RECEIPT_NOTE_AMOUNT_MISMATCH",
+          "RECEIPT_PRODUCT_INACTIVE",
           "ISSUE_LINES_UNCHECKED",
           "ISSUE_WAREHOUSE_CONFIRMED",
           "ISSUE_PARTLY_POSTED",
