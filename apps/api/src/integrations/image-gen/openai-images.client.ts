@@ -59,7 +59,32 @@ export class ImageGenError extends Error {
 
 const ImagesAnswer = z.object({
   data: z.array(z.object({ b64_json: z.string().min(1) })).min(1),
+  usage: z
+    .object({
+      input_tokens: z.number().int().nonnegative(),
+      output_tokens: z.number().int().nonnegative(),
+      input_tokens_details: z
+        .object({
+          text_tokens: z.number().int().nonnegative().optional(),
+          image_tokens: z.number().int().nonnegative().optional(),
+        })
+        .nullish(),
+    })
+    .nullish(),
 });
+
+/** What the service says a picture used; null where it said nothing. */
+export interface ImageUsage {
+  inputTokens: number;
+  outputTokens: number;
+  /** Of the input, the reference photos' part; null when not told. */
+  imageInputTokens: number | null;
+}
+
+export interface ImageResult {
+  png: Buffer;
+  usage: ImageUsage | null;
+}
 
 /**
  * Advertising pictures through OpenAI's Images API over plain `fetch` (no SDK, like the model
@@ -76,8 +101,8 @@ export class OpenAiImageClient {
     private readonly timeoutMs: number = IMAGE_TIMEOUT_MS,
   ) {}
 
-  /** One PNG picture. */
-  async generate(request: ImageRequest): Promise<Buffer> {
+  /** One PNG picture and what it used. */
+  async generate(request: ImageRequest): Promise<ImageResult> {
     let init: RequestInit;
     let name: string;
     if (request.references.length > 0) {
@@ -122,7 +147,17 @@ export class OpenAiImageClient {
     if (bytes.length === 0 || bytes.length > MAX_RESULT_BYTES) {
       throw new ImageGenError('INVALID_RESPONSE', 'the picture is empty or too large');
     }
-    return bytes;
+    const usage = parsed.data.usage;
+    return {
+      png: bytes,
+      usage: usage
+        ? {
+            inputTokens: usage.input_tokens,
+            outputTokens: usage.output_tokens,
+            imageInputTokens: usage.input_tokens_details?.image_tokens ?? null,
+          }
+        : null,
+    };
   }
 
   /** A free request that tells whether the key reaches the model. */

@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { businessDate } from '@tugeel/shared/time';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { businessDate, businessInstant } from '@tugeel/shared/time';
+import { and, count, eq, gte, sql } from 'drizzle-orm';
+import { DB } from '../../../common/db/db.tokens';
+import type { Db } from '../../../common/db/db.types';
 import { AppError, invalid } from '../../../common/errors/app-error';
 import { normalisedPhoto, UnreadablePictureError } from '../../../common/images/product-picture';
-import { ImageGenError, type ImageReference } from '../../../integrations/image-gen';
+import {
+  ImageGenError,
+  type ImageReference,
+  type ImageResult,
+} from '../../../integrations/image-gen';
 import { CatalogService } from '../../catalog';
 import { actorUserId, type AuthContext, StorageService } from '../../identity';
 import {
@@ -14,11 +21,13 @@ import {
   renderPrompt,
   SHAPE_SIZE,
 } from '../skills/skill-file';
+import { marketingImages } from '../schema';
+import { imageCostUsd } from './image-cost';
 import { ImageSettingsFlowService } from './image-settings-flow.service';
 
 /** A person's pictures being made at once. */
 export const MAX_PENDING_PER_USER = 2;
-/** A person's pictures a day (since the process started), against a runaway bill. */
+/** A person's pictures a Ulaanbaatar day, against a runaway bill (counted in marketing_images). */
 export const MAX_DAILY_PER_USER = 60;
 /** A finished picture waits this long to be fetched, then is forgotten. */
 const KEEP_MS = 30 * 60_000;
@@ -68,9 +77,9 @@ export class AdImageFlowService implements OnModuleInit {
   private skills: MarketingSkill[] = [];
   private common = '';
   private readonly jobs = new Map<string, Job>();
-  private readonly daily = new Map<string, number>();
 
   constructor(
+    @Inject(DB) private readonly db: Db,
     private readonly settings: ImageSettingsFlowService,
     private readonly catalog: CatalogService,
     private readonly storage: StorageService,
@@ -113,8 +122,7 @@ export class AdImageFlowService implements OnModuleInit {
         limit: MAX_PENDING_PER_USER,
       });
     }
-    const dayKey = `${userId ?? 0}:${businessDate()}`;
-    const used = this.daily.get(dayKey) ?? 0;
+    const used = await this.usedToday(userId);
     if (used >= MAX_DAILY_PER_USER) {
       throw new AppError('MARKETING_DAILY_LIMIT', 'the day has no pictures left', {
         limit: MAX_DAILY_PER_USER,
@@ -133,7 +141,20 @@ export class AdImageFlowService implements OnModuleInit {
     }
     const prompt = renderPrompt(skill, values, this.common);
 
-    this.daily.set(dayKey, used + 1);
+    const size = SHAPE_SIZE[skill.shape];
+    const { quality } = connection;
+    const [logged] = await this.db
+      .insert(marketingImages)
+      .values({
+        userId,
+        skillId: skill.id,
+        model: connection.model,
+        quality,
+        size,
+        withPhoto: references.length > 0,
+      })
+      .returning({ id: marketingImages.id });
+    if (!logged) throw new Error('marketing_images insert returned no row');
     const job: Job = {
       id: randomUUID(),
       userId,
@@ -143,32 +164,32 @@ export class AdImageFlowService implements OnModuleInit {
       createdAt: Date.now(),
     };
     this.jobs.set(job.id, job);
-    void connection.client
-      .generate({ prompt, size: SHAPE_SIZE[skill.shape], quality: connection.quality, references })
-      .then(
-        (png) => {
-          job.status = 'DONE';
-          job.image = png;
-        },
-        (error: unknown) => {
-          job.status = 'FAILED';
-          job.failure =
-            error instanceof ImageGenError
-              ? {
-                  reason: error.reason,
-                  status: error.status ?? null,
-                  providerCode: error.providerCode ?? null,
-                }
-              : { reason: 'INTERNAL', status: null, providerCode: null };
-          this.logger.warn(
-            { skill: skill.id, ...job.failure },
-            'an advertising picture was not made',
-          );
-          if (!(error instanceof ImageGenError)) {
-            this.logger.error({ err: error }, 'advertising picture failed unexpectedly');
-          }
-        },
-      );
+    void connection.client.generate({ prompt, size, quality, references }).then(
+      (result) => {
+        job.status = 'DONE';
+        job.image = result.png;
+        void this.finish(logged.id, result, null, () => imageCostUsd(result.usage, size, quality));
+      },
+      (error: unknown) => {
+        job.status = 'FAILED';
+        job.failure =
+          error instanceof ImageGenError
+            ? {
+                reason: error.reason,
+                status: error.status ?? null,
+                providerCode: error.providerCode ?? null,
+              }
+            : { reason: 'INTERNAL', status: null, providerCode: null };
+        this.logger.warn(
+          { skill: skill.id, ...job.failure },
+          'an advertising picture was not made',
+        );
+        if (!(error instanceof ImageGenError)) {
+          this.logger.error({ err: error }, 'advertising picture failed unexpectedly');
+        }
+        void this.finish(logged.id, null, job.failure, null);
+      },
+    );
     return { id: job.id };
   }
 
@@ -183,6 +204,48 @@ export class AdImageFlowService implements OnModuleInit {
       image: job.image ? job.image.toString('base64') : null,
       failure: job.failure,
     };
+  }
+
+  /** The person's pictures since the Ulaanbaatar day began. */
+  private async usedToday(userId: number | null): Promise<number> {
+    const since = businessInstant(`${businessDate()} 00:00:00`);
+    const [row] = await this.db
+      .select({ n: count() })
+      .from(marketingImages)
+      .where(
+        and(
+          userId === null
+            ? sql`${marketingImages.userId} IS NULL`
+            : eq(marketingImages.userId, userId),
+          gte(marketingImages.createdAt, since),
+        ),
+      );
+    return row?.n ?? 0;
+  }
+
+  /** Records how a picture ended; a failed write is logged, never thrown at the person. */
+  private async finish(
+    id: number,
+    result: ImageResult | null,
+    failure: AdImageFailure | null,
+    cost: (() => ReturnType<typeof imageCostUsd>) | null,
+  ): Promise<void> {
+    try {
+      await this.db
+        .update(marketingImages)
+        .set({
+          status: failure ? 'FAILED' : 'DONE',
+          failureReason: failure?.reason ?? null,
+          providerCode: failure?.providerCode ?? null,
+          inputTokens: result?.usage?.inputTokens ?? null,
+          outputTokens: result?.usage?.outputTokens ?? null,
+          costUsd: cost ? cost() : null,
+          finishedAt: sql`now()`,
+        })
+        .where(eq(marketingImages.id, id));
+    } catch (error: unknown) {
+      this.logger.warn({ err: error }, 'a marketing picture row was not finished');
+    }
   }
 
   /** The values of the skill's fields, trimmed and checked; a field-level 422 otherwise. */
@@ -236,10 +299,6 @@ export class AdImageFlowService implements OnModuleInit {
       if (job.status !== 'PENDING' && now - job.createdAt > KEEP_MS) this.jobs.delete(id);
       // A call that never returned is bounded by the client's timeout; this is a last guard.
       if (job.status === 'PENDING' && now - job.createdAt > 4 * KEEP_MS) this.jobs.delete(id);
-    }
-    const today = businessDate();
-    for (const key of this.daily.keys()) {
-      if (!key.endsWith(today)) this.daily.delete(key);
     }
   }
 }

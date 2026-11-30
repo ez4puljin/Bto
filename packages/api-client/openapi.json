@@ -56313,6 +56313,57 @@
           "marketing"
         ]
       }
+    },
+    "/api/v1/marketing/usage": {
+      "get": {
+        "operationId": "Marketing_usage",
+        "parameters": [
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                7,
+                30,
+                90
+              ],
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingUsage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who made how many pictures, with which skill, at what estimated cost (ADR-0262).",
+        "tags": [
+          "marketing"
+        ]
+      }
     }
   },
   "info": {
@@ -117265,6 +117316,254 @@
           "reason",
           "status",
           "providerCode"
+        ]
+      },
+      "MarketingUsageTotals": {
+        "type": "object",
+        "properties": {
+          "pictures": {
+            "type": "number"
+          },
+          "done": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "costUsd": {
+            "type": "string",
+            "description": "Estimated cost in USD, 4 decimals"
+          }
+        },
+        "required": [
+          "pictures",
+          "done",
+          "failed",
+          "costUsd"
+        ]
+      },
+      "MarketingUsageDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Ulaanbaatar date"
+          },
+          "done": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "costUsd": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "done",
+          "failed",
+          "costUsd"
+        ]
+      },
+      "MarketingUsageByUser": {
+        "type": "object",
+        "properties": {
+          "pictures": {
+            "type": "number"
+          },
+          "done": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "costUsd": {
+            "type": "string",
+            "description": "Estimated cost in USD, 4 decimals"
+          },
+          "userId": {
+            "type": "number",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "pictures",
+          "done",
+          "failed",
+          "costUsd",
+          "userId",
+          "name",
+          "lastAt"
+        ]
+      },
+      "MarketingUsageBySkill": {
+        "type": "object",
+        "properties": {
+          "pictures": {
+            "type": "number"
+          },
+          "done": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "costUsd": {
+            "type": "string",
+            "description": "Estimated cost in USD, 4 decimals"
+          },
+          "skillId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null for a skill file since removed"
+          }
+        },
+        "required": [
+          "pictures",
+          "done",
+          "failed",
+          "costUsd",
+          "skillId",
+          "title"
+        ]
+      },
+      "MarketingUsageRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userName": {
+            "type": "string",
+            "nullable": true
+          },
+          "skillId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "model": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "withPhoto": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "DONE",
+              "FAILED"
+            ]
+          },
+          "failureReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "costUsd": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "userName",
+          "skillId",
+          "title",
+          "model",
+          "quality",
+          "size",
+          "withPhoto",
+          "status",
+          "failureReason",
+          "providerCode",
+          "costUsd"
+        ]
+      },
+      "MarketingUsage": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "enum": [
+              7,
+              30,
+              90
+            ]
+          },
+          "today": {
+            "$ref": "#/components/schemas/MarketingUsageTotals"
+          },
+          "month": {
+            "$ref": "#/components/schemas/MarketingUsageTotals"
+          },
+          "period": {
+            "$ref": "#/components/schemas/MarketingUsageTotals"
+          },
+          "byDay": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketingUsageDay"
+            }
+          },
+          "byUser": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketingUsageByUser"
+            }
+          },
+          "bySkill": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketingUsageBySkill"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketingUsageRow"
+            }
+          }
+        },
+        "required": [
+          "days",
+          "today",
+          "month",
+          "period",
+          "byDay",
+          "byUser",
+          "bySkill",
+          "recent"
         ]
       },
       "ErrorCode": {

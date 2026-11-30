@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
-import { ApiAcceptedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { ApiAcceptedResponse, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
   AdImageDto,
@@ -8,12 +8,18 @@ import {
   ImageSettingsDto,
   MarketingSkillDto,
   MarketingStatusDto,
+  MarketingUsageDto,
   StartAdImageDto,
   TestImageSettingsDto,
   UpdateImageSettingsDto,
 } from '../dto/marketing.dto';
 import { AdImageFlowService } from '../services/ad-image-flow.service';
 import { ImageSettingsFlowService } from '../services/image-settings-flow.service';
+import {
+  MarketingUsageService,
+  USAGE_PERIODS,
+  type UsagePeriod,
+} from '../services/marketing-usage.service';
 
 const CREATE = 'marketing.images.create';
 /** The key, like the AI's, is the AI settings' holder's (ADR-0162). */
@@ -29,6 +35,7 @@ export class MarketingController {
   constructor(
     private readonly images: AdImageFlowService,
     private readonly settings: ImageSettingsFlowService,
+    private readonly usageService: MarketingUsageService,
   ) {}
 
   @Get('skills')
@@ -94,5 +101,22 @@ export class MarketingController {
   @ApiOkResponse({ type: ImageCheckDto })
   test(@Body() body: TestImageSettingsDto): Promise<ImageCheckDto> {
     return this.settings.test(body.apiKey, body.model);
+  }
+
+  /** Who made how many pictures, with which skill, at what estimated cost (ADR-0262). */
+  @Get('usage')
+  @RequirePermission(MANAGE)
+  @ApiQuery({ name: 'days', required: false, enum: [...USAGE_PERIODS] })
+  @ApiOkResponse({ type: MarketingUsageDto })
+  async usage(@Query('days') days?: string): Promise<MarketingUsageDto> {
+    const period = (USAGE_PERIODS as readonly number[]).find((value) => String(value) === days);
+    const usage = await this.usageService.usage((period ?? 30) as UsagePeriod);
+    const titles = new Map(this.images.list().map((skill) => [skill.id, skill.title]));
+    const title = (skillId: string) => titles.get(skillId) ?? null;
+    return {
+      ...usage,
+      bySkill: usage.bySkill.map((row) => ({ ...row, title: title(row.skillId) })),
+      recent: usage.recent.map((row) => ({ ...row, title: title(row.skillId) })),
+    };
   }
 }

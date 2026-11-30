@@ -338,7 +338,7 @@ export {
   stockProblemSheetLines,
   stockProblemSheets,
 } from '../modules/stock-problems/schema';
-export { marketingImageSettings } from '../modules/marketing/schema';
+export { marketingImages, marketingImageSettings } from '../modules/marketing/schema';
 export {
   phoneCallbacks,
   phoneCallMessages,
