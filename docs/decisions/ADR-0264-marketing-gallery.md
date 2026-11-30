@@ -17,7 +17,7 @@ pick the group chat: on Android, iPad and Windows.
 ## Decision
 
 1. A finished picture is stored once it is made: its PNG as the private file kind `marketing.image`
-   and a 256 px JPEG as `marketing.thumb`. Both are server-only kinds, which nobody can upload.
+   and a 256 px JPEG as `marketing.thumb`. The server writes both; an uploaded one is never attached to anything.
    They are confirmed in the transaction that ends the `marketing_images` row (`file_id`,
    `thumb_file_id`, migration 0135). A picture that cannot be kept is still shown and downloaded,
    and the warning is logged.
