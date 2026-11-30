@@ -8,12 +8,14 @@ import {
   SupplierOrderersController,
   TrucksController,
 } from './controllers/purchase-orders.controller';
+import { ReorderControlController } from './controllers/reorder-control.controller';
 import { InvoiceCheckFlowService } from './services/invoice-check-flow.service';
 import { OrderHistoryService } from './services/order-history.service';
 import { OrderLoadsService } from './services/order-loads.service';
 import { OrderProgressService } from './services/order-progress.service';
 import { PurchaseOrderGridService } from './services/purchase-order-grid.service';
 import { PurchaseOrdersService } from './services/purchase-orders.service';
+import { ReorderControlService } from './services/reorder-control.service';
 import { SupplierOrderersService } from './services/supplier-orderers.service';
 
 /**
@@ -31,6 +33,7 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
     OrderHistoryService,
     OrderLoadsService,
     InvoiceCheckFlowService,
+    ReorderControlService,
     { provide: RECEIPT_PROGRESS, useExisting: OrderProgressService },
   ],
   exports: [
@@ -40,6 +43,7 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
     OrderHistoryService,
     OrderLoadsService,
     InvoiceCheckFlowService,
+    ReorderControlService,
     RECEIPT_PROGRESS,
   ],
 })
@@ -48,6 +52,11 @@ export class ProcurementModule {}
 /** The HTTP side of procurement (api only). */
 @Module({
   imports: [ProcurementModule],
-  controllers: [PurchaseOrdersController, SupplierOrderersController, TrucksController],
+  controllers: [
+    PurchaseOrdersController,
+    SupplierOrderersController,
+    TrucksController,
+    ReorderControlController,
+  ],
 })
 export class ProcurementHttpModule {}

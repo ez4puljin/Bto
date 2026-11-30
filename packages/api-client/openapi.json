@@ -47717,6 +47717,127 @@
         ]
       }
     },
+    "/api/v1/procurement/reorder": {
+      "get": {
+        "operationId": "ReorderControl_list",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "description": "One location; absent: every location of the scope",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "storesOnly",
+            "required": false,
+            "in": "query",
+            "description": "The supermarket’s locations only (kind STORE)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "ATTENTION (default): out of stock and running low together",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ATTENTION",
+                "ALL",
+                "OUT",
+                "LOW",
+                "OK"
+              ]
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "description": "Products whose main supplier this is",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Products in this category or under it",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Product code, name or barcode",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/api/v1/ebarimt-check/report": {
       "get": {
         "operationId": "EbarimtCheck_getReport",
@@ -104982,6 +105103,266 @@
             "type": "boolean"
           }
         }
+      },
+      "ReorderLocationRow": {
+        "type": "object",
+        "properties": {
+          "onHand": {
+            "type": "string",
+            "description": "On hand, base units"
+          },
+          "reserved": {
+            "type": "string",
+            "description": "Reserved by submitted sales orders being prepared"
+          },
+          "available": {
+            "type": "string",
+            "description": "Σ per location of sellable − reserved, each never below 0"
+          },
+          "onTheWay": {
+            "type": "string",
+            "description": "On open purchase orders, to the product’s home"
+          },
+          "minQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Σ of the minimums set"
+          },
+          "monthlySales": {
+            "type": "string",
+            "description": "Average sales per month over the last full months"
+          },
+          "daysLeft": {
+            "type": "string",
+            "nullable": true,
+            "description": "Days of cover; null without sales"
+          },
+          "status": {
+            "enum": [
+              "OUT",
+              "LOW",
+              "OK"
+            ],
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "onHand",
+          "reserved",
+          "available",
+          "onTheWay",
+          "minQty",
+          "monthlySales",
+          "daysLeft",
+          "status",
+          "warehouseId"
+        ]
+      },
+      "ReorderRow": {
+        "type": "object",
+        "properties": {
+          "onHand": {
+            "type": "string",
+            "description": "On hand, base units"
+          },
+          "reserved": {
+            "type": "string",
+            "description": "Reserved by submitted sales orders being prepared"
+          },
+          "available": {
+            "type": "string",
+            "description": "Σ per location of sellable − reserved, each never below 0"
+          },
+          "onTheWay": {
+            "type": "string",
+            "description": "On open purchase orders, to the product’s home"
+          },
+          "minQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Σ of the minimums set"
+          },
+          "monthlySales": {
+            "type": "string",
+            "description": "Average sales per month over the last full months"
+          },
+          "daysLeft": {
+            "type": "string",
+            "nullable": true,
+            "description": "Days of cover; null without sales"
+          },
+          "status": {
+            "enum": [
+              "OUT",
+              "LOW",
+              "OK"
+            ],
+            "type": "string"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "baseUnitName": {
+            "type": "string"
+          },
+          "homeWarehouseId": {
+            "type": "number",
+            "nullable": true
+          },
+          "mainSupplierId": {
+            "type": "number",
+            "nullable": true
+          },
+          "mainSupplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "locations": {
+            "description": "One line per location of a scope of several where the product has anything",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderLocationRow"
+            }
+          }
+        },
+        "required": [
+          "onHand",
+          "reserved",
+          "available",
+          "onTheWay",
+          "minQty",
+          "monthlySales",
+          "daysLeft",
+          "status",
+          "productId",
+          "sku",
+          "name",
+          "baseUnitName",
+          "homeWarehouseId",
+          "mainSupplierId",
+          "mainSupplierName",
+          "locations"
+        ]
+      },
+      "ReorderCounts": {
+        "type": "object",
+        "properties": {
+          "OUT": {
+            "type": "number"
+          },
+          "LOW": {
+            "type": "number"
+          },
+          "OK": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "OUT",
+          "LOW",
+          "OK"
+        ]
+      },
+      "ReorderLocation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "WHOLESALE",
+              "STORE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "kind"
+        ]
+      },
+      "ReorderPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderRow"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "number",
+            "description": "Rows the filters keep, the status included"
+          },
+          "counts": {
+            "description": "Rows per status under the other filters",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderCounts"
+              }
+            ]
+          },
+          "locations": {
+            "description": "The locations of the scope",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderLocation"
+            }
+          },
+          "salesFrom": {
+            "type": "string",
+            "description": "First day of the sales window (YYYY-MM-DD)"
+          },
+          "salesTo": {
+            "type": "string",
+            "description": "Last day of the sales window (YYYY-MM-DD)"
+          },
+          "salesDays": {
+            "type": "number"
+          },
+          "attentionDays": {
+            "type": "number",
+            "description": "Days of cover below which a product is running low"
+          },
+          "refreshedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor",
+          "total",
+          "counts",
+          "locations",
+          "salesFrom",
+          "salesTo",
+          "salesDays",
+          "attentionDays",
+          "refreshedAt"
+        ]
       },
       "EbarimtEmployeeMonthsDto": {
         "type": "object",

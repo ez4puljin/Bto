@@ -2,7 +2,8 @@
 
 Status: **built** as slice 1 (ADR-0115, migration `0052_procurement`, 2026-10-29) and slice 1b (ADR-0118, migration `0055_po_detail`, 2026-10-29, branch `claude/slice1b-order-detail`) of the approved order of work (`docs/workflows.md` §3, §4 and §7). It brings delivery 8 forward in part:
 - **Built:** purchase orders by supplier with seven statuses, the order's detail page as in Butenorgil (every supplier's products in one table, every stage's columns side by side), receiving against the order, the price check, the history screen, the order's Excel, archiving.
-- **Not built yet:** reorder suggestions, supplier price history, trucks and kg fill (the next slice).
+- **Built 2026-11-30 (ADR-0257):** «Захиалах барааны хяналт», the buyer's read-only reorder window over every location (smart ordering, phase 1).
+- **Not built yet:** reorder suggestions (smart ordering phases 2–4), supplier price history, trucks and kg fill (the next slice).
 
 The work is walked by the owner on the development environment only; no real business transaction enters Bto during the trial.
 
@@ -73,6 +74,12 @@ Services (the rest are not exported beyond the module):
 **`SupplierOrderersService`**
 - `get`, `candidates` (active holders of `procurement.orders.edit`), `set` (notes a change in `supplier_orderer_history`), `changes` (every change, oldest first; read by `ebarimt-check`).
 
+**`ReorderControlService`** (ADR-0257)
+- `list`: the reorder window over a scope of locations, its figures, status, counts and per-location breakdown, a page of 100;
+- sales from inventory's `StockQueryService.outflowWithTransfersOf`; over several locations a transfer whose source and destination are both in the scope is taken out (the store's till sale counts it), one location keeps its own outflow;
+- `onTheWay`: Σ base quantity per product on open purchase orders (PREPARING … IN_TRANSIT, not archived; shipped × factor once typed at SHIPPING / IN_TRANSIT);
+- `REORDER_ATTENTION_DAYS` = 12, `reorderFigures` (the status rule).
+
 **`OrderProgressService`**
 - ARRIVED → ACCOUNTING on `receiptPostedInTx`; ACCOUNTING → RECEIVED on `receiptCostedInTx`.
 
@@ -101,6 +108,7 @@ Services (the rest are not exported beyond the module):
 | `GET …/suppliers/:supplierId/rows`, `GET …/facets` take `categoryId` too (owner 2026-10-30): the products in that category or under it; the facets answer `categories[]` (the products' own categories among the rows the other filters keep, with counts) |
 | `GET /purchase-orders/:id/load-lines?q&supplierId&unassigned&cursor&limit` | read | The order's lines for the loading dialog: supplier, product, unit, ordered, on which loads, remaining; 200 a page (ADR-0122) |
 | `GET/POST /purchase-orders/:id/suppliers/:supplierId/invoice-checks {fileId}`, `GET /purchase-orders/invoice-checks/:checkId/image` | authenticated (readers list; managers, the orderer and cost holders run) | The AI's invoice checks of a supplier (last 10) and one run against an uploaded photo (503 `AI_NOT_CONFIGURED` without a model); the photo streamed (ADR-0122) |
+| `GET /procurement/reorder?warehouseId&storesOnly&status=ATTENTION\|ALL\|OUT\|LOW\|OK&supplierId&categoryId&q&cursor&limit` | read | «Захиалах барааны хяналт» (ADR-0257): rows with on hand, reserved, available, on the way, minimum, monthly sales, days of cover and status over the scope, `locations[]` per location when the scope has several, `counts` per status, the sales window; 100 a page |
 | `GET /procurement/supplier-candidates` | read | Every ACTIVE supplier by name with `mainProductCount` (active products it is the main supplier of), one list (`nextCursor` null): the supplier picker's «Бүгдийг сонгох» |
 
 ## 5. Rules worth knowing
@@ -195,6 +203,7 @@ All in «Агуулах → Татан авалт»:
   - one table: a header row per supplier (status, «→ дараагийн шат», «N захиалаагүй», pieces · kg, orderer, receipt, «Захиалгад байхгүй бараа нэмэх», the note's amount at «Нягтлан шалгаж»), its rows with the stage columns, its footer; conflicts shown per cell. Past five suppliers the groups start closed (a chevron per header with «N бараа захиалсан», «Бүгдийг дэлгэх / хураах» in the filter bar) and a group's rows are requested only when it is opened or the supplier filter picks it; «Зөвхөн захиалсан» also hides the suppliers with nothing ordered.
 - **The history** (`/procurement/orders/:id/history`, wide): user / supplier / product filters, «Excel».
 - **The order sheets** (`/procurement/orders/:id/print?supplierId=`, browser print, ADR-0058).
+- **«Захиалах барааны хяналт»** (`/procurement/reorder`, full width, ADR-0257): filters «Байршил» (Бүгд байршил / a location), «Зөвхөн супермаркет», «Төлөв» (Анхаарах бараа by default, Бүгд, Дууссан, Дуусаж буй, with counts), «Нийлүүлэгч» (main), «Ангилал», a search; columns product, main supplier, «Бэлэн», «Бэлдэж буй», «Чөлөөт», «Замд яваа», «Доод хэмжээ», «Сарын дундаж борлуулалт», «Хүрэх хоног», «Төлөв»; a row opens one line per location under it; refreshed every 15 s while visible, «Шинэчлэгдсэн: HH:mm:ss». Read-only.
 - **«Захиалагч» card** on the supplier page.
 
 The scanner screen and the receipt window are inventory's (`docs/modules/inventory.md` §9).
@@ -211,14 +220,15 @@ The scanner screen and the receipt window are inventory's (`docs/modules/invento
   - the history's kinds and filters, both Excel files, archiving refused then allowed, the list's `archived` filter, unarchive;
   - stepping back from «Ирсэн» cancelling an untouched draft, refused once posted;
   - an order of 252 suppliers created in one request under 10 s, the candidates' main-product counts, 1,001 ids and adding past the limit refused (422), an unknown id failing the whole batch (404).
+- **Integration:** `procurement-reorder.int-spec.ts` (ADR-0257): the right and a location outside the window refused; the status rule (out after selling, all of it reserved with a minimum, below the minimum, under 12 days of cover, normal) and the order; the sales window (a sale four months back left out, the till's sales less its returns at the supermarket); one location, the supermarket only and every location with the per-location breakdown; a wholesale → supermarket transfer counted once over every location and kept at the wholesale location alone; on the way through «Бэлдэж» → «Замд» (ordered, then shipped × factor), an archived order and «Ирсэн» leaving it, the supermarket never counting a wholesale home's order; paging by cursor.
 - **Integrity:** `procurement-races.spec.ts`: two saves of one empty cell → one applied, one conflict; two keepers confirming at once → posted once; two counts of one line from two pages → one applied, one conflict.
 - **Shared (Vitest):** `procurement.test.ts` (seven statuses, the editable ones, boxes × pieces, the groups a stage requires, the 1₮ check).
-- **Web:** `features/procurement/orders-pages.test.tsx` (the list with «Архив», one table with two suppliers and one request per supplier and kind, conflicts kept, shipped cells and the locked column group, the price check through the receipt's costs, the yellow bar and reload, a keeper without prices, the history page; the new-order dialog's «Бүгдийг сонгох» with the skipped count, the browser search and the one create request with its key; an order of eight suppliers with closed groups, no rows request until one opens, «Зөвхөн захиалсан» and the supplier filter opening a group; the filter bar typed into: a warehouse found by its name hiding the supplier without a product there, the supplier list with its counts, the orderer filter, «N нийлүүлэгч · M бараа»; typed cells kept across a filter change and saved cell by cell beside another user's cell, which is a conflict shown with their value).
+- **Web:** `features/procurement/reorder-page.test.tsx` (the default «Анхаарах бараа» request, a row, its per-location lines, «Зөвхөн супермаркет» and the status sent to the server, a new request after 15 s); `features/procurement/orders-pages.test.tsx` (the list with «Архив», one table with two suppliers and one request per supplier and kind, conflicts kept, shipped cells and the locked column group, the price check through the receipt's costs, the yellow bar and reload, a keeper without prices, the history page; the new-order dialog's «Бүгдийг сонгох» with the skipped count, the browser search and the one create request with its key; an order of eight suppliers with closed groups, no rows request until one opens, «Зөвхөн захиалсан» and the supplier filter opening a group; the filter bar typed into: a warehouse found by its name hiding the supplier without a product there, the supplier list with its counts, the orderer filter, «N нийлүүлэгч · M бараа»; typed cells kept across a filter change and saved cell by cell beside another user's cell, which is a conflict shown with their value).
 
 ## 10. Open items
 
 - **Trucks and kg fill:** the next slice.
-- **Reorder suggestions and supplier price history:** delivery 8's remainder.
+- **Reorder suggestions and supplier price history:** delivery 8's remainder; the reorder window's phases 2–4 (ADR-0257: order buttons, lead time and safety days per supplier, suggested quantities).
 - **The assistant's views:** `ai.purchase_orders` / `ai.purchase_order_lines`.
 - **The staff app's receiving.**
 - **The driver's fee in the goods' cost:** for the accountant (TODO-VERIFY, `docs/workflows.md` §1).

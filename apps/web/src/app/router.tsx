@@ -79,6 +79,7 @@ import { PurchaseOrderDetailPage } from '@/features/procurement/order-detail-pag
 import { PurchaseOrderOverviewPage } from '@/features/procurement/order-overview-page';
 import { PurchaseOrderHistoryPage } from '@/features/procurement/order-history-page';
 import { TrucksPage } from '@/features/procurement/trucks-page';
+import { ReorderPage } from '@/features/procurement/reorder-page';
 import { ReceiptReceivePage } from '@/features/inventory/receipt-receive-page';
 import { ModulePage } from '@/features/home/module-page';
 import { AiPage } from '@/features/ai/ai-page';
@@ -613,6 +614,16 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission="procurement.orders.read">
                 <PurchaseOrderHistoryPage />
+              </RequirePermission>
+            ),
+          },
+          // «Захиалах барааны хяналт» (ADR-0257): the reorder window, read-only.
+          {
+            path: 'procurement/reorder',
+            handle: { width: 'full' },
+            element: (
+              <RequirePermission permission="procurement.orders.read">
+                <ReorderPage />
               </RequirePermission>
             ),
           },

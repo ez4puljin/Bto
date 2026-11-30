@@ -1206,6 +1206,68 @@ export class StockPostingService implements OnModuleInit {
   }
 
   /**
+   * The same outflow as `outflow` with, beside each warehouse's total, the part that was a
+   * transfer shipped to a store, by that store (ADR-0257): a window over several locations takes
+   * out the transfers whose source and destination are both in it, since the store's till sale
+   * counts those goods. Product → warehouse → { total, toStores: store → quantity }.
+   */
+  async outflowWithTransfers(
+    productIds: readonly number[],
+    from: string,
+    to: string,
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, Map<number, { total: Decimal; toStores: Map<number, Decimal> }>>> {
+    const result = new Map<
+      number,
+      Map<number, { total: Decimal; toStores: Map<number, Decimal> }>
+    >();
+    const ids = [...new Set(productIds)];
+    if (ids.length === 0) return result;
+    const rows = await executor.execute<{
+      product_id: string;
+      warehouse_id: string;
+      store_id: string | null;
+      qty: string;
+    }>(
+      sql`
+      SELECT l.product_id::text AS product_id, l.warehouse_id::text AS warehouse_id,
+             (CASE WHEN l.movement_type = 'TRANSFER_OUT' THEN d.id END)::text AS store_id,
+             sum(-l.qty_base)::text AS qty
+        FROM stock_ledger l
+        LEFT JOIN transfers t ON l.doc_type = 'TR' AND t.id = l.doc_id
+        LEFT JOIN warehouses d ON d.id = t.dest_warehouse_id
+       WHERE ${idIn(sql`l.product_id`, ids)}
+         AND l.effective_date BETWEEN ${from}::date AND ${to}::date
+         AND (l.movement_type = 'DELIVERY_ISSUE'
+              OR (l.movement_type = 'RETURN_IN' AND l.doc_type IN ('CN', 'POS'))
+              OR l.movement_type = 'POS_SALE'
+              OR (l.movement_type = 'TRANSFER_OUT' AND l.warehouse_id = t.source_warehouse_id
+                  AND d.kind = 'STORE'))
+       GROUP BY 1, 2, 3`,
+    );
+    for (const row of rows.rows) {
+      const productId = Number.parseInt(row.product_id, 10);
+      const warehouseId = Number.parseInt(row.warehouse_id, 10);
+      const qty = new Decimal(row.qty);
+      const byWarehouse =
+        result.get(productId) ??
+        new Map<number, { total: Decimal; toStores: Map<number, Decimal> }>();
+      const cell = byWarehouse.get(warehouseId) ?? {
+        total: new Decimal(0),
+        toStores: new Map<number, Decimal>(),
+      };
+      cell.total = cell.total.plus(qty);
+      if (row.store_id !== null) {
+        const storeId = Number.parseInt(row.store_id, 10);
+        cell.toStores.set(storeId, (cell.toStores.get(storeId) ?? new Decimal(0)).plus(qty));
+      }
+      byWarehouse.set(warehouseId, cell);
+      result.set(productId, byWarehouse);
+    }
+    return result;
+  }
+
+  /**
    * The same outflow split by calendar month (`YYYY-MM` of the business date): product →
    * warehouse → month → base quantity. The purchase order's sales averages (ADR-0118 #5).
    */

@@ -11718,6 +11718,22 @@ export interface paths {
         patch: operations["Trucks_update"];
         trace?: never;
     };
+    "/api/v1/procurement/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReorderControl_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ebarimt-check/report": {
         parameters: {
             query?: never;
@@ -28176,6 +28192,83 @@ export interface components {
             /** @description kg, up to 3 decimals */
             capacityKg?: string | null;
             isActive?: boolean;
+        };
+        ReorderLocationRow: {
+            /** @description On hand, base units */
+            onHand: string;
+            /** @description Reserved by submitted sales orders being prepared */
+            reserved: string;
+            /** @description Σ per location of sellable − reserved, each never below 0 */
+            available: string;
+            /** @description On open purchase orders, to the product’s home */
+            onTheWay: string;
+            /** @description Σ of the minimums set */
+            minQty: string | null;
+            /** @description Average sales per month over the last full months */
+            monthlySales: string;
+            /** @description Days of cover; null without sales */
+            daysLeft: string | null;
+            /** @enum {string} */
+            status: "OUT" | "LOW" | "OK";
+            warehouseId: number;
+        };
+        ReorderRow: {
+            /** @description On hand, base units */
+            onHand: string;
+            /** @description Reserved by submitted sales orders being prepared */
+            reserved: string;
+            /** @description Σ per location of sellable − reserved, each never below 0 */
+            available: string;
+            /** @description On open purchase orders, to the product’s home */
+            onTheWay: string;
+            /** @description Σ of the minimums set */
+            minQty: string | null;
+            /** @description Average sales per month over the last full months */
+            monthlySales: string;
+            /** @description Days of cover; null without sales */
+            daysLeft: string | null;
+            /** @enum {string} */
+            status: "OUT" | "LOW" | "OK";
+            productId: number;
+            sku: string;
+            name: string;
+            baseUnitName: string;
+            homeWarehouseId: number | null;
+            mainSupplierId: number | null;
+            mainSupplierName: string | null;
+            /** @description One line per location of a scope of several where the product has anything */
+            locations: components["schemas"]["ReorderLocationRow"][];
+        };
+        ReorderCounts: {
+            OUT: number;
+            LOW: number;
+            OK: number;
+        };
+        ReorderLocation: {
+            id: number;
+            code: string;
+            name: string;
+            /** @enum {string} */
+            kind: "WHOLESALE" | "STORE";
+        };
+        ReorderPage: {
+            data: components["schemas"]["ReorderRow"][];
+            nextCursor: string | null;
+            /** @description Rows the filters keep, the status included */
+            total: number;
+            /** @description Rows per status under the other filters */
+            counts: components["schemas"]["ReorderCounts"];
+            /** @description The locations of the scope */
+            locations: components["schemas"]["ReorderLocation"][];
+            /** @description First day of the sales window (YYYY-MM-DD) */
+            salesFrom: string;
+            /** @description Last day of the sales window (YYYY-MM-DD) */
+            salesTo: string;
+            salesDays: number;
+            /** @description Days of cover below which a product is running low */
+            attentionDays: number;
+            /** Format: date-time */
+            refreshedAt: string;
         };
         EbarimtEmployeeMonthsDto: {
             userId: number | null;
@@ -58457,6 +58550,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Truck"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReorderControl_list: {
+        parameters: {
+            query?: {
+                /** @description One location; absent: every location of the scope */
+                warehouseId?: number;
+                /** @description The supermarket’s locations only (kind STORE) */
+                storesOnly?: boolean;
+                /** @description ATTENTION (default): out of stock and running low together */
+                status?: "ATTENTION" | "ALL" | "OUT" | "LOW" | "OK";
+                /** @description Products whose main supplier this is */
+                supplierId?: number;
+                /** @description Products in this category or under it */
+                categoryId?: number;
+                /** @description Product code, name or barcode */
+                q?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderPage"];
                 };
             };
             /** @description RFC 9457 problem details */

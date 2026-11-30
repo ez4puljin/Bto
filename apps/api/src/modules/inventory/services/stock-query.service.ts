@@ -619,6 +619,19 @@ export class StockQueryService {
     return this.posting.outflow(productIds, from, to);
   }
 
+  /**
+   * `outflowOf` with the transfers to each store apart (ADR-0257): product → warehouse →
+   * { total, toStores: store → base quantity }. The reorder window takes out the transfers between
+   * locations of its scope.
+   */
+  outflowWithTransfersOf(
+    productIds: readonly number[],
+    from: string,
+    to: string,
+  ): Promise<Map<number, Map<number, { total: Decimal; toStores: Map<number, Decimal> }>>> {
+    return this.posting.outflowWithTransfers(productIds, from, to);
+  }
+
   /** The outflow per calendar month (ADR-0118): product → warehouse → `YYYY-MM` → base quantity. */
   outflowByMonth(
     productIds: readonly number[],

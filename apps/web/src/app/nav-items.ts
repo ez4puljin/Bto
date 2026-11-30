@@ -68,6 +68,7 @@ import {
   Phone,
   PhoneCall,
   Printer,
+  Radar,
   ReceiptText,
   Ruler,
   Scale,
@@ -274,6 +275,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: '/procurement/trucks',
         label: 'nav.trucks',
         icon: Truck,
+        permission: 'procurement.orders.read',
+      },
+      {
+        // The buyer's all-day window over every location's stock (ADR-0257).
+        to: '/procurement/reorder',
+        label: 'nav.reorderControl',
+        icon: Radar,
         permission: 'procurement.orders.read',
       },
     ],
