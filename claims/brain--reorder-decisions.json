@@ -2,6 +2,7 @@
   "who": "brain",
   "slug": "reorder-decisions",
   "paths": [
+    "apps/api/src/common/errors/error-status.ts",
     "apps/api/src/db",
     "apps/api/src/modules/procurement",
     "apps/api/test/integration/procurement-reorder-decisions.int-spec.ts",
