@@ -1,0 +1,10 @@
+{
+  "who": "brain",
+  "slug": "guide-delivery-plan",
+  "paths": [
+    "apps/web/src/features/guide/content/inventory/72-hurgelt-mashin.md",
+    "apps/web/src/features/guide/content/inventory/73-hudaldan-avaltyn-tolovlogoo.md"
+  ],
+  "what": "brain task guide-delivery-plan",
+  "since": "2026-11-30T07:13:42.252Z"
+}
