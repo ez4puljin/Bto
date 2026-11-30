@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@tugeel/api-client';
+import { useCallback } from 'react';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
 
@@ -12,6 +13,7 @@ export type ImageSettingsUpdate = Schemas['MarketingImageSettingsUpdateRequest']
 export type ImageCheck = Schemas['MarketingImageSettingsTestResult'];
 export type MarketingUsage = Schemas['MarketingUsage'];
 export type MarketingUsageTotals = Schemas['MarketingUsageTotals'];
+export type GalleryItem = Schemas['MarketingGalleryItem'];
 
 const KEYS = {
   skills: ['marketing', 'skills'] as const,
@@ -19,6 +21,8 @@ const KEYS = {
   settings: ['marketing', 'settings'] as const,
   image: (id: string) => ['marketing', 'image', id] as const,
   usage: (days: number) => ['marketing', 'usage', days] as const,
+  gallery: ['marketing', 'gallery'] as const,
+  thumb: (id: number) => ['marketing', 'gallery', 'thumb', id] as const,
 };
 
 /** How often a picture being made is asked about. */
@@ -46,7 +50,7 @@ export function useMarketingStatus() {
 export function useStartAdImage() {
   const api = useApiClient();
   return useMutation({
-    mutationFn: async (body: { skillId: string; values: Record<string, string> }) =>
+    mutationFn: async (body: Schemas['AdImageRequest']) =>
       unwrap(await api.POST('/api/v1/marketing/images', { body })),
   });
 }
@@ -65,6 +69,79 @@ export function useAdImage(id: string) {
     staleTime: Infinity,
     retry: 1,
   });
+}
+
+/** «Хадгалсан зургууд» (ADR-0264): the company's kept pictures, newest first. */
+export function useGallery(mine: boolean) {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    queryKey: [...KEYS.gallery, mine ? 'mine' : 'all'],
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET('/api/v1/marketing/gallery', {
+          params: { query: { ...(pageParam ? { cursor: pageParam } : {}), mine } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (page) =>
+      page.nextCursor ? Number.parseInt(page.nextCursor, 10) : undefined,
+  });
+}
+
+/** A kept picture's bytes: its JPEG thumbnail, or the PNG itself. */
+export function useGalleryPicture(id: number, thumb: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: thumb ? KEYS.thumb(id) : [...KEYS.gallery, 'full', id],
+    queryFn: async ({ signal }): Promise<Blob> =>
+      unwrap(
+        await api.GET('/api/v1/marketing/gallery/{id}/picture', {
+          params: { path: { id }, query: { thumb } },
+          parseAs: 'blob',
+          signal,
+        }),
+      ),
+    staleTime: Infinity,
+  });
+}
+
+/** The PNG of a kept picture, fetched when a button needs it. */
+export function useFetchGalleryPicture() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return (id: number): Promise<Blob> =>
+    queryClient.fetchQuery({
+      queryKey: [...KEYS.gallery, 'full', id],
+      queryFn: async ({ signal }): Promise<Blob> =>
+        unwrap(
+          await api.GET('/api/v1/marketing/gallery/{id}/picture', {
+            params: { path: { id }, query: { thumb: false } },
+            parseAs: 'blob',
+            signal,
+          }),
+        ),
+      staleTime: Infinity,
+    });
+}
+
+export function useRemoveFromGallery() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) =>
+      unwrap(await api.DELETE('/api/v1/marketing/gallery/{id}', { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEYS.gallery }),
+  });
+}
+
+/** A picture just made is in the gallery now: its list is read again. */
+export function useRefreshGallery() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () => queryClient.invalidateQueries({ queryKey: KEYS.gallery }),
+    [queryClient],
+  );
 }
 
 /** Who made how many pictures and at what estimated cost (ADR-0262). */

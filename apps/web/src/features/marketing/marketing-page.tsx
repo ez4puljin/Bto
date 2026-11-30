@@ -1,4 +1,4 @@
-import { Download, Loader2, RefreshCw, Sparkles } from 'lucide-react';
+import { Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -19,11 +19,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { GalleryTab } from './gallery-tab';
 import { type PickedPhoto, PhotoPicker } from './photo-picker';
+import { ShareActions } from './share-actions';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
 import { ProductSearch } from '../inventory/shared';
 import {
@@ -35,6 +36,7 @@ import {
   useAdImage,
   useMarketingSkills,
   useMarketingStatus,
+  useRefreshGallery,
   useStartAdImage,
 } from './api';
 import { UsageTab } from './usage-tab';
@@ -55,32 +57,36 @@ export function MarketingPage() {
   const { t } = useTranslation();
   const mayConfigure = useHasPermission('ai.settings.manage');
   const [search, setSearch] = useSearchParams();
-  // ADR-0262: the usage is the AI settings holder's, like the key.
-  const tab = mayConfigure && search.get('tab') === 'usage' ? 'usage' : 'make';
+  // ADR-0262: the usage is the AI settings holder's, like the key; the kept pictures are everyone's
+  // who makes them (ADR-0264).
+  const asked = search.get('tab');
+  const tab = asked === 'saved' ? 'saved' : mayConfigure && asked === 'usage' ? 'usage' : 'make';
   return (
     <>
       <PageHeader title={t('marketing.title')} description={t('marketing.description')} />
-      {mayConfigure ? (
-        <Tabs
-          value={tab}
-          onValueChange={(next) =>
-            setSearch(next === 'usage' ? { tab: next } : {}, { replace: true })
-          }
-        >
-          <TabsList aria-label={t('marketing.tabs.label')} className="mb-4">
-            <TabsTrigger value="make">{t('marketing.tabs.make')}</TabsTrigger>
+      <Tabs
+        value={tab}
+        onValueChange={(next) => setSearch(next === 'make' ? {} : { tab: next }, { replace: true })}
+      >
+        <TabsList aria-label={t('marketing.tabs.label')} className="mb-4">
+          <TabsTrigger value="make">{t('marketing.tabs.make')}</TabsTrigger>
+          <TabsTrigger value="saved">{t('marketing.tabs.saved')}</TabsTrigger>
+          {mayConfigure ? (
             <TabsTrigger value="usage">{t('marketing.tabs.usage')}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="make">
-            <MakeTab mayConfigure />
-          </TabsContent>
+          ) : null}
+        </TabsList>
+        <TabsContent value="make">
+          <MakeTab mayConfigure={mayConfigure} />
+        </TabsContent>
+        <TabsContent value="saved">
+          <GalleryTab mayManage={mayConfigure} />
+        </TabsContent>
+        {mayConfigure ? (
           <TabsContent value="usage">
             <UsageTab />
           </TabsContent>
-        </Tabs>
-      ) : (
-        <MakeTab mayConfigure={false} />
-      )}
+        ) : null}
+      </Tabs>
     </>
   );
 }
@@ -375,6 +381,12 @@ function PictureView(props: { id: string; skill: MarketingSkill; large?: boolean
   const image = useAdImage(props.id);
   const data = image.data;
   const url = useObjectUrl(data?.status === 'DONE' ? data.image : null);
+  const refreshGallery = useRefreshGallery();
+  const saved = data?.savedId ?? null;
+  useEffect(() => {
+    // once, when this picture lands in the gallery
+    if (saved !== null) void refreshGallery();
+  }, [saved, refreshGallery]);
   if (image.error) return <ProblemAlert problem={problemFromError(image.error)} />;
   if (!data || data.status === 'PENDING') {
     return (
@@ -406,18 +418,11 @@ function PictureView(props: { id: string; skill: MarketingSkill; large?: boolean
         alt={t('marketing.imageAlt', { title: props.skill.title })}
         className={props.large ? 'max-h-[60svh] w-auto rounded-lg' : 'w-full rounded-lg'}
       />
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => {
-          if (data.image)
-            saveBlob(pngBlobOf(data.image), `${props.skill.id}-${props.id.slice(0, 8)}.png`);
-        }}
-      >
-        <Download aria-hidden />
-        {t('marketing.download')}
-      </Button>
+      <ShareActions
+        getBlob={() => Promise.resolve(pngBlobOf(data.image ?? ''))}
+        fileName={`${props.skill.id}-${props.id.slice(0, 8)}.png`}
+        title={props.skill.title}
+      />
     </>
   );
 }

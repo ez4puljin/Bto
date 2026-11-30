@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsObject,
@@ -12,6 +13,7 @@ import {
   Matches,
   Min,
 } from 'class-validator';
+import { queryBoolean, queryInteger } from '../../../common/pagination/page';
 import {
   IMAGE_CHECK_REASONS,
   IMAGE_QUALITIES,
@@ -99,6 +101,54 @@ export class AdImageDto {
   @ApiProperty({ type: String, nullable: true, description: 'A PNG in base64, once DONE' })
   image: string | null;
   @ApiProperty({ type: AdImageFailureDto, nullable: true }) failure: AdImageFailureDto | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'The picture in the gallery once kept (ADR-0264)',
+  })
+  savedId: number | null;
+}
+
+@ApiSchema({ name: 'MarketingGalleryQuery' })
+export class GalleryQueryDto {
+  @ApiPropertyOptional({ description: 'The last id of the previous page' })
+  @IsOptional()
+  @Transform(queryInteger)
+  @IsInt()
+  @Min(1)
+  cursor?: number;
+
+  @ApiPropertyOptional({ description: "Only the caller's own pictures" })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  mine?: boolean;
+}
+
+@ApiSchema({ name: 'MarketingGalleryItem' })
+export class GalleryItemDto {
+  @ApiProperty() id: number;
+  @ApiProperty() skillId: string;
+  @ApiProperty() skillTitle: string;
+  @ApiProperty() size: string;
+  @ApiProperty({ type: String, nullable: true }) userName: string | null;
+  @ApiProperty() mine: boolean;
+  @ApiProperty({ format: 'date-time' }) createdAt: string;
+}
+
+@ApiSchema({ name: 'MarketingGalleryPage' })
+export class GalleryPageDto {
+  @ApiProperty({ type: [GalleryItemDto] }) data: GalleryItemDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}
+
+@ApiSchema({ name: 'MarketingGalleryPictureQuery' })
+export class GalleryPictureQueryDto {
+  @ApiPropertyOptional({ description: 'The JPEG thumbnail instead of the PNG' })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  thumb?: boolean;
 }
 
 @ApiSchema({ name: 'MarketingImageSettings' })

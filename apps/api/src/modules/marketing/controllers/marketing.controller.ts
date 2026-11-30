@@ -1,9 +1,31 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
-import { ApiAcceptedResponse, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
+import {
+  ApiAcceptedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiProduces,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
   AdImageDto,
   AdImageStartedDto,
+  GalleryPageDto,
+  GalleryPictureQueryDto,
+  GalleryQueryDto,
   ImageCheckDto,
   ImageSettingsDto,
   MarketingSkillDto,
@@ -15,6 +37,7 @@ import {
 } from '../dto/marketing.dto';
 import { AdImageFlowService } from '../services/ad-image-flow.service';
 import { ImageSettingsFlowService } from '../services/image-settings-flow.service';
+import { MarketingGalleryService } from '../services/marketing-gallery.service';
 import {
   MarketingUsageService,
   USAGE_PERIODS,
@@ -36,6 +59,7 @@ export class MarketingController {
     private readonly images: AdImageFlowService,
     private readonly settings: ImageSettingsFlowService,
     private readonly usageService: MarketingUsageService,
+    private readonly gallery: MarketingGalleryService,
   ) {}
 
   @Get('skills')
@@ -75,6 +99,44 @@ export class MarketingController {
   @ApiOkResponse({ type: AdImageDto })
   image(@CurrentUser() ctx: AuthContext, @Param('id') id: string): AdImageDto {
     return this.images.get(ctx, id);
+  }
+
+  /** «Хадгалсан зургууд» (ADR-0264): the company's kept pictures, newest first. */
+  @Get('gallery')
+  @RequirePermission(CREATE)
+  @ApiOkResponse({ type: GalleryPageDto })
+  galleryPage(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: GalleryQueryDto,
+  ): Promise<GalleryPageDto> {
+    return this.gallery.list(ctx, query);
+  }
+
+  @Get('gallery/:id/picture')
+  @RequirePermission(CREATE)
+  @ApiProduces('image/png', 'image/jpeg')
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async galleryPicture(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: GalleryPictureQueryDto,
+  ): Promise<StreamableFile> {
+    const picture = await this.gallery.picture(id, query.thumb === true);
+    return new StreamableFile(picture.body, {
+      type: picture.contentType,
+      length: picture.size,
+      disposition: `inline; filename="bto-${id}.${query.thumb === true ? 'jpg' : 'png'}"`,
+    });
+  }
+
+  @Delete('gallery/:id')
+  @HttpCode(204)
+  @RequirePermission(CREATE)
+  @ApiNoContentResponse()
+  removeFromGallery(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<void> {
+    return this.gallery.remove(ctx, id);
   }
 
   @Get('settings')
