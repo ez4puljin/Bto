@@ -147,6 +147,12 @@ export const ERROR_HTTP_STATUS = {
   // product pictures: no background service key; the service failed (ADR-0198)
   PICTURE_NOT_CONFIGURED: 503,
   PICTURE_PROVIDER_FAILED: 502,
+  // «Маркетингийн зураг» (ADR-0261): no image key; no such skill file; a picture of the person's is
+  // still being made; the day's pictures of one person are used up
+  MARKETING_NOT_CONFIGURED: 503,
+  MARKETING_SKILL_NOT_FOUND: 404,
+  MARKETING_BUSY: 429,
+  MARKETING_DAILY_LIMIT: 429,
   // delivery notes read by the model: the reading is not in the state the step needs; no such
   // scanner (or it is switched off); the scanner failed (ADR-0210)
   NOTE_READING_STATE: 409,

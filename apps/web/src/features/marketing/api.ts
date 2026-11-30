@@ -1,0 +1,124 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { components } from '@tugeel/api-client';
+import { useApiClient } from '@/app/api-client-context';
+import { unwrap } from '@/lib/problem';
+
+type Schemas = components['schemas'];
+export type MarketingSkill = Schemas['MarketingSkill'];
+export type MarketingSkillField = Schemas['MarketingSkillField'];
+export type AdImage = Schemas['AdImage'];
+export type ImageSettings = Schemas['MarketingImageSettings'];
+export type ImageSettingsUpdate = Schemas['MarketingImageSettingsUpdateRequest'];
+export type ImageCheck = Schemas['MarketingImageSettingsTestResult'];
+
+const KEYS = {
+  skills: ['marketing', 'skills'] as const,
+  status: ['marketing', 'status'] as const,
+  settings: ['marketing', 'settings'] as const,
+  image: (id: string) => ['marketing', 'image', id] as const,
+};
+
+/** How often a picture being made is asked about. */
+const POLL_MS = 3_000;
+
+/** The skills of the server's `skills/*.md` (ADR-0261). */
+export function useMarketingSkills() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.skills,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/marketing/skills', { signal })),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useMarketingStatus() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.status,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/marketing/status', { signal })),
+  });
+}
+
+/** Starts a picture; the server answers at once with its id. */
+export function useStartAdImage() {
+  const api = useApiClient();
+  return useMutation({
+    mutationFn: async (body: { skillId: string; values: Record<string, string> }) =>
+      unwrap(await api.POST('/api/v1/marketing/images', { body })),
+  });
+}
+
+/** A picture, asked about every few seconds until it is done or failed. */
+export function useAdImage(id: string) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.image(id),
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/marketing/images/{id}', { params: { path: { id } }, signal })),
+    refetchInterval: (query) =>
+      query.state.data?.status === 'DONE' || query.state.data?.status === 'FAILED'
+        ? false
+        : POLL_MS,
+    staleTime: Infinity,
+    retry: 1,
+  });
+}
+
+/** The image service's key (never returned), model and quality. */
+export function useImageSettings() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.settings,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/marketing/settings', { signal })),
+  });
+}
+
+export function useImageSettingsMutations() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    Promise.all(
+      [KEYS.settings, KEYS.status].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    );
+  return {
+    update: useMutation({
+      mutationFn: async (body: ImageSettingsUpdate) =>
+        unwrap(await api.PATCH('/api/v1/marketing/settings', { body })),
+      onSuccess: refresh,
+    }),
+    test: useMutation({
+      mutationFn: async (body: { apiKey?: string; model?: string }) =>
+        unwrap(await api.POST('/api/v1/marketing/settings/test', { body })),
+    }),
+  };
+}
+
+/** Which sentence tells why a picture failed. */
+export function adImageFailureOf(
+  image: AdImage,
+): 'failedKey' | 'failedBlocked' | 'failedTimeout' | 'failed' {
+  const failure = image.failure;
+  if (!failure) return 'failed';
+  if (failure.reason === 'TIMEOUT') return 'failedTimeout';
+  if (
+    failure.status === 401 ||
+    failure.status === 429 ||
+    failure.providerCode === 'insufficient_quota' ||
+    failure.providerCode === 'invalid_api_key'
+  )
+    return 'failedKey';
+  if (
+    failure.providerCode === 'moderation_blocked' ||
+    failure.providerCode === 'content_policy_violation'
+  )
+    return 'failedBlocked';
+  return 'failed';
+}
+
+/** The picture's bytes as a file to save or show. */
+export function pngBlobOf(base64: string): Blob {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: 'image/png' });
+}

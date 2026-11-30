@@ -42,6 +42,7 @@ import {
   useAiSettings,
   useAiSettingsMutations,
 } from './ai-settings-api';
+import { ImageSettingsCard } from '../marketing/image-settings-card';
 import { PictureSettingsCard } from './picture-settings-card';
 
 const OTHER_MODEL = '__other__';
@@ -68,6 +69,7 @@ export function AiSettingsTab() {
         </>
       ) : null}
       <PictureSettingsCard />
+      <ImageSettingsCard />
       {mayManageRoles ? <RightsCard /> : null}
     </div>
   );

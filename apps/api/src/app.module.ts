@@ -30,6 +30,7 @@ import { HrHttpModule } from './modules/hr';
 import { IdentityHttpModule } from './modules/identity';
 import { ImportsHttpModule } from './modules/imports';
 import { InventoryHttpModule } from './modules/inventory';
+import { MarketingHttpModule } from './modules/marketing';
 import { NotificationsHttpModule } from './modules/notifications';
 import { PartnersHttpModule } from './modules/partners';
 import { PayrollHttpModule } from './modules/payroll';
@@ -89,6 +90,7 @@ import { StockProblemsHttpModule } from './modules/stock-problems';
     PrintingHttpModule,
     StockProblemsHttpModule,
     PhoneAgentHttpModule,
+    MarketingHttpModule,
   ],
 })
 export class AppModule {}

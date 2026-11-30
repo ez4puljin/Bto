@@ -1,0 +1,147 @@
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsIn, IsObject, IsOptional, IsString, Length, Matches } from 'class-validator';
+import {
+  IMAGE_CHECK_REASONS,
+  IMAGE_QUALITIES,
+  type ImageCheck,
+  type ImageQuality,
+} from '../services/image-settings-flow.service';
+import {
+  SKILL_FIELD_TYPES,
+  SKILL_SHAPES,
+  type SkillFieldType,
+  type SkillShape,
+} from '../skills/skill-file';
+
+const trimmed = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+
+@ApiSchema({ name: 'MarketingSkillField' })
+export class MarketingSkillFieldDto {
+  @ApiProperty() key: string;
+  @ApiProperty({ enum: SKILL_FIELD_TYPES }) type: SkillFieldType;
+  @ApiProperty({ description: "The field's name in the skill file (Mongolian)" }) label: string;
+  @ApiProperty() required: boolean;
+  @ApiProperty({ type: String, nullable: true }) placeholder: string | null;
+  @ApiProperty({ type: [String], description: "A select's choices" }) options: string[];
+}
+
+@ApiSchema({ name: 'MarketingSkill' })
+export class MarketingSkillDto {
+  @ApiProperty({ description: 'The skill file name without .md' }) id: string;
+  @ApiProperty() title: string;
+  @ApiProperty() description: string;
+  @ApiProperty({ enum: SKILL_SHAPES }) shape: SkillShape;
+  @ApiProperty({ type: [MarketingSkillFieldDto] }) fields: MarketingSkillFieldDto[];
+}
+
+@ApiSchema({ name: 'MarketingStatus' })
+export class MarketingStatusDto {
+  @ApiProperty({ description: 'An image service key is saved and readable' }) configured: boolean;
+}
+
+@ApiSchema({ name: 'AdImageRequest' })
+export class StartAdImageDto {
+  @ApiProperty({ description: 'A skill id from GET /marketing/skills' })
+  @IsString()
+  @Matches(/^[a-z0-9][a-z0-9-]{0,62}$/)
+  skillId: string;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    description: "The skill's fields by key; a product field carries the product id",
+  })
+  @IsObject()
+  values: Record<string, string>;
+}
+
+@ApiSchema({ name: 'AdImageStarted' })
+export class AdImageStartedDto {
+  @ApiProperty() id: string;
+}
+
+@ApiSchema({ name: 'AdImageFailure' })
+export class AdImageFailureDto {
+  @ApiProperty({ description: 'TIMEOUT, NETWORK, HTTP, INVALID_RESPONSE or INTERNAL' })
+  reason: string;
+  @ApiProperty({ type: Number, nullable: true }) status: number | null;
+  @ApiProperty({ type: String, nullable: true }) providerCode: string | null;
+}
+
+@ApiSchema({ name: 'AdImage' })
+export class AdImageDto {
+  @ApiProperty() id: string;
+  @ApiProperty({ enum: ['PENDING', 'DONE', 'FAILED'] }) status: 'PENDING' | 'DONE' | 'FAILED';
+  @ApiProperty({ type: String, nullable: true, description: 'A PNG in base64, once DONE' })
+  image: string | null;
+  @ApiProperty({ type: AdImageFailureDto, nullable: true }) failure: AdImageFailureDto | null;
+}
+
+@ApiSchema({ name: 'MarketingImageSettings' })
+export class ImageSettingsDto {
+  @ApiProperty({ type: String, nullable: true, description: "The saved key's last characters" })
+  keyHint: string | null;
+  @ApiProperty() keyUnreadable: boolean;
+  @ApiProperty() secretReady: boolean;
+  @ApiProperty() model: string;
+  @ApiProperty({ enum: IMAGE_QUALITIES }) quality: ImageQuality;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) updatedAt: Date | null;
+  @ApiProperty({ type: String, nullable: true }) updatedBy: string | null;
+}
+
+@ApiSchema({ name: 'MarketingImageSettingsUpdateRequest' })
+export class UpdateImageSettingsDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    writeOnly: true,
+    description: "OpenAI's key; null removes the saved one. Never returned",
+  })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Length(8, 300)
+  @Matches(/^\S+$/)
+  apiKey?: string | null;
+
+  @ApiPropertyOptional({ description: 'The image model, e.g. gpt-image-1' })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Matches(/^[A-Za-z0-9._:-]{1,80}$/)
+  model?: string;
+
+  @ApiPropertyOptional({ enum: IMAGE_QUALITIES })
+  @IsOptional()
+  @IsIn(IMAGE_QUALITIES)
+  quality?: ImageQuality;
+}
+
+@ApiSchema({ name: 'MarketingImageSettingsTestRequest' })
+export class TestImageSettingsDto {
+  @ApiPropertyOptional({ writeOnly: true, description: 'A typed key; without it the saved one' })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Length(8, 300)
+  @Matches(/^\S+$/)
+  apiKey?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Matches(/^[A-Za-z0-9._:-]{1,80}$/)
+  model?: string;
+}
+
+@ApiSchema({ name: 'MarketingImageSettingsTestResult' })
+export class ImageCheckDto {
+  @ApiProperty() ok: boolean;
+  @ApiProperty({ type: String, enum: IMAGE_CHECK_REASONS, nullable: true })
+  reason: ImageCheck['reason'];
+  @ApiProperty({ type: Number, nullable: true }) status: number | null;
+  @ApiProperty({ type: String, nullable: true }) providerCode: string | null;
+}

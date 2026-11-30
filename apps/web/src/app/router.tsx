@@ -128,6 +128,7 @@ import { ProfitPage, ProfitPrintPage } from '@/features/reports/profit-page';
 import { StockPrintPage, StockReportPage } from '@/features/reports/stock-page';
 import { SuppliersPrintPage, SuppliersReportPage } from '@/features/reports/suppliers-page';
 import { AiReportsPage } from '@/features/ai/reports-page';
+import { MarketingPage } from '@/features/marketing/marketing-page';
 import { AppContactsPage } from '@/features/app-settings/contacts-page';
 import { AppGeneralPage } from '@/features/app-settings/general-page';
 import { AppHomePage } from '@/features/app-settings/home-page';
@@ -876,6 +877,15 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission="ai.ask">
                 <AiReportsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'ai/marketing',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="marketing.images.create">
+                <MarketingPage />
               </RequirePermission>
             ),
           },

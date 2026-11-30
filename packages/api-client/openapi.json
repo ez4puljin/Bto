@@ -48133,7 +48133,7 @@
             "bearer": []
           }
         ],
-        "summary": "The menu's badge (ADR-0260): the alerts' total, an answer up to 30 s old.",
+        "summary": "The menu's badge (ADR-0260): the alerts' total, an answer up to 30 s old; «Шилжүүлэх боломжтой»\ncounted only for holders of inventory.transfers.manage.",
         "tags": [
           "procurement"
         ]
@@ -56019,6 +56019,300 @@
           "phone-agent"
         ]
       }
+    },
+    "/api/v1/marketing/skills": {
+      "get": {
+        "operationId": "Marketing_skills",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MarketingSkill"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/status": {
+      "get": {
+        "operationId": "Marketing_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/images": {
+      "post": {
+        "operationId": "Marketing_start",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdImageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdImageStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Starts a picture and answers at once; GET images/:id tells when it is done.",
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/images/{id}": {
+      "get": {
+        "operationId": "Marketing_image",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdImage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/settings": {
+      "get": {
+        "operationId": "Marketing_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingImageSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "marketing"
+        ]
+      },
+      "patch": {
+        "operationId": "Marketing_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketingImageSettingsUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingImageSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/settings/test": {
+      "post": {
+        "operationId": "Marketing_test",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketingImageSettingsTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketingImageSettingsTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A free request to the service: it makes no picture and saves nothing.",
+        "tags": [
+          "marketing"
+        ]
+      }
     }
   },
   "info": {
@@ -56598,6 +56892,7 @@
           "ai.data.pricing",
           "ai.data.sales",
           "ai.data.finance",
+          "marketing.images.create",
           "segments.manage",
           "sales.orders.read",
           "sales.orders.manage",
@@ -116668,6 +116963,310 @@
           "nextCursor"
         ]
       },
+      "MarketingSkillField": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "product",
+              "text",
+              "textarea",
+              "select"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "The field's name in the skill file (Mongolian)"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "placeholder": {
+            "type": "string",
+            "nullable": true
+          },
+          "options": {
+            "description": "A select's choices",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "label",
+          "required",
+          "placeholder",
+          "options"
+        ]
+      },
+      "MarketingSkill": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The skill file name without .md"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "shape": {
+            "enum": [
+              "square",
+              "portrait",
+              "landscape"
+            ],
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketingSkillField"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "shape",
+          "fields"
+        ]
+      },
+      "MarketingStatus": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "An image service key is saved and readable"
+          }
+        },
+        "required": [
+          "configured"
+        ]
+      },
+      "AdImageRequest": {
+        "type": "object",
+        "properties": {
+          "skillId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "description": "A skill id from GET /marketing/skills"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The skill's fields by key; a product field carries the product id"
+          }
+        },
+        "required": [
+          "skillId",
+          "values"
+        ]
+      },
+      "AdImageStarted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "AdImageFailure": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "TIMEOUT, NETWORK, HTTP, INVALID_RESPONSE or INTERNAL"
+          },
+          "status": {
+            "type": "number",
+            "nullable": true
+          },
+          "providerCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "reason",
+          "status",
+          "providerCode"
+        ]
+      },
+      "AdImage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "DONE",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "type": "string",
+            "nullable": true,
+            "description": "A PNG in base64, once DONE"
+          },
+          "failure": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdImageFailure"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "image",
+          "failure"
+        ]
+      },
+      "MarketingImageSettings": {
+        "type": "object",
+        "properties": {
+          "keyHint": {
+            "type": "string",
+            "nullable": true,
+            "description": "The saved key's last characters"
+          },
+          "keyUnreadable": {
+            "type": "boolean"
+          },
+          "secretReady": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "quality": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "keyHint",
+          "keyUnreadable",
+          "secretReady",
+          "model",
+          "quality",
+          "updatedAt",
+          "updatedBy"
+        ]
+      },
+      "MarketingImageSettingsUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 8,
+            "maxLength": 300,
+            "pattern": "^\\S+$",
+            "writeOnly": true,
+            "description": "OpenAI's key; null removes the saved one. Never returned"
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,80}$",
+            "description": "The image model, e.g. gpt-image-1"
+          },
+          "quality": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "MarketingImageSettingsTestRequest": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 300,
+            "pattern": "^\\S+$",
+            "writeOnly": true,
+            "description": "A typed key; without it the saved one"
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,80}$"
+          }
+        }
+      },
+      "MarketingImageSettingsTestResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "reason": {
+            "nullable": true,
+            "enum": [
+              "TIMEOUT",
+              "NETWORK",
+              "HTTP",
+              "INVALID_RESPONSE",
+              "NO_KEY",
+              "KEY_UNREADABLE"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "nullable": true
+          },
+          "providerCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "ok",
+          "reason",
+          "status",
+          "providerCode"
+        ]
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -116803,6 +117402,10 @@
           "AI_PRICE_REQUIRED",
           "PICTURE_NOT_CONFIGURED",
           "PICTURE_PROVIDER_FAILED",
+          "MARKETING_NOT_CONFIGURED",
+          "MARKETING_SKILL_NOT_FOUND",
+          "MARKETING_BUSY",
+          "MARKETING_DAILY_LIMIT",
           "NOTE_READING_STATE",
           "SCANNER_NOT_FOUND",
           "SCANNER_FAILED",
