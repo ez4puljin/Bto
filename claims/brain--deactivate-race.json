@@ -1,0 +1,12 @@
+{
+  "who": "brain",
+  "slug": "deactivate-race",
+  "paths": [
+    "apps/api/src/modules/catalog/services/product-bulk.service.ts",
+    "apps/api/src/modules/procurement/services/reorder-decisions.service.ts",
+    "apps/api/test/integration/procurement-reorder-decisions.int-spec.ts",
+    "docs/decisions/ADR-0258-reorder-decisions.md"
+  ],
+  "what": "brain task deactivate-race",
+  "since": "2026-11-30T07:53:08.384Z"
+}
