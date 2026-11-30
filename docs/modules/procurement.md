@@ -93,7 +93,7 @@ Services (the rest are not exported beyond the module):
 - `options`: the dialogs' units, default purchase unit, suggestion and the open orders of the main supplier (editable status, not archived) with the product's line, skip and `canEdit` there;
 - `order`: through `PurchaseOrderGridService.saveLines` for the main supplier (`PO_LINE_SKIPPED` for a skipped product);
 - `skip` / `unskip`: «Энэ удаа захиалахгүй» and «Буцаах» under the grid's cell rule, the order locked as the grid locks it, against the line the dialog showed;
-- `neverOrder`, `restore`, `neverList`; `deactivate`: the catalog's right, 0 on hand everywhere at that moment (`PRODUCT_HAS_STOCK`), then `ProductBulkService.setStatus(INACTIVE)`.
+- `neverOrder`, `restore`, `neverList`; `deactivate`: the catalog's right; one transaction through `ProductBulkService.setStatusInTx(INACTIVE)`: the product row locked FOR UPDATE (a posting's ledger insert holds its key-share lock until commit), on hand read under that lock, 0 everywhere or `PRODUCT_HAS_STOCK` (ADR-0258 #5).
 
 **`ReorderAlertsService`** (ADR-0260)
 - `alerts(ctx, {categoryId?, maxAgeMs?})`: the six lines — `OUT`, `LATE`, `SURGE`, `OVERSTOCK`, `TRANSFER`, `PLAN` (price readers only, else `plan: null`) — with counts, total (TRANSFER only for `inventory.transfers.manage`; the line and its count are shown to every reader) and at most `ALERT_ITEMS` = 200 items each; `count` (the badge) and `productIdsOf(kind)` (the list's filter) reuse an answer up to `ALERTS_TTL_MS` = 30 s old in the process, one for every viewer (rights applied after reading it); `forget` after every decision and bulk add, raising a generation so a computation it overtook never stores its answer;
