@@ -13,6 +13,7 @@ import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Decimal } from '@tugeel/shared/money';
 import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
 import {
+  MinOrderResultDto,
   type PlanFiguresDto,
   PlanCopyResultDto,
   PlanMonthDto,
@@ -30,7 +31,7 @@ import { MANAGE, PRICES } from '../services/support';
 
 const money = (value: Decimal) => value.toFixed(2);
 const figures = (
-  row: Omit<PlanRow, 'supplierId' | 'supplierCode' | 'supplierName'>,
+  row: Omit<PlanRow, 'supplierId' | 'supplierCode' | 'supplierName' | 'minOrder'>,
 ): PlanFiguresDto => ({
   plan: row.plan === null ? null : money(row.plan),
   received: money(row.received),
@@ -64,6 +65,7 @@ export class PurchasePlansController {
         supplierCode: row.supplierCode,
         supplierName: row.supplierName,
         ...figures(row),
+        minOrder: row.minOrder === null ? null : money(row.minOrder),
       })),
       totals: figures(page.totals),
       canEdit: page.canEdit,
@@ -87,6 +89,23 @@ export class PurchasePlansController {
       body.amount === null ? null : new Decimal(body.amount),
     );
     return { ...result, plan: result.plan === null ? null : money(result.plan) };
+  }
+
+  /** A supplier's smallest order, MNT (ADR-0266); null or 0 removes it. */
+  @Put('suppliers/:supplierId/min-order')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: MinOrderResultDto })
+  async setMinOrder(
+    @CurrentUser() ctx: AuthContext,
+    @Param('supplierId', ParseIntPipe) supplierId: number,
+    @Body() body: PlanSetDto,
+  ): Promise<MinOrderResultDto> {
+    const result = await this.plans.setMinOrder(
+      ctx,
+      supplierId,
+      body.amount === null ? null : new Decimal(body.amount),
+    );
+    return { supplierId, minOrder: result.minOrder === null ? null : money(result.minOrder) };
   }
 
   /** «Хуулах»: last month's plans into this month where none is entered yet. */

@@ -1268,6 +1268,60 @@ export class StockPostingService implements OnModuleInit {
   }
 
   /**
+   * The days each product could be sold over business dates `from` … `to` (ADR-0266): the days whose
+   * closing stock over `warehouseIds` together was above zero, plus the days it sold although it
+   * closed at zero or below. Days before its first stock count as out. `recentFrom` (≥ `from`) gives
+   * the same count over `recentFrom` … `to`. The reorder window divides its sales by these days so
+   * that days out of stock do not lower the average. Product → { days, recentDays }; a product
+   * with no stock movement up to `to` is left out (none of its days count).
+   */
+  async stockedDays(
+    productIds: readonly number[],
+    warehouseIds: readonly number[],
+    from: string,
+    to: string,
+    recentFrom: string,
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, { days: number; recentDays: number }>> {
+    const result = new Map<number, { days: number; recentDays: number }>();
+    const ids = [...new Set(productIds)];
+    if (ids.length === 0 || warehouseIds.length === 0) return result;
+    const rows = await executor.execute<{ product_id: string; days: string; recent_days: string }>(
+      sql`
+      WITH mv AS (
+        SELECT l.product_id, l.effective_date AS d, sum(l.qty_base) AS net,
+               bool_or(l.movement_type IN ('DELIVERY_ISSUE', 'POS_SALE')) AS sold
+          FROM stock_ledger l
+         WHERE ${idIn(sql`l.product_id`, ids)}
+           AND ${idIn(sql`l.warehouse_id`, warehouseIds)}
+           AND l.effective_date <= ${to}::date
+         GROUP BY 1, 2),
+      run AS (
+        SELECT product_id, d, sold,
+               sum(net) OVER (PARTITION BY product_id ORDER BY d) AS bal,
+               coalesce(lead(d) OVER (PARTITION BY product_id ORDER BY d), ${to}::date + 1) AS nxt
+          FROM mv)
+      SELECT product_id::text AS product_id,
+             (coalesce(sum(CASE WHEN bal > 0 AND nxt > greatest(d, ${from}::date)
+                                THEN nxt - greatest(d, ${from}::date) ELSE 0 END), 0)
+              + count(*) FILTER (WHERE bal <= 0 AND sold AND d >= ${from}::date))::text AS days,
+             (coalesce(sum(CASE WHEN bal > 0 AND nxt > greatest(d, ${recentFrom}::date)
+                                THEN nxt - greatest(d, ${recentFrom}::date) ELSE 0 END), 0)
+              + count(*) FILTER (WHERE bal <= 0 AND sold AND d >= ${recentFrom}::date))::text
+               AS recent_days
+        FROM run
+       GROUP BY product_id`,
+    );
+    for (const row of rows.rows) {
+      result.set(Number.parseInt(row.product_id, 10), {
+        days: Number.parseInt(row.days, 10),
+        recentDays: Number.parseInt(row.recent_days, 10),
+      });
+    }
+    return result;
+  }
+
+  /**
    * The same outflow split by calendar month (`YYYY-MM` of the business date): product →
    * warehouse → month → base quantity. The purchase order's sales averages (ADR-0118 #5).
    */

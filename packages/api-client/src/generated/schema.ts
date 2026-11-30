@@ -11982,6 +11982,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/procurement/plans/suppliers/{supplierId}/min-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A supplier's smallest order, MNT (ADR-0266); null or 0 removes it. */
+        put: operations["PurchasePlans_setMinOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/procurement/plans/{month}/copy-previous": {
         parameters: {
             query?: never;
@@ -28719,10 +28736,12 @@ export interface components {
             onTheWay: string;
             /** @description Σ of the minimums set */
             minQty: string | null;
-            /** @description Average sales per month over the last full months */
+            /** @description Forecast sales per 30 days: the window’s sales over the days in stock × trend × season */
             monthlySales: string;
             /** @description Days of cover; null without sales */
             daysLeft: string | null;
+            /** @description Days of cover with what is on the way; null without sales */
+            daysWithIncoming: string | null;
             /** @enum {string} */
             status: "OUT" | "LOW" | "OK";
             warehouseId: number;
@@ -28736,6 +28755,10 @@ export interface components {
         ReorderSuggestion: {
             /** @description The stock to reach over every location, base units */
             target: string;
+            /** @description The days of sales the target is: delivery + cycle + safety */
+            targetDays: number;
+            /** @description The sales need more than the summed maximum (ADR-0266) */
+            overMax: boolean;
             /** @description Whole units of `unit` to order; 0: nothing suggested */
             qty: string;
             /** @description The same in base units */
@@ -28754,6 +28777,24 @@ export interface components {
             days: number;
             /** @description Deliveries it was learned from; 0: the default */
             samples: number;
+            /** @description The usual days between its orders (ADR-0266) */
+            cycleDays: number;
+            /** @description Gaps between orders it was learned from; 0: the default */
+            cycleSamples: number;
+            /** @description Safety days against a late delivery (ADR-0266) */
+            safetyDays: number;
+        };
+        ReorderRate: {
+            /** @description The days its sales are divided by (in stock, at least 14) */
+            days: string;
+            /** @description The days of the window it had stock or sold */
+            stockedDays: number;
+            /** @description The recent four weeks against the window; 1: steady */
+            trend: string;
+            /** @description Last year’s next 30 days against its window; 1: none known */
+            season: string;
+            /** @description trend × season */
+            factor: string;
         };
         ReorderArrival: {
             /** Format: date-time */
@@ -28772,10 +28813,12 @@ export interface components {
             onTheWay: string;
             /** @description Σ of the minimums set */
             minQty: string | null;
-            /** @description Average sales per month over the last full months */
+            /** @description Forecast sales per 30 days: the window’s sales over the days in stock × trend × season */
             monthlySales: string;
             /** @description Days of cover; null without sales */
             daysLeft: string | null;
+            /** @description Days of cover with what is on the way; null without sales */
+            daysWithIncoming: string | null;
             /** @enum {string} */
             status: "OUT" | "LOW" | "OK";
             productId: number;
@@ -28792,6 +28835,8 @@ export interface components {
             /** @description «Энэ удаа захиалахгүй» on an open order (the newest) */
             skip: components["schemas"]["ReorderSkip"] | null;
             lead: components["schemas"]["ReorderLead"];
+            /** @description How the sales are forecast (ADR-0266) */
+            rate: components["schemas"]["ReorderRate"];
             /** @description The earliest expected delivery of the goods on the way (ADR-0259) */
             arrival: components["schemas"]["ReorderArrival"] | null;
         };
@@ -28823,6 +28868,8 @@ export interface components {
             /** @description Last day of the sales window (YYYY-MM-DD) */
             salesTo: string;
             salesDays: number;
+            /** @description First day of the recent weeks weighed for the trend */
+            recentFrom: string;
             /** @description Days of cover below which a product is running low */
             attentionDays: number;
             /** @description Days of sales a suggested order brings the stock up to */
@@ -28836,6 +28883,7 @@ export interface components {
             SURGE: number;
             OVERSTOCK: number;
             TRANSFER: number;
+            NO_SUPPLIER: number;
             /** @description 0 without procurement.prices.read */
             PLAN: number;
         };
@@ -28913,6 +28961,8 @@ export interface components {
             overstock: components["schemas"]["ReorderAlertProduct"][];
             /** @description One line per product and store */
             transfers: components["schemas"]["ReorderAlertTransfer"][];
+            /** @description Out or running low without a main supplier (ADR-0266) */
+            noSupplier: components["schemas"]["ReorderAlertProduct"][];
             /** @description Null without procurement.prices.read */
             plan: components["schemas"]["ReorderAlertPlan"][] | null;
             /** Format: date-time */
@@ -28952,6 +29002,16 @@ export interface components {
              * @enum {string|null}
              */
             blocked: "NO_HOME" | "SCOPE" | "NOT_EDITABLE" | null;
+            /** @description Last purchase price of one suggested unit, MNT; price readers only (ADR-0266) */
+            unitPrice: string | null;
+        };
+        ReorderBulkMoney: {
+            /** @description This month’s plan, MNT */
+            plan: string | null;
+            /** @description plan − (received + ordered) this month; null without a plan */
+            planLeft: string | null;
+            /** @description The supplier’s smallest order */
+            minOrder: string | null;
         };
         ReorderBulkPreview: {
             supplierId: number;
@@ -28959,6 +29019,8 @@ export interface components {
             orders: components["schemas"]["ReorderBulkOrder"][];
             orderId: number | null;
             items: components["schemas"]["ReorderBulkItem"][];
+            /** @description Null without procurement.prices.read */
+            money: components["schemas"]["ReorderBulkMoney"] | null;
         };
         ReorderBulkRequestLine: {
             productId: number;
@@ -29107,6 +29169,8 @@ export interface components {
             supplierId: number;
             supplierCode: string;
             supplierName: string;
+            /** @description The supplier’s smallest order, MNT (ADR-0266); null: none entered */
+            minOrder: string | null;
         };
         PurchasePlanFigures: {
             /** @description The plan, MNT; null: «Сарын төлөвлөгөө оруулаагүй» */
@@ -29138,6 +29202,10 @@ export interface components {
             supplierId: number;
             month: string;
             plan: string | null;
+        };
+        SupplierMinOrderResult: {
+            supplierId: number;
+            minOrder: string | null;
         };
         PurchasePlanCopyResult: {
             /** @description Plans copied into the month */
@@ -59743,7 +59811,7 @@ export interface operations {
                 /** @description Product code, name or barcode */
                 q?: string;
                 /** @description Only the products of this alert line (ADR-0260; an answer up to 30 s old) */
-                alert?: "OUT" | "SURGE" | "OVERSTOCK" | "TRANSFER";
+                alert?: "OUT" | "SURGE" | "OVERSTOCK" | "TRANSFER" | "NO_SUPPLIER";
                 cursor?: string;
                 limit?: number;
             };
@@ -60202,6 +60270,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchasePlanSetResult"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PurchasePlans_setMinOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchasePlanSetRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierMinOrderResult"];
                 };
             };
             /** @description RFC 9457 problem details */

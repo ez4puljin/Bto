@@ -5,6 +5,7 @@ Status: **built** as slice 1 (ADR-0115, migration `0052_procurement`, 2026-10-29
 - **Built 2026-11-30 (ADR-0257):** «Захиалах барааны хяналт», the buyer's reorder window over every location (smart ordering, phase 1).
 - **Built 2026-11-30 (ADR-0258, migration `0131_reorder_decisions`):** the window's suggested quantity and its three decisions — «Захиалах», «Энэ удаа захиалахгүй», «Огт захиалахгүй» — reaching the order grid (smart ordering, phase 2).
 - **Built 2026-11-30 (ADR-0260, no migration):** smart ordering phase 4 — «Анхааруулга» on the reorder window (sold out, late deliveries, a sudden rise of sales, too much stock, a supermarket short of what a wholesale location has free, and the suppliers over their plan for price readers), computed live, with the menu's badge; «Саналыг захиалгад нэмэх», a supplier's suggestions into one open order in one request through the grid's save.
+- **Built 2026-11-30 (ADR-0266, migration `0137_supplier_order_rules`):** a smarter reorder window — a rolling 90 days divided by the days in stock, a recent trend and last year's season, each supplier's learned lead, cycle and safety, «Дуусаж буй» counting what is on the way, sales before the maximum, a supplier's minimum order and the money in the bulk add, the alert «Нийлүүлэгчгүй бараа».
 - **Built 2026-11-30 (ADR-0259, migration `0132_delivery_and_plans`):** smart ordering phase 3 — «Хүргэх огноо, цаг» per supplier of an order with «Хоцорсон», the truck chosen with it and the truck's weight for the day, each supplier's lead days learned from its deliveries feeding the reorder window, and «Худалдан авалтын төлөвлөгөө» (a monthly plan per supplier with its fulfilment).
 - **Not built yet:** smart ordering phase 4 (bulk orders from the suggestions), supplier price history.
 
@@ -30,7 +31,7 @@ The scope is in `docs/workflows.md` §4 (slice 1, four question rounds of 2026-1
 
 **Menu.** A «Татан авалт» group inside «Агуулах».
 
-## 2. Owned tables (migrations `0052_procurement`, `0055_po_detail`, `0056_po_loads`, `0057_po_load_lines`, `0131_reorder_decisions`, `0132_delivery_and_plans`)
+## 2. Owned tables (migrations `0052_procurement`, `0055_po_detail`, `0056_po_loads`, `0057_po_load_lines`, `0131_reorder_decisions`, `0132_delivery_and_plans`, `0137_supplier_order_rules`)
 
 | Table | What | Guards |
 |---|---|---|
@@ -44,6 +45,7 @@ The scope is in `docs/workflows.md` §4 (slice 1, four question rounds of 2026-1
 | `purchase_order_load_lines` | A quantity of one order line on one load (ADR-0122), in the line's own unit: `load_id`, `line_id`, `qty`, `created_by`. The sum over a line's loads never exceeds its ordered quantity (checked by `OrderLoadsService.setLines`, `PO_LOAD_OVER`). | (load, line) unique; qty > 0; index on the line |
 | `purchase_order_skips` | «Энэ удаа захиалахгүй» (ADR-0258): `order_supplier_id`, `product_id`, `reason`, `created_by`, `created_at`. While it stands the product's line there is empty and its cell locked; deleted by «Буцаах» and with its supplier by `removeSupplier`. | Primary key (order supplier, product); reason 1–300; index on the product |
 | `purchase_plans` | «Худалдан авалтын төлөвлөгөө» (ADR-0259): `supplier_id`, `month` (`YYYY-MM`), `amount`, `created_by/at`, `updated_by/at`. | Primary key (supplier, month); month CHECK; amount ≥ 0; index on the month |
+| `supplier_order_rules` | A supplier's smallest order (ADR-0266): `supplier_id`, `min_order_amount`, `created_by/at`, `updated_by/at`; typed in «Худалдан авалтын төлөвлөгөө»'s «Доод захиалга», any month. | Primary key on the supplier; amount ≥ 0; a removal deletes the row |
 | `product_never_order` | «Огт захиалахгүй» (ADR-0258): `product_id`, `reason`, `created_by`, `created_at`; the product leaves the reorder window. Deleted by «Сэргээх». | Primary key on the product; reason 1–300 |
 | `purchase_order_invoice_checks` | The AI's reading of a supplier's invoice photo (ADR-0122): `order_supplier_id`, `file_id` (identity's `files`, kind `procurement.invoice_image`, private), `status` PENDING / DONE / FAILED, `model`, `invoice_total`, `ordered_total` (the order's estimate for the supplier at the time), `result` (the structured comparison), `error_reason`, `created_by`, `finished_at`. The prompt and the raw answer are never stored. | status CHECK; index on the supplier row |
 
@@ -84,7 +86,8 @@ Services (the rest are not exported beyond the module):
 - `window`: the window over a scope before its status filter and paging — every product's figures, its raw cells per location, homes, main suppliers, skips, leads (ADR-0260: the alerts and the bulk add read it); `list`: that window filtered, ordered (`byAttention`) and paged by 100, with the per-location breakdown; `productIds` limits it to an alert line's products;
 - sales from inventory's `StockQueryService.outflowWithTransfersOf`; over several locations a transfer whose source and destination are both in the scope is taken out (the store's till sale counts it), one location keeps its own outflow;
 - `onTheWay`: Σ base quantity per product on open purchase orders (PREPARING … IN_TRANSIT, not archived; shipped × factor once typed at SHIPPING / IN_TRANSIT);
-- `REORDER_LEAD_DAYS` = 5 (the default lead), `REORDER_CYCLE_DAYS` = 15, `REORDER_SAFETY_DAYS` = 7; since ADR-0259 each product takes its main supplier's learned lead: `attentionDaysOf(lead)` = lead + 7 for `reorderFigures` (the status rule), `targetDaysOf(lead)` = lead + 22 for `reorderNeed` (the suggestion); `wholeUnitsUp`;
+- the sales window (ADR-0266): `salesWindow(now)` — the last `REORDER_SALES_DAYS` = 90 business days ending yesterday, the recent `REORDER_RECENT_DAYS` = 28, the same 90 days a year ago and the 30 after them; inventory's `stockedDaysOf` gives the days in stock; `salesRateOf` divides by max(days in stock, 14) and multiplies by trend (recent vs whole, weight 0.5) × season (last year's next 30 days vs its window, with ≥ 10 sold), each within 0.5 … 3 (`rate` on the row);
+- each product takes its main supplier's learned lead, cycle and safety (ADR-0266; defaults 5, 15, 7): `attentionDaysOf(lead)` = lead + safety for `reorderFigures` (the status rule, on available + on the way; `daysWithIncoming`), `targetDaysOf(lead)` = lead + cycle + safety for `reorderNeed` (the suggestion: sales over the target days, never below the minimum; the maximum caps only a product without sales, else `overMax`); `wholeUnitsUp`;
 - `arrivalsOf`: the earliest expected delivery of the goods on the way per product, late when passed (ADR-0259);
 - `companyFigures`: available, on the way, sales and the summed maximum over every location of the window, whatever the scope; `suggestionsOf` / `purchaseUnitsOf`: the suggestion in whole default purchase units (the base unit when none), the units in one statement through catalog's `UnitConversionService.defaultPurchaseUnits`;
 - `neverOrdered`, `openSkips`: the decisions the window leaves out or marks.
@@ -96,18 +99,19 @@ Services (the rest are not exported beyond the module):
 - `neverOrder`, `restore`, `neverList`; `deactivate`: the catalog's right; one transaction through `ProductBulkService.setStatusInTx(INACTIVE)`: the product row locked FOR UPDATE (a posting's ledger insert holds its key-share lock until commit), on hand read under that lock, 0 everywhere or `PRODUCT_HAS_STOCK` (ADR-0258 #5).
 
 **`ReorderAlertsService`** (ADR-0260)
-- `alerts(ctx, {categoryId?, maxAgeMs?})`: the six lines — `OUT`, `LATE`, `SURGE`, `OVERSTOCK`, `TRANSFER`, `PLAN` (price readers only, else `plan: null`) — with counts, total (TRANSFER only for `inventory.transfers.manage`; the line and its count are shown to every reader) and at most `ALERT_ITEMS` = 200 items each; `count` (the badge) and `productIdsOf(kind)` (the list's filter) reuse an answer up to `ALERTS_TTL_MS` = 30 s old in the process, one for every viewer (rights applied after reading it); `forget` after every decision and bulk add, raising a generation so a computation it overtook never stores its answer;
+- `alerts(ctx, {categoryId?, maxAgeMs?})`: the seven lines — `OUT` (without anything on the way, ADR-0266), `LATE`, `SURGE`, `OVERSTOCK`, `TRANSFER`, `NO_SUPPLIER` (out or low, not held, no main supplier; ADR-0266), `PLAN` (price readers only, else `plan: null`) — with counts, total (TRANSFER only for `inventory.transfers.manage`; the line and its count are shown to every reader) and at most `ALERT_ITEMS` = 200 items each; `count` (the badge) and `productIdsOf(kind)` (the list's filter) reuse an answer up to `ALERTS_TTL_MS` = 30 s old in the process, one for every viewer (rights applied after reading it); `forget` after every decision and bulk add, raising a generation so a computation it overtook never stores its answer;
 - `ALERT_SURGE_DAYS` = 7, `ALERT_SURGE_FACTOR` = 2, `ALERT_SURGE_FLOOR` = 5 base units (a product without sales in the three months is never a surge), `ALERT_OVERSTOCK_DAYS` = 90; `storeAsk`: the quantity a store's transfer request starts from.
 
 **`ReorderBulkService`** (ADR-0260)
 - `preview(ctx, supplierId, orderId?)`: the supplier's open orders (editable status, not archived, newest first, `canEdit`) and, for the chosen one, its main products out or running low over every location with a suggestion above 0, not never-ordered, not skipped in that order, with their line there and `blocked`;
+- the preview's items carry `unitPrice` and the preview `money` {plan, planLeft, minOrder} for price readers (ADR-0266);
 - `add(ctx, supplierId, {orderId, replace, lines})`: never-ordered and (without `replace`) lines the dialog showed are left; the rest through `PurchaseOrderGridService.saveLines` in one transaction; answers `added`, `replaced`, `skipped`, `refused` (with `CHANGED`'s current line).
 
 **`SupplierLeadTimesService`** (ADR-0259)
-- `leadsOf(supplierIds?)`: each supplier's delivery days — the median of `arrived_at − sent_at` over its last 5 completed deliveries, rounded up, at least 1; `DEFAULT_LEAD_DAYS` = 5 without history.
+- `leadsOf(supplierIds?)`: each supplier's delivery days — since ADR-0266 the median of `arrived_at − created_at` (the line opened, «Бэлдэж») over its last 5 completed deliveries, rounded up to one decimal, at least 0.5; the cycle — the median gap between its last 6 orders, rounded up, 3 … 45 (≥ 2 gaps); the safety — with ≥ 3 deliveries the slowest beyond the median + 3, 3 … 14; `DEFAULT_LEAD` = 5 / 15 / 7 without history.
 
 **`PurchasePlansService`** (ADR-0259)
-- `month(ctx, month, supplierId?)`: the rows (plan, received, ordered, total, both percentages) and the total; `set` (managers; null removes); `copyPrevious` (last month's plans where this month has none).
+- `month(ctx, month, supplierId?)`: the rows (plan, received, ordered, total, both percentages) and the total; `set` (managers; null removes); `copyPrevious` (last month's plans where this month has none); each row's `minOrder` and `setMinOrder` (managers; null or 0 removes; audited, ADR-0266).
 
 **`OrderLoadsService`** also `truckPlan` (the picker's kg for a truck and a day) and `placeSupplier` (the truck chosen with the delivery); each load answers `days[]` (ADR-0259).
 
@@ -155,6 +159,7 @@ Services (the rest are not exported beyond the module):
 | `PUT /purchase-orders/:id/suppliers/:supplierId/truck` | manage | `{truckId}`: the supplier onto that truck's load (made when missing), moved from the one truck it rode on, its unassigned quantities with it (ADR-0259) |
 | `GET /procurement/plans?month&supplierId` | `procurement.prices.read` | «Худалдан авалтын төлөвлөгөө» of a month (ADR-0259) |
 | `PUT /procurement/plans/:month/suppliers/:supplierId`, `POST /procurement/plans/:month/copy-previous` (`Idempotency-Key`) | manage | `{amount | null}`; «Хуулах» → `{copied, from}` |
+| `PUT /procurement/plans/suppliers/:supplierId/min-order` | manage | A supplier's smallest order `{amount}` (null or 0 removes it; ADR-0266) |
 | `GET /procurement/supplier-candidates` | read | Every ACTIVE supplier by name with `mainProductCount` (active products it is the main supplier of), one list (`nextCursor` null): the supplier picker's «Бүгдийг сонгох» |
 
 ## 5. Rules worth knowing

@@ -55,11 +55,14 @@ const figures = (row: ReorderFigures): ReorderFiguresDto => ({
   minQty: row.minQty === null ? null : row.minQty.toFixed(),
   monthlySales: row.monthlySales.toFixed(),
   daysLeft: row.daysLeft === null ? null : row.daysLeft.toFixed(1),
+  daysWithIncoming: row.daysWithIncoming === null ? null : row.daysWithIncoming.toFixed(1),
   status: row.status,
 });
 
 const suggestion = (value: ReorderSuggestion): ReorderSuggestionDto => ({
   target: value.target.toDecimalPlaces(3).toFixed(),
+  targetDays: value.targetDays,
+  overMax: value.overMax,
   qty: value.qty.toFixed(),
   base: value.base.toFixed(),
   unit: value.unit
@@ -97,6 +100,7 @@ const alertsDto = (value: ReorderAlerts): AlertsDto => {
       usualDays: row.usualDays.toFixed(),
     })),
     overstock: value.overstock.map(product),
+    noSupplier: value.noSupplier.map(product),
     transfers: value.transfers.map((row) => ({
       ...row,
       storeAvailable: row.storeAvailable.toFixed(),
@@ -179,6 +183,13 @@ export class ReorderControlController {
         suggestion: suggestion(row.suggestion),
         skip: row.skip,
         lead: row.lead,
+        rate: {
+          days: row.rate.days.toFixed(),
+          stockedDays: row.rate.stockedDays,
+          trend: row.rate.trend.toFixed(),
+          season: row.rate.season.toFixed(),
+          factor: row.rate.factor.toFixed(),
+        },
         arrival: row.arrival
           ? { expectedAt: row.arrival.expectedAt.toISOString(), late: row.arrival.late }
           : null,
@@ -226,12 +237,21 @@ export class ReorderControlController {
     @Query() query: BulkQueryDto,
   ): Promise<BulkPreviewDto> {
     const preview = await this.bulk.preview(ctx, supplierId, query.orderId);
+    const amount = (value: Decimal | null) => (value === null ? null : value.toFixed(2));
     return {
       ...preview,
+      money: preview.money
+        ? {
+            plan: amount(preview.money.plan),
+            planLeft: amount(preview.money.planLeft),
+            minOrder: amount(preview.money.minOrder),
+          }
+        : null,
       items: preview.items.map((item) => ({
         ...item,
         daysLeft: item.daysLeft === null ? null : item.daysLeft.toFixed(1),
         suggestion: suggestion(item.suggestion),
+        unitPrice: amount(item.unitPrice),
         line: item.line ? { ...item.line, qty: item.line.qty.toFixed() } : null,
       })),
     };

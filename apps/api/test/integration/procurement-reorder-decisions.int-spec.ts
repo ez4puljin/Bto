@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Decimal } from '@tugeel/shared/money';
-import { addDays, addMonths, businessMonthStart, daysInMonth } from '@tugeel/shared/time';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { DB } from '../../src/common/db/db.tokens';
@@ -94,12 +94,11 @@ describe('the reorder window’s decisions', () => {
   const bins: Record<string, number> = {};
   const p: Record<string, ProductJson> = {};
   const http = () => request(app.getHttpServer());
-  const monthStart = businessMonthStart();
-  const salesFrom = addMonths(monthStart, -3);
-  const salesDays = [0, 1, 2]
-    .map((month) => daysInMonth(addMonths(salesFrom, month).slice(0, 7)))
-    .reduce((a, b) => a + b, 0);
-  const lastMonth = addDays(addMonths(monthStart, -1), 9);
+  // The sales of these products fall on one day while they had no stock yet (their stock comes
+  // in today): one day in stock, so the window divides by its floor of 14 days (ADR-0266), and
+  // one recent day is too few for a trend.
+  const salesDays = 14;
+  const lastMonth = addDays(businessDate(), -10);
 
   const P = (key: string) => {
     const product = p[key];
@@ -352,7 +351,7 @@ describe('the reorder window’s decisions', () => {
         .send({ productId: P(key).id, supplierId: supplier })
         .expect(201);
     };
-    // S1: 1000 in, 900 sold last month → 100 left: the suggestion is 27 days of sales less 100.
+    // S1: 1000 in, 900 sold ten days ago → 100 left: the suggestion is 27 days of sales less 100.
     await make('S1', '9581', 'Шийдвэр 01 борлуулалт', true);
     await adjust(w1.id, bins.W1 ?? 0, P('S1'), '1000');
     await sold(w1.id, bins.W1 ?? 0, P('S1'), 900);
@@ -394,6 +393,8 @@ describe('the reorder window’s decisions', () => {
     const boxes = need.div(12).ceil();
     expect(rowOf(page, P('S1'))?.suggestion).toEqual({
       target: target.toDecimalPlaces(3).toFixed(),
+      targetDays: 27,
+      overMax: false,
       qty: boxes.toFixed(),
       base: boxes.times(12).toFixed(),
       unit: { id: box(P('S1')), name: expect.any(String) as string, factor: '12' },

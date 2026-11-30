@@ -258,9 +258,28 @@ function ReorderWindow() {
       <TableCell className="text-right font-mono">
         {row.minQty === null ? t('common.none') : qty(row.minQty, unit)}
       </TableCell>
-      <TableCell className="text-right font-mono">{qty(row.monthlySales, unit)}</TableCell>
+      <TableCell
+        className="text-right font-mono"
+        title={
+          'rate' in row
+            ? t('procurement.reorder.rateTitle', {
+                stocked: row.rate.stockedDays,
+                trend: formatQty(row.rate.trend),
+                season: formatQty(row.rate.season),
+              })
+            : undefined
+        }
+      >
+        {qty(row.monthlySales, unit)}
+      </TableCell>
       <TableCell className="text-right font-mono">
         {row.daysLeft === null ? t('common.none') : formatQty(row.daysLeft)}
+        {/* What is on the way counted in too (ADR-0266). */}
+        {row.daysWithIncoming !== null && row.daysWithIncoming !== row.daysLeft ? (
+          <span className="block font-sans text-[0.6875rem] text-muted-foreground">
+            {t('procurement.reorder.withIncoming', { days: formatQty(row.daysWithIncoming) })}
+          </span>
+        ) : null}
       </TableCell>
       <TableCell>
         <Badge variant={BADGE[row.status]}>{t(`procurement.reorder.statuses.${row.status}`)}</Badge>
@@ -354,12 +373,12 @@ function ReorderWindow() {
               ? ` · ${t('procurement.reorder.skippedCount', { count: formatCount(first.skipped) })}`
               : null}
             {' · '}
-            {t('procurement.reorder.salesWindowLead', {
+            {t('procurement.reorder.salesWindowSmart', {
               from: first.salesFrom,
               to: first.salesTo,
               days: first.salesDays,
             })}{' '}
-            {t('procurement.reorder.targetWindowLead')}
+            {t('procurement.reorder.targetWindowSmart')}
           </p>
         ) : (
           <span />
@@ -509,9 +528,11 @@ function ReorderWindow() {
                               basis: leadBasis(row),
                             })}
                           >
-                            {t('procurement.reorder.lead', { days: row.lead.days })}
-                            {' · '}
-                            {leadBasis(row)}
+                            {t('procurement.reorder.leadFull', {
+                              days: row.lead.days,
+                              cycle: row.lead.cycleDays,
+                              safety: row.lead.safetyDays,
+                            })}
                           </span>
                         ) : null}
                       </span>
@@ -521,6 +542,14 @@ function ReorderWindow() {
                       {row.suggestion.unit === null
                         ? t('common.none')
                         : qty(row.suggestion.qty, row.suggestion.unit.name)}
+                      {row.suggestion.overMax ? (
+                        <span
+                          className="block font-sans text-[0.6875rem] font-normal text-warning"
+                          title={t('procurement.reorder.overMaxTitle')}
+                        >
+                          {t('procurement.reorder.overMax')}
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="py-1 text-right">
                       {mayEdit ? (

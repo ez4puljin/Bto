@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import { type PoSupplierStatus } from '@tugeel/shared/procurement';
-import { addDays, addMonths, businessMonthStart, daysInMonth } from '@tugeel/shared/time';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
@@ -12,7 +12,10 @@ import { OrgService } from '../../identity';
 import { ProductLocationsService, StockQueryService } from '../../inventory';
 import { ProductSuppliersService, SuppliersService } from '../../partners';
 import {
+  DEFAULT_CYCLE_DAYS,
   DEFAULT_LEAD,
+  DEFAULT_LEAD_DAYS,
+  DEFAULT_SAFETY_DAYS,
   type SupplierLead,
   SupplierLeadTimesService,
 } from './supplier-lead-times.service';
@@ -25,44 +28,63 @@ import {
 } from '../schema';
 
 /**
- * The owner's numbers (ADR-0257, ADR-0258). Delivery, days: since ADR-0259 only the default of a
- * supplier without history; each main supplier's own lead is learned from its deliveries
- * (`SupplierLeadTimesService`). The cycle and the safety stay constants (owner 2026-11-30).
+ * The owner's numbers (ADR-0257, ADR-0258), since ADR-0259 and ADR-0266 only the defaults of a
+ * supplier without history: each main supplier's delivery days, the days between its orders and
+ * its safety days are learned from its own orders (`SupplierLeadTimesService`).
  */
-export const REORDER_LEAD_DAYS = 5;
-/** The days until the next order of the same supplier. */
-export const REORDER_CYCLE_DAYS = 15;
-/** Safety stock, days. */
-export const REORDER_SAFETY_DAYS = 7;
+export const REORDER_LEAD_DAYS = DEFAULT_LEAD_DAYS;
+/** The days until the next order of the same supplier (default). */
+export const REORDER_CYCLE_DAYS = DEFAULT_CYCLE_DAYS;
+/** Safety stock, days (default). */
+export const REORDER_SAFETY_DAYS = DEFAULT_SAFETY_DAYS;
 /**
  * Days of cover below which a product is «Дуусаж буй» (ADR-0257): the delivery plus the safety
- * stock; with the default delivery 12 (ADR-0259: the main supplier's lead + 7).
+ * stock; 12 with the defaults (ADR-0266: the main supplier's own lead + its own safety).
  */
 export const REORDER_ATTENTION_DAYS = REORDER_LEAD_DAYS + REORDER_SAFETY_DAYS;
 /**
  * The days of sales an order should bring the company up to (ADR-0258): the delivery, the days to
- * the next order and the safety stock — 27 with the default delivery (ADR-0259: lead + 22).
+ * the next order and the safety stock — 27 with the defaults (ADR-0266: the supplier's own).
  */
 export const REORDER_TARGET_DAYS = REORDER_LEAD_DAYS + REORDER_CYCLE_DAYS + REORDER_SAFETY_DAYS;
 
-/** «Дуусаж буй» below this many days of cover for a supplier of `leadDays` (ADR-0259). */
-export function attentionDaysOf(leadDays: number): number {
-  return leadDays + REORDER_SAFETY_DAYS;
+/** «Дуусаж буй» below this many days of cover for a supplier (ADR-0259, ADR-0266). */
+export function attentionDaysOf(lead: Pick<SupplierLead, 'days' | 'safetyDays'>): number {
+  return lead.days + lead.safetyDays;
 }
 
-/** The days of sales an order brings the stock up to for a supplier of `leadDays` (ADR-0259). */
-export function targetDaysOf(leadDays: number): number {
-  return leadDays + REORDER_CYCLE_DAYS + REORDER_SAFETY_DAYS;
+/** The days of sales an order brings the stock up to for a supplier (ADR-0259, ADR-0266). */
+export function targetDaysOf(
+  lead: Pick<SupplierLead, 'days' | 'cycleDays' | 'safetyDays'>,
+): number {
+  return lead.days + lead.cycleDays + lead.safetyDays;
 }
-/** The sales averages look back this many full calendar months. */
-export const REORDER_SALES_MONTHS = 3;
+/** The sales window: the last 90 days up to yesterday, moving every day (ADR-0266). */
+export const REORDER_SALES_DAYS = 90;
+/** The recent part of it, weighed apart for the trend (ADR-0266). */
+export const REORDER_RECENT_DAYS = 28;
+/** The sales are divided by the days the product could be sold, never by fewer than these. */
+export const REORDER_MIN_STOCKED_DAYS = 14;
+/** The recent weeks count for the trend only with this many days in stock. */
+export const REORDER_RECENT_MIN_DAYS = 7;
+/** The recent weeks' share of the daily rate (the rest is the whole window's). */
+export const REORDER_RECENT_WEIGHT = new Decimal('0.5');
+/** Last year's next days compared with last year's window: the season (ADR-0266). */
+export const REORDER_SEASON_AHEAD_DAYS = 30;
+/** Last year's window must have sold this many base units for a season to be read. */
+export const REORDER_SEASON_MIN_SALES = 10;
+/** The trend and the season each stay within these factors. */
+export const REORDER_FACTOR_MIN = new Decimal('0.5');
+export const REORDER_FACTOR_MAX = new Decimal(3);
+/** A forecast month, days (the column «Сарын борлуулалт»). */
+const MONTH_DAYS = 30;
 /** One page of the window. */
 export const REORDER_PAGE = 100;
 /** Every active product at most (the catalog holds about 20,000). */
 const PRODUCT_CAP = 100_000;
 /** Lookups by product id go in slices this long (bound parameters). */
 const SLICE = 5_000;
-/** The sales of past months change rarely: kept this long in memory per period. */
+/** The window's sales and rates change slowly: kept this long in memory per day. */
 const SALES_TTL_MS = 5 * 60_000;
 
 /** The order-supplier statuses whose goods are on the way (ADR-0257). */
@@ -117,11 +139,88 @@ export interface ReorderFigures {
   onTheWay: Decimal;
   /** Σ of the minimums set in the scope; null when none is set. */
   minQty: Decimal | null;
-  /** Σ of the last full months' sales ÷ their count. */
+  /** The forecast daily sales × 30 (ADR-0266: days out of stock left out, trend and season). */
   monthlySales: Decimal;
-  /** available ÷ the daily average, 1 decimal; null without sales. */
+  /** available ÷ the forecast daily sales, 1 decimal; null without sales. */
   daysLeft: Decimal | null;
+  /** (available + on the way) ÷ the forecast daily sales, 1 decimal; null without sales. */
+  daysWithIncoming: Decimal | null;
   status: ReorderStatus;
+}
+
+/**
+ * How a product's daily sales are forecast (ADR-0266): its sales over the window ÷ `days` (the
+ * days it could be sold, at least 14) × `factor` (the trend of the recent weeks × last year's
+ * season).
+ */
+export interface SalesRate {
+  days: Decimal;
+  /** The days of the window it had stock or sold (before the floor). */
+  stockedDays: number;
+  /** The recent four weeks against the whole window: 1 = steady. */
+  trend: Decimal;
+  /** Last year's next 30 days against last year's window: 1 = none known. */
+  season: Decimal;
+  factor: Decimal;
+}
+
+/** A rate without history: the window's days, no trend, no season. */
+export const PLAIN_RATE: SalesRate = {
+  days: new Decimal(REORDER_SALES_DAYS),
+  stockedDays: 0,
+  trend: new Decimal(1),
+  season: new Decimal(1),
+  factor: new Decimal(1),
+};
+
+/** The forecast daily sales of `sales` over the window. */
+export function dailyOf(sales: Decimal, rate: SalesRate): Decimal {
+  return sales.gt(0) && rate.days.gt(0) ? sales.times(rate.factor).div(rate.days) : new Decimal(0);
+}
+
+function clampFactor(value: Decimal): Decimal {
+  return Decimal.min(REORDER_FACTOR_MAX, Decimal.max(REORDER_FACTOR_MIN, value));
+}
+
+/**
+ * A product's rate from its sales and stocked days over the window and the recent weeks, and
+ * last year's window and next days (ADR-0266). Pure, for the tests.
+ */
+export function salesRateOf(input: {
+  sales: Decimal;
+  stockedDays: number;
+  recentSales: Decimal;
+  recentStockedDays: number;
+  lastYearSales: Decimal;
+  lastYearAhead: Decimal;
+}): SalesRate {
+  const days = new Decimal(
+    Math.min(REORDER_SALES_DAYS, Math.max(REORDER_MIN_STOCKED_DAYS, input.stockedDays)),
+  );
+  let trend = new Decimal(1);
+  if (input.sales.gt(0) && input.recentStockedDays >= REORDER_RECENT_MIN_DAYS) {
+    const long = input.sales.div(days);
+    const recent = Decimal.max(input.recentSales, 0).div(
+      Math.max(REORDER_RECENT_MIN_DAYS, input.recentStockedDays),
+    );
+    const blended = recent
+      .times(REORDER_RECENT_WEIGHT)
+      .plus(long.times(new Decimal(1).minus(REORDER_RECENT_WEIGHT)));
+    trend = clampFactor(blended.div(long)).toDecimalPlaces(3);
+  }
+  let season = new Decimal(1);
+  if (input.lastYearSales.gte(REORDER_SEASON_MIN_SALES)) {
+    const base = input.lastYearSales.div(REORDER_SALES_DAYS);
+    const ahead = Decimal.max(input.lastYearAhead, 0).div(REORDER_SEASON_AHEAD_DAYS);
+    season = clampFactor(ahead.div(base)).toDecimalPlaces(3);
+  }
+  return {
+    days,
+    stockedDays: input.stockedDays,
+    trend,
+    season,
+    factor: trend.times(season).toDecimalPlaces(3),
+  };
 }
 
 export interface ReorderLocationRow extends ReorderFigures {
@@ -140,8 +239,15 @@ export interface ReorderUnit {
  * the way, rounded up to whole units of `unit`; `qty` in that unit, `base` in base units.
  */
 export interface ReorderSuggestion {
-  /** The stock to reach, base units: the summed maximum, or 27 days of sales. */
+  /**
+   * The stock to reach, base units: the forecast sales of the target days, at least the summed
+   * minimum; the summed maximum only for a product without sales (ADR-0266).
+   */
   target: Decimal;
+  /** The days of sales the target is: the supplier's delivery + cycle + safety days. */
+  targetDays: number;
+  /** The sales need more than the summed maximum: the maximum is too low (ADR-0266). */
+  overMax: boolean;
   qty: Decimal;
   base: Decimal;
   /** Null when nothing is suggested. */
@@ -164,9 +270,12 @@ export interface CompanyFigures {
   sales: Decimal;
   /** Σ of the maximums set; null when none is set. */
   maxQty: Decimal | null;
-  salesDays: number;
-  /** The main supplier's delivery days (ADR-0259; the default without one or without history). */
-  leadDays: number;
+  /** Σ of the minimums set; null when none is set. */
+  minQty: Decimal | null;
+  /** How the daily sales are forecast (ADR-0266). */
+  rate: SalesRate;
+  /** The main supplier's delivery, cycle and safety days (the defaults without one). */
+  lead: SupplierLead;
 }
 
 /** The earliest expected delivery of what is on the way (ADR-0259). */
@@ -190,8 +299,10 @@ export interface ReorderRow extends ReorderFigures {
   suggestion: ReorderSuggestion;
   /** The newest open order where it is not ordered this time; null: none. */
   skip: ReorderSkip | null;
-  /** The main supplier's delivery days and how many deliveries said so (0: the default). */
+  /** The main supplier's delivery, cycle and safety days and how many orders said so. */
   lead: SupplierLead;
+  /** How the daily sales were forecast over every location (ADR-0266). */
+  rate: SalesRate;
   /** The earliest expected delivery of the goods on the way; null when none is said. */
   arrival: ReorderArrival | null;
 }
@@ -208,10 +319,12 @@ export interface ReorderPage {
   counts: Record<ReorderStatus, number>;
   skipped: number;
   locations: ReorderLocation[];
-  /** The sales window, business dates, both ends included. */
+  /** The sales window, business dates, both ends included: 90 days up to yesterday. */
   salesFrom: string;
   salesTo: string;
   salesDays: number;
+  /** The recent weeks of the window, weighed for the trend. */
+  recentFrom: string;
   attentionDays: number;
   targetDays: number;
   refreshedAt: Date;
@@ -235,18 +348,39 @@ export interface ReorderCell {
 }
 
 const ZERO = new Decimal(0);
-const NOTHING: ReorderSuggestion = { target: ZERO, qty: ZERO, base: ZERO, unit: null };
+const NOTHING: ReorderSuggestion = {
+  target: ZERO,
+  targetDays: REORDER_TARGET_DAYS,
+  overMax: false,
+  qty: ZERO,
+  base: ZERO,
+  unit: null,
+};
 
-/** The sales window: the last full calendar months, business dates, both ends included. */
-function salesWindow(now: Date): { salesFrom: string; salesTo: string; salesDays: number } {
-  const monthStart = businessMonthStart(now);
-  const salesFrom = addMonths(monthStart, -REORDER_SALES_MONTHS);
-  const salesTo = addDays(monthStart, -1);
-  let salesDays = 0;
-  for (let month = 0; month < REORDER_SALES_MONTHS; month += 1) {
-    salesDays += daysInMonth(addMonths(salesFrom, month).slice(0, 7));
-  }
-  return { salesFrom, salesTo, salesDays };
+/**
+ * The sales window (ADR-0266): the last 90 days up to yesterday, business dates, both ends
+ * included; its last four weeks; last year's same window and the 30 days after it.
+ */
+export function salesWindow(now: Date): {
+  salesFrom: string;
+  salesTo: string;
+  salesDays: number;
+  recentFrom: string;
+  lastYearFrom: string;
+  lastYearTo: string;
+  lastYearAheadTo: string;
+} {
+  const salesTo = addDays(businessDate(now), -1);
+  const lastYearTo = addDays(salesTo, -365);
+  return {
+    salesFrom: addDays(salesTo, -(REORDER_SALES_DAYS - 1)),
+    salesTo,
+    salesDays: REORDER_SALES_DAYS,
+    recentFrom: addDays(salesTo, -(REORDER_RECENT_DAYS - 1)),
+    lastYearFrom: addDays(lastYearTo, -(REORDER_SALES_DAYS - 1)),
+    lastYearTo,
+    lastYearAheadTo: addDays(lastYearTo, REORDER_SEASON_AHEAD_DAYS),
+  };
 }
 
 /** A location's outflow over the window and, of it, the transfers to each store. */
@@ -267,25 +401,30 @@ const emptyCell = (): ReorderCell => ({
 });
 
 /**
- * The status rule of the reorder window (ADR-0257), over one scope: «Дууссан» when nothing is
- * available and the product sold in the window or has a minimum; «Дуусаж буй» when available plus
- * on the way is below the minimum, or the days of cover are under `attentionDays` (the main
- * supplier's lead + 7, ADR-0259); otherwise «Хэвийн». Sales at or below zero count as none.
+ * The status rule of the reorder window (ADR-0257, ADR-0266), over one scope: «Дууссан» when
+ * nothing is available and the product sold in the window or has a minimum; «Дуусаж буй» when
+ * available plus on the way is below the minimum or lasts fewer days than `attentionDays` (the
+ * main supplier's lead + safety); otherwise «Хэвийн». What is on the way counts, so an ordered
+ * product leaves «Дуусаж буй» (it stays «Дууссан» until it arrives). Sales at or below zero count
+ * as none.
  */
 export function reorderFigures(
   cell: Pick<ReorderCell, 'onHand' | 'reserved' | 'available' | 'onTheWay' | 'minQty' | 'sales'>,
-  salesDays: number,
+  rate: SalesRate = PLAIN_RATE,
   attentionDays: number = REORDER_ATTENTION_DAYS,
 ): ReorderFigures {
   const sold = cell.sales.gt(0);
   const hasMin = cell.minQty !== null && cell.minQty.gt(0);
-  // available ÷ (sales ÷ days), kept exact for the comparison and rounded for the screen.
-  const cover = sold ? cell.available.times(salesDays).div(cell.sales) : null;
+  const daily = dailyOf(cell.sales, rate);
+  const coming = cell.available.plus(cell.onTheWay);
+  // Kept exact for the comparison and rounded for the screen.
+  const cover = sold && daily.gt(0) ? cell.available.div(daily) : null;
+  const coverComing = sold && daily.gt(0) ? coming.div(daily) : null;
   let status: ReorderStatus = 'OK';
   if (cell.available.lte(0) && (sold || hasMin)) status = 'OUT';
   else if (
-    (hasMin && cell.minQty !== null && cell.available.plus(cell.onTheWay).lt(cell.minQty)) ||
-    (cover !== null && cover.lt(attentionDays))
+    (hasMin && cell.minQty !== null && coming.lt(cell.minQty)) ||
+    (coverComing !== null && coverComing.lt(attentionDays))
   ) {
     status = 'LOW';
   }
@@ -295,32 +434,37 @@ export function reorderFigures(
     available: cell.available,
     onTheWay: cell.onTheWay,
     minQty: cell.minQty,
-    monthlySales: cell.sales.div(REORDER_SALES_MONTHS).toDecimalPlaces(3),
+    monthlySales: daily.times(MONTH_DAYS).toDecimalPlaces(3),
     daysLeft: cover === null ? null : cover.toDecimalPlaces(1, Decimal.ROUND_DOWN),
+    daysWithIncoming:
+      coverComing === null ? null : coverComing.toDecimalPlaces(1, Decimal.ROUND_DOWN),
     status,
   };
 }
 
 /**
- * The suggested quantity over every location (ADR-0258), base units before rounding: the target —
- * the summed maximum when one is set above 0, otherwise the daily average sales × the target days
- * (the main supplier's lead + 15 + 7, ADR-0259; 27 with the default lead) — less what is available
- * and on the way, never below 0.
+ * The suggested quantity over every location (ADR-0258, ADR-0266), base units before rounding:
+ * the target — the forecast daily sales × the target days (the main supplier's lead + cycle +
+ * safety; 27 with the defaults), at least the summed minimum; the summed maximum only when the
+ * product has no sales — less what is available and on the way, never below 0. `overMax`: the
+ * sales need more than the maximum set.
  */
 export function reorderNeed(
-  figures: Pick<CompanyFigures, 'available' | 'onTheWay' | 'sales' | 'maxQty' | 'salesDays'> & {
-    leadDays?: number;
+  figures: Pick<CompanyFigures, 'available' | 'onTheWay' | 'sales' | 'maxQty'> & {
+    minQty?: Decimal | null;
+    rate?: SalesRate;
+    lead?: Pick<SupplierLead, 'days' | 'cycleDays' | 'safetyDays'>;
   },
-): { target: Decimal; need: Decimal } {
-  const targetDays = targetDaysOf(figures.leadDays ?? REORDER_LEAD_DAYS);
-  const target =
-    figures.maxQty !== null && figures.maxQty.gt(0)
-      ? figures.maxQty
-      : figures.sales.gt(0) && figures.salesDays > 0
-        ? figures.sales.times(targetDays).div(figures.salesDays)
-        : ZERO;
+): { target: Decimal; need: Decimal; targetDays: number; overMax: boolean } {
+  const targetDays = targetDaysOf(figures.lead ?? DEFAULT_LEAD);
+  const salesTarget = dailyOf(figures.sales, figures.rate ?? PLAIN_RATE).times(targetDays);
+  const hasMax = figures.maxQty !== null && figures.maxQty.gt(0);
+  let target = salesTarget.gt(0) ? salesTarget : hasMax && figures.maxQty ? figures.maxQty : ZERO;
+  const minQty = figures.minQty ?? null;
+  if (minQty !== null && minQty.gt(target)) target = minQty;
+  const overMax = hasMax && figures.maxQty !== null && salesTarget.gt(figures.maxQty);
   const need = target.minus(figures.available).minus(figures.onTheWay);
-  return { target, need: need.gt(0) ? need : ZERO };
+  return { target, need: need.gt(0) ? need : ZERO, targetDays, overMax };
 }
 
 /** A base quantity in whole units of `factor` pieces, rounded up (ADR-0258). */
@@ -363,6 +507,8 @@ export interface ReorderWindowRow {
   held: boolean;
   /** Σ of the window's sales over the scope, transfers between its locations taken out. */
   sales: Decimal;
+  /** How its daily sales are forecast (ADR-0266). */
+  rate: SalesRate;
 }
 
 /**
@@ -375,6 +521,7 @@ export interface ReorderWindow {
   salesFrom: string;
   salesTo: string;
   salesDays: number;
+  recentFrom: string;
   /** The products in the catalog's order (a search ranks first). */
   order: Map<number, number>;
   rows: ReorderWindowRow[];
@@ -386,6 +533,7 @@ export interface ReorderWindow {
   mains: Map<number, number>;
   skips: Map<number, ReorderSkip>;
   leadOf: (productId: number) => SupplierLead;
+  rateOf: (productId: number) => SalesRate;
 }
 
 /**
@@ -404,6 +552,7 @@ export class ReorderControlService {
     at: number;
     known: Set<number>;
     byProduct: Map<number, Map<number, Outflow>>;
+    rates: Map<number, SalesRate>;
   } | null = null;
 
   constructor(
@@ -442,7 +591,7 @@ export class ReorderControlService {
     // to a product without a home too.
     const everywhere = query.warehouseId === undefined && !query.storesOnly;
 
-    const { salesFrom, salesTo, salesDays } = salesWindow(now);
+    const { salesFrom, salesTo, salesDays, recentFrom } = salesWindow(now);
 
     const onlyIds =
       query.supplierId === undefined
@@ -535,7 +684,9 @@ export class ReorderControlService {
       cell.present = true;
       cell.onTheWay = qty;
     }
-    for (const [productId, byWarehouse] of await this.salesOf(ids, salesFrom, salesTo)) {
+    const { sales: salesByProduct, rates } = await this.salesOf(ids, now);
+    const rateOf = (productId: number): SalesRate => rates.get(productId) ?? PLAIN_RATE;
+    for (const [productId, byWarehouse] of salesByProduct) {
       for (const [warehouseId, outflow] of byWarehouse) {
         if (!inScope.has(warehouseId) || outflow.total.isZero()) continue;
         const cell = cellOf(productId, warehouseId);
@@ -569,18 +720,19 @@ export class ReorderControlService {
         if (cell.minQty !== null) sum.minQty = (sum.minQty ?? ZERO).plus(cell.minQty);
       }
       if (extra !== undefined) sum.onTheWay = sum.onTheWay.plus(extra);
-      const figures = reorderFigures(sum, salesDays, attentionDaysOf(leadOf(productId).days));
+      const figures = reorderFigures(sum, rateOf(productId), attentionDaysOf(leadOf(productId)));
       // Not ordered this time on an open order: out of the views that need attention (ADR-0258).
       const held = figures.status !== 'OK' && skips.has(productId);
       if (held) skipped += 1;
       else counts[figures.status] += 1;
-      rows.push({ productId, figures, held, sales: sum.sales });
+      rows.push({ productId, figures, held, sales: sum.sales, rate: rateOf(productId) });
     }
     return {
       scope,
       salesFrom,
       salesTo,
       salesDays,
+      recentFrom,
       order,
       rows,
       counts,
@@ -590,6 +742,7 @@ export class ReorderControlService {
       mains: mainsAll,
       skips,
       leadOf,
+      rateOf,
     };
   }
 
@@ -599,6 +752,7 @@ export class ReorderControlService {
       salesFrom,
       salesTo,
       salesDays,
+      recentFrom,
       order,
       rows,
       counts,
@@ -608,6 +762,7 @@ export class ReorderControlService {
       mains,
       skips,
       leadOf,
+      rateOf,
     } = await this.window(query, now);
     const several = scope.length > 1;
     const status = query.status ?? 'ATTENTION';
@@ -667,8 +822,8 @@ export class ReorderControlService {
                         warehouseId: location.id,
                         ...reorderFigures(
                           cell,
-                          salesDays,
-                          attentionDaysOf(leadOf(row.productId).days),
+                          rateOf(row.productId),
+                          attentionDaysOf(leadOf(row.productId)),
                         ),
                       },
                     ]
@@ -678,6 +833,7 @@ export class ReorderControlService {
           suggestion: suggestions.get(row.productId) ?? NOTHING,
           skip: skips.get(row.productId) ?? null,
           lead: leadOf(row.productId),
+          rate: rateOf(row.productId),
           arrival: arrivals.get(row.productId) ?? null,
         },
       ];
@@ -692,6 +848,7 @@ export class ReorderControlService {
       salesFrom,
       salesTo,
       salesDays,
+      recentFrom,
       attentionDays: REORDER_ATTENTION_DAYS,
       targetDays: REORDER_TARGET_DAYS,
       refreshedAt: now,
@@ -711,7 +868,6 @@ export class ReorderControlService {
   ): Promise<Map<number, CompanyFigures>> {
     const result = new Map<number, CompanyFigures>();
     if (productIds.length === 0) return result;
-    const { salesFrom, salesTo, salesDays } = salesWindow(now);
     const counted = new Set((await this.windowLocations()).map((row) => row.id));
     const of = (productId: number): CompanyFigures => {
       let figures = result.get(productId);
@@ -721,19 +877,20 @@ export class ReorderControlService {
           onTheWay: ZERO,
           sales: ZERO,
           maxQty: null,
-          salesDays,
-          leadDays: REORDER_LEAD_DAYS,
+          minQty: null,
+          rate: PLAIN_RATE,
+          lead: DEFAULT_LEAD,
         };
         result.set(productId, figures);
       }
       return figures;
     };
     for (const id of productIds) of(id);
-    // The suggestion's target days follow the main supplier's lead (ADR-0259).
+    // The target days follow the main supplier's lead, cycle and safety (ADR-0259, ADR-0266).
     const mains = await this.mainSuppliersOf(productIds);
     const leads = await this.leadTimes.leadsOf([...new Set(mains.values())]);
     for (const [productId, supplierId] of mains) {
-      of(productId).leadDays = (leads.get(supplierId) ?? DEFAULT_LEAD).days;
+      of(productId).lead = leads.get(supplierId) ?? DEFAULT_LEAD;
     }
     for (let at = 0; at < productIds.length; at += SLICE) {
       const slice = productIds.slice(at, at + SLICE);
@@ -742,9 +899,10 @@ export class ReorderControlService {
         this.stock.balancesOf(slice),
       ]);
       for (const level of levels) {
-        if (!counted.has(level.warehouseId) || level.maxQty === null) continue;
+        if (!counted.has(level.warehouseId)) continue;
         const figures = of(level.productId);
-        figures.maxQty = (figures.maxQty ?? ZERO).plus(level.maxQty);
+        if (level.maxQty !== null) figures.maxQty = (figures.maxQty ?? ZERO).plus(level.maxQty);
+        if (level.minQty !== null) figures.minQty = (figures.minQty ?? ZERO).plus(level.minQty);
       }
       for (const [productId, list] of balances) {
         for (const balance of list) {
@@ -757,16 +915,11 @@ export class ReorderControlService {
     for (const [productId, qty] of await this.onTheWay(productIds)) {
       of(productId).onTheWay = qty;
     }
-    for (const [productId, byWarehouse] of await this.salesOf(productIds, salesFrom, salesTo)) {
-      const figures = of(productId);
-      for (const [warehouseId, outflow] of byWarehouse) {
-        if (!counted.has(warehouseId)) continue;
-        figures.sales = figures.sales.plus(outflow.total);
-        for (const [storeId, qty] of outflow.toStores) {
-          if (counted.has(storeId)) figures.sales = figures.sales.minus(qty);
-        }
-      }
+    const { sales, rates } = await this.salesOf(productIds, now);
+    for (const [productId, byWarehouse] of sales) {
+      of(productId).sales = companySales(byWarehouse, counted);
     }
+    for (const [productId, rate] of rates) of(productId).rate = rate;
     return result;
   }
 
@@ -777,19 +930,26 @@ export class ReorderControlService {
   async suggestionsOf(
     company: Map<number, CompanyFigures>,
   ): Promise<Map<number, ReorderSuggestion>> {
-    const needs = new Map<number, { target: Decimal; need: Decimal }>();
+    const needs = new Map<number, ReturnType<typeof reorderNeed>>();
     for (const [productId, figures] of company) needs.set(productId, reorderNeed(figures));
     const wanted = [...needs].filter(([, value]) => value.need.gt(0)).map(([id]) => id);
     const units = await this.purchaseUnitsOf(wanted);
     const result = new Map<number, ReorderSuggestion>();
-    for (const [productId, { target, need }] of needs) {
+    for (const [productId, { target, need, targetDays, overMax }] of needs) {
       const unit = units.get(productId) ?? null;
       if (need.isZero() || unit === null) {
-        result.set(productId, { target, qty: ZERO, base: ZERO, unit: null });
+        result.set(productId, { target, targetDays, overMax, qty: ZERO, base: ZERO, unit: null });
         continue;
       }
       const qty = wholeUnitsUp(need, unit.factor);
-      result.set(productId, { target, qty, base: qty.times(unit.factor), unit });
+      result.set(productId, {
+        target,
+        targetDays,
+        overMax,
+        qty,
+        base: qty.times(unit.factor),
+        unit,
+      });
     }
     return result;
   }
@@ -951,17 +1111,18 @@ export class ReorderControlService {
   }
 
   /**
-   * Each product's sales per location over the window: inventory's outflow (wholesale deliveries
-   * less credit-note returns plus transfers to a supermarket, the tills' sales less their returns)
-   * with the transfers to each store apart, kept a few minutes per window since past months rarely
-   * change.
+   * Each product's sales per location over the window (ADR-0266: the last 90 days up to
+   * yesterday) — inventory's outflow: wholesale deliveries less credit-note returns plus transfers
+   * to a supermarket, the tills' sales less their returns — with the transfers to each store apart,
+   * and its rate over every counted location: the days it could be sold, the trend of the last four
+   * weeks and last year's season. Kept a few minutes per day.
    */
   private async salesOf(
     productIds: readonly number[],
-    from: string,
-    to: string,
-  ): Promise<Map<number, Map<number, Outflow>>> {
-    const key = `${from}:${to}`;
+    now: Date,
+  ): Promise<{ sales: Map<number, Map<number, Outflow>>; rates: Map<number, SalesRate> }> {
+    const w = salesWindow(now);
+    const key = `${w.salesFrom}:${w.salesTo}`;
     const fresh =
       this.salesCache !== null &&
       this.salesCache.key === key &&
@@ -969,22 +1130,69 @@ export class ReorderControlService {
     const cache = fresh && this.salesCache ? this.salesCache : null;
     const known = cache?.known ?? new Set<number>();
     const byProduct = cache?.byProduct ?? new Map<number, Map<number, Outflow>>();
+    const rates = cache?.rates ?? new Map<number, SalesRate>();
     const missing = productIds.filter((id) => !known.has(id));
-    for (let at = 0; at < missing.length; at += SLICE) {
-      const slice = missing.slice(at, at + SLICE);
-      const outflow = await this.stock.outflowWithTransfersOf(slice, from, to);
-      for (const id of slice) {
-        known.add(id);
-        const byWarehouse = outflow.get(id);
-        if (byWarehouse) byProduct.set(id, byWarehouse);
+    if (missing.length > 0) {
+      const counted = new Set((await this.windowLocations()).map((row) => row.id));
+      for (let at = 0; at < missing.length; at += SLICE) {
+        const slice = missing.slice(at, at + SLICE);
+        const [outflow, recent, lastYear, ahead, stocked] = await Promise.all([
+          this.stock.outflowWithTransfersOf(slice, w.salesFrom, w.salesTo),
+          this.stock.outflowWithTransfersOf(slice, w.recentFrom, w.salesTo),
+          this.stock.outflowWithTransfersOf(slice, w.lastYearFrom, w.lastYearTo),
+          this.stock.outflowWithTransfersOf(slice, addDays(w.lastYearTo, 1), w.lastYearAheadTo),
+          this.stock.stockedDaysOf(slice, [...counted], w.salesFrom, w.salesTo, w.recentFrom),
+        ]);
+        for (const id of slice) {
+          known.add(id);
+          const byWarehouse = outflow.get(id);
+          if (byWarehouse) byProduct.set(id, byWarehouse);
+          const sales = byWarehouse ? companySales(byWarehouse, counted) : ZERO;
+          const lastYearSales = companySales(lastYear.get(id), counted);
+          if (!sales.gt(0) && !lastYearSales.gt(0)) continue;
+          const days = stocked.get(id);
+          rates.set(
+            id,
+            salesRateOf({
+              sales,
+              stockedDays: days?.days ?? 0,
+              recentSales: companySales(recent.get(id), counted),
+              recentStockedDays: days?.recentDays ?? 0,
+              lastYearSales,
+              lastYearAhead: companySales(ahead.get(id), counted),
+            }),
+          );
+        }
       }
     }
-    if (!cache) this.salesCache = { key, at: Date.now(), known, byProduct };
-    const result = new Map<number, Map<number, Outflow>>();
+    if (!cache) this.salesCache = { key, at: Date.now(), known, byProduct, rates };
+    const sales = new Map<number, Map<number, Outflow>>();
+    const result = new Map<number, SalesRate>();
     for (const id of productIds) {
       const byWarehouse = byProduct.get(id);
-      if (byWarehouse) result.set(id, byWarehouse);
+      if (byWarehouse) sales.set(id, byWarehouse);
+      const rate = rates.get(id);
+      if (rate) result.set(id, rate);
     }
-    return result;
+    return { sales, rates: result };
   }
+}
+
+/**
+ * A product's sales over every counted location: each location's outflow less its transfers to
+ * another counted location (the store's till sale counts those goods, ADR-0257).
+ */
+function companySales(
+  byWarehouse: ReadonlyMap<number, Outflow> | undefined,
+  counted: ReadonlySet<number>,
+): Decimal {
+  let total = ZERO;
+  for (const [warehouseId, flow] of byWarehouse ?? []) {
+    if (!counted.has(warehouseId)) continue;
+    total = total.plus(flow.total);
+    for (const [storeId, qty] of flow.toStores) {
+      if (counted.has(storeId)) total = total.minus(qty);
+    }
+  }
+  return total;
 }

@@ -18,6 +18,7 @@ const figures = (
   minQty: null,
   monthlySales: '0',
   daysLeft: null,
+  daysWithIncoming: null,
   status: 'OK',
   ...over,
 });
@@ -55,9 +56,12 @@ const COLA: Schemas['ReorderRow'] = {
     qty: '5',
     base: '60',
     unit: { id: 112, name: 'хайрцаг', factor: '12' },
+    targetDays: 27,
+    overMax: false,
   },
   skip: null,
-  lead: { days: 5, samples: 0 },
+  rate: { days: '90', stockedDays: 90, trend: '1', season: '1', factor: '1' },
+  lead: { days: 5, samples: 0, cycleDays: 15, cycleSamples: 0, safetyDays: 7 },
   arrival: null,
 };
 
@@ -99,7 +103,8 @@ const page = (data: Schemas['ReorderRow'][]): Schemas['ReorderPage'] => ({
   ],
   salesFrom: '2026-08-01',
   salesTo: '2026-10-31',
-  salesDays: 92,
+  salesDays: 90,
+  recentFrom: '2026-10-04',
   attentionDays: 12,
   targetDays: 27,
   refreshedAt: '2026-11-30T04:00:00.000Z',
@@ -117,7 +122,7 @@ const WAREHOUSES = [
 }));
 
 const ALERTS: Schemas['ReorderAlerts'] = {
-  counts: { OUT: 1, LATE: 1, SURGE: 0, OVERSTOCK: 2, TRANSFER: 0, PLAN: 0 },
+  counts: { OUT: 1, LATE: 1, SURGE: 0, OVERSTOCK: 2, TRANSFER: 0, NO_SUPPLIER: 0, PLAN: 0 },
   total: 4,
   out: [],
   late: [
@@ -133,6 +138,7 @@ const ALERTS: Schemas['ReorderAlerts'] = {
   surge: [],
   overstock: [],
   transfers: [],
+  noSupplier: [],
   plan: null,
   computedAt: '2026-11-30T04:00:00.000Z',
 };
@@ -150,6 +156,7 @@ const PREVIEW: Schemas['ReorderBulkPreview'] = {
     },
   ],
   orderId: 70,
+  money: null,
   items: [
     {
       productId: 11,
@@ -160,6 +167,7 @@ const PREVIEW: Schemas['ReorderBulkPreview'] = {
       suggestion: COLA.suggestion,
       line: { productUnitId: 111, unitName: 'ш', qty: '6' },
       blocked: null,
+      unitPrice: null,
     },
     {
       productId: 12,
@@ -172,9 +180,12 @@ const PREVIEW: Schemas['ReorderBulkPreview'] = {
         qty: '3',
         base: '36',
         unit: { id: 122, name: 'хайрцаг', factor: '12' },
+        targetDays: 27,
+        overMax: false,
       },
       line: null,
       blocked: null,
+      unitPrice: null,
     },
   ],
 };

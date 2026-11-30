@@ -333,8 +333,10 @@ describe('finance close and opening', () => {
   });
 
   it('takes the closing balance of any day as the opening, in the middle of a month too', async () => {
-    // The 1st of this month is never a month's last day and never after today (ADR-0200).
-    const midMonth = `${today.slice(0, 7)}-01`;
+    // The 1st of this month is never a month's last day and never after today (ADR-0200). On the
+    // 1st itself the journal above is dated that very day and would be in the balance, so the day
+    // before last month's last day stands in.
+    const midMonth = today.endsWith('-01') ? addDays(openingDay, -1) : `${today.slice(0, 7)}-01`;
     const imports = importsApi(app, admin);
     const job = await imports.check(
       'FIN_OPENING',

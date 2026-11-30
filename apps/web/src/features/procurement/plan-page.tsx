@@ -51,6 +51,7 @@ const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/;
 const COLUMNS: readonly ColumnSpec[] = [
   { key: 'supplier', kind: 'text', weight: 2, min: 12 },
   { key: 'plan', kind: 'money', width: 11 },
+  { key: 'minOrder', kind: 'money', width: 10 },
   { key: 'received', kind: 'money', width: 9 },
   { key: 'ordered', kind: 'money', width: 9 },
   { key: 'total', kind: 'money', width: 9 },
@@ -131,6 +132,9 @@ export function PurchasePlanPage() {
             <TableRow>
               <TableHead>{t('procurement.plan.columns.supplier')}</TableHead>
               <TableHead className="text-right">{t('procurement.plan.columns.plan')}</TableHead>
+              <TableHead className="text-right" title={t('procurement.plan.minOrderHint')}>
+                {t('procurement.plan.columns.minOrder')}
+              </TableHead>
               <TableHead className="text-right">{t('procurement.plan.columns.received')}</TableHead>
               <TableHead className="text-right">{t('procurement.plan.columns.ordered')}</TableHead>
               <TableHead className="text-right">{t('procurement.plan.columns.total')}</TableHead>
@@ -157,6 +161,20 @@ export function PurchasePlanPage() {
                     <span className="font-mono">{formatTugrik(row.plan)}</span>
                   )}
                 </TableCell>
+                <TableCell className="py-1 text-right">
+                  {canEdit ? (
+                    <PlanCell
+                      key={`min:${row.supplierId}:${row.minOrder ?? ''}`}
+                      month={month}
+                      row={row}
+                      kind="min"
+                    />
+                  ) : row.minOrder === null ? (
+                    <span className="text-xs text-muted-foreground">{t('common.none')}</span>
+                  ) : (
+                    <span className="font-mono">{formatTugrik(row.minOrder)}</span>
+                  )}
+                </TableCell>
                 <Figures row={row} />
               </TableRow>
             ))}
@@ -168,6 +186,7 @@ export function PurchasePlanPage() {
                 <TableCell className="text-right font-mono">
                   {data.totals.plan === null ? t('common.none') : formatTugrik(data.totals.plan)}
                 </TableCell>
+                <TableCell />
                 <Figures row={data.totals} />
               </TableRow>
             </TableFooter>
@@ -305,18 +324,40 @@ function Figures({ row }: { row: PlanFigures }) {
   );
 }
 
-/** The plan typed in place by a manager: saved when the box is left or Enter is pressed. */
-function PlanCell({ month, row }: { month: string; row: PlanRow }) {
+/**
+ * The plan (or, `kind="min"`, the supplier's smallest order, ADR-0266) typed in place by a
+ * manager: saved when the box is left or Enter is pressed.
+ */
+function PlanCell({
+  month,
+  row,
+  kind = 'plan',
+}: {
+  month: string;
+  row: PlanRow;
+  kind?: 'plan' | 'min';
+}) {
   const { t } = useTranslation();
   const mutations = usePurchasePlanMutations();
   const action = useAction();
-  const initial = row.plan === null ? '' : new Decimal(row.plan).toFixed();
+  const current = kind === 'min' ? row.minOrder : row.plan;
+  const initial = current === null ? '' : new Decimal(current).toFixed();
   const [text, setText] = useState(initial);
   const value = text.trim().replace(/[\s,]/g, '');
   const invalid = value !== '' && !AMOUNT.test(value);
   const save = () => {
     if (invalid || value === initial) return;
     void action.run(async () => {
+      if (kind === 'min') {
+        await mutations.setMinOrder.mutateAsync({
+          supplierId: row.supplierId,
+          amount: value === '' ? null : value,
+        });
+        toast.success(
+          t(value === '' ? 'procurement.plan.minOrderRemoved' : 'procurement.plan.minOrderSaved'),
+        );
+        return;
+      }
       await mutations.set.mutateAsync({
         month,
         supplierId: row.supplierId,
@@ -327,14 +368,19 @@ function PlanCell({ month, row }: { month: string; row: PlanRow }) {
   };
   return (
     <Input
-      aria-label={t('procurement.plan.editLabel', { name: row.supplierName })}
+      aria-label={t(
+        kind === 'min' ? 'procurement.plan.minOrderLabel' : 'procurement.plan.editLabel',
+        {
+          name: row.supplierName,
+        },
+      )}
       aria-invalid={invalid || action.problem !== null}
       title={invalid ? t('procurement.plan.invalid') : undefined}
       inputMode="decimal"
-      placeholder={t('procurement.plan.noPlan')}
+      placeholder={kind === 'min' ? t('common.none') : t('procurement.plan.noPlan')}
       className={cn('h-8 text-right font-mono placeholder:font-sans placeholder:text-xs')}
       value={text}
-      disabled={mutations.set.isPending}
+      disabled={mutations.set.isPending || mutations.setMinOrder.isPending}
       onChange={(event) => setText(event.target.value)}
       onBlur={save}
       onKeyDown={(event) => {

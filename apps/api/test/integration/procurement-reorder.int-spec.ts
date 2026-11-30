@@ -1,13 +1,17 @@
 import { randomInt } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Decimal } from '@tugeel/shared/money';
-import { addDays, addMonths, businessMonthStart, daysInMonth } from '@tugeel/shared/time';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { DB } from '../../src/common/db/db.tokens';
 import type { Db } from '../../src/common/db/db.types';
 import { inTransaction } from '../../src/common/db/transaction';
 import { ReservationService } from '../../src/modules/inventory';
+import {
+  dailyOf,
+  salesRateOf,
+} from '../../src/modules/procurement/services/reorder-control.service';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
@@ -50,10 +54,11 @@ interface PageJson {
 /**
  * «Захиалах барааны хяналт» (ADR-0257): the reorder window over every location, one location or
  * the supermarket's; on hand, reserved, available, on the way (open purchase orders to the home),
- * the minimum and the last three full months' sales (wholesale deliveries, the tills' sales less
- * their returns); the status rule with its 12 days of cover; the order and the pages. Synthetic data
+ * the minimum and the forecast sales of the last 90 days up to yesterday (ADR-0266: wholesale
+ * deliveries, the tills' sales less their returns, over the days in stock, the recent four weeks
+ * weighed in); the status rule with its 12 days of cover; the order and the pages. Synthetic data
  * only: the past sales are ledger rows written with their caches, as the pos module's posting
- * leaves them.
+ * leaves them; every product with sales had stock through the whole window.
  */
 describe('the reorder control window', () => {
   let app: NestExpressApplication;
@@ -71,14 +76,15 @@ describe('the reorder control window', () => {
   // reserved; P6 short at the supermarket only.
   const p: Record<string, ProductJson> = {};
   const http = () => request(app.getHttpServer());
-  const monthStart = businessMonthStart();
-  const salesFrom = addMonths(monthStart, -3);
-  const salesDays = [0, 1, 2]
-    .map((month) => daysInMonth(addMonths(salesFrom, month).slice(0, 7)))
-    .reduce((a, b) => a + b, 0);
-  const lastMonth = addDays(addMonths(monthStart, -1), 9);
-  const twoMonthsAgo = addDays(addMonths(monthStart, -2), 3);
-  const fourMonthsAgo = addDays(addMonths(monthStart, -4), 3);
+  const today = businessDate();
+  const salesTo = addDays(today, -1);
+  const salesFrom = addDays(salesTo, -89);
+  const salesDays = 90;
+  // Within the recent four weeks, earlier in the window, and before it.
+  const lastMonth = addDays(today, -10);
+  const twoMonthsAgo = addDays(today, -50);
+  const fourMonthsAgo = addDays(today, -120);
+  const longAgo = addDays(today, -200);
 
   const pcs = (product: ProductJson) => unitOf(product, 'PCS').id;
   const reorder = async (query: Record<string, string | number | boolean>, token = admin) =>
@@ -94,8 +100,23 @@ describe('the reorder control window', () => {
     if (!row) throw new Error(`no row of ${product.sku}`);
     return row;
   };
-  const cover = (available: string, sales: string) =>
-    new Decimal(available).times(salesDays).div(sales).toDecimalPlaces(1, Decimal.ROUND_DOWN);
+  /** The rate of a product in stock all window, `recent` of its `total` sold in the last weeks. */
+  const rateOf = (total: string, recent: string) =>
+    salesRateOf({
+      sales: new Decimal(total),
+      stockedDays: salesDays,
+      recentSales: new Decimal(recent),
+      recentStockedDays: 28,
+      lastYearSales: new Decimal(0),
+      lastYearAhead: new Decimal(0),
+    });
+  /** `sales` of a location at the rate of a product that sold `total`, `recent` of it lately. */
+  const monthly = (sales: string, total: string, recent = total) =>
+    dailyOf(new Decimal(sales), rateOf(total, recent)).times(30).toDecimalPlaces(3).toFixed();
+  const cover = (available: string, sales: string, total = sales, recent = total) =>
+    new Decimal(available)
+      .div(dailyOf(new Decimal(sales), rateOf(total, recent)))
+      .toDecimalPlaces(1, Decimal.ROUND_DOWN);
 
   const stock = async (warehouseId: number, bin: number, product: ProductJson, qty: string) => {
     const created = await http()
@@ -124,7 +145,7 @@ describe('the reorder control window', () => {
     bin: number,
     product: ProductJson,
     qty: number,
-    movement: 'DELIVERY_ISSUE' | 'POS_SALE' | 'RETURN_IN' | 'TRANSFER_OUT',
+    movement: 'DELIVERY_ISSUE' | 'POS_SALE' | 'RETURN_IN' | 'TRANSFER_OUT' | 'ADJUSTMENT',
     docType: 'SO' | 'POS' | 'TR',
     docId = randomInt(1, 2 ** 31),
   ) => {
@@ -155,6 +176,11 @@ describe('the reorder control window', () => {
         WHERE warehouse_id = $1 AND product_id = $2`,
       [warehouseId, product.id, qty],
     );
+  };
+  /** Stock through the whole window: in long before it, out again today (after the window). */
+  const inStockAllWindow = async (warehouseId: number, bin: number, product: ProductJson) => {
+    await moved(longAgo, warehouseId, bin, product, 1000, 'ADJUSTMENT', 'SO');
+    await moved(today, warehouseId, bin, product, -1000, 'ADJUSTMENT', 'SO');
   };
   const minimum = (warehouseId: number, product: ProductJson, minQty: string) =>
     http()
@@ -220,6 +246,7 @@ describe('the reorder control window', () => {
     const P = (key: string) => p[key] as ProductJson;
     // P1: 100 in, 90 sold within the window and 10 before it → nothing left.
     await stock(w1.id, bins.W1, P('P1'), '100');
+    await inStockAllWindow(w1.id, bins.W1, P('P1'));
     await moved(lastMonth, w1.id, bins.W1, P('P1'), -60, 'DELIVERY_ISSUE', 'SO');
     await moved(twoMonthsAgo, w1.id, bins.W1, P('P1'), -30, 'DELIVERY_ISSUE', 'SO');
     await moved(fourMonthsAgo, w1.id, bins.W1, P('P1'), -10, 'DELIVERY_ISSUE', 'SO');
@@ -228,9 +255,11 @@ describe('the reorder control window', () => {
     await minimum(w1.id, P('P2'), '50');
     // P3: 200 in, 180 sold → 20 left, two a day: about ten days.
     await stock(w1.id, bins.W1, P('P3'), '200');
+    await inStockAllWindow(w1.id, bins.W1, P('P3'));
     await moved(lastMonth, w1.id, bins.W1, P('P3'), -180, 'DELIVERY_ISSUE', 'SO');
     // P4: 130 in, 30 sold → 100 left: about 300 days.
     await stock(w2.id, bins.W2, P('P4'), '130');
+    await inStockAllWindow(w2.id, bins.W2, P('P4'));
     await moved(lastMonth, w2.id, bins.W2, P('P4'), -30, 'DELIVERY_ISSUE', 'SO');
     // P5: 10 on hand, all of it reserved by a submitted order; a minimum of 5.
     await stock(w2.id, bins.W2, P('P5'), '10');
@@ -251,6 +280,7 @@ describe('the reorder control window', () => {
     );
     // P6: 500 at its wholesale home; at the supermarket 59 in, 6 back over the till, 60 sold → 5.
     await stock(w1.id, bins.W1, P('P6'), '500');
+    await inStockAllWindow(w1.id, bins.W1, P('P6'));
     await stock(store.id, bins.FLOOR, P('P6'), '59');
     await moved(lastMonth, store.id, bins.FLOOR, P('P6'), 6, 'RETURN_IN', 'POS');
     await moved(lastMonth, store.id, bins.FLOOR, P('P6'), -60, 'POS_SALE', 'POS');
@@ -276,7 +306,7 @@ describe('the reorder control window', () => {
   it('lists what needs attention over every location, out of stock first', async () => {
     const page = await reorder({});
     expect(page.salesFrom).toBe(salesFrom);
-    expect(page.salesTo).toBe(addDays(monthStart, -1));
+    expect(page.salesTo).toBe(salesTo);
     expect(page.salesDays).toBe(salesDays);
     expect(page.attentionDays).toBe(12);
     expect(page.locations.map((row) => row.id)).toEqual(
@@ -292,7 +322,7 @@ describe('the reorder control window', () => {
       available: '0',
       onTheWay: '0',
       minQty: null,
-      monthlySales: '30',
+      monthlySales: monthly('90', '90', '60'),
       daysLeft: '0.0',
       status: 'OUT',
       baseUnitName: expect.any(String) as string,
@@ -312,7 +342,7 @@ describe('the reorder control window', () => {
     expect(rowOf(page, p.P3 as ProductJson)).toMatchObject({
       onHand: '20',
       available: '20',
-      monthlySales: '60',
+      monthlySales: monthly('180', '180'),
       daysLeft: cover('20', '180').toFixed(1),
       status: 'LOW',
     });
@@ -334,14 +364,19 @@ describe('the reorder control window', () => {
       '9576',
     ]);
     const p6 = rowOf(all, p.P6 as ProductJson);
-    expect(p6).toMatchObject({ onHand: '505', available: '505', monthlySales: '18', status: 'OK' });
+    expect(p6).toMatchObject({
+      onHand: '505',
+      available: '505',
+      monthlySales: monthly('54', '54'),
+      status: 'OK',
+    });
     // The breakdown: one line per location where the product has anything, by location code.
     expect(p6.locations).toEqual([
       expect.objectContaining({
         warehouseId: store.id,
         onHand: '5',
         available: '5',
-        monthlySales: '18',
+        monthlySales: monthly('54', '54'),
         daysLeft: cover('5', '54').toFixed(1),
         status: 'LOW',
       }),
@@ -381,7 +416,7 @@ describe('the reorder control window', () => {
     expect(rowOf(stores, p.P6 as ProductJson)).toMatchObject({
       onHand: '5',
       available: '5',
-      monthlySales: '18',
+      monthlySales: monthly('54', '54'),
       daysLeft: cover('5', '54').toFixed(1),
       status: 'LOW',
     });
@@ -499,6 +534,7 @@ describe('the reorder control window', () => {
     });
     await inventoryApi(app, admin).homeShelf(P8.id, w1.id, w1Bin);
     await stock(w1.id, w1Bin, P8, '100');
+    await inStockAllWindow(w1.id, w1Bin, P8);
     const transfer = (
       await sql.query<{ id: string }>(
         `INSERT INTO transfers (origin, source_warehouse_id, dest_warehouse_id, status)
@@ -523,15 +559,26 @@ describe('the reorder control window', () => {
 
     // Every location: the till's 15 only, not the transfer as well.
     const all = await p8({});
-    expect(all).toMatchObject({ onHand: '85', available: '85', monthlySales: '5' });
+    expect(all).toMatchObject({ onHand: '85', available: '85', monthlySales: monthly('15', '15') });
     // The breakdown keeps each location's own outflow: the wholesale one counts what it shipped.
     expect(all.locations).toEqual([
-      expect.objectContaining({ warehouseId: store.id, onHand: '5', monthlySales: '5' }),
-      expect.objectContaining({ warehouseId: w1.id, onHand: '80', monthlySales: '6.667' }),
+      expect.objectContaining({
+        warehouseId: store.id,
+        onHand: '5',
+        monthlySales: monthly('15', '15'),
+      }),
+      expect.objectContaining({
+        warehouseId: w1.id,
+        onHand: '80',
+        monthlySales: monthly('20', '15'),
+      }),
     ]);
     // The wholesale location alone counts the transfer; the supermarket alone its till.
-    expect(await p8({ warehouseId: w1.id })).toMatchObject({ monthlySales: '6.667' });
-    expect(await p8({ storesOnly: true })).toMatchObject({ onHand: '5', monthlySales: '5' });
+    expect(await p8({ warehouseId: w1.id })).toMatchObject({ monthlySales: monthly('20', '15') });
+    expect(await p8({ storesOnly: true })).toMatchObject({
+      onHand: '5',
+      monthlySales: monthly('15', '15'),
+    });
   });
 
   it('pages the window by cursor in the same order', async () => {

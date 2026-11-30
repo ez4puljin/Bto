@@ -14,6 +14,7 @@ import { businessMonth, PurchasePlansService } from './purchase-plans.service';
 import {
   attentionDaysOf,
   byAttention,
+  dailyOf,
   ON_THE_WAY_STATUSES,
   type ReorderCell,
   ReorderControlService,
@@ -21,13 +22,15 @@ import {
   reorderFigures,
   reorderNeed,
   type ReorderWindow,
+  type SalesRate,
 } from './reorder-control.service';
+import { type SupplierLead } from './supplier-lead-times.service';
 import { PRICES } from './support';
 
 /**
  * «Борлуулалт огцом өссөн» (ADR-0260, owner 2026-11-30): the last `ALERT_SURGE_DAYS` days' sales at
- * least `ALERT_SURGE_FACTOR` times the usual week (the daily average of the window's three full
- * months × 7) …
+ * least `ALERT_SURGE_FACTOR` times the usual week (the window's daily average over the days the
+ * product could be sold × 7, ADR-0266) …
  *
  * A product with no sales in those three months is never a surge (owner 2026-11-30): 2 × 0 would
  * flag any new product as soon as it sells the floor.
@@ -53,11 +56,18 @@ export const REORDER_ALERT_KINDS = [
   'SURGE',
   'OVERSTOCK',
   'TRANSFER',
+  'NO_SUPPLIER',
   'PLAN',
 ] as const;
 export type ReorderAlertKind = (typeof REORDER_ALERT_KINDS)[number];
 /** The alerts whose line filters the window to its products. */
-export const PRODUCT_ALERT_KINDS = ['OUT', 'SURGE', 'OVERSTOCK', 'TRANSFER'] as const;
+export const PRODUCT_ALERT_KINDS = [
+  'OUT',
+  'SURGE',
+  'OVERSTOCK',
+  'TRANSFER',
+  'NO_SUPPLIER',
+] as const;
 export type ProductAlertKind = (typeof PRODUCT_ALERT_KINDS)[number];
 
 /** A product of an alert line, with its figures over every location. */
@@ -129,6 +139,8 @@ export interface ReorderAlerts {
   surge: AlertSurge[];
   overstock: AlertProduct[];
   transfers: AlertTransfer[];
+  /** «Нийлүүлэгчгүй бараа»: out or running low without a main supplier (ADR-0266). */
+  noSupplier: AlertProduct[];
   /** Null without `procurement.prices.read`: the money alert is not shown. */
   plan: AlertPlan[] | null;
   computedAt: Date;
@@ -143,6 +155,7 @@ interface Core {
   surge: AlertSurge[];
   overstock: AlertProduct[];
   transfers: AlertTransfer[];
+  noSupplier: AlertProduct[];
   computedAt: Date;
 }
 
@@ -198,6 +211,7 @@ export class ReorderAlertsService {
       SURGE: core.ids.SURGE.length,
       OVERSTOCK: core.ids.OVERSTOCK.length,
       TRANSFER: core.ids.TRANSFER.length,
+      NO_SUPPLIER: core.ids.NO_SUPPLIER.length,
       PLAN: plan?.length ?? 0,
     };
     // «Шилжүүлэх боломжтой» is shown to every reader, counted only for who may make the transfer.
@@ -212,6 +226,7 @@ export class ReorderAlertsService {
       surge: core.surge,
       overstock: core.overstock,
       transfers: core.transfers,
+      noSupplier: core.noSupplier,
       plan,
       computedAt: core.computedAt,
     };
@@ -259,34 +274,36 @@ export class ReorderAlertsService {
     const rows = [...window.rows].sort(byAttention(window.order));
     const rowOf = new Map(rows.map((row) => [row.productId, row]));
 
-    // «Дууссан бараа»: out over every location, not left this time on an open order.
+    // «Дууссан бараа»: out over every location, not left this time on an open order and not
+    // already on its way (ADR-0266: «Хоцорсон хүргэлт» tells of a late one).
     const outIds = rows
-      .filter((row) => row.figures.status === 'OUT' && !row.held)
+      .filter((row) => row.figures.status === 'OUT' && !row.held && !row.figures.onTheWay.gt(0))
       .map((row) => row.productId);
 
-    // «Хэт их нөөц»: more than 90 days of cover, with sales in the window.
+    // «Нийлүүлэгчгүй бараа»: out or running low with no main supplier to order it from.
+    const noSupplierIds = rows
+      .filter((row) => row.figures.status !== 'OK' && !row.held && !window.mains.has(row.productId))
+      .map((row) => row.productId);
+
+    // «Хэт их нөөц»: more than 90 days of cover at the forecast sales, with sales in the window.
+    const coverOf = (row: { figures: { available: Decimal }; sales: Decimal; rate: SalesRate }) => {
+      const daily = dailyOf(row.sales, row.rate);
+      return daily.gt(0) ? row.figures.available.div(daily) : null;
+    };
     const overIds = rows
-      .filter(
-        (row) =>
-          row.sales.gt(0) &&
-          row.figures.available.times(window.salesDays).div(row.sales).gt(ALERT_OVERSTOCK_DAYS),
-      )
-      .sort((a, b) => {
-        const da = a.figures.available.div(a.sales);
-        const db = b.figures.available.div(b.sales);
-        return db.comparedTo(da);
-      })
+      .filter((row) => coverOf(row)?.gt(ALERT_OVERSTOCK_DAYS) ?? false)
+      .sort((a, b) => (coverOf(b) ?? ZERO).comparedTo(coverOf(a) ?? ZERO))
       .map((row) => row.productId);
 
     // «Борлуулалт огцом өссөн»: the last days against the usual week.
     const lastDays = await this.lastDaysSales(window, now);
     const surgeRows: { productId: number; last: Decimal; usual: Decimal }[] = [];
     for (const row of rows) {
-      // No sales in the three full months: nothing to compare with, never a surge.
-      if (!row.sales.gt(0) || window.salesDays <= 0) continue;
+      // No sales in the window: nothing to compare with, never a surge.
+      if (!row.sales.gt(0) || !row.rate.days.gt(0)) continue;
       const last = lastDays.get(row.productId) ?? ZERO;
       if (last.lt(ALERT_SURGE_FLOOR)) continue;
-      const usual = row.sales.times(ALERT_SURGE_DAYS).div(window.salesDays);
+      const usual = row.sales.times(ALERT_SURGE_DAYS).div(row.rate.days);
       if (last.gte(usual.times(ALERT_SURGE_FACTOR))) {
         surgeRows.push({ productId: row.productId, last, usual });
       }
@@ -301,7 +318,7 @@ export class ReorderAlertsService {
     for (const row of rows) {
       const byWarehouse = window.cells.get(row.productId);
       if (!byWarehouse) continue;
-      const lead = window.leadOf(row.productId).days;
+      const lead = window.leadOf(row.productId);
       let source: { id: number; cell: ReorderCell } | null = null;
       for (const location of wholesale) {
         const cell = byWarehouse.get(location.id);
@@ -313,7 +330,7 @@ export class ReorderAlertsService {
       for (const store of stores) {
         const cell = byWarehouse.get(store.id);
         if (!cell?.present) continue;
-        const figures = reorderFigures(cell, window.salesDays, attentionDaysOf(lead));
+        const figures = reorderFigures(cell, row.rate, attentionDaysOf(lead));
         if (figures.status === 'OK') continue;
         moves.push({
           productId: row.productId,
@@ -324,7 +341,7 @@ export class ReorderAlertsService {
           sourceId: source.id,
           sourceName: nameOf.get(source.id) ?? String(source.id),
           sourceAvailable: source.cell.available,
-          qty: storeAsk(cell, source.cell.available, window.salesDays, lead),
+          qty: storeAsk(cell, source.cell.available, row.rate, lead),
         });
       }
     }
@@ -336,9 +353,11 @@ export class ReorderAlertsService {
     const shownOver = overIds.slice(0, ALERT_ITEMS);
     const shownSurge = surgeRows.slice(0, ALERT_ITEMS);
     const shownMoves = moves.slice(0, ALERT_ITEMS);
+    const shownNoSupplier = noSupplierIds.slice(0, ALERT_ITEMS);
     const described = [
       ...new Set([
         ...shownOut,
+        ...shownNoSupplier,
         ...shownOver,
         ...shownSurge.map((row) => row.productId),
         ...shownMoves.map((move) => move.productId),
@@ -384,8 +403,10 @@ export class ReorderAlertsService {
         SURGE: surgeRows.map((row) => row.productId),
         OVERSTOCK: overIds,
         TRANSFER: transferIds,
+        NO_SUPPLIER: noSupplierIds,
       },
       out: shownOut.flatMap(describe),
+      noSupplier: shownNoSupplier.flatMap(describe),
       overstock: shownOver.flatMap(describe),
       surge: shownSurge.flatMap((row) =>
         describe(row.productId).map((product) => ({
@@ -512,28 +533,27 @@ export class ReorderAlertsService {
 const SLICE = 5_000;
 
 /**
- * What a supermarket location would ask a wholesale location for (ADR-0260), base units: the
- * window's suggestion rule on the store's own figures — up to its maximum, else its own sales of
- * the target days — less what it has free; at least up to its minimum, at least 1; rounded up and
- * never more than the source has free. The request is a draft, changed before it is sent.
+ * What a supermarket location would ask a wholesale location for (ADR-0260, ADR-0266), base units:
+ * the window's suggestion rule on the store's own figures — its forecast sales of the target days,
+ * at least its minimum, its maximum only without sales — less what it has free; at least 1;
+ * rounded up and never more than the source has free. The request is a draft, changed before it
+ * is sent.
  */
 export function storeAsk(
   cell: Pick<ReorderCell, 'available' | 'minQty' | 'maxQty' | 'sales'>,
   sourceFree: Decimal,
-  salesDays: number,
-  leadDays: number,
+  rate: SalesRate,
+  lead: SupplierLead,
 ): Decimal {
-  let need = reorderNeed({
+  const need = reorderNeed({
     available: cell.available,
     onTheWay: ZERO,
     sales: cell.sales,
     maxQty: cell.maxQty,
-    salesDays,
-    leadDays,
+    minQty: cell.minQty,
+    rate,
+    lead,
   }).need;
-  if (cell.minQty !== null && cell.minQty.minus(cell.available).gt(need)) {
-    need = cell.minQty.minus(cell.available);
-  }
   const wanted = Decimal.max(need.ceil(), new Decimal(1));
   return Decimal.min(wanted, sourceFree);
 }
