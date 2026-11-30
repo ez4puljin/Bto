@@ -95,6 +95,8 @@ export interface ReorderQuery {
   /** Products in this category or under it. */
   categoryId?: number;
   q?: string;
+  /** Only these products (an alert line of the window, ADR-0260). */
+  productIds?: ReadonlySet<number>;
   cursor?: string;
   limit?: number;
 }
@@ -216,12 +218,14 @@ export interface ReorderPage {
 }
 
 /** The raw sums of one product in one location. */
-interface Cell {
+export interface ReorderCell {
   onHand: Decimal;
   reserved: Decimal;
   available: Decimal;
   onTheWay: Decimal;
   minQty: Decimal | null;
+  /** The maximum set here; null when none. */
+  maxQty: Decimal | null;
   /** Σ over the sales window. */
   sales: Decimal;
   /** Of `sales`, what was shipped to each store (a transfer, not a customer's purchase). */
@@ -250,12 +254,13 @@ interface Outflow {
   total: Decimal;
   toStores: Map<number, Decimal>;
 }
-const emptyCell = (): Cell => ({
+const emptyCell = (): ReorderCell => ({
   onHand: ZERO,
   reserved: ZERO,
   available: ZERO,
   onTheWay: ZERO,
   minQty: null,
+  maxQty: null,
   sales: ZERO,
   toStores: new Map(),
   present: false,
@@ -268,7 +273,7 @@ const emptyCell = (): Cell => ({
  * supplier's lead + 7, ADR-0259); otherwise «Хэвийн». Sales at or below zero count as none.
  */
 export function reorderFigures(
-  cell: Pick<Cell, 'onHand' | 'reserved' | 'available' | 'onTheWay' | 'minQty' | 'sales'>,
+  cell: Pick<ReorderCell, 'onHand' | 'reserved' | 'available' | 'onTheWay' | 'minQty' | 'sales'>,
   salesDays: number,
   attentionDays: number = REORDER_ATTENTION_DAYS,
 ): ReorderFigures {
@@ -327,6 +332,63 @@ export function wholeUnitsUp(base: Decimal, factor: Decimal): Decimal {
 const RANK: Record<ReorderStatus, number> = { OUT: 0, LOW: 1, OK: 2 };
 
 /**
+ * The window's order (ADR-0257): «Дууссан» first, then «Дуусаж буй» by days of cover ascending
+ * (none last), then the catalog's order.
+ */
+export function byAttention(
+  order: ReadonlyMap<number, number>,
+): (
+  a: { productId: number; figures: ReorderFigures },
+  b: { productId: number; figures: ReorderFigures },
+) => number {
+  return (a, b) => {
+    const rank = RANK[a.figures.status] - RANK[b.figures.status];
+    if (rank !== 0) return rank;
+    if (a.figures.status === 'LOW') {
+      const da = a.figures.daysLeft;
+      const db = b.figures.daysLeft;
+      if (da !== null && db !== null && !da.equals(db)) return da.lt(db) ? -1 : 1;
+      if (da === null && db !== null) return 1;
+      if (da !== null && db === null) return -1;
+    }
+    return (order.get(a.productId) ?? 0) - (order.get(b.productId) ?? 0);
+  };
+}
+
+/** One product of the window before paging: its figures over the scope and its raw sales. */
+export interface ReorderWindowRow {
+  productId: number;
+  figures: ReorderFigures;
+  /** Out or running low but not ordered this time on an open order (ADR-0258). */
+  held: boolean;
+  /** Σ of the window's sales over the scope, transfers between its locations taken out. */
+  sales: Decimal;
+}
+
+/**
+ * The window over a scope before its status filter, order and paging (ADR-0257): every product's
+ * figures, the raw cells per location and what the rows were built from. The alerts (ADR-0260)
+ * read the same.
+ */
+export interface ReorderWindow {
+  scope: ReorderLocation[];
+  salesFrom: string;
+  salesTo: string;
+  salesDays: number;
+  /** The products in the catalog's order (a search ranks first). */
+  order: Map<number, number>;
+  rows: ReorderWindowRow[];
+  counts: Record<ReorderStatus, number>;
+  skipped: number;
+  /** productId → warehouseId → cell, locations of the scope only. */
+  cells: Map<number, Map<number, ReorderCell>>;
+  homes: Map<number, number>;
+  mains: Map<number, number>;
+  skips: Map<number, ReorderSkip>;
+  leadOf: (productId: number) => SupplierLead;
+}
+
+/**
  * «Захиалах барааны хяналт» (ADR-0257, phase 1 of the owner's smart ordering): every active product's
  * stock over the chosen locations — on hand, reserved, available, on the way, the minimum and the
  * sales of the last three full months — with its status, out of stock first, then running low by
@@ -357,7 +419,14 @@ export class ReorderControlService {
     private readonly leadTimes: SupplierLeadTimesService,
   ) {}
 
-  async list(query: ReorderQuery, now: Date = new Date()): Promise<ReorderPage> {
+  /**
+   * The window over a scope (ADR-0257): every active product of the filters that has anything
+   * there, with its figures, before the status filter and paging.
+   */
+  async window(
+    query: Omit<ReorderQuery, 'status' | 'cursor' | 'limit'>,
+    now: Date = new Date(),
+  ): Promise<ReorderWindow> {
     const all = (await this.windowLocations()).filter(
       (row) => !query.storesOnly || row.kind === 'STORE',
     );
@@ -369,7 +438,6 @@ export class ReorderControlService {
       }
     }
     const inScope = new Set(scope.map((row) => row.id));
-    const several = scope.length > 1;
     // Every location of the kinds counted: the window over all of them takes the goods on the way
     // to a product without a home too.
     const everywhere = query.warehouseId === undefined && !query.storesOnly;
@@ -399,7 +467,10 @@ export class ReorderControlService {
           );
     // «Огт захиалахгүй» leaves the window altogether (ADR-0258).
     const never = await this.neverOrdered();
-    const ids = indexed.map((row) => row.id).filter((id) => !never.has(id));
+    const only = query.productIds;
+    const ids = indexed
+      .map((row) => row.id)
+      .filter((id) => !never.has(id) && (only === undefined || only.has(id)));
     const skips = await this.openSkips(ids);
     // The status rule takes each product's main supplier's lead (ADR-0259).
     const mainsAll = await this.mainSuppliersOf(ids);
@@ -410,8 +481,8 @@ export class ReorderControlService {
     };
 
     // productId → warehouseId → cell (scope locations only), and the product's home.
-    const cells = new Map<number, Map<number, Cell>>();
-    const cellOf = (productId: number, warehouseId: number): Cell => {
+    const cells = new Map<number, Map<number, ReorderCell>>();
+    const cellOf = (productId: number, warehouseId: number): ReorderCell => {
       let byWarehouse = cells.get(productId);
       if (!byWarehouse) {
         byWarehouse = new Map();
@@ -440,6 +511,7 @@ export class ReorderControlService {
         const cell = cellOf(level.productId, level.warehouseId);
         cell.present = true;
         cell.minQty = level.minQty;
+        cell.maxQty = level.maxQty;
       }
       for (const [productId, list] of balances) {
         for (const balance of list) {
@@ -477,7 +549,7 @@ export class ReorderControlService {
     const counts: Record<ReorderStatus, number> = { OUT: 0, LOW: 0, OK: 0 };
     let skipped = 0;
     const order = new Map(ids.map((id, index) => [id, index]));
-    const rows: { productId: number; figures: ReorderFigures; held: boolean }[] = [];
+    const rows: ReorderWindowRow[] = [];
     for (const productId of ids) {
       const byWarehouse = cells.get(productId);
       const extra = homeless.get(productId);
@@ -502,8 +574,42 @@ export class ReorderControlService {
       const held = figures.status !== 'OK' && skips.has(productId);
       if (held) skipped += 1;
       else counts[figures.status] += 1;
-      rows.push({ productId, figures, held });
+      rows.push({ productId, figures, held, sales: sum.sales });
     }
+    return {
+      scope,
+      salesFrom,
+      salesTo,
+      salesDays,
+      order,
+      rows,
+      counts,
+      skipped,
+      cells,
+      homes,
+      mains: mainsAll,
+      skips,
+      leadOf,
+    };
+  }
+
+  async list(query: ReorderQuery, now: Date = new Date()): Promise<ReorderPage> {
+    const {
+      scope,
+      salesFrom,
+      salesTo,
+      salesDays,
+      order,
+      rows,
+      counts,
+      skipped,
+      cells,
+      homes,
+      mains,
+      skips,
+      leadOf,
+    } = await this.window(query, now);
+    const several = scope.length > 1;
     const status = query.status ?? 'ATTENTION';
     const kept = rows.filter((row) =>
       status === 'ALL'
@@ -514,18 +620,7 @@ export class ReorderControlService {
             ? row.figures.status !== 'OK'
             : row.figures.status === status,
     );
-    kept.sort((a, b) => {
-      const rank = RANK[a.figures.status] - RANK[b.figures.status];
-      if (rank !== 0) return rank;
-      if (a.figures.status === 'LOW') {
-        const da = a.figures.daysLeft;
-        const db = b.figures.daysLeft;
-        if (da !== null && db !== null && !da.equals(db)) return da.lt(db) ? -1 : 1;
-        if (da === null && db !== null) return 1;
-        if (da !== null && db === null) return -1;
-      }
-      return (order.get(a.productId) ?? 0) - (order.get(b.productId) ?? 0);
-    });
+    kept.sort(byAttention(order));
 
     const limit = Math.min(query.limit ?? REORDER_PAGE, REORDER_PAGE);
     const after = decodeCursor(query.cursor);
@@ -540,7 +635,6 @@ export class ReorderControlService {
       this.companyFigures(pageIds, now),
       this.arrivalsOf(pageIds, now),
     ]);
-    const mains = mainsAll;
     const suggestions = await this.suggestionsOf(company);
     const productOf = new Map(products.map((product) => [product.id, product]));
     const pageMains = [

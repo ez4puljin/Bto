@@ -2,6 +2,7 @@ import type mn from '@tugeel/shared/i18n/mn.json';
 import type { Permission } from '@tugeel/shared/auth';
 import type { ComponentType } from 'react';
 import { ChatNavBadge } from '@/features/chat/nav-badge';
+import { ReorderNavBadge } from '@/features/procurement/reorder-alerts';
 import {
   Activity,
   ArrowLeftRight,
@@ -279,11 +280,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: 'procurement.orders.read',
       },
       {
-        // The buyer's all-day window over every location's stock (ADR-0257).
+        // The buyer's all-day window over every location's stock (ADR-0257); the badge counts its
+        // alerts (ADR-0260).
         to: '/procurement/reorder',
         label: 'nav.reorderControl',
         icon: Radar,
         permission: 'procurement.orders.read',
+        badge: ReorderNavBadge,
       },
       {
         // The monthly purchase plan per supplier and its fulfilment (ADR-0259): money.

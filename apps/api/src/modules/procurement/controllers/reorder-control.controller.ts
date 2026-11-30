@@ -14,6 +14,13 @@ import { ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Decimal } from '@tugeel/shared/money';
 import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
+  AlertsDto,
+  AlertsQueryDto,
+  AlertTotalDto,
+  BulkPreviewDto,
+  BulkQueryDto,
+  BulkRequestDto,
+  BulkResultDto,
   DecisionOptionsDto,
   DecisionOrderRequestDto,
   DecisionResultDto,
@@ -36,6 +43,8 @@ import {
   ReorderControlService,
   type ReorderSuggestion,
 } from '../services/reorder-control.service';
+import { type ReorderAlerts, ReorderAlertsService } from '../services/reorder-alerts.service';
+import { ReorderBulkService } from '../services/reorder-bulk.service';
 import { EDIT, READ } from '../services/support';
 
 const figures = (row: ReorderFigures): ReorderFiguresDto => ({
@@ -66,6 +75,48 @@ const previousOf = (
     ? null
     : { productUnitId: unitId, qty: new Decimal(qty) };
 
+const alertsDto = (value: ReorderAlerts): AlertsDto => {
+  const product = (row: ReorderAlerts['out'][number]) => ({
+    productId: row.productId,
+    sku: row.sku,
+    name: row.name,
+    baseUnitName: row.baseUnitName,
+    mainSupplierName: row.mainSupplierName,
+    available: row.available.toFixed(),
+    monthlySales: row.monthlySales.toFixed(),
+    daysLeft: row.daysLeft === null ? null : row.daysLeft.toFixed(1),
+  });
+  return {
+    counts: value.counts,
+    total: value.total,
+    out: value.out.map(product),
+    late: value.late.map((row) => ({ ...row, expectedAt: row.expectedAt.toISOString() })),
+    surge: value.surge.map((row) => ({
+      ...product(row),
+      lastDays: row.lastDays.toFixed(),
+      usualDays: row.usualDays.toFixed(),
+    })),
+    overstock: value.overstock.map(product),
+    transfers: value.transfers.map((row) => ({
+      ...row,
+      storeAvailable: row.storeAvailable.toFixed(),
+      sourceAvailable: row.sourceAvailable.toFixed(),
+      qty: row.qty.toFixed(),
+    })),
+    plan:
+      value.plan === null
+        ? null
+        : value.plan.map((row) => ({
+            supplierId: row.supplierId,
+            supplierName: row.supplierName,
+            plan: row.plan.toFixed(2),
+            total: row.total.toFixed(2),
+            totalPct: row.totalPct === null ? null : row.totalPct.toFixed(1),
+          })),
+    computedAt: value.computedAt.toISOString(),
+  };
+};
+
 const result = (value: DecisionResult): DecisionResultDto => ({
   applied: value.applied,
   conflict: value.conflict
@@ -89,13 +140,26 @@ export class ReorderControlController {
   constructor(
     private readonly reorder: ReorderControlService,
     private readonly decisions: ReorderDecisionsService,
+    private readonly alerts: ReorderAlertsService,
+    private readonly bulk: ReorderBulkService,
   ) {}
 
   @Get()
   @RequirePermission(READ)
   @ApiOkResponse({ type: ReorderPageDto })
   async list(@Query() query: ReorderQueryDto): Promise<ReorderPageDto> {
-    const page = await this.reorder.list(query);
+    const { alert, ...rest } = query;
+    const page = await this.reorder.list(
+      alert === undefined
+        ? rest
+        : {
+            ...rest,
+            productIds: await this.alerts.productIdsOf(
+              alert,
+              rest.categoryId === undefined ? {} : { categoryId: rest.categoryId },
+            ),
+          },
+    );
     return {
       ...page,
       refreshedAt: page.refreshedAt.toISOString(),
@@ -117,6 +181,87 @@ export class ReorderControlController {
         lead: row.lead,
         arrival: row.arrival
           ? { expectedAt: row.arrival.expectedAt.toISOString(), late: row.arrival.late }
+          : null,
+      })),
+    };
+  }
+
+  /** «Анхааруулга» (ADR-0260): every alert line with its count and items, computed afresh. */
+  @Get('alerts')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: AlertsDto })
+  async alertsOf(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: AlertsQueryDto,
+  ): Promise<AlertsDto> {
+    return alertsDto(
+      await this.alerts.alerts(
+        ctx,
+        query.categoryId === undefined ? {} : { categoryId: query.categoryId },
+      ),
+    );
+  }
+
+  /** The menu's badge (ADR-0260): the alerts' total, an answer up to 30 s old. */
+  @Get('alerts/count')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: AlertTotalDto })
+  async alertCount(@CurrentUser() ctx: AuthContext): Promise<AlertTotalDto> {
+    return { total: await this.alerts.count(ctx) };
+  }
+
+  /**
+   * «Саналыг захиалгад нэмэх» (ADR-0260): the supplier's open orders and, for the chosen one, the
+   * products that would be added with their suggestion and their line there now.
+   */
+  @Get('suppliers/:supplierId/bulk')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: BulkPreviewDto })
+  async bulkPreview(
+    @CurrentUser() ctx: AuthContext,
+    @Param('supplierId', ParseIntPipe) supplierId: number,
+    @Query() query: BulkQueryDto,
+  ): Promise<BulkPreviewDto> {
+    const preview = await this.bulk.preview(ctx, supplierId, query.orderId);
+    return {
+      ...preview,
+      items: preview.items.map((item) => ({
+        ...item,
+        daysLeft: item.daysLeft === null ? null : item.daysLeft.toFixed(1),
+        suggestion: suggestion(item.suggestion),
+        line: item.line ? { ...item.line, qty: item.line.qty.toFixed() } : null,
+      })),
+    };
+  }
+
+  /** «Нэмэх»: the chosen lines in one request through the order grid's save. */
+  @Put('suppliers/:supplierId/bulk')
+  @RequirePermission(EDIT)
+  @ApiOkResponse({ type: BulkResultDto })
+  async bulkAdd(
+    @CurrentUser() ctx: AuthContext,
+    @Param('supplierId', ParseIntPipe) supplierId: number,
+    @Body() body: BulkRequestDto,
+  ): Promise<BulkResultDto> {
+    const done = await this.bulk.add(ctx, supplierId, {
+      orderId: body.orderId,
+      replace: body.replace,
+      lines: body.lines.map((line) => ({
+        productId: line.productId,
+        productUnitId: line.productUnitId,
+        qty: new Decimal(line.qty),
+        previous: previousOf(line.previousUnitId, line.previousQty),
+      })),
+    });
+    return {
+      ...done,
+      refused: done.refused.map((row) => ({
+        ...row,
+        current: row.current
+          ? {
+              productUnitId: row.current.productUnitId,
+              qty: row.current.qty === null ? null : row.current.qty.toFixed(),
+            }
           : null,
       })),
     };
@@ -157,6 +302,7 @@ export class ReorderControlController {
     @Body() body: NeverRequestDto,
   ): Promise<void> {
     await this.decisions.neverOrder(ctx, productId, body.reason);
+    this.alerts.forget();
   }
 
   /** «Сэргээх»: suggested again. */
@@ -169,6 +315,7 @@ export class ReorderControlController {
     @Param('productId', ParseIntPipe) productId: number,
   ): Promise<void> {
     await this.decisions.restore(ctx, productId);
+    this.alerts.forget();
   }
 
   /** «Идэвхгүй болгох»: only with nothing on hand anywhere (409 PRODUCT_HAS_STOCK). */
@@ -214,7 +361,7 @@ export class ReorderControlController {
     @Param('productId', ParseIntPipe) productId: number,
     @Body() body: DecisionOrderRequestDto,
   ): Promise<DecisionResultDto> {
-    return result(
+    const ordered = result(
       await this.decisions.order(ctx, productId, {
         orderId: body.orderId,
         productUnitId: body.productUnitId,
@@ -222,6 +369,8 @@ export class ReorderControlController {
         previous: previousOf(body.previousUnitId, body.previousQty),
       }),
     );
+    this.alerts.forget();
+    return ordered;
   }
 
   /** «Энэ удаа захиалахгүй» in one open order, with its reason. */
@@ -233,13 +382,15 @@ export class ReorderControlController {
     @Param('productId', ParseIntPipe) productId: number,
     @Body() body: DecisionSkipRequestDto,
   ): Promise<DecisionResultDto> {
-    return result(
+    const skipped = result(
       await this.decisions.skip(ctx, productId, {
         orderId: body.orderId,
         reason: body.reason,
         previous: previousOf(body.previousUnitId, body.previousQty),
       }),
     );
+    this.alerts.forget();
+    return skipped;
   }
 
   /** «Буцаах»: the cell is open again. */
@@ -253,5 +404,6 @@ export class ReorderControlController {
     @Query() query: DecisionUnskipQueryDto,
   ): Promise<void> {
     await this.decisions.unskip(ctx, productId, query.orderId);
+    this.alerts.forget();
   }
 }

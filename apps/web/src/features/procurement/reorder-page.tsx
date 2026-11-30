@@ -19,6 +19,7 @@ import { NativeSelect } from '@/components/native-select';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import {
   DropdownMenu,
@@ -41,7 +42,10 @@ import { useAction } from '@/lib/use-action';
 import { useSupplierCandidates } from './api';
 import { LateBadge } from './delivery-time';
 import { usePurchasePlanMonth } from './plan-api';
+import { ReorderAlertsPanel } from './reorder-alerts';
 import {
+  PRODUCT_ALERT_KINDS,
+  type ProductAlertKind,
   REORDER_STATUS_FILTERS,
   type ReorderLocationRow,
   type ReorderRow,
@@ -56,6 +60,7 @@ import {
   NeverOrderedList,
   OrderDecisionDialog,
 } from './reorder-decisions';
+import { BulkAddDialog } from './reorder-bulk';
 
 const idOf = (value: string | null) => {
   const id = Number.parseInt(value ?? '', 10);
@@ -64,6 +69,9 @@ const idOf = (value: string | null) => {
 
 const isStatusFilter = (value: string | null): value is ReorderStatusFilter =>
   REORDER_STATUS_FILTERS.some((status) => status === value);
+
+const alertOf = (value: string | null): ProductAlertKind | undefined =>
+  PRODUCT_ALERT_KINDS.find((kind) => kind === value);
 
 const BADGE: Record<ReorderStatus, 'destructive' | 'warning' | 'success'> = {
   OUT: 'destructive',
@@ -90,7 +98,9 @@ const COLUMNS: readonly ColumnSpec[] = [
   { key: 'actions', kind: 'actions', actions: 1 },
 ];
 
-type DecisionDialog = { kind: 'order' | 'skip' | 'never'; product: DecisionProduct };
+type DecisionDialog =
+  | { kind: 'order' | 'skip' | 'never'; product: DecisionProduct }
+  | { kind: 'bulk'; supplierId: number };
 
 /**
  * «Захиалах барааны хяналт» (ADR-0257, ADR-0258: smart ordering phases 1 and 2): the buyer's window
@@ -150,11 +160,21 @@ function ReorderWindow() {
   const status: ReorderStatusFilter = isStatusFilter(rawStatus) ? rawStatus : 'ATTENTION';
   const supplierId = idOf(params.get('supplier'));
   const categoryId = idOf(params.get('category'));
+  // An alert line chosen in «Анхааруулга» (ADR-0260): its products, whatever their status.
+  const alert = alertOf(params.get('alert'));
   const [search, setSearch] = useState(params.get('q') ?? '');
   const q = useDeferredValue(search.trim());
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
 
-  const reorder = useReorder({ warehouseId, storesOnly, status, supplierId, categoryId, q });
+  const reorder = useReorder({
+    warehouseId,
+    storesOnly,
+    status: alert === undefined ? status : 'ALL',
+    supplierId,
+    categoryId,
+    q,
+    ...(alert === undefined ? {} : { alert }),
+  });
   const pages = reorder.data?.pages ?? [];
   const first = pages[0];
   const rows = pages.flatMap((page) => page.data);
@@ -182,6 +202,7 @@ function ReorderWindow() {
     storesOnly ||
     supplierId !== undefined ||
     categoryId !== undefined ||
+    alert !== undefined ||
     q !== '';
 
   const toggle = (productId: number) =>
@@ -249,6 +270,7 @@ function ReorderWindow() {
 
   return (
     <div>
+      <ReorderAlertsPanel active={alert} onFilter={(kind) => setParam('alert', kind)} />
       <FilterBar>
         <Combobox
           aria-label={t('procurement.reorder.location')}
@@ -271,6 +293,7 @@ function ReorderWindow() {
         <NativeSelect
           variant="filter"
           aria-label={t('procurement.reorder.status')}
+          disabled={alert !== undefined}
           value={status}
           onChange={(event) =>
             setParam('status', event.target.value === 'ATTENTION' ? null : event.target.value)
@@ -349,6 +372,32 @@ function ReorderWindow() {
           </span>
         ) : null}
       </div>
+      {alert !== undefined || (supplierId !== undefined && mayEdit) ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {alert !== undefined ? (
+            <>
+              <Badge variant="secondary">
+                {t('procurement.reorder.alerts.filtered', {
+                  label: t(`procurement.reorder.alerts.kinds.${alert}`),
+                })}
+              </Badge>
+              <Button size="sm" variant="ghost" onClick={() => setParam('alert', null)}>
+                {t('procurement.reorder.alerts.clearFilter')}
+              </Button>
+            </>
+          ) : null}
+          {supplierId !== undefined && mayEdit ? (
+            // «Саналыг захиалгад нэмэх» (ADR-0260): the chosen supplier's suggestions at once.
+            <Button
+              size="sm"
+              className="ml-auto"
+              onClick={() => setDialog({ kind: 'bulk', supplierId })}
+            >
+              {t('procurement.reorder.bulk.button')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {supplierId !== undefined && mayPrices ? <PlanLine supplierId={supplierId} /> : null}
       <ProblemAlert problem={problemFromError(reorder.error)} onRetry={reorder.refetch} />
       <ProblemAlert problem={undo.problem} />
@@ -552,7 +601,13 @@ function ReorderWindow() {
         <LoadMore query={reorder} />
       </ListCard>
       <Dialog open={dialog !== null} onOpenChange={(open) => (open ? undefined : setDialog(null))}>
-        {dialog?.kind === 'never' ? (
+        {dialog?.kind === 'bulk' ? (
+          <BulkAddDialog
+            key={`bulk:${dialog.supplierId}`}
+            supplierId={dialog.supplierId}
+            onClose={() => setDialog(null)}
+          />
+        ) : dialog?.kind === 'never' ? (
           <NeverOrderDialog product={dialog.product} onClose={() => setDialog(null)} />
         ) : dialog ? (
           <OrderDecisionDialog

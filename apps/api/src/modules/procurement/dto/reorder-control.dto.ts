@@ -1,7 +1,14 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { PO_SUPPLIER_STATUSES, REORDER_REASON_MAX } from '@tugeel/shared/procurement';
 import {
+  MAX_PO_CHANGES,
+  PO_SUPPLIER_STATUSES,
+  REORDER_REASON_MAX,
+} from '@tugeel/shared/procurement';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -12,9 +19,11 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { NEVER_PAGE } from '../services/reorder-decisions.service';
 import { REORDER_PAGE } from '../services/reorder-control.service';
+import { PRODUCT_ALERT_KINDS } from '../services/reorder-alerts.service';
 
 const QTY = /^\d{1,11}(\.\d{1,3})?$/;
 const PRODUCT_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
@@ -68,6 +77,13 @@ export class ReorderQueryDto {
   @IsString()
   @MaxLength(100)
   q?: string;
+  @ApiPropertyOptional({
+    enum: PRODUCT_ALERT_KINDS,
+    description: 'Only the products of this alert line (ADR-0260; an answer up to 30 s old)',
+  })
+  @IsOptional()
+  @IsIn(PRODUCT_ALERT_KINDS)
+  alert?: (typeof PRODUCT_ALERT_KINDS)[number];
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) cursor?: string;
   @ApiPropertyOptional({ maximum: REORDER_PAGE })
   @IsOptional()
@@ -374,4 +390,218 @@ export class NeverPageDto {
   @ApiProperty({ type: [NeverRowDto] }) data: NeverRowDto[];
   @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
   @ApiProperty() total: number;
+}
+
+// ---- Alerts (ADR-0260) --------------------------------------------------------------------
+
+export class AlertsQueryDto {
+  @ApiPropertyOptional({ description: 'Products in this category or under it only' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  categoryId?: number;
+}
+
+@ApiSchema({ name: 'ReorderAlertCounts' })
+export class AlertCountsDto {
+  @ApiProperty() OUT: number;
+  @ApiProperty() LATE: number;
+  @ApiProperty() SURGE: number;
+  @ApiProperty() OVERSTOCK: number;
+  @ApiProperty() TRANSFER: number;
+  @ApiProperty({ description: '0 without procurement.prices.read' }) PLAN: number;
+}
+
+@ApiSchema({ name: 'ReorderAlertProduct' })
+export class AlertProductDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty() baseUnitName: string;
+  @ApiProperty({ type: String, nullable: true }) mainSupplierName: string | null;
+  @ApiProperty({ description: 'Free over every location, base units' }) available: string;
+  @ApiProperty() monthlySales: string;
+  @ApiProperty({ type: String, nullable: true }) daysLeft: string | null;
+}
+
+@ApiSchema({ name: 'ReorderAlertSurge' })
+export class AlertSurgeDto extends AlertProductDto {
+  @ApiProperty({ description: 'Sales of the last 7 days, today included, base units' })
+  lastDays: string;
+  @ApiProperty({ description: 'The usual 7 days: the window’s daily average × 7' })
+  usualDays: string;
+}
+
+@ApiSchema({ name: 'ReorderAlertTransfer' })
+export class AlertTransferDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ description: 'The base unit a transfer request line takes' }) baseUnitId: number;
+  @ApiProperty() baseUnitName: string;
+  @ApiProperty() storeId: number;
+  @ApiProperty() storeName: string;
+  @ApiProperty({ enum: ['OUT', 'LOW'] }) storeStatus: 'OUT' | 'LOW';
+  @ApiProperty() storeAvailable: string;
+  @ApiProperty({ description: 'The wholesale location with the most free' }) sourceId: number;
+  @ApiProperty() sourceName: string;
+  @ApiProperty() sourceAvailable: string;
+  @ApiProperty({ description: 'What a request would ask for, base units' }) qty: string;
+}
+
+@ApiSchema({ name: 'ReorderAlertLate' })
+export class AlertLateDto {
+  @ApiProperty() orderId: number;
+  @ApiProperty() orderNumber: string;
+  @ApiProperty() supplierId: number;
+  @ApiProperty() supplierName: string;
+  @ApiProperty({ enum: PO_SUPPLIER_STATUSES }) status: (typeof PO_SUPPLIER_STATUSES)[number];
+  @ApiProperty({ type: String, format: 'date-time' }) expectedAt: string;
+}
+
+@ApiSchema({ name: 'ReorderAlertPlan' })
+export class AlertPlanDto {
+  @ApiProperty() supplierId: number;
+  @ApiProperty() supplierName: string;
+  @ApiProperty() plan: string;
+  @ApiProperty({ description: 'Received + ordered this month' }) total: string;
+  @ApiProperty({ type: String, nullable: true }) totalPct: string | null;
+}
+
+@ApiSchema({ name: 'ReorderAlerts' })
+export class AlertsDto {
+  @ApiProperty({ type: AlertCountsDto }) counts: AlertCountsDto;
+  @ApiProperty({ description: 'Σ of the counts: the menu’s badge' }) total: number;
+  @ApiProperty({ type: [AlertProductDto], description: 'At most 200 per line' })
+  out: AlertProductDto[];
+  @ApiProperty({ type: [AlertLateDto] }) late: AlertLateDto[];
+  @ApiProperty({ type: [AlertSurgeDto] }) surge: AlertSurgeDto[];
+  @ApiProperty({ type: [AlertProductDto] }) overstock: AlertProductDto[];
+  @ApiProperty({ type: [AlertTransferDto], description: 'One line per product and store' })
+  transfers: AlertTransferDto[];
+  @ApiProperty({
+    type: [AlertPlanDto],
+    nullable: true,
+    description: 'Null without procurement.prices.read',
+  })
+  plan: AlertPlanDto[] | null;
+  @ApiProperty({ type: String, format: 'date-time' }) computedAt: string;
+}
+
+@ApiSchema({ name: 'ReorderAlertTotal' })
+export class AlertTotalDto {
+  @ApiProperty({ description: 'The alerts’ total (an answer up to 30 s old)' }) total: number;
+}
+
+// ---- «Саналыг захиалгад нэмэх» (ADR-0260) -----------------------------------------------
+
+const BLOCKS = ['NO_HOME', 'SCOPE', 'NOT_EDITABLE'] as const;
+const BULK_SKIPS = ['EXISTS', 'SKIPPED', 'NEVER_ORDER'] as const;
+const BULK_REFUSALS = ['SCOPE', 'NO_HOME', 'NOT_SUPPLIER', 'CHANGED'] as const;
+
+export class BulkQueryDto {
+  @ApiPropertyOptional({ description: 'The order to read; absent: the newest open one' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  orderId?: number;
+}
+
+@ApiSchema({ name: 'ReorderBulkOrder' })
+export class BulkOrderDto {
+  @ApiProperty() orderId: number;
+  @ApiProperty() orderNumber: string;
+  @ApiProperty({ type: String, format: 'date' }) orderDate: string;
+  @ApiProperty({ enum: PO_SUPPLIER_STATUSES }) status: (typeof PO_SUPPLIER_STATUSES)[number];
+  @ApiProperty({ description: 'May the caller type this supplier’s quantities there' })
+  canEdit: boolean;
+}
+
+@ApiSchema({ name: 'ReorderBulkLine' })
+export class BulkCurrentLineDto {
+  @ApiProperty() productUnitId: number;
+  @ApiProperty() unitName: string;
+  @ApiProperty() qty: string;
+}
+
+@ApiSchema({ name: 'ReorderBulkItem' })
+export class BulkItemDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ enum: ['OUT', 'LOW'] }) status: 'OUT' | 'LOW';
+  @ApiProperty({ type: String, nullable: true }) daysLeft: string | null;
+  @ApiProperty({ type: ReorderSuggestionDto }) suggestion: ReorderSuggestionDto;
+  @ApiProperty({ type: BulkCurrentLineDto, nullable: true, description: 'Its line there now' })
+  line: BulkCurrentLineDto | null;
+  @ApiProperty({ enum: BLOCKS, nullable: true, description: 'Why the caller may not write it' })
+  blocked: (typeof BLOCKS)[number] | null;
+}
+
+@ApiSchema({ name: 'ReorderBulkPreview' })
+export class BulkPreviewDto {
+  @ApiProperty() supplierId: number;
+  @ApiProperty() supplierName: string;
+  @ApiProperty({ type: [BulkOrderDto] }) orders: BulkOrderDto[];
+  @ApiProperty({ type: Number, nullable: true }) orderId: number | null;
+  @ApiProperty({ type: [BulkItemDto] }) items: BulkItemDto[];
+}
+
+@ApiSchema({ name: 'ReorderBulkRequestLine' })
+export class BulkRequestLineDto {
+  @ApiProperty() @IsInt() @Min(1) productId: number;
+  @ApiProperty() @IsInt() @Min(1) productUnitId: number;
+  @ApiProperty({ description: 'The quantity in that unit, above 0' }) @Matches(QTY) qty: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'The line’s unit the dialog showed' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  previousUnitId: number | null;
+  @ApiProperty({ type: String, nullable: true, description: 'The line’s quantity it showed' })
+  @IsOptional()
+  @Matches(QTY)
+  previousQty: string | null;
+}
+
+@ApiSchema({ name: 'ReorderBulkRequest' })
+export class BulkRequestDto {
+  @ApiProperty() @IsInt() @Min(1) orderId: number;
+  @ApiProperty({ description: '«Одоогийн тоог солих»: replace the lines the dialog showed' })
+  @IsBoolean()
+  replace: boolean;
+  @ApiProperty({ type: [BulkRequestLineDto], maxItems: MAX_PO_CHANGES })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_PO_CHANGES)
+  @ValidateNested({ each: true })
+  @Type(() => BulkRequestLineDto)
+  lines: BulkRequestLineDto[];
+}
+
+@ApiSchema({ name: 'ReorderBulkSkipped' })
+export class BulkSkippedDto {
+  @ApiProperty() productId: number;
+  @ApiProperty({ enum: BULK_SKIPS }) reason: (typeof BULK_SKIPS)[number];
+}
+
+@ApiSchema({ name: 'ReorderBulkRefused' })
+export class BulkRefusedDto {
+  @ApiProperty() productId: number;
+  @ApiProperty({ enum: BULK_REFUSALS }) reason: (typeof BULK_REFUSALS)[number];
+  @ApiProperty({
+    type: DecisionLineConflictDto,
+    nullable: true,
+    description: 'CHANGED: what the line holds now',
+  })
+  current: DecisionLineConflictDto | null;
+}
+
+@ApiSchema({ name: 'ReorderBulkResult' })
+export class BulkResultDto {
+  @ApiProperty({ type: [Number] }) added: number[];
+  @ApiProperty({ type: [Number] }) replaced: number[];
+  @ApiProperty({ type: [BulkSkippedDto] }) skipped: BulkSkippedDto[];
+  @ApiProperty({ type: [BulkRefusedDto] }) refused: BulkRefusedDto[];
 }

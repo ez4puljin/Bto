@@ -116,8 +116,83 @@ const WAREHOUSES = [
   updatedAt: '2026-10-01T00:00:00.000Z',
 }));
 
+const ALERTS: Schemas['ReorderAlerts'] = {
+  counts: { OUT: 1, LATE: 1, SURGE: 0, OVERSTOCK: 2, TRANSFER: 0, PLAN: 0 },
+  total: 4,
+  out: [],
+  late: [
+    {
+      orderId: 70,
+      orderNumber: 'PO-2026-000070',
+      supplierId: 5,
+      supplierName: 'МСМ ХХК',
+      status: 'SENT',
+      expectedAt: '2026-11-29T04:00:00.000Z',
+    },
+  ],
+  surge: [],
+  overstock: [],
+  transfers: [],
+  plan: null,
+  computedAt: '2026-11-30T04:00:00.000Z',
+};
+
+const PREVIEW: Schemas['ReorderBulkPreview'] = {
+  supplierId: 5,
+  supplierName: 'МСМ ХХК',
+  orders: [
+    {
+      orderId: 70,
+      orderNumber: 'PO-2026-000070',
+      orderDate: '2026-11-30',
+      status: 'PREPARING',
+      canEdit: true,
+    },
+  ],
+  orderId: 70,
+  items: [
+    {
+      productId: 11,
+      sku: '1001',
+      name: 'Кока кола 0.5л',
+      status: 'OUT',
+      daysLeft: '0.0',
+      suggestion: COLA.suggestion,
+      line: { productUnitId: 111, unitName: 'ш', qty: '6' },
+      blocked: null,
+    },
+    {
+      productId: 12,
+      sku: '1002',
+      name: 'Спрайт 0.5л',
+      status: 'LOW',
+      daysLeft: '4.0',
+      suggestion: {
+        target: '40',
+        qty: '3',
+        base: '36',
+        unit: { id: 122, name: 'хайрцаг', factor: '12' },
+      },
+      line: null,
+      blocked: null,
+    },
+  ],
+};
+
 function api(queries: URLSearchParams[], writes: { path: string; body: unknown }[] = []) {
   return signedIn(undefined, {
+    'GET /api/v1/procurement/reorder/alerts': () => json(ALERTS),
+    'GET /api/v1/procurement/reorder/alerts/count': () => json({ total: 4 }),
+    'GET /api/v1/procurement/reorder/suppliers/5/bulk': () => json(PREVIEW),
+    'PUT /api/v1/procurement/reorder/suppliers/5/bulk': async (request) => {
+      writes.push({ path: new URL(request.url).pathname, body: await request.json() });
+      return json({
+        added: [12],
+        replaced: [],
+        skipped: [{ productId: 11, reason: 'EXISTS' }],
+        refused: [],
+      });
+    },
     'GET /api/v1/procurement/reorder/products/11/orders': () => json(OPTIONS),
     'PUT /api/v1/procurement/reorder/products/11/line': async (request) => {
       writes.push({ path: new URL(request.url).pathname, body: await request.json() });
@@ -231,5 +306,58 @@ describe('the reorder control window (ADR-0257)', () => {
       previousQty: '6',
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('shows the alerts, filters the window to a line and opens the late orders (ADR-0260)', async () => {
+    const queries: URLSearchParams[] = [];
+    renderApp('/procurement/reorder', api(queries));
+    const A = R.alerts;
+    const line = (kind: keyof typeof A.kinds, count: number) =>
+      A.line.replace('{{label}}', A.kinds[kind]).replace('{{count}}', String(count));
+    const over = await screen.findByRole('button', { name: line('OVERSTOCK', 2) });
+    // The money alert is not offered without its figures.
+    expect(screen.queryByRole('button', { name: new RegExp(A.kinds.PLAN) })).toBeNull();
+    const user = userEvent.setup();
+    await user.click(over);
+    await waitFor(() => expect(queries.at(-1)?.get('alert')).toBe('OVERSTOCK'));
+    expect(queries.at(-1)?.get('status')).toBe('ALL');
+    await user.click(screen.getByRole('button', { name: line('LATE', 1) }));
+    expect(await screen.findByRole('link', { name: 'PO-2026-000070' })).toHaveAttribute(
+      'href',
+      '/procurement/orders/70',
+    );
+  });
+
+  it('adds a supplier’s suggestions in one request, leaving a line already there', async () => {
+    const queries: URLSearchParams[] = [];
+    const writes: { path: string; body: unknown }[] = [];
+    renderApp('/procurement/reorder?supplier=5', api(queries, writes));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: R.bulk.button }));
+    const dialog = await screen.findByRole('dialog');
+    const sprite = await within(dialog).findByLabelText(
+      R.bulk.qtyOf.replace('{{name}}', 'Спрайт 0.5л'),
+    );
+    await waitFor(() => expect(sprite).toHaveValue('3'));
+    // COLA is in the order already: shown with its quantity, kept unless replaced.
+    expect(within(dialog).getByText('6 ш')).toBeInTheDocument();
+    expect(within(dialog).getByText(R.bulk.keeps)).toBeInTheDocument();
+    await user.clear(sprite);
+    await user.type(sprite, '4');
+    await user.click(
+      within(dialog).getByRole('button', { name: R.bulk.submit.replace('{{count}}', '2') }),
+    );
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]?.body).toEqual({
+      orderId: 70,
+      replace: false,
+      lines: [
+        { productId: 11, productUnitId: 112, qty: '5', previousUnitId: 111, previousQty: '6' },
+        { productId: 12, productUnitId: 122, qty: '4', previousUnitId: null, previousQty: null },
+      ],
+    });
+    expect(
+      await within(dialog).findByText(R.bulk.added.replace('{{count}}', '1'), { exact: false }),
+    ).toBeInTheDocument();
   });
 });

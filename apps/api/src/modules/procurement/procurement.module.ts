@@ -17,6 +17,8 @@ import { OrderProgressService } from './services/order-progress.service';
 import { PurchaseOrderGridService } from './services/purchase-order-grid.service';
 import { PurchaseOrdersService } from './services/purchase-orders.service';
 import { PurchasePlansService } from './services/purchase-plans.service';
+import { ReorderAlertsService } from './services/reorder-alerts.service';
+import { ReorderBulkService } from './services/reorder-bulk.service';
 import { ReorderControlService } from './services/reorder-control.service';
 import { ReorderDecisionsService } from './services/reorder-decisions.service';
 import { SupplierLeadTimesService } from './services/supplier-lead-times.service';
@@ -39,6 +41,8 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
     InvoiceCheckFlowService,
     ReorderControlService,
     ReorderDecisionsService,
+    ReorderAlertsService,
+    ReorderBulkService,
     SupplierLeadTimesService,
     PurchasePlansService,
     { provide: RECEIPT_PROGRESS, useExisting: OrderProgressService },
@@ -52,6 +56,8 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
     InvoiceCheckFlowService,
     ReorderControlService,
     ReorderDecisionsService,
+    ReorderAlertsService,
+    ReorderBulkService,
     SupplierLeadTimesService,
     PurchasePlansService,
     RECEIPT_PROGRESS,

@@ -11788,6 +11788,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/procurement/reorder/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Анхааруулга» (ADR-0260): every alert line with its count and items, computed afresh. */
+        get: operations["ReorderControl_alertsOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/reorder/alerts/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The menu's badge (ADR-0260): the alerts' total, an answer up to 30 s old. */
+        get: operations["ReorderControl_alertCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/reorder/suppliers/{supplierId}/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * «Саналыг захиалгад нэмэх» (ADR-0260): the supplier's open orders and, for the chosen one, the
+         *     products that would be added with their suggestion and their line there now.
+         */
+        get: operations["ReorderControl_bulkPreview"];
+        /** «Нэмэх»: the chosen lines in one request through the order grid's save. */
+        put: operations["ReorderControl_bulkAdd"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/procurement/reorder/never": {
         parameters: {
             query?: never;
@@ -28591,6 +28646,174 @@ export interface components {
             /** Format: date-time */
             refreshedAt: string;
         };
+        ReorderAlertCounts: {
+            OUT: number;
+            LATE: number;
+            SURGE: number;
+            OVERSTOCK: number;
+            TRANSFER: number;
+            /** @description 0 without procurement.prices.read */
+            PLAN: number;
+        };
+        ReorderAlertProduct: {
+            productId: number;
+            sku: string;
+            name: string;
+            baseUnitName: string;
+            mainSupplierName: string | null;
+            /** @description Free over every location, base units */
+            available: string;
+            monthlySales: string;
+            daysLeft: string | null;
+        };
+        ReorderAlertLate: {
+            orderId: number;
+            orderNumber: string;
+            supplierId: number;
+            supplierName: string;
+            /** @enum {string} */
+            status: "PREPARING" | "SENT" | "SHIPPING" | "IN_TRANSIT" | "ARRIVED" | "ACCOUNTING" | "RECEIVED";
+            /** Format: date-time */
+            expectedAt: string;
+        };
+        ReorderAlertSurge: {
+            productId: number;
+            sku: string;
+            name: string;
+            baseUnitName: string;
+            mainSupplierName: string | null;
+            /** @description Free over every location, base units */
+            available: string;
+            monthlySales: string;
+            daysLeft: string | null;
+            /** @description Sales of the last 7 days, today included, base units */
+            lastDays: string;
+            /** @description The usual 7 days: the window’s daily average × 7 */
+            usualDays: string;
+        };
+        ReorderAlertTransfer: {
+            productId: number;
+            sku: string;
+            name: string;
+            /** @description The base unit a transfer request line takes */
+            baseUnitId: number;
+            baseUnitName: string;
+            storeId: number;
+            storeName: string;
+            /** @enum {string} */
+            storeStatus: "OUT" | "LOW";
+            storeAvailable: string;
+            /** @description The wholesale location with the most free */
+            sourceId: number;
+            sourceName: string;
+            sourceAvailable: string;
+            /** @description What a request would ask for, base units */
+            qty: string;
+        };
+        ReorderAlertPlan: {
+            supplierId: number;
+            supplierName: string;
+            plan: string;
+            /** @description Received + ordered this month */
+            total: string;
+            totalPct: string | null;
+        };
+        ReorderAlerts: {
+            counts: components["schemas"]["ReorderAlertCounts"];
+            /** @description Σ of the counts: the menu’s badge */
+            total: number;
+            /** @description At most 200 per line */
+            out: components["schemas"]["ReorderAlertProduct"][];
+            late: components["schemas"]["ReorderAlertLate"][];
+            surge: components["schemas"]["ReorderAlertSurge"][];
+            overstock: components["schemas"]["ReorderAlertProduct"][];
+            /** @description One line per product and store */
+            transfers: components["schemas"]["ReorderAlertTransfer"][];
+            /** @description Null without procurement.prices.read */
+            plan: components["schemas"]["ReorderAlertPlan"][] | null;
+            /** Format: date-time */
+            computedAt: string;
+        };
+        ReorderAlertTotal: {
+            /** @description The alerts’ total (an answer up to 30 s old) */
+            total: number;
+        };
+        ReorderBulkOrder: {
+            orderId: number;
+            orderNumber: string;
+            /** Format: date */
+            orderDate: string;
+            /** @enum {string} */
+            status: "PREPARING" | "SENT" | "SHIPPING" | "IN_TRANSIT" | "ARRIVED" | "ACCOUNTING" | "RECEIVED";
+            /** @description May the caller type this supplier’s quantities there */
+            canEdit: boolean;
+        };
+        ReorderBulkLine: {
+            productUnitId: number;
+            unitName: string;
+            qty: string;
+        };
+        ReorderBulkItem: {
+            productId: number;
+            sku: string;
+            name: string;
+            /** @enum {string} */
+            status: "OUT" | "LOW";
+            daysLeft: string | null;
+            suggestion: components["schemas"]["ReorderSuggestion"];
+            /** @description Its line there now */
+            line: components["schemas"]["ReorderBulkLine"] | null;
+            /**
+             * @description Why the caller may not write it
+             * @enum {string|null}
+             */
+            blocked: "NO_HOME" | "SCOPE" | "NOT_EDITABLE" | null;
+        };
+        ReorderBulkPreview: {
+            supplierId: number;
+            supplierName: string;
+            orders: components["schemas"]["ReorderBulkOrder"][];
+            orderId: number | null;
+            items: components["schemas"]["ReorderBulkItem"][];
+        };
+        ReorderBulkRequestLine: {
+            productId: number;
+            productUnitId: number;
+            /** @description The quantity in that unit, above 0 */
+            qty: string;
+            /** @description The line’s unit the dialog showed */
+            previousUnitId: number | null;
+            /** @description The line’s quantity it showed */
+            previousQty: string | null;
+        };
+        ReorderBulkRequest: {
+            orderId: number;
+            /** @description «Одоогийн тоог солих»: replace the lines the dialog showed */
+            replace: boolean;
+            lines: components["schemas"]["ReorderBulkRequestLine"][];
+        };
+        ReorderBulkSkipped: {
+            productId: number;
+            /** @enum {string} */
+            reason: "EXISTS" | "SKIPPED" | "NEVER_ORDER";
+        };
+        ReorderDecisionConflict: {
+            productUnitId: number | null;
+            qty: string | null;
+        };
+        ReorderBulkRefused: {
+            productId: number;
+            /** @enum {string} */
+            reason: "SCOPE" | "NO_HOME" | "NOT_SUPPLIER" | "CHANGED";
+            /** @description CHANGED: what the line holds now */
+            current: components["schemas"]["ReorderDecisionConflict"] | null;
+        };
+        ReorderBulkResult: {
+            added: number[];
+            replaced: number[];
+            skipped: components["schemas"]["ReorderBulkSkipped"][];
+            refused: components["schemas"]["ReorderBulkRefused"][];
+        };
         ReorderNeverLocation: {
             warehouseId: number;
             warehouseName: string;
@@ -28670,10 +28893,6 @@ export interface components {
             previousUnitId: number | null;
             /** @description The line’s quantity it showed */
             previousQty: string | null;
-        };
-        ReorderDecisionConflict: {
-            productUnitId: number | null;
-            qty: string | null;
         };
         ReorderDecisionResult: {
             applied: boolean;
@@ -59155,6 +59374,8 @@ export interface operations {
                 categoryId?: number;
                 /** @description Product code, name or barcode */
                 q?: string;
+                /** @description Only the products of this alert line (ADR-0260; an answer up to 30 s old) */
+                alert?: "OUT" | "SURGE" | "OVERSTOCK" | "TRANSFER";
                 cursor?: string;
                 limit?: number;
             };
@@ -59170,6 +59391,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReorderPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReorderControl_alertsOf: {
+        parameters: {
+            query?: {
+                /** @description Products in this category or under it only */
+                categoryId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderAlerts"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReorderControl_alertCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderAlertTotal"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReorderControl_bulkPreview: {
+        parameters: {
+            query?: {
+                /** @description The order to read; absent: the newest open one */
+                orderId?: number;
+            };
+            header?: never;
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderBulkPreview"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReorderControl_bulkAdd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderBulkRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderBulkResult"];
                 };
             };
             /** @description RFC 9457 problem details */

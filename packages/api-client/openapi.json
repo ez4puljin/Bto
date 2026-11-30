@@ -47988,6 +47988,21 @@
             }
           },
           {
+            "name": "alert",
+            "required": false,
+            "in": "query",
+            "description": "Only the products of this alert line (ADR-0260; an answer up to 30 s old)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OUT",
+                "SURGE",
+                "OVERSTOCK",
+                "TRANSFER"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -48034,6 +48049,201 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/reorder/alerts": {
+      "get": {
+        "operationId": "ReorderControl_alertsOf",
+        "parameters": [
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "description": "Products in this category or under it only",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderAlerts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Анхааруулга» (ADR-0260): every alert line with its count and items, computed afresh.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/reorder/alerts/count": {
+      "get": {
+        "operationId": "ReorderControl_alertCount",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderAlertTotal"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The menu's badge (ADR-0260): the alerts' total, an answer up to 30 s old.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/reorder/suppliers/{supplierId}/bulk": {
+      "get": {
+        "operationId": "ReorderControl_bulkPreview",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": false,
+            "in": "query",
+            "description": "The order to read; absent: the newest open one",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderBulkPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Саналыг захиалгад нэмэх» (ADR-0260): the supplier's open orders and, for the chosen one, the\nproducts that would be added with their suggestion and their line there now.",
+        "tags": [
+          "procurement"
+        ]
+      },
+      "put": {
+        "operationId": "ReorderControl_bulkAdd",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderBulkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderBulkResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Нэмэх»: the chosen lines in one request through the order grid's save.",
         "tags": [
           "procurement"
         ]
@@ -106460,6 +106670,661 @@
           "refreshedAt"
         ]
       },
+      "ReorderAlertCounts": {
+        "type": "object",
+        "properties": {
+          "OUT": {
+            "type": "number"
+          },
+          "LATE": {
+            "type": "number"
+          },
+          "SURGE": {
+            "type": "number"
+          },
+          "OVERSTOCK": {
+            "type": "number"
+          },
+          "TRANSFER": {
+            "type": "number"
+          },
+          "PLAN": {
+            "type": "number",
+            "description": "0 without procurement.prices.read"
+          }
+        },
+        "required": [
+          "OUT",
+          "LATE",
+          "SURGE",
+          "OVERSTOCK",
+          "TRANSFER",
+          "PLAN"
+        ]
+      },
+      "ReorderAlertProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "baseUnitName": {
+            "type": "string"
+          },
+          "mainSupplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "available": {
+            "type": "string",
+            "description": "Free over every location, base units"
+          },
+          "monthlySales": {
+            "type": "string"
+          },
+          "daysLeft": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "baseUnitName",
+          "mainSupplierName",
+          "available",
+          "monthlySales",
+          "daysLeft"
+        ]
+      },
+      "ReorderAlertLate": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PREPARING",
+              "SENT",
+              "SHIPPING",
+              "IN_TRANSIT",
+              "ARRIVED",
+              "ACCOUNTING",
+              "RECEIVED"
+            ],
+            "type": "string"
+          },
+          "expectedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "supplierId",
+          "supplierName",
+          "status",
+          "expectedAt"
+        ]
+      },
+      "ReorderAlertSurge": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "baseUnitName": {
+            "type": "string"
+          },
+          "mainSupplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "available": {
+            "type": "string",
+            "description": "Free over every location, base units"
+          },
+          "monthlySales": {
+            "type": "string"
+          },
+          "daysLeft": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastDays": {
+            "type": "string",
+            "description": "Sales of the last 7 days, today included, base units"
+          },
+          "usualDays": {
+            "type": "string",
+            "description": "The usual 7 days: the window’s daily average × 7"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "baseUnitName",
+          "mainSupplierName",
+          "available",
+          "monthlySales",
+          "daysLeft",
+          "lastDays",
+          "usualDays"
+        ]
+      },
+      "ReorderAlertTransfer": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "baseUnitId": {
+            "type": "number",
+            "description": "The base unit a transfer request line takes"
+          },
+          "baseUnitName": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "number"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "storeStatus": {
+            "enum": [
+              "OUT",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "storeAvailable": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "number",
+            "description": "The wholesale location with the most free"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "sourceAvailable": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "description": "What a request would ask for, base units"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "baseUnitId",
+          "baseUnitName",
+          "storeId",
+          "storeName",
+          "storeStatus",
+          "storeAvailable",
+          "sourceId",
+          "sourceName",
+          "sourceAvailable",
+          "qty"
+        ]
+      },
+      "ReorderAlertPlan": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string",
+            "description": "Received + ordered this month"
+          },
+          "totalPct": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "supplierId",
+          "supplierName",
+          "plan",
+          "total",
+          "totalPct"
+        ]
+      },
+      "ReorderAlerts": {
+        "type": "object",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/ReorderAlertCounts"
+          },
+          "total": {
+            "type": "number",
+            "description": "Σ of the counts: the menu’s badge"
+          },
+          "out": {
+            "description": "At most 200 per line",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderAlertProduct"
+            }
+          },
+          "late": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderAlertLate"
+            }
+          },
+          "surge": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderAlertSurge"
+            }
+          },
+          "overstock": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderAlertProduct"
+            }
+          },
+          "transfers": {
+            "description": "One line per product and store",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderAlertTransfer"
+            }
+          },
+          "plan": {
+            "nullable": true,
+            "description": "Null without procurement.prices.read",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderAlertPlan"
+            }
+          },
+          "computedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "counts",
+          "total",
+          "out",
+          "late",
+          "surge",
+          "overstock",
+          "transfers",
+          "plan",
+          "computedAt"
+        ]
+      },
+      "ReorderAlertTotal": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "description": "The alerts’ total (an answer up to 30 s old)"
+          }
+        },
+        "required": [
+          "total"
+        ]
+      },
+      "ReorderBulkOrder": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "enum": [
+              "PREPARING",
+              "SENT",
+              "SHIPPING",
+              "IN_TRANSIT",
+              "ARRIVED",
+              "ACCOUNTING",
+              "RECEIVED"
+            ],
+            "type": "string"
+          },
+          "canEdit": {
+            "type": "boolean",
+            "description": "May the caller type this supplier’s quantities there"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "orderDate",
+          "status",
+          "canEdit"
+        ]
+      },
+      "ReorderBulkLine": {
+        "type": "object",
+        "properties": {
+          "productUnitId": {
+            "type": "number"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productUnitId",
+          "unitName",
+          "qty"
+        ]
+      },
+      "ReorderBulkItem": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OUT",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "daysLeft": {
+            "type": "string",
+            "nullable": true
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/ReorderSuggestion"
+          },
+          "line": {
+            "nullable": true,
+            "description": "Its line there now",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderBulkLine"
+              }
+            ]
+          },
+          "blocked": {
+            "nullable": true,
+            "enum": [
+              "NO_HOME",
+              "SCOPE",
+              "NOT_EDITABLE"
+            ],
+            "type": "string",
+            "description": "Why the caller may not write it"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "status",
+          "daysLeft",
+          "suggestion",
+          "line",
+          "blocked"
+        ]
+      },
+      "ReorderBulkPreview": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderBulkOrder"
+            }
+          },
+          "orderId": {
+            "type": "number",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderBulkItem"
+            }
+          }
+        },
+        "required": [
+          "supplierId",
+          "supplierName",
+          "orders",
+          "orderId",
+          "items"
+        ]
+      },
+      "ReorderBulkRequestLine": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "productUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "description": "The quantity in that unit, above 0"
+          },
+          "previousUnitId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "The line’s unit the dialog showed"
+          },
+          "previousQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "The line’s quantity it showed"
+          }
+        },
+        "required": [
+          "productId",
+          "productUnitId",
+          "qty",
+          "previousUnitId",
+          "previousQty"
+        ]
+      },
+      "ReorderBulkRequest": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "«Одоогийн тоог солих»: replace the lines the dialog showed"
+          },
+          "lines": {
+            "minItems": 1,
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderBulkRequestLine"
+            }
+          }
+        },
+        "required": [
+          "orderId",
+          "replace",
+          "lines"
+        ]
+      },
+      "ReorderBulkSkipped": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "reason": {
+            "enum": [
+              "EXISTS",
+              "SKIPPED",
+              "NEVER_ORDER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "reason"
+        ]
+      },
+      "ReorderDecisionConflict": {
+        "type": "object",
+        "properties": {
+          "productUnitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "qty": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productUnitId",
+          "qty"
+        ]
+      },
+      "ReorderBulkRefused": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "reason": {
+            "enum": [
+              "SCOPE",
+              "NO_HOME",
+              "NOT_SUPPLIER",
+              "CHANGED"
+            ],
+            "type": "string"
+          },
+          "current": {
+            "nullable": true,
+            "description": "CHANGED: what the line holds now",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderDecisionConflict"
+              }
+            ]
+          }
+        },
+        "required": [
+          "productId",
+          "reason",
+          "current"
+        ]
+      },
+      "ReorderBulkResult": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "replaced": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderBulkSkipped"
+            }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderBulkRefused"
+            }
+          }
+        },
+        "required": [
+          "added",
+          "replaced",
+          "skipped",
+          "refused"
+        ]
+      },
       "ReorderNeverLocation": {
         "type": "object",
         "properties": {
@@ -106779,23 +107644,6 @@
           "qty",
           "previousUnitId",
           "previousQty"
-        ]
-      },
-      "ReorderDecisionConflict": {
-        "type": "object",
-        "properties": {
-          "productUnitId": {
-            "type": "number",
-            "nullable": true
-          },
-          "qty": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "productUnitId",
-          "qty"
         ]
       },
       "ReorderDecisionResult": {

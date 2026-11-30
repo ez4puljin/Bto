@@ -20,6 +20,30 @@ export type DecisionOrder = Schemas['ReorderDecisionOrder'];
 export type DecisionResult = Schemas['ReorderDecisionResult'];
 export type NeverRow = Schemas['ReorderNeverRow'];
 export type ReorderStatusFilter = 'ATTENTION' | 'ALL' | 'OUT' | 'LOW';
+export type ReorderAlerts = Schemas['ReorderAlerts'];
+export type ReorderAlertKind = keyof ReorderAlerts['counts'];
+export type AlertTransfer = Schemas['ReorderAlertTransfer'];
+export type BulkPreview = Schemas['ReorderBulkPreview'];
+export type BulkItem = Schemas['ReorderBulkItem'];
+export type BulkResult = Schemas['ReorderBulkResult'];
+export type BulkRequestLine = Schemas['ReorderBulkRequestLine'];
+/** The alert lines that filter the window to their products (ADR-0260). */
+export type ProductAlertKind = 'OUT' | 'SURGE' | 'OVERSTOCK' | 'TRANSFER';
+export const PRODUCT_ALERT_KINDS: readonly ProductAlertKind[] = [
+  'OUT',
+  'SURGE',
+  'OVERSTOCK',
+  'TRANSFER',
+];
+/** The panel's lines, in this order (ADR-0260). */
+export const REORDER_ALERT_KINDS: readonly ReorderAlertKind[] = [
+  'OUT',
+  'LATE',
+  'SURGE',
+  'OVERSTOCK',
+  'TRANSFER',
+  'PLAN',
+];
 
 export const REORDER_STATUS_FILTERS: readonly ReorderStatusFilter[] = [
   'ATTENTION',
@@ -35,6 +59,8 @@ export interface ReorderFilter {
   supplierId?: number;
   categoryId?: number;
   q?: string;
+  /** Only the products of one alert line (ADR-0260). */
+  alert?: ProductAlertKind;
 }
 
 /** The window refreshes itself this often while its tab is in view (ADR-0257). */
@@ -75,6 +101,87 @@ export function useReorder(filter: ReorderFilter) {
 
 const NEVER_KEY = ['procurement', 'reorder-never'] as const;
 const OPTIONS_KEY = ['procurement', 'reorder-options'] as const;
+const ALERTS_KEY = ['procurement', 'reorder-alerts'] as const;
+const BULK_KEY = ['procurement', 'reorder-bulk'] as const;
+
+/** The alerts and the menu's badge are read again this often (ADR-0260). */
+export const REORDER_ALERTS_REFRESH_MS = 60_000;
+
+/** «Анхааруулга» (ADR-0260): every alert line with its count and items, read every minute. */
+export function useReorderAlerts() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...ALERTS_KEY, 'lines'],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/procurement/reorder/alerts', { signal })),
+    placeholderData: keepPreviousData,
+    refetchInterval: REORDER_ALERTS_REFRESH_MS,
+    refetchIntervalInBackground: false,
+  });
+}
+
+/** The menu entry's badge (ADR-0260): the alerts' total, read every minute. */
+export function useReorderAlertCount() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...ALERTS_KEY, 'count'],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/procurement/reorder/alerts/count', { signal })),
+    refetchInterval: REORDER_ALERTS_REFRESH_MS,
+    refetchIntervalInBackground: false,
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * «Саналыг захиалгад нэмэх» (ADR-0260): the supplier's open orders and the products the chosen one
+ * would take. Read when the dialog opens or the order changes, never by the window's refresh.
+ */
+export function useBulkPreview(supplierId: number, orderId: number | undefined) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...BULK_KEY, supplierId, orderId ?? null],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/procurement/reorder/suppliers/{supplierId}/bulk', {
+          params: { path: { supplierId }, query: { orderId } },
+          signal,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** «Нэмэх»: the chosen lines in one request; the window, the alerts and the orders are read again. */
+export function useBulkAdd() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      supplierId: number;
+      orderId: number;
+      replace: boolean;
+      lines: BulkRequestLine[];
+    }) => {
+      const { supplierId, ...body } = input;
+      return unwrap(
+        await api.PUT('/api/v1/procurement/reorder/suppliers/{supplierId}/bulk', {
+          params: { path: { supplierId } },
+          body,
+        }),
+      );
+    },
+    onSuccess: () =>
+      Promise.all(
+        [['procurement', 'reorder'], ALERTS_KEY, ['procurement', 'orders']].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
+  });
+}
 
 /**
  * The «Захиалах» and «Энэ удаа захиалахгүй» dialogs' data (ADR-0258): units, the suggestion and the
@@ -125,8 +232,8 @@ export function useReorderDecisions() {
   const queryClient = useQueryClient();
   const refresh = () =>
     Promise.all(
-      [['procurement', 'reorder'], NEVER_KEY, ['procurement', 'orders']].map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }),
+      [['procurement', 'reorder'], NEVER_KEY, ALERTS_KEY, ['procurement', 'orders']].map(
+        (queryKey) => queryClient.invalidateQueries({ queryKey }),
       ),
     );
   return {
