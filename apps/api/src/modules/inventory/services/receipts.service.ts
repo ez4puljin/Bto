@@ -1110,6 +1110,14 @@ export class ReceiptsService implements OnModuleInit {
     // The VAT rate is frozen with the posting, on the delivery note's date.
     const vatRatePct = await this.vatRateOf(tx, header.supplierId, header.supplierDocDate);
     await tx.update(goodsReceipts).set({ vatRatePct }).where(eq(goodsReceipts.id, id));
+    // Nothing comes in for an INACTIVE product (owner 2026-11-30, ADR-0258 #5); a line marked
+    // «Ирээгүй» brings nothing and is not asked. Last before the stock rows (architecture §5.3).
+    // Under FOR SHARE: a deactivation (FOR UPDATE) waits for this posting, or it for that one.
+    await this.assertActiveProducts(
+      tx,
+      lines.map((line) => line.productId),
+      true,
+    );
     const result = await this.posting.post(tx, ctx, {
       docs: [{ docType: 'GR', docId: id, expectedStatus: 'DRAFT', nextStatus: 'POSTED' }],
       movements: lines.map((line) => ({
@@ -2325,6 +2333,9 @@ export class ReceiptsService implements OnModuleInit {
     const enteredQty = expectedQty === null ? line.enteredQty : new Decimal(0);
     const converted = await this.convert(line.productUnitId, enteredQty, tx);
     const productId = converted.productId;
+    // A line entered by hand brings goods, so never for an INACTIVE product (owner 2026-11-30,
+    // ADR-0258 #5). The order's expected line starts empty; the posting refuses it once counted.
+    if (expectedQty === null) await this.assertActiveProducts(tx, [productId]);
     let warehouseId = (await this.locations.homeOf([productId], tx)).get(productId);
     if (warehouseId === undefined) {
       if (line.warehouseId === undefined || line.warehouseId === null) {
@@ -2369,6 +2380,32 @@ export class ReceiptsService implements OnModuleInit {
       .returning({ id: goodsReceiptLines.id });
     if (!inserted) throw new Error('receipt line not inserted');
     return inserted.id;
+  }
+
+  /**
+   * Refuses goods for an INACTIVE product (owner 2026-11-30, ADR-0258 #5): 409
+   * `RECEIPT_PRODUCT_INACTIVE` naming the first such product by id. `locked` (the posting) reads
+   * the status under the catalog's FOR SHARE, held to the commit.
+   */
+  private async assertActiveProducts(
+    tx: Tx,
+    productIds: readonly number[],
+    locked = false,
+  ): Promise<void> {
+    const ids = [...new Set(productIds)].sort((a, b) => a - b);
+    const rows = locked
+      ? await this.catalog.lockStatusesInTx(tx, ids)
+      : await this.catalog.getMany(ids, tx);
+    const inactive = rows
+      .filter((product) => product.status === 'INACTIVE')
+      .sort((a, b) => a.id - b.id)[0];
+    if (inactive) {
+      throw new AppError('RECEIPT_PRODUCT_INACTIVE', `product ${inactive.id} is inactive`, {
+        productId: inactive.id,
+        sku: inactive.sku,
+        name: inactive.name,
+      });
+    }
   }
 
   /** An entered quantity in base units; a zero (an expected line not arrived) checks only the unit. */

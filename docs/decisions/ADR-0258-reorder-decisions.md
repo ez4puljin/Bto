@@ -67,9 +67,18 @@ plan lets the buyer act on each row without leaving it: a suggested quantity, an
      (architecture §5.3); taking those rows after the product would deadlock with a posting that
      holds them and waits for the product, so the product row alone is the meeting point.
    - **A posting after the deactivation.** `StockPostingService.post` does not check the product's
-     status, and neither does a goods receipt's posting, so a receipt posted after the deactivation
-     puts its stock on the INACTIVE product. That is not changed here: the product page and this
-     tab show the stock, and the product is made active again or its stock written off by hand.
+     status, so a sale return, a transfer, a count or an adjustment posted after the deactivation
+     puts its stock on the INACTIVE product: the product page and this tab show the stock, and the
+     product is made active again or its stock written off by hand.
+   - **A goods receipt refuses an INACTIVE product** (owner 2026-11-30, «Идэвхгүй бараанд орлого
+     авахыг хориглох уу?» → «Тийм, хоригло»). A line entered by hand for one, and the posting of a
+     receipt whose arrived line (`qty_base` > 0) names one, are refused with 409
+     `RECEIPT_PRODUCT_INACTIVE` (`productId`, `sku`, `name`). The posting reads the status under
+     FOR SHARE in id order, after the pricing gate and the receipt's header and before the bins and
+     stock rows of `StockPostingService.post` (the deactivation holds only the product, so no cycle):
+     during a deactivation it waits and then sees INACTIVE; a deactivation during the posting waits
+     and then sees its stock. A purchase order's expected line is still made empty; a draft holding
+     an INACTIVE product stays editable, and the line marked «Ирээгүй» lets the rest post.
    The row stays on the list (shown «Идэвхгүй»), so a product made active again is still not
    suggested.
 6. **Archived orders.** `saveLines` now refuses an archived order (409 `PO_NOT_EDITABLE`,
@@ -88,8 +97,8 @@ plan lets the buyer act on each row without leaving it: a suggested quantity, an
 
 - **Phase 3:** lead time, cycle and safety days per supplier, replacing the three constants.
 - **Phase 4:** orders made from the suggestions in bulk (a whole supplier's suggestions at once).
-- Whether a posting (a receipt above all) should refuse an INACTIVE product is the owner's
-  question; today the posting service does not (#5).
+- Whether a posting other than a goods receipt should refuse an INACTIVE product is open; a goods
+  receipt does since 2026-11-30 (#5).
 
 ## Consequences
 

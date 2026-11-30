@@ -8,6 +8,7 @@ import {
   type ProductDetail,
   type ProductQuery,
   ProductsService,
+  type ProductStatus,
   type ProductSummary,
 } from './products.service';
 
@@ -42,6 +43,14 @@ export interface EbarimtAttributes {
   barcodes: Map<number, string>;
 }
 
+/** A product's status read under FOR SHARE (`lockStatusesInTx`). */
+export interface LockedProductStatus {
+  id: number;
+  sku: string;
+  name: string;
+  status: ProductStatus;
+}
+
 /** Rows per `IN (…)` list, well under PostgreSQL's 65,535 bind parameters. */
 const IN_CHUNK = 10_000;
 
@@ -64,6 +73,23 @@ export class CatalogService {
       .from(products)
       .where(inArray(products.id, [...ids]));
     return this.products.summaries(rows, executor);
+  }
+
+  /**
+   * The products' status held FOR SHARE in id order until the caller's transaction ends (a goods
+   * receipt's posting, ADR-0258 #5): a status change (FOR UPDATE, `ProductBulkService`) waits for
+   * it, or it for the change and then reads the new status; another posting's FOR SHARE or
+   * FOR KEY SHARE does not wait. Missing ids are left out.
+   */
+  async lockStatusesInTx(tx: Tx, ids: readonly number[]): Promise<LockedProductStatus[]> {
+    const sorted = [...new Set(ids)].sort((a, b) => a - b);
+    if (sorted.length === 0) return [];
+    return tx
+      .select({ id: products.id, sku: products.sku, name: products.name, status: products.status })
+      .from(products)
+      .where(inArray(products.id, sorted))
+      .orderBy(asc(products.id))
+      .for('share');
   }
 
   /**
