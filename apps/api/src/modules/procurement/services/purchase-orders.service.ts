@@ -37,6 +37,7 @@ import { type OrderLoad, OrderLoadsService } from './order-loads.service';
 import {
   purchaseOrderLines,
   purchaseOrders,
+  purchaseOrderSkips,
   purchaseOrderSuppliers,
   supplierOrderers,
 } from '../schema';
@@ -363,6 +364,9 @@ export class PurchaseOrdersService {
         .delete(purchaseOrderLines)
         .where(eq(purchaseOrderLines.orderSupplierId, supplier.id))
         .returning();
+      await tx
+        .delete(purchaseOrderSkips)
+        .where(eq(purchaseOrderSkips.orderSupplierId, supplier.id));
       await tx.delete(purchaseOrderSuppliers).where(eq(purchaseOrderSuppliers.id, supplier.id));
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',

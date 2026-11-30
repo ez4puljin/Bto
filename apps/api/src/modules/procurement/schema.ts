@@ -9,6 +9,7 @@ import {
   index,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -274,4 +275,46 @@ export const supplierOrdererHistory = pgTable(
     changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('supplier_orderer_history_supplier_idx').on(t.supplierId, t.effectiveDate, t.id)],
+);
+
+/**
+ * «Энэ удаа захиалахгүй» (ADR-0258): the buyer's decision not to order a product from one supplier
+ * of one order, with its reason. While the row stands the product's line in that order is empty and
+ * its cell cannot be edited; «Буцаах» deletes it.
+ */
+export const purchaseOrderSkips = pgTable(
+  'purchase_order_skips',
+  {
+    orderSupplierId: ref('order_supplier_id')
+      .notNull()
+      .references(() => purchaseOrderSuppliers.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    reason: text('reason').notNull(),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'purchase_order_skips_pkey', columns: [t.orderSupplierId, t.productId] }),
+    index('purchase_order_skips_product_idx').on(t.productId),
+    check('purchase_order_skips_reason', sql`length(${t.reason}) BETWEEN 1 AND 300`),
+  ],
+);
+
+/**
+ * «Огт захиалахгүй» (ADR-0258): a product the buyer never orders again, with its reason. It leaves
+ * the reorder window; «Сэргээх» deletes the row.
+ */
+export const productNeverOrder = pgTable(
+  'product_never_order',
+  {
+    productId: ref('product_id')
+      .primaryKey()
+      .references(() => products.id),
+    reason: text('reason').notNull(),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [check('product_never_order_reason', sql`length(${t.reason}) BETWEEN 1 AND 300`)],
 );

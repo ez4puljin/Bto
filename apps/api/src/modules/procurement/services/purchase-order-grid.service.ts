@@ -22,6 +22,7 @@ import { ProductSuppliersService, SuppliersService } from '../../partners';
 import {
   purchaseOrderLines,
   purchaseOrders,
+  purchaseOrderSkips,
   purchaseOrderSuppliers,
   supplierOrderers,
 } from '../schema';
@@ -144,6 +145,8 @@ export interface GridRow {
   } | null;
   /** May the caller change the ordered quantity now? */
   editable: boolean;
+  /** «Энэ удаа захиалахгүй» in this order (ADR-0258): its reason; the cell is locked meanwhile. */
+  skipReason: string | null;
   /** May the caller type the shipped quantity now? */
   canShip: boolean;
   receipt: GridReceiptLine | null;
@@ -197,7 +200,8 @@ export interface GridChange {
   previous: { productUnitId: number | null; qty: Decimal } | null;
 }
 
-export type GridRefusalReason = 'SCOPE' | 'NO_HOME' | 'NOT_SUPPLIER' | 'NO_LINE';
+/** SKIPPED: «Энэ удаа захиалахгүй» stands for the product in this order (ADR-0258). */
+export type GridRefusalReason = 'SCOPE' | 'NO_HOME' | 'NOT_SUPPLIER' | 'NO_LINE' | 'SKIPPED';
 
 export interface GridSaveResult {
   applied: number;
@@ -278,11 +282,16 @@ export class PurchaseOrderGridService {
     query: GridQuery,
   ): Promise<GridPage> {
     const supplier = await this.orderSupplier(orderId, supplierId);
+    const [order] = await this.db
+      .select({ archivedAt: purchaseOrders.archivedAt })
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, orderId));
     const lines = await this.db
       .select()
       .from(purchaseOrderLines)
       .where(eq(purchaseOrderLines.orderSupplierId, supplier.id));
     const lineOf = new Map(lines.map((line) => [line.productId, line]));
+    const skips = await skipsOf(this.db, supplier.id);
     const main = await this.links.productIdsWhere({
       field: 'supplier',
       op: 'MAIN_IN',
@@ -316,7 +325,8 @@ export class PurchaseOrderGridService {
     const offset = typeof after?.offset === 'number' ? after.offset : 0;
     const pageIds = ids.slice(offset, offset + limit);
     const ordererId = await ordererOf(this.db, supplierId);
-    const right = editRight(ctx, supplier.status, ordererId);
+    // An archived order takes no quantities (ADR-0258).
+    const right = order?.archivedAt ? null : editRight(ctx, supplier.status, ordererId);
     const shipping = canShip(ctx, supplier.status, ordererId);
     const monthStart = businessMonthStart();
     const outflowFrom = addMonths(monthStart, -1);
@@ -324,7 +334,7 @@ export class PurchaseOrderGridService {
     const salesFrom = addMonths(monthStart, -SALES_MONTHS);
     const receipt = await this.receiptOf(ctx, supplier);
     const describe = (productIds: readonly number[]) =>
-      this.describe(ctx, supplier, productIds, homes, lineOf, right, shipping, receipt, {
+      this.describe(ctx, supplier, productIds, homes, lineOf, skips, right, shipping, receipt, {
         outflowFrom,
         outflowTo,
         salesFrom,
@@ -393,7 +403,13 @@ export class PurchaseOrderGridService {
       throw invalid('changes', 'unique', 'one change per product and field');
     }
     return inTransaction(this.db, async (tx) => {
-      const { supplier } = await lockOrderSupplier(tx, orderId, supplierId);
+      const { order, supplier } = await lockOrderSupplier(tx, orderId, supplierId);
+      if (order.archivedAt !== null) {
+        throw new AppError('PO_NOT_EDITABLE', `order ${orderId} is archived`, {
+          status: supplier.status,
+          reason: 'ARCHIVED',
+        });
+      }
       const ordererId = await ordererOf(tx, supplierId);
       const right = editRight(ctx, supplier.status, ordererId);
       const shipping = canShip(ctx, supplier.status, ordererId);
@@ -429,6 +445,7 @@ export class PurchaseOrderGridService {
       );
       const mains = await this.links.mainSupplierOf(productIds, tx);
       const homes = await this.locations.homeOf(productIds, tx);
+      const skips = await skipsOf(tx, supplier.id);
       const result: GridSaveResult = { applied: 0, conflicts: [], refused: [] };
       const audits: { productId: number; before: unknown; after: unknown }[] = [];
       for (const change of changes) {
@@ -476,6 +493,11 @@ export class PurchaseOrderGridService {
         }
         if (!right.all && !canWriteHome(ctx, homeId)) {
           result.refused.push({ productId: change.productId, reason: 'SCOPE' });
+          continue;
+        }
+        // «Энэ удаа захиалахгүй» keeps the line empty until it is undone (ADR-0258).
+        if (skips.has(change.productId) && change.qty !== null && change.qty.gt(0)) {
+          result.refused.push({ productId: change.productId, reason: 'SKIPPED' });
           continue;
         }
         if (!sameCell(line, change.previous)) {
@@ -1015,6 +1037,7 @@ export class PurchaseOrderGridService {
     productIds: readonly number[],
     homes: Map<number, number>,
     lineOf: Map<number, typeof purchaseOrderLines.$inferSelect>,
+    skips: Map<number, string>,
     right: EditRight,
     shipping: boolean,
     receipt: { detail: ReceiptDetail; costing: ReceiptCosting | null } | null,
@@ -1092,7 +1115,12 @@ export class PurchaseOrderGridService {
                 shippedQty: line.shippedQty,
               }
             : null,
-          editable: right !== null && home !== undefined && (right.all || canWriteHome(ctx, home)),
+          editable:
+            right !== null &&
+            home !== undefined &&
+            !skips.has(productId) &&
+            (right.all || canWriteHome(ctx, home)),
+          skipReason: skips.get(productId) ?? null,
           canShip: shipping && line !== undefined,
           receipt: received
             ? {
@@ -1134,6 +1162,15 @@ export class PurchaseOrderGridService {
     const suppliers = await this.suppliers.getMany([...new Set(rows.map((row) => row.supplierId))]);
     return new Map(suppliers.map((supplier) => [supplier.id, supplier.name]));
   }
+}
+
+/** productId → reason of the «Энэ удаа захиалахгүй» decisions of one order supplier (ADR-0258). */
+async function skipsOf(executor: Db | Tx, orderSupplierId: number): Promise<Map<number, string>> {
+  const rows = await executor
+    .select({ productId: purchaseOrderSkips.productId, reason: purchaseOrderSkips.reason })
+    .from(purchaseOrderSkips)
+    .where(eq(purchaseOrderSkips.orderSupplierId, orderSupplierId));
+  return new Map(rows.map((row) => [row.productId, row.reason]));
 }
 
 /** The cell as stored equals the value the page opened with (both empty counts as equal). */

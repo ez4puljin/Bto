@@ -154,6 +154,8 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.purchase_order_loads': empty(DOCUMENT),
   'public.purchase_order_load_lines': empty(DOCUMENT),
   'public.purchase_order_invoice_checks': empty(DOCUMENT),
+  'public.purchase_order_skips': empty(DOCUMENT),
+  'public.product_never_order': copy('the buyer’s «Огт захиалахгүй» products (ADR-0258)'),
 
   // --- sales
   'public.sales_boards': copy(),

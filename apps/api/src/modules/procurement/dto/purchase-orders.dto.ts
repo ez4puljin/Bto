@@ -49,7 +49,7 @@ const queryBoolean = ({ value }: { value: unknown }) => {
 
 const GRID_FILTERS = ['ALL', 'ORDERED', 'BELOW_MIN'] as const;
 const GRID_FIELDS = ['ORDERED', 'SHIPPED'] as const;
-const GRID_REFUSALS = ['SCOPE', 'NO_HOME', 'NOT_SUPPLIER', 'NO_LINE'] as const;
+const GRID_REFUSALS = ['SCOPE', 'NO_HOME', 'NOT_SUPPLIER', 'NO_LINE', 'SKIPPED'] as const;
 const ARRIVAL_REFUSALS = ['SCOPE', 'CONFIRMED', 'NOT_FOUND'] as const;
 
 @ApiSchema({ name: 'PurchaseOrderSupplier' })
@@ -596,6 +596,12 @@ export class GridRowDto {
   lastPriceDate?: string | null;
   @ApiProperty({ type: GridLineDto, nullable: true }) line: GridLineDto | null;
   @ApiProperty({ description: 'May the caller change the ordered quantity now' }) editable: boolean;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '«Энэ удаа захиалахгүй» in this order (ADR-0258): the reason; the cell is locked',
+  })
+  skipReason: string | null;
   @ApiProperty({ description: 'May the caller type the shipped quantity now' }) canShip: boolean;
   @ApiProperty({ type: GridReceiptLineDto, nullable: true }) receipt: GridReceiptLineDto | null;
   @ApiProperty({ description: 'A receipt line of a product not on the order' }) extra: boolean;

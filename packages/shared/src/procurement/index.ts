@@ -80,6 +80,8 @@ export const PO_GRID_PAGE = 200;
 export const MAX_PO_CHANGES = 2000;
 /** The history screen's page. */
 export const PO_HISTORY_PAGE = 100;
+/** The longest reason of a reorder decision, «Энэ удаа» or «Огт захиалахгүй» (ADR-0258). */
+export const REORDER_REASON_MAX = 300;
 
 /**
  * A base quantity as boxes × loose pieces of a unit (`factor` pieces per box): 50 pieces of a box
@@ -162,5 +164,7 @@ export const PO_HISTORY_KINDS = [
   'LOAD_REMOVED',
   'LOADED',
   'INVOICE_CHECKED',
+  'SKIPPED',
+  'UNSKIPPED',
 ] as const;
 export type PoHistoryKind = (typeof PO_HISTORY_KINDS)[number];

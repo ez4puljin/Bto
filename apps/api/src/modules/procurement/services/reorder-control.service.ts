@@ -2,22 +2,39 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import { type PoSupplierStatus } from '@tugeel/shared/procurement';
 import { addDays, addMonths, businessMonthStart, daysInMonth } from '@tugeel/shared/time';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { invalid } from '../../../common/errors/app-error';
 import { decodeCursor, encodeCursor } from '../../../common/pagination/page';
-import { CatalogService, ProductQueryService } from '../../catalog';
+import { CatalogService, ProductQueryService, UnitConversionService } from '../../catalog';
 import { OrgService } from '../../identity';
 import { ProductLocationsService, StockQueryService } from '../../inventory';
 import { ProductSuppliersService, SuppliersService } from '../../partners';
-import { purchaseOrderLines, purchaseOrders, purchaseOrderSuppliers } from '../schema';
+import {
+  productNeverOrder,
+  purchaseOrderLines,
+  purchaseOrders,
+  purchaseOrderSkips,
+  purchaseOrderSuppliers,
+} from '../schema';
 
+/** The owner's numbers (ADR-0257, ADR-0258); phase 3 makes them per supplier. Delivery, days. */
+export const REORDER_LEAD_DAYS = 5;
+/** The days until the next order of the same supplier. */
+export const REORDER_CYCLE_DAYS = 15;
+/** Safety stock, days. */
+export const REORDER_SAFETY_DAYS = 7;
 /**
- * Days of cover below which a product is «Дуусаж буй» (ADR-0257): the owner's delivery of about
- * 5 days plus 7 days of safety stock. Phase 3 makes the lead time and the safety days per supplier.
+ * Days of cover below which a product is «Дуусаж буй» (ADR-0257): the delivery plus the safety
+ * stock.
  */
-export const REORDER_ATTENTION_DAYS = 12;
+export const REORDER_ATTENTION_DAYS = REORDER_LEAD_DAYS + REORDER_SAFETY_DAYS;
+/**
+ * The days of sales an order should bring the company up to (ADR-0258): the delivery, the days to
+ * the next order and the safety stock — 27.
+ */
+export const REORDER_TARGET_DAYS = REORDER_LEAD_DAYS + REORDER_CYCLE_DAYS + REORDER_SAFETY_DAYS;
 /** The sales averages look back this many full calendar months. */
 export const REORDER_SALES_MONTHS = 3;
 /** One page of the window. */
@@ -38,6 +55,8 @@ export const ON_THE_WAY_STATUSES: readonly PoSupplierStatus[] = [
 ];
 /** From these on the supplier's shipped quantity, where typed, replaces the ordered one. */
 const SHIPPED_STATUSES: readonly PoSupplierStatus[] = ['SHIPPING', 'IN_TRANSIT'];
+/** «Энэ удаа захиалахгүй» stands while its supplier is before this status (ADR-0258). */
+const SKIP_ENDS_AT: PoSupplierStatus = 'RECEIVED';
 
 /** The location kinds the window counts. */
 const LOCATION_KINDS = ['WHOLESALE', 'STORE'] as const;
@@ -88,6 +107,45 @@ export interface ReorderLocationRow extends ReorderFigures {
   warehouseId: number;
 }
 
+/** The unit an order is suggested in: the default purchase unit, or the base unit (ADR-0258). */
+export interface ReorderUnit {
+  id: number;
+  name: string;
+  factor: Decimal;
+}
+
+/**
+ * The suggested order over every location (ADR-0258): the target less what is available and on
+ * the way, rounded up to whole units of `unit`; `qty` in that unit, `base` in base units.
+ */
+export interface ReorderSuggestion {
+  /** The stock to reach, base units: the summed maximum, or 27 days of sales. */
+  target: Decimal;
+  qty: Decimal;
+  base: Decimal;
+  /** Null when nothing is suggested. */
+  unit: ReorderUnit | null;
+}
+
+/** An open order where the buyer chose «Энэ удаа захиалахгүй» for the product (ADR-0258). */
+export interface ReorderSkip {
+  orderId: number;
+  orderNumber: string;
+  supplierId: number;
+  reason: string;
+}
+
+/** What the suggestion reads of a product over every location of the window (ADR-0258). */
+export interface CompanyFigures {
+  available: Decimal;
+  onTheWay: Decimal;
+  /** Σ of the window's sales, transfers between the locations taken out. */
+  sales: Decimal;
+  /** Σ of the maximums set; null when none is set. */
+  maxQty: Decimal | null;
+  salesDays: number;
+}
+
 export interface ReorderRow extends ReorderFigures {
   productId: number;
   sku: string;
@@ -98,6 +156,10 @@ export interface ReorderRow extends ReorderFigures {
   mainSupplierName: string | null;
   /** One line per location of the scope where the product has anything (scopes of several). */
   locations: ReorderLocationRow[];
+  /** Over every location, whatever the scope (ADR-0258). */
+  suggestion: ReorderSuggestion;
+  /** The newest open order where it is not ordered this time; null: none. */
+  skip: ReorderSkip | null;
 }
 
 export interface ReorderPage {
@@ -105,14 +167,19 @@ export interface ReorderPage {
   nextCursor: string | null;
   /** The rows the filters keep, the status included. */
   total: number;
-  /** The rows of each status under the other filters: the filter bar's counts. */
+  /**
+   * The rows of each status under the other filters: the filter bar's counts. A product out or
+   * running low that is not ordered this time on an open order counts in `skipped` instead.
+   */
   counts: Record<ReorderStatus, number>;
+  skipped: number;
   locations: ReorderLocation[];
   /** The sales window, business dates, both ends included. */
   salesFrom: string;
   salesTo: string;
   salesDays: number;
   attentionDays: number;
+  targetDays: number;
   refreshedAt: Date;
 }
 
@@ -132,6 +199,19 @@ interface Cell {
 }
 
 const ZERO = new Decimal(0);
+const NOTHING: ReorderSuggestion = { target: ZERO, qty: ZERO, base: ZERO, unit: null };
+
+/** The sales window: the last full calendar months, business dates, both ends included. */
+function salesWindow(now: Date): { salesFrom: string; salesTo: string; salesDays: number } {
+  const monthStart = businessMonthStart(now);
+  const salesFrom = addMonths(monthStart, -REORDER_SALES_MONTHS);
+  const salesTo = addDays(monthStart, -1);
+  let salesDays = 0;
+  for (let month = 0; month < REORDER_SALES_MONTHS; month += 1) {
+    salesDays += daysInMonth(addMonths(salesFrom, month).slice(0, 7));
+  }
+  return { salesFrom, salesTo, salesDays };
+}
 
 /** A location's outflow over the window and, of it, the transfers to each store. */
 interface Outflow {
@@ -183,6 +263,30 @@ export function reorderFigures(
   };
 }
 
+/**
+ * The suggested quantity over every location (ADR-0258), base units before rounding: the target —
+ * the summed maximum when one is set above 0, otherwise the daily average sales ×
+ * `REORDER_TARGET_DAYS` — less what is available and on the way, never below 0.
+ */
+export function reorderNeed(
+  figures: Pick<CompanyFigures, 'available' | 'onTheWay' | 'sales' | 'maxQty' | 'salesDays'>,
+): { target: Decimal; need: Decimal } {
+  const target =
+    figures.maxQty !== null && figures.maxQty.gt(0)
+      ? figures.maxQty
+      : figures.sales.gt(0) && figures.salesDays > 0
+        ? figures.sales.times(REORDER_TARGET_DAYS).div(figures.salesDays)
+        : ZERO;
+  const need = target.minus(figures.available).minus(figures.onTheWay);
+  return { target, need: need.gt(0) ? need : ZERO };
+}
+
+/** A base quantity in whole units of `factor` pieces, rounded up (ADR-0258). */
+export function wholeUnitsUp(base: Decimal, factor: Decimal): Decimal {
+  if (base.lte(0)) return ZERO;
+  return base.div(factor.gt(0) ? factor : 1).ceil();
+}
+
 const RANK: Record<ReorderStatus, number> = { OUT: 0, LOW: 1, OK: 2 };
 
 /**
@@ -207,6 +311,7 @@ export class ReorderControlService {
     @Inject(DB) private readonly db: Db,
     private readonly org: OrgService,
     private readonly catalog: CatalogService,
+    private readonly units: UnitConversionService,
     private readonly productQuery: ProductQueryService,
     private readonly links: ProductSuppliersService,
     private readonly suppliers: SuppliersService,
@@ -215,14 +320,9 @@ export class ReorderControlService {
   ) {}
 
   async list(query: ReorderQuery, now: Date = new Date()): Promise<ReorderPage> {
-    const all = (await this.org.listWarehouses())
-      .filter(
-        (row): row is typeof row & { kind: ReorderLocation['kind'] } =>
-          row.status === 'ACTIVE' &&
-          (LOCATION_KINDS as readonly string[]).includes(row.kind) &&
-          (!query.storesOnly || row.kind === 'STORE'),
-      )
-      .map((row) => ({ id: row.id, code: row.code, name: row.name, kind: row.kind }));
+    const all = (await this.windowLocations()).filter(
+      (row) => !query.storesOnly || row.kind === 'STORE',
+    );
     let scope = all;
     if (query.warehouseId !== undefined) {
       scope = all.filter((row) => row.id === query.warehouseId);
@@ -236,13 +336,7 @@ export class ReorderControlService {
     // to a product without a home too.
     const everywhere = query.warehouseId === undefined && !query.storesOnly;
 
-    const monthStart = businessMonthStart(now);
-    const salesFrom = addMonths(monthStart, -REORDER_SALES_MONTHS);
-    const salesTo = addDays(monthStart, -1);
-    let salesDays = 0;
-    for (let month = 0; month < REORDER_SALES_MONTHS; month += 1) {
-      salesDays += daysInMonth(addMonths(salesFrom, month).slice(0, 7));
-    }
+    const { salesFrom, salesTo, salesDays } = salesWindow(now);
 
     const onlyIds =
       query.supplierId === undefined
@@ -265,7 +359,10 @@ export class ReorderControlService {
             },
             PRODUCT_CAP,
           );
-    const ids = indexed.map((row) => row.id);
+    // «Огт захиалахгүй» leaves the window altogether (ADR-0258).
+    const never = await this.neverOrdered();
+    const ids = indexed.map((row) => row.id).filter((id) => !never.has(id));
+    const skips = await this.openSkips(ids);
 
     // productId → warehouseId → cell (scope locations only), and the product's home.
     const cells = new Map<number, Map<number, Cell>>();
@@ -333,8 +430,9 @@ export class ReorderControlService {
 
     // The window's rows: products with anything in the scope, with their figures over it.
     const counts: Record<ReorderStatus, number> = { OUT: 0, LOW: 0, OK: 0 };
+    let skipped = 0;
     const order = new Map(ids.map((id, index) => [id, index]));
-    const rows: { productId: number; figures: ReorderFigures }[] = [];
+    const rows: { productId: number; figures: ReorderFigures; held: boolean }[] = [];
     for (const productId of ids) {
       const byWarehouse = cells.get(productId);
       const extra = homeless.get(productId);
@@ -355,16 +453,21 @@ export class ReorderControlService {
       }
       if (extra !== undefined) sum.onTheWay = sum.onTheWay.plus(extra);
       const figures = reorderFigures(sum, salesDays);
-      counts[figures.status] += 1;
-      rows.push({ productId, figures });
+      // Not ordered this time on an open order: out of the views that need attention (ADR-0258).
+      const held = figures.status !== 'OK' && skips.has(productId);
+      if (held) skipped += 1;
+      else counts[figures.status] += 1;
+      rows.push({ productId, figures, held });
     }
     const status = query.status ?? 'ATTENTION';
     const kept = rows.filter((row) =>
       status === 'ALL'
         ? true
-        : status === 'ATTENTION'
-          ? row.figures.status !== 'OK'
-          : row.figures.status === status,
+        : row.held
+          ? false
+          : status === 'ATTENTION'
+            ? row.figures.status !== 'OK'
+            : row.figures.status === status,
     );
     kept.sort((a, b) => {
       const rank = RANK[a.figures.status] - RANK[b.figures.status];
@@ -387,10 +490,12 @@ export class ReorderControlService {
         : 0;
     const page = kept.slice(offset, offset + limit);
     const pageIds = page.map((row) => row.productId);
-    const [products, mains] = await Promise.all([
+    const [products, mains, company] = await Promise.all([
       this.catalog.getMany(pageIds),
       this.links.mainSupplierOf(pageIds),
+      this.companyFigures(pageIds, now),
     ]);
+    const suggestions = await this.suggestionsOf(company);
     const productOf = new Map(products.map((product) => [product.id, product]));
     const supplierNames = new Map(
       (await this.suppliers.getMany([...new Set(mains.values())])).map((row) => [row.id, row.name]),
@@ -418,6 +523,8 @@ export class ReorderControlService {
                   : [];
               })
             : [],
+          suggestion: suggestions.get(row.productId) ?? NOTHING,
+          skip: skips.get(row.productId) ?? null,
         },
       ];
     });
@@ -426,13 +533,160 @@ export class ReorderControlService {
       nextCursor: offset + limit < kept.length ? encodeCursor({ offset: offset + limit }) : null,
       total: kept.length,
       counts,
+      skipped,
       locations: scope,
       salesFrom,
       salesTo,
       salesDays,
       attentionDays: REORDER_ATTENTION_DAYS,
+      targetDays: REORDER_TARGET_DAYS,
       refreshedAt: now,
     };
+  }
+
+  /**
+   * Each product's figures over every location of the window, whatever a page's scope (ADR-0258):
+   * goods come into the home warehouse and go on to the supermarket by transfer, so the order is
+   * suggested for the company. Available and the maximums summed over the ACTIVE wholesale and
+   * store locations, everything on the way, and the window's sales with the transfers between
+   * those locations taken out.
+   */
+  async companyFigures(
+    productIds: readonly number[],
+    now: Date = new Date(),
+  ): Promise<Map<number, CompanyFigures>> {
+    const result = new Map<number, CompanyFigures>();
+    if (productIds.length === 0) return result;
+    const { salesFrom, salesTo, salesDays } = salesWindow(now);
+    const counted = new Set((await this.windowLocations()).map((row) => row.id));
+    const of = (productId: number): CompanyFigures => {
+      let figures = result.get(productId);
+      if (!figures) {
+        figures = { available: ZERO, onTheWay: ZERO, sales: ZERO, maxQty: null, salesDays };
+        result.set(productId, figures);
+      }
+      return figures;
+    };
+    for (const id of productIds) of(id);
+    for (let at = 0; at < productIds.length; at += SLICE) {
+      const slice = productIds.slice(at, at + SLICE);
+      const [levels, balances] = await Promise.all([
+        this.locations.ofProductIds(slice),
+        this.stock.balancesOf(slice),
+      ]);
+      for (const level of levels) {
+        if (!counted.has(level.warehouseId) || level.maxQty === null) continue;
+        const figures = of(level.productId);
+        figures.maxQty = (figures.maxQty ?? ZERO).plus(level.maxQty);
+      }
+      for (const [productId, list] of balances) {
+        for (const balance of list) {
+          if (!counted.has(balance.warehouseId)) continue;
+          const figures = of(productId);
+          figures.available = figures.available.plus(balance.available);
+        }
+      }
+    }
+    for (const [productId, qty] of await this.onTheWay(productIds)) {
+      of(productId).onTheWay = qty;
+    }
+    for (const [productId, byWarehouse] of await this.salesOf(productIds, salesFrom, salesTo)) {
+      const figures = of(productId);
+      for (const [warehouseId, outflow] of byWarehouse) {
+        if (!counted.has(warehouseId)) continue;
+        figures.sales = figures.sales.plus(outflow.total);
+        for (const [storeId, qty] of outflow.toStores) {
+          if (counted.has(storeId)) figures.sales = figures.sales.minus(qty);
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * The suggestion of each product (ADR-0258), in whole units of its default purchase unit (the
+   * base unit when none is marked); the unit is looked up only where something is suggested.
+   */
+  async suggestionsOf(
+    company: Map<number, CompanyFigures>,
+  ): Promise<Map<number, ReorderSuggestion>> {
+    const needs = new Map<number, { target: Decimal; need: Decimal }>();
+    for (const [productId, figures] of company) needs.set(productId, reorderNeed(figures));
+    const wanted = [...needs].filter(([, value]) => value.need.gt(0)).map(([id]) => id);
+    const units = await this.purchaseUnitsOf(wanted);
+    const result = new Map<number, ReorderSuggestion>();
+    for (const [productId, { target, need }] of needs) {
+      const unit = units.get(productId) ?? null;
+      if (need.isZero() || unit === null) {
+        result.set(productId, { target, qty: ZERO, base: ZERO, unit: null });
+        continue;
+      }
+      const qty = wholeUnitsUp(need, unit.factor);
+      result.set(productId, { target, qty, base: qty.times(unit.factor), unit });
+    }
+    return result;
+  }
+
+  /**
+   * Each product's default purchase unit (`product_units.is_default_purchase`), its base unit when
+   * none is marked: one statement through the catalog's unit service for the whole page.
+   */
+  async purchaseUnitsOf(productIds: readonly number[]): Promise<Map<number, ReorderUnit>> {
+    const units = await this.units.defaultPurchaseUnits(productIds);
+    return new Map(
+      [...units].map(([productId, unit]) => [
+        productId,
+        { id: unit.unitId, name: unit.uomName, factor: unit.factorToBase },
+      ]),
+    );
+  }
+
+  /** The products the buyer never orders again («Огт захиалахгүй», ADR-0258). */
+  async neverOrdered(): Promise<Set<number>> {
+    const rows = await this.db
+      .select({ productId: productNeverOrder.productId })
+      .from(productNeverOrder);
+    return new Set(rows.map((row) => row.productId));
+  }
+
+  /**
+   * «Энэ удаа захиалахгүй» on open orders (ADR-0258): order suppliers before «Орлого авсан», orders
+   * not archived; the newest order per product.
+   */
+  async openSkips(productIds: readonly number[]): Promise<Map<number, ReorderSkip>> {
+    const result = new Map<number, ReorderSkip>();
+    if (productIds.length === 0) return result;
+    const rows = await this.db
+      .select({
+        productId: purchaseOrderSkips.productId,
+        reason: purchaseOrderSkips.reason,
+        orderId: purchaseOrders.id,
+        orderNumber: purchaseOrders.number,
+        supplierId: purchaseOrderSuppliers.supplierId,
+      })
+      .from(purchaseOrderSkips)
+      .innerJoin(
+        purchaseOrderSuppliers,
+        eq(purchaseOrderSuppliers.id, purchaseOrderSkips.orderSupplierId),
+      )
+      .innerJoin(purchaseOrders, eq(purchaseOrders.id, purchaseOrderSuppliers.orderId))
+      .where(
+        and(ne(purchaseOrderSuppliers.status, SKIP_ENDS_AT), isNull(purchaseOrders.archivedAt)),
+      )
+      .orderBy(purchaseOrders.id);
+    const wanted = new Set(productIds);
+    for (const row of rows) if (wanted.has(row.productId)) result.set(row.productId, row);
+    return result;
+  }
+
+  /** The ACTIVE wholesale and store locations: the locations the window counts. */
+  private async windowLocations(): Promise<ReorderLocation[]> {
+    return (await this.org.listWarehouses())
+      .filter(
+        (row): row is typeof row & { kind: ReorderLocation['kind'] } =>
+          row.status === 'ACTIVE' && (LOCATION_KINDS as readonly string[]).includes(row.kind),
+      )
+      .map((row) => ({ id: row.id, code: row.code, name: row.name, kind: row.kind }));
   }
 
   /**

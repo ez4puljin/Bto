@@ -16,6 +16,7 @@ import { OrderProgressService } from './services/order-progress.service';
 import { PurchaseOrderGridService } from './services/purchase-order-grid.service';
 import { PurchaseOrdersService } from './services/purchase-orders.service';
 import { ReorderControlService } from './services/reorder-control.service';
+import { ReorderDecisionsService } from './services/reorder-decisions.service';
 import { SupplierOrderersService } from './services/supplier-orderers.service';
 
 /**
@@ -34,6 +35,7 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
     OrderLoadsService,
     InvoiceCheckFlowService,
     ReorderControlService,
+    ReorderDecisionsService,
     { provide: RECEIPT_PROGRESS, useExisting: OrderProgressService },
   ],
   exports: [
@@ -44,6 +46,7 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
     OrderLoadsService,
     InvoiceCheckFlowService,
     ReorderControlService,
+    ReorderDecisionsService,
     RECEIPT_PROGRESS,
   ],
 })

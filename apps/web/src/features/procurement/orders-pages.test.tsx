@@ -119,6 +119,7 @@ const COLA: Schemas['PurchaseOrderGridRow'] = {
   lastPriceDate: '2026-10-01',
   line: { productUnitId: 101, qty: '2', qtyBase: '24', shippedQty: null },
   editable: true,
+  skipReason: null,
   canShip: false,
   receipt: null,
   extra: false,
@@ -631,10 +632,13 @@ describe('a new order with every supplier', () => {
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]?.body).toMatchObject({ note: null, supplierIds: [31, 32] });
     expect(posted[0]?.key).toMatch(/[0-9a-f-]{36}/);
-    // The toast comes once the order's own page has loaded, slow on a machine under load.
-    expect(await screen.findByRole('status', {}, { timeout: 5_000 })).toHaveTextContent(
-      'PO-2026-000007 захиалга үүслээ',
-    );
+    // The toast is shown at once, but it stays hidden from the accessibility tree (aria-hidden)
+    // while the create dialog is still open over the page. A failed `getByRole` builds its message
+    // from every role of the whole order page, which takes seconds there: asked too early, the
+    // next try comes after the 4-second toast has gone. So wait cheaply for the dialog to close,
+    // then the toast is found at the first try.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByRole('status')).toHaveTextContent('PO-2026-000007 захиалга үүслээ');
   }, 20_000);
 
   it('keeps the groups of a large order closed until one is opened or filtered', async () => {

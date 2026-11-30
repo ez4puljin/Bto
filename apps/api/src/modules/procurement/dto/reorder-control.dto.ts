@@ -1,7 +1,26 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { PO_SUPPLIER_STATUSES, REORDER_REASON_MAX } from '@tugeel/shared/procurement';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+import { NEVER_PAGE } from '../services/reorder-decisions.service';
 import { REORDER_PAGE } from '../services/reorder-control.service';
+
+const QTY = /^\d{1,11}(\.\d{1,3})?$/;
+const PRODUCT_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
+const REFUSALS = ['SCOPE', 'NO_HOME', 'NOT_SUPPLIER', 'NO_LINE', 'SKIPPED'] as const;
+const trimmed = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
 
 const STATUS_FILTERS = ['ATTENTION', 'ALL', 'OUT', 'LOW', 'OK'] as const;
 const STATUSES = ['OUT', 'LOW', 'OK'] as const;
@@ -82,6 +101,36 @@ export class ReorderLocationRowDto extends ReorderFiguresDto {
   @ApiProperty() warehouseId: number;
 }
 
+@ApiSchema({ name: 'ReorderUnit' })
+export class ReorderUnitDto {
+  @ApiProperty() id: number;
+  @ApiProperty() name: string;
+  @ApiProperty({ description: 'Base units per unit' }) factor: string;
+}
+
+@ApiSchema({ name: 'ReorderSuggestion' })
+export class ReorderSuggestionDto {
+  @ApiProperty({ description: 'The stock to reach over every location, base units' })
+  target: string;
+  @ApiProperty({ description: 'Whole units of `unit` to order; 0: nothing suggested' })
+  qty: string;
+  @ApiProperty({ description: 'The same in base units' }) base: string;
+  @ApiProperty({
+    type: ReorderUnitDto,
+    nullable: true,
+    description: 'The default purchase unit (the base unit when none); null when nothing',
+  })
+  unit: ReorderUnitDto | null;
+}
+
+@ApiSchema({ name: 'ReorderSkip' })
+export class ReorderSkipDto {
+  @ApiProperty() orderId: number;
+  @ApiProperty() orderNumber: string;
+  @ApiProperty() supplierId: number;
+  @ApiProperty() reason: string;
+}
+
 @ApiSchema({ name: 'ReorderRow' })
 export class ReorderRowDto extends ReorderFiguresDto {
   @ApiProperty() productId: number;
@@ -96,6 +145,14 @@ export class ReorderRowDto extends ReorderFiguresDto {
     description: 'One line per location of a scope of several where the product has anything',
   })
   locations: ReorderLocationRowDto[];
+  @ApiProperty({ type: ReorderSuggestionDto, description: 'Over every location (ADR-0258)' })
+  suggestion: ReorderSuggestionDto;
+  @ApiProperty({
+    type: ReorderSkipDto,
+    nullable: true,
+    description: '«Энэ удаа захиалахгүй» on an open order (the newest)',
+  })
+  skip: ReorderSkipDto | null;
 }
 
 @ApiSchema({ name: 'ReorderLocation' })
@@ -120,6 +177,11 @@ export class ReorderPageDto {
   @ApiProperty({ description: 'Rows the filters keep, the status included' }) total: number;
   @ApiProperty({ type: ReorderCountsDto, description: 'Rows per status under the other filters' })
   counts: ReorderCountsDto;
+  @ApiProperty({
+    description:
+      'Out or running low but not ordered this time on an open order (left out of counts)',
+  })
+  skipped: number;
   @ApiProperty({ type: [ReorderLocationDto], description: 'The locations of the scope' })
   locations: ReorderLocationDto[];
   @ApiProperty({ description: 'First day of the sales window (YYYY-MM-DD)' }) salesFrom: string;
@@ -127,5 +189,170 @@ export class ReorderPageDto {
   @ApiProperty() salesDays: number;
   @ApiProperty({ description: 'Days of cover below which a product is running low' })
   attentionDays: number;
+  @ApiProperty({ description: 'Days of sales a suggested order brings the stock up to' })
+  targetDays: number;
   @ApiProperty({ type: String, format: 'date-time' }) refreshedAt: string;
+}
+
+@ApiSchema({ name: 'ReorderDecisionUnit' })
+export class DecisionUnitDto {
+  @ApiProperty() id: number;
+  @ApiProperty() name: string;
+  @ApiProperty() factor: string;
+  @ApiProperty() isBase: boolean;
+}
+
+@ApiSchema({ name: 'ReorderDecisionLine' })
+export class DecisionLineDto {
+  @ApiProperty() productUnitId: number;
+  @ApiProperty() qty: string;
+}
+
+@ApiSchema({ name: 'ReorderDecisionOrder' })
+export class DecisionOrderDto {
+  @ApiProperty() orderId: number;
+  @ApiProperty() orderNumber: string;
+  @ApiProperty({ type: String, format: 'date' }) orderDate: string;
+  @ApiProperty({ enum: PO_SUPPLIER_STATUSES }) status: (typeof PO_SUPPLIER_STATUSES)[number];
+  @ApiProperty({ type: DecisionLineDto, nullable: true }) line: DecisionLineDto | null;
+  @ApiProperty({ type: String, nullable: true }) skipReason: string | null;
+  @ApiProperty({ description: 'May the caller change the product’s cell in this order' })
+  canEdit: boolean;
+}
+
+@ApiSchema({ name: 'ReorderDecisionOptions' })
+export class DecisionOptionsDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ type: Number, nullable: true }) mainSupplierId: number | null;
+  @ApiProperty({ type: String, nullable: true }) mainSupplierName: string | null;
+  @ApiProperty({ type: Number, nullable: true }) homeWarehouseId: number | null;
+  @ApiProperty({ type: [DecisionUnitDto] }) units: DecisionUnitDto[];
+  @ApiProperty({ description: 'The default purchase unit' }) defaultUnitId: number;
+  @ApiProperty({ type: ReorderSuggestionDto }) suggestion: ReorderSuggestionDto;
+  @ApiProperty({
+    type: [DecisionOrderDto],
+    description: 'Open orders with the main supplier in an editable status, newest first',
+  })
+  orders: DecisionOrderDto[];
+}
+
+@ApiSchema({ name: 'ReorderOrderRequest' })
+export class DecisionOrderRequestDto {
+  @ApiProperty() @IsInt() @Min(1) orderId: number;
+  @ApiProperty() @IsInt() @Min(1) productUnitId: number;
+  @ApiProperty({ description: 'The quantity in that unit, above 0' }) @Matches(QTY) qty: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'The line’s unit the dialog showed' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  previousUnitId: number | null;
+  @ApiProperty({ type: String, nullable: true, description: 'The line’s quantity it showed' })
+  @IsOptional()
+  @Matches(QTY)
+  previousQty: string | null;
+}
+
+@ApiSchema({ name: 'ReorderSkipRequest' })
+export class DecisionSkipRequestDto {
+  @ApiProperty() @IsInt() @Min(1) orderId: number;
+  @ApiProperty({ maxLength: REORDER_REASON_MAX })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(REORDER_REASON_MAX)
+  reason: string;
+  @ApiProperty({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  previousUnitId: number | null;
+  @ApiProperty({ type: String, nullable: true })
+  @IsOptional()
+  @Matches(QTY)
+  previousQty: string | null;
+}
+
+export class DecisionUnskipQueryDto {
+  @ApiProperty() @Type(() => Number) @IsInt() @Min(1) orderId: number;
+}
+
+@ApiSchema({ name: 'ReorderNeverRequest' })
+export class NeverRequestDto {
+  @ApiProperty({ maxLength: REORDER_REASON_MAX })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(REORDER_REASON_MAX)
+  reason: string;
+}
+
+@ApiSchema({ name: 'ReorderDecisionConflict' })
+export class DecisionLineConflictDto {
+  @ApiProperty({ type: Number, nullable: true }) productUnitId: number | null;
+  @ApiProperty({ type: String, nullable: true }) qty: string | null;
+}
+
+@ApiSchema({ name: 'ReorderDecisionResult' })
+export class DecisionResultDto {
+  @ApiProperty() applied: boolean;
+  @ApiProperty({
+    type: DecisionLineConflictDto,
+    nullable: true,
+    description: 'Changed since the dialog opened: what the line holds now (nothing written)',
+  })
+  conflict: DecisionLineConflictDto | null;
+  @ApiProperty({ enum: REFUSALS, nullable: true }) refused: (typeof REFUSALS)[number] | null;
+}
+
+export class NeverQueryDto {
+  @ApiPropertyOptional({ description: 'Product code, name or barcode' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) cursor?: string;
+  @ApiPropertyOptional({ maximum: NEVER_PAGE })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(NEVER_PAGE)
+  limit?: number;
+}
+
+@ApiSchema({ name: 'ReorderNeverLocation' })
+export class NeverLocationDto {
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty() onHand: string;
+  @ApiProperty() reserved: string;
+  @ApiProperty() available: string;
+}
+
+@ApiSchema({ name: 'ReorderNeverRow' })
+export class NeverRowDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ enum: PRODUCT_STATUSES }) status: (typeof PRODUCT_STATUSES)[number];
+  @ApiProperty() baseUnitName: string;
+  @ApiProperty() reason: string;
+  @ApiProperty({ type: Number, nullable: true }) createdBy: number | null;
+  @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
+  @ApiProperty() onHand: string;
+  @ApiProperty() reserved: string;
+  @ApiProperty() available: string;
+  @ApiProperty({ type: [NeverLocationDto] }) locations: NeverLocationDto[];
+  @ApiProperty({ description: 'Nothing on hand anywhere and still active' })
+  canDeactivate: boolean;
+}
+
+@ApiSchema({ name: 'ReorderNeverPage' })
+export class NeverPageDto {
+  @ApiProperty({ type: [NeverRowDto] }) data: NeverRowDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+  @ApiProperty() total: number;
 }

@@ -37,6 +37,7 @@ import {
 } from './order-edits';
 import { type ColumnView, shows } from './order-columns';
 import { PoStatusBadge } from './parts';
+import { GridSkipMark } from './reorder-decisions';
 
 /** The columns of each group, for the header and the group rows' spans. */
 function columnCount(view: ColumnView): number {
@@ -478,6 +479,14 @@ function ProductRow(
           <span className="min-w-0 truncate">{row.name}</span>
           {below ? <Badge variant="destructive">{t('procurement.detail.orderBadge')}</Badge> : null}
           {isExtra ? <Badge variant="warning">{t('procurement.detail.extraBadge')}</Badge> : null}
+          {row.skipReason ? (
+            <GridSkipMark
+              orderId={props.orderId}
+              productId={row.productId}
+              reason={row.skipReason}
+              canUndo={props.page?.rights.order ?? false}
+            />
+          ) : null}
         </span>
       </TruncateCell>
       {shows(view, 'stock') ? (

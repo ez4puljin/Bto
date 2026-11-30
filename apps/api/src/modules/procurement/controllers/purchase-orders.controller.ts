@@ -165,6 +165,7 @@ function toRowDto(row: GridRow, withPrices: boolean, withCosts: boolean): GridRo
         }
       : null,
     editable: row.editable,
+    skipReason: row.skipReason,
     canShip: row.canShip,
     receipt: row.receipt
       ? {

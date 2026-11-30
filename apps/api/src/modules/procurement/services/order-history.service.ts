@@ -209,6 +209,13 @@ export class OrderHistoryService {
     if (audit.entity === 'purchase_order_suppliers') {
       const supplierId = supplierOfRow.get(audit.entityId) ?? null;
       const productId = numberOrNull(after.productId);
+      // «Энэ удаа захиалахгүй» and its undo (ADR-0258): the reason.
+      if (audit.action === 'SKIP') {
+        return [{ ...base, kind: 'SKIPPED', supplierId, productId, to: text(after.reason) }];
+      }
+      if (audit.action === 'UNSKIP') {
+        return [{ ...base, kind: 'UNSKIPPED', supplierId, productId, from: text(before.reason) }];
+      }
       if ('line' in after) {
         const line = record(after.line);
         return [

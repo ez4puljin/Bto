@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Decimal } from '@tugeel/shared/money';
 import { isValidEnteredQty, toBase } from '@tugeel/shared/units';
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -118,6 +118,38 @@ export class UnitConversionService {
       executor,
     );
     return new Map([...units.values()].map((unit) => [unit.productId, unit]));
+  }
+
+  /**
+   * Each product's default purchase unit (`is_default_purchase`, current units only), its base unit
+   * where none is marked: one statement for every product (the reorder window, ADR-0258).
+   */
+  async defaultPurchaseUnits(
+    productIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, UnitInfo>> {
+    if (productIds.length === 0) return new Map();
+    const rows = await executor
+      .selectDistinctOn([productUnits.productId], {
+        unitId: productUnits.id,
+        productId: productUnits.productId,
+        uomId: productUnits.uomId,
+        uomCode: uoms.code,
+        uomName: uoms.name,
+        factorToBase: productUnits.factorToBase,
+        isBase: productUnits.isBase,
+      })
+      .from(productUnits)
+      .innerJoin(uoms, eq(uoms.id, productUnits.uomId))
+      .where(
+        and(
+          idIn(productUnits.productId, productIds),
+          isNull(productUnits.supersededAt),
+          or(eq(productUnits.isDefaultPurchase, true), eq(productUnits.isBase, true)),
+        ),
+      )
+      .orderBy(asc(productUnits.productId), desc(productUnits.isDefaultPurchase));
+    return new Map(rows.map((row) => [row.productId, { ...row, current: true }]));
   }
 
   /** The current units of each product, base first, then by factor (prices, counted boxes). */

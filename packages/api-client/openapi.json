@@ -47838,6 +47838,402 @@
         ]
       }
     },
+    "/api/v1/procurement/reorder/never": {
+      "get": {
+        "operationId": "ReorderControl_never",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Product code, name or barcode",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderNeverPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Огт захиалахгүй бараа»: the products with their reason and every location's stock.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/reorder/never/{productId}": {
+      "put": {
+        "operationId": "ReorderControl_neverOrder",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderNeverRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Огт захиалахгүй» with its reason (again: a new reason).",
+        "tags": [
+          "procurement"
+        ]
+      },
+      "delete": {
+        "operationId": "ReorderControl_restore",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Сэргээх»: suggested again.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/reorder/never/{productId}/deactivate": {
+      "post": {
+        "operationId": "ReorderControl_deactivate",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Идэвхгүй болгох»: only with nothing on hand anywhere (409 PRODUCT_HAS_STOCK).",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/reorder/products/{productId}/orders": {
+      "get": {
+        "operationId": "ReorderControl_options",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderDecisionOptions"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The dialogs' data: units, the suggestion and the open orders of the main supplier.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/reorder/products/{productId}/line": {
+      "put": {
+        "operationId": "ReorderControl_order",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderDecisionResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Захиалах»: the product's line in an open order, through the order grid's save.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/reorder/products/{productId}/skip": {
+      "put": {
+        "operationId": "ReorderControl_skip",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderSkipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderDecisionResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Энэ удаа захиалахгүй» in one open order, with its reason.",
+        "tags": [
+          "procurement"
+        ]
+      },
+      "delete": {
+        "operationId": "ReorderControl_unskip",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Буцаах»: the cell is open again.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/api/v1/ebarimt-check/report": {
       "get": {
         "operationId": "EbarimtCheck_getReport",
@@ -104222,6 +104618,11 @@
             "type": "boolean",
             "description": "May the caller change the ordered quantity now"
           },
+          "skipReason": {
+            "type": "string",
+            "nullable": true,
+            "description": "«Энэ удаа захиалахгүй» in this order (ADR-0258): the reason; the cell is locked"
+          },
           "canShip": {
             "type": "boolean",
             "description": "May the caller type the shipped quantity now"
@@ -104254,6 +104655,7 @@
           "sales",
           "line",
           "editable",
+          "skipReason",
           "canShip",
           "receipt",
           "extra"
@@ -104553,7 +104955,8 @@
               "SCOPE",
               "NO_HOME",
               "NOT_SUPPLIER",
-              "NO_LINE"
+              "NO_LINE",
+              "SKIPPED"
             ],
             "type": "string"
           }
@@ -104739,7 +105142,9 @@
               "LOAD_ADDED",
               "LOAD_REMOVED",
               "LOADED",
-              "INVOICE_CHECKED"
+              "INVOICE_CHECKED",
+              "SKIPPED",
+              "UNSKIPPED"
             ],
             "type": "string"
           },
@@ -105161,6 +105566,82 @@
           "warehouseId"
         ]
       },
+      "ReorderUnit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "factor": {
+            "type": "string",
+            "description": "Base units per unit"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "factor"
+        ]
+      },
+      "ReorderSuggestion": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The stock to reach over every location, base units"
+          },
+          "qty": {
+            "type": "string",
+            "description": "Whole units of `unit` to order; 0: nothing suggested"
+          },
+          "base": {
+            "type": "string",
+            "description": "The same in base units"
+          },
+          "unit": {
+            "nullable": true,
+            "description": "The default purchase unit (the base unit when none); null when nothing",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderUnit"
+              }
+            ]
+          }
+        },
+        "required": [
+          "target",
+          "qty",
+          "base",
+          "unit"
+        ]
+      },
+      "ReorderSkip": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "supplierId",
+          "reason"
+        ]
+      },
       "ReorderRow": {
         "type": "object",
         "properties": {
@@ -105232,6 +105713,24 @@
             "items": {
               "$ref": "#/components/schemas/ReorderLocationRow"
             }
+          },
+          "suggestion": {
+            "description": "Over every location (ADR-0258)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderSuggestion"
+              }
+            ]
+          },
+          "skip": {
+            "nullable": true,
+            "description": "«Энэ удаа захиалахгүй» on an open order (the newest)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderSkip"
+              }
+            ]
           }
         },
         "required": [
@@ -105250,7 +105749,9 @@
           "homeWarehouseId",
           "mainSupplierId",
           "mainSupplierName",
-          "locations"
+          "locations",
+          "suggestion",
+          "skip"
         ]
       },
       "ReorderCounts": {
@@ -105324,6 +105825,10 @@
               }
             ]
           },
+          "skipped": {
+            "type": "number",
+            "description": "Out or running low but not ordered this time on an open order (left out of counts)"
+          },
           "locations": {
             "description": "The locations of the scope",
             "type": "array",
@@ -105346,6 +105851,10 @@
             "type": "number",
             "description": "Days of cover below which a product is running low"
           },
+          "targetDays": {
+            "type": "number",
+            "description": "Days of sales a suggested order brings the stock up to"
+          },
           "refreshedAt": {
             "type": "string",
             "format": "date-time"
@@ -105356,12 +105865,415 @@
           "nextCursor",
           "total",
           "counts",
+          "skipped",
           "locations",
           "salesFrom",
           "salesTo",
           "salesDays",
           "attentionDays",
+          "targetDays",
           "refreshedAt"
+        ]
+      },
+      "ReorderNeverLocation": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "onHand": {
+            "type": "string"
+          },
+          "reserved": {
+            "type": "string"
+          },
+          "available": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "onHand",
+          "reserved",
+          "available"
+        ]
+      },
+      "ReorderNeverRow": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "baseUnitName": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "onHand": {
+            "type": "string"
+          },
+          "reserved": {
+            "type": "string"
+          },
+          "available": {
+            "type": "string"
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderNeverLocation"
+            }
+          },
+          "canDeactivate": {
+            "type": "boolean",
+            "description": "Nothing on hand anywhere and still active"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "status",
+          "baseUnitName",
+          "reason",
+          "createdBy",
+          "createdByName",
+          "createdAt",
+          "onHand",
+          "reserved",
+          "available",
+          "locations",
+          "canDeactivate"
+        ]
+      },
+      "ReorderNeverPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderNeverRow"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor",
+          "total"
+        ]
+      },
+      "ReorderNeverRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ReorderDecisionUnit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "factor": {
+            "type": "string"
+          },
+          "isBase": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "factor",
+          "isBase"
+        ]
+      },
+      "ReorderDecisionLine": {
+        "type": "object",
+        "properties": {
+          "productUnitId": {
+            "type": "number"
+          },
+          "qty": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productUnitId",
+          "qty"
+        ]
+      },
+      "ReorderDecisionOrder": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "enum": [
+              "PREPARING",
+              "SENT",
+              "SHIPPING",
+              "IN_TRANSIT",
+              "ARRIVED",
+              "ACCOUNTING",
+              "RECEIVED"
+            ],
+            "type": "string"
+          },
+          "line": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderDecisionLine"
+              }
+            ]
+          },
+          "skipReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "canEdit": {
+            "type": "boolean",
+            "description": "May the caller change the product’s cell in this order"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "orderDate",
+          "status",
+          "line",
+          "skipReason",
+          "canEdit"
+        ]
+      },
+      "ReorderDecisionOptions": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mainSupplierId": {
+            "type": "number",
+            "nullable": true
+          },
+          "mainSupplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "homeWarehouseId": {
+            "type": "number",
+            "nullable": true
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderDecisionUnit"
+            }
+          },
+          "defaultUnitId": {
+            "type": "number",
+            "description": "The default purchase unit"
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/ReorderSuggestion"
+          },
+          "orders": {
+            "description": "Open orders with the main supplier in an editable status, newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderDecisionOrder"
+            }
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "mainSupplierId",
+          "mainSupplierName",
+          "homeWarehouseId",
+          "units",
+          "defaultUnitId",
+          "suggestion",
+          "orders"
+        ]
+      },
+      "ReorderOrderRequest": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "productUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "description": "The quantity in that unit, above 0"
+          },
+          "previousUnitId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "The line’s unit the dialog showed"
+          },
+          "previousQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "The line’s quantity it showed"
+          }
+        },
+        "required": [
+          "orderId",
+          "productUnitId",
+          "qty",
+          "previousUnitId",
+          "previousQty"
+        ]
+      },
+      "ReorderDecisionConflict": {
+        "type": "object",
+        "properties": {
+          "productUnitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "qty": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productUnitId",
+          "qty"
+        ]
+      },
+      "ReorderDecisionResult": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "conflict": {
+            "nullable": true,
+            "description": "Changed since the dialog opened: what the line holds now (nothing written)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReorderDecisionConflict"
+              }
+            ]
+          },
+          "refused": {
+            "nullable": true,
+            "enum": [
+              "SCOPE",
+              "NO_HOME",
+              "NOT_SUPPLIER",
+              "NO_LINE",
+              "SKIPPED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "applied",
+          "conflict",
+          "refused"
+        ]
+      },
+      "ReorderSkipRequest": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "previousUnitId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "previousQty": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "orderId",
+          "reason",
+          "previousUnitId",
+          "previousQty"
         ]
       },
       "EbarimtEmployeeMonthsDto": {
@@ -114257,6 +115169,8 @@
           "PO_LOAD_OVER",
           "PO_SUPPLIER_EMPTY",
           "PO_STATUS_INVALID",
+          "PO_LINE_SKIPPED",
+          "PRODUCT_HAS_STOCK",
           "SALE_PRICE_NO_TERMS",
           "TRANSFER_NOTHING_SHIPPED",
           "TRANSFER_LINES_UNCOUNTED",

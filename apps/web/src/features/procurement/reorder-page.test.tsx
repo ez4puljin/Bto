@@ -50,6 +50,39 @@ const COLA: Schemas['ReorderRow'] = {
       ...figures({ monthlySales: '30', daysLeft: '0.0', status: 'OUT' }),
     },
   ],
+  suggestion: {
+    target: '81',
+    qty: '5',
+    base: '60',
+    unit: { id: 112, name: 'хайрцаг', factor: '12' },
+  },
+  skip: null,
+};
+
+const OPTIONS: Schemas['ReorderDecisionOptions'] = {
+  productId: 11,
+  sku: '1001',
+  name: 'Кока кола 0.5л',
+  mainSupplierId: 5,
+  mainSupplierName: 'МСМ ХХК',
+  homeWarehouseId: 1,
+  units: [
+    { id: 111, name: 'ш', factor: '1', isBase: true },
+    { id: 112, name: 'хайрцаг', factor: '12', isBase: false },
+  ],
+  defaultUnitId: 112,
+  suggestion: COLA.suggestion,
+  orders: [
+    {
+      orderId: 70,
+      orderNumber: 'PO-2026-000070',
+      orderDate: '2026-11-30',
+      status: 'PREPARING',
+      line: { productUnitId: 111, qty: '6' },
+      skipReason: null,
+      canEdit: true,
+    },
+  ],
 };
 
 const page = (data: Schemas['ReorderRow'][]): Schemas['ReorderPage'] => ({
@@ -57,6 +90,7 @@ const page = (data: Schemas['ReorderRow'][]): Schemas['ReorderPage'] => ({
   nextCursor: null,
   total: data.length,
   counts: { OUT: 1, LOW: 3, OK: 40 },
+  skipped: 0,
   locations: [
     { id: 1, code: 'W1', name: 'Төв агуулах', kind: 'WHOLESALE' },
     { id: 2, code: 'S1', name: 'Супермаркет', kind: 'STORE' },
@@ -65,6 +99,7 @@ const page = (data: Schemas['ReorderRow'][]): Schemas['ReorderPage'] => ({
   salesTo: '2026-10-31',
   salesDays: 92,
   attentionDays: 12,
+  targetDays: 27,
   refreshedAt: '2026-11-30T04:00:00.000Z',
 });
 
@@ -79,8 +114,13 @@ const WAREHOUSES = [
   updatedAt: '2026-10-01T00:00:00.000Z',
 }));
 
-function api(queries: URLSearchParams[]) {
+function api(queries: URLSearchParams[], writes: { path: string; body: unknown }[] = []) {
   return signedIn(undefined, {
+    'GET /api/v1/procurement/reorder/products/11/orders': () => json(OPTIONS),
+    'PUT /api/v1/procurement/reorder/products/11/line': async (request) => {
+      writes.push({ path: new URL(request.url).pathname, body: await request.json() });
+      return json({ applied: true, conflict: null, refused: null });
+    },
     'GET /api/v1/procurement/reorder': (request) => {
       queries.push(new URL(request.url).searchParams);
       return json(page([COLA]));
@@ -144,5 +184,50 @@ describe('the reorder control window (ADR-0257)', () => {
       await vi.advanceTimersByTimeAsync(15_000);
     });
     await waitFor(() => expect(queries.length).toBeGreaterThan(before));
+  });
+
+  it('orders the suggestion into an open order, replacing its line, through a refresh', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const queries: URLSearchParams[] = [];
+    const writes: { path: string; body: unknown }[] = [];
+    renderApp('/procurement/reorder', api(queries, writes));
+    const link = await screen.findByRole('link', { name: /Кока кола 0\.5л/ });
+    const row = link.closest('tr') as HTMLElement;
+    // The suggestion in the default purchase unit.
+    expect(within(row).getByText('5 хайрцаг')).toBeInTheDocument();
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    await user.click(
+      within(row).getByRole('button', { name: R.actions.menu.replace('{{name}}', COLA.name) }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: R.actions.order }));
+    const dialog = await screen.findByRole('dialog');
+    const qty = await within(dialog).findByLabelText(mn.procurement.grid.qty);
+    await waitFor(() => expect(qty).toHaveValue('5'));
+    expect(within(dialog).getByLabelText(mn.procurement.grid.unit)).toHaveValue('112');
+    expect(within(dialog).getByText(/6 ш/)).toBeInTheDocument();
+    await user.clear(qty);
+    await user.type(qty, '7');
+    // The window refreshes meanwhile: the dialog and what was typed stay.
+    const before = queries.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    await waitFor(() => expect(queries.length).toBeGreaterThan(before));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByLabelText(mn.procurement.grid.qty)).toHaveValue(
+      '7',
+    );
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: R.actions.order }),
+    );
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]?.body).toEqual({
+      orderId: 70,
+      productUnitId: 112,
+      qty: '7',
+      previousUnitId: 111,
+      previousQty: '6',
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });
