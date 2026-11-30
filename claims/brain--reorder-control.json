@@ -2,13 +2,17 @@
   "who": "brain",
   "slug": "reorder-control",
   "paths": [
+    "apps/api/src/modules/inventory/services/stock-posting.service.ts",
+    "apps/api/src/modules/inventory/services/stock-query.service.ts",
     "apps/api/src/modules/procurement",
     "apps/api/test/integration/procurement-reorder.int-spec.ts",
     "apps/web/src/app/nav-items.ts",
     "apps/web/src/app/router.tsx",
+    "apps/web/src/features/news/content/2026-11-30-reorder-control.md",
     "apps/web/src/features/procurement",
     "docs/decisions",
     "docs/modules/procurement.md",
+    "packages/api-client/openapi.json",
     "packages/api-client/src/generated/schema.ts",
     "packages/shared/i18n/en.json"
   ],
