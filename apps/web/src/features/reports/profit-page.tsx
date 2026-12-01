@@ -59,10 +59,13 @@ import {
   RefreshControl,
   ROW_NAME,
 } from './report-kit';
+import { PriceGainSearch, PriceGainView } from './price-gain-page';
 import { ReportViews } from './report-views';
 
 const isGrouping = (value: string | null): value is ProfitGrouping =>
   PROFIT_GROUPINGS.some((by) => by === value);
+/** The report's views: the profit by a grouping, or «Хуучин үнийн ашиг» (ADR-0267). */
+const VIEWS = [...PROFIT_GROUPINGS, 'priceGain'] as const;
 const isSource = (value: string | null): value is SalesSource =>
   SALES_SOURCES.some((source) => source === value);
 
@@ -455,7 +458,8 @@ export function ProfitPage() {
   const [search, setSearch] = useSearchParams();
   const setParam = useSetParam();
   const { by, filter, valid, label } = useProfitParams();
-  const report = useProfit(by, valid ? filter : null);
+  const priceGain = search.get('by') === 'priceGain';
+  const report = useProfit(by, valid && !priceGain ? filter : null);
   const downloads = useReportDownloads();
   const action = useAction();
   const open = search.get('row');
@@ -477,45 +481,49 @@ export function ProfitPage() {
     <div>
       <PageHeader
         title={t('reports.profit.title')}
-        description={t('reports.profit.description')}
+        description={t(priceGain ? 'reports.priceGain.description' : 'reports.profit.description')}
         meta={
-          report.data ? (
+          report.data && !priceGain ? (
             <span className="text-[0.8125rem]">
               {t('reports.profit.threshold', { threshold: report.data.threshold })}
             </span>
           ) : undefined
         }
         actions={
-          <>
-            <ReportViews page="profit" />
+          priceGain ? (
             <RefreshControl />
-            <ExcelButton
-              disabled={!valid || downloads.profit.isPending}
-              onClick={() =>
-                void action.run(async () =>
-                  saveBlob(
-                    await downloads.profit.mutateAsync({ by, filter }),
-                    `profit-${by}-${filter.from}-${filter.to}.xlsx`,
-                  ),
-                )
-              }
-            />
-            <PrintLink
-              to={reportHref('/reports/profit/print', {
-                by,
-                ...filterParams(filter),
-                label,
-                format: 'a4',
-              })}
-            />
-          </>
+          ) : (
+            <>
+              <ReportViews page="profit" />
+              <RefreshControl />
+              <ExcelButton
+                disabled={!valid || downloads.profit.isPending}
+                onClick={() =>
+                  void action.run(async () =>
+                    saveBlob(
+                      await downloads.profit.mutateAsync({ by, filter }),
+                      `profit-${by}-${filter.from}-${filter.to}.xlsx`,
+                    ),
+                  )
+                }
+              />
+              <PrintLink
+                to={reportHref('/reports/profit/print', {
+                  by,
+                  ...filterParams(filter),
+                  label,
+                  format: 'a4',
+                })}
+              />
+            </>
+          )
         }
       />
       <FilterBar>
         <SegmentedControl
           name={t('reports.profit.by.label')}
-          options={PROFIT_GROUPINGS}
-          value={by}
+          options={VIEWS}
+          value={priceGain ? 'priceGain' : by}
           label={(value) => t(`reports.profit.by.${value}`)}
           onChange={(value) =>
             setSearch(
@@ -523,6 +531,7 @@ export function ProfitPage() {
                 const params = new URLSearchParams(current);
                 params.set('by', value);
                 params.delete('row');
+                params.delete('product');
                 return params;
               },
               { replace: true },
@@ -538,42 +547,57 @@ export function ProfitPage() {
           onFrom={(value) => setParam('from', value)}
           onTo={(value) => setParam('to', value)}
         />
-        <NativeSelect
-          variant="filter"
-          aria-label={t('reports.profit.sources.label')}
-          active={filter.source !== 'ALL'}
-          value={filter.source}
-          onChange={(event) =>
-            setParam('source', event.target.value === 'ALL' ? null : event.target.value)
-          }
-        >
-          {SALES_SOURCES.map((source) => (
-            <option key={source} value={source}>
-              {t(`reports.profit.sources.${source}`)}
-            </option>
-          ))}
-        </NativeSelect>
-        {drilled ? (
+        {priceGain ? (
+          <PriceGainSearch />
+        ) : (
+          <NativeSelect
+            variant="filter"
+            aria-label={t('reports.profit.sources.label')}
+            active={filter.source !== 'ALL'}
+            value={filter.source}
+            onChange={(event) =>
+              setParam('source', event.target.value === 'ALL' ? null : event.target.value)
+            }
+          >
+            {SALES_SOURCES.map((source) => (
+              <option key={source} value={source}>
+                {t(`reports.profit.sources.${source}`)}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
+        {drilled && !priceGain ? (
           <FilterChip clearLabel={t('reports.common.clearFilter')} onClear={clearDrill}>
             {t('reports.common.filter', { label: label ?? t('reports.common.noName') })}
           </FilterChip>
         ) : null}
       </FilterBar>
-      <ProblemAlert problem={action.problem ?? problemFromError(report.error)} />
-      <ListCard scroll>
-        {report.isPending && valid ? (
-          <Table>
-            <TableBody>
-              <SkeletonRows columns={8} />
-            </TableBody>
-          </Table>
-        ) : report.data && report.data.rows.length > 0 ? (
-          <ProfitTable report={report.data} onOpen={(row) => setParam('row', rowKey(row))} />
-        ) : (
-          <EmptyState icon={TrendingUp} title={t('reports.profit.empty')} />
-        )}
-      </ListCard>
-      <DocumentsSheet row={openRow} by={by} filter={filter} onClose={() => setParam('row', null)} />
+      {priceGain ? (
+        <PriceGainView />
+      ) : (
+        <>
+          <ProblemAlert problem={action.problem ?? problemFromError(report.error)} />
+          <ListCard scroll>
+            {report.isPending && valid ? (
+              <Table>
+                <TableBody>
+                  <SkeletonRows columns={8} />
+                </TableBody>
+              </Table>
+            ) : report.data && report.data.rows.length > 0 ? (
+              <ProfitTable report={report.data} onOpen={(row) => setParam('row', rowKey(row))} />
+            ) : (
+              <EmptyState icon={TrendingUp} title={t('reports.profit.empty')} />
+            )}
+          </ListCard>
+          <DocumentsSheet
+            row={openRow}
+            by={by}
+            filter={filter}
+            onClose={() => setParam('row', null)}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -48,11 +48,11 @@ const SALES = {
   ],
 };
 
-describe('«Хуучин үнийн ашиг» (ADR-0267)', () => {
+describe('«Ашигт ажиллагаа → Хуучин үнийн ашиг» (ADR-0267)', () => {
   it('shows the gains and opens a product’s sales', async () => {
     const user = userEvent.setup();
     renderApp(
-      '/reports/price-gain?from=2026-11-01&to=2026-11-30',
+      '/reports/profit?by=priceGain&from=2026-11-01&to=2026-11-30',
       signedIn(ADMIN_ME, {
         'GET /api/v1/reports/refresh-state': () => json(REFRESH_STATE),
         'GET /api/v1/reports/price-gain': () => json(REPORT),

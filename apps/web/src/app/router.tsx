@@ -123,7 +123,6 @@ import { ProductSalesPage } from '@/features/reports/books/product-sales-page';
 import { StockBalancePage } from '@/features/reports/books/stock-balance-page';
 import { StockDocumentsPage } from '@/features/reports/books/stock-documents-page';
 import { DashboardPage, DashboardPrintPage } from '@/features/reports/dashboard-page';
-import { PriceGainPage } from '@/features/reports/price-gain-page';
 import { ProfitBoardPage } from '@/features/reports/profit-board-page';
 import { ProfitPage, ProfitPrintPage } from '@/features/reports/profit-page';
 import { StockPrintPage, StockReportPage } from '@/features/reports/stock-page';
@@ -1273,7 +1272,8 @@ function reportRoutes(): RouteObject[] {
     {
       path: 'reports/price-gain',
       handle: { width: 'wide' },
-      element: margins(<PriceGainPage />),
+      // One view of «Ашигт ажиллагаа» since the owner 2026-12-01; old links still land there.
+      element: <Navigate to="/reports/profit?by=priceGain" replace />,
     },
   ];
 }
