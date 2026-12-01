@@ -44192,6 +44192,135 @@
         ]
       }
     },
+    "/api/v1/reports/price-gain": {
+      "get": {
+        "operationId": "Reports_priceGain",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGainReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хуучин үнийн ашиг» (ADR-0267): the gain of selling stock bought earlier at another price\nafter a newer receipt, per product, each sold unit traced to its receipt first in first out.",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/price-gain/{productId}/sales": {
+      "get": {
+        "operationId": "Reports_priceGainSales",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-31",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceGainSales"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One product's sales behind its price-gain row: the receipt each sold unit came from.",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/reports/book-options": {
       "get": {
         "operationId": "BookReports_bookOptions",
@@ -103399,6 +103528,194 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SupplierEntry"
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "PriceGainRow": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "qty": {
+            "type": "string",
+            "description": "Sold out of earlier receipts at another price than the newest"
+          },
+          "oldCost": {
+            "type": "string",
+            "description": "Unit cost of those earlier receipts (weighted)"
+          },
+          "newCost": {
+            "type": "string",
+            "description": "Unit cost of the newest receipt at each sale (weighted)"
+          },
+          "gain": {
+            "type": "string",
+            "description": "qty × (newCost − oldCost)"
+          },
+          "soldQty": {
+            "type": "string",
+            "description": "All the product sold in the period"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "qty",
+          "oldCost",
+          "newCost",
+          "gain",
+          "soldQty"
+        ]
+      },
+      "PriceGainTotals": {
+        "type": "object",
+        "properties": {
+          "qty": {
+            "type": "string"
+          },
+          "gain": {
+            "type": "string",
+            "description": "Sum of the positive gains"
+          },
+          "loss": {
+            "type": "string",
+            "description": "Sum of the negative gains (negative)"
+          },
+          "net": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "qty",
+          "gain",
+          "loss",
+          "net"
+        ]
+      },
+      "PriceGainReport": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-10-01"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-10-24"
+          },
+          "rows": {
+            "description": "Largest gains and losses first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceGainRow"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PriceGainTotals"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "rows",
+          "totals",
+          "more"
+        ]
+      },
+      "PriceGainSale": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "docType": {
+            "type": "string"
+          },
+          "docId": {
+            "type": "number"
+          },
+          "docNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceType": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "number"
+          },
+          "sourceNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceDate": {
+            "type": "string"
+          },
+          "newReceiptId": {
+            "type": "number"
+          },
+          "newReceiptNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "newReceiptDate": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "oldCost": {
+            "type": "string"
+          },
+          "newCost": {
+            "type": "string"
+          },
+          "gain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "docType",
+          "docId",
+          "docNumber",
+          "sourceType",
+          "sourceId",
+          "sourceNumber",
+          "sourceDate",
+          "newReceiptId",
+          "newReceiptNumber",
+          "newReceiptDate",
+          "qty",
+          "oldCost",
+          "newCost",
+          "gain"
+        ]
+      },
+      "PriceGainSales": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceGainSale"
             }
           }
         },

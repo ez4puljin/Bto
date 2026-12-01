@@ -123,6 +123,7 @@ import { ProductSalesPage } from '@/features/reports/books/product-sales-page';
 import { StockBalancePage } from '@/features/reports/books/stock-balance-page';
 import { StockDocumentsPage } from '@/features/reports/books/stock-documents-page';
 import { DashboardPage, DashboardPrintPage } from '@/features/reports/dashboard-page';
+import { PriceGainPage } from '@/features/reports/price-gain-page';
 import { ProfitBoardPage } from '@/features/reports/profit-board-page';
 import { ProfitPage, ProfitPrintPage } from '@/features/reports/profit-page';
 import { StockPrintPage, StockReportPage } from '@/features/reports/stock-page';
@@ -1268,6 +1269,11 @@ function reportRoutes(): RouteObject[] {
       path: 'reports/suppliers',
       handle: { width: 'wide' },
       element: margins(<SuppliersReportPage />),
+    },
+    {
+      path: 'reports/price-gain',
+      handle: { width: 'wide' },
+      element: margins(<PriceGainPage />),
     },
   ];
 }

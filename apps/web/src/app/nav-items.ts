@@ -708,6 +708,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: ChartBar,
         permission: 'reports.margins.view',
       },
+      {
+        // «Хуучин үнийн ашиг» (ADR-0267): earlier, cheaper stock sold at the new price.
+        to: '/reports/price-gain',
+        label: 'nav.reportsPriceGain',
+        icon: HandCoins,
+        permission: 'reports.margins.view',
+      },
     ],
   },
   {
