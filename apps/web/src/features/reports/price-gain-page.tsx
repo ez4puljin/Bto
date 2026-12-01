@@ -6,14 +6,12 @@ import {
   ButtonRow,
   ChevronHead,
   EmptyState,
-  FilterBar,
   ListCard,
   ListTable,
   SearchField,
   SkeletonRows,
   TruncateCell,
 } from '@/components/list';
-import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { RecordSheet, TotalsGrid } from '@/components/record-sheet';
 import {
@@ -24,7 +22,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { DateRangeFilter } from '@/features/finance/date-range-filter';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { cn } from '@/lib/utils';
 import { formatMnt, formatQty, formatTugrik } from '@/lib/money';
@@ -41,7 +38,7 @@ import {
 import { type RecordPeek, PeekLink } from './books/record-peek';
 import { usePeek } from './books/use-peek';
 import { idParam, useRange } from './report-helpers';
-import { RefreshControl, ROW_NAME, SummaryTile } from './report-kit';
+import { ROW_NAME, SummaryTile } from './report-kit';
 
 /**
  * The columns on screen (ADR-0119, ADR-0201): code, name, what was sold out of older stock, all
@@ -293,48 +290,42 @@ function SalesSheet(props: {
   );
 }
 
+/** The product search of «Хуучин үнийн ашиг», in the profit report's filter bar (`?q`). */
+export function PriceGainSearch() {
+  const { t } = useTranslation();
+  const [search] = useSearchParams();
+  const setParam = useSetParam();
+  const [q, setQ] = useState(search.get('q') ?? '');
+  return (
+    <SearchField
+      aria-label={t('reports.priceGain.search')}
+      placeholder={t('reports.priceGain.search')}
+      value={q}
+      onChange={(event) => {
+        setQ(event.target.value);
+        setParam('q', event.target.value.trim() || null);
+      }}
+    />
+  );
+}
+
 /**
- * «Тайлан → Хуучин үнийн ашиг» (ADR-0267): the gain of selling stock bought earlier at another
- * price after a newer receipt, per product; a row opens the sales behind it.
+ * «Тайлан → Ашигт ажиллагаа → Хуучин үнийн ашиг» (ADR-0267; one view of the profit report since
+ * the owner 2026-12-01): the gain of selling stock bought earlier at another price after a newer
+ * receipt, per product; a row opens the sales behind it.
  */
-export function PriceGainPage() {
+export function PriceGainView() {
   const { t } = useTranslation();
   const [search] = useSearchParams();
   const setParam = useSetParam();
   const range = useRange();
-  const [q, setQ] = useState(search.get('q') ?? '');
-  const debounced = useDebounced(q.trim(), 300);
+  const debounced = useDebounced((search.get('q') ?? '').trim(), 300);
   const filter = { from: range.from, to: range.to, q: debounced || undefined };
   const report = usePriceGain(range.valid ? filter : null);
   const productId = idParam(search.get('product')) ?? null;
   const open = report.data?.rows.find((row) => row.productId === productId) ?? null;
   return (
-    <div>
-      <PageHeader
-        title={t('reports.priceGain.title')}
-        description={t('reports.priceGain.description')}
-        actions={<RefreshControl />}
-      />
-      <FilterBar>
-        <DateRangeFilter
-          label={t('reports.common.period')}
-          fromLabel={t('reports.common.from')}
-          toLabel={t('reports.common.to')}
-          from={range.from}
-          to={range.to}
-          onFrom={(value) => setParam('from', value)}
-          onTo={(value) => setParam('to', value)}
-        />
-        <SearchField
-          aria-label={t('reports.priceGain.search')}
-          placeholder={t('reports.priceGain.search')}
-          value={q}
-          onChange={(event) => {
-            setQ(event.target.value);
-            setParam('q', event.target.value.trim() || null);
-          }}
-        />
-      </FilterBar>
+    <>
       <ProblemAlert problem={problemFromError(report.error)} />
       {report.data ? <Tiles report={report.data} /> : null}
       <p className="mb-3 text-[0.8125rem] text-muted-foreground">{t('reports.priceGain.how')}</p>
@@ -365,6 +356,6 @@ export function PriceGainPage() {
         range={{ from: range.from, to: range.to }}
         onClose={() => setParam('product', null)}
       />
-    </div>
+    </>
   );
 }
