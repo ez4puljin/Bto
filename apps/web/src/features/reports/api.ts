@@ -450,3 +450,53 @@ export function useProfitBoardExpenseEntries(
       ),
   });
 }
+
+export type PriceGainReport = Body<'/api/v1/reports/price-gain'>;
+export type PriceGainRow = PriceGainReport['rows'][number];
+export type PriceGainSales = Body<'/api/v1/reports/price-gain/{productId}/sales'>;
+export type PriceGainSale = PriceGainSales['data'][number];
+
+export interface PriceGainFilter {
+  from: string;
+  to: string;
+  q?: string;
+}
+
+/** «Хуучин үнийн ашиг» (ADR-0267): the gain of selling earlier, cheaper stock at the new price. */
+export function usePriceGain(filter: PriceGainFilter | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...REPORTS, 'price-gain', filter],
+    enabled: filter !== null,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/reports/price-gain', {
+          params: {
+            query: {
+              from: filter?.from ?? '',
+              to: filter?.to ?? '',
+              ...(filter?.q ? { q: filter.q } : {}),
+            },
+          },
+          signal,
+        }),
+      ),
+  });
+}
+
+/** One product's sales behind its price-gain row. */
+export function usePriceGainSales(productId: number | null, range: { from: string; to: string }) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...REPORTS, 'price-gain-sales', productId, range],
+    enabled: productId !== null,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/reports/price-gain/{productId}/sales', {
+          params: { path: { productId: productId ?? 0 }, query: range },
+          signal,
+        }),
+      ),
+  });
+}

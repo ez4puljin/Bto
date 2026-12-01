@@ -26,6 +26,10 @@ import {
   BoardProductsDto,
   DashboardDto,
   DashboardQueryDto,
+  PriceGainQueryDto,
+  PriceGainReportDto,
+  PriceGainSalesDto,
+  PriceGainSalesQueryDto,
   ProfitBoardDto,
   ProfitBoardExpenseEntriesQueryDto,
   ProfitBoardProductsQueryDto,
@@ -44,6 +48,7 @@ import {
 } from '../dto/reports.dto';
 import { AgingService } from '../services/aging.service';
 import { type Dashboard, DashboardService } from '../services/dashboard.service';
+import { PriceGainService } from '../services/price-gain.service';
 import { type ProfitBoard, ProfitBoardService } from '../services/profit-board.service';
 import { ProfitService } from '../services/profit.service';
 import { type RefreshState, RefreshService } from '../services/refresh.service';
@@ -89,6 +94,7 @@ export class ReportsController {
     private readonly profits: ProfitService,
     private readonly stocks: StockReportService,
     private readonly suppliers: SupplierReportService,
+    private readonly priceGains: PriceGainService,
     private readonly refresher: RefreshService,
     private readonly boards: ProfitBoardService,
   ) {}
@@ -311,5 +317,31 @@ export class ReportsController {
     @Query() query: SupplierEntriesQueryDto,
   ): Promise<SupplierEntriesDto> {
     return { data: await this.suppliers.entries(ctx, partyId, query) };
+  }
+
+  /**
+   * «Хуучин үнийн ашиг» (ADR-0267): the gain of selling stock bought earlier at another price
+   * after a newer receipt, per product, each sold unit traced to its receipt first in first out.
+   */
+  @Get('price-gain')
+  @RequirePermission('reports.margins.view')
+  @ApiOkResponse({ type: PriceGainReportDto })
+  priceGain(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: PriceGainQueryDto,
+  ): Promise<PriceGainReportDto> {
+    return this.priceGains.report(ctx, query);
+  }
+
+  /** One product's sales behind its price-gain row: the receipt each sold unit came from. */
+  @Get('price-gain/:productId/sales')
+  @RequirePermission('reports.margins.view')
+  @ApiOkResponse({ type: PriceGainSalesDto })
+  async priceGainSales(
+    @CurrentUser() ctx: AuthContext,
+    @Param('productId', ParseIntPipe) productId: number,
+    @Query() query: PriceGainSalesQueryDto,
+  ): Promise<PriceGainSalesDto> {
+    return { data: await this.priceGains.sales(ctx, productId, query) };
   }
 }

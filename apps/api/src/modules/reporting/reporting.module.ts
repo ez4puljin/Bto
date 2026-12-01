@@ -10,6 +10,7 @@ import { AgingService } from './services/aging.service';
 import { BoardLedgerService } from './services/board-ledger.service';
 import { BookOptionsService } from './services/book-options.service';
 import { DashboardService } from './services/dashboard.service';
+import { PriceGainService } from './services/price-gain.service';
 import { ProductSalesService } from './services/product-sales.service';
 import { ProfitBoardService } from './services/profit-board.service';
 import { ProfitService } from './services/profit.service';
@@ -36,6 +37,7 @@ const SERVICES = [
   BoardLedgerService,
   StockReportService,
   SupplierReportService,
+  PriceGainService,
   BookOptionsService,
   StockBalanceService,
   ProductSalesService,

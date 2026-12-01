@@ -803,3 +803,70 @@ export class BoardExpenseEntriesDto extends ReportRangeDto {
   more: boolean;
   @ApiProperty() total: string;
 }
+
+@ApiSchema({ name: 'PriceGainQuery' })
+export class PriceGainQueryDto {
+  @ApiProperty({ example: '2026-10-01' }) @IsDateOnly() from: string;
+  @ApiProperty({ example: '2026-10-31' }) @IsDateOnly() to: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimmed) @IsString() @MaxLength(100) q?: string;
+}
+
+@ApiSchema({ name: 'PriceGainSalesQuery' })
+export class PriceGainSalesQueryDto {
+  @ApiProperty({ example: '2026-10-01' }) @IsDateOnly() from: string;
+  @ApiProperty({ example: '2026-10-31' }) @IsDateOnly() to: string;
+}
+
+@ApiSchema({ name: 'PriceGainRow' })
+export class PriceGainRowDto {
+  @ApiProperty() productId: number;
+  @ApiProperty({ type: String, nullable: true }) sku: string | null;
+  @ApiProperty({ type: String, nullable: true }) name: string | null;
+  @ApiProperty({ description: 'Sold out of earlier receipts at another price than the newest' })
+  qty: string;
+  @ApiProperty({ description: 'Unit cost of those earlier receipts (weighted)' }) oldCost: string;
+  @ApiProperty({ description: 'Unit cost of the newest receipt at each sale (weighted)' })
+  newCost: string;
+  @ApiProperty({ description: 'qty × (newCost − oldCost)' }) gain: string;
+  @ApiProperty({ description: 'All the product sold in the period' }) soldQty: string;
+}
+
+@ApiSchema({ name: 'PriceGainTotals' })
+export class PriceGainTotalsDto {
+  @ApiProperty() qty: string;
+  @ApiProperty({ description: 'Sum of the positive gains' }) gain: string;
+  @ApiProperty({ description: 'Sum of the negative gains (negative)' }) loss: string;
+  @ApiProperty() net: string;
+}
+
+@ApiSchema({ name: 'PriceGainReport' })
+export class PriceGainReportDto extends ReportRangeDto {
+  @ApiProperty({ type: [PriceGainRowDto], description: 'Largest gains and losses first' })
+  rows: PriceGainRowDto[];
+  @ApiProperty({ type: PriceGainTotalsDto }) totals: PriceGainTotalsDto;
+  @ApiProperty() more: boolean;
+}
+
+@ApiSchema({ name: 'PriceGainSale' })
+export class PriceGainSaleDto {
+  @ApiProperty() date: string;
+  @ApiProperty() docType: string;
+  @ApiProperty() docId: number;
+  @ApiProperty({ type: String, nullable: true }) docNumber: string | null;
+  @ApiProperty() sourceType: string;
+  @ApiProperty() sourceId: number;
+  @ApiProperty({ type: String, nullable: true }) sourceNumber: string | null;
+  @ApiProperty() sourceDate: string;
+  @ApiProperty() newReceiptId: number;
+  @ApiProperty({ type: String, nullable: true }) newReceiptNumber: string | null;
+  @ApiProperty() newReceiptDate: string;
+  @ApiProperty() qty: string;
+  @ApiProperty() oldCost: string;
+  @ApiProperty() newCost: string;
+  @ApiProperty() gain: string;
+}
+
+@ApiSchema({ name: 'PriceGainSales' })
+export class PriceGainSalesDto {
+  @ApiProperty({ type: [PriceGainSaleDto] }) data: PriceGainSaleDto[];
+}

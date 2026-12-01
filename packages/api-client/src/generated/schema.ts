@@ -11033,6 +11033,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/price-gain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * «Хуучин үнийн ашиг» (ADR-0267): the gain of selling stock bought earlier at another price
+         *     after a newer receipt, per product, each sold unit traced to its receipt first in first out.
+         */
+        get: operations["Reports_priceGain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/price-gain/{productId}/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One product's sales behind its price-gain row: the receipt each sold unit came from. */
+        get: operations["Reports_priceGainSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/book-options": {
         parameters: {
             query?: never;
@@ -27823,6 +27860,59 @@ export interface components {
         };
         SupplierEntries: {
             data: components["schemas"]["SupplierEntry"][];
+        };
+        PriceGainRow: {
+            productId: number;
+            sku: string | null;
+            name: string | null;
+            /** @description Sold out of earlier receipts at another price than the newest */
+            qty: string;
+            /** @description Unit cost of those earlier receipts (weighted) */
+            oldCost: string;
+            /** @description Unit cost of the newest receipt at each sale (weighted) */
+            newCost: string;
+            /** @description qty × (newCost − oldCost) */
+            gain: string;
+            /** @description All the product sold in the period */
+            soldQty: string;
+        };
+        PriceGainTotals: {
+            qty: string;
+            /** @description Sum of the positive gains */
+            gain: string;
+            /** @description Sum of the negative gains (negative) */
+            loss: string;
+            net: string;
+        };
+        PriceGainReport: {
+            /** @example 2026-10-01 */
+            from: string;
+            /** @example 2026-10-24 */
+            to: string;
+            /** @description Largest gains and losses first */
+            rows: components["schemas"]["PriceGainRow"][];
+            totals: components["schemas"]["PriceGainTotals"];
+            more: boolean;
+        };
+        PriceGainSale: {
+            date: string;
+            docType: string;
+            docId: number;
+            docNumber: string | null;
+            sourceType: string;
+            sourceId: number;
+            sourceNumber: string | null;
+            sourceDate: string;
+            newReceiptId: number;
+            newReceiptNumber: string | null;
+            newReceiptDate: string;
+            qty: string;
+            oldCost: string;
+            newCost: string;
+            gain: string;
+        };
+        PriceGainSales: {
+            data: components["schemas"]["PriceGainSale"][];
         };
         BookReportOption: {
             id: number;
@@ -58028,6 +58118,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierEntries"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Reports_priceGain: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceGainReport"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Reports_priceGainSales: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                productId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceGainSales"];
                 };
             };
             /** @description RFC 9457 problem details */
