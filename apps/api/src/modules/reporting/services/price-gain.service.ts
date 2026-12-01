@@ -135,7 +135,7 @@ function matchesSql(range: DateRange, products: SQL): SQL {
            i.effective_date AS src_date, n.id AS new_id, n.doc_id AS new_doc_id,
            n.effective_date AS new_date,
            least(i.hi, s.hi) - greatest(i.hi - i.qty_base, s.hi + s.qty_base) AS qty,
-           i.unit_cost AS old_cost, n.unit_cost AS new_cost, -s.qty_base AS sale_qty
+           i.unit_cost AS old_cost, n.unit_cost AS new_cost
       FROM sales s
       JOIN ins i ON i.product_id = s.product_id
                 AND i.hi - i.qty_base < s.hi AND i.hi > s.hi + s.qty_base
@@ -171,8 +171,11 @@ export class PriceGainService {
     const rows = await rowsOf(
       this.db,
       sql`WITH m AS (${matchesSql(range, products)}),
-          sold AS (SELECT product_id, sum(sale_qty) AS qty
-                     FROM (SELECT DISTINCT product_id, sale_id, sale_qty FROM m) d GROUP BY product_id),
+          sold AS (SELECT x.product_id, sum(-x.qty_base) AS qty FROM public.stock_ledger x
+                    WHERE x.movement_type IN ('DELIVERY_ISSUE', 'POS_SALE')
+                      AND x.effective_date BETWEEN ${range.from}::date AND ${range.to}::date
+                      AND x.product_id IN (SELECT product_id FROM m)
+                    GROUP BY x.product_id),
           g AS (
             SELECT m.product_id, sum(m.qty) AS qty, sum(m.qty * m.old_cost) AS old_value,
                    sum(m.qty * m.new_cost) AS new_value,
@@ -185,7 +188,7 @@ export class PriceGainService {
           SELECT g.*, p.sku::text AS sku, p.name, sold.qty AS sold_qty
             FROM g JOIN public.products p ON p.id = g.product_id
             LEFT JOIN sold ON sold.product_id = g.product_id
-           WHERE g.gain <> 0
+           WHERE g.gains <> 0 OR g.losses <> 0
            ORDER BY abs(g.gain) DESC, g.product_id`,
     );
     const totals = { qty: zero(), gain: zero(), loss: zero() };
