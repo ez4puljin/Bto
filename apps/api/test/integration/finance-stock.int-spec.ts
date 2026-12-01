@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
@@ -5,6 +7,7 @@ import request from 'supertest';
 import { DB } from '../../src/common/db/db.tokens';
 import type { Db } from '../../src/common/db/db.types';
 import { inTransaction } from '../../src/common/db/transaction';
+import { STORE_SEED_TABLES } from '../../src/db/store-seed/manifest';
 import { FIN_DB, type FinDb, reconcileBooks } from '../../src/finance-core';
 import { FinBooks } from '../../src/modules/finance/services/fin-books';
 import { FinPosting } from '../../src/modules/finance/services/fin-posting';
@@ -494,5 +497,54 @@ describe('finance stock and cost', () => {
     const stock = Number.parseFloat((await stockValue()) ?? '0');
     // The averages are rounded to 4 decimals: at most a few cents apart.
     expect(Math.abs(books - stock)).toBeLessThan(0.1);
+  });
+
+  it('clears every transaction and keeps the master data (deploy/store/reset-transactions.sql)', async () => {
+    const script = readFileSync(
+      join(__dirname, '../../../../deploy/store/reset-transactions.sql'),
+      'utf8',
+    );
+    // Every document table of the store seed is cleared, except HR's attendance and requests.
+    const kept = new Set(['public.hr_attendance_events', 'public.hr_requests']);
+    const documents = Object.entries(STORE_SEED_TABLES)
+      .filter(([name, rule]) => rule.note === 'documents' && !kept.has(name))
+      .map(([name]) => name);
+    expect(documents.filter((name) => !script.includes(`'${name}'`))).toEqual([]);
+
+    const count = async (table: string) => {
+      const { rows } = await sql.query<{ n: string }>(`SELECT count(*) AS n FROM ${table}`);
+      return Number.parseInt(rows[0]?.n ?? '0', 10);
+    };
+    expect(await count('stock_ledger')).toBeGreaterThan(0);
+    expect(await count('fin.journal_lines')).toBeGreaterThan(0);
+    const products = await count('products');
+    const customers = await count('customers');
+
+    const superuser = await connectAs('admin');
+    try {
+      const body = script
+        .split('\n')
+        .filter((line) => !line.startsWith('\\'))
+        .join('\n');
+      await superuser.query(`BEGIN;\n${body}\nCOMMIT;`);
+    } finally {
+      await superuser.end();
+    }
+
+    for (const table of [
+      'stock_ledger',
+      'warehouse_stock',
+      'stock_cost_layers',
+      'goods_receipts',
+      'sales_orders',
+      'number_sequences',
+      'fin.journal_lines',
+      'fin.open_items',
+      'fin.party_balances',
+    ]) {
+      expect([table, await count(table)]).toEqual([table, 0]);
+    }
+    expect(await count('products')).toBe(products);
+    expect(await count('customers')).toBe(customers);
   });
 });

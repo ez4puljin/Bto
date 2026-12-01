@@ -229,6 +229,18 @@ It moves the running system only: the checkout stays on the newer commit, so the
 - **The code**, when the update applied no migration (`git diff --stat <old> <new> -- apps/api/src/db/migrations` is empty): `git checkout <old commit>`, both setup scripts again, and `git checkout main` when the fix is in.
 - **After a migration** the old code may not fit the new tables. Fix forward (a new commit on main, §7). The last resort is the data of last night: §9 from step 3 on the same box. Everything typed since that backup is lost, so it is the owner's decision.
 
+## 8a. Clearing the test transactions (ADR-0269)
+
+Before real use, the transactions staff entered while trying Bto can be cleared and the master data kept (products, prices, customers, suppliers, warehouses, staff, settings, the tills' links). First close every till shift.
+
+```bash
+cd ~/bto
+bash deploy/store/reset-transactions.sh          # counts only, changes nothing
+bash deploy/store/reset-transactions.sh --yes    # backup.sh, pauses auto-deploy, stops api+worker, clears in one transaction, starts again
+```
+
+It stops before changing anything if the backup fails, a shift is open, or a kept row would point at a cleared one. Stock is zero afterwards, so enter the opening stock again by a stocktake or receipts. The way back is the backup it took (§9).
+
 ## 9. When the box dies
 
 What is lost: everything since the last backup that left the box. The store's PosAPI PC still holds the receipts it issued; the tills go back to the old till software meanwhile.

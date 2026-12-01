@@ -114,6 +114,10 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.stock_snapshot_daily': empty(STATE),
   'public.stock_snapshot_bin_monthly': empty(STATE),
   'public.stock_valuation_adjustments': empty(DOCUMENT),
+  'public.stock_cost_layers': empty('FIFO cost layers (ADR-0268): stock starts at zero'),
+  'public.stock_fifo_changeover': empty(
+    'the FIFO changeover (ADR-0268) of stock that is not carried',
+  ),
   'public.reconciliation_runs': empty(HISTORY),
   'public.adjustments': empty(DOCUMENT),
   'public.adjustment_lines': empty(DOCUMENT),
