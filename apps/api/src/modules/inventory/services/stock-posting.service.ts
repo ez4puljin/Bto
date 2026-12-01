@@ -680,19 +680,24 @@ export class StockPostingService implements OnModuleInit {
   /**
    * Books the FIFO changeover once (ADR-0268): the stock's value moved when migration 0138 laid
    * each balance's layers at its receipts' costs; the difference goes against the cost of sales.
-   * Called at the api's start; replicas race for the rows (SKIP LOCKED), the books' source key
+   * Called at the api's start; one replica at a time (an advisory lock), the books' source key
    * (`FIFO:1:0`) is durable. False when nothing was waiting or nothing is bound to the books.
    */
   async bookFifoChangeover(actor: Actor): Promise<boolean> {
     const books = this.books;
     if (!books) return false;
     return inTransaction(this.db, async (tx) => {
+      // One starting replica books every row in one entry; the others go on at once.
+      const { rows: lock } = await tx.execute<{ held: boolean }>(
+        sql`SELECT pg_try_advisory_xact_lock(hashtext('inventory.fifo_changeover')) AS held`,
+      );
+      if (!lock[0]?.held) return false;
       const rows = await tx
         .select()
         .from(stockFifoChangeover)
         .where(sql`${stockFifoChangeover.bookedAt} IS NULL`)
         .orderBy(stockFifoChangeover.warehouseId)
-        .for('update', { skipLocked: true });
+        .for('update');
       if (rows.length === 0) return false;
       const value = rows.reduce(
         (sum, row) =>

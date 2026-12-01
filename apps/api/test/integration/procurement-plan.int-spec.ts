@@ -13,7 +13,12 @@ import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, type WarehouseJson } from '../harness/inventory';
+import {
+  expectReconciled,
+  inventoryApi,
+  shiftLayers,
+  type WarehouseJson,
+} from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
 
 interface PlanRowJson {
@@ -213,6 +218,7 @@ describe('delivery times and the purchase plan', () => {
         WHERE warehouse_id = $1 AND product_id = $2`,
       [w1.id, product.id, qty],
     );
+    await shiftLayers(sql, w1.id, product.id, -qty);
   };
 
   beforeAll(async () => {

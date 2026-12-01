@@ -584,7 +584,7 @@ describe('stocktakes', () => {
           qty_base: '-4.000',
           entered_qty: '4.000',
           factor_snapshot: '1.000000',
-          unit_cost: '1008.5106',
+          unit_cost: '1000.0000',
         },
         {
           bin_id: String(shelf('B-02-01')),

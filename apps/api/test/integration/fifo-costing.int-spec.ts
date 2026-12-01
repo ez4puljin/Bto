@@ -165,7 +165,7 @@ describe('FIFO costing (ADR-0268)', () => {
     product = { id: created.id, base: unitOf(created, 'PCS').id };
     supplierId = await one(
       `INSERT INTO suppliers (code, name, name_key, search_text, search_phonetic, search_version)
-       VALUES ('F1', 'Фифо', 'фифо', ' фифо', ' fifo', 1) RETURNING id`,
+       VALUES ('880099', 'Фифо', 'фифо', ' фифо', ' fifo', 1) RETURNING id`,
     );
   });
   afterAll(async () => {

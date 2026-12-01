@@ -5,7 +5,12 @@ import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, type WarehouseJson } from '../harness/inventory';
+import {
+  expectReconciled,
+  inventoryApi,
+  shiftLayers,
+  type WarehouseJson,
+} from '../harness/inventory';
 
 interface LineJson {
   id: number;
@@ -205,6 +210,7 @@ describe('transfer requests', () => {
         WHERE warehouse_id = $1 AND product_id = $2`,
       [store.id, cola.id],
     );
+    await shiftLayers(sql, store.id, cola.id, -2);
   });
   afterAll(async () => {
     await expectReconciled(app);
