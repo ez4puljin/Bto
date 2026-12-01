@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Decimal } from '../money';
 import {
+  layersValue,
+  takeFifo,
+  unitCostOfValue,
   ADJUSTMENT_REASONS,
   allocateReceiptDiscount,
   allocateReceiptDiscounts,
@@ -351,5 +354,47 @@ describe('receipt discounts on lines and the note (ADR-0103)', () => {
       expect((error as ReceiptDiscountError).index).toBe(0);
       expect(text((error as ReceiptDiscountError).base)).toBe('6000');
     }
+  });
+});
+
+describe('FIFO layers (ADR-0268)', () => {
+  const layer = (day: number, seq: number, cost: string, qty: string, line = seq) => ({
+    receivedAt: new Date(Date.UTC(2026, 10, day)),
+    seq,
+    unitCost: new Decimal(cost),
+    qtyLeft: new Decimal(qty),
+    sourceDocType: 'GR',
+    sourceDocLineId: line,
+  });
+
+  it('takes the oldest layer first, whatever the order given', () => {
+    const layers = [layer(5, 2, '1600', '100'), layer(1, 1, '1000', '100')];
+    const out = takeFifo(layers, '120');
+    expect(out.takes.map((t) => [t.index, t.qty.toFixed()])).toEqual([
+      [1, '100'],
+      [0, '20'],
+    ]);
+    expect(out.value.toFixed()).toBe('132000');
+    expect(out.uncovered.toFixed()).toBe('0');
+    expect(unitCostOfValue(out.value, '120').toFixed()).toBe('1100');
+  });
+
+  it('orders one instant by seq and skips empty layers', () => {
+    const layers = [layer(1, 7, '3', '5'), layer(1, 3, '2', '0'), layer(1, 4, '1', '5')];
+    const out = takeFifo(layers, '6');
+    expect(out.takes.map((t) => t.index)).toEqual([2, 0]);
+    expect(out.value.toFixed()).toBe('8');
+  });
+
+  it('takes a preferred line first and reports what no layer covers', () => {
+    const layers = [
+      layer(1, 1, '10', '5', 11),
+      { ...layer(2, 2, '20', '5', 22), sourceDocType: 'TR' },
+    ];
+    const out = takeFifo(layers, '12', { docType: 'TR', docLineId: 22 });
+    expect(out.takes.map((t) => t.index)).toEqual([1, 0]);
+    expect(out.value.toFixed()).toBe('150');
+    expect(out.uncovered.toFixed()).toBe('2');
+    expect(layersValue(layers).toFixed()).toBe('150');
   });
 });

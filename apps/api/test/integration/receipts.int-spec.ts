@@ -341,7 +341,7 @@ describe('goods receipts', () => {
     ];
     expect((await cost(1, recost).expect(422)).body.code).toBe('RECEIPT_NOTE_AMOUNT_MISMATCH');
     await cost(1, recost, '60000').expect(200);
-    expect(await stock(tea.id)).toMatchObject({ avg_cost: '833.3334' });
+    expect(await stock(tea.id)).toMatchObject({ avg_cost: '833.3333' });
     const { rows } = await sql.query(
       `SELECT version, amount, value_before, value_delta FROM stock_valuation_adjustments
         WHERE doc_id = $1 ORDER BY version, doc_line_id`,

@@ -15,7 +15,12 @@ import {
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, type WarehouseJson } from '../harness/inventory';
+import {
+  expectReconciled,
+  inventoryApi,
+  shiftLayers,
+  type WarehouseJson,
+} from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
 
 interface FiguresJson {
@@ -176,6 +181,7 @@ describe('the reorder control window', () => {
         WHERE warehouse_id = $1 AND product_id = $2`,
       [warehouseId, product.id, qty],
     );
+    await shiftLayers(sql, warehouseId, product.id, qty);
   };
   /** Stock through the whole window: in long before it, out again today (after the window). */
   const inStockAllWindow = async (warehouseId: number, bin: number, product: ProductJson) => {

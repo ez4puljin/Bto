@@ -92,3 +92,29 @@ export const stockSnapshotBinMonthly = pgTable('stock_snapshot_bin_monthly', {
   lotId: ref('lot_id'),
   onHand: qty('on_hand').notNull(),
 });
+
+/** FIFO cost layers (ADR-0268): what is left of each inbound movement in a warehouse, at its cost. */
+export const stockCostLayers = pgTable('stock_cost_layers', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+  warehouseId: ref('warehouse_id').notNull(),
+  productId: ref('product_id').notNull(),
+  lotId: ref('lot_id'),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
+  sourceDocType: text('source_doc_type').notNull(),
+  sourceDocId: ref('source_doc_id').notNull(),
+  sourceDocLineId: ref('source_doc_line_id').notNull(),
+  unitCost: cost('unit_cost').notNull(),
+  qtyIn: qty('qty_in').notNull(),
+  qtyLeft: qty('qty_left').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** The FIFO changeover's value per warehouse (ADR-0268), booked once by the api's start. */
+export const stockFifoChangeover = pgTable('stock_fifo_changeover', {
+  warehouseId: ref('warehouse_id').primaryKey(),
+  valueBefore: money('value_before').notNull(),
+  valueAfter: money('value_after').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  bookedAt: timestamp('booked_at', { withTimezone: true }),
+});

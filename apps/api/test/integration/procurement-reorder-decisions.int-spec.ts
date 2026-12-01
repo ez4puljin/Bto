@@ -12,7 +12,12 @@ import { type Movement, StockPostingService, StockQueryService } from '../../src
 import { connectAs, createHttpApp, waitFor } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, type WarehouseJson } from '../harness/inventory';
+import {
+  expectReconciled,
+  inventoryApi,
+  shiftLayers,
+  type WarehouseJson,
+} from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
 
 interface SuggestionJson {
@@ -196,6 +201,7 @@ describe('the reorder window’s decisions', () => {
         WHERE warehouse_id = $1 AND product_id = $2`,
       [warehouseId, product.id, qty],
     );
+    await shiftLayers(sql, warehouseId, product.id, -qty);
   };
   const levels = (warehouseId: number, product: ProductJson, body: Record<string, string>) =>
     http()

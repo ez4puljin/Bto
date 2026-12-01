@@ -6,7 +6,12 @@ import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, type WarehouseJson } from '../harness/inventory';
+import {
+  expectReconciled,
+  inventoryApi,
+  shiftLayers,
+  type WarehouseJson,
+} from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
 
 interface RowJson {
@@ -135,6 +140,7 @@ describe('the smarter reorder window', () => {
         WHERE warehouse_id = $1 AND product_id = $2`,
       [w1.id, product.id, qty],
     );
+    await shiftLayers(sql, w1.id, product.id, qty);
   };
   /** Stock through the whole sales window: in long before it, out again today. */
   const inStockAllWindow = async (product: ProductJson) => {

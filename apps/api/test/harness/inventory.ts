@@ -204,6 +204,37 @@ export async function postIssue(
     .expect(options.status ?? 200);
 }
 
+/**
+ * Test data written straight into the ledger and its caches also moves the FIFO cost layers
+ * (ADR-0268), as StockPostingService would: units out leave the oldest layers, units in lay a new
+ * one at the row's cost.
+ */
+export async function shiftLayers(
+  sql: { query: (text: string, params: unknown[]) => Promise<unknown> },
+  warehouseId: number,
+  productId: number,
+  qty: number,
+  unitCost = 1000,
+): Promise<void> {
+  if (qty > 0) {
+    await sql.query(
+      `INSERT INTO stock_cost_layers (warehouse_id, product_id, received_at, source_doc_type, source_doc_id,
+         source_doc_line_id, unit_cost, qty_in, qty_left)
+       VALUES ($1, $2, now(), 'TEST', 0, 0, $4, $3, $3)`,
+      [warehouseId, productId, qty, unitCost],
+    );
+    return;
+  }
+  await sql.query(
+    `WITH l AS (SELECT id, qty_left, sum(qty_left) OVER (ORDER BY received_at, id) AS cum
+                  FROM stock_cost_layers
+                 WHERE warehouse_id = $1 AND product_id = $2 AND lot_id IS NULL AND qty_left > 0)
+     UPDATE stock_cost_layers s SET qty_left = greatest(0, l.cum - $3), updated_at = now()
+       FROM l WHERE s.id = l.id AND l.cum - l.qty_left < $3`,
+    [warehouseId, productId, -qty],
+  );
+}
+
 /** Fails the test unless the ledger and both balance caches agree (run after every inventory file). */
 export async function expectReconciled(app: INestApplicationContext): Promise<void> {
   const run = await app.get(StockPostingService).reconcile('TEST');

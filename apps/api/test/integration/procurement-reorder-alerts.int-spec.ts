@@ -9,7 +9,12 @@ import { ReorderControlService } from '../../src/modules/procurement/services/re
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, type WarehouseJson } from '../harness/inventory';
+import {
+  expectReconciled,
+  inventoryApi,
+  shiftLayers,
+  type WarehouseJson,
+} from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
 
 interface AlertProductJson {
@@ -153,6 +158,7 @@ describe('the reorder window’s alerts and bulk add', () => {
         WHERE warehouse_id = $1 AND product_id = $2`,
       [w1.id, product.id, qty],
     );
+    await shiftLayers(sql, w1.id, product.id, -qty);
   };
   /**
    * Stock through the whole sales window (ADR-0266: its days count): in long before it, out again

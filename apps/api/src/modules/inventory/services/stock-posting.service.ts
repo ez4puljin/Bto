@@ -1,14 +1,16 @@
 import { Inject, Injectable, type OnModuleInit, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import {
-  averageAfterWithdrawal,
+  type CostLayer,
   formatDocNumber,
+  layersValue,
   MOVEMENT_TYPES,
   type MovementType,
-  reaverage,
   receiptDiscountOutsideCost,
-  revalue as revalueCost,
   type StockDocType,
+  takeFifo,
+  unitCostOf,
+  unitCostOfValue,
   valueOf,
 } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
@@ -30,7 +32,12 @@ import {
   type StockBooks,
   type StockPostedFacts,
 } from '../hooks';
-import { stockLedger, stockValuationAdjustments } from '../ledger.schema';
+import {
+  stockCostLayers,
+  stockFifoChangeover,
+  stockLedger,
+  stockValuationAdjustments,
+} from '../ledger.schema';
 import {
   adjustments,
   binMoves,
@@ -218,8 +225,11 @@ export interface Valuation {
 }
 
 export interface ReconciliationDiff {
-  /** RESERVED: the cache's reserved quantity against the ACTIVE reservations (ADR-0055). */
-  level: 'BIN' | 'WAREHOUSE' | 'SELLABLE' | 'RESERVED';
+  /**
+   * RESERVED: the cache's reserved quantity against the ACTIVE reservations (ADR-0055); LAYERS:
+   * the open FIFO cost layers against the ledger's quantity (ADR-0268).
+   */
+  level: 'BIN' | 'WAREHOUSE' | 'SELLABLE' | 'RESERVED' | 'LAYERS';
   warehouseId: number;
   binId: number | null;
   productId: number;
@@ -441,7 +451,12 @@ export class StockPostingService implements OnModuleInit {
         }
       }
 
-      // 6. Costs and averages, movement by movement (outbound legs first within a line).
+      // 6. Costs, movement by movement (outbound legs first within a line), first in first out
+      //    (ADR-0268): an outbound movement takes the oldest cost layers of its warehouse and is
+      //    costed at what it took; an inbound one lays down a layer — at the pieces its paired
+      //    outbound leg took (a transfer keeps each piece's cost and age), else at its own cost.
+      //    Bin moves inside a warehouse touch no layer and move at the warehouse's average, which
+      //    is the open layers' value over the quantity on hand.
       const state = new Map<string, { onHand: Decimal; sellable: Decimal; avg: Decimal }>();
       for (const [key, row] of warehouseRows) {
         state.set(key, { onHand: row.onHand, sellable: row.sellableOnHand, avg: row.avgCost });
@@ -457,39 +472,95 @@ export class StockPostingService implements OnModuleInit {
         )
         .map(({ movement }) => movement);
       const outboundCost = new Map<string, Decimal>();
+      const outboundPieces = new Map<string, Piece[]>();
       const transitCosts = await this.transitCosts(tx, movements);
+      const layers = await this.openLayers(
+        tx,
+        movements.filter((movement) => !isBinMove(movement)),
+      );
       const ledgerRows: (typeof stockLedger.$inferInsert)[] = [];
+      let newSeq = NEW_LAYER_SEQ;
       for (const movement of ordered) {
         const key = wsKey(movement.warehouseId, movement.productId, movement.lotId);
         const balance = state.get(key);
         if (!balance) throw new Error(`no warehouse balance locked for ${key}`);
         const sellable = binStates.get(movement.binId)?.sellable ?? false;
+        const lineKey = `${movement.docType}:${movement.docLineId}`;
         let unitCost: Decimal;
-        if (isTransitExit(movement)) {
-          // ADR-0035 #4: a line leaves TRANSIT at the cost it entered at, never at a pooled average.
-          const entered = transitCosts.get(movement.docLineId);
-          if (!entered)
-            throw new Error(`transfer line ${movement.docLineId} never entered TRANSIT`);
-          unitCost = entered;
-          balance.avg = averageAfterWithdrawal(
-            balance.onHand,
-            balance.avg,
-            movement.qtyBase.negated(),
-            unitCost,
-          );
-          outboundCost.set(`${movement.docType}:${movement.docLineId}`, unitCost);
-        } else if (movement.qtyBase.isNegative()) {
-          unitCost = balance.avg;
-          outboundCost.set(`${movement.docType}:${movement.docLineId}`, unitCost);
+        if (isBinMove(movement)) {
+          unitCost = movement.qtyBase.isNegative()
+            ? balance.avg
+            : (movement.unitCost ?? outboundCost.get(lineKey) ?? balance.avg);
+          if (movement.qtyBase.isNegative()) outboundCost.set(lineKey, unitCost);
         } else {
-          unitCost =
-            movement.unitCost ??
-            outboundCost.get(`${movement.docType}:${movement.docLineId}`) ??
-            balance.avg;
-          balance.avg = reaverage(balance.onHand, balance.avg, movement.qtyBase, unitCost);
+          const own = layers.get(key) ?? [];
+          layers.set(key, own);
+          if (movement.qtyBase.isNegative()) {
+            const qty = movement.qtyBase.negated();
+            const out = takeFifo(
+              own,
+              qty,
+              // A transfer's leg out of TRANSIT takes its own line's layers first (ADR-0035 #4).
+              movement.docType === 'TR'
+                ? { docType: 'TR', docLineId: movement.docLineId }
+                : undefined,
+            );
+            const pieces: Piece[] = [];
+            for (const take of out.takes) {
+              const layer = own[take.index];
+              if (!layer) continue;
+              layer.qtyLeft = layer.qtyLeft.minus(take.qty);
+              layer.dirty = true;
+              pieces.push({
+                receivedAt: layer.receivedAt,
+                seq: layer.seq,
+                unitCost: layer.unitCost,
+                qty: take.qty,
+              });
+            }
+            // Stock no layer covers (only after a drift): at the average, as before ADR-0268.
+            if (out.uncovered.gt(0)) {
+              pieces.push({
+                receivedAt: postedAt,
+                seq: newSeq++,
+                unitCost: balance.avg,
+                qty: out.uncovered,
+              });
+            }
+            const value = out.value.plus(out.uncovered.times(balance.avg));
+            // ADR-0035 #4: a line leaves TRANSIT at the cost it entered at.
+            const entered = isTransitExit(movement)
+              ? transitCosts.get(movement.docLineId)
+              : undefined;
+            if (isTransitExit(movement) && !entered) {
+              throw new Error(`transfer line ${movement.docLineId} never entered TRANSIT`);
+            }
+            unitCost = entered ?? unitCostOfValue(value, qty);
+            outboundCost.set(lineKey, unitCost);
+            outboundPieces.set(lineKey, [...(outboundPieces.get(lineKey) ?? []), ...pieces]);
+          } else {
+            unitCost = movement.unitCost ?? outboundCost.get(lineKey) ?? balance.avg;
+            // The pieces the paired outbound leg took come in as they were; the rest at the cost.
+            let need = movement.qtyBase;
+            const pieces =
+              movement.unitCost === undefined ? (outboundPieces.get(lineKey) ?? []) : [];
+            while (need.gt(0) && pieces.length > 0) {
+              const piece = pieces[0];
+              if (!piece) break;
+              const taken = Decimal.min(need, piece.qty);
+              own.push(newLayer(movement, piece.receivedAt, piece.seq, piece.unitCost, taken));
+              need = need.minus(taken);
+              if (taken.equals(piece.qty)) pieces.shift();
+              else piece.qty = piece.qty.minus(taken);
+            }
+            if (need.gt(0)) own.push(newLayer(movement, postedAt, newSeq++, unitCost, need));
+          }
         }
         balance.onHand = balance.onHand.plus(movement.qtyBase);
         if (sellable) balance.sellable = balance.sellable.plus(movement.qtyBase);
+        if (!isBinMove(movement) && balance.onHand.gt(0)) {
+          balance.avg = unitCostOfValue(layersValue(layers.get(key) ?? []), balance.onHand);
+        }
         unitCosts.set(legKey(movement.docLineId, movement.movementType, movement.leg), unitCost);
         ledgerRows.push({
           postedAt,
@@ -528,6 +599,9 @@ export class StockPostingService implements OnModuleInit {
         }
         throw error;
       }
+
+      // 7b. The cost layers (ADR-0268): what the outbound legs took, what the inbound ones laid.
+      await this.writeLayers(tx, layers, postedAt);
 
       // 8. Balances: the locked rows, a chunk per UPDATE.
       const warehouseUpdates = [...warehouseRows].flatMap(([key, row]) => {
@@ -601,6 +675,57 @@ export class StockPostingService implements OnModuleInit {
       }
     }
     return { postedAt, effectiveDate, numbers, unitCosts };
+  }
+
+  /**
+   * Books the FIFO changeover once (ADR-0268): the stock's value moved when migration 0138 laid
+   * each balance's layers at its receipts' costs; the difference goes against the cost of sales.
+   * Called at the api's start; one replica at a time (an advisory lock), the books' source key
+   * (`FIFO:1:0`) is durable. False when nothing was waiting or nothing is bound to the books.
+   */
+  async bookFifoChangeover(actor: Actor): Promise<boolean> {
+    const books = this.books;
+    if (!books) return false;
+    return inTransaction(this.db, async (tx) => {
+      // One starting replica books every row in one entry; the others go on at once.
+      const { rows: lock } = await tx.execute<{ held: boolean }>(
+        sql`SELECT pg_try_advisory_xact_lock(hashtext('inventory.fifo_changeover')) AS held`,
+      );
+      if (!lock[0]?.held) return false;
+      const rows = await tx
+        .select()
+        .from(stockFifoChangeover)
+        .where(sql`${stockFifoChangeover.bookedAt} IS NULL`)
+        .orderBy(stockFifoChangeover.warehouseId)
+        .for('update');
+      if (rows.length === 0) return false;
+      const value = rows.reduce(
+        (sum, row) =>
+          sum.plus(new Decimal(row.valueAfter.toString()).minus(row.valueBefore.toString())),
+        ZERO,
+      );
+      if (!value.isZero()) {
+        await books.stockPostedInTx(tx, actor, {
+          docType: 'FIFO',
+          docId: 1,
+          number: null,
+          date: businessDate(),
+          firstLedgerId: 0,
+          lines: [{ kind: 'COST_CHANGE', value }],
+          warehouseIds: rows.map((row) => row.warehouseId),
+        });
+      }
+      await tx
+        .update(stockFifoChangeover)
+        .set({ bookedAt: sql`now()` })
+        .where(
+          inArray(
+            stockFifoChangeover.warehouseId,
+            rows.map((row) => row.warehouseId),
+          ),
+        );
+      return true;
+    });
   }
 
   /**
@@ -929,30 +1054,42 @@ export class StockPostingService implements OnModuleInit {
       })),
     );
 
+    // ADR-0268: a line's new cost goes onto what is left of its own layers in its warehouse; the
+    // difference on what already left (sold, issued, moved on) is the variance, the cost of goods.
+    const layers = await this.openLayers(
+      tx,
+      input.lines.map((line) => ({
+        warehouseId: line.warehouseId,
+        productId: line.productId,
+        lotId: line.lotId ?? null,
+      })),
+    );
     const results: Valuation[] = [];
     for (const [key, lines] of byKey) {
       const row = warehouseRows.get(key);
       if (!row) throw new Error(`no warehouse balance for ${key}`);
-      const deltas = lines.map((line) => line.amount.minus(before.get(line.docLineId) ?? ZERO));
-      const receivedQty = lines.reduce((sum, line) => sum.plus(line.qtyBase), ZERO);
-      const delta = deltas.reduce((sum, value) => sum.plus(value), ZERO);
-      const outcome = revalueCost({
-        onHand: row.onHand,
-        avg: row.avgCost,
-        receivedQty,
-        valueDelta: delta,
-      });
-      // Spread what was absorbed over the lines in proportion to their deltas; the last takes the rest.
-      let absorbedLeft = outcome.absorbed;
-      lines.forEach((line, index) => {
-        const lineDelta = deltas[index] ?? ZERO;
-        const absorbed =
-          index === lines.length - 1
-            ? absorbedLeft
-            : delta.isZero()
-              ? ZERO
-              : outcome.absorbed.times(lineDelta).dividedBy(delta).toDecimalPlaces(2);
-        absorbedLeft = absorbedLeft.minus(absorbed);
+      const own = layers.get(key) ?? [];
+      const absorbedOf = new Map<number, Decimal>();
+      for (const line of lines) {
+        const cost = line.qtyBase.gt(0) ? unitCostOf(line.amount, line.qtyBase) : ZERO;
+        let absorbed = ZERO;
+        for (const layer of own) {
+          if (layer.sourceDocType !== 'GR' || layer.sourceDocLineId !== line.docLineId) continue;
+          absorbed = absorbed.plus(layer.qtyLeft.times(cost.minus(layer.unitCost)));
+          if (!layer.unitCost.equals(cost)) {
+            layer.unitCost = cost;
+            layer.dirty = true;
+          }
+        }
+        absorbedOf.set(line.docLineId, absorbed.toDecimalPlaces(2));
+      }
+      const avgAfter = row.onHand.gt(0)
+        ? unitCostOfValue(layersValue(own), row.onHand)
+        : row.avgCost;
+      for (const line of lines) {
+        const valueBefore = before.get(line.docLineId) ?? ZERO;
+        const lineDelta = line.amount.minus(valueBefore);
+        const absorbed = absorbedOf.get(line.docLineId) ?? ZERO;
         results.push({
           docLineId: line.docLineId,
           qtyBase: line.qtyBase,
@@ -961,21 +1098,22 @@ export class StockPostingService implements OnModuleInit {
           docAmount: line.docAmount ?? null,
           discountAmount: line.discountAmount ?? null,
           freeGoods: line.freeGoods,
-          valueBefore: before.get(line.docLineId) ?? ZERO,
+          valueBefore,
           valueDelta: lineDelta,
           absorbed,
           variance: lineDelta.minus(absorbed),
           avgBefore: row.avgCost,
-          avgAfter: outcome.avgAfter,
+          avgAfter,
           postedAt,
         });
-      });
-      if (!outcome.avgAfter.equals(row.avgCost)) {
+      }
+      if (!avgAfter.equals(row.avgCost)) {
         await tx.execute(sql`
-          UPDATE warehouse_stock SET avg_cost = ${outcome.avgAfter.toFixed()}, updated_at = ${postedAt}
+          UPDATE warehouse_stock SET avg_cost = ${avgAfter.toFixed()}, updated_at = ${postedAt}
            WHERE id = ${row.id}`);
       }
     }
+    await this.writeCosts(tx, layers, postedAt);
 
     const lineById = new Map(input.lines.map((line) => [line.docLineId, line]));
     await tx.insert(stockValuationAdjustments).values(
@@ -1782,10 +1920,22 @@ export class StockPostingService implements OnModuleInit {
           FROM held k
           FULL JOIN warehouse_stock c ON c.warehouse_id = k.warehouse_id AND c.product_id = k.product_id
                                      AND coalesce(c.lot_id, 0) = coalesce(k.lot_id, 0)
-         WHERE coalesce(k.qty, 0) <> coalesce(c.reserved, 0))
+         WHERE coalesce(k.qty, 0) <> coalesce(c.reserved, 0)),
+      layers AS (
+        SELECT warehouse_id, product_id, lot_id, sum(qty_left) AS qty
+          FROM stock_cost_layers WHERE qty_left > 0 GROUP BY warehouse_id, product_id, lot_id),
+      -- ADR-0268: the open cost layers hold exactly what the ledger says is on hand.
+      layer_diff AS (
+        SELECT 'LAYERS' AS level, coalesce(k.warehouse_id, c.warehouse_id) AS warehouse_id, NULL::bigint AS bin_id,
+               coalesce(k.product_id, c.product_id) AS product_id, coalesce(k.lot_id, c.lot_id) AS lot_id,
+               coalesce(k.qty, 0) AS ledger, coalesce(c.qty, 0) AS cache
+          FROM wh_ledger k
+          FULL JOIN layers c ON c.warehouse_id = k.warehouse_id AND c.product_id = k.product_id
+                            AND coalesce(c.lot_id, 0) = coalesce(k.lot_id, 0)
+         WHERE coalesce(k.qty, 0) <> coalesce(c.qty, 0))
       SELECT level, warehouse_id::text, bin_id::text, product_id::text, lot_id::text, ledger::text, cache::text
         FROM (SELECT * FROM bin_diff UNION ALL SELECT * FROM wh_diff UNION ALL SELECT * FROM sellable_diff
-              UNION ALL SELECT * FROM reserved_diff) d
+              UNION ALL SELECT * FROM reserved_diff UNION ALL SELECT * FROM layer_diff) d
        ORDER BY level, warehouse_id, bin_id NULLS FIRST, product_id, lot_id NULLS FIRST`);
     return rows.map((row) => ({
       level: row.level,
@@ -1825,6 +1975,120 @@ export class StockPostingService implements OnModuleInit {
       );
     }
     return before;
+  }
+
+  /**
+   * The open cost layers of the warehouse balances these movements touch (ADR-0268), by balance
+   * key. The caller holds those balances' rows locked, so no other posting changes their layers.
+   */
+  private async openLayers(
+    tx: Tx,
+    movements: readonly Pick<Movement, 'warehouseId' | 'productId' | 'lotId'>[],
+  ): Promise<Map<string, LayerState[]>> {
+    const keys = [
+      ...new Map(
+        movements.map((m) => [
+          wsKey(m.warehouseId, m.productId, m.lotId),
+          { warehouseId: m.warehouseId, productId: m.productId, lotId: m.lotId ?? null },
+        ]),
+      ).values(),
+    ];
+    const layers = new Map<string, LayerState[]>();
+    for (const part of chunks(keys)) {
+      const rows = await tx
+        .select()
+        .from(stockCostLayers)
+        .where(
+          and(
+            sql`${stockCostLayers.qtyLeft} > 0`,
+            sql`(${stockCostLayers.warehouseId}, ${stockCostLayers.productId}, coalesce(${stockCostLayers.lotId}, 0)) IN (${sql.join(
+              part.map(
+                (k) =>
+                  sql`(${k.warehouseId}::bigint, ${k.productId}::bigint, ${k.lotId ?? 0}::bigint)`,
+              ),
+              sql`, `,
+            )})`,
+          ),
+        )
+        .orderBy(stockCostLayers.receivedAt, stockCostLayers.id);
+      for (const row of rows) {
+        const key = wsKey(row.warehouseId, row.productId, row.lotId);
+        const list = layers.get(key) ?? [];
+        list.push({
+          id: row.id,
+          warehouseId: row.warehouseId,
+          productId: row.productId,
+          lotId: row.lotId,
+          receivedAt: row.receivedAt,
+          seq: row.id,
+          unitCost: new Decimal(row.unitCost.toString()),
+          qtyIn: new Decimal(row.qtyIn.toString()),
+          qtyLeft: new Decimal(row.qtyLeft.toString()),
+          sourceDocType: row.sourceDocType,
+          sourceDocId: row.sourceDocId,
+          sourceDocLineId: row.sourceDocLineId,
+          dirty: false,
+        });
+        layers.set(key, list);
+      }
+    }
+    return layers;
+  }
+
+  /** Writes what a posting changed in its layers: the loaded ones' remainders, the new ones. */
+  private async writeLayers(
+    tx: Tx,
+    layers: ReadonlyMap<string, readonly LayerState[]>,
+    at: Date,
+  ): Promise<void> {
+    const all = [...layers.values()].flat().filter((layer) => layer.dirty);
+    const changed = all.filter((layer) => layer.id !== null);
+    for (const rows of chunks(changed)) {
+      await tx.execute(sql`
+        UPDATE stock_cost_layers c SET qty_left = v.qty_left, updated_at = ${at}
+          FROM (VALUES ${sql.join(
+            rows.map((row) => sql`(${row.id}::bigint, ${row.qtyLeft.toFixed()}::numeric)`),
+            sql`, `,
+          )}) AS v (id, qty_left)
+         WHERE c.id = v.id`);
+    }
+    const added = all.filter((layer) => layer.id === null);
+    for (const rows of chunks(added)) {
+      await tx.insert(stockCostLayers).values(
+        rows.map((row) => ({
+          warehouseId: row.warehouseId,
+          productId: row.productId,
+          lotId: row.lotId,
+          receivedAt: row.receivedAt,
+          sourceDocType: row.sourceDocType,
+          sourceDocId: row.sourceDocId,
+          sourceDocLineId: row.sourceDocLineId,
+          unitCost: row.unitCost,
+          qtyIn: row.qtyIn,
+          qtyLeft: row.qtyLeft,
+          createdAt: at,
+          updatedAt: at,
+        })),
+      );
+    }
+  }
+
+  /** Writes the new unit costs a receipt's costing gave its layers (ADR-0268). */
+  private async writeCosts(
+    tx: Tx,
+    layers: ReadonlyMap<string, readonly LayerState[]>,
+    at: Date,
+  ): Promise<void> {
+    const changed = [...layers.values()].flat().filter((l) => l.dirty && l.id !== null);
+    for (const rows of chunks(changed)) {
+      await tx.execute(sql`
+        UPDATE stock_cost_layers c SET unit_cost = v.unit_cost, updated_at = ${at}
+          FROM (VALUES ${sql.join(
+            rows.map((row) => sql`(${row.id}::bigint, ${row.unitCost.toFixed()}::numeric)`),
+            sql`, `,
+          )}) AS v (id, unit_cost)
+         WHERE c.id = v.id`);
+    }
   }
 
   /** The cost each transfer line entered TRANSIT at (its leg 2), for the lines leaving it here. */
@@ -2296,6 +2560,68 @@ async function transactionTime(tx: Tx): Promise<Date> {
 }
 
 /** A transfer's receive taking a line out of TRANSIT (leg 3, ADR-0035 #4). */
+/** The ledger's bin moves inside one warehouse: they touch no cost layer (ADR-0268). */
+const BIN_MOVES: ReadonlySet<MovementType> = new Set<MovementType>([
+  'PUTAWAY_OUT',
+  'PUTAWAY_IN',
+  'BIN_MOVE_OUT',
+  'BIN_MOVE_IN',
+  'PICK_OUT',
+  'PICK_IN',
+  'DISPATCH_OUT',
+  'DISPATCH_IN',
+]);
+
+function isBinMove(movement: Pick<Movement, 'movementType'>): boolean {
+  return BIN_MOVES.has(movement.movementType);
+}
+
+/** A cost layer as a posting holds it: loaded (with its id) or laid by this posting. */
+interface LayerState extends CostLayer {
+  id: number | null;
+  warehouseId: number;
+  productId: number;
+  lotId: number | null;
+  sourceDocId: number;
+  qtyIn: Decimal;
+  dirty: boolean;
+}
+
+/** What one outbound leg took from one layer: its inbound pair lays it down again. */
+interface Piece {
+  receivedAt: Date;
+  seq: number;
+  unitCost: Decimal;
+  qty: Decimal;
+}
+
+/** New layers order after every loaded one at the same instant (loaded layers order by id). */
+const NEW_LAYER_SEQ = Number.MAX_SAFE_INTEGER / 2;
+
+function newLayer(
+  movement: Movement,
+  receivedAt: Date,
+  seq: number,
+  unitCost: Decimal,
+  qty: Decimal,
+): LayerState {
+  return {
+    id: null,
+    warehouseId: movement.warehouseId,
+    productId: movement.productId,
+    lotId: movement.lotId ?? null,
+    receivedAt,
+    seq,
+    unitCost,
+    qtyIn: qty,
+    qtyLeft: qty,
+    sourceDocType: movement.docType,
+    sourceDocId: movement.docId,
+    sourceDocLineId: movement.docLineId,
+    dirty: true,
+  };
+}
+
 function isTransitExit(movement: Movement): boolean {
   return (
     movement.docType === 'TR' && movement.movementType === 'TRANSFER_OUT' && movement.leg === 3

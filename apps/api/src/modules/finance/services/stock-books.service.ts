@@ -33,6 +33,8 @@ const ROLE_OF_KIND: Readonly<Record<Exclude<StockBookKind, 'ISSUE' | 'RECEIPT'>,
   LOSS: 'STOCK_LOSS',
   GAIN: 'STOCK_GAIN',
   OPENING: 'OPENING_STOCK',
+  // The FIFO changeover (ADR-0268): the past sales' cost, had they been costed FIFO.
+  COST_CHANGE: 'COGS',
 };
 
 /**

@@ -428,13 +428,13 @@ describe('integrity: stock posting', () => {
     expect(result.valueBefore.toFixed()).toBe('10000');
     expect(result.absorbed.plus(result.variance).toFixed()).toBe('5000');
     const after = await balance(juice);
-    // Either the issue went first (15 left absorb 750, avg 150) or the costing did (avg 145.4545).
-    if (result.variance.isZero()) {
-      expect(after?.avg_cost).toBe('145.4545');
-    } else {
+    // FIFO (ADR-0268): the issue takes the older 10 at 100 and 85 of the receipt, so the 15 left
+    // are the receipt's at 150 whichever went first: the issue first (15 left absorb 750) or the
+    // costing (nothing gone yet, no variance; the issue then takes 85 at 150).
+    if (!result.variance.isZero()) {
       expect(result.absorbed.toFixed()).toBe('750');
-      expect(after?.avg_cost).toBe('150.0000');
     }
+    expect(after?.avg_cost).toBe('150.0000');
     expect(after?.on_hand).toBe('15.000');
   });
 
