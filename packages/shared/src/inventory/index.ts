@@ -410,6 +410,99 @@ export function revalue(input: {
 }
 
 /**
+ * A FIFO cost layer (ADR-0268): what is left of one inbound movement in a warehouse, at its own
+ * unit cost. `source` names the document line it came from, so a transfer's way out of TRANSIT and
+ * a receipt's costing find their own layers.
+ */
+export interface CostLayer {
+  /** Order of consumption: oldest first. */
+  receivedAt: Date;
+  /** Tie-break within one instant (the layer's id, or its place among new layers). */
+  seq: number;
+  unitCost: Decimal;
+  qtyLeft: Decimal;
+  sourceDocType: string;
+  sourceDocLineId: number;
+}
+
+export interface FifoTake {
+  /** Index into the layers given. */
+  index: number;
+  qty: Decimal;
+}
+
+export interface FifoOutcome {
+  takes: FifoTake[];
+  /** Exact value taken: Σ qty × layer cost (not rounded). */
+  value: Decimal;
+  /** The quantity no layer covered (0 when the layers held enough). */
+  uncovered: Decimal;
+}
+
+/** Layers in the order FIFO consumes them: the oldest first. */
+export function fifoOrder<T extends Pick<CostLayer, 'receivedAt' | 'seq'>>(
+  layers: readonly T[],
+): T[] {
+  return [...layers].sort(
+    (a, b) => a.receivedAt.getTime() - b.receivedAt.getTime() || a.seq - b.seq,
+  );
+}
+
+/**
+ * Takes `qty` (positive) out of the layers, oldest first (ADR-0268); the layers of `prefer` (a
+ * document line: a transfer leaving TRANSIT) go first. The layers are not changed: the caller
+ * applies `takes`. What the layers cannot cover is `uncovered`.
+ */
+export function takeFifo(
+  layers: readonly CostLayer[],
+  qty: DecimalInput,
+  prefer?: { docType: string; docLineId: number },
+): FifoOutcome {
+  let need = new Decimal(qty);
+  const indexed = layers.map((layer, index) => ({ layer, index }));
+  const ordered = fifoOrder(
+    indexed.map(({ layer, index }) => ({ receivedAt: layer.receivedAt, seq: layer.seq, index })),
+  ).map(({ index }) => index);
+  const preferred = prefer
+    ? ordered.filter((index) => {
+        const layer = layers[index];
+        return (
+          layer !== undefined &&
+          layer.sourceDocType === prefer.docType &&
+          layer.sourceDocLineId === prefer.docLineId
+        );
+      })
+    : [];
+  const rest = ordered.filter((index) => !preferred.includes(index));
+  const takes: FifoTake[] = [];
+  let value = new Decimal(0);
+  for (const index of [...preferred, ...rest]) {
+    if (need.lte(0)) break;
+    const layer = layers[index];
+    if (!layer || layer.qtyLeft.lte(0)) continue;
+    const taken = Decimal.min(need, layer.qtyLeft);
+    takes.push({ index, qty: taken });
+    value = value.plus(taken.times(layer.unitCost));
+    need = need.minus(taken);
+  }
+  return { takes, value, uncovered: Decimal.max(0, need) };
+}
+
+/** The unit cost of a value over a quantity, four decimals (0 for no quantity). */
+export function unitCostOfValue(value: DecimalInput, qty: DecimalInput): Decimal {
+  const q = new Decimal(qty);
+  return q.isZero() ? new Decimal(0) : new Decimal(value).dividedBy(q).toDecimalPlaces(COST_SCALE);
+}
+
+/** Σ qty left × unit cost of the layers, exact. */
+export function layersValue(layers: readonly Pick<CostLayer, 'qtyLeft' | 'unitCost'>[]): Decimal {
+  return layers.reduce(
+    (sum, layer) => sum.plus(layer.qtyLeft.times(layer.unitCost)),
+    new Decimal(0),
+  );
+}
+
+/**
  * The last business date on which a posted receipt may be costed again: the end of the month after
  * the month it was posted in (owner, 2026-10-11). The first costing is never refused.
  */

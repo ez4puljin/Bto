@@ -202,6 +202,8 @@ export const STOCK_BOOK_KINDS = [
   'GAIN',
   'OPENING',
   'ISSUE',
+  /** The FIFO changeover's difference of the stock's value (ADR-0268): against the cost of sales. */
+  'COST_CHANGE',
 ] as const;
 export type StockBookKind = (typeof STOCK_BOOK_KINDS)[number];
 

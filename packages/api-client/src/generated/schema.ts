@@ -17367,7 +17367,7 @@ export interface components {
         };
         ReconciliationDiff: {
             /** @enum {string} */
-            level: "BIN" | "WAREHOUSE" | "SELLABLE" | "RESERVED";
+            level: "BIN" | "WAREHOUSE" | "SELLABLE" | "RESERVED" | "LAYERS";
             warehouseId: number;
             binId: number | null;
             productId: number;

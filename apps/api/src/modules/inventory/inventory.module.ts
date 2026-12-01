@@ -1,8 +1,8 @@
-import { Injectable, Module, type OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, Module, type OnApplicationBootstrap } from '@nestjs/common';
 import { JobWorkerService } from '../../common/jobs/worker/job-worker.service';
 import { JobsWorkerModule } from '../../common/jobs/worker/jobs-worker.module';
 import { CatalogModule } from '../catalog';
-import { IdentityModule, WAREHOUSE_CREATED_HOOK } from '../identity';
+import { IdentityModule, systemActor, WAREHOUSE_CREATED_HOOK } from '../identity';
 import { PartnersModule } from '../partners';
 import { InventoryAttentionController } from './controllers/attention.controller';
 import { BinsController, ProductLocationsController } from './controllers/bins.controller';
@@ -84,18 +84,29 @@ export class InventoryModule {}
 
 /**
  * Creates the system bins of warehouses made before inventory existed and the default expense types
- * of goods issues (ADR-0081), before requests arrive.
+ * of goods issues (ADR-0081), before requests arrive, and books the FIFO changeover once (ADR-0268).
  */
 @Injectable()
 export class InventoryBootstrap implements OnApplicationBootstrap {
+  private readonly logger = new Logger('Inventory');
+
   constructor(
     private readonly systemBins: SystemBinsService,
     private readonly expenseTypes: IssueExpenseTypesService,
+    private readonly posting: StockPostingService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
     await this.systemBins.backfill();
     await this.expenseTypes.ensureDefaults();
+    // A refusal of the books never stops the api: the rows wait for the next start.
+    try {
+      if (await this.posting.bookFifoChangeover(systemActor('inventory:fifo-changeover'))) {
+        this.logger.log('FIFO changeover booked');
+      }
+    } catch (error) {
+      this.logger.error({ err: error }, 'FIFO changeover not booked');
+    }
   }
 }
 

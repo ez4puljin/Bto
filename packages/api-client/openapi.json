@@ -67192,7 +67192,8 @@
               "BIN",
               "WAREHOUSE",
               "SELLABLE",
-              "RESERVED"
+              "RESERVED",
+              "LAYERS"
             ],
             "type": "string"
           },
