@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Clears the centre's transactions and keeps its master data (owner 2026-12-01, ADR-0269):
+# what is cleared and kept is written at the top of reset-transactions.sql.
+#
+#   bash deploy/store/reset-transactions.sh          say what would happen, change nothing
+#   bash deploy/store/reset-transactions.sh --yes    back up, stop the api, clear, start again
+#
+# Run in ~/bto on the store PC. Every till shift must be closed first. The backup it takes
+# first (backup.sh) is the way back: docs/runbooks/store-install.md §9.
+set -Eeuo pipefail
+. "$(dirname "$0")/lib.sh"
+cd "$REPO"
+
+SQL=deploy/store/reset-transactions.sql
+if [ "${1:-}" != "--yes" ]; then
+  log "dry run: nothing changes. Rows that would be cleared:"
+  centre_pg psql -U "$CENTRE_USER" -d "$CENTRE_DB" -At -v ON_ERROR_STOP=1 <<'SQL'
+SELECT 'open till shifts: ' || count(*) FROM pos_shifts WHERE closed_at IS NULL;
+SELECT 'stock ledger rows: ' || count(*) FROM stock_ledger;
+SELECT 'receipts: ' || count(*) FROM goods_receipts;
+SELECT 'sales orders: ' || count(*) FROM sales_orders;
+SELECT 'till sales: ' || count(*) FROM pos_sales;
+SELECT 'journal entries: ' || count(*) FROM fin.journal_entries;
+SELECT 'products kept: ' || count(*) FROM products;
+SELECT 'customers kept: ' || count(*) FROM customers;
+SQL
+  log "run again with --yes to clear them"
+  exit 0
+fi
+
+TIMER=no
+if systemctl --user is-active --quiet bto-auto-deploy.timer 2>/dev/null; then
+  TIMER=yes
+  systemctl --user stop bto-auto-deploy.timer
+fi
+restart() {
+  "${STORE_COMPOSE[@]}" start api api-apps api-reports worker || true
+  if [ "$TIMER" = yes ]; then systemctl --user start bto-auto-deploy.timer || true; fi
+}
+trap restart EXIT
+
+log "backup first"
+bash deploy/store/backup.sh
+
+log "stopping the api and the worker"
+"${STORE_COMPOSE[@]}" stop api api-apps api-reports worker
+
+log "clearing the transactions (one transaction: all or nothing)"
+centre_pg psql -U "$CENTRE_USER" -d "$CENTRE_DB" -v ON_ERROR_STOP=1 -1 -q -f - <"$SQL"
+
+log "starting the api and the worker"
+trap - EXIT
+restart
+log "done: the transactions are cleared; master data is kept"
