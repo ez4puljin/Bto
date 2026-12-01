@@ -28,6 +28,14 @@ SQL
   exit 0
 fi
 
+# Hold auto-deploy's own lock for the whole reset: a round already running is waited for (up to
+# 20 minutes), and later rounds exit at once while the reset runs.
+DEPLOY_STATE=${BTO_DEPLOY_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/bto-deploy}
+mkdir -p "$DEPLOY_STATE"
+exec 9>"$DEPLOY_STATE/auto-deploy.lock"
+log "waiting for any update in progress to finish"
+flock -w 1200 9 || { log "an update is still running after 20 minutes: nothing changed"; exit 1; }
+
 TIMER=no
 if systemctl --user is-active --quiet bto-auto-deploy.timer 2>/dev/null; then
   TIMER=yes
