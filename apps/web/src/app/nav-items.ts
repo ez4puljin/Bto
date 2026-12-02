@@ -2,6 +2,7 @@ import type mn from '@tugeel/shared/i18n/mn.json';
 import type { Permission } from '@tugeel/shared/auth';
 import type { ComponentType } from 'react';
 import { ChatNavBadge } from '@/features/chat/nav-badge';
+import { FacebookNavBadge } from '@/features/facebook/nav-badge';
 import { ReorderNavBadge } from '@/features/procurement/reorder-alerts';
 import {
   Activity,
@@ -53,6 +54,7 @@ import {
   MapPinned,
   Megaphone,
   MessageSquareText,
+  MessageCircleMore,
   MessagesSquare,
   MousePointerClick,
   Move,
@@ -168,6 +170,15 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: ['chat.answer', 'chat.answer_own'],
         also: ['/chat/settings'],
         badge: ChatNavBadge,
+      },
+      {
+        // The company's Facebook Page's Messenger (ADR-0272); the badge counts unread conversations.
+        to: '/facebook',
+        label: 'nav.facebook',
+        icon: MessageCircleMore,
+        permission: 'facebook.messages.answer',
+        also: ['/facebook/settings'],
+        badge: FacebookNavBadge,
       },
       {
         to: '/sales/visits',

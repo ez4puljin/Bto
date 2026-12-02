@@ -26,9 +26,13 @@
 	# Only callers Cloudflare places in an allowed country are answered: the header is Cloudflare's
 	# (`CF-IPCountry`, two letters; XX unknown, T1 Tor), a list is written MN|KR. A request without
 	# the header did not come through Cloudflare and is refused too.
+	# ADR-0276: Meta's servers call the Facebook webhook from abroad, and Meta reads the privacy
+	# and data deletion page when the app is published. The webhook trusts nothing but the app
+	# secret's signature; the page is static. Nothing else is answered outside the countries.
 	@outsideForeign {
 		host {$STORE_PUBLIC_HOST:outside.invalid}
 		not header_regexp CF-IPCountry ^({$STORE_PUBLIC_COUNTRIES:MN})$
+		not path /api/v1/facebook/webhook /privacy.html
 	}
 	handle @outsideForeign {
 		respond "Not available in your country." 403

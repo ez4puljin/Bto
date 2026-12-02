@@ -6,6 +6,8 @@ import { RequireAuth, RequirePermission } from '@/app/require-auth';
 import { RouteErrorBoundary } from '@/app/route-error-boundary';
 import { ChatPage } from '@/features/chat/chat-page';
 import { ChatSettingsPage } from '@/features/chat/settings-page';
+import { FacebookInboxPage } from '@/features/facebook/inbox-page';
+import { FacebookSettingsPage } from '@/features/facebook/settings-page';
 import { AccountPage } from '@/features/auth/account-page';
 import { AppDownloadPage } from '@/features/app-download/app-download-page';
 import { LoginPage } from '@/features/auth/login-page';
@@ -798,6 +800,24 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission="chat.settings.manage">
                 <ChatSettingsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'facebook',
+            handle: { width: 'full' },
+            element: (
+              <RequirePermission permission="facebook.messages.answer">
+                <FacebookInboxPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'facebook/settings',
+            handle: { width: 'reading' },
+            element: (
+              <RequirePermission permission="facebook.settings.manage">
+                <FacebookSettingsPage />
               </RequirePermission>
             ),
           },
