@@ -1099,37 +1099,41 @@ describe('Erkhet sync check', () => {
         code: '410001',
         name: 'Баркодгүй ундаа',
         category: 'Ундаа',
-        barcodes: '8690000000050',
+        barcodes: '8690002770012',
         price: 600,
       },
       {
         code: '410002',
         name: 'Шинэ шоколад',
         category: 'Ундаа',
-        barcodes: '8690000000067',
+        barcodes: '8690002770029',
         price: 1100,
       },
       // Bto's 100001 is another product with barcodes of its own: left for a person.
-      { code: '100001', name: 'Өөр нэр', category: 'Ундаа', barcodes: '8690000000074', price: 300 },
+      { code: '100001', name: 'Өөр нэр', category: 'Ундаа', barcodes: '8690002770036', price: 300 },
     ]);
     erkhet.customers = await customerSheet([
       ['50002', 'Эрхэтийн нэр', '501', '1-р хороо', ''],
       ['50010', 'Арав дэлгүүр', '501', '1-р хороо', '99112244'],
     ]);
     expect(await check()).toMatchObject({ status: 'DONE' });
-    const found = await sql.query<{ issue: string; bto_id: string | null }>(
-      `SELECT issue, bto_id::text FROM erkhet_sync_items
+    const found = await sql.query<{
+      erkhet_code: string | null;
+      issue: string;
+      bto_id: string | null;
+    }>(
+      `SELECT erkhet_code, issue, bto_id::text FROM erkhet_sync_items
        WHERE run_id = (SELECT max(id) FROM erkhet_sync_runs)
          AND (erkhet_code IN ('410001', '410002', '100001') OR bto_id = $1)
-       ORDER BY issue, erkhet_code`,
+       ORDER BY erkhet_code`,
       [bare.id],
     );
     expect({ sku: bare.sku, rows: found.rows }).toEqual({
       sku: '410001',
       rows: [
-        { issue: 'MISSING_IN_BTO', bto_id: null },
-        { issue: 'MISSING_IN_BTO', bto_id: null },
-        { issue: 'PRICE_DIFFERS', bto_id: String(bare.id) },
+        { erkhet_code: '100001', issue: 'MISSING_IN_BTO', bto_id: null },
+        { erkhet_code: '410001', issue: 'PRICE_DIFFERS', bto_id: String(bare.id) },
+        { erkhet_code: '410002', issue: 'MISSING_IN_BTO', bto_id: null },
       ],
     });
     const named = await sql.query<{ name: string }>('SELECT name FROM customers WHERE id = $1', [
