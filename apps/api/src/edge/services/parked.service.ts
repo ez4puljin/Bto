@@ -111,7 +111,7 @@ export class EdgeParkedService {
     clientId: string,
     approval: EdgeApproval | null,
   ): Promise<void> {
-    const approver = await this.auth.approve(approval);
+    const approver = await this.auth.approve(approval, tillCode, 'CART_CANCELLED');
     await inEdgeTransaction(this.db, async (tx) => {
       const [row] = await tx
         .delete(edgeParked)

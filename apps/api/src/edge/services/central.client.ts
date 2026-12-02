@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { RelayClaimResponse, RelayResultResponse, RelayResultWire } from '@tugeel/shared/mn';
 import type {
+  ApprovalCodeConsumedWire,
+  ApprovalCodeConsumeWire,
   CreditCheckRequestWire,
   CreditCheckResponseWire,
   CustomerFeedResponseWire,
@@ -71,6 +73,19 @@ export class CentralClient {
       '/credit-check',
       request,
       this.creditTimeoutMs,
+    );
+  }
+
+  /** ADR-0270: the centre takes a typed approval code once and names its owner. */
+  consumeApprovalCode(
+    request: ApprovalCodeConsumeWire,
+    timeoutMs: number,
+  ): Promise<ApprovalCodeConsumedWire> {
+    return this.call<ApprovalCodeConsumedWire>(
+      'POST',
+      '/approval-codes/consume',
+      request,
+      timeoutMs,
     );
   }
 

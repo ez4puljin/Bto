@@ -24,14 +24,16 @@ describe('the guide', () => {
   it('draws only the categories that have articles, and lists every article', async () => {
     renderApp('/guide', signedIn(WORKER_ME));
     await screen.findByRole('heading', { name: mn.guide.title });
+    // The page's own headings: the menu draws its modules as headings too (owner 2026-12-02).
+    const page = within(screen.getByRole('main'));
     for (const { key } of DRAWN) {
-      expect(screen.getByRole('heading', { name: mn.guide.categories[key] })).toBeTruthy();
+      expect(page.getByRole('heading', { name: mn.guide.categories[key] })).toBeTruthy();
     }
     for (const key of GUIDE_CATEGORIES) {
       if (DRAWN.some((drawn) => drawn.key === key)) continue;
-      expect(screen.queryByRole('heading', { name: mn.guide.categories[key] }), key).toBeNull();
+      expect(page.queryByRole('heading', { name: mn.guide.categories[key] }), key).toBeNull();
     }
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(DRAWN.length);
+    expect(page.getAllByRole('heading', { level: 2 })).toHaveLength(DRAWN.length);
     const hrefs = screen
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'))
