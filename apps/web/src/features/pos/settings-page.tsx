@@ -11,13 +11,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useMoneyAccounts } from '@/features/finance/api';
-import { useWarehouses } from '@/features/identity/api';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { type PosSettings, usePosMutations, usePosSettings } from './api';
 import { LoyaltyTiersCard } from './loyalty-tiers-card';
 import { PaymentTypesCard } from './payment-types-card';
+import { PosTillsPanel } from './tills-page';
 
 /**
  * «Тохиргоо» of the supermarket (ADR-0063 #2): the store, the hand-over box, the rules; the printed
@@ -43,6 +43,10 @@ export function PosSettingsPage() {
         <PaymentTypesCard />
         <LoyaltyTiersCard />
       </div>
+      {/* The tills and the edges, once their own «Касс» page (owner 2026-12-02). */}
+      <div className="mt-6">
+        <PosTillsPanel />
+      </div>
     </div>
   );
 }
@@ -52,7 +56,6 @@ function SettingsView({ settings }: { settings: PosSettings }) {
   return (
     <FieldList
       items={[
-        { label: t('pos.fields.storeWarehouse'), value: settings.storeWarehouseName },
         { label: t('pos.fields.handoverMoneyAccount'), value: settings.handoverMoneyAccountName },
         { label: t('pos.fields.returnWindowDays'), value: String(settings.returnWindowDays) },
         { label: t('pos.fields.snapshotIntervalSec'), value: String(settings.snapshotIntervalSec) },
@@ -74,11 +77,9 @@ function SettingsView({ settings }: { settings: PosSettings }) {
 
 function SettingsForm({ settings, onClose }: { settings: PosSettings; onClose: () => void }) {
   const { t } = useTranslation();
-  const warehouses = useWarehouses();
   const accounts = useMoneyAccounts();
   const mutations = usePosMutations();
   const action = useAction();
-  const [storeWarehouseId, setStoreWarehouseId] = useState(settings.storeWarehouseId);
   const [handoverMoneyAccountId, setHandoverMoneyAccountId] = useState(
     settings.handoverMoneyAccountId,
   );
@@ -104,7 +105,6 @@ function SettingsForm({ settings, onClose }: { settings: PosSettings; onClose: (
     Number.isInteger(seconds) &&
     seconds >= POS_LIMITS.minSnapshotIntervalSec &&
     seconds <= POS_LIMITS.maxSnapshotIntervalSec;
-  const stores = (warehouses.data ?? []).filter((warehouse) => warehouse.kind === 'STORE');
   const cashBoxes = (accounts.data ?? []).filter(
     (account) => account.kind === 'CASH' && account.status === 'ACTIVE',
   );
@@ -116,7 +116,6 @@ function SettingsForm({ settings, onClose }: { settings: PosSettings; onClose: (
     void action
       .run(async () => {
         await mutations.saveSettings.mutateAsync({
-          storeWarehouseId,
           handoverMoneyAccountId,
           returnWindowDays: days,
           snapshotIntervalSec: seconds,
@@ -136,26 +135,6 @@ function SettingsForm({ settings, onClose }: { settings: PosSettings; onClose: (
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
       <FormSection>
-        <FormRow
-          label={t('pos.fields.storeWarehouse')}
-          htmlFor="pos-store"
-          hint={t('pos.settings.storeHint')}
-        >
-          <NativeSelect
-            id="pos-store"
-            value={storeWarehouseId ?? ''}
-            onChange={(event) =>
-              setStoreWarehouseId(Number.parseInt(event.target.value, 10) || null)
-            }
-          >
-            <option value="">{t('pos.settings.chooseWarehouse')}</option>
-            {stores.map((warehouse) => (
-              <option key={warehouse.id} value={warehouse.id}>
-                {warehouse.code} · {warehouse.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </FormRow>
         <FormRow
           label={t('pos.fields.handoverMoneyAccount')}
           htmlFor="pos-handover-account"

@@ -54,7 +54,6 @@ import {
   Megaphone,
   MessageSquareText,
   MessagesSquare,
-  Monitor,
   MousePointerClick,
   Move,
   Network,
@@ -728,7 +727,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: IdCard,
         permission: 'pos.loyalty.manage',
       },
-      { to: '/pos/tills', label: 'nav.posTills', icon: Monitor, permission: 'pos.read' },
       { to: '/pos/cashiers', label: 'nav.posCashiers', icon: KeyRound, permission: 'pos.read' },
       {
         to: '/pos/quick-buttons',

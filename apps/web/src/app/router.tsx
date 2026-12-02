@@ -172,7 +172,6 @@ import { PriceLabelsPage } from '@/features/pricing/price-labels-page';
 import { PosSettingsPage } from '@/features/pos/settings-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
-import { PosTillsPage } from '@/features/pos/tills-page';
 import { PosVoidsPage } from '@/features/pos/voids-page';
 import { PosVoucherPrintPage } from '@/features/pos/voucher-print-page';
 import { PosVouchersPage } from '@/features/pos/vouchers-page';
@@ -1030,7 +1029,12 @@ function posRoutes(): RouteObject[] {
         </RequirePermission>
       ),
     },
-    { path: 'pos/tills', handle: { width: 'wide' }, element: read(<PosTillsPage />) },
+    // The «Касс» page lives inside «Посын тохиргоо» now (owner 2026-12-02); old links land there.
+    {
+      path: 'pos/tills',
+      handle: { width: 'wide' },
+      element: <Navigate to="/pos/settings" replace />,
+    },
     { path: 'pos/cashiers', handle: { width: 'wide' }, element: read(<PosCashiersPage />) },
     {
       path: 'pos/quick-buttons',
@@ -1047,7 +1051,7 @@ function posRoutes(): RouteObject[] {
       handle: { width: 'wide' },
       element: read(<ReceiptTemplateEditorPage />),
     },
-    { path: 'pos/settings', handle: { width: 'reading' }, element: manage(<PosSettingsPage />) },
+    { path: 'pos/settings', handle: { width: 'wide' }, element: manage(<PosSettingsPage />) },
     ...(import.meta.env.DEV
       ? [{ path: 'pos/test-till', handle: { width: 'wide' }, element: manage(<PosTestTillPage />) }]
       : []),

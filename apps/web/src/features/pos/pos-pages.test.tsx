@@ -100,7 +100,8 @@ describe('supermarket pages (ADR-0063 #8)', () => {
       ...routes(),
       'POST /api/v1/pos/tills': () => json({ ...TILL, id: 12, code: 'К2', name: 'Касс 2' }, 201),
     });
-    renderApp('/pos/tills?new=1', fetchMock);
+    // The tills live inside «Посын тохиргоо» (owner 2026-12-02).
+    renderApp('/pos/settings?new=1', fetchMock);
     expect((await screen.findAllByText('SM1')).length).toBeGreaterThan(0);
     // No printer here: the cashier picks it in the POS app on their own PC.
     expect(screen.queryByText('192.168.1.31:9100')).toBeNull();
@@ -405,7 +406,8 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     });
     renderApp('/pos/settings', fetchMock);
     const card = within(await screen.findByRole('region', { name: mn.pos.settings.section }));
-    expect(card.getByText('Супермаркет')).toBeInTheDocument();
+    // The unused store warehouse is no longer shown (owner 2026-12-02): each till names its own.
+    expect(card.queryByText(mn.pos.fields.storeWarehouse)).toBeNull();
     await user.click(
       card.getByRole('button', {
         name: mn.common.editRecord.replace('{{name}}', mn.pos.settings.section),
@@ -424,7 +426,6 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     await user.click(screen.getByRole('button', { name: mn.common.save }));
     await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/pos/settings')).toHaveLength(1));
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/pos/settings')[0])).toEqual({
-      storeWarehouseId: 3,
       handoverMoneyAccountId: 1,
       returnWindowDays: 7,
       snapshotIntervalSec: 60,
