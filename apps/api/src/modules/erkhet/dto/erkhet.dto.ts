@@ -190,10 +190,26 @@ export class ErkhetListSummaryDto {
   issues: Partial<Record<ErkhetSyncIssue, number>>;
 }
 
+/** The full sync's outcome (ADR-0277). */
+@ApiSchema({ name: 'ErkhetAutoSummary' })
+export class ErkhetAutoSummaryDto {
+  @ApiProperty({ description: 'Rows brought to Erkhet' }) applied: number;
+  @ApiProperty({ description: 'Bto changed since the check: left alone' }) stale: number;
+  @ApiProperty({ description: 'A rule of Bto refused the change' }) refused: number;
+  @ApiProperty({ description: 'Open rows left for a person' }) left: number;
+  @ApiProperty({ description: 'The full sync stopped on an error' }) failed: boolean;
+  @ApiProperty({ type: String, format: 'date-time' }) at: string;
+}
+
 @ApiSchema({ name: 'ErkhetRunSummary' })
 export class ErkhetRunSummaryDto {
   @ApiProperty({ type: ErkhetListSummaryDto }) customers: ErkhetListSummaryDto;
   @ApiProperty({ type: ErkhetListSummaryDto }) products: ErkhetListSummaryDto;
+  @ApiPropertyOptional({
+    type: ErkhetAutoSummaryDto,
+    description: "What the full sync did after the night's check (ADR-0277)",
+  })
+  auto?: ErkhetAutoSummaryDto;
 }
 
 @ApiSchema({ name: 'ErkhetRun' })

@@ -52615,6 +52615,43 @@
         ]
       }
     },
+    "/api/v1/erkhet/sync/apply-all": {
+      "post": {
+        "operationId": "Erkhet_applyAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetAutoSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Бүгдийг тааруулах» (ADR-0277): the full sync now, on the latest finished check, as the night\nruns it after its own; 409 ERKHET_RUN_SUPERSEDED when no check has finished.",
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
     "/api/v1/erkhet/ledger": {
       "get": {
         "operationId": "ErkhetLedger_overview",
@@ -115943,6 +115980,43 @@
           "issues"
         ]
       },
+      "ErkhetAutoSummary": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "number",
+            "description": "Rows brought to Erkhet"
+          },
+          "stale": {
+            "type": "number",
+            "description": "Bto changed since the check: left alone"
+          },
+          "refused": {
+            "type": "number",
+            "description": "A rule of Bto refused the change"
+          },
+          "left": {
+            "type": "number",
+            "description": "Open rows left for a person"
+          },
+          "failed": {
+            "type": "boolean",
+            "description": "The full sync stopped on an error"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "applied",
+          "stale",
+          "refused",
+          "left",
+          "failed",
+          "at"
+        ]
+      },
       "ErkhetRunSummary": {
         "type": "object",
         "properties": {
@@ -115951,6 +116025,14 @@
           },
           "products": {
             "$ref": "#/components/schemas/ErkhetListSummary"
+          },
+          "auto": {
+            "description": "What the full sync did after the night's check (ADR-0277)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetAutoSummary"
+              }
+            ]
           }
         },
         "required": [

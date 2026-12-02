@@ -60,6 +60,19 @@ export interface ErkhetListSummary {
 export interface ErkhetRunSummary {
   customers: ErkhetListSummary;
   products: ErkhetListSummary;
+  /** What the full sync did after the night's check (ADR-0277); absent before it ran. */
+  auto?: ErkhetAutoSummary;
+}
+
+/** The full sync's outcome (ADR-0277): the counts of `ErkhetApplyResult`, or that it failed. */
+export interface ErkhetAutoSummary {
+  applied: number;
+  stale: number;
+  refused: number;
+  /** Open rows it left for a person: a product whose code Bto holds under another name. */
+  left: number;
+  failed: boolean;
+  at: string;
 }
 
 /** What «Bto-д тааруулах» will write for a missing customer, decided when the check ran. */

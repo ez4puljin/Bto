@@ -281,6 +281,27 @@ export class ErkhetSyncService {
       .limit(ERKHET_LIMITS.maxApply);
   }
 
+  /** Every open row of one issue of a check, oldest first: what the full sync goes through. */
+  async openItemIds(
+    runId: number,
+    kind: ErkhetSyncKind,
+    issue: ErkhetSyncIssue,
+  ): Promise<number[]> {
+    const rows = await this.db
+      .select({ id: erkhetSyncItems.id })
+      .from(erkhetSyncItems)
+      .where(
+        and(
+          eq(erkhetSyncItems.runId, runId),
+          eq(erkhetSyncItems.kind, kind),
+          eq(erkhetSyncItems.issue, issue),
+          isNull(erkhetSyncItems.resolution),
+        ),
+      )
+      .orderBy(erkhetSyncItems.id);
+    return rows.map((row) => row.id);
+  }
+
   /** Closes a check that waited or ran past its time: its worker died with it. */
   private async closeInterrupted(tx: Tx): Promise<void> {
     await tx

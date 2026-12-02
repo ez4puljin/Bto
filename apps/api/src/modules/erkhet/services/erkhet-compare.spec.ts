@@ -208,7 +208,7 @@ describe('Erkhet items against Bto products (ADR-0203 #4)', () => {
     const erkhet = [
       item('900010', ['0000000000000'], '100'),
       item('900011', [EAN_A, EAN_B], '100'),
-      item('100001', [], '100'),
+      { ...item('100001', [], '100'), name: 'Өөр бараа' },
       item('777777', [], '100'),
       item('900012', ['OLD-5'], '100'),
       item('900013', ['NOPRICE'], '100'),
@@ -232,9 +232,31 @@ describe('Erkhet items against Bto products (ADR-0203 #4)', () => {
       weight: '0.5',
     });
     expect(items.filter((one) => one.issue !== 'MISSING_IN_BTO' && one.plan !== null)).toEqual([]);
-    // A code alone settles nothing when the Bto product of that code has barcodes of its own.
+    // A code alone settles nothing when the Bto product of that code has barcodes of its own and
+    // another name.
     expect(items.find((one) => one.erkhetCode === '100001')?.btoId).toBe(1);
     expect(items.find((one) => one.issue === 'AMBIGUOUS')?.btoCode).toBe('100001, 100002');
+  });
+
+  it('settles by code an item whose barcodes Bto does not know (ADR-0277)', () => {
+    const erkhet = [
+      // Bto's product of that code has no barcode: the code is all there is to go by.
+      item('100003', ['5000000000001'], '300'),
+      // Bto's product of that code has barcodes, none of these, and the same name.
+      { ...item('100004', [], '990'), name: '  бараа 100004 ' },
+      item('100002', ['5000000000002'], '2500'),
+      // Another name: missing in Bto, and Bto's product of that code is not taken for it.
+      { ...item('100001', ['5000000000003'], '100'), name: 'Өөр бараа' },
+    ];
+    const { items, summary } = compareProducts(erkhet, bto, owners, prices);
+    expect(issuesOf(items)).toEqual([
+      'MISSING_IN_BTO:100001',
+      'MISSING_IN_ERKHET:100001',
+      'MISSING_IN_ERKHET:100006',
+      'PRICE_DIFFERS:100002',
+    ]);
+    expect(items.find((one) => one.issue === 'PRICE_DIFFERS')?.btoId).toBe(2);
+    expect(summary).toMatchObject({ erkhet: 4, agreed: 2 });
   });
 
   it('leaves a price alone when Erkhet has none, and reads a small difference as none', () => {

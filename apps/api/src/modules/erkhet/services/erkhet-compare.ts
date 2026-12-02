@@ -8,7 +8,7 @@ import { lookupCandidates } from '@tugeel/shared/gtin';
 import type { Decimal } from '@tugeel/shared/money';
 import { normalizeMnPhone } from '@tugeel/shared/phone';
 import type { CustomerKind } from '@tugeel/shared/taxpayer';
-import { normalizeName } from '@tugeel/shared/text';
+import { nameKey, normalizeName } from '@tugeel/shared/text';
 import type { ErkhetItemPlan, ErkhetListSummary } from '../schema';
 import type { ErkhetCustomerRow, ErkhetItemRow } from './erkhet-sheets';
 
@@ -197,9 +197,26 @@ export function itemLookupKeys(erkhet: readonly ErkhetItemRow[]): string[] {
 }
 
 /**
+ * The Bto product an item's code settles when its barcodes do not (ADR-0277): the product with
+ * that code, when it has no barcode (the code is all there is to go by) or bears the same name.
+ * Codes differ between the systems (ADR-0098), so a code alone never pairs two products that both
+ * have barcodes and different names.
+ */
+function byCode(
+  row: ErkhetItemRow,
+  bySku: ReadonlyMap<string, BtoProduct>,
+): BtoProduct | undefined {
+  const same = bySku.get(row.code);
+  if (!same) return undefined;
+  if (same.barcodes === 0 || nameKey(same.name) === nameKey(row.name)) return same;
+  return undefined;
+}
+
+/**
  * Erkhet's items against Bto's products (ADR-0203 #4). The codes differ between the systems
- * (ADR-0098), so an item is found by its barcodes; one without a barcode is found by its code,
- * and only in a Bto product that has no barcode either, where the code is all there is to go by.
+ * (ADR-0098), so an item is found by its barcodes. One whose barcodes no Bto product carries, or
+ * that has none, is found by its code (ADR-0277): in a Bto product without a barcode, or in one of
+ * the same name.
  * The price compared is Erkhet's «Нэгж үнэ» against Bto's warehouse price in force today, both per
  * base unit.
  */
@@ -235,7 +252,10 @@ export function compareProducts(
           if (owner !== undefined && byId.has(owner)) owners.add(owner);
         }
       }
-      if (owners.size === 0) {
+      // Barcodes that no Bto product carries: the item's code settles it when it can (ADR-0277),
+      // else the item is missing in Bto.
+      if (owners.size === 0) product = byCode(row, bySku);
+      if (owners.size === 0 && !product) {
         // What «Bto-д нэмэх» needs of Erkhet's list beyond the row's columns (ADR-0222).
         const plan = {
           unitCode: row.unitCode || null,
@@ -258,12 +278,11 @@ export function compareProducts(
         });
         continue;
       }
-      product = byId.get([...owners][0] ?? 0);
+      if (owners.size === 1) product = byId.get([...owners][0] ?? 0);
     } else {
       const sameCode = bySku.get(row.code);
-      if (sameCode?.barcodes === 0) {
-        product = sameCode;
-      } else {
+      product = byCode(row, bySku);
+      if (!product) {
         items.push({
           kind: 'PRODUCT',
           issue: 'NO_BARCODE',

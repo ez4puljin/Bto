@@ -1,6 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { RangedCategory } from '@tugeel/shared/catalog';
 import {
+  ERKHET_AUTO_ISSUES,
+  ERKHET_AUTO_PROFILE_NAME,
+  ERKHET_LIMITS,
   erkhetApplyChoices,
   erkhetIssueAppliable,
   type ErkhetResolution,
@@ -9,6 +12,7 @@ import {
 } from '@tugeel/shared/erkhet';
 import { classifyBarcode, lookupCandidates } from '@tugeel/shared/gtin';
 import type { Decimal } from '@tugeel/shared/money';
+import { nameKey } from '@tugeel/shared/text';
 import { businessDate } from '@tugeel/shared/time';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
@@ -22,10 +26,10 @@ import {
   type ErxesProductFacts,
   ErxesProductFactsFlowService,
 } from '../../erxes';
-import type { AuthContext } from '../../identity';
+import { type Actor, actorUserId } from '../../identity';
 import { CustomersService } from '../../partners';
 import { PriceProfilesService, ProductPricesService, SaleReadinessService } from '../../pricing';
-import { customerPlanOf, erkhetSyncItems, productPlanOf } from '../schema';
+import { customerPlanOf, type ErkhetAutoSummary, erkhetSyncItems, productPlanOf } from '../schema';
 import { erkhetCodeFree, nextCodeOf, packQtyOf, uomOf, weightOf } from './erkhet-new-product';
 import { splitBarcodes } from './erkhet-sheets';
 import { ErkhetSyncService } from './erkhet-sync.service';
@@ -88,6 +92,16 @@ export interface ErkhetApplyResult {
   erxesFailure: ErxesFactsFailure | null;
 }
 
+/**
+ * What the full sync (ADR-0277) adds to a person's choices: a new product's category by Erkhet's
+ * «Ангилал нэр» when erxes does not settle it, and the products whose Erkhet code Bto holds under
+ * another name, left for a person rather than added a second time under a new code.
+ */
+interface AutoContext {
+  categoryByName: ReadonlyMap<string, number>;
+  skus: ReadonlySet<string>;
+}
+
 /** A row's change did not go through, and why it is not an error of the request. */
 class Outcome extends Error {
   constructor(readonly resolution: Exclude<ErkhetResolution, 'APPLIED'>) {
@@ -116,7 +130,7 @@ export class ErkhetApplyService {
     private readonly erxes: ErxesProductFactsFlowService,
   ) {}
 
-  async apply(actor: AuthContext, input: ErkhetApplyInput): Promise<ErkhetApplyResult> {
+  async apply(actor: Actor, input: ErkhetApplyInput): Promise<ErkhetApplyResult> {
     const run = await this.sync.latestDone();
     if (!run) throw new AppError('ERKHET_RUN_SUPERSEDED', 'no finished check');
     let rows: ItemRow[];
@@ -135,10 +149,63 @@ export class ErkhetApplyService {
         runId: run.id,
       });
     }
-    const open = rows.filter(
-      (row) => row.resolution === null && erkhetIssueAppliable(row.kind, row.issue),
+    return this.applyRows(actor, rows, await this.choices(input), null);
+  }
+
+  /**
+   * The full sync (ADR-0277): every open row of the latest finished check whose issue
+   * `ERKHET_AUTO_ISSUES` names, through the same steps as «Bto-д тааруулах», with Erkhet's category
+   * and the profile «Үндсэн» for what erxes does not settle. Run by the worker after the night's
+   * check, and by «Бүгдийг тааруулах». Null when no check has finished.
+   */
+  async applyAll(actor: Actor): Promise<ErkhetAutoSummary | null> {
+    const run = await this.sync.latestDone();
+    if (!run) return null;
+    const main = nameKey(ERKHET_AUTO_PROFILE_NAME);
+    const profile = (await this.profiles.forImport()).find(
+      (one) => !one.archived && one.current !== null && one.nameKey === main,
     );
-    const choices = await this.choices(input);
+    const choices: Choices = { categoryId: null, profileId: profile?.id ?? null };
+    const auto: AutoContext = {
+      categoryByName: new Map(
+        (await this.categories.list()).map((category) => [nameKey(category.name), category.id]),
+      ),
+      skus: new Set((await this.catalog.directory()).map((product) => product.sku)),
+    };
+    const total: ErkhetAutoSummary = {
+      applied: 0,
+      stale: 0,
+      refused: 0,
+      left: 0,
+      failed: false,
+      at: new Date().toISOString(),
+    };
+    for (const [kind, issue] of ERKHET_AUTO_ISSUES) {
+      const ids = await this.sync.openItemIds(run.id, kind, issue);
+      for (let start = 0; start < ids.length; start += ERKHET_LIMITS.maxApply) {
+        const rows = await this.sync.itemsByIds(ids.slice(start, start + ERKHET_LIMITS.maxApply));
+        const result = await this.applyRows(actor, rows, choices, auto);
+        total.applied += result.applied;
+        total.stale += result.stale;
+        total.refused += result.refused;
+        total.left += result.skipped;
+      }
+    }
+    return total;
+  }
+
+  private async applyRows(
+    actor: Actor,
+    rows: readonly ItemRow[],
+    choices: Choices,
+    auto: AutoContext | null,
+  ): Promise<ErkhetApplyResult> {
+    const open = rows.filter(
+      (row) =>
+        row.resolution === null &&
+        erkhetIssueAppliable(row.kind, row.issue) &&
+        !(auto && heldUnderAnotherName(row, auto)),
+    );
     const adding = open.some((row) => row.kind === 'PRODUCT' && row.issue === 'MISSING_IN_BTO');
     const newProducts = adding ? await this.newProducts() : null;
     // erxes is read once, before any transaction, for the rows a category or profile is chosen for.
@@ -158,12 +225,13 @@ export class ErkhetApplyService {
       fallback: 0,
       erxesFailure: asking.length > 0 ? erxes.failure : null,
     };
+    const opened = new Set(open.map((row) => row.id));
     for (const row of rows) {
-      if (row.resolution !== null || !erkhetIssueAppliable(row.kind, row.issue)) {
+      if (!opened.has(row.id)) {
         result.skipped += 1;
         continue;
       }
-      const taken = rowChoices(row, choices, factsOf.get(row.id) ?? null);
+      const taken = rowChoices(row, choices, factsOf.get(row.id) ?? null, auto);
       // A new product's code is chosen before its transaction, which then only uses it.
       const sku = newProducts ? this.codeFor(row, taken, newProducts) : null;
       const resolution = await this.applyOne(actor, row, taken, newProducts, sku);
@@ -234,7 +302,7 @@ export class ErkhetApplyService {
 
   /** null: another request settled the row first. */
   private async applyOne(
-    actor: AuthContext,
+    actor: Actor,
     row: ItemRow,
     choices: RowChoices,
     newProducts: NewProducts | null,
@@ -264,7 +332,7 @@ export class ErkhetApplyService {
 
   private async change(
     tx: Tx,
-    actor: AuthContext,
+    actor: Actor,
     row: ItemRow,
     choices: RowChoices,
     newProducts: NewProducts | null,
@@ -331,7 +399,7 @@ export class ErkhetApplyService {
    */
   private async addProduct(
     tx: Tx,
-    actor: AuthContext,
+    actor: Actor,
     row: ItemRow,
     choices: RowChoices,
     context: NewProducts | null,
@@ -394,7 +462,7 @@ export class ErkhetApplyService {
    */
   private async priceProduct(
     tx: Tx,
-    actor: AuthContext,
+    actor: Actor,
     row: ItemRow,
     choices: RowChoices,
   ): Promise<void> {
@@ -423,13 +491,13 @@ export class ErkhetApplyService {
   /** Writes how an open row ended; false when it was not open any more. */
   private async mark(
     executor: Db | Tx,
-    actor: AuthContext,
+    actor: Actor,
     id: number,
     resolution: ErkhetResolution,
   ): Promise<boolean> {
     const rows = await executor
       .update(erkhetSyncItems)
-      .set({ resolution, resolvedBy: actor.userId, resolvedAt: sql`now()` })
+      .set({ resolution, resolvedBy: actorUserId(actor), resolvedAt: sql`now()` })
       .where(and(eq(erkhetSyncItems.id, id), isNull(erkhetSyncItems.resolution)))
       .returning({ id: erkhetSyncItems.id });
     return rows.length > 0;
@@ -441,10 +509,18 @@ export class ErkhetApplyService {
  * each falling back on the person's choice where erxes has none (not found, no Bto counterpart, or
  * erxes not read).
  */
-function rowChoices(row: ItemRow, choices: Choices, facts: ErxesProductFacts | null): RowChoices {
+function rowChoices(
+  row: ItemRow,
+  choices: Choices,
+  facts: ErxesProductFacts | null,
+  auto: AutoContext | null,
+): RowChoices {
   const needed = erkhetApplyChoices(row.kind, row.issue);
+  // The full sync files a product erxes does not settle under Erkhet's own category (ADR-0277).
+  const byName =
+    auto && row.erkhetGroup ? (auto.categoryByName.get(nameKey(row.erkhetGroup)) ?? null) : null;
   const categoryId = needed.includes('categoryId')
-    ? (facts?.categoryId ?? choices.categoryId)
+    ? (facts?.categoryId ?? byName ?? choices.categoryId)
     : null;
   const profileId = needed.includes('profileId') ? (facts?.profileId ?? choices.profileId) : null;
   return {
@@ -454,6 +530,20 @@ function rowChoices(row: ItemRow, choices: Choices, facts: ErxesProductFacts | n
       (categoryId !== null && categoryId !== facts?.categoryId) ||
       (profileId !== null && profileId !== facts?.profileId),
   };
+}
+
+/**
+ * A product missing in Bto whose Erkhet code a Bto product holds: the check found that product
+ * neither by barcode nor by name (ADR-0277), so the full sync leaves it for a person instead of
+ * adding it again under the next free code.
+ */
+function heldUnderAnotherName(row: ItemRow, auto: AutoContext): boolean {
+  return (
+    row.kind === 'PRODUCT' &&
+    row.issue === 'MISSING_IN_BTO' &&
+    row.erkhetCode !== null &&
+    auto.skus.has(row.erkhetCode)
+  );
 }
 
 /** Bto's prices are whole tugriks above nothing (ADR-0048); Erkhet's may be anything. */

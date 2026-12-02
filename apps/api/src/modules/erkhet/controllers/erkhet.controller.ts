@@ -1,9 +1,11 @@
 import { Body, Controller, Get, HttpCode, Patch, Post, Query } from '@nestjs/common';
 import { ApiAcceptedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { AppError } from '../../../common/errors/app-error';
 import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
   ErkhetApplyDto,
   ErkhetApplyResultDto,
+  ErkhetAutoSummaryDto,
   ErkhetCheckDto,
   ErkhetItemPageDto,
   ErkhetItemsQueryDto,
@@ -97,5 +99,19 @@ export class ErkhetController {
     @Body() body: ErkhetApplyDto,
   ): Promise<ErkhetApplyResultDto> {
     return this.applier.apply(ctx, body);
+  }
+
+  /**
+   * «Бүгдийг тааруулах» (ADR-0277): the full sync now, on the latest finished check, as the night
+   * runs it after its own; 409 ERKHET_RUN_SUPERSEDED when no check has finished.
+   */
+  @Post('sync/apply-all')
+  @HttpCode(200)
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: ErkhetAutoSummaryDto })
+  async applyAll(@CurrentUser() ctx: AuthContext): Promise<ErkhetAutoSummaryDto> {
+    const result = await this.applier.applyAll(ctx);
+    if (!result) throw new AppError('ERKHET_RUN_SUPERSEDED', 'no finished check');
+    return result;
   }
 }

@@ -190,6 +190,7 @@ function SettingsForm({ view, onClose }: { view: ErkhetSettings; onClose: () => 
         <Checkbox checked={nightly} onCheckedChange={(checked) => setNightly(checked === true)} />
         {t('erkhet.settings.nightly')}
       </label>
+      <p className="-mt-2 text-sm text-muted-foreground">{t('erkhet.settings.nightlyHint')}</p>
       <ProblemAlert problem={problemFromError(mutations.update.error ?? mutations.test.error)} />
       {check ? (
         check.ok ? (

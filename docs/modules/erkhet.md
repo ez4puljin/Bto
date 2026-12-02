@@ -1,4 +1,4 @@
-# Module: erkhet («Эрхэт тулгалт», ADR-0203, ADR-0222, ADR-0223; «Авлага, өглөгийн гүйлгээ», ADR-0219)
+# Module: erkhet («Эрхэт тулгалт», ADR-0203, ADR-0222, ADR-0223, ADR-0277; «Авлага, өглөгийн гүйлгээ», ADR-0219)
 
 Erkhet's customers and items checked against Bto's while Erkhet is still the company's books, and Bto brought to Erkhet for the differences that close safely. Web: `/finance/erkhet`. It never writes to Erkhet. It reads partners, catalog and pricing through their public services and changes customers, products and prices only through them; nobody imports it. Since ADR-0219 it also copies Erkhet's receivable and payable transactions into Bto's books (the second half of this document). It ends with Erkhet on the go-live day (ADR-0077).
 
@@ -19,10 +19,12 @@ Erkhet has no API. `ErkhetClient` signs in as a browser would (the form's token 
 ## The rules (`@tugeel/shared/erkhet`, `services/erkhet-compare.ts`)
 
 - **Customers by code.** `NAME_DIFFERS` (names compared as Bto stores them), `INACTIVE_IN_BTO`, `MISSING_IN_BTO` (its Erkhet group is an active customer category in Bto; the row carries the plan: that category, and the settlement group and kind most of its customers have, the first phone that reads), `GROUP_NOT_TAKEN` (no such category: Kharkhorin and the suppliers of ADR-0107), `MISSING_IN_ERKHET` (active in Bto only).
-- **Items by barcode**, through `lookupCandidates`; without a barcode by code, only to a Bto product without barcodes. `PRICE_DIFFERS` (Erkhet's «Нэгж үнэ» against the warehouse price in force today, more than 0.5 apart; an empty or zero Erkhet price is not compared), `MISSING_IN_BTO`, `NO_BTO_PRICE`, `INACTIVE_IN_BTO`, `AMBIGUOUS`, `NO_BARCODE`, `MISSING_IN_ERKHET`.
+- **Items by barcode**, through `lookupCandidates`; when no Bto product carries its barcodes, or it has none, by code (ADR-0277): to the Bto product of that code when it has no barcode, or bears the same name (`nameKey`). `PRICE_DIFFERS` (Erkhet's «Нэгж үнэ» against the warehouse price in force today, more than 0.5 apart; an empty or zero Erkhet price is not compared), `MISSING_IN_BTO`, `NO_BTO_PRICE`, `INACTIVE_IN_BTO`, `AMBIGUOUS`, `NO_BARCODE`, `MISSING_IN_ERKHET`.
 - A code repeated in a list is read once. A list without its columns («Код», «Нэр», «Баркод», «Нэгж үнэ»; «Код», «Нэр», «Бүлэг нэр») or without rows fails the check with `UNEXPECTED_FILE`. «Ангилал нэр», «Хэмжих нэгж код», «Хэмжих нэгж нэр», «Задрах харьцаа» and «Жин» are read when present.
 - **A new product** (ADR-0222, `services/erkhet-new-product.ts`): the base unit by Erkhet's unit name, else its code, among Bto's units (else `PCS`); a `BOX` of n base units when «Задрах харьцаа» is 1/n or n with n whole and ≥ 2 (none when the base unit is the box); the weight from «Жин» above nothing, to four places; Erkhet's code when digits only and no product has that number, else the next free code of its category (the shared code-range rules, as `SkuRangesService.suggest`).
 - **Its category and price profile come from erxes** (ADR-0223, amending ADR-0222 #3): before any row, the apply reads erxes once through `ErxesProductFactsFlowService` (module erxes, read only) for the rows of `MISSING_IN_BTO` and `NO_BTO_PRICE` products: the erxes product whose code is Erkhet's code, else the one holding its barcode; its category → the Bto category the product master made of it; its price group (the till's tag plans that reach it) → the profile most Bto products of that group carry. What erxes does not settle (not found, no Bto counterpart, no saved erxes sign-in, erxes down) takes the request's `categoryId` / `profileId`; without one the row is `REFUSED`. The result counts the applied products that took a choice (`fallback`) and says why erxes was not read (`erxesFailure`).
+
+- **The full sync** (ADR-0277, `ERKHET_AUTO_ISSUES`): after the night's check the worker applies, in order, `PRICE_DIFFERS`, `NO_BTO_PRICE`, customers' `MISSING_IN_BTO` and products' `MISSING_IN_BTO`, through `ErkhetApplyService.applyAll`, as the job `job:erkhet.sync`; counts in the run's `summary.auto`. A new product erxes does not settle takes the Bto category named as Erkhet's «Ангилал нэр» and the profile «Үндсэн»; a product whose Erkhet code Bto holds under another name is left (`left`). A customer's name is never taken; nothing is switched off.
 
 ## Reads and writes in other modules
 
@@ -38,7 +40,7 @@ The ledger copy adds: `fin-bridge` `FinErkhetBooks` (posting, the copied open it
 
 | Job | When | Does |
 |---|---|---|
-| `erkhet.sync` `{ runId }` | enqueued with the run | `ErkhetRunFlowService.execute`: sign in, download, compare, store. No retry; a second delivery leaves a finished check alone |
+| `erkhet.sync` `{ runId }` | enqueued with the run | `ErkhetRunFlowService.execute`: sign in, download, compare, store; after a `NIGHTLY` check the full sync (ADR-0277). No retry; a second delivery leaves a finished check alone |
 | `erkhet.nightly` | 04:40 Ulaanbaatar | starts the day's check when the sign-in is complete and the switch is on |
 
 ## API (`/api/v1/erkhet`)
@@ -50,13 +52,14 @@ The ledger copy adds: `fin-bridge` `FinErkhetBooks` (posting, the copied open it
 | `GET sync` | `erkhet.sync.read` | `{ configured, nightly, active, latest, failed }`: the check under way, the latest finished one with its counts, and a later failed one |
 | `POST sync/runs` | `erkhet.sync.manage` | 202 with the queued run; 409 `ERKHET_NOT_CONFIGURED`, `ERKHET_SYNC_RUNNING` |
 | `GET sync/items?kind&issue&q&open&cursor&limit` | `erkhet.sync.read` | rows of the latest finished check, keyset by id; `q` matches either side's code, name and barcodes and Erkhet's group or category; a row carries `plan` (a customer's) and `productPlan` (Erkhet's units of a missing product) |
+| `POST sync/apply-all` | `erkhet.sync.manage` | «Бүгдийг тааруулах» (ADR-0277): the full sync now on the latest finished check: `{ applied, stale, refused, left, failed, at }`; 409 `ERKHET_RUN_SUPERSEDED` with no finished check |
 | `POST sync/apply` `{ itemIds }` or `{ kind, issue }`, with `categoryId`, `profileId` (both optional: what a product erxes does not settle takes, ADR-0223) | `erkhet.sync.manage` | brings Bto to Erkhet, up to 500 rows: `{ applied, stale, refused, skipped, fallback, erxesFailure }`; 409 `ERKHET_RUN_SUPERSEDED` for rows of an older check; 422 for a `categoryId` that is unknown or a `profileId` that is unknown, archived or without values today |
 
 ## Invariants
 
 - No route, job or client method writes to Erkhet.
 - The password is never returned, audited or logged; it reaches only the saved address.
-- A check changes nothing in Bto but its own three tables; only `sync/apply` changes customers, products and prices, one row and one transaction at a time, each audited as the acting person's.
+- A check changes nothing in Bto but its own three tables; only `sync/apply`, `sync/apply-all` and the full sync after the night's check change customers, products and prices, one row and one transaction at a time, each audited as the acting person's or the job's.
 - A row is settled once: applied, stale or refused, by whoever claimed it first.
 
 ## Tests
