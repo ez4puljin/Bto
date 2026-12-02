@@ -161,6 +161,12 @@ export const PERMISSIONS = [
   // through and the searches that found nothing; the line itself, its schedule, greeting and key.
   'phone.calls.read',
   'phone.lines.manage',
+  // «Орчны хяналт» (ADR-0271): taking the cleaning photos (the cleaner); the daily readings of the
+  // chillers, freezers and hall and rating the photos (the floor organiser); the check points and
+  // cleaning tasks themselves.
+  'facility.photos.take',
+  'facility.checks.record',
+  'facility.settings.manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -214,6 +220,7 @@ export const SYSTEM_ROLES = [
   'SALES_REP',
   'DRIVER',
   'PRODUCT_SPECIALIST',
+  'CLEANER',
 ] as const;
 
 export type SystemRole = (typeof SYSTEM_ROLES)[number];
@@ -348,7 +355,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   ],
   // «Заалны зохион байгуулагч» (ADR-0270): the one-minute code for the tills' voids, in the staff
   // app; what happens to goods near their date on the shelves (ADR-0172 #4).
-  FLOOR_ORGANIZER: ['pos.approval.codes', 'expiry.items.manage'],
+  FLOOR_ORGANIZER: ['pos.approval.codes', 'expiry.items.manage', 'facility.checks.record'],
   // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
   CCTV_OPERATOR: ['pos.voids.review'],
   // The rep app only (ADR-0061 #5): not sales.orders.read/manage (other orders), not
@@ -360,6 +367,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   // «Барааны мэргэжилтэн» (ADR-0230): counts the morning sheet of the problem products of the
   // warehouses in their scope, in the staff app; decides nothing.
   PRODUCT_SPECIALIST: ['problems.read', 'problems.count'],
+  // «Үйлчлэгч» (ADR-0271): the cleaning photos in the staff app, by the camera only.
+  CLEANER: ['facility.photos.take'],
 };
 
 /** One admin's tick on a system role, kept as a difference from the code (ADR-0165 #2). */

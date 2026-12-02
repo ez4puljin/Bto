@@ -19,6 +19,18 @@ export const PRODUCT_REGISTER_RIGHT = 'catalog.products.register';
 /** «Асуудалтай бараа» (ADR-0230): the product specialist counts the morning sheet on the phone. */
 export const STOCK_PROBLEMS_COUNT_RIGHT = 'problems.count';
 
+/** «Орчны хяналт» (ADR-0271): the floor organiser's day sheet and ratings; the cleaner's photos. */
+export const FACILITY_RECORD_RIGHT = 'facility.checks.record';
+export const FACILITY_PHOTO_RIGHT = 'facility.photos.take';
+
+export function mayRecordFacility(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(FACILITY_RECORD_RIGHT);
+}
+
+export function mayTakeCleaningPhotos(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(FACILITY_PHOTO_RIGHT);
+}
+
 /** ADR-0270: «Засварын код» (head cashier, floor organizer) and «Касс засвар» (camera operator). */
 export const APPROVAL_CODES_RIGHT = 'pos.approval.codes';
 export const VOID_REVIEW_RIGHT = 'pos.voids.review';

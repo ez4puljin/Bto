@@ -1,0 +1,171 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { components } from '@tugeel/api-client';
+import { FACILITY_PHOTO_SIDE, type FacilityRating } from '@tugeel/shared';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { localUpload } from '../device/upload-file';
+import { useSignedIn } from '../state/session';
+import { ApiProblem, NETWORK, problemOf, unwrap } from './problem';
+
+// «Орчны хяналт» (ADR-0271): the floor organiser's day sheet and ratings, the cleaner's photos, and
+// what the app keeps reminding of.
+
+type Schemas = components['schemas'];
+export type FacilityDay = Schemas['FacilityDayDto'];
+export type FacilityDayPoint = Schemas['FacilityDayPointDto'];
+export type FacilityPhoto = Schemas['FacilityPhotoDto'];
+export type FacilityStatus = Schemas['FacilityStatusDto'];
+export type FacilityTask = Schemas['FacilityTaskDto'];
+
+const KEY = ['facility'] as const;
+
+/** The reminders' counts; a minute old at most while a screen shows them. */
+export function useFacilityStatus(enabled: boolean) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'status'],
+    queryFn: async () => unwrap(await session.client.GET('/api/v1/facility/status')),
+    enabled,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+}
+
+/** One day's sheet; today when `date` is null. */
+export function useFacilityDay(date: string | null) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'day', date ?? 'today'],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/facility/day', {
+          params: { query: date ? { date } : {} },
+        }),
+      ),
+  });
+}
+
+export function useSaveReadings() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      date: string;
+      readings: { pointId: number; value: string; note?: string | null }[];
+    }) =>
+      unwrap(
+        await session.client.PUT('/api/v1/facility/day/{date}/readings', {
+          params: { path: { date: input.date } },
+          body: { readings: input.readings },
+        }),
+      ),
+    onSuccess: (day) => {
+      queryClient.setQueryData([...KEY, 'day', day.date], day);
+      queryClient.setQueryData([...KEY, 'day', 'today'], day);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [...KEY, 'status'] }),
+  });
+}
+
+export function useFacilityPhoto(id: number) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'photo', id],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/facility/photos/{id}', { params: { path: { id } } }),
+      ),
+  });
+}
+
+export function useRatePhoto() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { id: number; rating: FacilityRating; note?: string | null }) =>
+      unwrap(
+        await session.client.PUT('/api/v1/facility/photos/{id}/rating', {
+          params: { path: { id: input.id } },
+          body: { rating: input.rating, note: input.note ?? null },
+        }),
+      ),
+    onSuccess: (photo) => queryClient.setQueryData([...KEY, 'photo', photo.id], photo),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+export function useFacilitySetup() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'setup'],
+    queryFn: async () => unwrap(await session.client.GET('/api/v1/facility/setup')),
+  });
+}
+
+/** The cleaner's own photos of today. */
+export function useMyPhotos() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'mine'],
+    queryFn: async () => unwrap(await session.client.GET('/api/v1/facility/photos/mine')),
+  });
+}
+
+/**
+ * A photo the in-app camera just took: scaled to FACILITY_PHOTO_SIDE on its long side and saved as
+ * a small JPEG on the phone, uploaded at once, then handed to the server, which stamps its own date
+ * and time on it. Nothing here can take a picture from the gallery.
+ */
+export function useSendPhoto() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      key: string;
+      taskId: number;
+      uri: string;
+      width: number;
+      height: number;
+      shotAt: string;
+    }) => {
+      const context = ImageManipulator.manipulate(input.uri);
+      if (Math.max(input.width, input.height) > FACILITY_PHOTO_SIDE) {
+        context.resize(
+          input.width >= input.height
+            ? { width: FACILITY_PHOTO_SIDE }
+            : { height: FACILITY_PHOTO_SIDE },
+        );
+      }
+      const image = await context.renderAsync();
+      const small = await image.saveAsync({ compress: 0.6, format: SaveFormat.JPEG });
+      const upload = await localUpload(small.uri);
+      const issued = unwrap(
+        await session.client.POST('/api/v1/files/presign', {
+          body: {
+            kind: 'facility.photo_upload',
+            contentType: 'image/jpeg',
+            sizeBytes: upload.size,
+          },
+        }),
+      );
+      const url = issued.uploadUrl.startsWith('/')
+        ? `${session.server}${issued.uploadUrl}`
+        : issued.uploadUrl;
+      let sent: { status: number; body: string };
+      try {
+        sent = await upload.put(url, { ...issued.headers });
+      } catch {
+        throw new ApiProblem(NETWORK);
+      }
+      if (sent.status < 200 || sent.status >= 300) {
+        throw new ApiProblem(problemOf(null, sent.status));
+      }
+      return unwrap(
+        await session.client.POST('/api/v1/facility/photos', {
+          params: { header: { 'Idempotency-Key': input.key } },
+          body: { fileId: issued.fileId, taskId: input.taskId, deviceTakenAt: input.shotAt },
+        }),
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}

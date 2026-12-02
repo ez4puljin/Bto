@@ -348,3 +348,9 @@ export {
   phoneCalls,
   phoneLines,
 } from '../modules/phone-agent/schema';
+export {
+  facilityCleaningTasks,
+  facilityPhotos,
+  facilityPoints,
+  facilityReadings,
+} from '../modules/facility/schema';

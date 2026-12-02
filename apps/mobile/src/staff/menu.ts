@@ -1,6 +1,8 @@
 import {
   isRep,
   mayCountStockProblems,
+  mayRecordFacility,
+  mayTakeCleaningPhotos,
   mayLoad,
   mayPick,
   mayRegisterProducts,
@@ -22,6 +24,8 @@ export type MenuKey =
   | 'expiry'
   | 'counts'
   | 'stockProblems'
+  | 'facilityChecks'
+  | 'cleaningPhotos'
   | 'approvalCode'
   | 'voidReviews'
   | 'labels'
@@ -75,6 +79,11 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayCountStockProblems(me)
           ? [{ key: 'stockProblems' as const, href: '/stock-problems' }]
           : []),
+        // «Орчны хяналт» (ADR-0271): the floor organiser's day sheet, the cleaner's photos.
+        ...(mayRecordFacility(me) ? [{ key: 'facilityChecks' as const, href: '/facility' }] : []),
+        ...(mayTakeCleaningPhotos(me)
+          ? [{ key: 'cleaningPhotos' as const, href: '/cleaning' }]
+          : []),
         // ADR-0270: the floor organizer's code and the camera operator's list of corrections.
         ...(mayShowApprovalCode(me)
           ? [{ key: 'approvalCode' as const, href: '/approval-code' }]
@@ -127,6 +136,8 @@ export function menuOf(me: Rights): MenuGroup[] {
 
 /** Before the person has chosen any: their work first, then the company's side. */
 const FIRST_FAVOURITES: readonly MenuKey[] = [
+  'facilityChecks',
+  'cleaningPhotos',
   'rep',
   'visits',
   'picking',
