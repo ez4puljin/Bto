@@ -53,13 +53,16 @@ export class FacebookPagePostsFlowService {
     private readonly audit: AuditService,
   ) {}
 
-  async list(after: string | null): Promise<{ data: PagePostView[]; nextCursor: string | null }> {
+  async list(
+    after: string | null,
+  ): Promise<{ data: PagePostView[]; nextCursor: string | null; groupUrl: string | null }> {
     const { pageId, client } = await this.settings.requireConnection();
     const page = await this.meta(() => client.pagePosts(pageId, after));
     const viewers = await Promise.all(page.data.map((post) => client.postViewers(post.id)));
     return {
       data: page.data.map((post, index) => ({ ...post, viewers: viewers[index] ?? null })),
       nextCursor: page.nextCursor,
+      groupUrl: await this.settings.groupUrl(),
     };
   }
 

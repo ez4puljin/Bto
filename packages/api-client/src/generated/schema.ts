@@ -10976,6 +10976,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The newest APK of an app. It answers with a redirect to the release's own file name (below): the
+         *     apps installed today ask this address, and the download they follow is the one Cloudflare keeps.
+         */
         get: operations["AppReleases_download"];
         put?: never;
         post?: never;
@@ -13881,6 +13885,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facebook/conversations/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Facebook_sendFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facebook/conversations/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The model drafts a reply; nothing is sent. */
+        post: operations["Facebook_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/facebook/posts": {
         parameters: {
             query?: never;
@@ -15712,7 +15749,7 @@ export interface components {
         };
         FileUploadRequest: {
             /** @enum {string} */
-            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "facility.photo_upload" | "facility.cleaning_photo" | "finance.bank_statement" | "ebarimt.source" | "imports.source";
+            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "facility.photo_upload" | "facility.cleaning_photo" | "finance.bank_statement" | "ebarimt.source" | "imports.source" | "facebook.attachment";
             /** @example image/jpeg */
             contentType: string;
             sizeBytes: number;
@@ -32118,6 +32155,13 @@ export interface components {
             verifyToken: string;
             pageId: string | null;
             pageName: string | null;
+            /** @description The company’s public Facebook group */
+            groupUrl: string | null;
+            /**
+             * @description DRAFT: the model drafts; AUTO: it sends
+             * @enum {string}
+             */
+            aiMode: "DRAFT" | "AUTO";
             hasPageToken: boolean;
             hasAppSecret: boolean;
             /** @description The first characters of the saved value, then ****; null when none is saved */
@@ -32142,6 +32186,10 @@ export interface components {
             pageToken?: string | null;
             /** @description The app secret; null removes it. Never returned */
             appSecret?: string | null;
+            /** @description The company’s public group (https://www.facebook.com/groups/…); null or empty removes it */
+            groupUrl?: string | null;
+            /** @enum {string} */
+            aiMode?: "DRAFT" | "AUTO";
         };
         FacebookConversation: {
             id: number;
@@ -32171,6 +32219,8 @@ export interface components {
             /** @example image */
             type: string;
             url: string | null;
+            /** @description The name of a file sent from Bto */
+            name?: string | null;
         };
         FacebookMessage: {
             id: number;
@@ -32181,6 +32231,8 @@ export interface components {
             sentByName: string | null;
             /** @description Written in Bto (false: the person, or Facebook’s own inbox) */
             sentInBto: boolean;
+            /** @description Sent by the model on its own (the AUTO mode) */
+            byAi: boolean;
             /** Format: date-time */
             sentAt: string;
         };
@@ -32189,6 +32241,16 @@ export interface components {
             hasOlder: boolean;
         };
         FacebookReplyRequest: {
+            text: string;
+        };
+        FacebookSendFileRequest: {
+            /** @description An uploaded file of kind facebook.attachment */
+            fileId: number;
+            /** @description The file’s name as the person will see it */
+            name: string;
+        };
+        FacebookDraft: {
+            /** @description A reply drafted by the model, for a person to check and send */
             text: string;
         };
         FacebookPostRequest: {
@@ -32231,6 +32293,8 @@ export interface components {
         FacebookPagePostPage: {
             data: components["schemas"]["FacebookPagePost"][];
             nextCursor: string | null;
+            /** @description The company’s public group, to share a post into */
+            groupUrl: string | null;
         };
         FacebookComment: {
             id: string;
@@ -65774,6 +65838,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facebook_sendFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacebookSendFileRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacebookMessage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facebook_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacebookDraft"];
+                };
             };
             /** @description RFC 9457 problem details */
             default: {

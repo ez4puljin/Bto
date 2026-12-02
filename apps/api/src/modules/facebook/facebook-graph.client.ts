@@ -131,6 +131,32 @@ export class FacebookGraphClient {
     return { messageId: textOf(body.message_id) };
   }
 
+  /** A file sent to a person (a picture as `image`, anything else as `file`), uploaded with it. */
+  async sendFile(
+    psid: string,
+    file: { bytes: Buffer; contentType: string; name: string },
+    humanAgent: boolean,
+  ): Promise<SentMessage> {
+    const type = file.contentType.startsWith('image/') ? 'image' : 'file';
+    const form = new FormData();
+    form.append('recipient', JSON.stringify({ id: psid }));
+    form.append(
+      'message',
+      JSON.stringify({ attachment: { type, payload: { is_reusable: false } } }),
+    );
+    if (humanAgent) {
+      form.append('messaging_type', 'MESSAGE_TAG');
+      form.append('tag', 'HUMAN_AGENT');
+    } else form.append('messaging_type', 'RESPONSE');
+    form.append(
+      'filedata',
+      new Blob([new Uint8Array(file.bytes)], { type: file.contentType }),
+      file.name,
+    );
+    const body = await this.call('POST', '/me/messages', form);
+    return { messageId: textOf(body.message_id) };
+  }
+
   /** A picture published on the Page's timeline with its text; Meta's post id. */
   async publishPhoto(
     pageId: string,

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -26,6 +27,10 @@ const createdAt = () => at('created_at').notNull().defaultNow();
 export const FACEBOOK_DIRECTIONS = ['IN', 'OUT'] as const;
 export type FacebookDirection = (typeof FACEBOOK_DIRECTIONS)[number];
 
+/** How the model answers Messenger (owner 2026-12-03): it drafts for a person, or sends itself. */
+export const FACEBOOK_AI_MODES = ['DRAFT', 'AUTO'] as const;
+export type FacebookAiMode = (typeof FACEBOOK_AI_MODES)[number];
+
 export const FACEBOOK_POST_STATUSES = ['PUBLISHED', 'FAILED'] as const;
 export type FacebookPostStatus = (typeof FACEBOOK_POST_STATUSES)[number];
 
@@ -44,6 +49,9 @@ export const facebookSettings = pgTable(
     pageName: text('page_name'),
     appSecretSealed: text('app_secret_sealed'),
     pageTokenSealed: text('page_token_sealed'),
+    /** The company's public Facebook group (owner 2026-12-03): Bto offers it when a post is shared. */
+    groupUrl: text('group_url'),
+    aiMode: text('ai_mode', { enum: FACEBOOK_AI_MODES }).notNull().default('DRAFT'),
     /** When Meta last delivered a signed event, and the last one it signed wrongly. */
     lastEventAt: at('last_event_at'),
     lastBadSignatureAt: at('last_bad_signature_at'),
@@ -53,6 +61,11 @@ export const facebookSettings = pgTable(
   (t) => [
     check('facebook_settings_single', sql`${t.id} = 1`),
     check('facebook_settings_verify_token', sql`char_length(${t.verifyToken}) BETWEEN 16 AND 200`),
+    check('facebook_settings_ai_mode', sql`${t.aiMode} IN ('DRAFT', 'AUTO')`),
+    check(
+      'facebook_settings_group_url',
+      sql`${t.groupUrl} IS NULL OR ${t.groupUrl} ~ '^https://(www\\.)?facebook\\.com/groups/[A-Za-z0-9._-]+/?$'`,
+    ),
   ],
 );
 
@@ -98,6 +111,8 @@ export const facebookMessages = pgTable(
     body: text('body'),
     attachments: jsonValue('attachments'),
     sentBy: userRef('sent_by'),
+    /** Sent by the model on its own (the AUTO mode), never by a person. */
+    byAi: boolean('by_ai').notNull().default(false),
     sentAt: at('sent_at').notNull(),
     createdAt: createdAt(),
   },
@@ -106,6 +121,10 @@ export const facebookMessages = pgTable(
     index('facebook_messages_conversation_idx').on(t.conversationId, t.sentAt, t.id),
     check('facebook_messages_direction', sql`${t.direction} IN ('IN', 'OUT')`),
     check('facebook_messages_sent_by', sql`${t.sentBy} IS NULL OR ${t.direction} = 'OUT'`),
+    check(
+      'facebook_messages_by_ai',
+      sql`NOT ${t.byAi} OR (${t.direction} = 'OUT' AND ${t.sentBy} IS NULL)`,
+    ),
     check(
       'facebook_messages_content',
       sql`${t.body} IS NOT NULL OR jsonb_typeof(${t.attachments}) = 'array'`,
