@@ -15,7 +15,7 @@ DELETE and TRUNCATE are revoked from `app`. The store seed copies the points and
 
 ## Rights
 
-`facility.checks.record` (the ЗБ), `facility.photos.take` (system role CLEANER), `facility.settings.manage` (ADMIN).
+`facility.checks.record` (the ЗБ, system role FLOOR_ORGANIZER), `facility.photos.take` (system role CLEANER), `facility.settings.manage` (ADMIN).
 
 ## Routes (`/api/v1/facility`)
 
