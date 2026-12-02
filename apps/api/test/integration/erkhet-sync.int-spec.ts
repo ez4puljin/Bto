@@ -1117,8 +1117,21 @@ describe('Erkhet sync check', () => {
       ['50010', 'Арав дэлгүүр', '501', '1-р хороо', '99112244'],
     ]);
     expect(await check()).toMatchObject({ status: 'DONE' });
-    const priced = (await items({ kind: 'PRODUCT', issue: 'PRICE_DIFFERS' })).data;
-    expect(priced.find((one) => one.erkhetCode === '410001')?.btoId).toBe(bare.id);
+    const found = await sql.query<{ issue: string; bto_id: string | null }>(
+      `SELECT issue, bto_id::text FROM erkhet_sync_items
+       WHERE run_id = (SELECT max(id) FROM erkhet_sync_runs)
+         AND (erkhet_code IN ('410001', '410002', '100001') OR bto_id = $1)
+       ORDER BY issue, erkhet_code`,
+      [bare.id],
+    );
+    expect({ sku: bare.sku, rows: found.rows }).toEqual({
+      sku: '410001',
+      rows: [
+        { issue: 'MISSING_IN_BTO', bto_id: null },
+        { issue: 'MISSING_IN_BTO', bto_id: null },
+        { issue: 'PRICE_DIFFERS', bto_id: String(bare.id) },
+      ],
+    });
     const named = await sql.query<{ name: string }>('SELECT name FROM customers WHERE id = $1', [
       renamed.id,
     ]);
