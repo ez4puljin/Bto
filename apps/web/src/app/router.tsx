@@ -6,6 +6,8 @@ import { RequireAuth, RequirePermission } from '@/app/require-auth';
 import { RouteErrorBoundary } from '@/app/route-error-boundary';
 import { ChatPage } from '@/features/chat/chat-page';
 import { ChatSettingsPage } from '@/features/chat/settings-page';
+import { FacebookInboxPage } from '@/features/facebook/inbox-page';
+import { FacebookSettingsPage } from '@/features/facebook/settings-page';
 import { AccountPage } from '@/features/auth/account-page';
 import { AppDownloadPage } from '@/features/app-download/app-download-page';
 import { LoginPage } from '@/features/auth/login-page';
@@ -139,6 +141,7 @@ import { AttendanceDaysPage } from '@/features/hr/days-page';
 import { AttendanceSetupPage } from '@/features/hr/setup-page';
 import { DivisionsPage } from '@/features/hr/divisions-page';
 import { HrReportPage } from '@/features/hr/report-page';
+import { CleaningMonthPage } from '@/features/facility/cleaning-month-page';
 import { RequestsPage } from '@/features/hr/requests-page';
 import { SchedulesPage } from '@/features/hr/schedules-page';
 import { StaffPage } from '@/features/hr/staff-page';
@@ -801,6 +804,24 @@ export const routes: RouteObject[] = [
             ),
           },
           {
+            path: 'facebook',
+            handle: { width: 'full' },
+            element: (
+              <RequirePermission permission="facebook.messages.answer">
+                <FacebookInboxPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'facebook/settings',
+            handle: { width: 'reading' },
+            element: (
+              <RequirePermission permission="facebook.settings.manage">
+                <FacebookSettingsPage />
+              </RequirePermission>
+            ),
+          },
+          {
             path: 'sales/erxes',
             handle: { width: 'wide' },
             element: (
@@ -1238,6 +1259,16 @@ function hrRoutes(): RouteObject[] {
     { path: 'hr/schedules', handle: { width: 'wide' }, element: view(<SchedulesPage />) },
     { path: 'hr/requests', handle: { width: 'wide' }, element: view(<RequestsPage />) },
     { path: 'hr/report', handle: { width: 'wide' }, element: view(<HrReportPage />) },
+    // «Цэвэрлэгээний үнэлгээ» (owner 2026-12-02): the floor organiser's month by cleaner.
+    {
+      path: 'hr/cleaning',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="facility.checks.record">
+          <CleaningMonthPage />
+        </RequirePermission>
+      ),
+    },
     // Payroll with KPI (ADR-0235): its own rights, not the attendance ones. Editing needs
     // hr.payroll.manage; the pages hide the buttons from a viewer and the api refuses anyway.
     ...payrollRoutes(),

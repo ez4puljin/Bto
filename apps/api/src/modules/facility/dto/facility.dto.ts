@@ -185,6 +185,51 @@ export class FacilityHandoverDto {
   @ApiProperty({ type: [FacilityReviewDto] }) reviews: FacilityReviewDto[];
 }
 
+export class FacilityCleanerDto {
+  @ApiProperty() id: number;
+  @ApiProperty() fullName: string;
+  @ApiProperty({ description: 'Their cleaning photos of the day' }) photos: number;
+  @ApiProperty({ description: 'Of those, not rated yet' }) unrated: number;
+}
+
+export class FacilityCleaningDayDto {
+  @ApiProperty() date: string;
+  @ApiProperty() today: string;
+  @ApiProperty({ type: [FacilityDayTaskDto], description: 'The active tasks' })
+  tasks: FacilityDayTaskDto[];
+  @ApiProperty({ type: [FacilityCleanerDto] }) cleaners: FacilityCleanerDto[];
+  @ApiProperty({ type: [FacilityPhotoDto], description: 'Oldest first; one cleaner’s when asked' })
+  photos: FacilityPhotoDto[];
+  @ApiProperty({ description: 'The day’s photos not rated yet, every cleaner' })
+  unratedPhotos: number;
+}
+
+export class FacilityCleaningCellDto {
+  @ApiProperty() date: string;
+  @ApiProperty() photos: number;
+  @ApiProperty() good: number;
+  @ApiProperty() fair: number;
+  @ApiProperty() poor: number;
+}
+
+export class FacilityCleaningRowDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() fullName: string;
+  @ApiProperty({ type: [FacilityCleaningCellDto], description: 'Only the days with photos' })
+  days: FacilityCleaningCellDto[];
+  @ApiProperty() photos: number;
+  @ApiProperty() good: number;
+  @ApiProperty() fair: number;
+  @ApiProperty() poor: number;
+  @ApiProperty() unrated: number;
+}
+
+export class FacilityCleaningMonthDto {
+  @ApiProperty({ description: 'YYYY-MM' }) month: string;
+  @ApiProperty() daysInMonth: number;
+  @ApiProperty({ type: [FacilityCleaningRowDto] }) rows: FacilityCleaningRowDto[];
+}
+
 // ── requests ─────────────────────────────────────────────────────────────────
 
 export class FacilityDayQueryDto {
@@ -193,6 +238,25 @@ export class FacilityDayQueryDto {
   @IsISO8601({ strict: true })
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date?: string;
+}
+
+export class FacilityCleaningQueryDto extends FacilityDayQueryDto {
+  @ApiPropertyOptional({ description: 'One cleaner’s photos only' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  takenBy?: number;
+}
+
+export class FacilityMonthQueryDto {
+  @ApiProperty({ description: 'YYYY-MM' })
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+  month: string;
+}
+
+export class FacilityShelfQueryDto extends FacilityDayQueryDto {
+  @ApiProperty() @Type(() => Number) @IsInt() @IsPositive() sellerId: number;
 }
 
 export class FacilityReadingInputDto {

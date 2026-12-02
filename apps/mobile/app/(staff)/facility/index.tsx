@@ -1,13 +1,7 @@
 import { addDays } from '@tugeel/shared/time';
 import { FACILITY_VALUE_PATTERN, type FacilityPointKind } from '@tugeel/shared';
 import { useRouter } from 'expo-router';
-import {
-  AlertTriangle,
-  Camera,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react-native';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -22,12 +16,11 @@ import {
 } from 'react-native';
 import { type FacilityDayPoint, useFacilityDay, useSaveReadings } from '../../../src/api/facility';
 import { problemFrom } from '../../../src/api/problem';
-import { PhotoRow } from '../../../src/facility/parts';
 import { colors, radii, spacing, tabular, TOUCH, type } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
-import { EmptyState, ProblemText, useProblemText } from '../../../src/ui/kit';
+import { ProblemText, useProblemText } from '../../../src/ui/kit';
 import { Page, SectionHeader } from '../../../src/ui/layout';
-import { FooterBar, Notice, Pill } from '../../../src/ui/staff-kit';
+import { FooterBar, Notice } from '../../../src/ui/staff-kit';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { Text, TextInput } from '../../../src/ui/text';
 import { useToast } from '../../../src/ui/toast';
@@ -73,8 +66,8 @@ function outside(point: FacilityDayPoint, value: string): boolean {
 /**
  * «Орчны хяналт» (ADR-0271): the floor organiser's day sheet, the paper «Тоног төхөөрөмж ба
  * орчны хяналт» in the app. Today's readings are typed here once a day (a value outside its
- * standard is kept and shown red); under them the cleaners' photos by the hour and minute they
- * were taken, each opened to be rated. Earlier days are read only.
+ * standard is kept and shown red). Earlier days are read only. The cleaning photos have their own
+ * screen, «Цэвэрлэгээний зураг» (owner 2026-12-02).
  */
 export default function FacilityDayScreen() {
   const { t } = useTranslation();
@@ -179,18 +172,9 @@ export default function FacilityDayScreen() {
             </View>
           ) : (
             <>
-              {data.missingReadings > 0 || data.unratedPhotos > 0 ? (
+              {data.missingReadings > 0 ? (
                 <Notice icon={AlertTriangle} tone="warn">
-                  {[
-                    data.missingReadings > 0
-                      ? t('mobile.facility.missingReadings', { count: data.missingReadings })
-                      : null,
-                    data.unratedPhotos > 0
-                      ? t('mobile.facility.unratedPhotos', { count: data.unratedPhotos })
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
+                  {t('mobile.facility.missingReadings', { count: data.missingReadings })}
                 </Notice>
               ) : (
                 <Notice icon={CheckCircle2} tone="ok">
@@ -280,33 +264,6 @@ export default function FacilityDayScreen() {
                   </View>
                 );
               })}
-
-              <SectionHeader>{t('mobile.facility.cleaning')}</SectionHeader>
-              <View style={styles.tasks}>
-                {data.tasks.map((task) => (
-                  <Pill
-                    key={task.id}
-                    icon={Camera}
-                    label={`${task.name} · ${task.photoCount}`}
-                    tone={task.photoCount > 0 ? 'ok' : 'warn'}
-                  />
-                ))}
-              </View>
-              {data.photos.length === 0 ? (
-                <EmptyState
-                  icon={<Camera size={40} strokeWidth={1.5} color={colors.input} />}
-                  title={t('mobile.facility.noPhotosDay')}
-                />
-              ) : (
-                data.photos.map((photo) => (
-                  <PhotoRow
-                    key={photo.id}
-                    photo={photo}
-                    showWho
-                    onPress={() => router.push(`/facility/photo/${photo.id}`)}
-                  />
-                ))
-              )}
             </>
           )}
         </ScrollView>
@@ -377,5 +334,4 @@ const styles = StyleSheet.create({
   },
   inputBad: { borderColor: colors.destructive, color: colors.destructive },
   valueBad: { color: colors.destructive },
-  tasks: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

@@ -345,6 +345,12 @@ export {
 } from '../modules/stock-problems/schema';
 export { marketingImages, marketingImageSettings } from '../modules/marketing/schema';
 export {
+  facebookConversations,
+  facebookMessages,
+  facebookPosts,
+  facebookSettings,
+} from '../modules/facebook/schema';
+export {
   phoneCallbacks,
   phoneCallMessages,
   phoneCalls,

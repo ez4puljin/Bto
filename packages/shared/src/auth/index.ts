@@ -176,6 +176,11 @@ export const PERMISSIONS = [
   // The seller's evening photos of their department's shelves and their own handover reviews
   // (ADR-0273); the organiser reviews them with `facility.checks.record`.
   'facility.shelf.photos',
+  // The company's Facebook Page (ADR-0276): answering its Messenger conversations in Bto;
+  // publishing a kept marketing picture on the Page; connecting the Page (its token and app secret).
+  'facebook.messages.answer',
+  'facebook.posts.publish',
+  'facebook.settings.manage',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -259,6 +264,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'expiry.items.manage',
     // The office answers the stores' chat when a store asks for a person (ADR-0224 #5).
     'chat.answer',
+    // And the messages people write to the company's Facebook Page (ADR-0276).
+    'facebook.messages.answer',
   ],
   // Purchase orders by supplier (ADR-0115): managers and senior staff hold this role.
   PROCUREMENT: [

@@ -54825,6 +54825,493 @@
         ]
       }
     },
+    "/api/v1/facebook/settings": {
+      "get": {
+        "operationId": "Facebook_viewSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      },
+      "patch": {
+        "operationId": "Facebook_updateSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacebookSettingsUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A new token is checked with Meta and the Page subscribed before anything is saved.",
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/conversations": {
+      "get": {
+        "operationId": "Facebook_conversations",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "unread",
+            "required": false,
+            "in": "query",
+            "description": "Only conversations with unread messages",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookConversationPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/unread": {
+      "get": {
+        "operationId": "Facebook_unread",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookUnread"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/conversations/{id}": {
+      "get": {
+        "operationId": "Facebook_conversation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookConversation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/conversations/{id}/messages": {
+      "get": {
+        "operationId": "Facebook_messages",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "description": "Messages older than this id",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookMessagePage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      },
+      "post": {
+        "operationId": "Facebook_reply",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacebookReplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookMessage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/conversations/{id}/read": {
+      "post": {
+        "operationId": "Facebook_read",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/posts": {
+      "post": {
+        "operationId": "Facebook_publish",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacebookPostRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookPost"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/posts/image/{imageId}": {
+      "get": {
+        "operationId": "Facebook_postsOfImage",
+        "parameters": [
+          {
+            "name": "imageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacebookPost"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
     "/api/v1/price-labels/tills": {
       "get": {
         "operationId": "PriceLabels_tills",
@@ -55932,6 +56419,170 @@
         ]
       }
     },
+    "/api/v1/facility/cleaning": {
+      "get": {
+        "operationId": "Facility_cleaningDay",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; today when left out",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "takenBy",
+            "required": false,
+            "in": "query",
+            "description": "One cleaner’s photos only",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityCleaningDayDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/cleaning/month": {
+      "get": {
+        "operationId": "Facility_cleaningMonth",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityCleaningMonthDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The month's cleaning ratings by cleaner and day: the web's printable table.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/handover/shelf": {
+      "get": {
+        "operationId": "Facility_shelfPhotos",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; today when left out",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sellerId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacilityPhotoDto"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
     "/api/v1/facility/handover": {
       "get": {
         "operationId": "Facility_handoverDay",
@@ -55974,6 +56625,7 @@
             "bearer": []
           }
         ],
+        "summary": "A day's handover sheet: the criteria, the sellers and the reviews given.",
         "tags": [
           "facility"
         ]
@@ -56377,6 +57029,7 @@
             "bearer": []
           }
         ],
+        "summary": "A cleaning task: the settings' keeper or the floor organiser (owner 2026-12-02).",
         "tags": [
           "facility"
         ]
@@ -59152,7 +59805,10 @@
           "facility.photos.take",
           "facility.checks.record",
           "facility.settings.manage",
-          "facility.shelf.photos"
+          "facility.shelf.photos",
+          "facebook.messages.answer",
+          "facebook.posts.publish",
+          "facebook.settings.manage"
         ]
       },
       "RoleRef": {
@@ -118229,6 +118885,335 @@
           }
         }
       },
+      "FacebookSettings": {
+        "type": "object",
+        "properties": {
+          "webhookPath": {
+            "type": "string",
+            "description": "The webhook path under the public host, for Meta’s dashboard"
+          },
+          "verifyToken": {
+            "type": "string",
+            "description": "The verify token to type into Meta’s dashboard"
+          },
+          "pageId": {
+            "type": "string",
+            "nullable": true
+          },
+          "pageName": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasPageToken": {
+            "type": "boolean"
+          },
+          "hasAppSecret": {
+            "type": "boolean"
+          },
+          "unreadable": {
+            "type": "boolean",
+            "description": "A saved value ERKHET_KEY_SECRET no longer opens"
+          },
+          "secretReady": {
+            "type": "boolean",
+            "description": "ERKHET_KEY_SECRET is set, so secrets can be saved"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "lastEventAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "lastBadSignatureAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "webhookPath",
+          "verifyToken",
+          "pageId",
+          "pageName",
+          "hasPageToken",
+          "hasAppSecret",
+          "unreadable",
+          "secretReady",
+          "connected",
+          "lastEventAt",
+          "lastBadSignatureAt",
+          "updatedAt",
+          "updatedBy"
+        ]
+      },
+      "FacebookSettingsUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "pageToken": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 20,
+            "maxLength": 1000,
+            "writeOnly": true,
+            "description": "A Page access token; null disconnects the Page. Never returned"
+          },
+          "appSecret": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 16,
+            "maxLength": 200,
+            "writeOnly": true,
+            "description": "The app secret; null removes it. Never returned"
+          }
+        }
+      },
+      "FacebookConversation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "psid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastMessageAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastMessageText": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastIncomingAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "unread": {
+            "type": "number"
+          },
+          "window": {
+            "enum": [
+              "OPEN",
+              "HUMAN_AGENT",
+              "CLOSED"
+            ],
+            "type": "string",
+            "description": "OPEN: 24 h after their message; HUMAN_AGENT: up to 7 days; CLOSED: no reply"
+          }
+        },
+        "required": [
+          "id",
+          "psid",
+          "name",
+          "lastMessageAt",
+          "lastMessageText",
+          "lastIncomingAt",
+          "unread",
+          "window"
+        ]
+      },
+      "FacebookConversationPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacebookConversation"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "FacebookUnread": {
+        "type": "object",
+        "properties": {
+          "conversations": {
+            "type": "number",
+            "description": "Conversations with unread messages"
+          }
+        },
+        "required": [
+          "conversations"
+        ]
+      },
+      "FacebookAttachment": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "image"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "type",
+          "url"
+        ]
+      },
+      "FacebookMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "direction": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacebookAttachment"
+            }
+          },
+          "sentByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "sentInBto": {
+            "type": "boolean",
+            "description": "Written in Bto (false: the person, or Facebook’s own inbox)"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "direction",
+          "body",
+          "attachments",
+          "sentByName",
+          "sentInBto",
+          "sentAt"
+        ]
+      },
+      "FacebookMessagePage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacebookMessage"
+            }
+          },
+          "hasOlder": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "data",
+          "hasOlder"
+        ]
+      },
+      "FacebookReplyRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "FacebookPostRequest": {
+        "type": "object",
+        "properties": {
+          "imageId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The kept marketing picture"
+          },
+          "caption": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 5000
+          }
+        },
+        "required": [
+          "imageId"
+        ]
+      },
+      "FacebookPost": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "marketingImageId": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "PUBLISHED",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "facebookPostId": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "failure": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "marketingImageId",
+          "status",
+          "facebookPostId",
+          "url",
+          "failure",
+          "createdAt"
+        ]
+      },
       "PriceLabelTill": {
         "type": "object",
         "properties": {
@@ -119216,6 +120201,167 @@
         },
         "required": [
           "rating"
+        ]
+      },
+      "FacilityCleanerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "number",
+            "description": "Their cleaning photos of the day"
+          },
+          "unrated": {
+            "type": "number",
+            "description": "Of those, not rated yet"
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "photos",
+          "unrated"
+        ]
+      },
+      "FacilityCleaningDayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "tasks": {
+            "description": "The active tasks",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityDayTaskDto"
+            }
+          },
+          "cleaners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityCleanerDto"
+            }
+          },
+          "photos": {
+            "description": "Oldest first; one cleaner’s when asked",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityPhotoDto"
+            }
+          },
+          "unratedPhotos": {
+            "type": "number",
+            "description": "The day’s photos not rated yet, every cleaner"
+          }
+        },
+        "required": [
+          "date",
+          "today",
+          "tasks",
+          "cleaners",
+          "photos",
+          "unratedPhotos"
+        ]
+      },
+      "FacilityCleaningCellDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "number"
+          },
+          "good": {
+            "type": "number"
+          },
+          "fair": {
+            "type": "number"
+          },
+          "poor": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "photos",
+          "good",
+          "fair",
+          "poor"
+        ]
+      },
+      "FacilityCleaningRowDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "days": {
+            "description": "Only the days with photos",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityCleaningCellDto"
+            }
+          },
+          "photos": {
+            "type": "number"
+          },
+          "good": {
+            "type": "number"
+          },
+          "fair": {
+            "type": "number"
+          },
+          "poor": {
+            "type": "number"
+          },
+          "unrated": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "days",
+          "photos",
+          "good",
+          "fair",
+          "poor",
+          "unrated"
+        ]
+      },
+      "FacilityCleaningMonthDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM"
+          },
+          "daysInMonth": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityCleaningRowDto"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "daysInMonth",
+          "rows"
         ]
       },
       "FacilityCriterionDto": {
@@ -121990,7 +123136,10 @@
           "EBARIMT_POSAPI_UNAVAILABLE",
           "EXPIRY_ITEM_EXISTS",
           "EXPIRY_ITEM_CHANGED",
-          "EXPIRY_ITEM_ARCHIVED"
+          "EXPIRY_ITEM_ARCHIVED",
+          "FACEBOOK_NOT_CONNECTED",
+          "FACEBOOK_REFUSED",
+          "FACEBOOK_WINDOW_CLOSED"
         ]
       },
       "ProblemFieldError": {
