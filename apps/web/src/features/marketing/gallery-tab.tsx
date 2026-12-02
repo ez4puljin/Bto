@@ -22,6 +22,7 @@ import {
   useGalleryPicture,
   useRemoveFromGallery,
 } from './api';
+import { FacebookPublishButton } from '@/features/facebook/publish-button';
 import { ShareActions } from './share-actions';
 
 /**
@@ -96,6 +97,7 @@ export function GalleryTab({ mayManage }: { mayManage: boolean }) {
                 fileName={`bto-${item.skillId}-${item.id}.png`}
                 title={item.skillTitle}
               />
+              <FacebookPublishButton imageId={item.id} />
             </CardContent>
           </Card>
         ))}
@@ -129,6 +131,7 @@ export function GalleryTab({ mayManage }: { mayManage: boolean }) {
               fileName={`bto-${viewing.skillId}-${viewing.id}.png`}
               title={viewing.skillTitle}
             />
+            <FacebookPublishButton imageId={viewing.id} size="default" />
           </DialogContent>
         </Dialog>
       ) : null}

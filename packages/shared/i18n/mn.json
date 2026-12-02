@@ -169,7 +169,8 @@
     "purchasePlan": "Худалдан авалтын төлөвлөгөө",
     "marketing": "Маркетингийн зураг",
     "posApprovalCode": "Засварын код",
-    "posReceivings": "Бараа хүлээн авалт"
+    "posReceivings": "Бараа хүлээн авалт",
+    "facebook": "Facebook мессеж"
   },
   "aiSettings": {
     "readOnly": "AI зөвхөн уншина. Ямар ч тохиргоогоор өгөгдөл өөрчлөхгүй.",
@@ -731,6 +732,17 @@
       "shelf": {
         "photos": "Лангууны зураг дарах, өөрийн ээлжийн үнэлгээг харах (ажилтны апп)"
       }
+    },
+    "facebook": {
+      "messages": {
+        "answer": "Facebook хуудасны Messenger-ийн мессежид хариулах"
+      },
+      "posts": {
+        "publish": "Маркетингийн зургийг Facebook хуудсанд нийтлэх"
+      },
+      "settings": {
+        "manage": "Facebook хуудсыг Bto-той холбох (түлхүүр, апп-ын нууц үг)"
+      }
     }
   },
   "roles": {
@@ -781,7 +793,8 @@
       "problems": "Асуудалтай бараа",
       "phone": "Утасны AI шугам",
       "marketing": "Маркетинг",
-      "facility": "Орчны хяналт"
+      "facility": "Орчны хяналт",
+      "facebook": "Facebook хуудас"
     },
     "staff": {
       "filter": "Ажилтан",
@@ -1874,7 +1887,10 @@
     "POS_APPROVAL_CODE_OFFLINE": "Төв сервер кодыг шалгаж чадсангүй. Ахлах кассчны PIN-ээр баталгаажуулна уу",
     "POS_APPROVAL_CODE_LOCKED": "Код олон удаа буруу оруулсан тул 1 минут түгжигдлээ",
     "STORE_RECEIVING_STATUS": "Энэ баримтын төлөв өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү",
-    "STORE_RECEIVING_PHOTO_MISSING": "Падааны зургийг хавсаргана уу"
+    "STORE_RECEIVING_PHOTO_MISSING": "Падааны зургийг хавсаргана уу",
+    "FACEBOOK_NOT_CONNECTED": "Facebook хуудас Bto-той холбогдоогүй байна. «Facebook холболт» хуудсанд түлхүүрээ оруулна уу",
+    "FACEBOOK_REFUSED": "Facebook татгалзлаа: {{detail}}",
+    "FACEBOOK_WINDOW_CLOSED": "Хүн сүүлд бичснээс хойш 7 хоног өнгөрсөн тул Facebook хариу илгээхийг зөвшөөрөхгүй"
   },
   "catalog": {
     "products": {
@@ -17203,5 +17219,72 @@
       "removeBody": "Зураг хадгалсан зургуудаас бүрмөсөн арилна. Хэрэглээний тоонд хэвээр үлдэнэ."
     },
     "filling": "Барааны үнэ, хямдралыг бөглөж байна…"
+  },
+  "facebook": {
+    "inbox": {
+      "title": "Facebook мессеж",
+      "description": "butenorgil хуудсанд Messenger-ээр бичсэн хүмүүс. Шинэ мессеж хэдэн секундэд гарч ирнэ.",
+      "tabLabel": "Харах",
+      "tabs": {
+        "ALL": "Бүгд",
+        "UNREAD": "Уншаагүй"
+      },
+      "listLabel": "Яриануд",
+      "empty": "Одоогоор мессеж алга",
+      "pick": "Зүүн талаас яриа сонгоно уу",
+      "back": "Буцах",
+      "unknownName": "Facebook хэрэглэгч",
+      "unreadCount": "{{count}} уншаагүй",
+      "badge": "{{count}} уншаагүй яриа",
+      "messagesLabel": "Мессежүүд",
+      "noMessages": "Мессеж алга",
+      "olderHidden": "Сүүлийн 50 мессеж харагдаж байна",
+      "picture": "Зураг",
+      "attachment": "Хавсралт: {{type}}",
+      "fromFacebook": "Facebook-оос хариулсан",
+      "open": "Хариулах боломжтой",
+      "replyLabel": "Хариу",
+      "replyPlaceholder": "Хариугаа бичнэ үү (Enter: илгээх, Shift+Enter: шинэ мөр)",
+      "send": "Илгээх",
+      "window": {
+        "HUMAN_AGENT": "Хүн сүүлд бичснээс хойш 24 цаг өнгөрсөн. 7 хоног хүртэл ажилтан гараар хариулж болно.",
+        "CLOSED": "Хүн сүүлд бичснээс хойш 7 хоног өнгөрсөн тул Facebook хариу илгээхийг зөвшөөрөхгүй. Тэр дахин бичихийг хүлээнэ үү."
+      }
+    },
+    "settings": {
+      "title": "Facebook холболт",
+      "description": "Компанийн Facebook хуудсыг Bto-той холбох гурван алхам.",
+      "statusTitle": "Төлөв",
+      "connected": "Холбогдсон хуудас: {{page}}",
+      "notConnected": "Хуудас холбогдоогүй байна",
+      "lastEvent": "Facebook-оос сүүлд мессеж ирсэн: {{at}}",
+      "noEvent": "Facebook-оос одоогоор мессеж ирээгүй",
+      "badSignature": "{{at}}-д гарын үсэг таарахгүй хүсэлт ирж, татгалзсан. Апп-ын нууц үгээ шалгана уу.",
+      "unreadable": "Хадгалсан түлхүүрийг серверийн нууц түлхүүрээр нээж чадсангүй. Дахин оруулна уу.",
+      "secretMissing": "Сервер дээр нууц түлхүүр тохируулаагүй тул хадгалах боломжгүй.",
+      "step1": "Webhook хаяг",
+      "step1Hint": "Meta-гийн апп → Messenger → Configure webhooks хэсэгт энэ хоёрыг хуулж тавиад «Verify and save» дарна. Дараа нь messages, message_echoes талбарыг сонгоно.",
+      "webhookUrl": "Callback URL",
+      "verifyToken": "Verify token",
+      "copy": "Хуулах",
+      "copied": "Хууллаа",
+      "step2": "Апп-ын нууц үг",
+      "step2Hint": "Meta-гийн апп → App settings → Basic → App secret хэсгийн «Show» дарж хуулна.",
+      "appSecret": "App secret",
+      "step3": "Хуудасны түлхүүр",
+      "step3Hint": "Meta-гийн апп → Messenger → Generate access tokens хэсэгт butenorgil хуудсыг холбоод «Generate token» дарж хуулна. Хадгалахад Bto хуудсыг шалгаж, мессеж хүлээн авахаар бүртгүүлнэ.",
+      "pageToken": "Page access token",
+      "savedSecret": "Хадгалсан байна. Солих бол шинээр оруулна.",
+      "saved": "Хадгаллаа"
+    },
+    "publish": {
+      "button": "Facebook-т нийтлэх",
+      "title": "Facebook хуудсанд нийтлэх",
+      "description": "Зураг butenorgil хуудсанд шууд пост болж гарна.",
+      "caption": "Постын текст",
+      "confirm": "Нийтлэх",
+      "done": "Facebook хуудсанд нийтэллээ",
+      "before": "Өмнө нийтэлсэн: {{at}}"
+    }
   }
 }

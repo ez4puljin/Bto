@@ -12,7 +12,14 @@ type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 const METHODS: readonly Method[] = ['get', 'post', 'put', 'patch', 'delete'];
 
 /** Routes outside the OpenAPI document, each public by design (signed file URLs). */
-const HIDDEN_PUBLIC_ROUTES = ['PUT /api/v1/files/local/:name', 'GET /api/v1/files/public/:name'];
+// The public file URLs and Meta's webhook (ADR-0276: verified by its token, events by their
+// signature) are served without being documented.
+const HIDDEN_PUBLIC_ROUTES = [
+  'PUT /api/v1/files/local/:name',
+  'GET /api/v1/files/public/:name',
+  'GET /api/v1/facebook/webhook',
+  'POST /api/v1/facebook/webhook',
+];
 
 interface Operation {
   method: Method;
@@ -104,7 +111,7 @@ describe('customer app isolation', () => {
     await app.close();
   });
 
-  it('documents every route but the two public file URLs', () => {
+  it('documents every route but the public file URLs and the Facebook webhook', () => {
     const documented = new Set(
       operationsOf(app).map(
         (operation) =>
