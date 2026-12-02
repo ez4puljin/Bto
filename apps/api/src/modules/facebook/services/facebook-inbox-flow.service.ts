@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../../../common/errors/app-error';
 import { LlmError, LlmGateway } from '../../../integrations/llm';
 import { actorUserId, type AuthContext, StorageService } from '../../identity';
-import { FacebookError, signatureMatches } from '../facebook-graph.client';
+import { FacebookError, type PersonPicture, signatureMatches } from '../facebook-graph.client';
 import { FACEBOOK_TEXT_MAX, readWebhook, replyWindow } from '../facebook-webhook';
 import { type FacebookMessageView, FacebookInboxService } from './facebook-inbox.service';
 import { FacebookSettingsFlowService } from './facebook-settings-flow.service';
@@ -15,6 +15,9 @@ const DRAFT_TOKENS = 800;
 const DRAFT_HISTORY = 20;
 /** The AUTO mode waits this long after the person's last message before it answers. */
 const AUTO_DELAY_MS = 20_000;
+const PICTURE_KEEP_MS = 6 * 60 * 60 * 1000;
+const PICTURE_MISS_MS = 60 * 60 * 1000;
+const PICTURES_KEPT = 500;
 /** Counted with the assistant's questions (no migration: the purposes are a CHECK). */
 const PURPOSE = 'ASK';
 
@@ -40,6 +43,8 @@ export class FacebookInboxFlowService {
   private readonly autoTimers = new Map<number, NodeJS.Timeout>();
   /** When each nameless person's name was last asked of Meta: a list asks again at most every 10 minutes. */
   private readonly nameAsked = new Map<string, number>();
+  /** Pictures read from Meta, kept a while so a list does not ask Meta again for each person. */
+  private readonly pictures = new Map<string, { at: number; picture: PersonPicture | null }>();
 
   constructor(
     private readonly settings: FacebookSettingsFlowService,
@@ -249,6 +254,26 @@ export class FacebookInboxFlowService {
     for (const psid of unnamed) this.nameAsked.set(psid, now);
     if (unnamed.length > 0) void this.fillNames(unnamed);
     return page;
+  }
+
+  /** The person's profile picture, or null when Meta will not show it (then the initials stay). */
+  async picture(conversationId: number): Promise<PersonPicture | null> {
+    const { psid } = await this.inbox.row(conversationId);
+    const now = Date.now();
+    const kept = this.pictures.get(psid);
+    if (kept && now - kept.at < (kept.picture ? PICTURE_KEEP_MS : PICTURE_MISS_MS)) {
+      return kept.picture;
+    }
+    const connection = await this.settings.connection();
+    if (!connection) return null;
+    const picture = await connection.client.personPicture(psid);
+    if (this.pictures.size >= PICTURES_KEPT) {
+      const oldest = this.pictures.keys().next().value;
+      if (oldest !== undefined) this.pictures.delete(oldest);
+    }
+    this.pictures.delete(psid);
+    this.pictures.set(psid, { at: now, picture });
+    return picture;
   }
 
   private async fillNames(psids: readonly string[]): Promise<void> {

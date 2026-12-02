@@ -8,8 +8,10 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
+import { notFound } from '../../../common/errors/app-error';
 import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
 import {
   FacebookCaptionDto,
@@ -98,6 +100,20 @@ export class FacebookController {
   @ApiOkResponse({ type: FacebookConversationDto })
   conversation(@Param('id', ParseIntPipe) id: number): Promise<FacebookConversationDto> {
     return this.inbox.one(id);
+  }
+
+  @Get('conversations/:id/picture')
+  @RequirePermission(ANSWER)
+  @ApiProduces('image/jpeg', 'image/png', 'image/webp', 'image/gif')
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async picture(@Param('id', ParseIntPipe) id: number): Promise<StreamableFile> {
+    const picture = await this.flow.picture(id);
+    if (!picture) throw notFound('facebook profile picture', id);
+    return new StreamableFile(picture.bytes, {
+      type: picture.contentType,
+      length: picture.bytes.length,
+      disposition: 'inline',
+    });
   }
 
   @Get('conversations/:id/messages')

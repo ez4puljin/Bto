@@ -42,6 +42,7 @@ import {
   useFacebookConversations,
   useFacebookMessages,
   useFacebookMutations,
+  useFacebookPicture,
   useFacebookSettings,
 } from './api';
 
@@ -72,9 +73,26 @@ function initialsOf(name: string): string {
     .toUpperCase();
 }
 
-/** A person's round mark: their initials on a tone that stays the same for the same conversation. */
+/**
+ * A person's round mark: their Facebook picture when Meta shows it, otherwise their initials on a
+ * tone that stays the same for the same conversation.
+ */
 function Avatar(props: { seed: number; name: string | null; size?: 'sm' | 'md' }) {
   const tone = AVATAR_TONES[props.seed % AVATAR_TONES.length];
+  const picture = useFacebookPicture(props.seed).data;
+  if (picture) {
+    return (
+      <img
+        src={picture}
+        alt=""
+        aria-hidden
+        className={cn(
+          'shrink-0 rounded-full object-cover',
+          props.size === 'sm' ? 'size-7' : 'size-10',
+        )}
+      />
+    );
+  }
   return (
     <span
       aria-hidden
