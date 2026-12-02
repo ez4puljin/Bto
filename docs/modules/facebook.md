@@ -24,13 +24,18 @@ Status: built 2026-12-02. Meta's side: the app «Bto» (use cases Messenger and 
 | `GET /facebook/webhook` (Meta's verification), `POST /facebook/webhook` (events, signed) | `@Public()`, answered from abroad too (Caddy) |
 | `GET`/`PATCH /facebook/settings` | `facebook.settings.manage` |
 | `GET /facebook/conversations[?unread]`, `GET /facebook/conversations/:id`, `GET …/:id/messages[?before]`, `POST …/:id/read`, `POST …/:id/messages` (Idempotency-Key), `GET /facebook/unread` | `facebook.messages.answer` |
-| `POST /facebook/posts` (Idempotency-Key), `GET /facebook/posts/image/:imageId` | `facebook.posts.publish` |
+| `POST /facebook/posts` (Idempotency-Key), `GET /facebook/posts/image/:imageId`, `POST /facebook/posts/caption` (the model drafts a post's text from the picture) | `facebook.posts.publish` |
+| `GET /facebook/page-posts[?after]` (the Page's posts with reactions, comments, shares and viewers), `GET /facebook/page-posts/:postId/comments`, `POST /facebook/page-posts/:postId/comments` (Idempotency-Key; `parentId` answers a comment) | `facebook.posts.publish` |
 
 ## Rules
 
 - Meta is called only by `FacebookSettingsFlowService`, `FacebookInboxFlowService` and `FacebookPostFlowService`, never inside a transaction; the token travels in the Authorization header.
 - The webhook checks `X-Hub-Signature-256` against the raw body before it reads it; a wrong one is 403 and `last_bad_signature_at`. It answers as soon as the messages are kept; the names are asked from Meta afterwards.
 - Replies: RESPONSE ≤ 24 h after the person's last message, HUMAN_AGENT ≤ 7 days, refused later (`FACEBOOK_WINDOW_CLOSED`). Meta's refusals are `FACEBOOK_REFUSED` with Meta's words in `params.detail`.
+
+- «Facebook постууд» (`/facebook/posts`, added 2026-12-02) asks Meta each time: nothing of a post or a comment is stored, only the audit row of a comment written as the Page. Viewers are Meta's `post_total_media_view_unique` (it replaced reach in 2026; «—» when Meta will not say). Sharing opens Facebook's own share window: Meta lets no app post into a group (Groups API removed 2024) or a Messenger chat.
+- The drafted text is counted as an `ASK` of the model (the purposes are a CHECK; no migration). The instructions forbid inventing a price, a date or a phone that is not on the picture or in the note.
+- Rights the Page token needs from Meta: `pages_messaging`, `pages_manage_metadata`, `pages_read_engagement`, `pages_manage_posts`, `pages_show_list`; for the posts page also `pages_read_user_content` (others' comments), `pages_manage_engagement` (answers) and `read_insights` (viewers). A right added on Meta's side reaches the token only after the admin consents again (Graph API Explorer with those rights, then «Generate» in Messenger API Settings).
 
 ## Connecting the Page (the owner, once)
 

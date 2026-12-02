@@ -171,6 +171,7 @@
     "posApprovalCode": "Засварын код",
     "posReceivings": "Бараа хүлээн авалт",
     "facebook": "Facebook мессеж",
+    "facebookPosts": "Facebook постууд",
     "facilityCleaning": "Цэвэрлэгээний үнэлгээ"
   },
   "aiSettings": {
@@ -17311,7 +17312,34 @@
       "caption": "Постын текст",
       "confirm": "Нийтлэх",
       "done": "Facebook хуудсанд нийтэллээ",
-      "before": "Өмнө нийтэлсэн: {{at}}"
+      "before": "Өмнө нийтэлсэн: {{at}}",
+      "note": "Юуны тухай бичих вэ (заавал биш)",
+      "notePlaceholder": "Жишээ нь: энэ 7 хоногийн хямдрал, шинэ бараа",
+      "write": "AI-аар бичүүлэх",
+      "rewrite": "Дахин бичүүлэх"
+    },
+    "posts": {
+      "title": "Facebook постууд",
+      "description": "Хуудасны сүүлийн постууд: хэдэн хүн үзсэн, like, сэтгэгдэл, хуваалцсан тоо. Сэтгэгдэлд хуудсын нэрээр хариулна.",
+      "empty": "Хуудсанд пост алга",
+      "noText": "Текстгүй пост",
+      "viewers": "Үзсэн хүн",
+      "reactions": "Like, reaction",
+      "comments": "Сэтгэгдэл",
+      "shares": "Хуваалцсан",
+      "openComments": "Сэтгэгдэл",
+      "share": "Хуваалцах",
+      "copyLink": "Холбоос хуулах",
+      "copied": "Холбоос хуулагдлаа",
+      "copyFailed": "Холбоос хуулж чадсангүй",
+      "open": "Facebook-т нээх",
+      "commentsTitle": "Постын сэтгэгдэл",
+      "noComments": "Сэтгэгдэл алга",
+      "fromPage": "Бүтэн Оргил (хуудас)",
+      "reply": "Хариулах",
+      "replyingTo": "{{name}}-д хариулж байна",
+      "commentPlaceholder": "Хуудсын нэрээр сэтгэгдэл бичих…",
+      "sendComment": "Илгээх"
     }
   },
   "facility": {

@@ -181,6 +181,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         badge: FacebookNavBadge,
       },
       {
+        // The Page's own posts: counts, comments answered as the Page, sharing (ADR-0276).
+        to: '/facebook/posts',
+        label: 'nav.facebookPosts',
+        icon: Newspaper,
+        permission: 'facebook.posts.publish',
+      },
+      {
         to: '/sales/visits',
         label: 'nav.repVisits',
         icon: MapPinned,

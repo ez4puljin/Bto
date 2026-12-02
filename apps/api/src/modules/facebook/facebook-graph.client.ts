@@ -34,6 +34,45 @@ export interface SentMessage {
   messageId: string;
 }
 
+/** A post on the Page's timeline as Meta reports it now (nothing of it is stored in Bto). */
+export interface GraphPagePost {
+  id: string;
+  message: string | null;
+  createdTime: string;
+  permalinkUrl: string | null;
+  picture: string | null;
+  reactions: number;
+  comments: number;
+  shares: number;
+}
+
+/** A comment on a post, or a reply to one. */
+export interface GraphComment {
+  id: string;
+  message: string;
+  fromName: string | null;
+  /** Written by the Page itself (an answer from Bto or Facebook). */
+  fromPage: boolean;
+  createdTime: string;
+  replies: GraphComment[];
+}
+
+/** A Graph object id: a post or a comment (`<page>_<post>`), or a plain number. */
+export const GRAPH_ID = /^\d+(_\d+)?$/;
+
+const POST_FIELDS = [
+  'id',
+  'message',
+  'created_time',
+  'permalink_url',
+  'full_picture',
+  'shares',
+  'reactions.summary(total_count).limit(0)',
+  'comments.summary(total_count).limit(0)',
+].join(',');
+
+const COMMENT_FIELDS = 'id,message,from{id,name},created_time';
+
 /**
  * The few Graph calls Bto makes, with one Page token. Never called inside a transaction; the token
  * is sent in the Authorization header, never in a URL that a log could keep.
@@ -107,6 +146,72 @@ export class FacebookGraphClient {
     return textOf(body.post_id) || textOf(body.id);
   }
 
+  /** The Page's latest posts, newest first, a page of ten at a time (Meta's cursor). */
+  async pagePosts(
+    pageId: string,
+    after: string | null,
+  ): Promise<{ data: GraphPagePost[]; nextCursor: string | null }> {
+    const cursor = after ? `&after=${encodeURIComponent(after)}` : '';
+    const body = await this.call(
+      'GET',
+      `/${encodeURIComponent(pageId)}/posts?fields=${POST_FIELDS}&limit=10${cursor}`,
+    );
+    const rows = Array.isArray(body.data) ? (body.data as Record<string, unknown>[]) : [];
+    const paging = body.paging as { next?: unknown; cursors?: { after?: unknown } } | undefined;
+    return {
+      data: rows.map((row) => ({
+        id: textOf(row.id),
+        message: textOf(row.message) || null,
+        createdTime: textOf(row.created_time),
+        permalinkUrl: textOf(row.permalink_url) || null,
+        picture: textOf(row.full_picture) || null,
+        reactions: totalOf(row.reactions),
+        comments: totalOf(row.comments),
+        shares: countOf((row.shares as { count?: unknown } | undefined)?.count),
+      })),
+      nextCursor: paging?.next ? textOf(paging.cursors?.after) || null : null,
+    };
+  }
+
+  /**
+   * How many people saw a post (Meta's `post_total_media_view_unique`, which replaced the reach
+   * metric in 2026); null when Meta will not say (a missing right, a metric Meta retired).
+   */
+  async postViewers(postId: string): Promise<number | null> {
+    try {
+      const body = await this.call(
+        'GET',
+        `/${encodeURIComponent(postId)}/insights?metric=post_total_media_view_unique`,
+      );
+      const rows = Array.isArray(body.data) ? (body.data as Record<string, unknown>[]) : [];
+      const values = rows[0]?.values;
+      const first = Array.isArray(values) ? (values[0] as { value?: unknown } | undefined) : null;
+      return typeof first?.value === 'number' ? first.value : null;
+    } catch (error: unknown) {
+      if (error instanceof FacebookError) return null;
+      throw error;
+    }
+  }
+
+  /** A post's comments, oldest first, each with its replies. */
+  async comments(postId: string, pageId: string): Promise<GraphComment[]> {
+    const body = await this.call(
+      'GET',
+      `/${encodeURIComponent(postId)}/comments?filter=toplevel&order=chronological&limit=100` +
+        `&fields=${COMMENT_FIELDS},comments.limit(50){${COMMENT_FIELDS}}`,
+    );
+    const rows = Array.isArray(body.data) ? (body.data as Record<string, unknown>[]) : [];
+    return rows.map((row) => commentOf(row, pageId));
+  }
+
+  /** A comment on a post, or a reply under a comment, written as the Page; Meta's id. */
+  async comment(targetId: string, message: string): Promise<string> {
+    const body = await this.call('POST', `/${encodeURIComponent(targetId)}/comments`, {
+      message,
+    });
+    return textOf(body.id);
+  }
+
   private async call(
     method: 'GET' | 'POST',
     path: string,
@@ -149,6 +254,31 @@ export class FacebookGraphClient {
     }
     return json;
   }
+}
+
+function countOf(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+/** `{ summary: { total_count } }` as Meta answers a counted edge. */
+function totalOf(edge: unknown): number {
+  const summary = (edge as { summary?: { total_count?: unknown } } | undefined)?.summary;
+  return countOf(summary?.total_count);
+}
+
+function commentOf(row: Record<string, unknown>, pageId: string): GraphComment {
+  const from = row.from as { id?: unknown; name?: unknown } | undefined;
+  const replies = row.comments as { data?: unknown } | undefined;
+  return {
+    id: textOf(row.id),
+    message: textOf(row.message),
+    fromName: textOf(from?.name) || null,
+    fromPage: textOf(from?.id) === pageId,
+    createdTime: textOf(row.created_time),
+    replies: Array.isArray(replies?.data)
+      ? (replies.data as Record<string, unknown>[]).map((reply) => commentOf(reply, pageId))
+      : [],
+  };
 }
 
 /**

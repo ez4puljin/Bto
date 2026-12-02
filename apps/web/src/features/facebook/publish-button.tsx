@@ -1,4 +1,4 @@
-import { ExternalLink, Send } from 'lucide-react';
+import { ExternalLink, Send, Sparkles } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
@@ -13,12 +13,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { formatUbMinute } from '@/lib/dayjs';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
-import { useFacebookPosts, usePublishToFacebook } from './api';
+import { useFacebookCaption, useFacebookPosts, usePublishToFacebook } from './api';
 
 /**
  * «Facebook-т нийтлэх» (ADR-0276 #5): a kept marketing picture published on the company's Page with
@@ -33,7 +34,16 @@ export function FacebookPublishButton(props: { imageId: number; size?: 'sm' | 'd
   const publish = usePublishToFacebook();
   const posts = useFacebookPosts(props.imageId, open);
   const action = useAction();
+  const draft = useFacebookCaption();
+  const [note, setNote] = useState('');
   if (!allowed) return null;
+  const write = () => {
+    void action.run(async () => {
+      const result = await draft.mutateAsync({ imageId: props.imageId, note });
+      setCaption(result.caption);
+      key.current = null;
+    });
+  };
   const submit = () => {
     key.current ??= randomUuid();
     const sendKey = key.current;
@@ -66,10 +76,31 @@ export function FacebookPublishButton(props: { imageId: number; size?: 'sm' | 'd
               <DialogTitle>{t('facebook.publish.title')}</DialogTitle>
               <DialogDescription>{t('facebook.publish.description')}</DialogDescription>
             </DialogHeader>
+            <FormRow label={t('facebook.publish.note')} htmlFor="fb-note">
+              <div className="flex gap-2">
+                <Input
+                  id="fb-note"
+                  maxLength={1000}
+                  value={note}
+                  placeholder={t('facebook.publish.notePlaceholder')}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  pending={draft.isPending}
+                  onClick={write}
+                  className="shrink-0"
+                >
+                  <Sparkles aria-hidden />
+                  {caption.trim() ? t('facebook.publish.rewrite') : t('facebook.publish.write')}
+                </Button>
+              </div>
+            </FormRow>
             <FormRow label={t('facebook.publish.caption')} htmlFor="fb-caption">
               <Textarea
                 id="fb-caption"
-                rows={5}
+                rows={8}
                 maxLength={5000}
                 value={caption}
                 onChange={(event) => {

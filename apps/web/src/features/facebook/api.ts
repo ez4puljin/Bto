@@ -15,6 +15,8 @@ export type FacebookMessage = Schemas['FacebookMessage'];
 export type FacebookSettings = Schemas['FacebookSettings'];
 export type FacebookSettingsRequest = Schemas['FacebookSettingsUpdateRequest'];
 export type FacebookPost = Schemas['FacebookPost'];
+export type FacebookPagePost = Schemas['FacebookPagePost'];
+export type FacebookComment = Schemas['FacebookComment'];
 
 const ROOT = ['facebook'] as const;
 export const FACEBOOK_KEYS = {
@@ -25,6 +27,8 @@ export const FACEBOOK_KEYS = {
   unread: [...ROOT, 'unread'] as const,
   settings: [...ROOT, 'settings'] as const,
   posts: (imageId: number) => [...ROOT, 'posts', imageId] as const,
+  pagePosts: [...ROOT, 'page-posts'] as const,
+  comments: (postId: string) => [...ROOT, 'comments', postId] as const,
 };
 
 /** How often an open page asks for new messages: Meta's webhook writes them as they come. */
@@ -176,5 +180,74 @@ export function usePublishToFacebook() {
       ),
     onSettled: (_post, _error, input) =>
       void queryClient.invalidateQueries({ queryKey: FACEBOOK_KEYS.posts(input.imageId) }),
+  });
+}
+
+/** A post's text drafted by the model from the picture; the person edits it before publishing. */
+export function useFacebookCaption() {
+  const api = useApiClient();
+  return useMutation({
+    mutationFn: async (input: { imageId: number; note: string }) =>
+      unwrap(
+        await api.POST('/api/v1/facebook/posts/caption', {
+          body: { imageId: input.imageId, note: input.note.trim() || null },
+        }),
+      ),
+  });
+}
+
+/** The Page's latest posts as Meta reports them now. */
+export function useFacebookPagePosts() {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    queryKey: FACEBOOK_KEYS.pagePosts,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET('/api/v1/facebook/page-posts', {
+          params: { query: { after: pageParam } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+export function useFacebookComments(postId: string | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: FACEBOOK_KEYS.comments(postId ?? ''),
+    enabled: postId !== null,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/facebook/page-posts/{postId}/comments', {
+          params: { path: { postId: postId ?? '' } },
+          signal,
+        }),
+      ),
+    refetchInterval: POLL_MS * 3,
+  });
+}
+
+export function useFacebookComment() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      postId: string;
+      parentId: string | null;
+      message: string;
+      key: string;
+    }) =>
+      unwrap(
+        await api.POST('/api/v1/facebook/page-posts/{postId}/comments', {
+          params: { path: { postId: input.postId }, header: idempotencyKey(input.key) },
+          body: { message: input.message, parentId: input.parentId },
+        }),
+      ),
+    onSuccess: (_created, input) => {
+      void queryClient.invalidateQueries({ queryKey: FACEBOOK_KEYS.comments(input.postId) });
+      void queryClient.invalidateQueries({ queryKey: FACEBOOK_KEYS.pagePosts });
+    },
   });
 }

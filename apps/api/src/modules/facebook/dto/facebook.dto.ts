@@ -1,8 +1,18 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, IsString, Length, MaxLength, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { PageQueryDto, queryBoolean, queryInteger } from '../../../common/pagination/page';
 import { FACEBOOK_TEXT_MAX } from '../facebook-webhook';
+import { COMMENT_MAX } from '../services/facebook-page-posts-flow.service';
 import { CAPTION_MAX } from '../services/facebook-post-flow.service';
 
 const DATE = { type: String, format: 'date-time' } as const;
@@ -162,4 +172,87 @@ export class FacebookPostDto {
   @ApiProperty(NULL_TEXT) url: string | null;
   @ApiProperty(NULL_TEXT) failure: string | null;
   @ApiProperty(DATE) createdAt: Date;
+}
+
+@ApiSchema({ name: 'FacebookCaptionRequest' })
+export class FacebookCaptionRequestDto {
+  @ApiProperty({ description: 'The kept marketing picture' })
+  @IsInt()
+  @Min(1)
+  imageId: number;
+
+  @ApiPropertyOptional({ ...NULL_TEXT, maxLength: 1000, description: 'What the post should say' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string | null;
+}
+
+@ApiSchema({ name: 'FacebookCaption' })
+export class FacebookCaptionDto {
+  @ApiProperty() caption: string;
+}
+
+export class FacebookPagePostsQueryDto {
+  @ApiPropertyOptional({ description: 'Meta’s cursor of the next page' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  after?: string;
+}
+
+@ApiSchema({ name: 'FacebookPagePost' })
+export class FacebookPagePostDto {
+  @ApiProperty() id: string;
+  @ApiProperty(NULL_TEXT) message: string | null;
+  @ApiProperty() createdTime: string;
+  @ApiProperty(NULL_TEXT) permalinkUrl: string | null;
+  @ApiProperty(NULL_TEXT) picture: string | null;
+  @ApiProperty() reactions: number;
+  @ApiProperty() comments: number;
+  @ApiProperty() shares: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'People who saw it; null when Meta will not say',
+  })
+  viewers: number | null;
+}
+
+@ApiSchema({ name: 'FacebookPagePostPage' })
+export class FacebookPagePostPageDto {
+  @ApiProperty({ type: [FacebookPagePostDto] }) data: FacebookPagePostDto[];
+  @ApiProperty(NULL_TEXT) nextCursor: string | null;
+}
+
+@ApiSchema({ name: 'FacebookComment' })
+export class FacebookCommentDto {
+  @ApiProperty() id: string;
+  @ApiProperty() message: string;
+  @ApiProperty(NULL_TEXT) fromName: string | null;
+  @ApiProperty({ description: 'Written by the Page itself' }) fromPage: boolean;
+  @ApiProperty() createdTime: string;
+  @ApiProperty({ type: () => [FacebookCommentDto] }) replies: FacebookCommentDto[];
+}
+
+@ApiSchema({ name: 'FacebookCommentRequest' })
+export class FacebookCommentRequestDto {
+  @ApiProperty({ maxLength: COMMENT_MAX })
+  @IsString()
+  @Length(1, COMMENT_MAX)
+  message: string;
+
+  @ApiPropertyOptional({
+    ...NULL_TEXT,
+    description: 'The comment answered; null comments on the post',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d+(_\d+)?$/)
+  parentId?: string | null;
+}
+
+@ApiSchema({ name: 'FacebookCommentCreated' })
+export class FacebookCommentCreatedDto {
+  @ApiProperty() id: string;
 }
