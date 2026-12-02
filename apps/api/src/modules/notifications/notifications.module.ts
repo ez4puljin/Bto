@@ -51,7 +51,7 @@ import { SmsSettingsFlowService } from './services/sms-settings-flow.service';
     ReceivingPriceNotifier,
     SmsSettingsFlowService,
     SettlementSmsService,
-    // A store receiving approved at a changed price (ADR-0271).
+    // A store receiving approved at a changed price (ADR-0272).
     { provide: STORE_RECEIVING_LISTENER, useExisting: ReceivingPriceNotifier },
     { provide: SALE_LISTENER, useExisting: SaleNotifier },
     // The phone AI line's new orders and callbacks (ADR-0232 #9).

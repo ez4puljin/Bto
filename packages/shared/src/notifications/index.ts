@@ -26,7 +26,7 @@ export const USER_NOTIFICATION_KINDS = [
   'PHONE_ORDER',
   'PHONE_CALLBACK',
   'PRICE_CHANGED',
-  // A store receiving approved at another price than the product's last receipt (ADR-0271).
+  // A store receiving approved at another price than the product's last receipt (ADR-0272).
   'RECEIVING_PRICE',
 ] as const;
 export type UserNotificationKind = (typeof USER_NOTIFICATION_KINDS)[number];
@@ -218,7 +218,7 @@ export function priceChangeSummaryOf(value: unknown): PriceChangeSummary | null 
   };
 }
 
-/** One product of a RECEIVING_PRICE notification (ADR-0271), money as strings. */
+/** One product of a RECEIVING_PRICE notification (ADR-0272), money as strings. */
 export interface ReceivingPriceChange {
   productId: number;
   productName: string;
@@ -227,7 +227,7 @@ export interface ReceivingPriceChange {
   newPrice: string;
 }
 
-/** What a RECEIVING_PRICE notification shows (ADR-0271). */
+/** What a RECEIVING_PRICE notification shows (ADR-0272). */
 export interface ReceivingPriceSummary {
   receivingId: number;
   receiptId: number;

@@ -1,4 +1,4 @@
-# ADR-0271: Store receivings — the sellers record the supplier's notes on the phone, the floor organizer approves them into a goods receipt
+# ADR-0272: Store receivings — the sellers record the supplier's notes on the phone, the floor organizer approves them into a goods receipt
 
 |           |                                                                                       |
 | --------- | ------------------------------------------------------------------------------------- |
@@ -13,7 +13,7 @@ Suppliers deliver straight to the supermarket (Mörön), often several delivery 
 
 ## Decision
 
-1. **A store receiving** (`store_receivings`, `store_receiving_lines`, migration 0140) is one delivery note of one supplier into one STORE warehouse: `OPEN` → `SUBMITTED` → `APPROVED`, or `CANCELLED`. A supplier may have any number of them; nothing ties one to another.
+1. **A store receiving** (`store_receivings`, `store_receiving_lines`, migration 0142) is one delivery note of one supplier into one STORE warehouse: `OPEN` → `SUBMITTED` → `APPROVED`, or `CANCELLED`. A supplier may have any number of them; nothing ties one to another.
 2. **The seller** (`inventory.store_receivings.manage`, given to POS_CASHIER and POS_SUPERVISOR) creates it on the staff app («Бараа хүлээн авалт»): the supplier, the note's number if any; then each product by barcode or search with its quantity in the scanned unit and the note's unit price (VAT included), one line per product; last the note's photo (file kind `inventory.receipt_note`). «Хянуулахаар илгээх» needs at least one line and the photo.
 3. **The floor organizer** (`inventory.store_receivings.approve`) sees the count waiting on the app's menu and home and on the web («Супермаркет → Бараа хүлээн авалт»), may still fix a SUBMITTED note, returns it with a reason (back to `OPEN`, the seller sees the reason and the count of returned notes) or approves it. Until FLOOR_ORGANIZER (ADR-0270) exists the admin ticks the right on the role that does this.
 4. **Approval** makes an ordinary goods receipt in the same transaction (`ReceiptsService.createStoreReceiptInTx`: origin `STORE`, reference `SR-<id>`, lines into the store warehouse at the note's prices, the photo carried over) and posts it at once (an `R-` number, stock in the store, FIFO layers). Nothing touches stock or the books before. Its costing stays PENDING for the accountant's price check, as every receipt.

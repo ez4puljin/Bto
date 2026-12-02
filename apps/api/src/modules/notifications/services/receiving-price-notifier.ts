@@ -5,12 +5,12 @@ import { PermissionHoldersService } from '../../identity';
 import type { StoreReceivingListener, StoreReceivingPriceNotice } from '../../inventory';
 import { userNotifications } from '../schema';
 
-/** Who is told of a store receiving's changed prices (ADR-0271): an admin may tick it on a role. */
+/** Who is told of a store receiving's changed prices (ADR-0272): an admin may tick it on a role. */
 const RECIPIENT_PERMISSION = 'inventory.store_receivings.price_alerts';
 
 /**
  * Tells the price-alert holders when a store receiving is approved at another price than the
- * product's last receipt (ADR-0271): one `user_notifications` row per active holder and receiving,
+ * product's last receipt (ADR-0272): one `user_notifications` row per active holder and receiving,
  * written in the approval's transaction. Bound to inventory's `STORE_RECEIVING_LISTENER`; inventory
  * never imports this module. A row per recipient and receiving, so a rerun changes nothing.
  */

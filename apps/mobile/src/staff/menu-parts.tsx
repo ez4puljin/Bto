@@ -107,7 +107,7 @@ export function useStaffMenu(): {
   const today = useToday();
   const feed = useFeed().data;
   const unread = useNotificationSummary(isRep(me)).data?.unread ?? 0;
-  // The organizer's notes waiting for review, the seller's returned ones (ADR-0271).
+  // The organizer's notes waiting for review, the seller's returned ones (ADR-0272).
   const receivings = useStoreReceivingCounts(mayStoreReceive(me)).data;
   const groups = useMemo(() => menuOf(me), [me]);
   const countOf = useCallback(

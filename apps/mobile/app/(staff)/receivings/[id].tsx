@@ -59,7 +59,7 @@ interface Editing {
 }
 
 /**
- * One delivery note (ADR-0271). While it is OPEN the seller scans or searches the products and
+ * One delivery note (ADR-0272). While it is OPEN the seller scans or searches the products and
  * types each one's quantity and price, takes the note's photo and sends it for review; the floor
  * organizer, while it is SUBMITTED, may still fix it, then approves it (a goods receipt into the
  * store) or returns it with what to fix. The previous price and «Үнэ өөрчлөгдсөн» show to those

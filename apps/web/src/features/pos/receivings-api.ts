@@ -9,7 +9,7 @@ import {
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
 
-// Store receivings (ADR-0271): the sellers' delivery notes from the staff app and the floor
+// Store receivings (ADR-0272): the sellers' delivery notes from the staff app and the floor
 // organizer's review. Every write refreshes `['store-receivings']`.
 
 export type StoreReceivingSummary = components['schemas']['StoreReceivingSummary'];

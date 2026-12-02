@@ -242,7 +242,7 @@ export class MyNotificationDto {
   @ApiProperty({
     enum: USER_NOTIFICATION_KINDS,
     description:
-      'ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0271)',
+      'ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272)',
   })
   kind: UserNotificationKind;
   @ApiPropertyOptional({ type: PriceChangeSummaryDto, nullable: true })

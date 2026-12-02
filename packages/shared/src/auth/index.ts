@@ -40,7 +40,7 @@ export const PERMISSIONS = [
   // The keeper's side of a goods issue (ADR-0117): ticking, confirming and returning the lines of
   // the warehouses in the write scope.
   'inventory.issues.confirm',
-  // Store receivings (ADR-0271): the supermarket seller enters a supplier's delivery note in the
+  // Store receivings (ADR-0272): the supermarket seller enters a supplier's delivery note in the
   // staff app; the floor organizer reviews and approves it into a goods receipt; the holders of the
   // price alert are told when an approved price differs from the product's last receipt price.
   'inventory.store_receivings.manage',
@@ -315,7 +315,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'ebarimt.check.read',
     'ebarimt.check.edit',
     'ebarimt.check.settings',
-    // A store receiving approved at another price than the last receipt's (ADR-0271).
+    // A store receiving approved at another price than the last receipt's (ADR-0272).
     'inventory.store_receivings.price_alerts',
     // Erkhet's lists against Bto's (ADR-0203): reading only; bringing Bto to Erkhet is the admin's.
     'erkhet.sync.read',
@@ -336,7 +336,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'expiry.liability.manage',
   ],
   // Store staff request and receive transfers within the supermarket's write scope (ADR-0035),
-  // and enter the suppliers' deliveries at the store (ADR-0271).
+  // and enter the suppliers' deliveries at the store (ADR-0272).
   POS_CASHIER: [
     'inventory.transfers.manage',
     'inventory.store_receivings.manage',

@@ -546,7 +546,7 @@ export const goodsReceiptDiscountLines = pgTable(
 export { STORE_RECEIVING_STATUSES };
 
 /**
- * A supermarket seller's receiving of one supplier delivery note at the store (ADR-0271): the
+ * A supermarket seller's receiving of one supplier delivery note at the store (ADR-0272): the
  * supplier, the scanned products with the note's quantities and prices, and a photo of the note.
  * OPEN while the seller enters it, SUBMITTED for the floor organizer's review (who may return it to
  * OPEN with a reason), APPROVED once the organizer approves it, which creates and posts a goods
@@ -608,7 +608,7 @@ export const storeReceivings = pgTable(
 );
 
 /**
- * A product of a store receiving (ADR-0271): one line per product, in the unit it was scanned or
+ * A product of a store receiving (ADR-0272): one line per product, in the unit it was scanned or
  * chosen in, with the delivery note's price per that unit (VAT included as printed).
  */
 export const storeReceivingLines = pgTable(

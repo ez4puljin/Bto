@@ -67,7 +67,7 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayPick(me) ? [{ key: 'picking' as const, href: '/picking' }] : []),
         ...(mayLoad(me) ? [{ key: 'loading' as const, href: '/loading' }] : []),
         ...(mayRequestTransfers(me) ? [{ key: 'transfers' as const, href: '/transfers' }] : []),
-        // «Бараа хүлээн авалт» (ADR-0271): the supermarket's delivery notes and their review.
+        // «Бараа хүлээн авалт» (ADR-0272): the supermarket's delivery notes and their review.
         ...(mayStoreReceive(me) ? [{ key: 'receivings' as const, href: '/receivings' }] : []),
         { key: 'expiry', href: '/expiry' },
         { key: 'counts', href: '/counts' },

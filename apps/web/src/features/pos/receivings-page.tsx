@@ -78,7 +78,7 @@ const COLUMNS: readonly ColumnSpec[] = [
 ];
 
 /**
- * «Бараа хүлээн авалт» (ADR-0271): the supermarket sellers' delivery notes from the staff app; the
+ * «Бараа хүлээн авалт» (ADR-0272): the supermarket sellers' delivery notes from the staff app; the
  * floor organizer opens one (`?receiving=`), sees its photo and the prices that changed, and
  * approves it into a goods receipt, returns it to the sellers or cancels it.
  */

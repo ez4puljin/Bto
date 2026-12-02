@@ -35,7 +35,7 @@ const FILTERS = ['ALL', 'OPEN', 'SUBMITTED', 'APPROVED'] as const;
 type Filter = (typeof FILTERS)[number];
 
 /**
- * «Бараа хүлээн авалт» (ADR-0271): the supermarket's delivery notes, newest first, by status. The
+ * «Бараа хүлээн авалт» (ADR-0272): the supermarket's delivery notes, newest first, by status. The
  * seller starts a new one at the bottom; the floor organizer sees how many wait for review and a
  * seller how many came back to fix.
  */

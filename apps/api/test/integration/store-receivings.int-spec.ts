@@ -36,7 +36,7 @@ interface ProblemJson {
 }
 
 /**
- * Store receivings (ADR-0271): a supermarket seller enters a supplier's delivery note (products by
+ * Store receivings (ADR-0272): a supermarket seller enters a supplier's delivery note (products by
  * unit, quantities, prices, a photo) and submits it; the floor organizer returns or approves it;
  * the approval posts a goods receipt of origin STORE into the store warehouse, and a price that
  * differs from the last receipt's is told to the price-alert holders. Nothing moves before that.

@@ -63,5 +63,5 @@ CREATE UNIQUE INDEX "user_notifications_receiving_user" ON "user_notifications" 
 ALTER TABLE "goods_receipts" ADD CONSTRAINT "goods_receipts_origin" CHECK ("goods_receipts"."origin" IN ('MANUAL', 'IMPORT', 'ORDER', 'STORE'));--> statement-breakpoint
 ALTER TABLE "user_notifications" ADD CONSTRAINT "user_notifications_receiving" CHECK (("user_notifications"."kind" = 'RECEIVING_PRICE') = ("user_notifications"."store_receiving_id" IS NOT NULL));--> statement-breakpoint
 ALTER TABLE "user_notifications" ADD CONSTRAINT "user_notifications_kind" CHECK ("user_notifications"."kind" IN ('ORDER_SOLD', 'PHONE_ORDER', 'PHONE_CALLBACK', 'RECEIVING_PRICE'));--> statement-breakpoint
--- A receiving is cancelled, never deleted (ADR-0271); its lines may be.
+-- A receiving is cancelled, never deleted (ADR-0272); its lines may be.
 REVOKE DELETE, TRUNCATE ON "store_receivings" FROM app;

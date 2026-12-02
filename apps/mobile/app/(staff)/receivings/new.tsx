@@ -25,7 +25,7 @@ interface Chosen {
 }
 
 /**
- * «Шинэ падаан» (ADR-0271): the store (when the seller has several), the supplier picked from a
+ * «Шинэ падаан» (ADR-0272): the store (when the seller has several), the supplier picked from a
  * search, the note's number if it has one; «Падаан үүсгэх» makes it and opens it for the products.
  * `?supplier=&name=` starts with a supplier chosen: another note of the same supplier.
  */

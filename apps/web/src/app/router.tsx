@@ -1020,7 +1020,7 @@ function posRoutes(): RouteObject[] {
     { path: 'pos/shifts', handle: { width: 'wide' }, element: read(<PosShiftsPage />) },
     { path: 'pos/sales', handle: { width: 'wide' }, element: read(<PosSalesPage />) },
     { path: 'pos/voids', handle: { width: 'wide' }, element: read(<PosVoidsPage />) },
-    // The sellers' deliveries from suppliers and the floor organizer's review (ADR-0271).
+    // The sellers' deliveries from suppliers and the floor organizer's review (ADR-0272).
     {
       path: 'pos/receivings',
       handle: { width: 'wide' },

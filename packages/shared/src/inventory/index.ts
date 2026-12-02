@@ -546,7 +546,7 @@ export type ReceiptPaymentMethod = (typeof RECEIPT_PAYMENT_METHODS)[number];
 export const RECEIPT_ORIGINS = ['MANUAL', 'IMPORT', 'ORDER', 'STORE'] as const;
 export type ReceiptOrigin = (typeof RECEIPT_ORIGINS)[number];
 
-/** Where a store receiving stands (ADR-0271): entered, waiting for review, approved, cancelled. */
+/** Where a store receiving stands (ADR-0272): entered, waiting for review, approved, cancelled. */
 export const STORE_RECEIVING_STATUSES = ['OPEN', 'SUBMITTED', 'APPROVED', 'CANCELLED'] as const;
 export type StoreReceivingStatus = (typeof STORE_RECEIVING_STATUSES)[number];
 

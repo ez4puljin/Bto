@@ -204,7 +204,7 @@ export const userNotifications = pgTable(
     orderId: ref('order_id').references(() => salesOrders.id),
     /** The callback task a PHONE_CALLBACK tells of (ADR-0232 #9). */
     callbackId: ref('callback_id').references(() => phoneCallbacks.id),
-    /** The store receiving a RECEIVING_PRICE tells of (ADR-0271). */
+    /** The store receiving a RECEIVING_PRICE tells of (ADR-0272). */
     storeReceivingId: ref('store_receiving_id').references(() => storeReceivings.id),
     payload: jsonValue('payload').notNull(),
     createdAt: createdAt(),

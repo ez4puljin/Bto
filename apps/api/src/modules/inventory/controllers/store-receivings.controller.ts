@@ -61,7 +61,7 @@ function assertAny(ctx: AuthContext, permissions: readonly string[]): void {
 }
 
 /**
- * Store receivings (ADR-0271): the supermarket sellers' delivery notes from the staff app and the
+ * Store receivings (ADR-0272): the supermarket sellers' delivery notes from the staff app and the
  * floor organizer's review and approval into a goods receipt.
  */
 @ApiTags('inventory')

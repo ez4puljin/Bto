@@ -26612,7 +26612,7 @@ export interface components {
         MyNotification: {
             id: number;
             /**
-             * @description ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0271)
+             * @description ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272)
              * @enum {string}
              */
             kind: "ORDER_SOLD" | "PHONE_ORDER" | "PHONE_CALLBACK" | "PRICE_CHANGED" | "RECEIVING_PRICE";

@@ -7,7 +7,7 @@ import { useSignedIn } from '../state/session';
 const NOTE_SIDE = 1800;
 
 /**
- * A photo of the delivery note (ADR-0271) with the back camera, its long side at most `NOTE_SIDE`
+ * A photo of the delivery note (ADR-0272) with the back camera, its long side at most `NOTE_SIDE`
  * pixels, as a JPEG: its file, 'cancelled' when the person went back, 'denied' when the camera
  * was refused.
  */

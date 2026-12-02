@@ -38,7 +38,7 @@ export interface MyNotification {
   id: number;
   kind: UserNotificationKind;
   priceChange?: PriceChangeSummary | null;
-  /** A RECEIVING_PRICE's store receiving and its changed prices (ADR-0271). */
+  /** A RECEIVING_PRICE's store receiving and its changed prices (ADR-0272). */
   receivingPrice?: ReceivingPriceSummary | null;
   orderId: number | null;
   /** Empty for a PHONE_CALLBACK. */

@@ -1,7 +1,7 @@
 import type { StoreReceivingStatus } from '../api/store-receivings';
 import type { Tone } from '../ui/staff-kit';
 
-/** A status pill's tone (ADR-0271): being entered, waiting for review, approved, cancelled. */
+/** A status pill's tone (ADR-0272): being entered, waiting for review, approved, cancelled. */
 export function receivingTone(status: StoreReceivingStatus): Tone {
   switch (status) {
     case 'OPEN':

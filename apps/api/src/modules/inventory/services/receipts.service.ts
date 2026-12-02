@@ -150,7 +150,7 @@ export interface ReceiptInput {
   lines?: readonly ReceiptLineInput[];
 }
 
-/** What a store receiving's approval makes into a goods receipt (ADR-0271). */
+/** What a store receiving's approval makes into a goods receipt (ADR-0272). */
 export interface StoreReceiptInput {
   supplierId: number;
   /** The STORE warehouse every line goes to. */
@@ -701,7 +701,7 @@ export class ReceiptsService implements OnModuleInit {
   }
 
   /**
-   * A store receiving's approval (ADR-0271), in its transaction: a goods receipt of origin STORE
+   * A store receiving's approval (ADR-0272), in its transaction: a goods receipt of origin STORE
    * whose lines all lie in the store warehouse, priced from the delivery note, with the note's
    * photo and totals taken from the lines the floor organizer approved; posted at once (the
    * organizer's approval is the count's confirmation), so it waits only for the accountant's price
@@ -2413,7 +2413,7 @@ export class ReceiptsService implements OnModuleInit {
     actor: Actor,
     header: ReceiptRow,
     line: ReceiptLineInput,
-    /** A store receiving's STORE warehouse (ADR-0271): the line goes there, not to a home. */
+    /** A store receiving's STORE warehouse (ADR-0272): the line goes there, not to a home. */
     storeWarehouseId?: number,
   ): Promise<number> {
     // A line the order expects starts empty and waits for the keeper's count (ADR-0115).

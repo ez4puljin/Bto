@@ -10,7 +10,7 @@ import { File } from 'expo-file-system';
 import { useSignedIn } from '../state/session';
 import { ApiProblem, NETWORK, problemOf, unwrap } from './problem';
 
-// «Бараа хүлээн авалт» (ADR-0271): the supermarket seller's delivery notes (a supplier, the
+// «Бараа хүлээн авалт» (ADR-0272): the supermarket seller's delivery notes (a supplier, the
 // scanned products with their quantity and price, the note's photo) and the floor organizer's
 // review. Every write refreshes `['store-receivings']`.
 

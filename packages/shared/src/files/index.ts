@@ -101,7 +101,7 @@ export const FILE_KINDS = {
     contentTypes: IMAGE_TYPES,
     maxBytes: 5 * 1024 * 1024,
     visibility: 'private',
-    // The supermarket's sellers and floor organizers attach it to a store receiving (ADR-0271).
+    // The supermarket's sellers and floor organizers attach it to a store receiving (ADR-0272).
     permissions: [
       'inventory.receipts.manage',
       'inventory.costs.manage',

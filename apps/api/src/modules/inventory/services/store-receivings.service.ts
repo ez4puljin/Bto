@@ -144,14 +144,14 @@ export interface StoreReceivingQuery {
 }
 
 export interface StoreReceivingCounts {
-  /** Waiting for the organizer's review (the organizer's warning, ADR-0271). */
+  /** Waiting for the organizer's review (the organizer's warning, ADR-0272). */
   submitted: number;
   /** Returned to the sellers to fix: OPEN with a return note. */
   returned: number;
 }
 
 /**
- * Store receivings (ADR-0271): the supermarket's sellers enter a supplier's delivery note on the
+ * Store receivings (ADR-0272): the supermarket's sellers enter a supplier's delivery note on the
  * staff app (the supplier, the products by barcode with the note's quantities and prices, a photo
  * of the note) and submit it; the floor organizer reviews it, may fix it or return it, and approves
  * it, which makes and posts a goods receipt into the store warehouse. One supplier may bring several
@@ -204,7 +204,7 @@ export class StoreReceivingsService implements OnModuleInit {
     };
   }
 
-  /** The organizer's warning and the sellers' returned notes (ADR-0271). */
+  /** The organizer's warning and the sellers' returned notes (ADR-0272). */
   async counts(ctx: AuthContext): Promise<StoreReceivingCounts> {
     const visible = this.visibleWarehouses(ctx);
     const scoped = visible === null ? undefined : await visible;
