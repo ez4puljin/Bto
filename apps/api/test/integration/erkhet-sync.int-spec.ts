@@ -1077,7 +1077,11 @@ describe('Erkhet sync check', () => {
 
   it('brings everything Erkhet settles to Bto at once, by code where barcodes fail (ADR-0277)', async () => {
     const catalog = catalogApi(app, admin);
-    const drinks = await catalog.category('Ундаа');
+    // The category beforeAll made: Erkhet files these items under the same name.
+    const drinks = Number(
+      (await sql.query<{ id: string }>(`SELECT id FROM categories WHERE name = 'Ундаа'`)).rows[0]
+        ?.id,
+    );
     const pcs = await catalog.uomId('PCS');
     // A Bto product without a barcode: Erkhet's barcode is unknown to Bto, its code settles it.
     const bare = await catalog.product({
