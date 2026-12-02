@@ -101,12 +101,25 @@ export function AccountPage() {
               },
               {
                 label: t('auth.account.roles'),
-                value: me.roles.map((role, index) => (
-                  <span key={role.id}>
-                    {index > 0 ? ', ' : ''}
-                    <RoleName role={role} />
-                  </span>
-                )),
+                // ADR-0274: the position (its role carries the name); ADMIN as a note beside it.
+                value: (
+                  <>
+                    {me.roles
+                      .filter((role) => role.code !== 'ADMIN' || me.roles.length === 1)
+                      .map((role, index) => (
+                        <span key={role.id}>
+                          {index > 0 ? ', ' : ''}
+                          <RoleName role={role} />
+                        </span>
+                      ))}
+                    {me.roles.length > 1 && me.roles.some((role) => role.code === 'ADMIN') ? (
+                      <span className="text-muted-foreground">
+                        {' · '}
+                        {t('hr.positions.adminBadge')}
+                      </span>
+                    ) : null}
+                  </>
+                ),
               },
               {
                 label: t('auth.account.session'),

@@ -6,7 +6,9 @@ import { useSignedIn } from './session';
 export function useRoleName(): string {
   const { t } = useTranslation();
   const { me } = useSignedIn();
-  const role = me.roles[0];
+  // ADR-0274: the role is the position's rights and carries its name; ADMIN rides along on a few.
+  const role = me.roles.find((held) => held.code !== 'ADMIN') ?? me.roles[0];
   if (!role) return '';
-  return isSystemRole(role.code) ? t(`roles.system.${role.code}`) : (role.name ?? '');
+  if (role.name) return role.name;
+  return isSystemRole(role.code) ? t(`roles.system.${role.code}`) : '';
 }

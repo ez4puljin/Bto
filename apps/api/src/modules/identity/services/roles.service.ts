@@ -86,54 +86,80 @@ export class RolesService {
   }
 
   async create(actor: AuthContext, input: CustomRoleInput): Promise<RoleView> {
+    return inTransaction(this.db, (tx) => this.createIn(tx, actor, input));
+  }
+
+  /** A custom role inside the caller's transaction (a position's own rights, ADR-0274). */
+  async createIn(tx: Tx, actor: AuthContext, input: CustomRoleInput): Promise<RoleView> {
     const name = input.name.trim();
     const permissions = this.assignable(input.permissions);
-    return inTransaction(this.db, async (tx) => {
-      const [row] = await tx.insert(roles).values({ name }).returning({ id: roles.id });
-      if (!row) throw new Error('role insert returned no row');
-      await this.replacePermissions(tx, row.id, permissions);
-      const created = await this.get(row.id, tx);
-      await this.audit.record(tx, actor, {
-        action: 'CREATE',
-        entity: 'roles',
-        entityId: row.id,
-        after: created,
+    const [row] = await tx
+      .insert(roles)
+      .values({ name })
+      .returning({ id: roles.id })
+      .catch((error: unknown) => {
+        throw this.nameTaken(error) ?? error;
       });
-      return created;
+    if (!row) throw new Error('role insert returned no row');
+    await this.replacePermissions(tx, row.id, permissions);
+    const created = await this.get(row.id, tx);
+    await this.audit.record(tx, actor, {
+      action: 'CREATE',
+      entity: 'roles',
+      entityId: row.id,
+      after: created,
     });
+    return created;
   }
 
   async update(actor: AuthContext, id: number, patch: Partial<CustomRoleInput>): Promise<RoleView> {
-    return inTransaction(this.db, async (tx) => {
-      const before = await this.lock(tx, id);
-      const system = before.code !== null && isSystemRole(before.code) ? before.code : null;
-      if (system && patch.name !== undefined) {
-        // A system role is labelled by its code everywhere (the staff form's hint, the app).
-        throw invalid('name', 'systemRole', 'a system role keeps its name');
+    return inTransaction(this.db, (tx) => this.updateIn(tx, actor, id, patch));
+  }
+
+  /**
+   * Changes a role inside the caller's transaction. Since ADR-0274 a role is the rights of one
+   * position and carries that position's name, a system role's too (the code keeps its defaults).
+   */
+  async updateIn(
+    tx: Tx,
+    actor: AuthContext,
+    id: number,
+    patch: Partial<CustomRoleInput>,
+  ): Promise<RoleView> {
+    const before = await this.lock(tx, id);
+    const system = before.code !== null && isSystemRole(before.code) ? before.code : null;
+    if (patch.name !== undefined && patch.name.trim() !== (before.name ?? '')) {
+      await tx
+        .update(roles)
+        .set({ name: patch.name.trim(), updatedAt: sql`now()` })
+        .where(eq(roles.id, id))
+        .catch((error: unknown) => {
+          throw this.nameTaken(error) ?? error;
+        });
+    }
+    if (patch.permissions !== undefined) {
+      if (system) {
+        await this.setSystemPermissions(tx, id, system, patch.permissions);
+      } else {
+        await this.replacePermissions(tx, id, this.assignable(patch.permissions));
       }
-      if (patch.name !== undefined) {
-        await tx
-          .update(roles)
-          .set({ name: patch.name.trim(), updatedAt: sql`now()` })
-          .where(eq(roles.id, id));
-      }
-      if (patch.permissions !== undefined) {
-        if (system) {
-          await this.setSystemPermissions(tx, id, system, patch.permissions);
-        } else {
-          await this.replacePermissions(tx, id, this.assignable(patch.permissions));
-        }
-      }
-      const after = await this.get(id, tx);
-      await this.audit.record(tx, actor, {
-        action: 'UPDATE',
-        entity: 'roles',
-        entityId: id,
-        before,
-        after,
-      });
-      return after;
+    }
+    const after = await this.get(id, tx);
+    await this.audit.record(tx, actor, {
+      action: 'UPDATE',
+      entity: 'roles',
+      entityId: id,
+      before,
+      after,
     });
+    return after;
+  }
+
+  private nameTaken(error: unknown): AppError | null {
+    const databaseError = databaseErrorOf(error);
+    return databaseError?.code === '23505' && databaseError.constraint === 'roles_name_key'
+      ? invalid('name', 'unique', 'another role or position has this name')
+      : null;
   }
 
   async remove(actor: AuthContext, id: number): Promise<void> {
@@ -162,7 +188,8 @@ export class RolesService {
         const databaseError = databaseErrorOf(error);
         if (
           databaseError?.code === '23503' &&
-          databaseError.constraint === 'hr_position_roles_role_id_roles_id_fk'
+          (databaseError.constraint === 'hr_position_roles_role_id_roles_id_fk' ||
+            databaseError.constraint === 'hr_positions_role_id_roles_id_fk')
         ) {
           throw new AppError('ROLE_NAMED_ON_RECORDS', `role ${id} is configured on a position`, {
             id,

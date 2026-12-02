@@ -1,3 +1,4 @@
+import type { Permission } from '@tugeel/shared/auth';
 import { PAYROLL_AMOUNT_PATTERN } from '@tugeel/shared/payroll';
 import { Archive, ArchiveRestore, BriefcaseBusiness, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
@@ -18,14 +19,15 @@ import {
 import { MoneyInput } from '@/components/money-input';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
-import { RoleName } from '@/components/role-name';
+import { CheckboxGroup } from '@/components/checkbox-group';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { useRoles } from '@/features/identity/api';
+import { usePermissionCatalog } from '@/features/identity/api';
+import { groupPermissions } from '@/features/identity/permission-groups';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatMnt } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
@@ -34,7 +36,7 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { useCreateParam } from '@/lib/use-create-param';
 import { nextPositionMonth } from './position-helpers';
-import { PositionPermissions, PositionRolePreview } from './position-kit';
+import { PositionPermissions } from './position-kit';
 import { type HrPosition, usePositions, useWorkforceMutations } from './workforce-api';
 
 const COLUMNS: readonly ColumnSpec[] = [
@@ -45,6 +47,16 @@ const COLUMNS: readonly ColumnSpec[] = [
   { key: 'actions', kind: 'actions', actions: 2 },
 ];
 
+function PermissionLabel({ code }: { code: Permission }) {
+  const { t } = useTranslation();
+  return <>{t(`permissions.${code}`)}</>;
+}
+
+/**
+ * ADR-0274: a position is the access itself. Its rights are ticked here, module by module, and
+ * reach its staff at once; «Админ» on top gives every right. The ADMIN position is all rights and
+ * shows them locked.
+ */
 function PositionDialog({
   position,
   onClose,
@@ -53,30 +65,43 @@ function PositionDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const roles = useRoles();
+  const catalog = usePermissionCatalog();
   const mutations = useWorkforceMutations();
   const action = useAction();
   const [name, setName] = useState(position?.name ?? '');
   const [salary, setSalary] = useState(
     (position?.nextBaseSalary ?? position?.baseSalary ?? '').replace(/\.00$/, ''),
   );
-  const [roleIds, setRoleIds] = useState<number[]>(position?.roleIds ?? []);
+  const own = position?.roles.find((role) => role.id === position.roleId);
+  const [permissions, setPermissions] = useState<string[]>(own?.permissions ?? []);
+  const [grantsAdmin, setGrantsAdmin] = useState(position?.grantsAdmin ?? false);
   const [errors, setErrors] = useState<{ name?: string; salary?: string }>({});
-  const selected = (roles.data ?? []).filter((role) => roleIds.includes(role.id));
+  const locked = position?.adminPosition ?? false;
+  // A position carried over from a role has no salary yet and may stay so (ADR-0274).
+  const salaryOptional =
+    position !== null && position.baseSalary === null && position.nextBaseSalary === null;
+  const offered = (catalog.data ?? []).filter(
+    (permission) => permission.assignable || (locked && permissions.includes(permission.code)),
+  );
+  const groups = groupPermissions(offered.map((permission) => permission.code));
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const next = {
       name: name.trim() === '' ? 'validation.required' : undefined,
-      salary: PAYROLL_AMOUNT_PATTERN.test(salary) ? undefined : 'validation.money',
+      salary:
+        PAYROLL_AMOUNT_PATTERN.test(salary) || (salaryOptional && salary === '')
+          ? undefined
+          : 'validation.money',
     };
     setErrors(next);
-    if (next.name || next.salary || !roles.data) return;
+    if (next.name || next.salary) return;
     const ok = await action.run(() =>
       mutations.savePosition.mutateAsync({
         id: position?.id ?? null,
         name: name.trim(),
-        baseSalary: salary,
-        roleIds,
+        baseSalary: salary === '' ? null : salary,
+        permissions,
+        grantsAdmin,
       }),
     );
     if (ok) {
@@ -96,15 +121,15 @@ function PositionDialog({
           onSubmit={(event) => void submit(event)}
         >
           <ProblemAlert
-            problem={action.problem ?? problemFromError(roles.error)}
-            onRetry={roles.refetch}
+            problem={action.problem ?? problemFromError(catalog.error)}
+            onRetry={catalog.refetch}
           />
           <div className="grid gap-4 @xl:grid-cols-2">
             <FormField label={t('hr.positions.name')} htmlFor="position-name" error={errors.name}>
               <Input
                 id="position-name"
                 autoFocus
-                maxLength={120}
+                maxLength={80}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
@@ -127,27 +152,46 @@ function PositionDialog({
               {t('hr.positions.currentAmount', { amount: formatMnt(position.baseSalary) })}
             </p>
           ) : null}
-          <FormField label={t('hr.positions.roles')} hint={t('hr.positions.rolesHint')}>
-            <div className="grid gap-2 @xl:grid-cols-2">
-              {(roles.data ?? []).map((role) => (
-                <label
-                  key={role.id}
-                  className="flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-                >
-                  <Checkbox
-                    checked={roleIds.includes(role.id)}
-                    onCheckedChange={(checked) =>
-                      setRoleIds((ids) =>
-                        checked ? [...ids, role.id] : ids.filter((id) => id !== role.id),
-                      )
-                    }
-                  />
-                  <RoleName role={role} />
-                </label>
-              ))}
-            </div>
-          </FormField>
-          <PositionRolePreview roles={selected} />
+          <fieldset className="flex flex-col gap-4">
+            <legend className="mb-2 text-sm font-medium">{t('hr.positions.rights')}</legend>
+            {locked ? (
+              <p className="text-sm text-muted-foreground">{t('hr.positions.adminLocked')}</p>
+            ) : (
+              <div className="flex min-h-10 items-start gap-2 rounded-lg border px-3 py-2 text-sm">
+                <Checkbox
+                  id="position-admin"
+                  aria-describedby="position-admin-hint"
+                  checked={grantsAdmin}
+                  onCheckedChange={(checked) => setGrantsAdmin(checked === true)}
+                />
+                <div>
+                  <label htmlFor="position-admin" className="font-medium">
+                    {t('hr.positions.grantsAdmin')}
+                  </label>
+                  <p id="position-admin-hint" className="text-xs text-muted-foreground">
+                    {t('hr.positions.grantsAdminHint')}
+                  </p>
+                </div>
+              </div>
+            )}
+            {groups.map(({ group, codes }) => (
+              <div key={group} className="flex flex-col gap-2">
+                <h3 className="text-[0.8125rem] font-semibold text-muted-foreground">
+                  {t(`roles.groups.${group}`)}
+                </h3>
+                <CheckboxGroup
+                  name="permission"
+                  value={permissions}
+                  onChange={setPermissions}
+                  options={codes.map((code) => ({
+                    value: code,
+                    label: <PermissionLabel code={code} />,
+                    disabled: locked,
+                  }))}
+                />
+              </div>
+            ))}
+          </fieldset>
           <p className="text-xs text-muted-foreground">{t('hr.positions.rightsImmediate')}</p>
           <DialogFormFooter
             pending={mutations.savePosition.isPending}
@@ -234,9 +278,12 @@ export function PositionsPage() {
                         <Badge variant="outline">{t('hr.positions.archived')}</Badge>
                       ) : null}
                     </p>
-                    <PositionPermissions
-                      permissions={row.roles.flatMap((role) => role.permissions)}
-                    />
+                    {row.grantsAdmin ? (
+                      <Badge variant="secondary" className="mb-2">
+                        {t('hr.positions.adminBadge')}
+                      </Badge>
+                    ) : null}
+                    <PositionPermissions permissions={row.permissions} />
                   </TableCell>
                   <TableCell className="text-right font-mono">
                     {row.baseSalary !== null ? formatMnt(row.baseSalary) : t('common.none')}

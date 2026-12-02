@@ -19,6 +19,9 @@ const ROLE: Schemas['Role'] = {
 const POSITION: Schemas['HrPosition'] = {
   id: 1,
   name: 'Warehouse',
+  roleId: 4,
+  permissions: ['inventory.receipts.manage'],
+  adminPosition: false,
   roleIds: [4],
   roles: [ROLE],
   baseSalary: '1000000.00',
@@ -42,10 +45,20 @@ const HR: Me = {
 const routes = {
   'GET /api/v1/hr/positions': () => json([POSITION]),
   'GET /api/v1/roles': () => json({ data: [ROLE], nextCursor: null }),
+  'GET /api/v1/permissions': () =>
+    json({
+      data: [
+        { code: 'inventory.receipts.manage', assignable: true },
+        { code: 'inventory.moves.manage', assignable: true },
+        { code: 'identity.roles.manage', assignable: false },
+      ],
+    }),
 };
+const receipts = mn.permissions.inventory.receipts.manage;
+const moves = mn.permissions.inventory.moves.manage;
 
 describe('position salary and access catalog', () => {
-  it('creates a position with existing roles and archives it', async () => {
+  it('creates a position with ticked rights and archives it (ADR-0274)', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       ...routes,
       'POST /api/v1/hr/positions': () => json(POSITION, 201),
@@ -57,13 +70,16 @@ describe('position salary and access catalog', () => {
     const dialog = within(await screen.findByRole('dialog'));
     await user.type(dialog.getByLabelText(mn.hr.positions.name), 'New warehouse');
     await user.type(dialog.getByLabelText(mn.hr.positions.salary), '1000000');
-    await user.click(await dialog.findByRole('checkbox', { name: mn.roles.system.WAREHOUSE }));
+    // Only the rights an admin may give are offered; the admin-only ones come with «Админ».
+    expect(dialog.queryByRole('checkbox', { name: mn.permissions.identity.roles.manage })).toBeNull();
+    await user.click(await dialog.findByRole('checkbox', { name: receipts }));
     await user.click(dialog.getByRole('button', { name: mn.common.create }));
     await waitFor(() => expect(calls(fetchMock, 'POST', '/api/v1/hr/positions')).toHaveLength(1));
     expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/hr/positions')[0])).toEqual({
       name: 'New warehouse',
       baseSalary: '1000000',
-      roleIds: [4],
+      permissions: ['inventory.receipts.manage'],
+      grantsAdmin: false,
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await user.click(
@@ -79,7 +95,7 @@ describe('position salary and access catalog', () => {
     });
   });
 
-  it('lets ADMIN reuse role IDs and schedules an edited salary for the next month', async () => {
+  it('edits the rights in place and schedules an edited salary for the next month', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       ...routes,
       'PUT /api/v1/hr/positions/1': () => json(POSITION),
@@ -95,7 +111,9 @@ describe('position salary and access catalog', () => {
     );
     const dialog = within(await screen.findByRole('dialog'));
     expect(dialog.getByLabelText(mn.hr.positions.nextSalary)).toHaveValue('1,200,000');
-    expect(await dialog.findByRole('checkbox', { name: mn.roles.system.WAREHOUSE })).toBeChecked();
+    expect(await dialog.findByRole('checkbox', { name: receipts })).toBeChecked();
+    await user.click(dialog.getByRole('checkbox', { name: moves }));
+    await user.click(dialog.getByRole('checkbox', { name: mn.hr.positions.grantsAdmin }));
     await user.clear(dialog.getByLabelText(mn.hr.positions.nextSalary));
     await user.type(dialog.getByLabelText(mn.hr.positions.nextSalary), '1300000');
     await user.click(dialog.getByRole('button', { name: mn.common.save }));
@@ -103,11 +121,12 @@ describe('position salary and access catalog', () => {
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/hr/positions/1')[0])).toEqual({
       name: POSITION.name,
       baseSalary: '1300000',
-      roleIds: [4],
+      permissions: ['inventory.receipts.manage', 'inventory.moves.manage'],
+      grantsAdmin: true,
     });
   });
 
-  it('explains an own-position role refusal without exposing the raw field path', async () => {
+  it('explains an own-position rights refusal without exposing the raw field path', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       ...routes,
       'PUT /api/v1/hr/positions/1': () =>
@@ -119,9 +138,9 @@ describe('position salary and access catalog', () => {
             code: 'VALIDATION_FAILED',
             errors: [
               {
-                path: 'roleIds',
+                path: 'permissions',
                 constraint: 'ownPositionRoles',
-                message: 'another ADMIN must change the roles of your own position',
+                message: 'another ADMIN must change the rights of your own position',
               },
             ],
           },
@@ -136,12 +155,14 @@ describe('position salary and access catalog', () => {
       }),
     );
     const dialog = within(await screen.findByRole('dialog'));
-    await user.click(await dialog.findByRole('checkbox', { name: mn.roles.system.WAREHOUSE }));
+    await user.click(await dialog.findByRole('checkbox', { name: receipts }));
     await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    expect(await dialog.findByText(mn.errors.fields.roleIds.ownPositionRoles)).toBeInTheDocument();
-    expect(dialog.queryByText(/roleIds:/)).toBeNull();
+    expect(
+      await dialog.findByText(mn.errors.fields.permissions.ownPositionRoles),
+    ).toBeInTheDocument();
+    expect(dialog.queryByText(/permissions:/)).toBeNull();
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/hr/positions/1')[0])).toMatchObject({
-      roleIds: [],
+      permissions: [],
     });
   });
 

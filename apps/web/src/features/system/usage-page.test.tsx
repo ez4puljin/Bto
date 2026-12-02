@@ -39,10 +39,10 @@ describe('the screen usage helpers', () => {
     // A product's page was opened: the products entry is used, though its list was not.
     expect(unused).not.toContain('/catalog/products');
     expect(unused).not.toContain('/audit');
-    expect(unused).toContain('/roles');
+    expect(unused).toContain('/branches');
     // The apps' screens say nothing about the web's menu.
-    expect(unusedNavItems([{ ...ROWS[3]!, screen: '/roles' }]).map((e) => e.item.to)).toContain(
-      '/roles',
+    expect(unusedNavItems([{ ...ROWS[3]!, screen: '/branches' }]).map((e) => e.item.to)).toContain(
+      '/branches',
     );
   });
 });
@@ -78,7 +78,7 @@ describe('the screen usage page', () => {
     expect(within(customer).getByText(text.empty)).toBeInTheDocument();
 
     const unused = screen.getByRole('region', { name: text.unused.title });
-    expect(within(unused).getByText(mn.nav.roles)).toBeInTheDocument();
+    expect(within(unused).getByText(mn.nav.branches)).toBeInTheDocument();
     expect(within(unused).queryByText(mn.nav.audit)).not.toBeInTheDocument();
   });
 

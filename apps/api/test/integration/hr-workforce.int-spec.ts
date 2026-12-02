@@ -64,7 +64,7 @@ describe('hr workforce', () => {
     const position = await http()
       .post('/api/v1/hr/positions')
       .set(bearer(admin))
-      .send({ name: 'Workforce test position', baseSalary: '1000000', roleIds: [] })
+      .send({ name: 'Workforce test position', baseSalary: '1000000', permissions: [], grantsAdmin: false })
       .expect(201);
     positionId = (position.body as { id: number }).id;
   });

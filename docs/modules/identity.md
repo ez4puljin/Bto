@@ -6,6 +6,8 @@ identity is the root of the module graph: it depends on no other module, and eve
 
 ADR-0243 adds position-managed staff access. Public `StaffAccountsService.assignPositionRoles(tx, actor, userId, roleIds)` validates exact existing role IDs, preserves scopes/passwords, mirrors company roles and applies ADMIN/self-access/last-admin guards. HR calls it in the card's transaction under the shared ADMIN role lock. `users.roles_managed_by = HR_POSITION` blocks manual `/users/:id` role edits; position role references restrict role deletion. HR salary amounts stay behind payroll-view/ADMIN access. See [hr-positions.md](hr-positions.md).
 
+ADR-0274 makes the position the only way to give access: each position owns one role (`hr_positions.role_id`), named as the position, and may also grant ADMIN. The web no longer edits roles (`/roles` redirects to `/hr/positions`); HR writes a position's rights through public `RolesService.createIn` / `updateIn` inside its transaction. A system role may now carry a name (the `roles_system_or_custom` check allows it); a duplicate role name is 422 `name` `unique`; deleting a role a position owns is `ROLE_NAMED_ON_RECORDS`. `StaffAccountsService` counts a held role as access only when it carries a permission.
+
 ## 1. Owned tables (migration `0001_identity`)
 
 | Table | Purpose | Key rules (DB-enforced unless noted) |

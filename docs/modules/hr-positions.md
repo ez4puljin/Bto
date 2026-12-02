@@ -1,4 +1,6 @@
-# HR positions (ADR-0243)
+# HR positions (ADR-0243, ADR-0274)
+
+Since ADR-0274 a position is a person's access: `hr_positions.role_id` (NOT NULL, UNIQUE) is the position's own role, named as the position, and `hr_position_roles` holds it plus ADMIN when the position grants admin. Roles are no longer edited on their own page or on a person's card. Migration `NNNN_positions_own_access` mapped every person to the position of exactly the roles they held, keeping effective rights identical (old text and roles in the audit log). `syncSystemRolePositions` (boot) gives each new system role a position by its label unless the name is taken.
 
 Migration `0124_hr_positions` adds `hr_positions`, `hr_position_roles`, `hr_position_salaries`, `hr_employee_position_assignments`, nullable `hr_employees.position_id`, identity's nullable `users.roles_managed_by`, and the payroll legacy salary marker. It does not infer mappings from existing text, roles or amounts.
 
@@ -8,11 +10,11 @@ Migration `0124_hr_positions` adds `hr_positions`, `hr_position_roles`, `hr_posi
 |---|---|---|
 | `GET /hr/positions?includeArchived=true` | HR attendance view/manage or ADMIN | `HrPosition[]` |
 | `GET /hr/positions/:id` | same | `HrPosition` |
-| `POST /hr/positions` | actual ADMIN | `{ name, baseSalary: string, roleIds: number[] }` → 201 `HrPosition` |
+| `POST /hr/positions` | actual ADMIN | `{ name, baseSalary: string \| null, permissions: string[], grantsAdmin: boolean }` → 201 `HrPosition` |
 | `PUT /hr/positions/:id` | actual ADMIN | same body → `HrPosition` |
 | `PUT /hr/positions/:id/archived` | actual ADMIN | `{ archived: boolean }` → `HrPosition` |
 
-`HrPosition` = `{ id, name, roleIds, roles: {id,code,name,permissions}[], baseSalary, nextBaseSalary, nextEffectiveMonth, salaryHistory: {effectiveMonth,baseSalary}[], archivedAt, employeeCount, grantsAdmin, canAssign }`. Money is a two-decimal string. Without payroll view or ADMIN, monetary fields are null and history is empty. `canAssign` is true only for actual ADMIN and non-archived positions. Only ADMIN registers staff or assigns/moves positions. HR can edit an unchanged staff card without assignment/access writes. All self-position moves, including an ADMIN's, require another ADMIN.
+`HrPosition` = `{ id, name, roleId, permissions, adminPosition, roleIds, roles: {id,code,name,permissions}[], baseSalary, nextBaseSalary, nextEffectiveMonth, salaryHistory: {effectiveMonth,baseSalary}[], archivedAt, employeeCount, grantsAdmin, canAssign }`. Money is a two-decimal string. Without payroll view or ADMIN, monetary fields are null and history is empty. `canAssign` is true only for actual ADMIN and non-archived positions. Only ADMIN registers staff or assigns/moves positions. HR can edit an unchanged staff card without assignment/access writes. All self-position moves, including an ADMIN's, require another ADMIN.
 
 `POST /hr/staff` requires a positive `positionId`. On update it may be omitted to retain the current position. An unassigned legacy employee may remain unassigned; only ADMIN maps them. A bound employee cannot clear `positionId`. Legacy `position` text remains for compatibility and imports; bound readers use the catalog's current label. The staff DTO adds `positionId`, `positionSalaryEffectiveMonth`, `positionBaseSalary`, `positionNextBaseSalary`, `positionNextEffectiveMonth`. Monetary values are masked in every HR staff HTTP response without payroll view/ADMIN.
 
@@ -24,7 +26,7 @@ The current card position grants roles immediately. Salary assignments are dated
 
 Identity owns role validation/writes through `StaffAccountsService`; HR never writes identity tables. The shared access lock serializes position edits, assignments and identity account edits. A position configuration updates all bound users and company mirrors in one transaction, preserving scopes/passwords. Self-access, ADMIN assignment and last-admin guards apply. `/users/:id` refuses manual `roleIds` writes for a managed account. Deferred SQL checks require the final position, marker and exact role set to agree. Role references are restrictive foreign keys. Archived positions retain existing members' access and salary lookup.
 
-An ADMIN cannot change the role IDs of their own bound position; the API returns an explicit field validation message before any writes. Its name and next-month salary remain editable with unchanged role IDs. The staff form disables position selection for non-ADMIN and self edits, and only ADMIN sees registration.
+An ADMIN cannot change the rights (permissions, admin grant) of their own bound position; the API returns an explicit field validation message before any writes. Its name and next-month salary remain editable. The position owning ADMIN cannot have its rights edited. A salary may be null only while the position has no rate; the first rate starts the current month. The staff form disables position selection for non-ADMIN and self edits, and only ADMIN sees registration.
 
 ## Verification
 

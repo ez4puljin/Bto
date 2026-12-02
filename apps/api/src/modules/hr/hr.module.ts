@@ -1,5 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Inject, Injectable, Module, type OnApplicationBootstrap } from '@nestjs/common';
+import { DB } from '../../common/db/db.tokens';
+import type { Db } from '../../common/db/db.types';
+import { inTransaction } from '../../common/db/transaction';
 import { IdentityModule } from '../identity';
+import { syncSystemRolePositions } from './reference-data';
 import { DirectoryController } from './controllers/directory.controller';
 import { PositionsController } from './controllers/positions.controller';
 import { EngagementController } from './controllers/engagement.controller';
@@ -45,6 +49,16 @@ import { WorkSitesService } from './services/work-sites.service';
 })
 export class HrModule {}
 
+/** Gives every system role its position before the api serves requests (ADR-0274). */
+@Injectable()
+export class HrBootstrap implements OnApplicationBootstrap {
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await inTransaction(this.db, (tx) => syncSystemRolePositions(tx));
+  }
+}
+
 /** The HTTP side of hr (api only). */
 @Module({
   imports: [HrModule, IdentityModule],
@@ -56,6 +70,12 @@ export class HrModule {}
     EngagementController,
     DirectoryController,
   ],
-  providers: [HrExportsService, EngagementService, HrInsightsService, DirectoryService],
+  providers: [
+    HrExportsService,
+    EngagementService,
+    HrInsightsService,
+    DirectoryService,
+    HrBootstrap,
+  ],
 })
 export class HrHttpModule {}

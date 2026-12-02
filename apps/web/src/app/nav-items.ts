@@ -77,7 +77,6 @@ import {
   ScrollText,
   Settings,
   Shapes,
-  ShieldCheck,
   ShoppingBag,
   ShoppingBasket,
   ShoppingCart,
@@ -873,7 +872,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: 'nav.groups.systemAccess',
     items: [
-      { to: '/roles', label: 'nav.roles', icon: ShieldCheck, permission: 'identity.users.read' },
+      // ADR-0274: rights are given by position («Хүний нөөц → Албан тушаал»); no «Дүр» page.
       {
         to: '/settings',
         label: 'nav.settings',
