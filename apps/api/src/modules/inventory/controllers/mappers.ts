@@ -119,6 +119,7 @@ export function toReceiptLineDto(line: ReceiptLine, withCosts = false): ReceiptL
     productName: line.productName,
     productUnitId: line.productUnitId,
     unitName: line.unitName,
+    barcode: line.barcode,
     enteredQty: line.enteredQty.toFixed(),
     factorSnapshot: line.factorSnapshot.toFixed(),
     qtyBase: line.qtyBase.toFixed(),

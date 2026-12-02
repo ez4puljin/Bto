@@ -28,7 +28,7 @@ import { escapeLike } from '../../../common/db/like';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagination/page';
-import { CatalogService, UnitConversionService } from '../../catalog';
+import { BarcodeService, CatalogService, UnitConversionService } from '../../catalog';
 import {
   type Actor,
   actorUserId,
@@ -189,6 +189,8 @@ export interface ReceiptLine {
   productName: string;
   productUnitId: number;
   unitName: string;
+  /** The line unit's primary barcode (else its oldest); null when it has none. */
+  barcode: string | null;
   enteredQty: Decimal;
   factorSnapshot: Decimal;
   qtyBase: Decimal;
@@ -586,6 +588,7 @@ export class ReceiptsService implements OnModuleInit {
     private readonly userNames: UserNamesService,
     private readonly moduleRef: ModuleRef,
     private readonly numbering: NumberingService,
+    private readonly barcodes: BarcodeService,
   ) {}
 
   onModuleInit(): void {
@@ -2504,6 +2507,15 @@ export class ReceiptsService implements OnModuleInit {
       [...new Set(lines.map((line) => line.productUnitId))],
       executor,
     );
+    const barcodeOf = new Map<number, string>();
+    for (const code of await this.barcodes.ofUnits(
+      [...new Set(lines.map((line) => line.productUnitId))],
+      executor,
+    )) {
+      if (code.isPrimary || !barcodeOf.has(code.productUnitId)) {
+        barcodeOf.set(code.productUnitId, code.code);
+      }
+    }
     const warehouseNames = new Map<number, string>();
     for (const warehouseId of new Set(lines.map((line) => line.warehouseId))) {
       warehouseNames.set(warehouseId, (await this.org.getWarehouse(warehouseId, executor)).name);
@@ -2525,6 +2537,7 @@ export class ReceiptsService implements OnModuleInit {
       productName: products.get(line.productId)?.name ?? '',
       productUnitId: line.productUnitId,
       unitName: units.get(line.productUnitId)?.uomName ?? '',
+      barcode: barcodeOf.get(line.productUnitId) ?? null,
       enteredQty: line.enteredQty,
       factorSnapshot: line.factorSnapshot,
       qtyBase: line.qtyBase,

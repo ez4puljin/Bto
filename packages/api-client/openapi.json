@@ -64314,6 +64314,11 @@
             "type": "string",
             "example": "хайрцаг"
           },
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "description": "The unit’s primary barcode, else its oldest"
+          },
           "enteredQty": {
             "type": "string",
             "example": "2"

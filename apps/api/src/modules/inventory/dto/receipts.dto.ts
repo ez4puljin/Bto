@@ -45,6 +45,13 @@ export class ReceiptLineDto {
   @ApiProperty() productName: string;
   @ApiProperty() productUnitId: number;
   @ApiProperty({ example: 'хайрцаг' }) unitName: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    required: false,
+    description: 'The unit’s primary barcode, else its oldest',
+  })
+  barcode?: string | null;
   @ApiProperty({ example: '2' }) enteredQty: string;
   @ApiProperty({ example: '24' }) factorSnapshot: string;
   @ApiProperty({ example: '48', description: 'Base units' }) qtyBase: string;
