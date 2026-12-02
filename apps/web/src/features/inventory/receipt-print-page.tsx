@@ -120,6 +120,12 @@ function DocumentSheet({ detail, number }: { detail: ReceiptDetail; number: stri
   const totals = detail.totals;
   const weight = new Decimal(detail.weightKg);
   const cell = 'border border-foreground/60 px-1.5 py-1';
+  // Where each line is received (owner 2026-12-02): its warehouse, and its shelf once bins are used.
+  const warehouseNames = new Map(detail.warehouses.map((w) => [w.id, w.name]));
+  const locationOf = (line: ReceiptLine) => {
+    const name = warehouseNames.get(line.warehouseId) ?? '';
+    return BINS_SOON || !line.binCode ? name : `${name} · ${line.binCode}`;
+  };
   return (
     <article className="flex flex-col gap-4">
       <Heading
@@ -143,6 +149,7 @@ function DocumentSheet({ detail, number }: { detail: ReceiptDetail; number: stri
             <th className={cell}>{t('inventory.receipt.form.lineNo')}</th>
             <th className={cell}>{t('inventory.sku')}</th>
             <th className={cell}>{t('inventory.product')}</th>
+            <th className={cell}>{t('inventory.receipt.print.location')}</th>
             <th className={cell}>{t('inventory.unit')}</th>
             <th className={cn(cell, 'text-right')}>{t('inventory.qty')}</th>
             {prices ? (
@@ -162,6 +169,7 @@ function DocumentSheet({ detail, number }: { detail: ReceiptDetail; number: stri
                 <td className={cn(cell, 'text-right')}>{index + 1}</td>
                 <td className={cn(cell, 'font-mono')}>{line.productSku}</td>
                 <td className={cell}>{line.productName}</td>
+                <td className={cell}>{locationOf(line)}</td>
                 <td className={cell}>{line.unitName}</td>
                 <td className={cn(cell, 'text-right font-mono')}>{formatQty(line.enteredQty)}</td>
                 {prices ? (

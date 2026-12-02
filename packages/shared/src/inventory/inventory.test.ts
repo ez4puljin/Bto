@@ -13,6 +13,7 @@ import {
   canRecost,
   costingDeadline,
   formatDocNumber,
+  formatReceiptNumber,
   isBinCode,
   isSellableBinType,
   lineAmountOf,
@@ -172,6 +173,8 @@ describe('movements and documents', () => {
   it('formats gapless yearly numbers', () => {
     expect(formatDocNumber('GR', '2026', 1)).toBe('GR-2026-000001');
     expect(formatDocNumber('ADJ', '2027', 1234567)).toBe('ADJ-2027-1234567');
+    expect(formatReceiptNumber('2026-12-02', 1)).toBe('R-20261202-0001');
+    expect(formatReceiptNumber('2026-12-02', 12345)).toBe('R-20261202-12345');
   });
 });
 
