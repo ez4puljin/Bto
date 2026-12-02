@@ -137,8 +137,9 @@ describe('the bulk price on the receipt (owner 2026-11-17, ADR-0207)', () => {
     const r = mn.posKiosk.receipt;
     for (const head of [r.colNo, r.colName, r.colQty, r.colPrice, r.colTotal])
       expect(screen.getAllByText(head).length).toBeGreaterThan(0);
-    expect(r.colPrice).toBe('Нэгж үнэ /НӨАТ-тай/');
-    expect(r.colTotal).toBe('Дүн ₮');
+    expect(r.colName).toBe('Бараа /НӨАТ-тэй/');
+    expect(r.colPrice).toBe('Үнэ');
+    expect(r.colTotal).toBe('Дүн');
     expect(numbers()).toEqual(['1*', '2', '3', '4']);
     expect(notes()).toHaveLength(0);
   });
@@ -163,7 +164,8 @@ describe('the bulk price on the receipt (owner 2026-11-17, ADR-0207)', () => {
 
 describe('the N+M on the receipt (owner 2026-11-17)', () => {
   const r = mn.posKiosk.receipt;
-  const valueOf = (label: string | RegExp) => screen.getByText(label).nextElementSibling;
+  const valueOf = (label: string | RegExp) =>
+    screen.getByText(label, { selector: 'dt' }).nextElementSibling;
   const layoutOf = (compact: boolean): ReceiptLayout => {
     const base = defaultReceiptLayout();
     return {
@@ -177,17 +179,17 @@ describe('the N+M on the receipt (owner 2026-11-17)', () => {
     draw(layoutOf(false), false);
     const [soap] = screen.getAllByText('Саван гарын');
     if (!soap) throw new Error('no soap line');
-    // The goods line: 2 paid × 2,000 = 4,000.
-    expect(soap.nextElementSibling).toHaveTextContent(/^2$/);
-    expect(soap.nextElementSibling?.nextElementSibling).toHaveTextContent('2,000');
+    // The goods line: 2,000 × 2 paid = 4,000 (price before quantity, owner 2026-12-02).
+    expect(soap.nextElementSibling).toHaveTextContent('2,000');
+    expect(soap.nextElementSibling?.nextElementSibling).toHaveTextContent(/^2$/);
     expect(soap.nextElementSibling?.nextElementSibling?.nextElementSibling).toHaveTextContent(
       '4,000',
     );
     const section = screen.getByRole('region', { name: r.promotion });
     expect(within(section).getByText(r.promotion)).toBeInTheDocument();
     const free = within(section).getByText('Саван гарын');
-    expect(free.nextElementSibling).toHaveTextContent(/^1$/);
-    expect(free.nextElementSibling?.nextElementSibling).toHaveTextContent('2,000');
+    expect(free.nextElementSibling).toHaveTextContent('2,000');
+    expect(free.nextElementSibling?.nextElementSibling).toHaveTextContent(/^1$/);
     expect(free.nextElementSibling?.nextElementSibling?.nextElementSibling).toHaveTextContent(
       '2,000',
     );
@@ -232,7 +234,9 @@ describe('the N+M on the receipt (owner 2026-11-17)', () => {
       ...receipt,
       lines: receipt.lines.map(({ bonus: _bonus, ...line }) => line),
     }));
-    expect(screen.getByText('Саван гарын').nextElementSibling).toHaveTextContent(/^3$/);
+    expect(
+      screen.getByText('Саван гарын').nextElementSibling?.nextElementSibling,
+    ).toHaveTextContent(/^3$/);
     expect(screen.queryByRole('region', { name: r.promotion })).toBeNull();
     expect(screen.queryByText(r.grandTotal)).toBeNull();
     expect(screen.queryByText(/төрөл/)).toBeNull();
@@ -257,4 +261,42 @@ it.each([true, false])('prints the expiry identity on a compact=%s receipt', (co
     ),
   }));
   expect(screen.getByText(/BTOEXP-7/)).toHaveTextContent(mn.expiry.commerce.variant);
+});
+
+describe('the Emart-like receipt (owner 2026-12-02)', () => {
+  const r = mn.posKiosk.receipt;
+
+  it('heads the columns №, the name, the price, the quantity and the amount in that order', () => {
+    draw(defaultReceiptLayout(), false);
+    const heads = [r.colNo, r.colName, r.colPrice, r.colQty, r.colTotal].map(
+      (head) => screen.getAllByText(head)[0],
+    );
+    for (let index = 1; index < heads.length; index += 1) {
+      const before = heads[index - 1];
+      const after = heads[index];
+      expect(before && after && before.compareDocumentPosition(after)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
+  });
+
+  it('prints the time and the POS number in one row, the ДДТД under them, never the cash handed over', () => {
+    draw(defaultReceiptLayout(), false);
+    expect(screen.getByText('POS: К1-261104-0042')).toBeInTheDocument();
+    expect(screen.getByText(/^ДДТД: 0+12345678$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Өгсөн/)).toBeNull();
+  });
+
+  it('prints a left logo straight above the heading beside it', () => {
+    const base = defaultReceiptLayout();
+    draw(
+      {
+        ...base,
+        blocks: [{ type: 'LOGO', image: PNG, width: 80, align: 'LEFT' }, ...base.blocks],
+      },
+      false,
+    );
+    const logo = document.querySelector('img');
+    expect(logo?.parentElement?.textContent).toContain('Бүтэн-Оргил ХХК');
+  });
 });
