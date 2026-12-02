@@ -25,3 +25,9 @@ Builds on ADR-0271. The store's sellers change shift at 16:00 every day; the flo
 - Migration `0143_facility_handover`: the column `kind`, `task_id` nullable, `review_id`, three tables, the eight criteria; `app` may not delete criteria or reviews, and may delete a review's scores only to rewrite them.
 - The sellers need the right: the owner gives positions «Худалдагч» the SELLER role or ticks `facility.shelf.photos`. A new staff APK carries the screens.
 - The 16:00 and 18:00 hours are constants (`FACILITY_HANDOVER_HOUR`, `FACILITY_SHELF_HOUR`) until the owner asks to set them.
+
+## Amendment 2026-12-02 (owner: the cleaning photos' own menu)
+
+- The ЗБ rates cleaning photos in «Цэвэрлэгээний зураг» (a day, one cleaner or all), no more on «Орчны хяналт», which keeps only the readings; the seller's shelf photos are rated on the handover screen of that seller (`GET handover/shelf`). `unratedPhotos` counts CLEANING photos only.
+- `facility.checks.record` may add, rename and archive cleaning tasks (`POST/PUT tasks` take record or settings); the points stay with settings.
+- `GET cleaning/month` feeds the web's printable month table «Хүний нөөц → Цэвэрлэгээний үнэлгээ»; a day's grade there is the average of its ratings (Сайн 2, Дунд 1, Муу 0), the score Сайн 100 %, Дунд 50 %, Муу 0 %.

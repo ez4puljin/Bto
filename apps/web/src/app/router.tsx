@@ -141,6 +141,7 @@ import { AttendanceDaysPage } from '@/features/hr/days-page';
 import { AttendanceSetupPage } from '@/features/hr/setup-page';
 import { DivisionsPage } from '@/features/hr/divisions-page';
 import { HrReportPage } from '@/features/hr/report-page';
+import { CleaningMonthPage } from '@/features/facility/cleaning-month-page';
 import { RequestsPage } from '@/features/hr/requests-page';
 import { SchedulesPage } from '@/features/hr/schedules-page';
 import { StaffPage } from '@/features/hr/staff-page';
@@ -1258,6 +1259,16 @@ function hrRoutes(): RouteObject[] {
     { path: 'hr/schedules', handle: { width: 'wide' }, element: view(<SchedulesPage />) },
     { path: 'hr/requests', handle: { width: 'wide' }, element: view(<RequestsPage />) },
     { path: 'hr/report', handle: { width: 'wide' }, element: view(<HrReportPage />) },
+    // «Цэвэрлэгээний үнэлгээ» (owner 2026-12-02): the floor organiser's month by cleaner.
+    {
+      path: 'hr/cleaning',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="facility.checks.record">
+          <CleaningMonthPage />
+        </RequirePermission>
+      ),
+    },
     // Payroll with KPI (ADR-0235): its own rights, not the attendance ones. Editing needs
     // hr.payroll.manage; the pages hide the buttons from a viewer and the api refuses anyway.
     ...payrollRoutes(),

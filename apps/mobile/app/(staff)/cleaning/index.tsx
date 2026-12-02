@@ -12,8 +12,11 @@ import {
   useSendPhoto,
 } from '../../../src/api/facility';
 import { problemFrom } from '../../../src/api/problem';
+import { CleaningReview } from '../../../src/facility/cleaning-review';
 import { PhotoRow } from '../../../src/facility/parts';
 import { type Shot, ShotCamera } from '../../../src/facility/shot-camera';
+import { mayRecordFacility } from '../../../src/state/phase';
+import { useSignedIn } from '../../../src/state/session';
 import { colors, spacing } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
 import { Group, ICON_INSET, IconTile, Row } from '../../../src/ui/grouped';
@@ -24,11 +27,20 @@ import { StoreHeader } from '../../../src/ui/store-header';
 import { useToast } from '../../../src/ui/toast';
 
 /**
- * «Цэвэрлэгээний зураг» (ADR-0271): the cleaner photographs each cleaning task with the app's own
+ * «Цэвэрлэгээний зураг»: the floor organiser looks at the day's photos, rates them and keeps the
+ * task list (owner 2026-12-02); the cleaner takes them.
+ */
+export default function CleaningScreen() {
+  const { me } = useSignedIn();
+  return mayRecordFacility(me) ? <CleaningReview /> : <CleanerScreen />;
+}
+
+/**
+ * The cleaner's side (ADR-0271): the cleaner photographs each cleaning task with the app's own
  * camera; the server stamps its date and time on the picture and the floor organiser rates it.
  * Below, today's own photos with their ratings.
  */
-export default function CleaningScreen() {
+function CleanerScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();

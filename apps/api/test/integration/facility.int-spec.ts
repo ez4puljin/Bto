@@ -17,6 +17,8 @@ interface PointJson {
 }
 interface PhotoJson {
   id: number;
+  kind: string;
+  takenById: number;
   checkDate: string;
   taskName: string;
   url: string | null;
@@ -334,6 +336,82 @@ describe('«Орчны хяналт»: readings, stamped cleaning photos and rat
       })
       .expect(200);
     expect((await day(organiser)).points.some((one) => one.id === point.id)).toBe(false);
+  });
+
+  it('gives the organiser the cleaning tasks, the day by cleaner and the month’s table', async () => {
+    // The organiser keeps the task list now (owner 2026-12-02); a cleaner still may not.
+    const send = (token: string, expected: number) =>
+      http()
+        .post('/api/v1/facility/tasks')
+        .set(bearer(token))
+        .set(idempotency())
+        .send({ name: 'Шил арчих', sortOrder: 9, active: true })
+        .expect(expected);
+    await send(cleaner, 403);
+    const task = (await send(organiser, 201)).body as { id: number };
+    await http()
+      .put(`/api/v1/facility/tasks/${task.id}`)
+      .set(bearer(organiser))
+      .send({ name: 'Цонхны шил арчих', sortOrder: 9, active: true })
+      .expect(200);
+
+    const shot = await takePhoto(otherCleaner, task.id);
+    await http()
+      .put(`/api/v1/facility/photos/${shot.id}/rating`)
+      .set(bearer(organiser))
+      .send({ rating: 'GOOD' })
+      .expect(200);
+    await http().get('/api/v1/facility/cleaning').set(bearer(cleaner)).expect(403);
+    const all = (await http().get('/api/v1/facility/cleaning').set(bearer(organiser)).expect(200))
+      .body as {
+      tasks: { id: number; name: string; photoCount: number }[];
+      cleaners: { id: number; photos: number; unrated: number }[];
+      photos: PhotoJson[];
+    };
+    expect(all.tasks.find((one) => one.id === task.id)).toMatchObject({
+      name: 'Цонхны шил арчих',
+      photoCount: 1,
+    });
+    const other = all.cleaners.find((one) => one.id === shot.takenById);
+    expect(other?.photos).toBeGreaterThan(other?.unrated ?? 0);
+    expect(all.photos.every((one) => one.kind === 'CLEANING')).toBe(true);
+    const one = (
+      await http()
+        .get(`/api/v1/facility/cleaning?takenBy=${shot.takenById}`)
+        .set(bearer(organiser))
+        .expect(200)
+    ).body as { photos: PhotoJson[] };
+    expect(one.photos.length).toBe(other?.photos);
+    expect(one.photos.every((photo) => photo.takenById === shot.takenById)).toBe(true);
+
+    const month = today.slice(0, 7);
+    await http()
+      .get(`/api/v1/facility/cleaning/month?month=${month}`)
+      .set(bearer(cleaner))
+      .expect(403);
+    await http()
+      .get('/api/v1/facility/cleaning/month?month=2026-13')
+      .set(bearer(organiser))
+      .expect(422);
+    const table = (
+      await http()
+        .get(`/api/v1/facility/cleaning/month?month=${month}`)
+        .set(bearer(organiser))
+        .expect(200)
+    ).body as {
+      daysInMonth: number;
+      rows: {
+        userId: number;
+        photos: number;
+        good: number;
+        unrated: number;
+        days: { date: string; good: number }[];
+      }[];
+    };
+    expect(table.daysInMonth).toBeGreaterThanOrEqual(28);
+    const row = table.rows.find((one) => one.userId === shot.takenById);
+    expect(row?.good).toBeGreaterThanOrEqual(1);
+    expect(row?.days.find((cell) => cell.date === today)?.good).toBeGreaterThanOrEqual(1);
   });
 });
 

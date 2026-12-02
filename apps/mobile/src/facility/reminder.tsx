@@ -43,19 +43,16 @@ export function FacilityReminder() {
     );
   }
 
+  // The readings go to «Орчны хяналт», the photos to rate to «Цэвэрлэгээний зураг» (owner 2026-12-02).
   if (organiser && (status.missingReadings > 0 || status.unratedPhotos > 0)) {
-    const parts = [
-      status.missingReadings > 0
-        ? t('mobile.facility.missingReadings', { count: status.missingReadings })
-        : null,
-      status.unratedPhotos > 0
-        ? t('mobile.facility.unratedPhotos', { count: status.unratedPhotos })
-        : null,
-    ].filter(Boolean);
+    const readings = status.missingReadings > 0;
+    const parts = readings
+      ? [t('mobile.facility.missingReadings', { count: status.missingReadings })]
+      : [t('mobile.facility.unratedPhotos', { count: status.unratedPhotos })];
     return (
       <Pressable
         accessibilityRole="button"
-        onPress={() => router.push('/facility')}
+        onPress={() => router.push(readings ? '/facility' : '/cleaning')}
         style={({ pressed }) => pressed && styles.pressed}
       >
         <Notice
@@ -63,7 +60,9 @@ export function FacilityReminder() {
           tone="warn"
           right={<ChevronRight size={18} strokeWidth={2.2} color={colors.warningText} />}
         >
-          {`${t('mobile.facility.reminderTitle')} ${parts.join(' ')}`}
+          {readings
+            ? `${t('mobile.facility.reminderTitle')} ${parts.join(' ')}`
+            : `${t('mobile.facility.cleaningReview.reminderTitle')} ${parts.join(' ')}`}
         </Notice>
       </Pressable>
     );

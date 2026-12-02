@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import type { FacilityReview } from '../api/facility';
 import { ubTime } from '../dates/dates';
 import { useSignedIn } from '../state/session';
@@ -8,6 +9,7 @@ import { colors, radii, spacing, tabular, type } from '../theme/tokens';
 import { Card } from '../ui/staff-kit';
 import { Text } from '../ui/text';
 import { RatingPill } from './parts';
+import { PhotoViewer } from './photo-viewer';
 
 /**
  * A handover review (ADR-0273): the day, who gave it, each criterion's «Сайн», «Дунд» or «Муу»,
@@ -26,6 +28,7 @@ export function ReviewCard({
 }) {
   const { t } = useTranslation();
   const { server } = useSignedIn();
+  const [viewing, setViewing] = useState<string | null>(null);
   return (
     <Card onPress={onPress} accessibilityLabel={title}>
       <View style={styles.body}>
@@ -51,18 +54,25 @@ export function ReviewCard({
           <View style={styles.photos}>
             {review.photos.map((photo) =>
               photo.url ? (
-                <Image
+                <Pressable
                   key={photo.id}
-                  source={{ uri: `${server}${photo.url}` }}
-                  style={styles.thumb}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                />
+                  accessibilityRole="imagebutton"
+                  accessibilityLabel={t('mobile.facility.viewer.open')}
+                  onPress={() => setViewing(`${server}${photo.url}`)}
+                >
+                  <Image
+                    source={{ uri: `${server}${photo.url}` }}
+                    style={styles.thumb}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                  />
+                </Pressable>
               ) : null,
             )}
           </View>
         ) : null}
       </View>
+      <PhotoViewer uri={viewing} caption={title} onClose={() => setViewing(null)} />
     </Card>
   );
 }

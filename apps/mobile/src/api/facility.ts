@@ -18,6 +18,7 @@ export type FacilityTask = Schemas['FacilityTaskDto'];
 export type FacilityHandover = Schemas['FacilityHandoverDto'];
 export type FacilityReview = Schemas['FacilityReviewDto'];
 export type FacilitySeller = Schemas['FacilitySellerDto'];
+export type FacilityCleaningDay = Schemas['FacilityCleaningDayDto'];
 
 const KEY = ['facility'] as const;
 
@@ -96,11 +97,68 @@ export function useRatePhoto() {
   });
 }
 
-export function useFacilitySetup() {
+/** The points and the tasks; the archived ones too for the organiser's task list. */
+export function useFacilitySetup(includeArchived = false) {
   const { session } = useSignedIn();
   return useQuery({
-    queryKey: [...KEY, 'setup'],
-    queryFn: async () => unwrap(await session.client.GET('/api/v1/facility/setup')),
+    queryKey: [...KEY, 'setup', includeArchived],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/facility/setup', {
+          params: { query: includeArchived ? { includeArchived: 'true' } : {} },
+        }),
+      ),
+  });
+}
+
+/** A cleaning task added or changed by the organiser (owner 2026-12-02). */
+export function useSaveTask() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      id: number | null;
+      key: string;
+      name: string;
+      sortOrder: number;
+      active: boolean;
+    }) => {
+      const body = { name: input.name, sortOrder: input.sortOrder, active: input.active };
+      return input.id === null
+        ? unwrap(
+            await session.client.POST('/api/v1/facility/tasks', {
+              params: { header: { 'Idempotency-Key': input.key } },
+              body,
+            }),
+          )
+        : unwrap(
+            await session.client.PUT('/api/v1/facility/tasks/{id}', {
+              params: { path: { id: input.id } },
+              body,
+            }),
+          );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** The organiser's cleaning photos of a day (today when `date` is null), one cleaner's or all. */
+export function useCleaningDay(date: string | null, takenBy: number | null) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'cleaning', date ?? 'today', takenBy ?? 'all'],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/facility/cleaning', {
+          params: {
+            query: {
+              ...(date ? { date } : {}),
+              ...(takenBy !== null ? { takenBy } : {}),
+            },
+          },
+        }),
+      ),
+    placeholderData: (previous) => previous,
   });
 }
 
@@ -205,6 +263,20 @@ export function useSaveReview() {
       photoIds: number[];
     }) => unwrap(await session.client.PUT('/api/v1/facility/handover/reviews', { body: input })),
     onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** A seller's counter photos of today, for the organiser at the handover. */
+export function useShelfPhotos(sellerId: number) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'shelf', sellerId],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/facility/handover/shelf', {
+          params: { query: { sellerId } },
+        }),
+      ),
   });
 }
 

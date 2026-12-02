@@ -14272,6 +14272,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facility/cleaning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Facility_cleaningDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/cleaning/month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The month's cleaning ratings by cleaner and day: the web's printable table. */
+        get: operations["Facility_cleaningMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/handover/shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Facility_shelfPhotos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/facility/handover": {
         parameters: {
             query?: never;
@@ -14279,6 +14328,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** A day's handover sheet: the criteria, the sellers and the reviews given. */
         get: operations["Facility_handoverDay"];
         put?: never;
         post?: never;
@@ -14396,6 +14446,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** A cleaning task: the settings' keeper or the floor organiser (owner 2026-12-02). */
         post: operations["Facility_createTask"];
         delete?: never;
         options?: never;
@@ -32369,6 +32420,49 @@ export interface components {
             /** @enum {string} */
             rating: "GOOD" | "FAIR" | "POOR";
             note?: string | null;
+        };
+        FacilityCleanerDto: {
+            id: number;
+            fullName: string;
+            /** @description Their cleaning photos of the day */
+            photos: number;
+            /** @description Of those, not rated yet */
+            unrated: number;
+        };
+        FacilityCleaningDayDto: {
+            date: string;
+            today: string;
+            /** @description The active tasks */
+            tasks: components["schemas"]["FacilityDayTaskDto"][];
+            cleaners: components["schemas"]["FacilityCleanerDto"][];
+            /** @description Oldest first; one cleaner’s when asked */
+            photos: components["schemas"]["FacilityPhotoDto"][];
+            /** @description The day’s photos not rated yet, every cleaner */
+            unratedPhotos: number;
+        };
+        FacilityCleaningCellDto: {
+            date: string;
+            photos: number;
+            good: number;
+            fair: number;
+            poor: number;
+        };
+        FacilityCleaningRowDto: {
+            userId: number;
+            fullName: string;
+            /** @description Only the days with photos */
+            days: components["schemas"]["FacilityCleaningCellDto"][];
+            photos: number;
+            good: number;
+            fair: number;
+            poor: number;
+            unrated: number;
+        };
+        FacilityCleaningMonthDto: {
+            /** @description YYYY-MM */
+            month: string;
+            daysInMonth: number;
+            rows: components["schemas"]["FacilityCleaningRowDto"][];
         };
         FacilityCriterionDto: {
             id: number;
@@ -66335,6 +66429,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FacilityPhotoDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_cleaningDay: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM-DD; today when left out */
+                date?: string;
+                /** @description One cleaner’s photos only */
+                takenBy?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityCleaningDayDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_cleaningMonth: {
+        parameters: {
+            query: {
+                /** @description YYYY-MM */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityCleaningMonthDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_shelfPhotos: {
+        parameters: {
+            query: {
+                /** @description YYYY-MM-DD; today when left out */
+                date?: string;
+                sellerId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityPhotoDto"][];
                 };
             };
             /** @description RFC 9457 problem details */

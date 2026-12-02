@@ -149,9 +149,12 @@ export function useStaffMenu(): {
         case 'receivings':
           return (receivings?.submitted ?? 0) + (receivings?.returned ?? 0);
         case 'facilityChecks':
-          return facility ? facility.missingReadings + facility.unratedPhotos : 0;
+          return facility?.missingReadings ?? 0;
         case 'cleaningPhotos':
-          return facility?.tasksWithoutPhoto ?? 0;
+          // The organiser's photos to rate; the cleaner's tasks still without a photo.
+          return mayRecordFacility(me)
+            ? (facility?.unratedPhotos ?? 0)
+            : (facility?.tasksWithoutPhoto ?? 0);
         case 'handover':
           return facility?.handoverDue ? facility.sellersNotReviewed : 0;
         case 'shelfPhotos':
@@ -160,7 +163,7 @@ export function useStaffMenu(): {
           return 0;
       }
     },
-    [feed, unread, receivings, facility],
+    [feed, unread, receivings, facility, me],
   );
   const open = useCallback(
     (item: MenuItem) => {

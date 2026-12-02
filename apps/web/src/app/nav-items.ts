@@ -86,6 +86,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  SprayCan,
   SquareKanban,
   Store,
   TabletSmartphone,
@@ -472,6 +473,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'nav.hrReport',
         icon: CalendarRange,
         permission: 'hr.attendance.view',
+      },
+      {
+        to: '/hr/cleaning',
+        label: 'nav.facilityCleaning',
+        icon: SprayCan,
+        permission: 'facility.checks.record',
       },
       {
         to: '/hr/attendance/days',

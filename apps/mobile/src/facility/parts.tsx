@@ -1,14 +1,17 @@
-import type { FacilityRating } from '@tugeel/shared';
+import { FACILITY_RATINGS, type FacilityRating } from '@tugeel/shared';
 import { Image } from 'expo-image';
 import { Clock3 } from 'lucide-react-native';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { FacilityPhoto } from '../api/facility';
 import { ubTime } from '../dates/dates';
 import { useSignedIn } from '../state/session';
 import { colors, radii, spacing, tabular, type } from '../theme/tokens';
+import { ChoiceChip } from '../ui/controls';
 import { Pill, type Tone } from '../ui/staff-kit';
 import { Text } from '../ui/text';
+import { PhotoViewer } from './photo-viewer';
 
 /** «Сайн» green, «Дунд» orange, «Муу» red, none yet grey. */
 export const RATING_TONE: Record<FacilityRating, Tone> = {
@@ -26,18 +29,29 @@ export function RatingPill({ rating }: { rating: FacilityRating | null }) {
   );
 }
 
-/** A photo's row: its picture, the hour and minute it was taken, the task, who, the rating. */
+/**
+ * A photo's row: its picture, the hour and minute it was taken, the task, who, the rating. The
+ * picture opens on the whole screen; `onRate` adds the organiser's three quick buttons while the
+ * photo may still be rated.
+ */
 export function PhotoRow({
   photo,
   showWho,
   onPress,
+  onRate,
+  rating = false,
 }: {
   photo: FacilityPhoto;
   showWho: boolean;
   onPress?: () => void;
+  onRate?: (rating: FacilityRating) => void;
+  /** A rating of this photo is on its way. */
+  rating?: boolean;
 }) {
   const { t } = useTranslation();
   const { server } = useSignedIn();
+  const [viewing, setViewing] = useState(false);
+  const uri = photo.url ? `${server}${photo.url}` : null;
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
@@ -45,13 +59,19 @@ export function PhotoRow({
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      {photo.url ? (
-        <Image
-          source={{ uri: `${server}${photo.url}` }}
-          style={styles.thumb}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-        />
+      {uri ? (
+        <Pressable
+          accessibilityRole="imagebutton"
+          accessibilityLabel={t('mobile.facility.viewer.open')}
+          onPress={() => setViewing(true)}
+        >
+          <Image
+            source={{ uri }}
+            style={styles.thumb}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+          />
+        </Pressable>
       ) : (
         <View style={[styles.thumb, styles.gone]}>
           <Text style={type.caption}>{t('mobile.facility.photoGone')}</Text>
@@ -73,8 +93,30 @@ export function PhotoRow({
         {photo.clockSkewed ? (
           <Text style={[type.caption, styles.warn]}>{t('mobile.facility.clockSkewed')}</Text>
         ) : null}
-        <RatingPill rating={photo.rating} />
+        {onRate && photo.rateable ? (
+          <View style={[styles.quick, rating && styles.busy]}>
+            {FACILITY_RATINGS.map((one) => (
+              <ChoiceChip
+                key={one}
+                compact
+                onWhite
+                label={t(`mobile.facility.rating.${one}`)}
+                selected={photo.rating === one}
+                onPress={() => {
+                  if (!rating && photo.rating !== one) onRate(one);
+                }}
+              />
+            ))}
+          </View>
+        ) : (
+          <RatingPill rating={photo.rating} />
+        )}
       </View>
+      <PhotoViewer
+        uri={viewing ? uri : null}
+        caption={`${photo.checkDate} ${ubTime(photo.takenAt)} · ${photo.taskName} · ${photo.takenByName}`}
+        onClose={() => setViewing(false)}
+      />
     </Pressable>
   );
 }
@@ -93,4 +135,6 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: spacing.xs, alignItems: 'flex-start' },
   time: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   warn: { color: colors.warningText },
+  quick: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  busy: { opacity: 0.5 },
 });

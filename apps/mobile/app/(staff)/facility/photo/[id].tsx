@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -15,6 +16,7 @@ import { useFacilityPhoto, useRatePhoto } from '../../../../src/api/facility';
 import { problemFrom } from '../../../../src/api/problem';
 import { ubTime } from '../../../../src/dates/dates';
 import { RatingPill } from '../../../../src/facility/parts';
+import { PhotoViewer } from '../../../../src/facility/photo-viewer';
 import { useSignedIn } from '../../../../src/state/session';
 import { colors, radii, spacing, tabular, type } from '../../../../src/theme/tokens';
 import { ChoiceChip, PillButton } from '../../../../src/ui/controls';
@@ -43,6 +45,7 @@ export default function FacilityPhotoScreen() {
   const data = photo.data;
   const [rating, setRating] = useState<FacilityRating | null>(null);
   const [note, setNote] = useState('');
+  const [viewing, setViewing] = useState(false);
 
   useEffect(() => {
     if (!data) return;
@@ -79,12 +82,18 @@ export default function FacilityPhotoScreen() {
           ) : (
             <>
               {data.url ? (
-                <Image
-                  source={{ uri: `${server}${data.url}` }}
-                  style={styles.picture}
-                  contentFit="contain"
-                  cachePolicy="memory-disk"
-                />
+                <Pressable
+                  accessibilityRole="imagebutton"
+                  accessibilityLabel={t('mobile.facility.viewer.open')}
+                  onPress={() => setViewing(true)}
+                >
+                  <Image
+                    source={{ uri: `${server}${data.url}` }}
+                    style={styles.picture}
+                    contentFit="contain"
+                    cachePolicy="memory-disk"
+                  />
+                </Pressable>
               ) : (
                 <Notice>{t('mobile.facility.photoGone')}</Notice>
               )}
@@ -139,6 +148,11 @@ export default function FacilityPhotoScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      <PhotoViewer
+        uri={viewing && data?.url ? `${server}${data.url}` : null}
+        caption={data ? `${data.checkDate} ${ubTime(data.takenAt)} · ${data.taskName}` : undefined}
+        onClose={() => setViewing(false)}
+      />
     </Page>
   );
 }
