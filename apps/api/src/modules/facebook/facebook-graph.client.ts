@@ -109,7 +109,37 @@ export class FacebookGraphClient {
         typeof body.name === 'string' && body.name.trim()
           ? body.name
           : [body.first_name, body.last_name].filter((part) => typeof part === 'string').join(' ');
-      return name.trim() || null;
+      if (name.trim()) return name.trim();
+    } catch (error: unknown) {
+      if (!(error instanceof FacebookError)) throw error;
+    }
+    return this.participantName(psid);
+  }
+
+  /**
+   * The name from the Page's own conversation with the person. Meta answers the profile call above
+   * only for the app's own people until the app has «Business Asset User Profile Access»; the
+   * conversation's participants carry the name without it.
+   */
+  private async participantName(psid: string): Promise<string | null> {
+    try {
+      const body = await this.call(
+        'GET',
+        `/me/conversations?platform=messenger&user_id=${encodeURIComponent(psid)}&fields=participants`,
+      );
+      const conversations: unknown[] = Array.isArray(body.data) ? body.data : [];
+      for (const conversation of conversations) {
+        const participants = (conversation as { participants?: { data?: unknown } }).participants
+          ?.data;
+        if (!Array.isArray(participants)) continue;
+        for (const participant of participants as { id?: unknown; name?: unknown }[]) {
+          if (participant.id === psid && typeof participant.name === 'string') {
+            const name = participant.name.trim();
+            if (name) return name;
+          }
+        }
+      }
+      return null;
     } catch (error: unknown) {
       if (error instanceof FacebookError) return null;
       throw error;
