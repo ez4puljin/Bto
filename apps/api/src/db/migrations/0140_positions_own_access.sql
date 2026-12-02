@@ -87,15 +87,22 @@ DECLARE
   admin_dropped jsonb := '["Заалны зохион байгуулагч","Камер хянагч"]';
   -- A position that stands for a system role by another name.
   system_of jsonb := '{"Камер хянагч":"CCTV_OPERATOR"}';
+  -- The owner's sign-in, the one account that keeps ADMIN (owner's card, 2026-12-02); applied only
+  -- while that account is an active ADMIN, so the change can never leave Bto without one.
+  admin_login text := 'admin';
+  keep_admin_only boolean;
+  kept bigint[];
   p record; r record; u record;
   others bigint[]; with_admin boolean; own bigint; position_ref bigint; wanted text; system_ref bigint;
 BEGIN
+  keep_admin_only := EXISTS (SELECT 1 FROM users us JOIN user_roles ur ON ur.user_id = us.id
+    WHERE us.username = admin_login AND us.status = 'ACTIVE' AND ur.role_id = admin_ref);
   -- 1. The positions that exist keep their staff and rights; each gets a role of its own.
   FOR p IN SELECT id, name FROM hr_positions ORDER BY id LOOP
     SELECT coalesce(array_agg(role_id ORDER BY role_id) FILTER (WHERE role_id IS DISTINCT FROM admin_ref), '{}'),
            coalesce(bool_or(role_id = admin_ref), false)
       INTO others, with_admin FROM hr_position_roles WHERE position_id = p.id;
-    with_admin := with_admin AND NOT admin_dropped ? p.name;
+    with_admin := with_admin AND NOT keep_admin_only AND NOT admin_dropped ? p.name;
     -- A position named as a system role (or mapped to one) is built on that role: its code defaults
     -- keep flowing to it, and the rights of the roles the position named are ticked on it as overrides.
     SELECT ro.id INTO system_ref FROM roles ro
@@ -131,31 +138,46 @@ BEGIN
   --    one role, the position named after it (Кассчин → «Кассчин»); several, a position named as
   --    the card's own text says (else after the roles), whose role holds their union.
   FOR u IN
-    SELECT e.user_id, e.position, array_agg(ur.role_id ORDER BY ur.role_id) AS held
-    FROM hr_employees e JOIN user_roles ur ON ur.user_id = e.user_id
+    SELECT e.user_id, e.position, us.username, array_agg(ur.role_id ORDER BY ur.role_id) AS held
+    FROM hr_employees e JOIN user_roles ur ON ur.user_id = e.user_id JOIN users us ON us.id = e.user_id
     WHERE e.position_id IS NULL
-    GROUP BY e.user_id, e.position ORDER BY e.user_id
+    GROUP BY e.user_id, e.position, us.username ORDER BY e.user_id
   LOOP
+    kept := u.held;
+    -- The owner's card of 2026-12-02: only their own sign-in keeps ADMIN; the others keep their
+    -- other rights, and one who held ADMIN alone gets a position without rights, named by the card.
+    IF keep_admin_only AND u.username IS DISTINCT FROM admin_login THEN
+      kept := ARRAY(SELECT x FROM unnest(kept) x WHERE x IS DISTINCT FROM admin_ref ORDER BY x);
+    END IF;
+    IF cardinality(kept) = 0 THEN
+      wanted := pg_temp.free_position_name(coalesce(nullif(btrim(coalesce(u.position, '')), ''), 'Эрхгүй ажилтан'));
+      own := pg_temp.position_role(wanted, '{}');
+      INSERT INTO hr_positions (name, role_id) VALUES (wanted, own) RETURNING id INTO position_ref;
+      PERFORM pg_temp.hold_roles(position_ref, own, false);
+      UPDATE hr_employees SET position_id = position_ref WHERE user_id = u.user_id;
+      PERFORM pg_temp.follow_position(u.user_id, u.position);
+      CONTINUE;
+    END IF;
     SELECT ps.position_id INTO position_ref FROM position_sources ps
       JOIN hr_positions hp ON hp.id = ps.position_id
-      WHERE ps.held = u.held AND hp.archived_at IS NULL;
+      WHERE ps.held = kept AND hp.archived_at IS NULL;
     IF position_ref IS NULL THEN
       SELECT hp.id INTO position_ref FROM hr_positions hp
         WHERE hp.archived_at IS NULL
-          AND (SELECT array_agg(pr.role_id ORDER BY pr.role_id) FROM hr_position_roles pr WHERE pr.position_id = hp.id) = u.held
+          AND (SELECT array_agg(pr.role_id ORDER BY pr.role_id) FROM hr_position_roles pr WHERE pr.position_id = hp.id) = kept
         ORDER BY hp.id LIMIT 1;
     END IF;
     IF position_ref IS NULL THEN
-      others := ARRAY(SELECT x FROM unnest(u.held) x WHERE x IS DISTINCT FROM admin_ref ORDER BY x);
-      with_admin := admin_ref = ANY (u.held);
-      IF cardinality(u.held) = 1 AND NOT EXISTS (SELECT 1 FROM hr_positions WHERE role_id = u.held[1]) THEN
-        SELECT coalesce(ro.name, labels ->> ro.code, ro.code) INTO wanted FROM roles ro WHERE ro.id = u.held[1];
-        own := u.held[1];
+      others := ARRAY(SELECT x FROM unnest(kept) x WHERE x IS DISTINCT FROM admin_ref ORDER BY x);
+      with_admin := admin_ref = ANY (kept);
+      IF cardinality(kept) = 1 AND NOT EXISTS (SELECT 1 FROM hr_positions WHERE role_id = kept[1]) THEN
+        SELECT coalesce(ro.name, labels ->> ro.code, ro.code) INTO wanted FROM roles ro WHERE ro.id = kept[1];
+        own := kept[1];
       ELSE
         wanted := nullif(btrim(coalesce(u.position, '')), '');
         IF wanted IS NULL OR EXISTS (SELECT 1 FROM hr_positions WHERE lower(name) = lower(left(btrim(regexp_replace(wanted, '\s+', ' ', 'g')), 80)) AND archived_at IS NULL) THEN
           SELECT string_agg(coalesce(ro.name, labels ->> ro.code, ro.code), ' + ' ORDER BY ro.id) INTO wanted
-            FROM roles ro WHERE ro.id = ANY (u.held);
+            FROM roles ro WHERE ro.id = ANY (kept);
         END IF;
         own := NULL;
       END IF;
@@ -165,7 +187,7 @@ BEGIN
       END IF;
       INSERT INTO hr_positions (name, role_id) VALUES (wanted, own) RETURNING id INTO position_ref;
       PERFORM pg_temp.hold_roles(position_ref, own, with_admin);
-      INSERT INTO position_sources VALUES (u.held, position_ref) ON CONFLICT DO NOTHING;
+      INSERT INTO position_sources VALUES (kept, position_ref) ON CONFLICT DO NOTHING;
     END IF;
     UPDATE hr_employees SET position_id = position_ref WHERE user_id = u.user_id;
     PERFORM pg_temp.follow_position(u.user_id, u.position);
