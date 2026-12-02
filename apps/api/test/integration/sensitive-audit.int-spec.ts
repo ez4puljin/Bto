@@ -40,13 +40,23 @@ describe('generic audit salary privacy, including immutable historical entries',
     const created = await http()
       .post('/api/v1/hr/positions')
       .set(bearer(admin))
-      .send({ name: 'Private salary position', baseSalary: '1234567.89', permissions: [], grantsAdmin: false })
+      .send({
+        name: 'Private salary position',
+        baseSalary: '1234567.89',
+        permissions: [],
+        grantsAdmin: false,
+      })
       .expect(201);
     const id = (created.body as { id: number }).id;
     await http()
       .put(`/api/v1/hr/positions/${id}`)
       .set(bearer(admin))
-      .send({ name: 'Updated salary position', baseSalary: '2345678.90', permissions: [], grantsAdmin: false })
+      .send({
+        name: 'Updated salary position',
+        baseSalary: '2345678.90',
+        permissions: [],
+        grantsAdmin: false,
+      })
       .expect(200);
     const stored = await db
       .select()

@@ -71,7 +71,9 @@ describe('position salary and access catalog', () => {
     await user.type(dialog.getByLabelText(mn.hr.positions.name), 'New warehouse');
     await user.type(dialog.getByLabelText(mn.hr.positions.salary), '1000000');
     // Only the rights an admin may give are offered; the admin-only ones come with «Админ».
-    expect(dialog.queryByRole('checkbox', { name: mn.permissions.identity.roles.manage })).toBeNull();
+    expect(
+      dialog.queryByRole('checkbox', { name: mn.permissions.identity.roles.manage }),
+    ).toBeNull();
     await user.click(await dialog.findByRole('checkbox', { name: receipts }));
     await user.click(dialog.getByRole('button', { name: mn.common.create }));
     await waitFor(() => expect(calls(fetchMock, 'POST', '/api/v1/hr/positions')).toHaveLength(1));

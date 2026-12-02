@@ -214,36 +214,38 @@ export function StaffPage() {
 
   const rows = useMemo(() => {
     const terms = queryTerms(query);
-    return (staff.data ?? [])
-      .filter((row) => isEmployeeLeft(row) === showLeft)
-      // ADR-0275: the position is the access, so the list is narrowed by position.
-      .filter((row) =>
-        roleParam === ''
-          ? true
-          : roleParam === 'none'
-            ? row.positionId === null
-            : String(row.positionId) === roleParam,
-      )
-      .filter((row) =>
-        divisionParam === ''
-          ? true
-          : divisionParam === 'none'
-            ? row.divisionId === null
-            : String(row.divisionId) === divisionParam,
-      )
-      .filter(
-        (row) =>
-          terms.length === 0 ||
-          matchesQuery(
-            searchKeys(row.fullName, [
-              row.phone ?? '',
-              row.position ?? '',
-              row.divisionName ?? '',
-            ]),
-            terms,
-          ),
-      )
-      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn'));
+    return (
+      (staff.data ?? [])
+        .filter((row) => isEmployeeLeft(row) === showLeft)
+        // ADR-0275: the position is the access, so the list is narrowed by position.
+        .filter((row) =>
+          roleParam === ''
+            ? true
+            : roleParam === 'none'
+              ? row.positionId === null
+              : String(row.positionId) === roleParam,
+        )
+        .filter((row) =>
+          divisionParam === ''
+            ? true
+            : divisionParam === 'none'
+              ? row.divisionId === null
+              : String(row.divisionId) === divisionParam,
+        )
+        .filter(
+          (row) =>
+            terms.length === 0 ||
+            matchesQuery(
+              searchKeys(row.fullName, [
+                row.phone ?? '',
+                row.position ?? '',
+                row.divisionName ?? '',
+              ]),
+              terms,
+            ),
+        )
+        .sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn'))
+    );
   }, [staff.data, query, divisionParam, roleParam, showLeft]);
   const roleOptions = useMemo(
     () =>

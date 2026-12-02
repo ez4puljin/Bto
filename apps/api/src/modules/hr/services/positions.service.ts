@@ -237,7 +237,8 @@ export class PositionsService {
           (!ownAdmin &&
             [...new Set(input.permissions)].sort().join(',') !==
               [...current.permissions].sort().join(',')) ||
-          (!ownAdmin && currentRoles.some((row) => row.roleId === adminRoleId) !== input.grantsAdmin);
+          (!ownAdmin &&
+            currentRoles.some((row) => row.roleId === adminRoleId) !== input.grantsAdmin);
         const [ownCard] = await tx
           .select({ positionId: hrEmployees.positionId })
           .from(hrEmployees)
