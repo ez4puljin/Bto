@@ -21,11 +21,15 @@ import {
   RequirePermission,
 } from '../../identity';
 import {
+  FacilityCleaningDayDto,
+  FacilityCleaningMonthDto,
+  FacilityCleaningQueryDto,
   FacilityCriterionDto,
   FacilityCriterionRequestDto,
   FacilityDayDto,
   FacilityDayQueryDto,
   FacilityHandoverDto,
+  FacilityMonthQueryDto,
   FacilityPhotoDto,
   FacilityPhotoRequestDto,
   FacilityPointDto,
@@ -36,6 +40,7 @@ import {
   FacilityReviewRequestDto,
   FacilitySetupDto,
   FacilitySetupQueryDto,
+  FacilityShelfQueryDto,
   FacilityStatusDto,
   FacilityTaskDto,
   FacilityTaskRequestDto,
@@ -191,7 +196,39 @@ export class FacilityController {
     return toPhotoDto(await this.facility.rate(ctx, id, dto.rating, dto.note));
   }
 
+  // ------------------------------------------------------------------------------- cleaning
+
+  /** «Цэвэрлэгээний зураг» of a day for the organiser: tasks, cleaners and photos by the minute. */
+  @Get('cleaning')
+  @RequirePermission(RECORD)
+  @ApiOkResponse({ type: FacilityCleaningDayDto })
+  async cleaningDay(@Query() query: FacilityCleaningQueryDto): Promise<FacilityCleaningDayDto> {
+    const day = await this.facility.cleaningDay(
+      query.date ?? businessDate(),
+      query.takenBy ?? null,
+    );
+    return { ...day, photos: day.photos.map(toPhotoDto) };
+  }
+
+  /** The month's cleaning ratings by cleaner and day: the web's printable table. */
+  @Get('cleaning/month')
+  @RequirePermission(RECORD)
+  @ApiOkResponse({ type: FacilityCleaningMonthDto })
+  cleaningMonth(@Query() query: FacilityMonthQueryDto): Promise<FacilityCleaningMonthDto> {
+    return this.facility.cleaningMonth(query.month);
+  }
+
   // ------------------------------------------------------------------ the 16:00 handover (ADR-0273)
+
+  /** A seller's counter photos of a day, for the organiser's review. */
+  @Get('handover/shelf')
+  @RequirePermission(RECORD)
+  @ApiOkResponse({ type: [FacilityPhotoDto] })
+  async shelfPhotos(@Query() query: FacilityShelfQueryDto): Promise<FacilityPhotoDto[]> {
+    return (await this.facility.shelfPhotos(query.date ?? businessDate(), query.sellerId)).map(
+      toPhotoDto,
+    );
+  }
 
   /** A day's handover sheet: the criteria, the sellers and the reviews given. */
   @Get('handover')
@@ -287,19 +324,21 @@ export class FacilityController {
     return this.facility.savePoint(ctx, id, dto);
   }
 
+  /** A cleaning task: the settings' keeper or the floor organiser (owner 2026-12-02). */
   @Post('tasks')
-  @RequirePermission(SETTINGS)
+  @Authenticated()
   @Idempotent()
   @ApiCreatedResponse({ type: FacilityTaskDto })
   createTask(
     @CurrentUser() ctx: AuthContext,
     @Body() dto: FacilityTaskRequestDto,
   ): Promise<FacilityTaskDto> {
+    requireAny(ctx, RECORD, SETTINGS);
     return this.facility.saveTask(ctx, null, dto);
   }
 
   @Put('tasks/:id')
-  @RequirePermission(SETTINGS)
+  @Authenticated()
   @HttpCode(200)
   @ApiOkResponse({ type: FacilityTaskDto })
   updateTask(
@@ -307,6 +346,7 @@ export class FacilityController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: FacilityTaskRequestDto,
   ): Promise<FacilityTaskDto> {
+    requireAny(ctx, RECORD, SETTINGS);
     return this.facility.saveTask(ctx, id, dto);
   }
 }

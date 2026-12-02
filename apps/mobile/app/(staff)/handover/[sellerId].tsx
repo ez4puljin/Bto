@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -17,10 +18,14 @@ import {
 import {
   type FacilityPhoto,
   useHandover,
+  useRatePhoto,
   useSaveReview,
   useSendPhoto,
+  useShelfPhotos,
 } from '../../../src/api/facility';
 import { problemFrom } from '../../../src/api/problem';
+import { PhotoRow } from '../../../src/facility/parts';
+import { PhotoViewer } from '../../../src/facility/photo-viewer';
 import { type Shot, ShotCamera } from '../../../src/facility/shot-camera';
 import { useSignedIn } from '../../../src/state/session';
 import { colors, radii, spacing, type } from '../../../src/theme/tokens';
@@ -57,6 +62,9 @@ export default function HandoverReviewScreen() {
   const [photos, setPhotos] = useState<FacilityPhoto[]>([]);
   const [shooting, setShooting] = useState(false);
   const [filled, setFilled] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const shelf = useShelfPhotos(sellerId);
+  const rate = useRatePhoto();
 
   useEffect(() => {
     if (!data || filled) return;
@@ -131,6 +139,29 @@ export default function HandoverReviewScreen() {
           ) : (
             <>
               {earlier ? <Notice>{t('mobile.facility.handover.replace')}</Notice> : null}
+              {/* The seller's counter photos of today, rated here since the day sheet left them. */}
+              <SectionHeader>{t('mobile.facility.handover.shelfToday')}</SectionHeader>
+              {(shelf.data ?? []).length === 0 ? (
+                <Text style={type.secondary}>{t('mobile.facility.handover.noShelf')}</Text>
+              ) : (
+                (shelf.data ?? []).map((photo) => (
+                  <PhotoRow
+                    key={photo.id}
+                    photo={photo}
+                    showWho={false}
+                    rating={rate.isPending && rate.variables?.id === photo.id}
+                    onRate={(value) =>
+                      rate.mutate(
+                        { id: photo.id, rating: value },
+                        {
+                          onError: (error) =>
+                            toast.show({ message: problemText(problemFrom(error)) }),
+                        },
+                      )
+                    }
+                  />
+                ))
+              )}
               <SectionHeader>{t('mobile.facility.handover.criteria')}</SectionHeader>
               {criteria.map((criterion) => (
                 <Card key={criterion.id}>
@@ -164,13 +195,19 @@ export default function HandoverReviewScreen() {
                 <View style={styles.photos}>
                   {shown.map((photo) =>
                     photo.url ? (
-                      <Image
+                      <Pressable
                         key={photo.id}
-                        source={{ uri: `${server}${photo.url}` }}
-                        style={styles.thumb}
-                        contentFit="cover"
-                        cachePolicy="memory-disk"
-                      />
+                        accessibilityRole="imagebutton"
+                        accessibilityLabel={t('mobile.facility.viewer.open')}
+                        onPress={() => setViewing(`${server}${photo.url}`)}
+                      >
+                        <Image
+                          source={{ uri: `${server}${photo.url}` }}
+                          style={styles.thumb}
+                          contentFit="cover"
+                          cachePolicy="memory-disk"
+                        />
+                      </Pressable>
                     ) : null,
                   )}
                 </View>
@@ -200,6 +237,7 @@ export default function HandoverReviewScreen() {
           </FooterBar>
         ) : null}
       </KeyboardAvoidingView>
+      <PhotoViewer uri={viewing} onClose={() => setViewing(null)} />
       <ShotCamera
         visible={shooting}
         title={seller?.fullName ?? ''}

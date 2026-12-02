@@ -15,7 +15,7 @@ import {
 import type { Permission } from '@tugeel/shared/auth';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
-import { addDays, businessDate, businessDateTime } from '@tugeel/shared/time';
+import { addDays, businessDate, businessDateTime, daysInMonth } from '@tugeel/shared/time';
 import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
@@ -141,6 +141,50 @@ export interface StatusView {
   shelfDue: boolean;
   /** For the seller: whether they were reviewed today. */
   reviewedToday: boolean;
+}
+
+export interface CleanerView {
+  id: number;
+  fullName: string;
+  /** Their cleaning photos of the day, and those still to rate. */
+  photos: number;
+  unrated: number;
+}
+
+export interface CleaningDayView {
+  date: string;
+  today: string;
+  tasks: (TaskView & { photoCount: number })[];
+  cleaners: CleanerView[];
+  /** The day's cleaning photos (one cleaner's when asked), oldest first. */
+  photos: PhotoView[];
+  unratedPhotos: number;
+}
+
+export interface CleaningMonthCell {
+  date: string;
+  photos: number;
+  good: number;
+  fair: number;
+  poor: number;
+}
+
+export interface CleaningMonthRow {
+  userId: number;
+  fullName: string;
+  /** Only the days with photos. */
+  days: CleaningMonthCell[];
+  photos: number;
+  good: number;
+  fair: number;
+  poor: number;
+  unrated: number;
+}
+
+export interface CleaningMonthView {
+  month: string;
+  daysInMonth: number;
+  rows: CleaningMonthRow[];
 }
 
 export interface ReadingInput {
@@ -662,7 +706,7 @@ export class FacilityService {
           and(
             isNull(facilityPhotos.rating),
             isNull(facilityPhotos.purgedAt),
-            ne(facilityPhotos.kind, 'REVIEW'),
+            eq(facilityPhotos.kind, 'CLEANING'),
             gte(facilityPhotos.checkDate, addDays(today, -(FACILITY_RATE_DAYS - 1))),
             lte(facilityPhotos.checkDate, today),
           ),
@@ -720,6 +764,134 @@ export class FacilityService {
       }
       return old.length;
     });
+  }
+
+  // ------------------------------------------------------------------------------ cleaning
+
+  /**
+   * «Цэвэрлэгээний зураг» for the organiser (owner 2026-12-02): a day's cleaning photos by the
+   * minute, the tasks with their counts, and each cleaner with theirs; `takenBy` narrows the photos
+   * to one cleaner.
+   */
+  async cleaningDay(date: string, takenBy: number | null): Promise<CleaningDayView> {
+    const today = businessDate();
+    if (date > today) throw invalid('date', 'future', 'a day that has not come yet');
+    const { tasks } = await this.setup(false);
+    const rows = await this.db
+      .select()
+      .from(facilityPhotos)
+      .where(and(eq(facilityPhotos.checkDate, date), eq(facilityPhotos.kind, 'CLEANING')))
+      .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
+    const holders = await this.holders.activeHolders(TAKE, { excludeAdminOnly: true });
+    const ids = [...new Set([...holders, ...rows.map((row) => row.takenBy)])];
+    const names = await this.names.namesOf(ids);
+    const cleaners = ids
+      .map((id) => {
+        const own = rows.filter((row) => row.takenBy === id);
+        return {
+          id,
+          fullName: names.get(id) ?? '',
+          photos: own.length,
+          unrated: own.filter((row) => row.rating === null && row.purgedAt === null).length,
+        };
+      })
+      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn'));
+    const shown = takenBy === null ? rows : rows.filter((row) => row.takenBy === takenBy);
+    return {
+      date,
+      today,
+      tasks: tasks
+        .filter((task) => task.active)
+        .map((task) => ({
+          ...task,
+          photoCount: rows.filter((row) => row.taskId === task.id).length,
+        })),
+      cleaners,
+      photos: await this.photoViews(shown, today),
+      unratedPhotos: rows.filter((row) => row.rating === null && row.purgedAt === null).length,
+    };
+  }
+
+  /**
+   * The month's cleaning ratings by cleaner (owner 2026-12-02: «сараар бүх ажилтнаар хүснэгт»):
+   * per day the photos and their «Сайн/Дунд/Муу», and the month's totals.
+   */
+  async cleaningMonth(month: string): Promise<CleaningMonthView> {
+    const days = daysInMonth(month);
+    const from = `${month}-01`;
+    const to = `${month}-${String(days).padStart(2, '0')}`;
+    const counts = await this.db
+      .select({
+        takenBy: facilityPhotos.takenBy,
+        date: facilityPhotos.checkDate,
+        rating: facilityPhotos.rating,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(facilityPhotos)
+      .where(
+        and(
+          eq(facilityPhotos.kind, 'CLEANING'),
+          gte(facilityPhotos.checkDate, from),
+          lte(facilityPhotos.checkDate, to),
+        ),
+      )
+      .groupBy(facilityPhotos.takenBy, facilityPhotos.checkDate, facilityPhotos.rating);
+    const holders = await this.holders.activeHolders(TAKE, { excludeAdminOnly: true });
+    const ids = [...new Set([...holders, ...counts.map((row) => row.takenBy)])];
+    const names = await this.names.namesOf(ids);
+    const rows = ids.map((userId): CleaningMonthRow => {
+      const own = counts.filter((row) => row.takenBy === userId);
+      const byDay = new Map<string, CleaningMonthCell>();
+      for (const row of own) {
+        const cell = byDay.get(row.date) ?? {
+          date: row.date,
+          photos: 0,
+          good: 0,
+          fair: 0,
+          poor: 0,
+        };
+        cell.photos += row.count;
+        if (row.rating === 'GOOD') cell.good += row.count;
+        if (row.rating === 'FAIR') cell.fair += row.count;
+        if (row.rating === 'POOR') cell.poor += row.count;
+        byDay.set(row.date, cell);
+      }
+      const cells = [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date));
+      const sum = (pick: (cell: CleaningMonthCell) => number) =>
+        cells.reduce((total, cell) => total + pick(cell), 0);
+      const photos = sum((cell) => cell.photos);
+      const good = sum((cell) => cell.good);
+      const fair = sum((cell) => cell.fair);
+      const poor = sum((cell) => cell.poor);
+      return {
+        userId,
+        fullName: names.get(userId) ?? '',
+        days: cells,
+        photos,
+        good,
+        fair,
+        poor,
+        unrated: photos - good - fair - poor,
+      };
+    });
+    rows.sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn'));
+    return { month, daysInMonth: days, rows };
+  }
+
+  /** A seller's counter photos of a day, oldest first: the organiser looks at them at the handover. */
+  async shelfPhotos(date: string, sellerId: number): Promise<PhotoView[]> {
+    const rows = await this.db
+      .select()
+      .from(facilityPhotos)
+      .where(
+        and(
+          eq(facilityPhotos.checkDate, date),
+          eq(facilityPhotos.kind, 'SHELF'),
+          eq(facilityPhotos.takenBy, sellerId),
+        ),
+      )
+      .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
+    return this.photoViews(rows, businessDate());
   }
 
   /** The organiser's evidence photos of these reviews, oldest first. */

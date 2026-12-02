@@ -136,8 +136,12 @@ export default function StaffLayout() {
                   <Stack.Protected guard={shelfSeller}>
                     <Stack.Screen name="shelf/index" />
                   </Stack.Protected>
-                  <Stack.Protected guard={cleaner}>
+                  {/* «Цэвэрлэгээний зураг»: the cleaner takes, the organiser rates and keeps the tasks. */}
+                  <Stack.Protected guard={cleaner || organiser}>
                     <Stack.Screen name="cleaning/index" />
+                  </Stack.Protected>
+                  <Stack.Protected guard={organiser}>
+                    <Stack.Screen name="cleaning/tasks" />
                   </Stack.Protected>
                   {/* ADR-0270: «Засварын код» and the camera operator's «Касс засвар». */}
                   <Stack.Protected guard={codeShower}>

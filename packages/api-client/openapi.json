@@ -55932,6 +55932,170 @@
         ]
       }
     },
+    "/api/v1/facility/cleaning": {
+      "get": {
+        "operationId": "Facility_cleaningDay",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; today when left out",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "takenBy",
+            "required": false,
+            "in": "query",
+            "description": "One cleaner’s photos only",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityCleaningDayDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/cleaning/month": {
+      "get": {
+        "operationId": "Facility_cleaningMonth",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityCleaningMonthDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The month's cleaning ratings by cleaner and day: the web's printable table.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/handover/shelf": {
+      "get": {
+        "operationId": "Facility_shelfPhotos",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; today when left out",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sellerId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacilityPhotoDto"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
     "/api/v1/facility/handover": {
       "get": {
         "operationId": "Facility_handoverDay",
@@ -55974,6 +56138,7 @@
             "bearer": []
           }
         ],
+        "summary": "A day's handover sheet: the criteria, the sellers and the reviews given.",
         "tags": [
           "facility"
         ]
@@ -56377,6 +56542,7 @@
             "bearer": []
           }
         ],
+        "summary": "A cleaning task: the settings' keeper or the floor organiser (owner 2026-12-02).",
         "tags": [
           "facility"
         ]
@@ -119193,6 +119359,167 @@
         },
         "required": [
           "rating"
+        ]
+      },
+      "FacilityCleanerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "number",
+            "description": "Their cleaning photos of the day"
+          },
+          "unrated": {
+            "type": "number",
+            "description": "Of those, not rated yet"
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "photos",
+          "unrated"
+        ]
+      },
+      "FacilityCleaningDayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "tasks": {
+            "description": "The active tasks",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityDayTaskDto"
+            }
+          },
+          "cleaners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityCleanerDto"
+            }
+          },
+          "photos": {
+            "description": "Oldest first; one cleaner’s when asked",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityPhotoDto"
+            }
+          },
+          "unratedPhotos": {
+            "type": "number",
+            "description": "The day’s photos not rated yet, every cleaner"
+          }
+        },
+        "required": [
+          "date",
+          "today",
+          "tasks",
+          "cleaners",
+          "photos",
+          "unratedPhotos"
+        ]
+      },
+      "FacilityCleaningCellDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "number"
+          },
+          "good": {
+            "type": "number"
+          },
+          "fair": {
+            "type": "number"
+          },
+          "poor": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "photos",
+          "good",
+          "fair",
+          "poor"
+        ]
+      },
+      "FacilityCleaningRowDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "days": {
+            "description": "Only the days with photos",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityCleaningCellDto"
+            }
+          },
+          "photos": {
+            "type": "number"
+          },
+          "good": {
+            "type": "number"
+          },
+          "fair": {
+            "type": "number"
+          },
+          "poor": {
+            "type": "number"
+          },
+          "unrated": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "days",
+          "photos",
+          "good",
+          "fair",
+          "poor",
+          "unrated"
+        ]
+      },
+      "FacilityCleaningMonthDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM"
+          },
+          "daysInMonth": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityCleaningRowDto"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "daysInMonth",
+          "rows"
         ]
       },
       "FacilityCriterionDto": {
