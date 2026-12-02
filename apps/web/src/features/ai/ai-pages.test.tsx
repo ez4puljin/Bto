@@ -91,17 +91,17 @@ describe('AI assistant pages (ADR-0045)', () => {
       'href',
       '/ai/reports',
     );
-    // The top bar's ✨ (ADR-0114).
+    // The top bar's «AI» menu, after «Апп» (owner 2026-12-02).
     expect(
-      await within(screen.getByRole('banner')).findByRole('link', { name: mn.nav.modules.ai }),
-    ).toHaveAttribute('href', '/ai');
+      await within(screen.getByRole('banner')).findByRole('button', { name: mn.nav.modules.ai }),
+    ).toBeInTheDocument();
   });
 
   it('hides the assistant from people without ai.ask', async () => {
     renderApp('/', signedIn(WORKER_ME, AI_ROUTES));
     const menu = await findSidebar();
     expect(within(menu).queryByRole('link', { name: mn.nav.aiAssistant })).toBeNull();
-    expect(screen.queryByRole('link', { name: mn.nav.modules.ai })).toBeNull();
+    expect(screen.queryByRole('button', { name: mn.nav.modules.ai })).toBeNull();
   });
 
   it('explains what to set while the assistant is not configured', async () => {

@@ -34,9 +34,9 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 /**
  * The bar above every signed-in page (ADR-0114, after the owner's erxes example): the brand, «Бүх
  * цэс» (the drawer with every page), the permitted modules as menus of their pages, and at the
- * right the search (Ctrl/⌘+K), the starred pages, the bell, the assistant, «Систем», «Бүх цэс»
+ * right the search (Ctrl/⌘+K), the starred pages, the bell, «Систем», «Бүх цэс»
  * once more (☰) and the account. The module of the open page is lit. The modules the window has no room for fold into
- * «Бусад» (ADR-0201): nine of them need about 1220px, a till PC and a tablet have 1024 or 768.
+ * «Бусад» (ADR-0201): ten of them need about 1260px, a till PC and a tablet have 1024 or 768.
  */
 export function TopBar(props: {
   menuOpen: boolean;
@@ -57,7 +57,6 @@ export function TopBar(props: {
   const current = navTrail(pathname)?.module.key ?? pathname.match(/^\/m\/([a-z]+)/)?.[1];
   const business = modules.filter((module) => !module.tool);
   const system = modules.find((module) => module.key === 'system');
-  const ai = modules.find((module) => module.key === 'ai');
   const fitting = useFitting(business.length);
   const { fits } = fitting;
   const folded = business.slice(fits);
@@ -147,18 +146,6 @@ export function TopBar(props: {
           </button>
           <FavoritesMenu permissions={permissions} />
           <InboxBell />
-          {ai ? (
-            <Button
-              asChild
-              variant="ghost"
-              size="icon"
-              className={cn('hidden sm:inline-flex', current === 'ai' && 'bg-secondary text-link')}
-            >
-              <Link to={ai.sections[0]!.items[0]!.to} aria-label={t(ai.label)} title={t(ai.label)}>
-                <ai.icon />
-              </Link>
-            </Button>
-          ) : null}
           {system ? <ModuleMenu module={system} active={current === 'system'} iconOnly /> : null}
           {/* «Бүх цэс» again beside the account, where the eye ends (owner 2026-12-02). */}
           <Button
