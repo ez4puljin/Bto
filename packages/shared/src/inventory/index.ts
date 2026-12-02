@@ -214,6 +214,18 @@ export function formatDocNumber(scope: string, period: string, value: number): s
   return `${scope}-${period}-${String(value).padStart(6, '0')}`;
 }
 
+/**
+ * "R-20261202-0001": a goods receipt's number, by its Ulaanbaatar day of creation and a gapless
+ * counter that starts again each day (owner 2026-12-02; R for «орлого»). `day` is `YYYY-MM-DD`.
+ */
+export const RECEIPT_NUMBER_SCOPE = 'R';
+export function receiptNumberPeriod(day: string): string {
+  return day.replace(/-/g, '');
+}
+export function formatReceiptNumber(day: string, value: number): string {
+  return `${RECEIPT_NUMBER_SCOPE}-${receiptNumberPeriod(day)}-${String(value).padStart(4, '0')}`;
+}
+
 /** Adjustment reasons and the direction they move stock (owner, 2026-10-11). */
 export const ADJUSTMENT_REASONS = {
   DAMAGED: -1,

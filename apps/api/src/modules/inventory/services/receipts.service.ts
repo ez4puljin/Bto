@@ -4,7 +4,7 @@ import {
   allocateReceiptDiscounts,
   canRecost,
   costingDeadline,
-  formatDocNumber,
+  formatReceiptNumber,
   lineAmountOf,
   noteAmountMatches,
   ReceiptDiscountError,
@@ -13,12 +13,14 @@ import {
   type ReceiptOrigin,
   type ReceiptPaymentMethod,
   receiptLineCost,
+  RECEIPT_NUMBER_SCOPE,
   receiptLineVat,
+  receiptNumberPeriod,
   unitCostOf,
 } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import type { ExpiryReceiptSource } from '@tugeel/shared/expiry';
-import { businessDate, businessYear } from '@tugeel/shared/time';
+import { businessDate } from '@tugeel/shared/time';
 import { and, desc, eq, ilike, inArray, lt, or, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -681,12 +683,17 @@ export class ReceiptsService implements OnModuleInit {
     return row.id;
   }
 
-  /** The database's clock decides the year, as a posting's does. */
+  /**
+   * `R-YYYYMMDD-NNNN` by the day the receipt is created, counted afresh each day (owner
+   * 2026-12-02); the database's clock decides the day, as a posting's does. Receipts numbered
+   * before keep their `GR-YYYY-NNNNNN`.
+   */
   private async allocateNumber(tx: Tx): Promise<string> {
     const { rows } = await tx.execute<{ now: string | Date }>(sql`SELECT now() AS now`);
     const now = rows[0]?.now;
-    const year = businessYear(now instanceof Date ? now : new Date(now ?? Date.now()));
-    return formatDocNumber('GR', year, await this.numbering.next(tx, 'GR', year));
+    const day = businessDate(now instanceof Date ? now : new Date(now ?? Date.now()));
+    const value = await this.numbering.next(tx, RECEIPT_NUMBER_SCOPE, receiptNumberPeriod(day));
+    return formatReceiptNumber(day, value);
   }
 
   async update(_ctx: AuthContext, id: number, patch: ReceiptPatch): Promise<ReceiptDetail> {

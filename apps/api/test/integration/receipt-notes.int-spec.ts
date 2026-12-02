@@ -408,7 +408,7 @@ describe('delivery notes read by the model', () => {
       supplierDocDate: '2026-11-17',
       noteTotalAmount: '199500.00',
     });
-    expect(receipt.number).toMatch(/^GR-/);
+    expect(receipt.number).toMatch(/^R-/);
     expect(
       receipt.lines.map((row) => [
         row.productUnitId,

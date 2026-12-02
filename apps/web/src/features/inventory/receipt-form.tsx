@@ -25,7 +25,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatUbMinute } from '@/lib/dayjs';
-import { Link, useNavigate } from 'react-router';
+import { Link, useHref, useNavigate } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import {
@@ -570,15 +570,36 @@ function PreviousCells(props: {
   );
 }
 
+/**
+ * F8 or F12 opens «Падаан хэвлэх» in a new tab, as its button does (owner 2026-12-02). The page
+ * takes F12 before the browser's developer tools do, as the till does.
+ */
+function usePrintDocumentKey(id: number) {
+  const href = useHref(`/inventory/receipts/${id}/print/document`);
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== 'F8' && event.key !== 'F12') return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    window.open(href, '_blank');
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+}
+
 /** «Хэвлэх»: the priced document and the warehouses' lists, each in a new tab. */
 function PrintLinks({ id }: { id: number }) {
   const { t } = useTranslation();
+  usePrintDocumentKey(id);
   return (
     <>
       <Button variant="outline" asChild>
         <Link to={`/inventory/receipts/${id}/print/document`} target="_blank">
           <Printer />
           {t('inventory.receipt.print.document')}
+          <Kbd>{t('inventory.receipt.print.documentKey')}</Kbd>
         </Link>
       </Button>
       <Button variant="outline" asChild>
@@ -594,6 +615,7 @@ function PrintLinks({ id }: { id: number }) {
 /** «Хэвлэх» at a draft's foot: the same two papers from one button, each in a new tab. */
 function PrintMenu({ id }: { id: number }) {
   const { t } = useTranslation();
+  usePrintDocumentKey(id);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -607,6 +629,7 @@ function PrintMenu({ id }: { id: number }) {
         <DropdownMenuItem asChild>
           <Link to={`/inventory/receipts/${id}/print/document`} target="_blank">
             {t('inventory.receipt.print.document')}
+            <Kbd className="ml-auto">{t('inventory.receipt.print.documentKey')}</Kbd>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

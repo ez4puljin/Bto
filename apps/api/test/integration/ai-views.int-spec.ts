@@ -446,7 +446,7 @@ describe('AI views (ADR-0045)', () => {
       expect.objectContaining({
         movement_type: 'RECEIPT',
         doc_type: 'GR',
-        doc_number: expect.stringMatching(/^GR-\d{4}-\d{6}$/),
+        doc_number: expect.stringMatching(/^R-\d{8}-\d{4}$/),
         supplier_name: 'МСМ ХХК',
         qty_base: '48.000',
         entered_qty: '2.000',

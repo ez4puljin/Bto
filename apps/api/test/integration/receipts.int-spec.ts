@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { businessYear } from '@tugeel/shared/time';
+import { businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
@@ -144,7 +144,7 @@ describe('goods receipts', () => {
     const draft = created.body as ReceiptJson;
     // Numbered at its first save (ADR-0153); the posting keeps that number.
     expect(draft.status).toBe('DRAFT');
-    expect(draft.number).toMatch(/^GR-\d{4}-\d{6}$/);
+    expect(draft.number).toMatch(/^R-\d{8}-\d{4}$/);
     expect(draft.lines).toEqual([
       expect.objectContaining({
         unitName: 'хайрцаг',
@@ -521,7 +521,7 @@ describe('goods receipts', () => {
       [wh2.id, 'NOSHELF'],
       [wh1.id, 'A-01-01'],
     ]);
-    expect(posted.number).toMatch(new RegExp(`^GR-${businessYear()}-\\d{6}$`));
+    expect(posted.number).toMatch(new RegExp(`^R-${businessDate().replace(/-/g, '')}-\\d{4}$`));
     const ledger = await sql.query<{ warehouse_id: string; product_id: string; qty_base: string }>(
       `SELECT warehouse_id::text, product_id::text, qty_base::text FROM stock_ledger
         WHERE doc_type = 'GR' AND doc_id = $1 ORDER BY doc_line_id`,
@@ -573,7 +573,7 @@ describe('goods receipts', () => {
     await sql.query(`UPDATE goods_receipts SET number = NULL WHERE id = $1`, [draft.id]);
     const posted = (await post(worker, draft.id)).body as ReceiptJson;
     expect(posted.status).toBe('POSTED');
-    expect(posted.number).toMatch(/^GR-\d{4}-\d{6}$/);
+    expect(posted.number).toMatch(/^R-\d{8}-\d{4}$/);
     expect(posted.number).not.toBe(draft.number);
   });
 

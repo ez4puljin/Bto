@@ -322,7 +322,7 @@ describe('stock queries', () => {
       expect.stringMatching(/^ADJ-\d{4}-\d{6}$/),
       expect.stringMatching(/^BM-\d{4}-\d{6}$/),
       expect.stringMatching(/^BM-\d{4}-\d{6}$/),
-      expect.stringMatching(/^GR-\d{4}-\d{6}$/),
+      expect.stringMatching(/^R-\d{8}-\d{4}$/),
     ]);
     expect(history.data[3]).toMatchObject({ enteredQty: '2', unitName: 'хайрцаг' });
     expect(JSON.stringify(history)).not.toMatch(/unitCost|"value"/);
