@@ -20,7 +20,7 @@ export function PosApprovalCodePage() {
   const share = Math.max(0, Math.min(1, left / POS_LIMITS.approvalCodeSeconds));
 
   return (
-    <div className="flex flex-col gap-4">
+    <div>
       <PageHeader
         title={t('pos.approvalCode.title')}
         description={t('pos.approvalCode.description')}
