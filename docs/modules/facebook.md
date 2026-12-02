@@ -27,6 +27,10 @@ Status: built 2026-12-02. Meta's side: the app «Bto» (use cases Messenger and 
 | `POST /facebook/posts` (Idempotency-Key), `GET /facebook/posts/image/:imageId`, `POST /facebook/posts/caption` (the model drafts a post's text from the picture) | `facebook.posts.publish` |
 | `GET /facebook/page-posts[?after]` (the Page's posts with reactions, comments, shares and viewers), `GET /facebook/page-posts/:postId/comments`, `POST /facebook/page-posts/:postId/comments` (Idempotency-Key; `parentId` answers a comment) | `facebook.posts.publish` |
 
+The company's public group (owner 2026-12-03) is one more setting, `facebook_settings.group_url` (migration 0146, `PATCH /facebook/settings { groupUrl }`, a `https://www.facebook.com/groups/…` address or null). `GET /facebook/page-posts` returns it as `groupUrl`; the posts page then offers «Групп руу» (copies the post's link and opens the group, since Meta has no API into groups since 2024).
+
+Files and the model's answers (owner 2026-12-03, migration 0147): `POST /facebook/conversations/:id/files` (`facebook.messages.answer`, Idempotency-Key) sends an uploaded file of kind `facebook.attachment` (pictures, PDF, xlsx, docx, 25 MB) through the Send API's multipart upload and keeps it as a reply with `{ type, url: null, name }`; `POST /facebook/conversations/:id/draft` returns the model's draft (nothing sent; purpose `ASK`). `facebook_settings.ai_mode` is `DRAFT` (the web drafts when an unread conversation opens) or `AUTO`: after a person's message the api waits 20 s in process (a restart drops it; it answers only when the last message is still the person's and the 24-hour window is open) and sends the model's answer, kept with `facebook_messages.by_ai` (sent_by NULL), leaving the conversation unread. The instructions forbid inventing prices, stock, discounts or dates.
+
 ## Rules
 
 - Meta is called only by `FacebookSettingsFlowService`, `FacebookInboxFlowService` and `FacebookPostFlowService`, never inside a transaction; the token travels in the Authorization header.

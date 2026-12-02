@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -12,6 +13,7 @@ import {
 } from 'class-validator';
 import { PageQueryDto, queryBoolean, queryInteger } from '../../../common/pagination/page';
 import { FACEBOOK_TEXT_MAX } from '../facebook-webhook';
+import { FACEBOOK_AI_MODES, type FacebookAiMode } from '../schema';
 import { COMMENT_MAX } from '../services/facebook-page-posts-flow.service';
 import { CAPTION_MAX } from '../services/facebook-post-flow.service';
 
@@ -35,6 +37,10 @@ export class FacebookSettingsDto {
   verifyToken: string;
   @ApiProperty(NULL_TEXT) pageId: string | null;
   @ApiProperty(NULL_TEXT) pageName: string | null;
+  @ApiProperty({ ...NULL_TEXT, description: 'The company’s public Facebook group' })
+  groupUrl: string | null;
+  @ApiProperty({ enum: FACEBOOK_AI_MODES, description: 'DRAFT: the model drafts; AUTO: it sends' })
+  aiMode: FacebookAiMode;
   @ApiProperty() hasPageToken: boolean;
   @ApiProperty() hasAppSecret: boolean;
   @ApiProperty(SECRET_MASK_PROPERTY) pageTokenMask: string | null;
@@ -71,6 +77,21 @@ export class UpdateFacebookSettingsDto {
   @IsString()
   @Length(16, 200)
   appSecret?: string | null;
+
+  @ApiPropertyOptional({
+    ...NULL_TEXT,
+    description:
+      'The company’s public group (https://www.facebook.com/groups/…); null or empty removes it',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  groupUrl?: string | null;
+
+  @ApiPropertyOptional({ enum: FACEBOOK_AI_MODES })
+  @IsOptional()
+  @IsIn(FACEBOOK_AI_MODES)
+  aiMode?: FacebookAiMode;
 }
 
 @ApiSchema({ name: 'FacebookConversation' })
@@ -107,6 +128,27 @@ export class FacebookConversationsQueryDto extends PageQueryDto {
 export class FacebookAttachmentDto {
   @ApiProperty({ example: 'image' }) type: string;
   @ApiProperty(NULL_TEXT) url: string | null;
+  @ApiPropertyOptional({ ...NULL_TEXT, description: 'The name of a file sent from Bto' })
+  name?: string | null;
+}
+
+@ApiSchema({ name: 'FacebookSendFileRequest' })
+export class FacebookSendFileDto {
+  @ApiProperty({ description: 'An uploaded file of kind facebook.attachment' })
+  @IsInt()
+  @Min(1)
+  fileId: number;
+
+  @ApiProperty({ description: 'The file’s name as the person will see it' })
+  @IsString()
+  @Length(1, 200)
+  name: string;
+}
+
+@ApiSchema({ name: 'FacebookDraft' })
+export class FacebookDraftDto {
+  @ApiProperty({ description: 'A reply drafted by the model, for a person to check and send' })
+  text: string;
 }
 
 @ApiSchema({ name: 'FacebookMessage' })
@@ -118,6 +160,7 @@ export class FacebookMessageDto {
   @ApiProperty(NULL_TEXT) sentByName: string | null;
   @ApiProperty({ description: 'Written in Bto (false: the person, or Facebook’s own inbox)' })
   sentInBto: boolean;
+  @ApiProperty({ description: 'Sent by the model on its own (the AUTO mode)' }) byAi: boolean;
   @ApiProperty(DATE) sentAt: Date;
 }
 
@@ -223,6 +266,8 @@ export class FacebookPagePostDto {
 export class FacebookPagePostPageDto {
   @ApiProperty({ type: [FacebookPagePostDto] }) data: FacebookPagePostDto[];
   @ApiProperty(NULL_TEXT) nextCursor: string | null;
+  @ApiProperty({ ...NULL_TEXT, description: 'The company’s public group, to share a post into' })
+  groupUrl: string | null;
 }
 
 @ApiSchema({ name: 'FacebookComment' })

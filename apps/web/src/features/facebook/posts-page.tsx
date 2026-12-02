@@ -8,6 +8,7 @@ import {
   Send,
   Share2,
   ThumbsUp,
+  UsersRound,
 } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -57,7 +58,11 @@ function Count(props: { icon: typeof Eye; label: string; value: number | null })
   );
 }
 
-function PostCard(props: { post: FacebookPagePost; onComments: () => void }) {
+function PostCard(props: {
+  post: FacebookPagePost;
+  groupUrl: string | null;
+  onComments: () => void;
+}) {
   const { t } = useTranslation();
   const { post } = props;
   const link = post.permalinkUrl;
@@ -66,6 +71,15 @@ function PostCard(props: { post: FacebookPagePost; onComments: () => void }) {
     void navigator.clipboard
       .writeText(link)
       .then(() => toast.success(t('facebook.posts.copied')))
+      .catch(() => toast.warning(t('facebook.posts.copyFailed')));
+  };
+  /** Meta lets no app post into a group: the link is copied and the group opened to paste it. */
+  const toGroup = () => {
+    if (!link || !props.groupUrl) return;
+    window.open(props.groupUrl, '_blank', 'noreferrer');
+    void navigator.clipboard
+      .writeText(link)
+      .then(() => toast.success(t('facebook.posts.groupCopied')))
       .catch(() => toast.warning(t('facebook.posts.copyFailed')));
   };
   return (
@@ -103,6 +117,12 @@ function PostCard(props: { post: FacebookPagePost; onComments: () => void }) {
                   {t('facebook.posts.share')}
                 </a>
               </Button>
+              {props.groupUrl ? (
+                <Button type="button" size="sm" variant="outline" onClick={toGroup}>
+                  <UsersRound aria-hidden />
+                  {t('facebook.posts.toGroup')}
+                </Button>
+              ) : null}
               <Button type="button" size="sm" variant="outline" onClick={copy}>
                 <Copy aria-hidden />
                 {t('facebook.posts.copyLink')}
@@ -284,9 +304,23 @@ export function FacebookPostsPage() {
   const posts = useFacebookPagePosts();
   const [open, setOpen] = useState<FacebookPagePost | null>(null);
   const rows = posts.data?.pages.flatMap((page) => page.data) ?? [];
+  const groupUrl = posts.data?.pages[0]?.groupUrl ?? null;
   return (
     <div className="space-y-4">
-      <PageHeader title={t('facebook.posts.title')} description={t('facebook.posts.description')} />
+      <PageHeader
+        title={t('facebook.posts.title')}
+        description={t('facebook.posts.description')}
+        actions={
+          groupUrl ? (
+            <Button asChild variant="outline">
+              <a href={groupUrl} target="_blank" rel="noreferrer">
+                <UsersRound aria-hidden />
+                {t('facebook.posts.openGroup')}
+              </a>
+            </Button>
+          ) : null
+        }
+      />
       <ProblemAlert problem={problemFromError(posts.error)} onRetry={posts.refetch} />
       {rows.length === 0 && !posts.isPending ? (
         <EmptyState title={t('facebook.posts.empty')} icon={Newspaper} />
@@ -296,7 +330,12 @@ export function FacebookPostsPage() {
           className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))]"
         >
           {rows.map((post) => (
-            <PostCard key={post.id} post={post} onComments={() => setOpen(post)} />
+            <PostCard
+              key={post.id}
+              post={post}
+              groupUrl={groupUrl}
+              onComments={() => setOpen(post)}
+            />
           ))}
         </ul>
       )}
