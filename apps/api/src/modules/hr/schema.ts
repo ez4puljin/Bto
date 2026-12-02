@@ -48,7 +48,7 @@ const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull(
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
 
 /**
- * ADR-0243: a position carries staff access and a dated monthly base salary. ADR-0274: a position
+ * ADR-0243: a position carries staff access and a dated monthly base salary. ADR-0275: a position
  * IS the staff access: `role_id` is its own permission set (one role per position, the engine
  * underneath), and `hr_position_roles` holds that role plus ADMIN when the position grants it.
  */

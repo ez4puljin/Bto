@@ -78407,7 +78407,7 @@
           },
           "roleId": {
             "type": "number",
-            "description": "the position’s own permission set (ADR-0274)"
+            "description": "the position’s own permission set (ADR-0275)"
           },
           "permissions": {
             "type": "array",
@@ -78493,12 +78493,12 @@
             "nullable": true,
             "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
             "example": "1500000.00",
-            "description": "null only while the position has no salary yet (ADR-0274)"
+            "description": "null only while the position has no salary yet (ADR-0275)"
           },
           "permissions": {
             "uniqueItems": true,
             "maxItems": 500,
-            "description": "the rights the position gives (ADR-0274)",
+            "description": "the rights the position gives (ADR-0275)",
             "type": "array",
             "items": {
               "type": "string"

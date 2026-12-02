@@ -8,7 +8,7 @@ const POSITION_SYNC_LOCK = 72_026_272;
 const SYSTEM_LABELS: Record<string, string> = mn.roles.system;
 
 /**
- * ADR-0274: a position is how a person gets rights, so every system role the code adds (ADMIN,
+ * ADR-0275: a position is how a person gets rights, so every system role the code adds (ADMIN,
  * Кассчин, a new one in a later release) appears as a position named by its label. A role a position
  * already owns, or one whose label another active position already uses, is left alone: the latter
  * stays an unused set of defaults rather than a second position with the same name. Idempotent;

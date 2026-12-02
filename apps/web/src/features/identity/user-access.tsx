@@ -81,7 +81,7 @@ export function UserAccessCard(props: {
       }
       edit={(close) => (
         <UserAccessForm
-          // ADR-0274: rights come only from the position, so the account's roles are never ticked here.
+          // ADR-0275: rights come only from the position, so the account's roles are never ticked here.
           rolesReadOnly
           submitLabel={t('common.save')}
           onCancel={close}
@@ -111,7 +111,7 @@ export function UserAccessCard(props: {
   );
 }
 
-/** Which position gives the rights (ADR-0274), and where they may write. */
+/** Which position gives the rights (ADR-0275), and where they may write. */
 function AccessFacts({ user, position }: { user: UserDetail; position: string | null }) {
   const { t } = useTranslation();
   const branches = useBranches();

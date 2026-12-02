@@ -959,7 +959,7 @@ export const routes: RouteObject[] = [
           },
           { path: 'users/:id', handle: { width: 'wide' }, element: <OldUserRedirect /> },
           {
-            // ADR-0274: roles became positions; old links lead to the positions.
+            // ADR-0275: roles became positions; old links lead to the positions.
             path: 'roles',
             handle: { width: 'wide' },
             element: <Navigate to="/hr/positions" replace />,

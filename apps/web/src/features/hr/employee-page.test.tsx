@@ -202,7 +202,7 @@ describe('«Ажилтны бүртгэл», the one staff list (ADR-0145)', () 
     renderApp('/hr/staff/7', fetchMock);
     const user = userEvent.setup();
     expect(await screen.findByRole('heading', { name: 'Дорж Бат' })).toBeInTheDocument();
-    // The rights come from a position only (ADR-0274): without one, the card says so.
+    // The rights come from a position only (ADR-0275): without one, the card says so.
     expect(await screen.findByText(mn.hr.positions.noPositionAccess)).toBeInTheDocument();
     expect(screen.getByText(mn.users.detail.sessions)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: mn.hr.staff.reset.button }));

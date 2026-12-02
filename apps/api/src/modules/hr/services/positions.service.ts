@@ -40,7 +40,7 @@ export interface PositionSalarySchedule {
 export interface Position {
   id: number;
   name: string;
-  /** ADR-0274: the position's own permission set (a role underneath). */
+  /** ADR-0275: the position's own permission set (a role underneath). */
   roleId: number;
   /** What the position lets its staff do, ADMIN's rights included when it grants ADMIN. */
   permissions: string[];
@@ -59,9 +59,9 @@ export interface Position {
 }
 export interface PositionInput {
   name: string;
-  /** Null only on a position that has no salary yet (one carried over from a role, ADR-0274). */
+  /** Null only on a position that has no salary yet (one carried over from a role, ADR-0275). */
   baseSalary: string | null;
-  /** The rights the position gives (ADR-0274); ignored on the ADMIN position. */
+  /** The rights the position gives (ADR-0275); ignored on the ADMIN position. */
   permissions: string[];
   /** Whether the position also gives ADMIN, every right of the system. */
   grantsAdmin: boolean;
@@ -213,7 +213,7 @@ export class PositionsService {
       let positionId = id;
       let roleId: number;
       if (before === null) {
-        // ADR-0274: every position has its own permission set, named after it.
+        // ADR-0275: every position has its own permission set, named after it.
         const role = await this.roleSets.createIn(tx, ctx, {
           name,
           permissions: input.permissions,

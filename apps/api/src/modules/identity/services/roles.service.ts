@@ -89,7 +89,7 @@ export class RolesService {
     return inTransaction(this.db, (tx) => this.createIn(tx, actor, input));
   }
 
-  /** A custom role inside the caller's transaction (a position's own rights, ADR-0274). */
+  /** A custom role inside the caller's transaction (a position's own rights, ADR-0275). */
   async createIn(tx: Tx, actor: AuthContext, input: CustomRoleInput): Promise<RoleView> {
     const name = input.name.trim();
     const permissions = this.assignable(input.permissions);
@@ -117,7 +117,7 @@ export class RolesService {
   }
 
   /**
-   * Changes a role inside the caller's transaction. Since ADR-0274 a role is the rights of one
+   * Changes a role inside the caller's transaction. Since ADR-0275 a role is the rights of one
    * position and carries that position's name, a system role's too (the code keeps its defaults).
    */
   async updateIn(

@@ -49,7 +49,7 @@ import { WorkSitesService } from './services/work-sites.service';
 })
 export class HrModule {}
 
-/** Gives every system role its position before the api serves requests (ADR-0274). */
+/** Gives every system role its position before the api serves requests (ADR-0275). */
 @Injectable()
 export class HrBootstrap implements OnApplicationBootstrap {
   constructor(@Inject(DB) private readonly db: Db) {}

@@ -2,7 +2,7 @@ import { isSystemRole } from '@tugeel/shared/auth';
 import { useTranslation } from 'react-i18next';
 
 /**
- * A role's name: since ADR-0274 a role is a position's rights and carries the position's name; a
+ * A role's name: since ADR-0275 a role is a position's rights and carries the position's name; a
  * system role whose position was never renamed is labelled by its code.
  */
 export function RoleName({ role }: { role: { code: string | null; name: string | null } }) {

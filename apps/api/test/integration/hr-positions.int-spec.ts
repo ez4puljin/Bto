@@ -34,7 +34,7 @@ interface PositionJson {
   grantsAdmin: boolean;
 }
 
-describe('HR positions: a position is the access (ADR-0274), dated salary, legacy rollout', () => {
+describe('HR positions: a position is the access (ADR-0275), dated salary, legacy rollout', () => {
   let app: NestExpressApplication;
   let db: Db;
   let admin: string;

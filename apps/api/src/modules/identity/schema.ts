@@ -77,7 +77,7 @@ export const roles = pgTable(
     /** System roles only (ADMIN, OFFICE, …); custom roles are identified by id and name. */
     code: text('code'),
     /**
-     * A custom role's name; a system role's only once its position is renamed (ADR-0274), else it is
+     * A custom role's name; a system role's only once its position is renamed (ADR-0275), else it is
      * labelled through i18n by code.
      */
     name: text('name'),

@@ -216,7 +216,7 @@ export function StaffPage() {
     const terms = queryTerms(query);
     return (staff.data ?? [])
       .filter((row) => isEmployeeLeft(row) === showLeft)
-      // ADR-0274: the position is the access, so the list is narrowed by position.
+      // ADR-0275: the position is the access, so the list is narrowed by position.
       .filter((row) =>
         roleParam === ''
           ? true

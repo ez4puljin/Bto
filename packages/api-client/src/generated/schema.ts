@@ -20659,7 +20659,7 @@ export interface components {
         HrPosition: {
             id: number;
             name: string;
-            /** @description the position’s own permission set (ADR-0274) */
+            /** @description the position’s own permission set (ADR-0275) */
             roleId: number;
             permissions: string[];
             adminPosition: boolean;
@@ -20678,11 +20678,11 @@ export interface components {
         HrPositionRequest: {
             name: string;
             /**
-             * @description null only while the position has no salary yet (ADR-0274)
+             * @description null only while the position has no salary yet (ADR-0275)
              * @example 1500000.00
              */
             baseSalary: string | null;
-            /** @description the rights the position gives (ADR-0274) */
+            /** @description the rights the position gives (ADR-0275) */
             permissions: string[];
             /** @description the position also gives ADMIN, every right */
             grantsAdmin: boolean;

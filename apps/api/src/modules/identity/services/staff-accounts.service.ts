@@ -150,7 +150,7 @@ export class StaffAccountsService {
 
   /**
    * Whether the account holds any right, and ADMIN (who may change its password, ADR-0145). Since
-   * ADR-0274 every position holds a role, so a role without rights (a position with nothing
+   * ADR-0275 every position holds a role, so a role without rights (a position with nothing
    * ticked) counts as none.
    */
   async heldRoles(tx: Tx, userId: number): Promise<{ any: boolean; admin: boolean }> {

@@ -101,7 +101,7 @@ export function AccountPage() {
               },
               {
                 label: t('auth.account.roles'),
-                // ADR-0274: the position (its role carries the name); ADMIN as a note beside it.
+                // ADR-0275: the position (its role carries the name); ADMIN as a note beside it.
                 value: (
                   <>
                     {me.roles

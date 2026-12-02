@@ -53,7 +53,7 @@ function PermissionLabel({ code }: { code: Permission }) {
 }
 
 /**
- * ADR-0274: a position is the access itself. Its rights are ticked here, module by module, and
+ * ADR-0275: a position is the access itself. Its rights are ticked here, module by module, and
  * reach its staff at once; «Админ» on top gives every right. The ADMIN position is all rights and
  * shows them locked.
  */
@@ -77,7 +77,7 @@ function PositionDialog({
   const [grantsAdmin, setGrantsAdmin] = useState(position?.grantsAdmin ?? false);
   const [errors, setErrors] = useState<{ name?: string; salary?: string }>({});
   const locked = position?.adminPosition ?? false;
-  // A position carried over from a role has no salary yet and may stay so (ADR-0274).
+  // A position carried over from a role has no salary yet and may stay so (ADR-0275).
   const salaryOptional =
     position !== null && position.baseSalary === null && position.nextBaseSalary === null;
   const offered = (catalog.data ?? []).filter(

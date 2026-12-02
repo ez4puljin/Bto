@@ -58,7 +58,7 @@ const receipts = mn.permissions.inventory.receipts.manage;
 const moves = mn.permissions.inventory.moves.manage;
 
 describe('position salary and access catalog', () => {
-  it('creates a position with ticked rights and archives it (ADR-0274)', async () => {
+  it('creates a position with ticked rights and archives it (ADR-0275)', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       ...routes,
       'POST /api/v1/hr/positions': () => json(POSITION, 201),
