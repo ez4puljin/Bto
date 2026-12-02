@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@tugeel/api-client';
-import { FACILITY_PHOTO_SIDE, type FacilityRating } from '@tugeel/shared';
+import { FACILITY_PHOTO_SIDE, type FacilityPhotoKind, type FacilityRating } from '@tugeel/shared';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { localUpload } from '../device/upload-file';
 import { useSignedIn } from '../state/session';
@@ -15,6 +15,9 @@ export type FacilityDayPoint = Schemas['FacilityDayPointDto'];
 export type FacilityPhoto = Schemas['FacilityPhotoDto'];
 export type FacilityStatus = Schemas['FacilityStatusDto'];
 export type FacilityTask = Schemas['FacilityTaskDto'];
+export type FacilityHandover = Schemas['FacilityHandoverDto'];
+export type FacilityReview = Schemas['FacilityReviewDto'];
+export type FacilitySeller = Schemas['FacilitySellerDto'];
 
 const KEY = ['facility'] as const;
 
@@ -121,7 +124,9 @@ export function useSendPhoto() {
   return useMutation({
     mutationFn: async (input: {
       key: string;
-      taskId: number;
+      /** CLEANING when left out: a cleaner's task photo. */
+      kind?: FacilityPhotoKind;
+      taskId?: number;
       uri: string;
       width: number;
       height: number;
@@ -162,10 +167,52 @@ export function useSendPhoto() {
       return unwrap(
         await session.client.POST('/api/v1/facility/photos', {
           params: { header: { 'Idempotency-Key': input.key } },
-          body: { fileId: issued.fileId, taskId: input.taskId, deviceTakenAt: input.shotAt },
+          body: {
+            fileId: issued.fileId,
+            kind: input.kind ?? 'CLEANING',
+            taskId: input.taskId,
+            deviceTakenAt: input.shotAt,
+          },
         }),
       );
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** The organiser's handover sheet of a day (ADR-0273); today when `date` is null. */
+export function useHandover(date: string | null) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'handover', date ?? 'today'],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/facility/handover', {
+          params: { query: date ? { date } : {} },
+        }),
+      ),
+  });
+}
+
+export function useSaveReview() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      sellerId: number;
+      scores: { criterionId: number; rating: FacilityRating }[];
+      note: string | null;
+      photoIds: number[];
+    }) => unwrap(await session.client.PUT('/api/v1/facility/handover/reviews', { body: input })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** The seller's own reviews, newest first. */
+export function useMyReviews() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'myReviews'],
+    queryFn: async () => unwrap(await session.client.GET('/api/v1/facility/handover/mine')),
   });
 }

@@ -147,7 +147,8 @@ export const FILE_KINDS = {
     contentTypes: ['image/jpeg'],
     maxBytes: 2 * 1024 * 1024,
     visibility: 'private',
-    permissions: ['facility.photos.take'],
+    // The cleaner's, the seller's shelf photos and the organiser's evidence (ADR-0273).
+    permissions: ['facility.photos.take', 'facility.shelf.photos', 'facility.checks.record'],
   },
   /**
    * The stamped cleaning photo (ADR-0271), written by the server; public under its random name

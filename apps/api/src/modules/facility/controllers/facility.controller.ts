@@ -21,14 +21,19 @@ import {
   RequirePermission,
 } from '../../identity';
 import {
+  FacilityCriterionDto,
+  FacilityCriterionRequestDto,
   FacilityDayDto,
   FacilityDayQueryDto,
+  FacilityHandoverDto,
   FacilityPhotoDto,
   FacilityPhotoRequestDto,
   FacilityPointDto,
   FacilityPointRequestDto,
   FacilityRatingRequestDto,
   FacilityReadingsRequestDto,
+  FacilityReviewDto,
+  FacilityReviewRequestDto,
   FacilitySetupDto,
   FacilitySetupQueryDto,
   FacilityStatusDto,
@@ -36,14 +41,16 @@ import {
   FacilityTaskRequestDto,
 } from '../dto/facility.dto';
 import { type DayView, FacilityService, type PhotoView } from '../services/facility.service';
+import { HandoverService, type ReviewView } from '../services/handover.service';
 
 const TAKE: Permission = 'facility.photos.take';
 const RECORD: Permission = 'facility.checks.record';
 const SETTINGS: Permission = 'facility.settings.manage';
+const SHELF: Permission = 'facility.shelf.photos';
 
 /**
- * `@RequirePermission` asks for every right it lists; a route for one who holds any of them is
- * `@Authenticated()` and checks here.
+ * `@RequirePermission` asks for every right it lists; these routes are for one who holds any of
+ * them, so they are `@Authenticated()` and check here.
  */
 function requireAny(ctx: AuthContext, ...permissions: Permission[]): void {
   if (!permissions.some((permission) => ctx.permissions.has(permission))) {
@@ -57,6 +64,12 @@ const toPhotoDto = (photo: PhotoView): FacilityPhotoDto => ({
   ...photo,
   takenAt: photo.takenAt.toISOString(),
   ratedAt: photo.ratedAt?.toISOString() ?? null,
+});
+
+const toReviewDto = (review: ReviewView): FacilityReviewDto => ({
+  ...review,
+  reviewedAt: review.reviewedAt.toISOString(),
+  photos: review.photos.map(toPhotoDto),
 });
 
 const toDayDto = (day: DayView): FacilityDayDto => ({
@@ -78,7 +91,10 @@ const toDayDto = (day: DayView): FacilityDayDto => ({
 @ApiTags('facility')
 @Controller('facility')
 export class FacilityController {
-  constructor(private readonly facility: FacilityService) {}
+  constructor(
+    private readonly facility: FacilityService,
+    private readonly handover: HandoverService,
+  ) {}
 
   /** The check points and the cleaning tasks. */
   @Get('setup')
@@ -120,19 +136,25 @@ export class FacilityController {
     return toDayDto(await this.facility.recordReadings(ctx, date, dto.readings));
   }
 
-  /** A cleaner's photo: stamped with the server's date and time and kept small. */
+  /**
+   * A camera photo: a cleaner's task, a seller's counter in the evening, or the organiser's evidence
+   * for a review; stamped with the server's date and time and kept small. The kind's right is
+   * checked by the service.
+   */
   @Post('photos')
-  @RequirePermission(TAKE)
+  @Authenticated()
   @Idempotent()
   @ApiCreatedResponse({ type: FacilityPhotoDto })
   async addPhoto(
     @CurrentUser() ctx: AuthContext,
     @Body() dto: FacilityPhotoRequestDto,
   ): Promise<FacilityPhotoDto> {
+    requireAny(ctx, TAKE, SHELF, RECORD);
     return toPhotoDto(
       await this.facility.addPhoto(ctx, {
+        kind: dto.kind ?? 'CLEANING',
         fileId: dto.fileId,
-        taskId: dto.taskId,
+        taskId: dto.taskId ?? null,
         deviceTakenAt: dto.deviceTakenAt ? new Date(dto.deviceTakenAt) : null,
       }),
     );
@@ -140,12 +162,13 @@ export class FacilityController {
 
   /** The person's own photos of a day (today when left out). */
   @Get('photos/mine')
-  @RequirePermission(TAKE)
+  @Authenticated()
   @ApiOkResponse({ type: [FacilityPhotoDto] })
   async myPhotos(
     @CurrentUser() ctx: AuthContext,
     @Query() query: FacilityDayQueryDto,
   ): Promise<FacilityPhotoDto[]> {
+    requireAny(ctx, TAKE, SHELF);
     return (await this.facility.myPhotos(ctx, query.date ?? businessDate())).map(toPhotoDto);
   }
 
@@ -166,6 +189,80 @@ export class FacilityController {
     @Body() dto: FacilityRatingRequestDto,
   ): Promise<FacilityPhotoDto> {
     return toPhotoDto(await this.facility.rate(ctx, id, dto.rating, dto.note));
+  }
+
+  // ------------------------------------------------------------------ the 16:00 handover (ADR-0273)
+
+  /** A day's handover sheet: the criteria, the sellers and the reviews given. */
+  @Get('handover')
+  @RequirePermission(RECORD)
+  @ApiOkResponse({ type: FacilityHandoverDto })
+  async handoverDay(@Query() query: FacilityDayQueryDto): Promise<FacilityHandoverDto> {
+    const today = businessDate();
+    const date = query.date ?? today;
+    const [criteria, sellers, reviews] = await Promise.all([
+      this.handover.criteria(false),
+      this.handover.sellers(date),
+      this.handover.ofDay(date),
+    ]);
+    return { date, today, criteria, sellers, reviews: reviews.map(toReviewDto) };
+  }
+
+  /** Today's review of a seller; given again the same day it replaces the earlier one. */
+  @Put('handover/reviews')
+  @RequirePermission(RECORD)
+  @ApiOkResponse({ type: FacilityReviewDto })
+  async saveReview(
+    @CurrentUser() ctx: AuthContext,
+    @Body() dto: FacilityReviewRequestDto,
+  ): Promise<FacilityReviewDto> {
+    return toReviewDto(
+      await this.handover.save(ctx, {
+        sellerId: dto.sellerId,
+        scores: dto.scores,
+        note: dto.note,
+        photoIds: dto.photoIds ?? [],
+      }),
+    );
+  }
+
+  /** The seller's own reviews, newest first. */
+  @Get('handover/mine')
+  @RequirePermission(SHELF)
+  @ApiOkResponse({ type: [FacilityReviewDto] })
+  async myReviews(@CurrentUser() ctx: AuthContext): Promise<FacilityReviewDto[]> {
+    return (await this.handover.mine(ctx)).map(toReviewDto);
+  }
+
+  /** Every criterion, archived ones too. */
+  @Get('handover/criteria')
+  @Authenticated()
+  @ApiOkResponse({ type: [FacilityCriterionDto] })
+  criteria(@CurrentUser() ctx: AuthContext): Promise<FacilityCriterionDto[]> {
+    requireAny(ctx, RECORD, SETTINGS);
+    return this.handover.criteria(true);
+  }
+
+  @Post('handover/criteria')
+  @RequirePermission(SETTINGS)
+  @Idempotent()
+  @ApiCreatedResponse({ type: FacilityCriterionDto })
+  createCriterion(
+    @CurrentUser() ctx: AuthContext,
+    @Body() dto: FacilityCriterionRequestDto,
+  ): Promise<FacilityCriterionDto> {
+    return this.handover.saveCriterion(ctx, null, dto);
+  }
+
+  @Put('handover/criteria/:id')
+  @RequirePermission(SETTINGS)
+  @ApiOkResponse({ type: FacilityCriterionDto })
+  updateCriterion(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: FacilityCriterionRequestDto,
+  ): Promise<FacilityCriterionDto> {
+    return this.handover.saveCriterion(ctx, id, dto);
   }
 
   @Post('points')

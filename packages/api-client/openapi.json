@@ -55111,7 +55111,7 @@
             "bearer": []
           }
         ],
-        "summary": "A cleaner's photo: stamped with the server's date and time and kept small.",
+        "summary": "A camera photo: a cleaner's task, a seller's counter in the evening, or the organiser's evidence\nfor a review; stamped with the server's date and time and kept small. The kind's right is\nchecked by the service.",
         "tags": [
           "facility"
         ]
@@ -55264,6 +55264,289 @@
           }
         ],
         "summary": "The organiser's rating of a photo, within its days.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/handover": {
+      "get": {
+        "operationId": "Facility_handoverDay",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; today when left out",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityHandoverDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/handover/reviews": {
+      "put": {
+        "operationId": "Facility_saveReview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityReviewRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityReviewDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Today's review of a seller; given again the same day it replaces the earlier one.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/handover/mine": {
+      "get": {
+        "operationId": "Facility_myReviews",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacilityReviewDto"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The seller's own reviews, newest first.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/handover/criteria": {
+      "get": {
+        "operationId": "Facility_criteria",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacilityCriterionDto"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every criterion, archived ones too.",
+        "tags": [
+          "facility"
+        ]
+      },
+      "post": {
+        "operationId": "Facility_createCriterion",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityCriterionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityCriterionDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/handover/criteria/{id}": {
+      "put": {
+        "operationId": "Facility_updateCriterion",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityCriterionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityCriterionDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "facility"
         ]
@@ -58202,7 +58485,8 @@
           "phone.lines.manage",
           "facility.photos.take",
           "facility.checks.record",
-          "facility.settings.manage"
+          "facility.settings.manage",
+          "facility.shelf.photos"
         ]
       },
       "RoleRef": {
@@ -117281,6 +117565,26 @@
           },
           "myPhotosToday": {
             "type": "number"
+          },
+          "sellersTotal": {
+            "type": "number"
+          },
+          "sellersNotReviewed": {
+            "type": "number"
+          },
+          "handoverDue": {
+            "type": "boolean",
+            "description": "After the handover hour with a seller not reviewed today"
+          },
+          "myShelfPhotosToday": {
+            "type": "number"
+          },
+          "shelfDue": {
+            "type": "boolean",
+            "description": "The evening came and the seller took no shelf photo today"
+          },
+          "reviewedToday": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -117289,7 +117593,13 @@
           "readingsTotal",
           "unratedPhotos",
           "tasksWithoutPhoto",
-          "myPhotosToday"
+          "myPhotosToday",
+          "sellersTotal",
+          "sellersNotReviewed",
+          "handoverDue",
+          "myShelfPhotosToday",
+          "shelfDue",
+          "reviewedToday"
         ]
       },
       "FacilityReadingDto": {
@@ -117420,11 +117730,28 @@
             "type": "string",
             "description": "The business day (Ulaanbaatar)"
           },
+          "kind": {
+            "enum": [
+              "CLEANING",
+              "SHELF",
+              "REVIEW"
+            ],
+            "type": "string",
+            "description": "CLEANING (a cleaner’s task), SHELF (a seller’s counter) or REVIEW (evidence)"
+          },
           "taskId": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "The cleaning task (CLEANING only)"
           },
           "taskName": {
-            "type": "string"
+            "type": "string",
+            "description": "The task’s name, or what the photo is"
+          },
+          "reviewId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The review it documents"
           },
           "url": {
             "type": "string",
@@ -117474,8 +117801,10 @@
         "required": [
           "id",
           "checkDate",
+          "kind",
           "taskId",
           "taskName",
+          "reviewId",
           "url",
           "takenAt",
           "takenById",
@@ -117592,9 +117921,19 @@
             "minimum": 1,
             "description": "The upload of kind facility.photo_upload"
           },
+          "kind": {
+            "enum": [
+              "CLEANING",
+              "SHELF",
+              "REVIEW"
+            ],
+            "type": "string",
+            "description": "CLEANING when left out"
+          },
           "taskId": {
             "type": "number",
-            "minimum": 1
+            "minimum": 1,
+            "description": "The cleaning task; required for CLEANING"
           },
           "deviceTakenAt": {
             "type": "string",
@@ -117602,8 +117941,7 @@
           }
         },
         "required": [
-          "fileId",
-          "taskId"
+          "fileId"
         ]
       },
       "FacilityRatingRequestDto": {
@@ -117625,6 +117963,245 @@
         },
         "required": [
           "rating"
+        ]
+      },
+      "FacilityCriterionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sortOrder",
+          "active"
+        ]
+      },
+      "FacilitySellerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "reviewed": {
+            "type": "boolean",
+            "description": "Reviewed on that day already"
+          },
+          "shelfPhotos": {
+            "type": "number",
+            "description": "Shelf photos the seller took that day"
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "reviewed",
+          "shelfPhotos"
+        ]
+      },
+      "FacilityScoreDto": {
+        "type": "object",
+        "properties": {
+          "criterionId": {
+            "type": "number"
+          },
+          "criterionName": {
+            "type": "string"
+          },
+          "rating": {
+            "enum": [
+              "GOOD",
+              "FAIR",
+              "POOR"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "criterionId",
+          "criterionName",
+          "rating"
+        ]
+      },
+      "FacilityReviewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "reviewDate": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "number"
+          },
+          "sellerName": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "type": "string"
+          },
+          "reviewedByName": {
+            "type": "string"
+          },
+          "scores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityScoreDto"
+            }
+          },
+          "photos": {
+            "description": "The organiser’s evidence photos",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityPhotoDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "reviewDate",
+          "sellerId",
+          "sellerName",
+          "note",
+          "reviewedAt",
+          "reviewedByName",
+          "scores",
+          "photos"
+        ]
+      },
+      "FacilityHandoverDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "criteria": {
+            "description": "The active criteria",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityCriterionDto"
+            }
+          },
+          "sellers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilitySellerDto"
+            }
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityReviewDto"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "today",
+          "criteria",
+          "sellers",
+          "reviews"
+        ]
+      },
+      "FacilityScoreInputDto": {
+        "type": "object",
+        "properties": {
+          "criterionId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "rating": {
+            "enum": [
+              "GOOD",
+              "FAIR",
+              "POOR"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "criterionId",
+          "rating"
+        ]
+      },
+      "FacilityReviewRequestDto": {
+        "type": "object",
+        "properties": {
+          "sellerId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "scores": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityScoreInputDto"
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          },
+          "photoIds": {
+            "maxItems": 10,
+            "description": "The organiser’s REVIEW photos of today to attach",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "sellerId",
+          "scores"
+        ]
+      },
+      "FacilityCriterionRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "sortOrder",
+          "active"
         ]
       },
       "FacilityPointRequestDto": {
