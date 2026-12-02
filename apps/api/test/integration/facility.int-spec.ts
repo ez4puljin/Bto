@@ -143,6 +143,10 @@ describe('«Орчны хяналт»: readings, stamped cleaning photos and rat
     await http().get('/api/v1/facility/day').set(bearer(cleaner)).expect(403);
     await http().get('/api/v1/facility/day').set(bearer(outsider)).expect(403);
     await http().get('/api/v1/facility/photos/mine').set(bearer(organiser)).expect(403);
+    // The task list is the cleaner's and the organiser's alike.
+    await http().get('/api/v1/facility/setup').set(bearer(cleaner)).expect(200);
+    await http().get('/api/v1/facility/setup').set(bearer(organiser)).expect(200);
+    await http().get('/api/v1/facility/setup').set(bearer(outsider)).expect(403);
     const nothing = await status(outsider);
     expect(nothing).toMatchObject({ missingReadings: 0, unratedPhotos: 0, tasksWithoutPhoto: 0 });
     const sheet = await day(organiser);

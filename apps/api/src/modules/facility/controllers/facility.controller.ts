@@ -10,7 +10,9 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import type { Permission } from '@tugeel/shared/auth';
 import { businessDate } from '@tugeel/shared/time';
+import { AppError } from '../../../common/errors/app-error';
 import {
   Authenticated,
   type AuthContext,
@@ -35,9 +37,21 @@ import {
 } from '../dto/facility.dto';
 import { type DayView, FacilityService, type PhotoView } from '../services/facility.service';
 
-const TAKE = 'facility.photos.take';
-const RECORD = 'facility.checks.record';
-const SETTINGS = 'facility.settings.manage';
+const TAKE: Permission = 'facility.photos.take';
+const RECORD: Permission = 'facility.checks.record';
+const SETTINGS: Permission = 'facility.settings.manage';
+
+/**
+ * `@RequirePermission` asks for every right it lists; a route for one who holds any of them is
+ * `@Authenticated()` and checks here.
+ */
+function requireAny(ctx: AuthContext, ...permissions: Permission[]): void {
+  if (!permissions.some((permission) => ctx.permissions.has(permission))) {
+    throw new AppError('FORBIDDEN', 'none of the rights this route takes', {
+      reason: 'PERMISSION',
+    });
+  }
+}
 
 const toPhotoDto = (photo: PhotoView): FacilityPhotoDto => ({
   ...photo,
@@ -68,9 +82,13 @@ export class FacilityController {
 
   /** The check points and the cleaning tasks. */
   @Get('setup')
-  @RequirePermission(RECORD, TAKE, SETTINGS)
+  @Authenticated()
   @ApiOkResponse({ type: FacilitySetupDto })
-  setup(@Query() query: FacilitySetupQueryDto): Promise<FacilitySetupDto> {
+  setup(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: FacilitySetupQueryDto,
+  ): Promise<FacilitySetupDto> {
+    requireAny(ctx, RECORD, TAKE, SETTINGS);
     return this.facility.setup(query.includeArchived === 'true');
   }
 
