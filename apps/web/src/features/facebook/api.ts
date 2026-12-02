@@ -24,6 +24,7 @@ export const FACEBOOK_KEYS = {
   lists: [...ROOT, 'conversations'] as const,
   list: (unread: boolean) => [...ROOT, 'conversations', unread] as const,
   one: (id: number) => [...ROOT, 'conversation', id] as const,
+  picture: (id: number) => [...ROOT, 'picture', id] as const,
   messages: (id: number) => [...ROOT, 'messages', id] as const,
   unread: [...ROOT, 'unread'] as const,
   settings: [...ROOT, 'settings'] as const,
@@ -61,6 +62,31 @@ export function useFacebookUnread(enabled = true) {
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/facebook/unread', { signal })),
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
+  });
+}
+
+/** The person's profile picture as a data URL, or null when Meta does not show it. */
+export function useFacebookPicture(id: number) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: FACEBOOK_KEYS.picture(id),
+    queryFn: async ({ signal }) => {
+      const { data } = await api.GET('/api/v1/facebook/conversations/{id}/picture', {
+        params: { path: { id } },
+        parseAs: 'blob',
+        signal,
+      });
+      if (!(data instanceof Blob) || data.size === 0) return null;
+      return await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(data);
+      });
+    },
+    staleTime: 60 * 60 * 1000,
+    gcTime: 6 * 60 * 60 * 1000,
+    retry: false,
   });
 }
 

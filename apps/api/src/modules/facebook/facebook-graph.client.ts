@@ -71,6 +71,28 @@ const POST_FIELDS = [
   'comments.summary(total_count).limit(0)',
 ].join(',');
 
+export interface PersonPicture {
+  bytes: Buffer;
+  contentType: string;
+}
+
+const PICTURE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const PICTURE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Meta serves profile pictures from its own hosts over https; nothing else is fetched. */
+export function isMetaPictureLink(link: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.port !== '') return false;
+  return ['fbsbx.com', 'fbcdn.net', 'facebook.com'].some(
+    (host) => url.hostname === host || url.hostname.endsWith(`.${host}`),
+  );
+}
+
 const COMMENT_FIELDS = 'id,message,from{id,name},created_time';
 
 /**
@@ -114,6 +136,36 @@ export class FacebookGraphClient {
       if (!(error instanceof FacebookError)) throw error;
     }
     return this.participantName(psid);
+  }
+
+  /**
+   * A person's profile picture, read through Meta's short-lived `profile_pic` link. Meta answers it
+   * only for the app's own people until the app has «Business Asset User Profile Access»; null
+   * otherwise. Only Meta's own picture hosts are fetched, and only an image of at most 2 MB.
+   */
+  async personPicture(psid: string): Promise<PersonPicture | null> {
+    let link: string;
+    try {
+      const body = await this.call('GET', `/${encodeURIComponent(psid)}?fields=profile_pic`);
+      link = textOf(body.profile_pic);
+    } catch (error: unknown) {
+      if (error instanceof FacebookError) return null;
+      throw error;
+    }
+    if (!isMetaPictureLink(link)) return null;
+    try {
+      const response = await this.fetchFn(link, {
+        method: 'GET',
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      const contentType = (response.headers.get('content-type') ?? '').split(';')[0]?.trim() ?? '';
+      if (!response.ok || !PICTURE_TYPES.has(contentType)) return null;
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length === 0 || bytes.length > PICTURE_MAX_BYTES) return null;
+      return { bytes, contentType };
+    } catch {
+      return null;
+    }
   }
 
   /**
