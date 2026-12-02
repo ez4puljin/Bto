@@ -470,13 +470,19 @@ function LinesTable(props: {
                 className={entry ? undefined : 'whitespace-normal'}
                 title={
                   entry
-                    ? shape.sku
-                      ? line.productName
-                      : `${line.productSku} ${line.productName}`
+                    ? `${shape.sku ? '' : `${line.productSku} `}${line.productName}${
+                        line.barcode ? ` (${line.barcode})` : ''
+                      }`
                     : undefined
                 }
               >
                 {line.productName}
+                {/* Its barcode after the name, in brackets (owner 2026-12-02). */}
+                {line.barcode ? (
+                  <span className="font-mono text-[0.8125rem] text-muted-foreground">
+                    {` (${line.barcode})`}
+                  </span>
+                ) : null}
               </TableCell>
               {shape.warehouse ? (
                 <TableCell title={entry ? line.warehouseName : undefined}>
