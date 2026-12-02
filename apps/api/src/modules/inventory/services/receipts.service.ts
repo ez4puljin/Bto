@@ -1128,6 +1128,14 @@ export class ReceiptsService implements OnModuleInit {
       lines.map((line) => line.productId),
       true,
     );
+    // A draft saved before ADR-0153 has no number yet: it gets today's R-YYYYMMDD-NNNN here, never
+    // the stock posting's yearly GR- number.
+    if (header.number === null) {
+      await tx
+        .update(goodsReceipts)
+        .set({ number: await this.allocateNumber(tx) })
+        .where(eq(goodsReceipts.id, id));
+    }
     const result = await this.posting.post(tx, ctx, {
       docs: [{ docType: 'GR', docId: id, expectedStatus: 'DRAFT', nextStatus: 'POSTED' }],
       movements: lines.map((line) => ({
