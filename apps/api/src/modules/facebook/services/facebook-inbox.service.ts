@@ -34,6 +34,8 @@ export interface FacebookMessageView {
   /** The staff member who wrote it in Bto; null for the person's messages and Facebook's own inbox. */
   sentByName: string | null;
   sentInBto: boolean;
+  /** Sent by the model on its own (the AUTO mode). */
+  byAi: boolean;
   sentAt: Date;
 }
 
@@ -56,10 +58,13 @@ export class FacebookInboxService {
    * Stores the messages of one webhook call; a message already kept (by Meta's `mid`) is skipped.
    * Returns the people whose name is not known yet.
    */
-  async store(messages: readonly WebhookMessage[]): Promise<string[]> {
-    if (messages.length === 0) return [];
+  async store(
+    messages: readonly WebhookMessage[],
+  ): Promise<{ unnamed: string[]; incoming: number[] }> {
+    if (messages.length === 0) return { unnamed: [], incoming: [] };
     return inTransaction(this.db, async (tx) => {
       const unnamed = new Set<string>();
+      const incomingIds = new Set<number>();
       for (const message of messages) {
         const conversation = await this.conversationOf(tx, message.psid, message.sentAt);
         const [inserted] = await tx
@@ -90,8 +95,9 @@ export class FacebookInboxService {
           })
           .where(eq(facebookConversations.id, conversation.id));
         if (conversation.name === null) unnamed.add(message.psid);
+        if (incoming) incomingIds.add(conversation.id);
       }
-      return [...unnamed];
+      return { unnamed: [...unnamed], incoming: [...incomingIds] };
     });
   }
 
@@ -105,11 +111,15 @@ export class FacebookInboxService {
   /** A reply sent from Bto; the echo Meta sends of it later is skipped by its `mid`. */
   async recordReply(
     conversationId: number,
-    userId: number,
+    userId: number | null,
     mid: string,
-    body: string,
+    body: string | null,
+    attachments: WebhookAttachment[] = [],
+    inTx?: (tx: Tx) => Promise<void>,
   ): Promise<FacebookMessageView> {
+    const byAi = userId === null;
     const now = new Date();
+    const preview = body ?? previewOf({ text: null, attachments });
     const [row] = await inTransaction(this.db, async (tx) => {
       const rows = await tx
         .insert(facebookMessages)
@@ -118,25 +128,34 @@ export class FacebookInboxService {
           mid: mid || null,
           direction: 'OUT',
           body,
+          attachments: attachments.length > 0 ? attachments : null,
           sentBy: userId,
+          byAi,
           sentAt: now,
         })
         .onConflictDoNothing()
         .returning();
       await tx
         .update(facebookConversations)
-        .set({ lastMessageAt: now, lastMessageText: body.slice(0, 200), unread: 0 })
+        .set({
+          lastMessageAt: now,
+          lastMessageText: preview.slice(0, 200),
+          // The model's answer leaves the conversation unread: no person has seen it yet.
+          ...(byAi ? {} : { unread: 0 }),
+        })
         .where(eq(facebookConversations.id, conversationId));
+      if (inTx) await inTx(tx);
       return rows;
     });
-    const names = await this.names.namesOf([userId]);
+    const names = userId === null ? new Map<number, string>() : await this.names.namesOf([userId]);
     return {
       id: row?.id ?? 0,
       direction: 'OUT',
       body,
-      attachments: [],
-      sentByName: names.get(userId) ?? null,
+      attachments,
+      sentByName: userId === null ? null : (names.get(userId) ?? null),
       sentInBto: true,
+      byAi,
       sentAt: now,
     };
   }
@@ -214,7 +233,8 @@ export class FacebookInboxService {
         body: row.body,
         attachments: Array.isArray(row.attachments) ? (row.attachments as WebhookAttachment[]) : [],
         sentByName: row.sentBy ? (names.get(row.sentBy) ?? null) : null,
-        sentInBto: row.sentBy !== null,
+        sentInBto: row.sentBy !== null || row.byAi,
+        byAi: row.byAi,
         sentAt: row.sentAt,
       })),
     };

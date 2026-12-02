@@ -55209,6 +55209,116 @@
         ]
       }
     },
+    "/api/v1/facebook/conversations/{id}/files": {
+      "post": {
+        "operationId": "Facebook_sendFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacebookSendFileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookMessage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/conversations/{id}/draft": {
+      "post": {
+        "operationId": "Facebook_draft",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookDraft"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The model drafts a reply; nothing is sent.",
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
     "/api/v1/facebook/posts": {
       "post": {
         "operationId": "Facebook_publish",
@@ -61449,7 +61559,8 @@
               "facility.cleaning_photo",
               "finance.bank_statement",
               "ebarimt.source",
-              "imports.source"
+              "imports.source",
+              "facebook.attachment"
             ],
             "type": "string"
           },
@@ -61461,7 +61572,7 @@
           "sizeBytes": {
             "type": "number",
             "minimum": 1,
-            "maximum": 16777216
+            "maximum": 26214400
           }
         },
         "required": [
@@ -119157,6 +119268,14 @@
             "nullable": true,
             "description": "The company’s public Facebook group"
           },
+          "aiMode": {
+            "enum": [
+              "DRAFT",
+              "AUTO"
+            ],
+            "type": "string",
+            "description": "DRAFT: the model drafts; AUTO: it sends"
+          },
           "hasPageToken": {
             "type": "boolean"
           },
@@ -119210,6 +119329,7 @@
           "pageId",
           "pageName",
           "groupUrl",
+          "aiMode",
           "hasPageToken",
           "hasAppSecret",
           "pageTokenMask",
@@ -119247,6 +119367,13 @@
             "nullable": true,
             "maxLength": 300,
             "description": "The company’s public group (https://www.facebook.com/groups/…); null or empty removes it"
+          },
+          "aiMode": {
+            "enum": [
+              "DRAFT",
+              "AUTO"
+            ],
+            "type": "string"
           }
         }
       },
@@ -119341,6 +119468,11 @@
           "url": {
             "type": "string",
             "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "The name of a file sent from Bto"
           }
         },
         "required": [
@@ -119379,6 +119511,10 @@
             "type": "boolean",
             "description": "Written in Bto (false: the person, or Facebook’s own inbox)"
           },
+          "byAi": {
+            "type": "boolean",
+            "description": "Sent by the model on its own (the AUTO mode)"
+          },
           "sentAt": {
             "type": "string",
             "format": "date-time"
@@ -119391,6 +119527,7 @@
           "attachments",
           "sentByName",
           "sentInBto",
+          "byAi",
           "sentAt"
         ]
       },
@@ -119419,6 +119556,38 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4000
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "FacebookSendFileRequest": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "An uploaded file of kind facebook.attachment"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The file’s name as the person will see it"
+          }
+        },
+        "required": [
+          "fileId",
+          "name"
+        ]
+      },
+      "FacebookDraft": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "A reply drafted by the model, for a person to check and send"
           }
         },
         "required": [

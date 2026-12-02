@@ -189,6 +189,22 @@ export const FILE_KINDS = {
     visibility: 'private',
     permissions: ['imports.manage'],
   },
+  /**
+   * A file a staff member sends a person in «Facebook мессеж» (owner 2026-12-03): a picture, a PDF
+   * or a spreadsheet, at most Messenger's 25 MB; private, read once by the server to send it.
+   */
+  'facebook.attachment': {
+    contentTypes: [
+      ...IMAGE_TYPES,
+      'image/gif',
+      PDF_CONTENT_TYPE,
+      XLSX_CONTENT_TYPE,
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ],
+    maxBytes: 25 * 1024 * 1024,
+    visibility: 'private',
+    permissions: ['facebook.messages.answer'],
+  },
 } as const satisfies Record<string, FileKindDefinition>;
 
 export type FileKind = keyof typeof FILE_KINDS;

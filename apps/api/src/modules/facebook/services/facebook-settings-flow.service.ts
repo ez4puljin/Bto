@@ -14,7 +14,7 @@ import {
   FacebookError,
   FacebookGraphClient,
 } from '../facebook-graph.client';
-import { facebookSettings } from '../schema';
+import { type FacebookAiMode, facebookSettings } from '../schema';
 
 /** Bind each sealed value to its column (the secret also seals Erkhet's, erxes's and WeSend's). */
 const TOKEN_CONTEXT = 'facebook_settings.page_token';
@@ -33,6 +33,8 @@ export interface FacebookSettingsView {
   pageName: string | null;
   /** The company's public group, offered when a post is shared. */
   groupUrl: string | null;
+  /** How the model answers Messenger: DRAFT for a person to send, AUTO on its own. */
+  aiMode: FacebookAiMode;
   hasPageToken: boolean;
   hasAppSecret: boolean;
   /** The saved token's and app secret's first characters, then **** (never the whole value). */
@@ -56,6 +58,7 @@ export interface FacebookSettingsInput {
   appSecret?: string | null;
   /** The company's public group (https://www.facebook.com/groups/…); null or '' removes it. */
   groupUrl?: string | null;
+  aiMode?: FacebookAiMode;
 }
 
 /** A Facebook group's address, as the settings save it. */
@@ -96,6 +99,7 @@ export class FacebookSettingsFlowService {
       pageId: row.pageId,
       pageName: row.pageName,
       groupUrl: row.groupUrl,
+      aiMode: row.aiMode,
       hasPageToken: Boolean(row.pageTokenSealed),
       hasAppSecret: Boolean(row.appSecretSealed),
       pageTokenMask: maskSecret(token),
@@ -155,6 +159,7 @@ export class FacebookSettingsFlowService {
         }
         next.groupUrl = url || null;
       }
+      if (input.aiMode !== undefined) next.aiMode = input.aiMode;
       if (input.appSecret === null) next.appSecretSealed = null;
       else if (typeof input.appSecret === 'string' && secret) {
         next.appSecretSealed = seal(input.appSecret.trim(), secret, APP_SECRET_CONTEXT);
@@ -173,6 +178,7 @@ export class FacebookSettingsFlowService {
           pageName: next.pageName === undefined ? (before?.pageName ?? null) : next.pageName,
           pageTokenChanged: input.pageToken !== undefined,
           appSecretChanged: input.appSecret !== undefined,
+          aiMode: next.aiMode ?? before?.aiMode ?? 'DRAFT',
           groupUrl: next.groupUrl === undefined ? (before?.groupUrl ?? null) : next.groupUrl,
         },
       });
@@ -206,6 +212,14 @@ export class FacebookSettingsFlowService {
   }
 
   /** The connection or 409 FACEBOOK_NOT_CONNECTED. */
+  async aiMode(): Promise<FacebookAiMode> {
+    const [row] = await this.db
+      .select({ aiMode: facebookSettings.aiMode })
+      .from(facebookSettings)
+      .where(eq(facebookSettings.id, 1));
+    return row?.aiMode ?? 'DRAFT';
+  }
+
   /** The company's public group, or null. */
   async groupUrl(): Promise<string | null> {
     const [row] = await this.db

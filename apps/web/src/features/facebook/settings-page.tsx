@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { FormFooter, FormRow, FormSection } from '@/components/form';
+import { SegmentedControl } from '@/components/list';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
@@ -34,6 +35,8 @@ function CopyField({ id, value }: { id: string; value: string }) {
   );
 }
 
+const AI_MODES = ['DRAFT', 'AUTO'] as const;
+
 function SettingsForm({ settings }: { settings: FacebookSettings }) {
   const { t } = useTranslation();
   const update = useUpdateFacebookSettings();
@@ -42,6 +45,8 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
   const [pageToken, setPageToken] = useState('');
   const [groupUrl, setGroupUrl] = useState(settings.groupUrl ?? '');
   const groupChanged = groupUrl.trim() !== (settings.groupUrl ?? '');
+  const [aiMode, setAiMode] = useState(settings.aiMode);
+  const aiChanged = aiMode !== settings.aiMode;
   const webhookUrl = `${window.location.origin}${settings.webhookPath}`;
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -50,6 +55,7 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
         ...(appSecret.trim() ? { appSecret: appSecret.trim() } : {}),
         ...(pageToken.trim() ? { pageToken: pageToken.trim() } : {}),
         ...(groupChanged ? { groupUrl: groupUrl.trim() || null } : {}),
+        ...(aiChanged ? { aiMode } : {}),
       });
       setAppSecret('');
       setPageToken('');
@@ -143,6 +149,23 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
         </FormRow>
       </FormSection>
       <FormSection
+        title={t('facebook.settings.aiTitle')}
+        description={t('facebook.settings.aiHint')}
+      >
+        <div className="flex flex-col gap-2 px-4 py-3">
+          <SegmentedControl
+            options={AI_MODES}
+            value={aiMode}
+            name={t('facebook.settings.aiTitle')}
+            label={(value) => t(`facebook.settings.aiModes.${value}`)}
+            onChange={setAiMode}
+          />
+          <p className="text-sm text-muted-foreground">
+            {t(`facebook.settings.aiModeHint.${aiMode}`)}
+          </p>
+        </div>
+      </FormSection>
+      <FormSection
         title={t('facebook.settings.groupTitle')}
         description={t('facebook.settings.groupHint')}
       >
@@ -169,7 +192,7 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
         <Button
           type="submit"
           pending={update.isPending}
-          disabled={!appSecret.trim() && !pageToken.trim() && !groupChanged}
+          disabled={!appSecret.trim() && !pageToken.trim() && !groupChanged && !aiChanged}
         >
           {t('common.save')}
         </Button>

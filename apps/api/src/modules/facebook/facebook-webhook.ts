@@ -7,6 +7,8 @@
 export interface WebhookAttachment {
   type: string;
   url: string | null;
+  /** The file's name, for a file a staff member sent from Bto (Meta gives none). */
+  name?: string | null;
 }
 
 export interface WebhookMessage {

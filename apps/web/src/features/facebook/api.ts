@@ -8,6 +8,7 @@ import {
 import { type components, idempotencyKey } from '@tugeel/api-client';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
+import { uploadFile } from '@/lib/upload';
 
 type Schemas = components['schemas'];
 export type FacebookConversation = Schemas['FacebookConversation'];
@@ -121,6 +122,31 @@ export function useFacebookMutations() {
         refresh(input.id);
       },
     }),
+    /** A file uploaded first (kind facebook.attachment), then sent; one key per picked file. */
+    sendFile: useMutation({
+      mutationFn: async (input: { id: number; file: File; key: string }) => {
+        const fileId = await uploadFile(api, 'facebook.attachment', input.file);
+        return unwrap(
+          await api.POST('/api/v1/facebook/conversations/{id}/files', {
+            params: { path: { id: input.id }, header: idempotencyKey(input.key) },
+            body: { fileId, name: input.file.name },
+          }),
+        );
+      },
+      onSuccess: (_message, input) => {
+        void queryClient.invalidateQueries({ queryKey: FACEBOOK_KEYS.messages(input.id) });
+        refresh(input.id);
+      },
+    }),
+    /** The model drafts an answer; nothing is sent. */
+    draft: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(
+          await api.POST('/api/v1/facebook/conversations/{id}/draft', {
+            params: { path: { id } },
+          }),
+        ),
+    }),
     read: useMutation({
       mutationFn: async (id: number) => {
         const result = await api.POST('/api/v1/facebook/conversations/{id}/read', {
@@ -134,10 +160,11 @@ export function useFacebookMutations() {
   };
 }
 
-export function useFacebookSettings() {
+export function useFacebookSettings(enabled = true) {
   const api = useApiClient();
   return useQuery({
     queryKey: FACEBOOK_KEYS.settings,
+    enabled,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/facebook/settings', { signal })),
   });
 }

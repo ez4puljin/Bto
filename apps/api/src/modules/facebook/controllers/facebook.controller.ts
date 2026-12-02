@@ -18,6 +18,8 @@ import {
   FacebookCommentDto,
   FacebookCommentRequestDto,
   FacebookConversationDto,
+  FacebookDraftDto,
+  FacebookSendFileDto,
   FacebookConversationPageDto,
   FacebookConversationsQueryDto,
   FacebookMessageDto,
@@ -125,6 +127,30 @@ export class FacebookController {
     @Body() body: FacebookReplyDto,
   ): Promise<FacebookMessageDto> {
     return this.flow.reply(ctx, id, body.text);
+  }
+
+  @Post('conversations/:id/files')
+  @RequirePermission(ANSWER)
+  @Idempotent()
+  @ApiCreatedResponse({ type: FacebookMessageDto })
+  sendFile(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: FacebookSendFileDto,
+  ): Promise<FacebookMessageDto> {
+    return this.flow.sendFile(ctx, id, body.fileId, body.name);
+  }
+
+  /** The model drafts a reply; nothing is sent. */
+  @Post('conversations/:id/draft')
+  @HttpCode(200)
+  @RequirePermission(ANSWER)
+  @ApiOkResponse({ type: FacebookDraftDto })
+  async draft(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<FacebookDraftDto> {
+    return { text: await this.flow.draft(ctx, id) };
   }
 
   @Post('posts')
