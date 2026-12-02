@@ -13913,6 +13913,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facebook/posts/caption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A post's text drafted by the model from the picture (ADR-0276); the person edits it. */
+        post: operations["Facebook_caption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facebook/page-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Page's latest posts with their counts, as Meta reports them now (ADR-0276). */
+        get: operations["Facebook_pagePostList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facebook/page-posts/{postId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Facebook_postComments"];
+        put?: never;
+        post: operations["Facebook_comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/price-labels/tills": {
         parameters: {
             query?: never;
@@ -32156,6 +32206,48 @@ export interface components {
             failure: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        FacebookCaptionRequest: {
+            /** @description The kept marketing picture */
+            imageId: number;
+            /** @description What the post should say */
+            note?: string | null;
+        };
+        FacebookCaption: {
+            caption: string;
+        };
+        FacebookPagePost: {
+            id: string;
+            message: string | null;
+            createdTime: string;
+            permalinkUrl: string | null;
+            picture: string | null;
+            reactions: number;
+            comments: number;
+            shares: number;
+            /** @description People who saw it; null when Meta will not say */
+            viewers: number | null;
+        };
+        FacebookPagePostPage: {
+            data: components["schemas"]["FacebookPagePost"][];
+            nextCursor: string | null;
+        };
+        FacebookComment: {
+            id: string;
+            message: string;
+            fromName: string | null;
+            /** @description Written by the Page itself */
+            fromPage: boolean;
+            createdTime: string;
+            replies: components["schemas"]["FacebookComment"][];
+        };
+        FacebookCommentRequest: {
+            message: string;
+            /** @description The comment answered; null comments on the post */
+            parentId?: string | null;
+        };
+        FacebookCommentCreated: {
+            id: string;
         };
         PriceLabelTill: {
             id: number;
@@ -65746,6 +65838,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FacebookPost"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facebook_caption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacebookCaptionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacebookCaption"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facebook_pagePostList: {
+        parameters: {
+            query?: {
+                /** @description Meta’s cursor of the next page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacebookPagePostPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facebook_postComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacebookComment"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facebook_comment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacebookCommentRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacebookCommentCreated"];
                 };
             };
             /** @description RFC 9457 problem details */

@@ -6,6 +6,7 @@ import { FacebookWebhookController } from './controllers/facebook-webhook.contro
 import { FACEBOOK_FETCH, type FacebookFetch } from './facebook-graph.client';
 import { FacebookInboxFlowService } from './services/facebook-inbox-flow.service';
 import { FacebookInboxService } from './services/facebook-inbox.service';
+import { FacebookPagePostsFlowService } from './services/facebook-page-posts-flow.service';
 import { FacebookPostFlowService } from './services/facebook-post-flow.service';
 import { FacebookSettingsFlowService } from './services/facebook-settings-flow.service';
 
@@ -20,6 +21,7 @@ const SERVICES = [
   FacebookInboxService,
   FacebookInboxFlowService,
   FacebookPostFlowService,
+  FacebookPagePostsFlowService,
 ];
 
 /**

@@ -12,12 +12,19 @@ import {
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
 import {
+  FacebookCaptionDto,
+  FacebookCaptionRequestDto,
+  FacebookCommentCreatedDto,
+  FacebookCommentDto,
+  FacebookCommentRequestDto,
   FacebookConversationDto,
   FacebookConversationPageDto,
   FacebookConversationsQueryDto,
   FacebookMessageDto,
   FacebookMessagePageDto,
   FacebookMessagesQueryDto,
+  FacebookPagePostPageDto,
+  FacebookPagePostsQueryDto,
   FacebookPostDto,
   FacebookPostRequestDto,
   FacebookReplyDto,
@@ -27,6 +34,7 @@ import {
 } from '../dto/facebook.dto';
 import { FacebookInboxFlowService } from '../services/facebook-inbox-flow.service';
 import { FacebookInboxService } from '../services/facebook-inbox.service';
+import { FacebookPagePostsFlowService } from '../services/facebook-page-posts-flow.service';
 import { FacebookPostFlowService } from '../services/facebook-post-flow.service';
 import { FacebookSettingsFlowService } from '../services/facebook-settings-flow.service';
 
@@ -46,6 +54,7 @@ export class FacebookController {
     private readonly inbox: FacebookInboxService,
     private readonly flow: FacebookInboxFlowService,
     private readonly posts: FacebookPostFlowService,
+    private readonly pagePosts: FacebookPagePostsFlowService,
   ) {}
 
   @Get('settings')
@@ -134,5 +143,44 @@ export class FacebookController {
   @ApiOkResponse({ type: [FacebookPostDto] })
   postsOfImage(@Param('imageId', ParseIntPipe) imageId: number): Promise<FacebookPostDto[]> {
     return this.posts.ofImage(imageId);
+  }
+
+  /** A post's text drafted by the model from the picture (ADR-0276); the person edits it. */
+  @Post('posts/caption')
+  @HttpCode(200)
+  @RequirePermission(PUBLISH)
+  @ApiOkResponse({ type: FacebookCaptionDto })
+  async caption(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: FacebookCaptionRequestDto,
+  ): Promise<FacebookCaptionDto> {
+    return { caption: await this.pagePosts.caption(ctx, body.imageId, body.note ?? null) };
+  }
+
+  /** The Page's latest posts with their counts, as Meta reports them now (ADR-0276). */
+  @Get('page-posts')
+  @RequirePermission(PUBLISH)
+  @ApiOkResponse({ type: FacebookPagePostPageDto })
+  pagePostList(@Query() query: FacebookPagePostsQueryDto): Promise<FacebookPagePostPageDto> {
+    return this.pagePosts.list(query.after ?? null);
+  }
+
+  @Get('page-posts/:postId/comments')
+  @RequirePermission(PUBLISH)
+  @ApiOkResponse({ type: [FacebookCommentDto] })
+  postComments(@Param('postId') postId: string): Promise<FacebookCommentDto[]> {
+    return this.pagePosts.comments(postId);
+  }
+
+  @Post('page-posts/:postId/comments')
+  @RequirePermission(PUBLISH)
+  @Idempotent()
+  @ApiCreatedResponse({ type: FacebookCommentCreatedDto })
+  comment(
+    @CurrentUser() ctx: AuthContext,
+    @Param('postId') postId: string,
+    @Body() body: FacebookCommentRequestDto,
+  ): Promise<FacebookCommentCreatedDto> {
+    return this.pagePosts.comment(ctx, postId, body.parentId ?? null, body.message);
   }
 }

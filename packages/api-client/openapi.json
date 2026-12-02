@@ -55312,6 +55312,211 @@
         ]
       }
     },
+    "/api/v1/facebook/posts/caption": {
+      "post": {
+        "operationId": "Facebook_caption",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacebookCaptionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookCaption"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A post's text drafted by the model from the picture (ADR-0276); the person edits it.",
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/page-posts": {
+      "get": {
+        "operationId": "Facebook_pagePostList",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Meta’s cursor of the next page",
+            "schema": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookPagePostPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The Page's latest posts with their counts, as Meta reports them now (ADR-0276).",
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
+    "/api/v1/facebook/page-posts/{postId}/comments": {
+      "get": {
+        "operationId": "Facebook_postComments",
+        "parameters": [
+          {
+            "name": "postId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacebookComment"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      },
+      "post": {
+        "operationId": "Facebook_comment",
+        "parameters": [
+          {
+            "name": "postId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacebookCommentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacebookCommentCreated"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facebook"
+        ]
+      }
+    },
     "/api/v1/price-labels/tills": {
       "get": {
         "operationId": "PriceLabels_tills",
@@ -119266,6 +119471,169 @@
           "url",
           "failure",
           "createdAt"
+        ]
+      },
+      "FacebookCaptionRequest": {
+        "type": "object",
+        "properties": {
+          "imageId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The kept marketing picture"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000,
+            "description": "What the post should say"
+          }
+        },
+        "required": [
+          "imageId"
+        ]
+      },
+      "FacebookCaption": {
+        "type": "object",
+        "properties": {
+          "caption": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "caption"
+        ]
+      },
+      "FacebookPagePost": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdTime": {
+            "type": "string"
+          },
+          "permalinkUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "picture": {
+            "type": "string",
+            "nullable": true
+          },
+          "reactions": {
+            "type": "number"
+          },
+          "comments": {
+            "type": "number"
+          },
+          "shares": {
+            "type": "number"
+          },
+          "viewers": {
+            "type": "number",
+            "nullable": true,
+            "description": "People who saw it; null when Meta will not say"
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "createdTime",
+          "permalinkUrl",
+          "picture",
+          "reactions",
+          "comments",
+          "shares",
+          "viewers"
+        ]
+      },
+      "FacebookPagePostPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacebookPagePost"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "FacebookComment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "fromName": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromPage": {
+            "type": "boolean",
+            "description": "Written by the Page itself"
+          },
+          "createdTime": {
+            "type": "string"
+          },
+          "replies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacebookComment"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "fromName",
+          "fromPage",
+          "createdTime",
+          "replies"
+        ]
+      },
+      "FacebookCommentRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d+(_\\d+)?$",
+            "description": "The comment answered; null comments on the post"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "FacebookCommentCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ]
       },
       "PriceLabelTill": {
