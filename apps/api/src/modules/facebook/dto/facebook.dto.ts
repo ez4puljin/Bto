@@ -35,6 +35,8 @@ export class FacebookSettingsDto {
   verifyToken: string;
   @ApiProperty(NULL_TEXT) pageId: string | null;
   @ApiProperty(NULL_TEXT) pageName: string | null;
+  @ApiProperty({ ...NULL_TEXT, description: 'The company’s public Facebook group' })
+  groupUrl: string | null;
   @ApiProperty() hasPageToken: boolean;
   @ApiProperty() hasAppSecret: boolean;
   @ApiProperty(SECRET_MASK_PROPERTY) pageTokenMask: string | null;
@@ -71,6 +73,16 @@ export class UpdateFacebookSettingsDto {
   @IsString()
   @Length(16, 200)
   appSecret?: string | null;
+
+  @ApiPropertyOptional({
+    ...NULL_TEXT,
+    description:
+      'The company’s public group (https://www.facebook.com/groups/…); null or empty removes it',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  groupUrl?: string | null;
 }
 
 @ApiSchema({ name: 'FacebookConversation' })
@@ -223,6 +235,8 @@ export class FacebookPagePostDto {
 export class FacebookPagePostPageDto {
   @ApiProperty({ type: [FacebookPagePostDto] }) data: FacebookPagePostDto[];
   @ApiProperty(NULL_TEXT) nextCursor: string | null;
+  @ApiProperty({ ...NULL_TEXT, description: 'The company’s public group, to share a post into' })
+  groupUrl: string | null;
 }
 
 @ApiSchema({ name: 'FacebookComment' })

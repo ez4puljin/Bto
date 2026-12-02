@@ -43566,6 +43566,7 @@
             }
           }
         },
+        "summary": "The newest APK of an app. It answers with a redirect to the release's own file name (below): the\napps installed today ask this address, and the download they follow is the one Cloudflare keeps.",
         "tags": [
           "app-releases"
         ]
@@ -119151,6 +119152,11 @@
             "type": "string",
             "nullable": true
           },
+          "groupUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The company’s public Facebook group"
+          },
           "hasPageToken": {
             "type": "boolean"
           },
@@ -119203,6 +119209,7 @@
           "verifyToken",
           "pageId",
           "pageName",
+          "groupUrl",
           "hasPageToken",
           "hasAppSecret",
           "pageTokenMask",
@@ -119234,6 +119241,12 @@
             "maxLength": 200,
             "writeOnly": true,
             "description": "The app secret; null removes it. Never returned"
+          },
+          "groupUrl": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300,
+            "description": "The company’s public group (https://www.facebook.com/groups/…); null or empty removes it"
           }
         }
       },
@@ -119563,11 +119576,17 @@
           "nextCursor": {
             "type": "string",
             "nullable": true
+          },
+          "groupUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The company’s public group, to share a post into"
           }
         },
         "required": [
           "data",
-          "nextCursor"
+          "nextCursor",
+          "groupUrl"
         ]
       },
       "FacebookComment": {

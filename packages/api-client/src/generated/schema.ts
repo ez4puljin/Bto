@@ -10976,6 +10976,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The newest APK of an app. It answers with a redirect to the release's own file name (below): the
+         *     apps installed today ask this address, and the download they follow is the one Cloudflare keeps.
+         */
         get: operations["AppReleases_download"];
         put?: never;
         post?: never;
@@ -32118,6 +32122,8 @@ export interface components {
             verifyToken: string;
             pageId: string | null;
             pageName: string | null;
+            /** @description The company’s public Facebook group */
+            groupUrl: string | null;
             hasPageToken: boolean;
             hasAppSecret: boolean;
             /** @description The first characters of the saved value, then ****; null when none is saved */
@@ -32142,6 +32148,8 @@ export interface components {
             pageToken?: string | null;
             /** @description The app secret; null removes it. Never returned */
             appSecret?: string | null;
+            /** @description The company’s public group (https://www.facebook.com/groups/…); null or empty removes it */
+            groupUrl?: string | null;
         };
         FacebookConversation: {
             id: number;
@@ -32231,6 +32239,8 @@ export interface components {
         FacebookPagePostPage: {
             data: components["schemas"]["FacebookPagePost"][];
             nextCursor: string | null;
+            /** @description The company’s public group, to share a post into */
+            groupUrl: string | null;
         };
         FacebookComment: {
             id: string;

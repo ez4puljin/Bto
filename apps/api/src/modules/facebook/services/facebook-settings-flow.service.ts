@@ -31,6 +31,8 @@ export interface FacebookSettingsView {
   verifyToken: string;
   pageId: string | null;
   pageName: string | null;
+  /** The company's public group, offered when a post is shared. */
+  groupUrl: string | null;
   hasPageToken: boolean;
   hasAppSecret: boolean;
   /** The saved token's and app secret's first characters, then **** (never the whole value). */
@@ -52,7 +54,12 @@ export interface FacebookSettingsInput {
   pageToken?: string | null;
   /** The app secret (App settings → Basic); null removes it. */
   appSecret?: string | null;
+  /** The company's public group (https://www.facebook.com/groups/…); null or '' removes it. */
+  groupUrl?: string | null;
 }
+
+/** A Facebook group's address, as the settings save it. */
+export const GROUP_URL = /^https:\/\/(www\.)?facebook\.com\/groups\/[A-Za-z0-9._-]+\/?$/;
 
 /** The saved connection opened, for the inbox and the posts. */
 export interface FacebookConnection {
@@ -88,6 +95,7 @@ export class FacebookSettingsFlowService {
       verifyToken: row.verifyToken,
       pageId: row.pageId,
       pageName: row.pageName,
+      groupUrl: row.groupUrl,
       hasPageToken: Boolean(row.pageTokenSealed),
       hasAppSecret: Boolean(row.appSecretSealed),
       pageTokenMask: maskSecret(token),
@@ -140,6 +148,13 @@ export class FacebookSettingsFlowService {
         next.pageId = page.id;
         next.pageName = page.name;
       }
+      if (input.groupUrl !== undefined) {
+        const url = input.groupUrl?.trim() ?? '';
+        if (url && !GROUP_URL.test(url)) {
+          throw new AppError('VALIDATION_FAILED', 'not a Facebook group address');
+        }
+        next.groupUrl = url || null;
+      }
       if (input.appSecret === null) next.appSecretSealed = null;
       else if (typeof input.appSecret === 'string' && secret) {
         next.appSecretSealed = seal(input.appSecret.trim(), secret, APP_SECRET_CONTEXT);
@@ -158,6 +173,7 @@ export class FacebookSettingsFlowService {
           pageName: next.pageName === undefined ? (before?.pageName ?? null) : next.pageName,
           pageTokenChanged: input.pageToken !== undefined,
           appSecretChanged: input.appSecret !== undefined,
+          groupUrl: next.groupUrl === undefined ? (before?.groupUrl ?? null) : next.groupUrl,
         },
       });
     });
@@ -190,6 +206,15 @@ export class FacebookSettingsFlowService {
   }
 
   /** The connection or 409 FACEBOOK_NOT_CONNECTED. */
+  /** The company's public group, or null. */
+  async groupUrl(): Promise<string | null> {
+    const [row] = await this.db
+      .select({ groupUrl: facebookSettings.groupUrl })
+      .from(facebookSettings)
+      .where(eq(facebookSettings.id, 1));
+    return row?.groupUrl ?? null;
+  }
+
   async requireConnection(): Promise<FacebookConnection> {
     const connection = await this.connection();
     if (!connection) {

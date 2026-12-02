@@ -40,6 +40,8 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
   const action = useAction();
   const [appSecret, setAppSecret] = useState('');
   const [pageToken, setPageToken] = useState('');
+  const [groupUrl, setGroupUrl] = useState(settings.groupUrl ?? '');
+  const groupChanged = groupUrl.trim() !== (settings.groupUrl ?? '');
   const webhookUrl = `${window.location.origin}${settings.webhookPath}`;
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -47,6 +49,7 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
       await update.mutateAsync({
         ...(appSecret.trim() ? { appSecret: appSecret.trim() } : {}),
         ...(pageToken.trim() ? { pageToken: pageToken.trim() } : {}),
+        ...(groupChanged ? { groupUrl: groupUrl.trim() || null } : {}),
       });
       setAppSecret('');
       setPageToken('');
@@ -139,6 +142,22 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
           />
         </FormRow>
       </FormSection>
+      <FormSection
+        title={t('facebook.settings.groupTitle')}
+        description={t('facebook.settings.groupHint')}
+      >
+        <FormRow label={t('facebook.settings.groupUrl')} htmlFor="fb-group-url">
+          <Input
+            id="fb-group-url"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            placeholder="https://www.facebook.com/groups/…"
+            value={groupUrl}
+            onChange={(event) => setGroupUrl(event.target.value)}
+          />
+        </FormRow>
+      </FormSection>
       {!settings.secretReady ? (
         <p className="text-sm text-destructive">{t('facebook.settings.secretMissing')}</p>
       ) : null}
@@ -150,7 +169,7 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
         <Button
           type="submit"
           pending={update.isPending}
-          disabled={!appSecret.trim() && !pageToken.trim()}
+          disabled={!appSecret.trim() && !pageToken.trim() && !groupChanged}
         >
           {t('common.save')}
         </Button>

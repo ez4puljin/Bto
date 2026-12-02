@@ -27,6 +27,8 @@ Status: built 2026-12-02. Meta's side: the app «Bto» (use cases Messenger and 
 | `POST /facebook/posts` (Idempotency-Key), `GET /facebook/posts/image/:imageId`, `POST /facebook/posts/caption` (the model drafts a post's text from the picture) | `facebook.posts.publish` |
 | `GET /facebook/page-posts[?after]` (the Page's posts with reactions, comments, shares and viewers), `GET /facebook/page-posts/:postId/comments`, `POST /facebook/page-posts/:postId/comments` (Idempotency-Key; `parentId` answers a comment) | `facebook.posts.publish` |
 
+The company's public group (owner 2026-12-03) is one more setting, `facebook_settings.group_url` (migration 0146, `PATCH /facebook/settings { groupUrl }`, a `https://www.facebook.com/groups/…` address or null). `GET /facebook/page-posts` returns it as `groupUrl`; the posts page then offers «Групп руу» (copies the post's link and opens the group, since Meta has no API into groups since 2024).
+
 ## Rules
 
 - Meta is called only by `FacebookSettingsFlowService`, `FacebookInboxFlowService` and `FacebookPostFlowService`, never inside a transaction; the token travels in the Authorization header.

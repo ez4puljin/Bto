@@ -44,6 +44,8 @@ export const facebookSettings = pgTable(
     pageName: text('page_name'),
     appSecretSealed: text('app_secret_sealed'),
     pageTokenSealed: text('page_token_sealed'),
+    /** The company's public Facebook group (owner 2026-12-03): Bto offers it when a post is shared. */
+    groupUrl: text('group_url'),
     /** When Meta last delivered a signed event, and the last one it signed wrongly. */
     lastEventAt: at('last_event_at'),
     lastBadSignatureAt: at('last_bad_signature_at'),
@@ -53,6 +55,10 @@ export const facebookSettings = pgTable(
   (t) => [
     check('facebook_settings_single', sql`${t.id} = 1`),
     check('facebook_settings_verify_token', sql`char_length(${t.verifyToken}) BETWEEN 16 AND 200`),
+    check(
+      'facebook_settings_group_url',
+      sql`${t.groupUrl} IS NULL OR ${t.groupUrl} ~ '^https://(www\\.)?facebook\\.com/groups/[A-Za-z0-9._-]+/?$'`,
+    ),
   ],
 );
 
