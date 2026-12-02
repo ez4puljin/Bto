@@ -1,5 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, ChevronDown, LayoutGrid, LogOut, Search, Star, UserRound } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronDown,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Search,
+  Star,
+  UserRound,
+} from 'lucide-react';
 import type { Permission } from '@tugeel/shared/auth';
 import { type Ref, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -25,8 +34,8 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 /**
  * The bar above every signed-in page (ADR-0114, after the owner's erxes example): the brand, «Бүх
  * цэс» (the drawer with every page), the permitted modules as menus of their pages, and at the
- * right the search (Ctrl/⌘+K), the starred pages, the bell, the assistant, «Систем» and the
- * account. The module of the open page is lit. The modules the window has no room for fold into
+ * right the search (Ctrl/⌘+K), the starred pages, the bell, the assistant, «Систем», «Бүх цэс»
+ * once more (☰) and the account. The module of the open page is lit. The modules the window has no room for fold into
  * «Бусад» (ADR-0201): nine of them need about 1220px, a till PC and a tablet have 1024 or 768.
  */
 export function TopBar(props: {
@@ -151,6 +160,18 @@ export function TopBar(props: {
             </Button>
           ) : null}
           {system ? <ModuleMenu module={system} active={current === 'system'} iconOnly /> : null}
+          {/* «Бүх цэс» again beside the account, where the eye ends (owner 2026-12-02). */}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t('shell.allPages')}
+            title={t('shell.allPages')}
+            aria-controls="app-sidebar"
+            aria-expanded={props.menuOpen}
+            onClick={props.onMenu}
+          >
+            <Menu />
+          </Button>
           <AccountMenu />
         </div>
       </div>
@@ -310,7 +331,10 @@ function ModuleMenu({
         <div
           className={cn(
             'grid gap-x-2',
-            columns > 1 && 'grid-flow-col auto-cols-[minmax(13rem,1fr)]',
+            // Up to three groups side by side; more (Систем, Хүний нөөц) in two columns of rows,
+            // so the menu stays inside the window (owner 2026-12-02).
+            columns > 1 && columns <= 3 && 'grid-flow-col auto-cols-[minmax(13rem,1fr)]',
+            columns > 3 && 'grid-cols-[repeat(2,minmax(13rem,1fr))] gap-y-1',
           )}
         >
           {module.sections.map((section) => (

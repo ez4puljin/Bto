@@ -1,10 +1,10 @@
-import { ChevronDown, House, X } from 'lucide-react';
+import { ChevronDown, House, type LucideIcon, X } from 'lucide-react';
 import { Collapsible } from 'radix-ui';
 import { type Ref, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router';
 import { useAuthState } from '@/app/auth-context';
-import { navTrail, visibleNav } from '@/app/nav-items';
+import { type NavGroup, navTrail, visibleModules } from '@/app/nav-items';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useCollapsedGroups } from '@/lib/use-collapsed-groups';
@@ -18,9 +18,10 @@ const itemClass = ({ isActive }: { isActive: boolean }) =>
   );
 
 /**
- * «Бүх цэс» (ADR-0042, a drawer since ADR-0114): the brand, «Нүүр» and the permitted groups with an
- * icon per page (each group folds, remembered in this browser per user), sliding in from the top
- * bar's ⋮⋮ at every width. Exactly one entry is lit: the page's own, or the list a deeper page
+ * «Бүх цэс» (ADR-0042, a drawer since ADR-0114): the brand, «Нүүр» and the permitted pages by the
+ * top bar's modules (owner 2026-12-02: a module heading with its icon, its groups beneath it when it
+ * has several) with an icon per page (each group folds, remembered in this browser per user),
+ * sliding in from the top bar's ⋮⋮ or the ☰ beside the account at every width. Exactly one entry is lit: the page's own, or the list a deeper page
  * belongs to (`navTrail`), and it is scrolled into view (ADR-0066). While closed it is inert and
  * hidden, so its links are never in the keyboard order.
  */
@@ -35,7 +36,7 @@ export function Sidebar(props: {
   const { collapsed, setOpen } = useCollapsedGroups(
     state.status === 'authenticated' ? state.me.id : null,
   );
-  const groups = visibleNav(state.status === 'authenticated' ? state.me.permissions : []);
+  const modules = visibleModules(state.status === 'authenticated' ? state.me.permissions : []);
   const trail = navTrail(pathname);
   const current = trail?.group.label;
   const activeTo = trail?.item.to;
@@ -100,41 +101,90 @@ export function Sidebar(props: {
           <House aria-hidden className="size-4 shrink-0 text-primary" />
           {t('nav.home')}
         </NavLink>
-        {groups.map((group) => (
-          <Collapsible.Root
-            key={group.label}
-            open={!collapsed.has(group.label)}
-            onOpenChange={(open) => setOpen(group.label, open)}
-            className="mt-3"
-          >
-            <Collapsible.Trigger className="group/trigger flex w-full items-center justify-between rounded-md px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none">
-              {t(group.label)}
-              <ChevronDown
-                aria-hidden
-                className="size-3.5 transition-transform group-data-[state=closed]/trigger:-rotate-90"
-              />
-            </Collapsible.Trigger>
-            <Collapsible.Content>
-              <ul className="mt-1 flex flex-col gap-0.5">
-                {group.items.map((item) => (
-                  <li key={item.to}>
-                    <Link
-                      to={item.to}
-                      data-active={item.to === activeTo ? 'true' : undefined}
-                      aria-current={item.to === activeTo && trail?.exact ? 'page' : undefined}
-                      className={itemClass({ isActive: item.to === activeTo })}
-                    >
-                      <item.icon aria-hidden className="size-4 shrink-0 text-primary" />
-                      {t(item.label)}
-                      {item.badge ? <item.badge /> : null}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Collapsible.Content>
-          </Collapsible.Root>
-        ))}
+        {modules.map((module) => {
+          const single = module.sections.length === 1;
+          return (
+            <div key={module.key} className="mt-2 border-t border-sidebar-border pt-2">
+              {single ? null : (
+                <h2 className="flex items-center gap-2 px-2.5 py-1 text-[0.8125rem] font-semibold text-foreground">
+                  <ModuleIcon icon={module.icon} />
+                  {t(module.label)}
+                </h2>
+              )}
+              {module.sections.map((group) => (
+                <Collapsible.Root
+                  key={group.label}
+                  open={!collapsed.has(group.label)}
+                  onOpenChange={(open) => setOpen(group.label, open)}
+                  className={single ? undefined : 'mt-1 pl-2'}
+                >
+                  <Collapsible.Trigger
+                    className={cn(
+                      'group/trigger flex w-full items-center gap-2 rounded-md px-2.5 py-1 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none',
+                      single
+                        ? 'text-[0.8125rem] font-semibold text-foreground hover:bg-black/[0.04]'
+                        : 'text-xs font-medium text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {single ? <ModuleIcon icon={module.icon} /> : null}
+                    <span className="flex-1 text-left">{t(group.label)}</span>
+                    <ChevronDown
+                      aria-hidden
+                      className="size-3.5 text-muted-foreground transition-transform group-data-[state=closed]/trigger:-rotate-90"
+                    />
+                  </Collapsible.Trigger>
+                  <Collapsible.Content>
+                    <GroupLinks group={group} activeTo={activeTo} exact={trail?.exact ?? false} />
+                  </Collapsible.Content>
+                </Collapsible.Root>
+              ))}
+            </div>
+          );
+        })}
       </nav>
     </aside>
+  );
+}
+
+/** A module's icon in the drawer's headings: a small tinted tile, as on the module pages. */
+function ModuleIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span
+      aria-hidden
+      className="grid size-6 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"
+    >
+      <Icon className="size-3.5" />
+    </span>
+  );
+}
+
+/** A group's pages; the lit one is the page's own or the list it belongs to. */
+function GroupLinks({
+  group,
+  activeTo,
+  exact,
+}: {
+  group: NavGroup;
+  activeTo: string | undefined;
+  exact: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ul className="mt-0.5 mb-1 flex flex-col gap-0.5">
+      {group.items.map((item) => (
+        <li key={item.to}>
+          <Link
+            to={item.to}
+            data-active={item.to === activeTo ? 'true' : undefined}
+            aria-current={item.to === activeTo && exact ? 'page' : undefined}
+            className={itemClass({ isActive: item.to === activeTo })}
+          >
+            <item.icon aria-hidden className="size-4 shrink-0 text-primary" />
+            {t(item.label)}
+            {item.badge ? <item.badge /> : null}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

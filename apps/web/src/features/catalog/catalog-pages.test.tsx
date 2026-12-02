@@ -161,8 +161,9 @@ describe('catalog menu and access', () => {
       expect(within(nav).getByRole('link', { name: label })).toBeInTheDocument();
     }
     expect(within(nav).queryByRole('link', { name: mn.nav.ebarimt })).toBeNull();
-    // The group label and its first entry are both «Бараа».
-    expect(within(nav).getAllByText(mn.nav.groups.catalog)).toHaveLength(2);
+    // The module heading, its group and its first entry are all «Бараа».
+    expect(within(nav).getAllByText(mn.nav.groups.catalog)).toHaveLength(3);
+    expect(within(nav).getByRole('button', { name: mn.nav.groups.catalog })).toBeInTheDocument();
   });
 
   it('opens the menu on a phone with the menu button', async () => {

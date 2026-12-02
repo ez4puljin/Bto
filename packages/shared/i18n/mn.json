@@ -24,6 +24,10 @@
     "groups": {
       "catalog": "Бараа",
       "system": "Систем",
+      "systemOrg": "Байгууллага",
+      "systemAccess": "Эрх ба тохиргоо",
+      "systemMonitor": "Хяналт",
+      "systemHelp": "Тусламж",
       "partners": "Харилцагч",
       "sales": "Борлуулалт",
       "inventory": "Агуулах",
