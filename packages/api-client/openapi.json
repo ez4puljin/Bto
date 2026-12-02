@@ -13378,6 +13378,669 @@
         ]
       }
     },
+    "/api/v1/store-receivings/context": {
+      "get": {
+        "operationId": "StoreReceivings_context",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingContext"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings/counts": {
+      "get": {
+        "operationId": "StoreReceivings_counts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingCounts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings": {
+      "get": {
+        "operationId": "StoreReceivings_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "SUBMITTED",
+                "APPROVED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "Only what the caller created",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      },
+      "post": {
+        "operationId": "StoreReceivings_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStoreReceivingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings/{id}": {
+      "get": {
+        "operationId": "StoreReceivings_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      },
+      "patch": {
+        "operationId": "StoreReceivings_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStoreReceivingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings/{id}/lines": {
+      "put": {
+        "operationId": "StoreReceivings_putLine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutStoreReceivingLineDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Adds a product or replaces its line.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings/{id}/lines/{lineId}": {
+      "delete": {
+        "operationId": "StoreReceivings_deleteLine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings/{id}/submit": {
+      "post": {
+        "operationId": "StoreReceivings_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "OPEN → SUBMITTED for the floor organizer's review.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings/{id}/return": {
+      "post": {
+        "operationId": "StoreReceivings_returnToSeller",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnStoreReceivingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "SUBMITTED → OPEN with what to fix.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings/{id}/approve": {
+      "post": {
+        "operationId": "StoreReceivings_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "SUBMITTED → APPROVED: a goods receipt is made and posted into the store warehouse.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings/{id}/cancel": {
+      "post": {
+        "operationId": "StoreReceivings_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receivings/{id}/note-photo": {
+      "get": {
+        "operationId": "StoreReceivings_notePhoto",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The photo"
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The delivery note's photo.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/transfer-requests/context": {
       "get": {
         "operationId": "TransferRequests_context",
@@ -58412,6 +59075,9 @@
           "inventory.transfers.manage",
           "inventory.issues.manage",
           "inventory.issues.confirm",
+          "inventory.store_receivings.manage",
+          "inventory.store_receivings.approve",
+          "inventory.store_receivings.price_alerts",
           "procurement.orders.read",
           "procurement.orders.edit",
           "procurement.orders.manage",
@@ -65238,7 +65904,8 @@
             "enum": [
               "MANUAL",
               "IMPORT",
-              "ORDER"
+              "ORDER",
+              "STORE"
             ],
             "type": "string"
           },
@@ -65813,7 +66480,8 @@
             "enum": [
               "MANUAL",
               "IMPORT",
-              "ORDER"
+              "ORDER",
+              "STORE"
             ],
             "type": "string"
           },
@@ -70262,6 +70930,495 @@
         },
         "required": [
           "uncounted"
+        ]
+      },
+      "StoreReceivingWarehouse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "StoreReceivingContext": {
+        "type": "object",
+        "properties": {
+          "storeWarehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingWarehouse"
+            }
+          },
+          "mayManage": {
+            "type": "boolean"
+          },
+          "mayApprove": {
+            "type": "boolean"
+          },
+          "maySeePrices": {
+            "type": "boolean",
+            "description": "Whether the previous receipt prices are shown"
+          }
+        },
+        "required": [
+          "storeWarehouses",
+          "mayManage",
+          "mayApprove",
+          "maySeePrices"
+        ]
+      },
+      "StoreReceivingCounts": {
+        "type": "object",
+        "properties": {
+          "submitted": {
+            "type": "number",
+            "description": "Waiting for the floor organizer (organizers only)"
+          },
+          "returned": {
+            "type": "number",
+            "description": "Returned to the sellers to fix (sellers only)"
+          }
+        },
+        "required": [
+          "submitted",
+          "returned"
+        ]
+      },
+      "StoreReceivingSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "SUBMITTED",
+              "APPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "supplierDocNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "returnNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasPhoto": {
+            "type": "boolean"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "approvedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiptId": {
+            "type": "number",
+            "nullable": true
+          },
+          "receiptNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseName",
+          "supplierId",
+          "supplierName",
+          "status",
+          "supplierDocNo",
+          "note",
+          "returnNote",
+          "hasPhoto",
+          "lineCount",
+          "totalAmount",
+          "createdByName",
+          "createdAt",
+          "submittedAt",
+          "approvedAt",
+          "approvedByName",
+          "receiptId",
+          "receiptNumber",
+          "updatedAt"
+        ]
+      },
+      "StoreReceivingPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingSummary"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "StoreReceivingPrevious": {
+        "type": "object",
+        "properties": {
+          "unitPrice": {
+            "type": "string",
+            "example": "2500.00",
+            "description": "Per the line’s unit"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "receiptNumber": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "unitPrice",
+          "date",
+          "receiptNumber",
+          "supplierName"
+        ]
+      },
+      "StoreReceivingLine": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "productSku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productUnitId": {
+            "type": "number"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true
+          },
+          "enteredQty": {
+            "type": "string"
+          },
+          "qtyBase": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "previous": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StoreReceivingPrevious"
+              }
+            ]
+          },
+          "priceChanged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "productSku",
+          "productName",
+          "productUnitId",
+          "unitName",
+          "barcode",
+          "enteredQty",
+          "qtyBase",
+          "unitPrice",
+          "amount",
+          "previous",
+          "priceChanged"
+        ]
+      },
+      "StoreReceivingDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "SUBMITTED",
+              "APPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "supplierDocNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "returnNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "hasPhoto": {
+            "type": "boolean"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "approvedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiptId": {
+            "type": "number",
+            "nullable": true
+          },
+          "receiptNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totalQtyBase": {
+            "type": "string"
+          },
+          "priceChangedCount": {
+            "type": "number"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingLine"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseName",
+          "supplierId",
+          "supplierName",
+          "status",
+          "supplierDocNo",
+          "note",
+          "returnNote",
+          "hasPhoto",
+          "lineCount",
+          "totalAmount",
+          "createdByName",
+          "createdAt",
+          "submittedAt",
+          "approvedAt",
+          "approvedByName",
+          "receiptId",
+          "receiptNumber",
+          "updatedAt",
+          "totalQtyBase",
+          "priceChangedCount",
+          "lines"
+        ]
+      },
+      "CreateStoreReceivingDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The STORE warehouse"
+          },
+          "supplierId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "supplierDocNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "warehouseId",
+          "supplierId"
+        ]
+      },
+      "UpdateStoreReceivingDto": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "supplierDocNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "notePhotoFileId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "An uploaded photo of the delivery note (kind inventory.receipt_note); null removes"
+          }
+        }
+      },
+      "PutStoreReceivingLineDto": {
+        "type": "object",
+        "properties": {
+          "productUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The unit scanned or chosen"
+          },
+          "qty": {
+            "type": "string",
+            "example": "12",
+            "description": "Quantity in that unit"
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "2500",
+            "description": "The note’s price per that unit, VAT included"
+          }
+        },
+        "required": [
+          "productUnitId",
+          "qty",
+          "unitPrice"
+        ]
+      },
+      "ReturnStoreReceivingDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "What the sellers should fix"
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "TransferRequestContext": {
@@ -99139,6 +100296,69 @@
           "warnings"
         ]
       },
+      "ReceivingPriceChange": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "previousPrice": {
+            "type": "string",
+            "example": "2400.00"
+          },
+          "newPrice": {
+            "type": "string",
+            "example": "2500.00"
+          }
+        },
+        "required": [
+          "productId",
+          "productName",
+          "unitName",
+          "previousPrice",
+          "newPrice"
+        ]
+      },
+      "ReceivingPriceSummary": {
+        "type": "object",
+        "properties": {
+          "receivingId": {
+            "type": "number"
+          },
+          "receiptId": {
+            "type": "number"
+          },
+          "receiptNumber": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "changeCount": {
+            "type": "number"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivingPriceChange"
+            }
+          }
+        },
+        "required": [
+          "receivingId",
+          "receiptId",
+          "receiptNumber",
+          "supplierName",
+          "changeCount",
+          "changes"
+        ]
+      },
       "MyNotification": {
         "type": "object",
         "properties": {
@@ -99150,10 +100370,11 @@
               "ORDER_SOLD",
               "PHONE_ORDER",
               "PHONE_CALLBACK",
-              "PRICE_CHANGED"
+              "PRICE_CHANGED",
+              "RECEIVING_PRICE"
             ],
             "type": "string",
-            "description": "ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232)"
+            "description": "ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272)"
           },
           "priceChange": {
             "nullable": true,
@@ -99161,6 +100382,15 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/PriceChangeSummary"
+              }
+            ]
+          },
+          "receivingPrice": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivingPriceSummary"
               }
             ]
           },
@@ -120569,6 +121799,8 @@
           "RECEIPT_FROM_ORDER",
           "RECEIPT_LINES_UNCHECKED",
           "RECEIPT_NOTE_MISSING",
+          "STORE_RECEIVING_STATUS",
+          "STORE_RECEIVING_PHOTO_MISSING",
           "RECEIPT_NOTE_QTY_MISMATCH",
           "RECEIPT_NOTHING_ARRIVED",
           "RECEIPT_WAREHOUSE_CONFIRMED",

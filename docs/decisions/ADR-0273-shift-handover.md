@@ -22,6 +22,6 @@ Builds on ADR-0271. The store's sellers change shift at 16:00 every day; the flo
 
 ## Consequences
 
-- Migration `0141_facility_handover`: the column `kind`, `task_id` nullable, `review_id`, three tables, the eight criteria; `app` may not delete criteria or reviews, and may delete a review's scores only to rewrite them.
+- Migration `0143_facility_handover`: the column `kind`, `task_id` nullable, `review_id`, three tables, the eight criteria; `app` may not delete criteria or reviews, and may delete a review's scores only to rewrite them.
 - The sellers need the right: the owner gives positions «Худалдагч» the SELLER role or ticks `facility.shelf.photos`. A new staff APK carries the screens.
 - The 16:00 and 18:00 hours are constants (`FACILITY_HANDOVER_HOUR`, `FACILITY_SHELF_HOUR`) until the owner asks to set them.

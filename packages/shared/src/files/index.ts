@@ -101,7 +101,13 @@ export const FILE_KINDS = {
     contentTypes: IMAGE_TYPES,
     maxBytes: 5 * 1024 * 1024,
     visibility: 'private',
-    permissions: ['inventory.receipts.manage', 'inventory.costs.manage'],
+    // The supermarket's sellers and floor organizers attach it to a store receiving (ADR-0272).
+    permissions: [
+      'inventory.receipts.manage',
+      'inventory.costs.manage',
+      'inventory.store_receivings.manage',
+      'inventory.store_receivings.approve',
+    ],
   },
   /**
    * A page of a supplier's delivery note given to «Падаан унших» (ADR-0210): a photo, a sheet from

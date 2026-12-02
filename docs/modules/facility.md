@@ -2,7 +2,7 @@
 
 The floor organiser's daily check of the store's chillers, freezers and hall, the cleaners' camera photos stamped with the server's date and time, and the organiser's ratings of them; the sellers' evening counter photos and the organiser's 16:00 handover review of each seller (ADR-0273). Imports identity only (files, names, audit); nobody imports it.
 
-## Tables (migrations `0140_facility`, `0141_facility_handover`)
+## Tables (migrations `0140_facility`, `0143_facility_handover`)
 
 | Table | What |
 |---|---|

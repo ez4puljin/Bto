@@ -204,6 +204,25 @@ export class PriceChangeNotificationWarningDto {
     | 'PRINTED_PRICE_CONFLICT'
     | 'PRICE_OUT_OF_RANGE';
 }
+@ApiSchema({ name: 'ReceivingPriceChange' })
+export class ReceivingPriceChangeDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() productName: string;
+  @ApiProperty() unitName: string;
+  @ApiProperty({ example: '2400.00' }) previousPrice: string;
+  @ApiProperty({ example: '2500.00' }) newPrice: string;
+}
+
+@ApiSchema({ name: 'ReceivingPriceSummary' })
+export class ReceivingPriceSummaryDto {
+  @ApiProperty() receivingId: number;
+  @ApiProperty() receiptId: number;
+  @ApiProperty() receiptNumber: string;
+  @ApiProperty() supplierName: string;
+  @ApiProperty() changeCount: number;
+  @ApiProperty({ type: [ReceivingPriceChangeDto] }) changes: ReceivingPriceChangeDto[];
+}
+
 @ApiSchema({ name: 'PriceChangeSummary' })
 export class PriceChangeSummaryDto {
   @ApiProperty() receiptId: number;
@@ -223,11 +242,13 @@ export class MyNotificationDto {
   @ApiProperty({
     enum: USER_NOTIFICATION_KINDS,
     description:
-      'ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232)',
+      'ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272)',
   })
   kind: UserNotificationKind;
   @ApiPropertyOptional({ type: PriceChangeSummaryDto, nullable: true })
   priceChange?: PriceChangeSummaryDto | null;
+  @ApiPropertyOptional({ type: ReceivingPriceSummaryDto, nullable: true })
+  receivingPrice?: ReceivingPriceSummaryDto | null;
   @ApiProperty({ type: Number, nullable: true }) orderId: number | null;
   @ApiProperty({ description: 'Empty for a PHONE_CALLBACK' }) orderNumber: string;
   @ApiProperty() customerName: string;

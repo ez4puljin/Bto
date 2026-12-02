@@ -20,6 +20,7 @@ import {
   mayLoad,
   mayPick,
   mayRequestTransfers,
+  mayStoreReceive,
   mayReviewVoids,
   mayShowApprovalCode,
 } from '../../src/state/phase';
@@ -47,6 +48,7 @@ export default function StaffLayout() {
   const seller = mayRequestTransfers(me);
   const driver = mayLoad(me);
   const specialist = mayCountStockProblems(me);
+  const receiver = mayStoreReceive(me);
   const organiser = mayRecordFacility(me);
   const cleaner = mayTakeCleaningPhotos(me);
   const codeShower = mayShowApprovalCode(me);
@@ -108,6 +110,12 @@ export default function StaffLayout() {
                     <Stack.Screen name="transfers/[id]/receive" />
                   </Stack.Protected>
                   {/* «Харилцагчийн чат» (ADR-0224): who has `chat.answer` or `chat.answer_own`. */}
+                  <Stack.Protected guard={receiver}>
+                    <Stack.Screen name="receivings/index" />
+                    <Stack.Screen name="receivings/new" />
+                    <Stack.Screen name="receivings/[id]" />
+                  </Stack.Protected>
+
                   <Stack.Protected guard={chatter}>
                     <Stack.Screen name="chats/index" />
                     <Stack.Screen name="chats/[id]" />

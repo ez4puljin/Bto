@@ -19,6 +19,10 @@ export const PRODUCT_REGISTER_RIGHT = 'catalog.products.register';
 /** «Асуудалтай бараа» (ADR-0230): the product specialist counts the morning sheet on the phone. */
 export const STOCK_PROBLEMS_COUNT_RIGHT = 'problems.count';
 
+/** Store receivings (ADR-0272): the seller records a delivery note, the floor organizer approves it. */
+export const STORE_RECEIVE_RIGHT = 'inventory.store_receivings.manage';
+export const STORE_RECEIVE_APPROVE_RIGHT = 'inventory.store_receivings.approve';
+
 /** «Орчны хяналт» (ADR-0271): the floor organiser's day sheet and ratings; the cleaner's photos. */
 export const FACILITY_RECORD_RIGHT = 'facility.checks.record';
 export const FACILITY_PHOTO_RIGHT = 'facility.photos.take';
@@ -89,6 +93,19 @@ export function mayManageExpiry(me: Me): boolean {
 /** «Асуудалтай бараа» (ADR-0230): who counts the morning sheet of red and cut products. */
 export function mayCountStockProblems(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(STOCK_PROBLEMS_COUNT_RIGHT);
+}
+
+/** «Бараа хүлээн авалт» (ADR-0272): a seller who records notes or a floor organizer who approves them. */
+export function mayStoreReceive(me: Pick<Me, 'permissions'>): boolean {
+  return (
+    me.permissions.includes(STORE_RECEIVE_RIGHT) ||
+    me.permissions.includes(STORE_RECEIVE_APPROVE_RIGHT)
+  );
+}
+
+/** The floor organizer (ADR-0272): approves or returns the sellers' notes. */
+export function mayApproveReceivings(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(STORE_RECEIVE_APPROVE_RIGHT);
 }
 
 /**
