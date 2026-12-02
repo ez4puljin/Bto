@@ -5,9 +5,33 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { TableCell } from '@/components/ui/table';
 import { formatMnt, formatTugrik } from '@/lib/money';
+import { cn } from '@/lib/utils';
 import type { ReceiptDetail } from './api';
 import { type CostEntry, entryAmount, parseMoney } from './helpers';
 import type { PriceColumn } from './receipt-prices';
+
+/**
+ * Under a draft line's unit price, when it differs from the receipt posted before: that price and
+ * by how many tugriks it went up or down (owner 2026-12-02).
+ */
+function PreviousUnitPrice(props: { now: Decimal | null; previous: string | null }) {
+  const { t } = useTranslation();
+  if (props.now === null || props.previous === null) return null;
+  const was = new Decimal(props.previous);
+  const diff = props.now.minus(was);
+  if (diff.isZero()) return null;
+  return (
+    <span
+      className={cn('block text-xs', diff.gt(0) ? 'text-destructive' : 'text-success')}
+      title={t('inventory.receipt.form.previousPriceTitle')}
+    >
+      {t('inventory.receipt.form.previousPrice', {
+        price: formatMnt(was.toString()),
+        diff: `${diff.gt(0) ? '+' : '-'}${formatMnt(diff.abs().toString())}`,
+      })}
+    </span>
+  );
+}
 
 /**
  * The three price cells of a line: «Нэгж үнэ» and «Дүн» (the one typed last is the source, the
@@ -23,6 +47,8 @@ export function PriceCells(props: {
   referenceEditable?: boolean;
   /** A draft's table lists free goods apart, so it has no «Бонус» cell (ADR-0156). */
   noFreeCell?: boolean;
+  /** The price per this line's unit on the receipt posted before (a draft's lines, read-only). */
+  previousUnitPrice?: string | null;
   onChange?: (patch: Partial<CostEntry>) => void;
   onLeave?: (column: PriceColumn) => void;
   onEnter?: (column: PriceColumn, field: HTMLInputElement) => void;
@@ -60,6 +86,10 @@ export function PriceCells(props: {
           ) : (
             formatMnt(unitPrice.toString())
           )}
+          <PreviousUnitPrice
+            now={entry.free ? null : unitPrice}
+            previous={props.previousUnitPrice ?? null}
+          />
         </TableCell>
         <TableCell className="text-right font-mono">
           {amount === null ? none : formatMnt(amount.toString())}

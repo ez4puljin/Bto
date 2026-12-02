@@ -514,9 +514,9 @@ describe('a new receipt (owner 2026-10-18 and 2026-10-23: one window like Erkhet
     const price = panel().getByLabelText(form.unitPrice);
     expect(price).toHaveFocus();
     await user.keyboard('1200');
-    // The amount shows what the price comes to, and the markup on the sale price.
+    // The amount shows what the price comes to; no markup since the owner took it off (2026-12-02).
     expect(panel().getByLabelText(form.amount)).toHaveAttribute('placeholder', '3,600');
-    expect(info.getByText('25.0%')).toBeInTheDocument();
+    expect(info.queryByText('25.0%')).toBeNull();
     // «Нэгж үнэ» is the last field.
     await new Promise((resolve) => setTimeout(resolve, 80));
     await user.keyboard('{Enter}');
@@ -806,7 +806,7 @@ describe('the line panel (ADR-0099 #3)', () => {
     const lines = within(await screen.findByRole('region', { name: form.linesTitle }));
     // The table's rows only read; the fields are the editor's, in its head.
     expect(within(lines.getAllByRole('rowgroup')[1]!).queryByRole('textbox')).toBeNull();
-    expect(lines.getByRole('columnheader', { name: form.markup })).toBeInTheDocument();
+    expect(lines.queryByRole('columnheader', { name: form.markup })).toBeNull();
 
     await user.click(lines.getByRole('button', { name: `${mn.common.edit}: ${RICE_UNIT}` }));
     const edit = within(screen.getByRole('rowgroup', { name: panelText.editTitle }));

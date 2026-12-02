@@ -1,6 +1,5 @@
 import { BINS_SOON } from '@/lib/features';
 import type { ProblemDetails } from '@tugeel/api-client';
-import { markupPct } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import {
@@ -55,7 +54,6 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { SupplierSelect } from '@/features/partners/party-select';
 import type { PickedSupplier } from '@/features/partners/supplier-picker';
-import { useCurrentPricesOf } from '@/features/pricing/api';
 import type { ColumnSpec } from '@/lib/column-layout';
 import type { ValidationMessage } from '@/lib/forms';
 import { formatMnt, formatQty } from '@/lib/money';
@@ -227,12 +225,6 @@ function ReadOnlyHeader({ detail }: { detail: ReceiptDetail }) {
   );
 }
 
-/** A line's delivery-note price per base unit as typed (before the discount), for its markup. */
-function piecePrice(line: ReceiptLine): Decimal | null {
-  if (line.freeGoods || line.docAmount == null || new Decimal(line.qtyBase).isZero()) return null;
-  return new Decimal(line.docAmount).dividedBy(line.qtyBase);
-}
-
 /**
  * The lines table: №, code, product, warehouse, shelf, unit, quantity, the price cells for cost
  * holders and the markup on the sale price in force. A receipt sets no sale price (ADR-0153 #7).
@@ -258,15 +250,12 @@ function LinesTable(props: {
     of: (line: ReceiptLine) => ReceiptCostingLine | undefined;
     unitPrice: (line: ReceiptLine) => Decimal | null;
   };
-  cells: (
-    line: ReceiptLine,
-    name: string,
-  ) => { prices?: ReactNode; actions?: ReactNode; markupBase?: Decimal | null };
+  cells: (line: ReceiptLine, name: string) => { prices?: ReactNode; actions?: ReactNode };
 }) {
   const { t } = useTranslation();
-  const productIds = [...new Set(props.lines.map((line) => line.productId))].slice(0, 200);
-  const current = useCurrentPricesOf(productIds, productIds.length > 0);
-  const priceOf = new Map((current.data ?? []).map((row) => [row.productId, row.warehousePrice]));
+  const countOf = new Map<number, number>();
+  for (const line of props.lines)
+    countOf.set(line.productId, (countOf.get(line.productId) ?? 0) + 1);
   const ordered = props.lines.some((line) => line.expectedQty !== null);
   const check = props.prices && props.previous !== undefined;
   const { entry } = props;
@@ -291,7 +280,8 @@ function LinesTable(props: {
         warehouse: !(tablet && props.prices),
         expected: ordered && !(tablet && props.prices),
         weight: !compact,
-        markup: props.prices && !compact,
+        // The owner took the markup off the receipt (2026-12-02).
+        markup: false,
       }
     : {
         stacked: false,
@@ -301,7 +291,7 @@ function LinesTable(props: {
         warehouse: true,
         expected: ordered,
         weight: true,
-        markup: props.prices,
+        markup: false,
       };
   // A draft's table: narrow enough for a 1366 window with the editor's fields in its columns; free
   // goods are listed apart, so it has no «Бонус» (ADR-0156). The last columns hold «Хадгалах».
@@ -339,7 +329,7 @@ function LinesTable(props: {
     {
       key: 'actions',
       kind: 'actions',
-      width: tablet ? 5 : compact ? (props.prices ? 9.75 : 10) : props.prices ? 5 : 10,
+      width: tablet ? 5 : compact ? (props.prices ? 9.75 : 10) : 10.25,
     },
   ];
   // One entry per cell, under the same conditions as the header cells (ADR-0119). A posted
@@ -372,7 +362,6 @@ function LinesTable(props: {
               { key: 'freeGoods', kind: 'status', width: 4.5 } as const,
             ]
           : []),
-        ...(props.prices ? [{ key: 'markup', kind: 'percent', drop: 2 } as const] : []),
         ...(props.actions ? [{ key: 'actions', kind: 'actions', actions: 2 } as const] : []),
       ];
   const entryRows = entry?.rows(shape);
@@ -435,9 +424,8 @@ function LinesTable(props: {
             unit: line.unitName,
           });
           const cells = props.cells(line, name);
-          const sale = priceOf.get(line.productId) ?? null;
-          const base = cells.markupBase === undefined ? piecePrice(line) : cells.markupBase;
-          const markup = sale !== null && base !== null ? markupPct(sale, base) : null;
+          // A product on more than one line stands out (owner 2026-12-02).
+          const repeated = (countOf.get(line.productId) ?? 0) > 1;
           return (
             <TableRow
               key={line.id}
@@ -447,7 +435,9 @@ function LinesTable(props: {
                 entry && 'data-[state=selected]:bg-secondary/50',
                 props.landedId === line.id && 'row-landed motion-reduce:animate-none',
                 props.removingId === line.id && 'opacity-50',
+                repeated && 'bg-warning-soft/60 hover:bg-warning-soft',
               )}
+              title={repeated ? t('inventory.receipt.form.repeatedProduct') : undefined}
               onClick={(event) => {
                 // Fields and buttons inside the row keep their own clicks.
                 if (event.target instanceof HTMLElement && event.target.closest('input,button')) {
@@ -513,11 +503,6 @@ function LinesTable(props: {
                 <PreviousCells line={line} previous={props.previous} />
               ) : null}
               {props.prices ? cells.prices : null}
-              {shape.markup ? (
-                <TableCell className="text-right font-mono">
-                  {markup === null ? t('common.none') : `${markup.toFixed(1)}%`}
-                </TableCell>
-              ) : null}
               {props.actions ? cells.actions : null}
             </TableRow>
           );
@@ -936,6 +921,14 @@ function DraftEditor(props: {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const canCost = useHasPermission('inventory.costs.manage');
+  // Each line's price on the receipt posted before, under its unit price (owner 2026-12-02).
+  const previousCosting = useReceiptCosting(
+    props.detail?.id ?? 0,
+    canCost && props.detail !== null,
+  );
+  const previousPriceOf = new Map(
+    (previousCosting.data?.lines ?? []).map((line) => [line.lineId, line.previousUnitPrice]),
+  );
   const mutations = useInventoryMutations();
   const accounts = useReceiptCounterAccounts();
   const action = useAction();
@@ -1347,6 +1340,7 @@ function DraftEditor(props: {
                     entry={entryOfLine(line, false)}
                     editable={false}
                     noFreeCell
+                    previousUnitPrice={previousPriceOf.get(line.id) ?? null}
                   />
                 ),
                 actions: (

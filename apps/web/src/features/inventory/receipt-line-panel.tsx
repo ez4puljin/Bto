@@ -1,4 +1,3 @@
-import { markupPct } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import { Check, Pencil, Search } from 'lucide-react';
 import { Popover } from 'radix-ui';
@@ -177,7 +176,7 @@ export function ReceiptLinePanel(props: {
     warehouse: true,
     expected: false,
     weight: true,
-    markup: canCost,
+    markup: false,
   };
   const api = useApiClient();
   const lookupBarcode = useBarcodeLookup();
@@ -315,11 +314,6 @@ export function ReceiptLinePanel(props: {
   const unit = product?.units.find((candidate) => candidate.id === unitId) ?? null;
   const qtyValue = parseScanQty(qty);
   const amount = canCost && qtyValue ? entryAmount(entry, qtyValue) : null;
-  const pieceCost =
-    amount !== null && qtyValue && unit && !entry.free
-      ? amount.dividedBy(new Decimal(qtyValue).times(unit.factorToBase))
-      : null;
-  const markup = pieceCost !== null && salePrice !== null ? markupPct(salePrice, pieceCost) : null;
   const totalWeight =
     product?.weightKg && qtyValue && unit
       ? formatQty(
@@ -907,11 +901,6 @@ export function ReceiptLinePanel(props: {
       <Info label={t('inventory.receipt.panel.currentSale')}>
         {salePrice ? `${formatMnt(salePrice)}₮` : none}
       </Info>
-      {canCost ? (
-        <Info label={t('inventory.receipt.panel.markup')}>
-          {markup === null ? none : `${markup.toFixed(1)}%`}
-        </Info>
-      ) : null}
       {free ? (
         totalWeight ? (
           <Info label={t('inventory.receipt.panel.weightTotalLabel')}>
