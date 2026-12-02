@@ -1,0 +1,156 @@
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsInt, IsOptional, IsString, Length, MaxLength, Min } from 'class-validator';
+import { PageQueryDto, queryBoolean, queryInteger } from '../../../common/pagination/page';
+import { FACEBOOK_TEXT_MAX } from '../facebook-webhook';
+import { CAPTION_MAX } from '../services/facebook-post-flow.service';
+
+const DATE = { type: String, format: 'date-time' } as const;
+const NULL_DATE = { ...DATE, nullable: true } as const;
+const NULL_TEXT = { type: String, nullable: true } as const;
+const WINDOWS = ['OPEN', 'HUMAN_AGENT', 'CLOSED'] as const;
+
+@ApiSchema({ name: 'FacebookSettings' })
+export class FacebookSettingsDto {
+  @ApiProperty({ description: 'The webhook path under the public host, for Meta’s dashboard' })
+  webhookPath: string;
+  @ApiProperty({ description: 'The verify token to type into Meta’s dashboard' })
+  verifyToken: string;
+  @ApiProperty(NULL_TEXT) pageId: string | null;
+  @ApiProperty(NULL_TEXT) pageName: string | null;
+  @ApiProperty() hasPageToken: boolean;
+  @ApiProperty() hasAppSecret: boolean;
+  @ApiProperty({ description: 'A saved value ERKHET_KEY_SECRET no longer opens' })
+  unreadable: boolean;
+  @ApiProperty({ description: 'ERKHET_KEY_SECRET is set, so secrets can be saved' })
+  secretReady: boolean;
+  @ApiProperty() connected: boolean;
+  @ApiProperty(NULL_DATE) lastEventAt: Date | null;
+  @ApiProperty(NULL_DATE) lastBadSignatureAt: Date | null;
+  @ApiProperty(NULL_DATE) updatedAt: Date | null;
+  @ApiProperty(NULL_TEXT) updatedBy: string | null;
+}
+
+@ApiSchema({ name: 'FacebookSettingsUpdateRequest' })
+export class UpdateFacebookSettingsDto {
+  @ApiPropertyOptional({
+    ...NULL_TEXT,
+    writeOnly: true,
+    description: 'A Page access token; null disconnects the Page. Never returned',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(20, 1000)
+  pageToken?: string | null;
+
+  @ApiPropertyOptional({
+    ...NULL_TEXT,
+    writeOnly: true,
+    description: 'The app secret; null removes it. Never returned',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(16, 200)
+  appSecret?: string | null;
+}
+
+@ApiSchema({ name: 'FacebookConversation' })
+export class FacebookConversationDto {
+  @ApiProperty() id: number;
+  @ApiProperty() psid: string;
+  @ApiProperty(NULL_TEXT) name: string | null;
+  @ApiProperty(DATE) lastMessageAt: Date;
+  @ApiProperty(NULL_TEXT) lastMessageText: string | null;
+  @ApiProperty(NULL_DATE) lastIncomingAt: Date | null;
+  @ApiProperty() unread: number;
+  @ApiProperty({
+    enum: WINDOWS,
+    description: 'OPEN: 24 h after their message; HUMAN_AGENT: up to 7 days; CLOSED: no reply',
+  })
+  window: (typeof WINDOWS)[number];
+}
+
+@ApiSchema({ name: 'FacebookConversationPage' })
+export class FacebookConversationPageDto {
+  @ApiProperty({ type: [FacebookConversationDto] }) data: FacebookConversationDto[];
+  @ApiProperty(NULL_TEXT) nextCursor: string | null;
+}
+
+export class FacebookConversationsQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ description: 'Only conversations with unread messages' })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  unread?: boolean;
+}
+
+@ApiSchema({ name: 'FacebookAttachment' })
+export class FacebookAttachmentDto {
+  @ApiProperty({ example: 'image' }) type: string;
+  @ApiProperty(NULL_TEXT) url: string | null;
+}
+
+@ApiSchema({ name: 'FacebookMessage' })
+export class FacebookMessageDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ enum: ['IN', 'OUT'] }) direction: 'IN' | 'OUT';
+  @ApiProperty(NULL_TEXT) body: string | null;
+  @ApiProperty({ type: [FacebookAttachmentDto] }) attachments: FacebookAttachmentDto[];
+  @ApiProperty(NULL_TEXT) sentByName: string | null;
+  @ApiProperty({ description: 'Written in Bto (false: the person, or Facebook’s own inbox)' })
+  sentInBto: boolean;
+  @ApiProperty(DATE) sentAt: Date;
+}
+
+@ApiSchema({ name: 'FacebookMessagePage' })
+export class FacebookMessagePageDto {
+  @ApiProperty({ type: [FacebookMessageDto] }) data: FacebookMessageDto[];
+  @ApiProperty() hasOlder: boolean;
+}
+
+export class FacebookMessagesQueryDto {
+  @ApiPropertyOptional({ description: 'Messages older than this id' })
+  @IsOptional()
+  @Transform(queryInteger)
+  @IsInt()
+  @Min(1)
+  before?: number;
+}
+
+@ApiSchema({ name: 'FacebookReplyRequest' })
+export class FacebookReplyDto {
+  @ApiProperty({ maxLength: FACEBOOK_TEXT_MAX })
+  @IsString()
+  @Length(1, FACEBOOK_TEXT_MAX)
+  text: string;
+}
+
+@ApiSchema({ name: 'FacebookUnread' })
+export class FacebookUnreadDto {
+  @ApiProperty({ description: 'Conversations with unread messages' }) conversations: number;
+}
+
+@ApiSchema({ name: 'FacebookPostRequest' })
+export class FacebookPostRequestDto {
+  @ApiProperty({ description: 'The kept marketing picture' })
+  @IsInt()
+  @Min(1)
+  imageId: number;
+
+  @ApiPropertyOptional({ ...NULL_TEXT, maxLength: CAPTION_MAX })
+  @IsOptional()
+  @IsString()
+  @MaxLength(CAPTION_MAX)
+  caption?: string | null;
+}
+
+@ApiSchema({ name: 'FacebookPost' })
+export class FacebookPostDto {
+  @ApiProperty() id: number;
+  @ApiProperty() marketingImageId: number;
+  @ApiProperty({ enum: ['PUBLISHED', 'FAILED'] }) status: 'PUBLISHED' | 'FAILED';
+  @ApiProperty(NULL_TEXT) facebookPostId: string | null;
+  @ApiProperty(NULL_TEXT) url: string | null;
+  @ApiProperty(NULL_TEXT) failure: string | null;
+  @ApiProperty(DATE) createdAt: Date;
+}
