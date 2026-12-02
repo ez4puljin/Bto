@@ -150,7 +150,7 @@
     "transactions": "Гүйлгээ",
     "bankStatements": "Банкны хуулга хаах",
     "supplierCategories": "Нийлүүлэгчийн ангилал",
-    "ebarimtCheck": "Ebarimt",
+    "ebarimtCheck": "НӨАТ-ын худалдан авалт",
     "erkhetSync": "Эрхэт тулгалт",
     "expiry": "Хугацааны хяналт",
     "repVisits": "Айлчлал",
@@ -774,7 +774,7 @@
       "notifications": "Мэдэгдэл",
       "customer": "Харилцагчийн апп",
       "reports": "Тайлан",
-      "ebarimt": "Ebarimt",
+      "ebarimt": "НӨАТ-ын худалдан авалт",
       "erkhet": "Эрхэт тулгалт",
       "expiry": "Хугацааны хяналт",
       "chat": "Харилцагчийн чат",
@@ -14990,7 +14990,7 @@
     }
   },
   "ebarimtCheck": {
-    "title": "Ebarimt",
+    "title": "НӨАТ-ын худалдан авалт",
     "modes": {
       "month": "Сараар",
       "range": "Нэгтгэсэн"
