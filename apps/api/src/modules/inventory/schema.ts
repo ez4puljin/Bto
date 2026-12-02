@@ -1,6 +1,7 @@
 import {
   ADJUSTMENT_REASON_CODES,
   RECEIPT_ORIGINS,
+  STORE_RECEIVING_STATUSES,
   RECEIPT_PAYMENT_METHODS,
   BIN_TYPES,
   SELLABLE_BIN_TYPES,
@@ -542,8 +543,7 @@ export const goodsReceiptDiscountLines = pgTable(
   ],
 );
 
-/** Where a store receiving stands (ADR-0271). */
-export const STORE_RECEIVING_STATUSES = ['OPEN', 'SUBMITTED', 'APPROVED', 'CANCELLED'] as const;
+export { STORE_RECEIVING_STATUSES };
 
 /**
  * A supermarket seller's receiving of one supplier delivery note at the store (ADR-0271): the
