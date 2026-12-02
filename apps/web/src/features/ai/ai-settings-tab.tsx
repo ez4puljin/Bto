@@ -620,7 +620,7 @@ function RightsCard() {
         </div>
         <p className="px-4 text-xs text-muted-foreground">
           {t('aiSettings.rights.systemNote')}{' '}
-          <Link className="text-primary underline-offset-2 hover:underline" to="/roles">
+          <Link className="text-primary underline-offset-2 hover:underline" to="/hr/positions">
             {t('aiSettings.rights.openRoles')}
           </Link>
         </p>

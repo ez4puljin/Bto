@@ -10,6 +10,7 @@ import {
   AuditService,
   type AuthContext,
   type PositionRole,
+  RolesService,
   StaffAccountsService,
   UserNamesService,
 } from '../../identity';
@@ -39,6 +40,12 @@ export interface PositionSalarySchedule {
 export interface Position {
   id: number;
   name: string;
+  /** ADR-0275: the position's own permission set (a role underneath). */
+  roleId: number;
+  /** What the position lets its staff do, ADMIN's rights included when it grants ADMIN. */
+  permissions: string[];
+  /** The position is ADMIN itself: every right, not editable. */
+  adminPosition: boolean;
   roleIds: number[];
   roles: PositionRole[];
   baseSalary: string | null;
@@ -52,8 +59,12 @@ export interface Position {
 }
 export interface PositionInput {
   name: string;
-  baseSalary: string;
-  roleIds: number[];
+  /** Null only on a position that has no salary yet (one carried over from a role, ADR-0275). */
+  baseSalary: string | null;
+  /** The rights the position gives (ADR-0275); ignored on the ADMIN position. */
+  permissions: string[];
+  /** Whether the position also gives ADMIN, every right of the system. */
+  grantsAdmin: boolean;
 }
 
 export function nextPositionMonth(month: string): string {
@@ -67,6 +78,7 @@ export class PositionsService {
     private readonly audit: AuditService,
     private readonly accounts: StaffAccountsService,
     private readonly names: UserNamesService,
+    private readonly roleSets: RolesService,
   ) {}
 
   /** Minimal card binding read inside the caller's access-locked transaction. */
@@ -142,12 +154,16 @@ export class PositionsService {
         .map((row) => row.roleId);
       const roles = roleCatalog.filter((row) => roleIds.includes(row.id));
       const grantsAdmin = roles.some((row) => row.code === 'ADMIN');
+      const own = roles.find((row) => row.id === position.roleId);
       const history = salaries.filter((row) => row.positionId === position.id);
       const current = history.find((row) => row.effectiveMonth <= month);
       const next = history.filter((row) => row.effectiveMonth > month).at(-1);
       return {
         id: position.id,
         name: position.name,
+        roleId: position.roleId,
+        permissions: [...new Set(roles.flatMap((row) => row.permissions))].sort(),
+        adminPosition: own?.code === 'ADMIN',
         roleIds,
         roles,
         baseSalary: viewPay ? (current?.baseSalary.toFixed(2) ?? null) : null,
@@ -177,57 +193,78 @@ export class PositionsService {
     const name = input.name.replace(/\s+/g, ' ').trim();
     if (!name || [...name].length > 80)
       throw invalid('name', 'length', 'a position name needs 1–80 characters');
-    if (!/^\d{1,12}(\.\d{1,2})?$/.test(input.baseSalary))
+    if (input.baseSalary !== null && !/^\d{1,12}(\.\d{1,2})?$/.test(input.baseSalary))
       throw invalid(
         'baseSalary',
         'money',
         'a nonnegative money amount with at most two decimals is required',
       );
-    const baseSalary = new Decimal(input.baseSalary);
-    if (baseSalary.gte('1000000000000'))
+    if (input.baseSalary === null && id === null)
+      throw invalid('baseSalary', 'money', 'a new position needs a base salary');
+    const baseSalary = input.baseSalary === null ? null : new Decimal(input.baseSalary);
+    if (baseSalary?.gte('1000000000000'))
       throw invalid('baseSalary', 'money', 'salary exceeds the money limit');
     const savedId = await inTransaction(this.db, async (tx) => {
-      await this.accounts.lockAccess(tx);
+      const adminRoleId = await this.accounts.lockAccess(tx);
       await this.assertAdmin(tx, ctx);
-      const roleIds = [...new Set(input.roleIds)].sort((a, b) => a - b);
-      await this.accounts.positionRoles(tx, roleIds);
-      let positionId = id;
       const before = id === null ? null : await this.lock(tx, id);
-      if (id !== null) {
-        const [ownCard] = await tx
-          .select({ positionId: hrEmployees.positionId })
-          .from(hrEmployees)
-          .where(eq(hrEmployees.userId, ctx.userId));
-        if (ownCard?.positionId === id) {
-          const currentRoles = await tx
-            .select({ roleId: hrPositionRoles.roleId })
-            .from(hrPositionRoles)
-            .where(eq(hrPositionRoles.positionId, id))
-            .orderBy(asc(hrPositionRoles.roleId));
-          if (currentRoles.map((row) => row.roleId).join(',') !== roleIds.join(',')) {
-            throw invalid(
-              'roleIds',
-              'ownPositionRoles',
-              'another ADMIN must change the roles of your own position',
-            );
-          }
-        }
-      }
       if (before?.archivedAt)
         throw invalid('id', 'archived', 'restore the position before editing it');
-      if (positionId === null) {
+      let positionId = id;
+      let roleId: number;
+      if (before === null) {
+        // ADR-0275: every position has its own permission set, named after it.
+        const role = await this.roleSets.createIn(tx, ctx, {
+          name,
+          permissions: input.permissions,
+        });
+        roleId = role.id;
         const [created] = await tx
           .insert(hrPositions)
-          .values({ name, createdBy: ctx.userId, updatedBy: ctx.userId })
+          .values({ name, roleId, createdBy: ctx.userId, updatedBy: ctx.userId })
           .returning({ id: hrPositions.id });
         if (!created) throw new Error('position insert returned no row');
         positionId = created.id;
       } else {
+        roleId = before.roleId;
+        const currentRoles = await tx
+          .select({ roleId: hrPositionRoles.roleId })
+          .from(hrPositionRoles)
+          .where(eq(hrPositionRoles.positionId, before.id));
+        const current = await this.roleSets.get(roleId, tx);
+        const ownAdmin = current.code === 'ADMIN';
+        const accessChanged =
+          (!ownAdmin &&
+            [...new Set(input.permissions)].sort().join(',') !==
+              [...current.permissions].sort().join(',')) ||
+          (!ownAdmin &&
+            currentRoles.some((row) => row.roleId === adminRoleId) !== input.grantsAdmin);
+        const [ownCard] = await tx
+          .select({ positionId: hrEmployees.positionId })
+          .from(hrEmployees)
+          .where(eq(hrEmployees.userId, ctx.userId));
+        if (ownCard?.positionId === before.id && accessChanged) {
+          throw invalid(
+            'permissions',
+            'ownPositionRoles',
+            'another ADMIN must change the rights of your own position',
+          );
+        }
         await tx
           .update(hrPositions)
           .set({ name, updatedBy: ctx.userId, updatedAt: sql`now()` })
-          .where(eq(hrPositions.id, positionId));
+          .where(eq(hrPositions.id, before.id));
+        await this.roleSets.updateIn(tx, ctx, roleId, {
+          name,
+          ...(ownAdmin ? {} : { permissions: input.permissions }),
+        });
       }
+      if (positionId === null) throw new Error('position id missing');
+      const savedPosition = positionId;
+      const ownIsAdmin = roleId === adminRoleId;
+      const roleIds = [
+        ...new Set([roleId, ...(input.grantsAdmin && !ownIsAdmin ? [adminRoleId] : [])]),
+      ].sort((a, b) => a - b);
       const month = businessDate().slice(0, 7);
       const rates = await tx
         .select()
@@ -238,9 +275,12 @@ export class PositionsService {
       const intendedRate =
         rates.find((row) => row.effectiveMonth === nextMonth) ??
         rates.find((row) => row.effectiveMonth <= month);
-      // Name/role-only saves never create a spurious rate. Repeated salary edits replace next month's rate.
-      if (id === null || !intendedRate?.baseSalary.eq(baseSalary)) {
-        const effectiveMonth = id === null ? month : nextMonth;
+      if (baseSalary === null && rates.length > 0)
+        throw invalid('baseSalary', 'money', 'a position with a salary keeps one');
+      // Name/role-only saves never create a spurious rate. Repeated salary edits replace next month's
+      // rate; a position's first rate (a new one, or one carried over from a role) starts this month.
+      if (baseSalary !== null && (rates.length === 0 || !intendedRate?.baseSalary.eq(baseSalary))) {
+        const effectiveMonth = rates.length === 0 ? month : nextMonth;
         await tx
           .insert(hrPositionSalaries)
           .values({ positionId, effectiveMonth, baseSalary, updatedBy: ctx.userId })
@@ -249,16 +289,26 @@ export class PositionsService {
             set: { baseSalary, updatedBy: ctx.userId, updatedAt: sql`now()` },
           });
       }
-      await tx.delete(hrPositionRoles).where(eq(hrPositionRoles.positionId, positionId));
-      if (roleIds.length)
-        await tx.insert(hrPositionRoles).values(roleIds.map((roleId) => ({ positionId, roleId })));
-      const members = await tx
-        .select({ userId: hrEmployees.userId })
-        .from(hrEmployees)
-        .where(eq(hrEmployees.positionId, positionId))
-        .orderBy(asc(hrEmployees.userId));
-      for (const member of members)
-        await this.accounts.assignPositionRoles(tx, ctx, member.userId, roleIds);
+      const held = await tx
+        .select({ roleId: hrPositionRoles.roleId })
+        .from(hrPositionRoles)
+        .where(eq(hrPositionRoles.positionId, positionId))
+        .orderBy(asc(hrPositionRoles.roleId));
+      // A change of the position's own rights reaches its staff through the role itself; only
+      // giving or taking ADMIN changes which roles they hold.
+      if (held.map((row) => row.roleId).join(',') !== roleIds.join(',')) {
+        await tx.delete(hrPositionRoles).where(eq(hrPositionRoles.positionId, positionId));
+        await tx
+          .insert(hrPositionRoles)
+          .values(roleIds.map((heldRoleId) => ({ positionId: savedPosition, roleId: heldRoleId })));
+        const members = await tx
+          .select({ userId: hrEmployees.userId })
+          .from(hrEmployees)
+          .where(eq(hrEmployees.positionId, positionId))
+          .orderBy(asc(hrEmployees.userId));
+        for (const member of members)
+          await this.accounts.assignPositionRoles(tx, ctx, member.userId, roleIds);
+      }
       await this.audit.record(tx, ctx, {
         action: id === null ? 'CREATE' : 'UPDATE',
         entity: 'hr_position',
@@ -266,8 +316,9 @@ export class PositionsService {
         before: before ?? undefined,
         after: {
           name,
+          roleId,
           roleIds,
-          effectiveMonth: id === null ? month : nextMonth,
+          effectiveMonth: rates.length === 0 ? month : nextMonth,
         },
       });
       return positionId;

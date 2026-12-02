@@ -47,12 +47,19 @@ const userRef = (name: string) => ref(name).references(() => users.id);
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
 
-/** ADR-0243: positions share existing identity roles and a dated monthly base salary. */
+/**
+ * ADR-0243: a position carries staff access and a dated monthly base salary. ADR-0275: a position
+ * IS the staff access: `role_id` is its own permission set (one role per position, the engine
+ * underneath), and `hr_position_roles` holds that role plus ADMIN when the position grants it.
+ */
 export const hrPositions = pgTable(
   'hr_positions',
   {
     id: id(),
     name: text('name').notNull(),
+    roleId: ref('role_id')
+      .notNull()
+      .references(() => roles.id),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdBy: userRef('created_by'),
     createdAt: createdAt(),
@@ -63,6 +70,7 @@ export const hrPositions = pgTable(
     uniqueIndex('hr_positions_name_key')
       .on(sql`lower(${t.name})`)
       .where(sql`${t.archivedAt} IS NULL`),
+    uniqueIndex('hr_positions_role_key').on(t.roleId),
     check('hr_positions_name_present', sql`length(btrim(${t.name})) BETWEEN 1 AND 80`),
   ],
 );

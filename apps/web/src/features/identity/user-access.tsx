@@ -1,11 +1,10 @@
 import { describeClient } from '@tugeel/shared/device';
 import { LogOut } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DetailCard, FieldList } from '@/components/detail';
 import { ListTable, RowAction, RowActions, TruncateCell } from '@/components/list';
-import { RoleName } from '@/components/role-name';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,7 +24,6 @@ import {
   type UserDetail,
   useBranches,
   useIdentityMutations,
-  useRoles,
   useUserSessionHistory,
   useUserSessions,
   useWarehouses,
@@ -73,13 +71,18 @@ export function UserAccessCard(props: {
               <AlertDescription>{t('users.detail.selfNote')}</AlertDescription>
             </Alert>
           ) : null}
-          <AccessFacts user={user} />
-          {props.position ? <PositionAccessNotice position={props.position.name} /> : null}
+          <AccessFacts user={user} position={props.position?.name ?? null} />
+          {props.position ? (
+            <PositionAccessNotice position={props.position.name} />
+          ) : (
+            <p className="text-sm text-muted-foreground">{t('hr.positions.noPositionAccess')}</p>
+          )}
         </div>
       }
       edit={(close) => (
         <UserAccessForm
-          rolesReadOnly={props.position !== undefined}
+          // ADR-0275: rights come only from the position, so the account's roles are never ticked here.
+          rolesReadOnly
           submitLabel={t('common.save')}
           onCancel={close}
           defaultValues={{
@@ -92,7 +95,6 @@ export function UserAccessCard(props: {
               mutations.updateUser.mutateAsync({
                 id: user.id,
                 body: {
-                  ...(props.position ? {} : { roleIds: values.roleIds }),
                   scopes: { warehouseIds: values.warehouseIds, branchIds: values.branchIds },
                 },
               }),
@@ -109,16 +111,11 @@ export function UserAccessCard(props: {
   );
 }
 
-/** Which roles, and where they may write. */
-function AccessFacts({ user }: { user: UserDetail }) {
+/** Which position gives the rights (ADR-0275), and where they may write. */
+function AccessFacts({ user, position }: { user: UserDetail; position: string | null }) {
   const { t } = useTranslation();
-  const roles = useRoles();
   const branches = useBranches();
   const warehouses = useWarehouses();
-  const roleList = useMemo(
-    () => (roles.data ?? []).filter((role) => user.roleIds.includes(role.id)),
-    [roles.data, user.roleIds],
-  );
   const names = (rows: readonly { id: number; code: string; name: string }[], ids: number[]) =>
     rows
       .filter((row) => ids.includes(row.id))
@@ -130,17 +127,7 @@ function AccessFacts({ user }: { user: UserDetail }) {
   return (
     <FieldList
       items={[
-        {
-          label: t('users.form.roles'),
-          value: roleList.length
-            ? roleList.map((role, index) => (
-                <span key={role.id}>
-                  {index > 0 ? ', ' : ''}
-                  <RoleName role={role} />
-                </span>
-              ))
-            : null,
-        },
+        { label: t('hr.positions.staffPosition'), value: position },
         ...(everywhere
           ? [{ label: t('users.form.scopes'), value: t('users.form.scopeAll') }]
           : [

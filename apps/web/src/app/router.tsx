@@ -19,7 +19,6 @@ import { ReadinessPage } from '@/features/catalog/readiness-page';
 import { AuditPage } from '@/features/identity/audit-page';
 import { CompanyPage } from '@/features/company/company-page';
 import { BranchesPage, WarehousesPage } from '@/features/identity/org-pages';
-import { RolesPage } from '@/features/identity/roles-page';
 import { SettingsPage } from '@/features/identity/settings-page';
 import { StructurePage } from '@/features/identity/structure-page';
 import { AdjustmentPage, AdjustmentsPage } from '@/features/inventory/adjustments-pages';
@@ -960,13 +959,10 @@ export const routes: RouteObject[] = [
           },
           { path: 'users/:id', handle: { width: 'wide' }, element: <OldUserRedirect /> },
           {
+            // ADR-0275: roles became positions; old links lead to the positions.
             path: 'roles',
             handle: { width: 'wide' },
-            element: (
-              <RequirePermission permission="identity.users.read">
-                <RolesPage />
-              </RequirePermission>
-            ),
+            element: <Navigate to="/hr/positions" replace />,
           },
           { path: 'company', handle: { width: 'reading' }, element: <CompanyPage /> },
           {

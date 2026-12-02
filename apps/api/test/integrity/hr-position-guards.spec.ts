@@ -18,14 +18,15 @@ describe('position money and access database guards', () => {
     app = await createHttpApp();
     db = await connectAs('app');
     const admin = (await login(app, await seedUser(app, { roles: ['ADMIN'] }))).accessToken;
-    const roles = (
-      await request(app.getHttpServer()).get('/api/v1/roles').set(bearer(admin)).expect(200)
-    ).body as { data: { id: number; code: string }[] };
-    const officeRole = roles.data.find((row) => row.code === 'OFFICE')!.id;
     const position = await request(app.getHttpServer())
       .post('/api/v1/hr/positions')
       .set(bearer(admin))
-      .send({ name: 'Guarded position', baseSalary: '1000000', roleIds: [officeRole] })
+      .send({
+        name: 'Guarded position',
+        baseSalary: '1000000',
+        permissions: ['sales.orders.read'],
+        grantsAdmin: false,
+      })
       .expect(201);
     positionId = (position.body as { id: number }).id;
     const staff = await request(app.getHttpServer())

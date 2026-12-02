@@ -38,7 +38,6 @@ import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useCreateParam } from '@/lib/use-create-param';
 import { useAction } from '@/lib/use-action';
-import { useRoleLabel } from './hr-helpers';
 import { Avatar } from './hr-kit';
 import { useRequestWhen } from './request-helpers';
 import { StaffCreateDialog } from './staff-dialog';
@@ -194,7 +193,6 @@ export function StaffPage() {
   const [search] = useSearchParams();
   const navigate = useNavigate();
   const setParam = useSetParam();
-  const roleLabel = useRoleLabel();
   const canManage = useHasPermission('hr.attendance.manage');
   const auth = useAuthState();
   const canCreate =
@@ -216,39 +214,48 @@ export function StaffPage() {
 
   const rows = useMemo(() => {
     const terms = queryTerms(query);
-    return (staff.data ?? [])
-      .filter((row) => isEmployeeLeft(row) === showLeft)
-      .filter((row) =>
-        roleParam === ''
-          ? true
-          : roleParam === 'none'
-            ? row.roles.length === 0
-            : row.roles.includes(roleParam),
-      )
-      .filter((row) =>
-        divisionParam === ''
-          ? true
-          : divisionParam === 'none'
-            ? row.divisionId === null
-            : String(row.divisionId) === divisionParam,
-      )
-      .filter(
-        (row) =>
-          terms.length === 0 ||
-          matchesQuery(
-            searchKeys(row.fullName, [
-              row.phone ?? '',
-              row.position ?? '',
-              row.divisionName ?? '',
-              roleLabel(row.roles),
-            ]),
-            terms,
-          ),
-      )
-      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn'));
-  }, [staff.data, query, divisionParam, roleParam, showLeft, roleLabel]);
+    return (
+      (staff.data ?? [])
+        .filter((row) => isEmployeeLeft(row) === showLeft)
+        // ADR-0275: the position is the access, so the list is narrowed by position.
+        .filter((row) =>
+          roleParam === ''
+            ? true
+            : roleParam === 'none'
+              ? row.positionId === null
+              : String(row.positionId) === roleParam,
+        )
+        .filter((row) =>
+          divisionParam === ''
+            ? true
+            : divisionParam === 'none'
+              ? row.divisionId === null
+              : String(row.divisionId) === divisionParam,
+        )
+        .filter(
+          (row) =>
+            terms.length === 0 ||
+            matchesQuery(
+              searchKeys(row.fullName, [
+                row.phone ?? '',
+                row.position ?? '',
+                row.divisionName ?? '',
+              ]),
+              terms,
+            ),
+        )
+        .sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn'))
+    );
+  }, [staff.data, query, divisionParam, roleParam, showLeft]);
   const roleOptions = useMemo(
-    () => [...new Set((staff.data ?? []).flatMap((row) => row.roles))],
+    () =>
+      [
+        ...new Map(
+          (staff.data ?? []).flatMap((row) =>
+            row.positionId !== null ? [[row.positionId, row.position ?? ''] as const] : [],
+          ),
+        ),
+      ].sort((a, b) => a[1].localeCompare(b[1], 'mn')),
     [staff.data],
   );
   const photos = useMemo(
@@ -336,9 +343,9 @@ export function StaffPage() {
           onChange={(event) => setParam('role', event.target.value || null)}
         >
           <option value="">{t('hr.staff.allRoles')}</option>
-          {roleOptions.map((role) => (
-            <option key={role} value={role}>
-              {roleLabel([role])}
+          {roleOptions.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
             </option>
           ))}
           <option value="none">{t('hr.staff.noRole')}</option>
@@ -391,9 +398,6 @@ export function StaffPage() {
                       <Avatar name={row.fullName} src={row.photoUrl} className="size-9" />
                       <div className="min-w-0">
                         <p className="truncate font-medium">{row.fullName}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {row.position ?? t('common.none')}
-                        </p>
                       </div>
                     </div>
                   </TableCell>
@@ -410,8 +414,8 @@ export function StaffPage() {
                     )}
                   </TableCell>
                   <TableCell className="truncate">
-                    {row.roles.length > 0 ? (
-                      roleLabel(row.roles)
+                    {row.positionId !== null ? (
+                      row.position
                     ) : (
                       <span className="text-muted-foreground">{t('hr.staff.noRole')}</span>
                     )}

@@ -76,7 +76,10 @@ export const roles = pgTable(
     id: id(),
     /** System roles only (ADMIN, OFFICE, …); custom roles are identified by id and name. */
     code: text('code'),
-    /** Custom roles only; system roles are labelled through i18n by code. */
+    /**
+     * A custom role's name; a system role's only once its position is renamed (ADR-0275), else it is
+     * labelled through i18n by code.
+     */
     name: text('name'),
     isSystem: boolean('is_system').notNull().default(false),
     createdAt: createdAt(),
@@ -89,7 +92,7 @@ export const roles = pgTable(
       .where(sql`${t.name} IS NOT NULL`),
     check(
       'roles_system_or_custom',
-      sql`(${t.isSystem} AND ${t.code} IS NOT NULL AND ${t.name} IS NULL)
+      sql`(${t.isSystem} AND ${t.code} IS NOT NULL AND (${t.name} IS NULL OR length(btrim(${t.name})) > 0))
         OR (NOT ${t.isSystem} AND ${t.code} IS NULL AND length(btrim(${t.name})) > 0)`,
     ),
   ],

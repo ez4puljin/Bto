@@ -873,7 +873,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     label: 'nav.groups.systemAccess',
     items: [
-      { to: '/roles', label: 'nav.roles', icon: ShieldCheck, permission: 'identity.users.read' },
+      // ADR-0275: rights are given by position («Хүний нөөц → Албан тушаал»); no «Дүр» page.
       {
         to: '/settings',
         label: 'nav.settings',

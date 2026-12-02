@@ -47,6 +47,7 @@ export {
 } from './services/org.service';
 export type { IssuedCode } from './services/password-codes';
 export { PermissionHoldersService } from './services/permission-holders.service';
+export { RolesService, type RoleView } from './services/roles.service';
 export { ScopeService } from './services/scope.service';
 export { SettingsService } from './services/settings.service';
 export { type PositionRole, StaffAccountsService } from './services/staff-accounts.service';
