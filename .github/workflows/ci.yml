@@ -50,7 +50,7 @@ jobs:
           cache: true
       - run: node --version && pnpm --version
       - run: pnpm install --frozen-lockfile
-      # ADR-0256: a pull request that changes no schema, no migration, no dependency and no check
+      # ADR-0256, ADR-0274: a pull request that changes no dependency and no check
       # gets the fast check (pnpm check:fast against its base, a few minutes) and merges on it; the
       # full `pnpm check` runs on main after the merge, and auto-deploy rolls a red main back
       # (ADR-0204). A push to main, a manual run and a pull request touching any of those run the
@@ -65,18 +65,27 @@ jobs:
             # A diff that cannot be made is never a reason for the fast check.
             changed=$(git diff --name-only "$base"...HEAD) || { echo "no diff: the full check"; changed=.github/; }
             if printf '%s\n' "$changed" |
-              grep -qE '^(apps/api/src/db/|\.github/|tools/fast-check/|ci/|eslint\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|(.*/)?package\.json$|(.*/)?tsconfig[^/]*\.json$)'; then
-              echo "This pull request changes the schema, a migration, a dependency or a check: the full check."
+              grep -qE '^(\.github/|tools/fast-check/|ci/|eslint\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|(.*/)?package\.json$|(.*/)?tsconfig[^/]*\.json$)'; then
+              echo "This pull request changes a dependency or a check: the full check."
             else
               full=no
-              echo "No schema, migration, dependency or check change: the fast check (ADR-0256)."
+              echo "No dependency or check change: the fast check (ADR-0256, ADR-0274)."
             fi
+            # A schema or migration change also proves its migrations on a fresh database (ADR-0274).
+            if printf '%s\n' "$changed" | grep -q '^apps/api/src/db/'; then schema=yes; fi
           fi
           echo "full=$full" >>"$GITHUB_OUTPUT"
+          echo "schema=${schema:-no}" >>"$GITHUB_OUTPUT"
       - if: steps.scope.outputs.full == 'yes'
         run: pnpm check
       - if: steps.scope.outputs.full == 'no'
         run: pnpm build:packages && pnpm check:fast --base "origin/${{ github.base_ref }}"
+      # The schema matches its migrations (drizzle-kit check), and every migration applies on a
+      # fresh PostgreSQL 18 with the roles and the schema tables in place: a few minutes.
+      - if: steps.scope.outputs.full == 'no' && steps.scope.outputs.schema == 'yes'
+        run: |
+          pnpm --filter @tugeel/api run db:check
+          pnpm --filter @tugeel/api run test:integration -- --testPathPatterns 'test/integration/(migrations|[a-z-]+-schema)\.int-spec\.ts'
       - name: generated files are committed
         run: |
           git status --porcelain
