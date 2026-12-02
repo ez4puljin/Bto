@@ -273,6 +273,9 @@ export const VOID_ROW: Schemas['PosVoid'] = {
   reason: 'LINE_REMOVED',
   voidedAt: STAMP,
   total: '7000.00',
+  reviewedBy: null,
+  reviewedByName: null,
+  reviewedAt: null,
   lineCount: 1,
 };
 

@@ -1085,10 +1085,35 @@ export interface EdgeCustomer {
   available: string | null;
 }
 
-/** A supervisor's PIN typed at the till for a void or a return (ADR-0104). */
+/**
+ * An approval typed at the till: a supervisor's PIN (ADR-0104), or — for taking goods off a cart —
+ * the one-minute code a head cashier or a floor organizer shows on their screen (ADR-0270), which
+ * the centre takes once and names its owner as the approver.
+ */
 export interface EdgeApproval {
-  supervisorUserId: number;
-  pin: string;
+  supervisorUserId?: number;
+  pin?: string;
+  /** ADR-0270: the approval code in place of the supervisor and the PIN. */
+  code?: string;
+}
+
+/** Who approved: the PIN's supervisor or the code's owner. */
+export interface EdgeApprover {
+  userId: number;
+  fullName: string;
+}
+
+/** ADR-0270: the edge hands a typed approval code to the centre, which takes it once. */
+export interface ApprovalCodeConsumeWire {
+  code: string;
+  tillCode: string;
+  /** What the code approves: a void's reason. */
+  purpose: string;
+}
+
+export interface ApprovalCodeConsumedWire {
+  userId: number;
+  fullName: string;
 }
 
 export interface EdgeSupervisor {

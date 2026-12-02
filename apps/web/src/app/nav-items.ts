@@ -716,6 +716,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { to: '/pos/sales', label: 'nav.posSales', icon: ShoppingBasket, permission: 'pos.read' },
       { to: '/pos/voids', label: 'nav.posVoids', icon: Undo2, permission: 'pos.read' },
       {
+        to: '/pos/approval-code',
+        label: 'nav.posApprovalCode',
+        icon: ShieldCheck,
+        permission: 'pos.approval.codes',
+      },
+      {
         to: '/pos/vouchers',
         label: 'nav.posVouchers',
         icon: TicketPercent,

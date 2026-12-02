@@ -6,11 +6,12 @@ import { DB } from '../../../common/db/db.tokens';
 import { onBusinessDays } from '../../../common/db/days';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
+import { inTransaction } from '../../../common/db/transaction';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagination/page';
 import { CatalogService, UnitConversionService } from '../../catalog';
-import { type Actor, AuditService, UserNamesService } from '../../identity';
+import { type Actor, type AuthContext, AuditService, UserNamesService } from '../../identity';
 import type { Accepted, VoidDoc } from '../sale-doc';
-import { posShifts, posTills, posVoidLines, posVoids } from '../schema';
+import { posShifts, posTills, posVoidLines, posVoidReviews, posVoids } from '../schema';
 import { PosCashiersService } from './pos-cashiers.service';
 import type { EdgeNode } from './pos-edge-nodes.service';
 import { PosShiftsService } from './pos-shifts.service';
@@ -31,6 +32,10 @@ export interface VoidSummary {
   voidedAt: Date;
   total: Decimal;
   lineCount: number;
+  /** ADR-0270: the camera operator who checked it, and when; null until checked. */
+  reviewedBy: number | null;
+  reviewedByName: string | null;
+  reviewedAt: Date | null;
 }
 
 export interface VoidLineView {
@@ -55,6 +60,8 @@ export interface VoidQuery {
   reason?: VoidReason;
   from?: string;
   to?: string;
+  /** ADR-0270: only the checked (true) or the unchecked (false) voids. */
+  reviewed?: boolean;
   cursor?: string;
   limit?: number;
 }
@@ -194,6 +201,10 @@ export class PosVoidsService {
     if (query.from || query.to) {
       filters.push(onBusinessDays(posVoids.voidedAt, { from: query.from, to: query.to }));
     }
+    if (query.reviewed !== undefined) {
+      const checked = sql`EXISTS (SELECT 1 FROM ${posVoidReviews} WHERE ${posVoidReviews.voidId} = ${posVoids.id})`;
+      filters.push(query.reviewed ? checked : sql`NOT ${checked}`);
+    }
     const after = decodeCursor(query.cursor);
     const paged = typeof after?.id === 'number' ? [lt(posVoids.id, after.id)] : [];
     const rows = await this.db
@@ -224,25 +235,73 @@ export class PosVoidsService {
     if (!row) throw notFound('pos_void', id);
     const [summary] = await this.summaries([row]);
     if (!summary) throw notFound('pos_void', id);
+    const [detail] = await this.withLines([summary]);
+    if (!detail) throw notFound('pos_void', id);
+    return detail;
+  }
+
+  /**
+   * ADR-0270: the camera operator's list — the voids with their lines, newest first, the unchecked
+   * or the checked ones.
+   */
+  async reviewPage(query: VoidQuery): Promise<{ data: VoidDetail[]; nextCursor: string | null }> {
+    const page = await this.list(query);
+    return { data: await this.withLines(page.data), nextCursor: page.nextCursor };
+  }
+
+  /**
+   * ADR-0270: a camera operator marks a void checked against the cameras. Once only: a void
+   * already checked keeps its first operator, and the answer says who it was.
+   */
+  async review(actor: AuthContext, id: number): Promise<VoidDetail> {
+    await inTransaction(this.db, async (tx) => {
+      const [row] = await tx.select({ id: posVoids.id }).from(posVoids).where(eq(posVoids.id, id));
+      if (!row) throw notFound('pos_void', id);
+      const [inserted] = await tx
+        .insert(posVoidReviews)
+        .values({ voidId: id, reviewedBy: actor.userId })
+        .onConflictDoNothing({ target: posVoidReviews.voidId })
+        .returning({ voidId: posVoidReviews.voidId });
+      if (inserted) {
+        await this.audit.record(tx, actor, {
+          action: 'REVIEW',
+          entity: 'pos_voids',
+          entityId: id,
+          after: { reviewedBy: actor.userId },
+        });
+      }
+    });
+    return this.get(id);
+  }
+
+  private async withLines(summaries: VoidSummary[]): Promise<VoidDetail[]> {
+    if (summaries.length === 0) return [];
     const lines = await this.db
       .select()
       .from(posVoidLines)
-      .where(eq(posVoidLines.voidId, id))
-      .orderBy(asc(posVoidLines.lineNo));
-    return {
+      .where(
+        inArray(
+          posVoidLines.voidId,
+          summaries.map((summary) => summary.id),
+        ),
+      )
+      .orderBy(asc(posVoidLines.voidId), asc(posVoidLines.lineNo));
+    return summaries.map((summary) => ({
       ...summary,
-      lines: lines.map((line) => ({
-        lineNo: line.lineNo,
-        productId: line.productId,
-        productUnitId: line.productUnitId,
-        productSku: line.productSku,
-        productName: line.productName,
-        uomName: line.uomName,
-        qty: line.qty,
-        unitPrice: line.unitPrice,
-        total: line.total,
-      })),
-    };
+      lines: lines
+        .filter((line) => line.voidId === summary.id)
+        .map((line) => ({
+          lineNo: line.lineNo,
+          productId: line.productId,
+          productUnitId: line.productUnitId,
+          productSku: line.productSku,
+          productName: line.productName,
+          uomName: line.uomName,
+          qty: line.qty,
+          unitPrice: line.unitPrice,
+          total: line.total,
+        })),
+    }));
   }
 
   private async summaries(rows: (typeof posVoids.$inferSelect)[]): Promise<VoidSummary[]> {
@@ -278,11 +337,18 @@ export class PosVoidsService {
           ).map((shift) => [shift.id, shift.number])
         : [],
     );
+    const reviews = new Map(
+      (await this.db.select().from(posVoidReviews).where(inArray(posVoidReviews.voidId, ids))).map(
+        (review) => [review.voidId, review],
+      ),
+    );
     const names = await this.names.namesOf([
       ...new Set(
-        rows.flatMap((row) =>
-          row.approvedBy === null ? [row.cashierUserId] : [row.cashierUserId, row.approvedBy],
-        ),
+        rows.flatMap((row) => [
+          row.cashierUserId,
+          ...(row.approvedBy === null ? [] : [row.approvedBy]),
+          ...(reviews.has(row.id) ? [reviews.get(row.id)?.reviewedBy ?? 0] : []),
+        ]),
       ),
     ]);
     return rows.map((row) => ({
@@ -300,6 +366,9 @@ export class PosVoidsService {
       voidedAt: row.voidedAt,
       total: row.total,
       lineCount: counts.get(row.id) ?? 0,
+      reviewedBy: reviews.get(row.id)?.reviewedBy ?? null,
+      reviewedByName: names.get(reviews.get(row.id)?.reviewedBy ?? 0) ?? null,
+      reviewedAt: reviews.get(row.id)?.reviewedAt ?? null,
     }));
   }
 }

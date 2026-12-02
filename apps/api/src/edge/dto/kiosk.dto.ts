@@ -25,6 +25,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -230,9 +231,17 @@ export class SearchQueryDto {
 }
 
 /** A supervisor's PIN for a void or a return (ADR-0104). */
+/** A supervisor and their PIN, or the one-minute approval code alone (ADR-0270). */
 export class ApprovalDto {
-  @IsInt() @Min(1) supervisorUserId: number;
-  @IsString() @MaxLength(16) pin: string;
+  @ValidateIf((dto: ApprovalDto) => dto.code === undefined)
+  @IsInt()
+  @Min(1)
+  supervisorUserId?: number;
+  @ValidateIf((dto: ApprovalDto) => dto.code === undefined)
+  @IsString()
+  @MaxLength(16)
+  pin?: string;
+  @IsOptional() @Matches(/^[0-9]{6}$/) code?: string;
 }
 
 export class VoidDto {

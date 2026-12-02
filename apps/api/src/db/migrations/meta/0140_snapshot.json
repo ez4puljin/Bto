@@ -1,6 +1,6 @@
 {
   "id": "53c2c290-7106-42df-a3c8-d39251ce2eca",
-  "prevId": "a475be9b-8c96-4f65-9b53-b4b238992649",
+  "prevId": "64e66641-da49-4362-a954-44968a995cd1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -13409,492 +13409,6 @@
         "expiry_sale_exceptions_qty": {
           "name": "expiry_sale_exceptions_qty",
           "value": "\"expiry_sale_exceptions\".\"qty_base\" > 0 AND \"expiry_sale_exceptions\".\"qty_base\" <> 'NaN'::numeric"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.facility_cleaning_tasks": {
-      "name": "facility_cleaning_tasks",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "facility_cleaning_tasks_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "facility_cleaning_tasks_name": {
-          "name": "facility_cleaning_tasks_name",
-          "value": "length(btrim(\"facility_cleaning_tasks\".\"name\")) BETWEEN 1 AND 60"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.facility_photos": {
-      "name": "facility_photos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "facility_photos_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "check_date": {
-          "name": "check_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "task_id": {
-          "name": "task_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_id": {
-          "name": "file_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "taken_at": {
-          "name": "taken_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "taken_by": {
-          "name": "taken_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "device_taken_at": {
-          "name": "device_taken_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rating": {
-          "name": "rating",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rating_note": {
-          "name": "rating_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rated_at": {
-          "name": "rated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rated_by": {
-          "name": "rated_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "purged_at": {
-          "name": "purged_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "facility_photos_day_idx": {
-          "name": "facility_photos_day_idx",
-          "columns": [
-            {
-              "expression": "check_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "taken_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "facility_photos_unrated_idx": {
-          "name": "facility_photos_unrated_idx",
-          "columns": [
-            {
-              "expression": "check_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"facility_photos\".\"rating\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "facility_photos_task_id_facility_cleaning_tasks_id_fk": {
-          "name": "facility_photos_task_id_facility_cleaning_tasks_id_fk",
-          "tableFrom": "facility_photos",
-          "tableTo": "facility_cleaning_tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "facility_photos_file_id_files_id_fk": {
-          "name": "facility_photos_file_id_files_id_fk",
-          "tableFrom": "facility_photos",
-          "tableTo": "files",
-          "columnsFrom": [
-            "file_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "facility_photos_taken_by_users_id_fk": {
-          "name": "facility_photos_taken_by_users_id_fk",
-          "tableFrom": "facility_photos",
-          "tableTo": "users",
-          "columnsFrom": [
-            "taken_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "facility_photos_rated_by_users_id_fk": {
-          "name": "facility_photos_rated_by_users_id_fk",
-          "tableFrom": "facility_photos",
-          "tableTo": "users",
-          "columnsFrom": [
-            "rated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "facility_photos_file": {
-          "name": "facility_photos_file",
-          "nullsNotDistinct": false,
-          "columns": [
-            "file_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "facility_photos_rating": {
-          "name": "facility_photos_rating",
-          "value": "\"facility_photos\".\"rating\" IS NULL OR \"facility_photos\".\"rating\" IN ('GOOD', 'FAIR', 'POOR')"
-        },
-        "facility_photos_rated": {
-          "name": "facility_photos_rated",
-          "value": "(\"facility_photos\".\"rating\" IS NULL) = (\"facility_photos\".\"rated_at\" IS NULL) AND (\"facility_photos\".\"rated_at\" IS NULL) = (\"facility_photos\".\"rated_by\" IS NULL)"
-        },
-        "facility_photos_rating_note": {
-          "name": "facility_photos_rating_note",
-          "value": "\"facility_photos\".\"rating_note\" IS NULL OR length(\"facility_photos\".\"rating_note\") <= 300"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.facility_points": {
-      "name": "facility_points",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "facility_points_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "min_value": {
-          "name": "min_value",
-          "type": "numeric(5, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "max_value": {
-          "name": "max_value",
-          "type": "numeric(5, 1)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sort_order": {
-          "name": "sort_order",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "facility_points_kind": {
-          "name": "facility_points_kind",
-          "value": "\"facility_points\".\"kind\" IN ('CHILLER', 'FREEZER', 'HALL_TEMP', 'HALL_HUMIDITY')"
-        },
-        "facility_points_name": {
-          "name": "facility_points_name",
-          "value": "length(btrim(\"facility_points\".\"name\")) BETWEEN 1 AND 60"
-        },
-        "facility_points_range": {
-          "name": "facility_points_range",
-          "value": "\"facility_points\".\"min_value\" IS NULL OR \"facility_points\".\"max_value\" IS NULL OR \"facility_points\".\"min_value\" <= \"facility_points\".\"max_value\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.facility_readings": {
-      "name": "facility_readings",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "facility_readings_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "check_date": {
-          "name": "check_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "point_id": {
-          "name": "point_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "value": {
-          "name": "value",
-          "type": "numeric(5, 1)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "out_of_range": {
-          "name": "out_of_range",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "recorded_by": {
-          "name": "recorded_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "facility_readings_point_id_facility_points_id_fk": {
-          "name": "facility_readings_point_id_facility_points_id_fk",
-          "tableFrom": "facility_readings",
-          "tableTo": "facility_points",
-          "columnsFrom": [
-            "point_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "facility_readings_recorded_by_users_id_fk": {
-          "name": "facility_readings_recorded_by_users_id_fk",
-          "tableFrom": "facility_readings",
-          "tableTo": "users",
-          "columnsFrom": [
-            "recorded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "facility_readings_day": {
-          "name": "facility_readings_day",
-          "nullsNotDistinct": false,
-          "columns": [
-            "check_date",
-            "point_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "facility_readings_note": {
-          "name": "facility_readings_note",
-          "value": "\"facility_readings\".\"note\" IS NULL OR length(\"facility_readings\".\"note\") <= 300"
         }
       },
       "isRLSEnabled": false
@@ -29807,6 +29321,163 @@
       },
       "isRLSEnabled": false
     },
+    "public.pos_approval_codes": {
+      "name": "pos_approval_codes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pos_approval_codes_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "used_edge_node_id": {
+          "name": "used_edge_node_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "used_till_code": {
+          "name": "used_till_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "used_for": {
+          "name": "used_for",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "pos_approval_codes_user_idx": {
+          "name": "pos_approval_codes_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pos_approval_codes_open_idx": {
+          "name": "pos_approval_codes_open_idx",
+          "columns": [
+            {
+              "expression": "code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"pos_approval_codes\".\"used_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pos_approval_codes_user_id_users_id_fk": {
+          "name": "pos_approval_codes_user_id_users_id_fk",
+          "tableFrom": "pos_approval_codes",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_approval_codes_used_edge_node_id_pos_edge_nodes_id_fk": {
+          "name": "pos_approval_codes_used_edge_node_id_pos_edge_nodes_id_fk",
+          "tableFrom": "pos_approval_codes",
+          "tableTo": "pos_edge_nodes",
+          "columnsFrom": [
+            "used_edge_node_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pos_approval_codes_code": {
+          "name": "pos_approval_codes_code",
+          "value": "\"pos_approval_codes\".\"code\" ~ '^[0-9]{6}$'"
+        },
+        "pos_approval_codes_expiry": {
+          "name": "pos_approval_codes_expiry",
+          "value": "\"pos_approval_codes\".\"expires_at\" > \"pos_approval_codes\".\"issued_at\""
+        },
+        "pos_approval_codes_used": {
+          "name": "pos_approval_codes_used",
+          "value": "(\"pos_approval_codes\".\"used_at\" IS NULL) = (\"pos_approval_codes\".\"used_edge_node_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.pos_cashier_tills": {
       "name": "pos_cashier_tills",
       "schema": "",
@@ -34822,6 +34493,65 @@
           "value": "\"pos_void_lines\".\"unit_price\" >= 0 AND \"pos_void_lines\".\"total\" >= 0"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.pos_void_reviews": {
+      "name": "pos_void_reviews",
+      "schema": "",
+      "columns": {
+        "void_id": {
+          "name": "void_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "pos_void_reviews_void_id_pos_voids_id_fk": {
+          "name": "pos_void_reviews_void_id_pos_voids_id_fk",
+          "tableFrom": "pos_void_reviews",
+          "tableTo": "pos_voids",
+          "columnsFrom": [
+            "void_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_void_reviews_reviewed_by_users_id_fk": {
+          "name": "pos_void_reviews_reviewed_by_users_id_fk",
+          "tableFrom": "pos_void_reviews",
+          "tableTo": "users",
+          "columnsFrom": [
+            "reviewed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.pos_voids": {
@@ -49840,6 +49570,492 @@
         "warehouses_status": {
           "name": "warehouses_status",
           "value": "\"warehouses\".\"status\" IN ('ACTIVE', 'INACTIVE')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.facility_cleaning_tasks": {
+      "name": "facility_cleaning_tasks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "facility_cleaning_tasks_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "facility_cleaning_tasks_name": {
+          "name": "facility_cleaning_tasks_name",
+          "value": "length(btrim(\"facility_cleaning_tasks\".\"name\")) BETWEEN 1 AND 60"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.facility_photos": {
+      "name": "facility_photos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "facility_photos_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "check_date": {
+          "name": "check_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_id": {
+          "name": "file_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "taken_at": {
+          "name": "taken_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "taken_by": {
+          "name": "taken_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device_taken_at": {
+          "name": "device_taken_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rating": {
+          "name": "rating",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rating_note": {
+          "name": "rating_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rated_at": {
+          "name": "rated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rated_by": {
+          "name": "rated_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purged_at": {
+          "name": "purged_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "facility_photos_day_idx": {
+          "name": "facility_photos_day_idx",
+          "columns": [
+            {
+              "expression": "check_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "taken_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "facility_photos_unrated_idx": {
+          "name": "facility_photos_unrated_idx",
+          "columns": [
+            {
+              "expression": "check_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"facility_photos\".\"rating\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "facility_photos_task_id_facility_cleaning_tasks_id_fk": {
+          "name": "facility_photos_task_id_facility_cleaning_tasks_id_fk",
+          "tableFrom": "facility_photos",
+          "tableTo": "facility_cleaning_tasks",
+          "columnsFrom": [
+            "task_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "facility_photos_file_id_files_id_fk": {
+          "name": "facility_photos_file_id_files_id_fk",
+          "tableFrom": "facility_photos",
+          "tableTo": "files",
+          "columnsFrom": [
+            "file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "facility_photos_taken_by_users_id_fk": {
+          "name": "facility_photos_taken_by_users_id_fk",
+          "tableFrom": "facility_photos",
+          "tableTo": "users",
+          "columnsFrom": [
+            "taken_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "facility_photos_rated_by_users_id_fk": {
+          "name": "facility_photos_rated_by_users_id_fk",
+          "tableFrom": "facility_photos",
+          "tableTo": "users",
+          "columnsFrom": [
+            "rated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "facility_photos_file": {
+          "name": "facility_photos_file",
+          "nullsNotDistinct": false,
+          "columns": [
+            "file_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "facility_photos_rating": {
+          "name": "facility_photos_rating",
+          "value": "\"facility_photos\".\"rating\" IS NULL OR \"facility_photos\".\"rating\" IN ('GOOD', 'FAIR', 'POOR')"
+        },
+        "facility_photos_rated": {
+          "name": "facility_photos_rated",
+          "value": "(\"facility_photos\".\"rating\" IS NULL) = (\"facility_photos\".\"rated_at\" IS NULL) AND (\"facility_photos\".\"rated_at\" IS NULL) = (\"facility_photos\".\"rated_by\" IS NULL)"
+        },
+        "facility_photos_rating_note": {
+          "name": "facility_photos_rating_note",
+          "value": "\"facility_photos\".\"rating_note\" IS NULL OR length(\"facility_photos\".\"rating_note\") <= 300"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.facility_points": {
+      "name": "facility_points",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "facility_points_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "min_value": {
+          "name": "min_value",
+          "type": "numeric(5, 1)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_value": {
+          "name": "max_value",
+          "type": "numeric(5, 1)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "facility_points_kind": {
+          "name": "facility_points_kind",
+          "value": "\"facility_points\".\"kind\" IN ('CHILLER', 'FREEZER', 'HALL_TEMP', 'HALL_HUMIDITY')"
+        },
+        "facility_points_name": {
+          "name": "facility_points_name",
+          "value": "length(btrim(\"facility_points\".\"name\")) BETWEEN 1 AND 60"
+        },
+        "facility_points_range": {
+          "name": "facility_points_range",
+          "value": "\"facility_points\".\"min_value\" IS NULL OR \"facility_points\".\"max_value\" IS NULL OR \"facility_points\".\"min_value\" <= \"facility_points\".\"max_value\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.facility_readings": {
+      "name": "facility_readings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "facility_readings_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "check_date": {
+          "name": "check_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "point_id": {
+          "name": "point_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "numeric(5, 1)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "out_of_range": {
+          "name": "out_of_range",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "recorded_by": {
+          "name": "recorded_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "facility_readings_point_id_facility_points_id_fk": {
+          "name": "facility_readings_point_id_facility_points_id_fk",
+          "tableFrom": "facility_readings",
+          "tableTo": "facility_points",
+          "columnsFrom": [
+            "point_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "facility_readings_recorded_by_users_id_fk": {
+          "name": "facility_readings_recorded_by_users_id_fk",
+          "tableFrom": "facility_readings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "recorded_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "facility_readings_day": {
+          "name": "facility_readings_day",
+          "nullsNotDistinct": false,
+          "columns": [
+            "check_date",
+            "point_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "facility_readings_note": {
+          "name": "facility_readings_note",
+          "value": "\"facility_readings\".\"note\" IS NULL OR length(\"facility_readings\".\"note\") <= 300"
         }
       },
       "isRLSEnabled": false

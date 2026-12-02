@@ -173,6 +173,7 @@ import { PosSettingsPage } from '@/features/pos/settings-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
 import { PosVoidsPage } from '@/features/pos/voids-page';
+import { PosApprovalCodePage } from '@/features/pos/approval-code-page';
 import { PosVoucherPrintPage } from '@/features/pos/voucher-print-page';
 import { PosVouchersPage } from '@/features/pos/vouchers-page';
 import { GuideArticlePage, GuidePage } from '@/features/guide/guide-pages';
@@ -1019,6 +1020,15 @@ function posRoutes(): RouteObject[] {
     { path: 'pos/shifts', handle: { width: 'wide' }, element: read(<PosShiftsPage />) },
     { path: 'pos/sales', handle: { width: 'wide' }, element: read(<PosSalesPage />) },
     { path: 'pos/voids', handle: { width: 'wide' }, element: read(<PosVoidsPage />) },
+    {
+      path: 'pos/approval-code',
+      handle: { width: 'reading' },
+      element: (
+        <RequirePermission permission="pos.approval.codes">
+          <PosApprovalCodePage />
+        </RequirePermission>
+      ),
+    },
     { path: 'pos/vouchers', handle: { width: 'wide' }, element: read(<PosVouchersPage />) },
     {
       path: 'pos/members',

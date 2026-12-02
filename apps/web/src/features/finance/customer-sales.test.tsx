@@ -237,6 +237,7 @@ describe('a customer’s sales and «НӨАТ хасуулах» (ADR-0240)', ()
       }),
     );
     await waitFor(() =>
+      // The page's own rows: the menu may name the word too (owner 2026-12-02).
       expect(
         within(screen.getByRole('main')).queryByText(mn.finance.ebarimtReceipts.types.B2B, {
           exact: false,

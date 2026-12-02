@@ -1552,6 +1552,10 @@ export class VoidDto {
   @ApiProperty({ type: String, format: 'date-time' }) voidedAt: string;
   @ApiProperty({ example: '7000.00' }) total: string;
   @ApiProperty() lineCount: number;
+  @ApiProperty({ type: Number, nullable: true, description: 'ADR-0270: the camera operator' })
+  reviewedBy: number | null;
+  @ApiProperty({ type: String, nullable: true }) reviewedByName: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) reviewedAt: string | null;
 }
 
 @ApiSchema({ name: 'PosVoidLine' })
@@ -1582,6 +1586,38 @@ export class VoidListQueryDto extends PageQueryDto {
   reason?: VoidReason;
   @ApiPropertyOptional({ example: '2026-10-01' }) @IsOptional() @IsDateOnly() from?: string;
   @ApiPropertyOptional({ example: '2026-10-31' }) @IsOptional() @IsDateOnly() to?: string;
+}
+
+/** ADR-0270: the camera operator's list, the unchecked voids or the checked ones. */
+@ApiSchema({ name: 'PosVoidReviewQuery' })
+export class VoidReviewQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: ['true', 'false'], description: 'Checked (true) or not (false)' })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  reviewed?: 'true' | 'false';
+}
+
+@ApiSchema({ name: 'PosVoidReviewPage' })
+export class VoidReviewPageDto {
+  @ApiProperty({ type: [VoidDetailDto] }) data: VoidDetailDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}
+
+/** ADR-0270: the one-minute code a till's void is approved with. */
+@ApiSchema({ name: 'PosApprovalCode' })
+export class ApprovalCodeDto {
+  @ApiProperty({ example: '482913' }) code: string;
+  @ApiProperty({ format: 'date-time' }) issuedAt: string;
+  @ApiProperty({ format: 'date-time' }) expiresAt: string;
+  @ApiProperty({ format: 'date-time', description: 'The server clock, for the countdown' })
+  serverTime: string;
+}
+
+/** ADR-0270: a code typed at a till, handed over by its edge. */
+export class ApprovalCodeConsumeDto {
+  @IsString() @Matches(/^[0-9]{6}$/) code: string;
+  @IsString() @MaxLength(16) tillCode: string;
+  @IsString() @MaxLength(40) purpose: string;
 }
 
 @ApiSchema({ name: 'PosVoidPage' })
