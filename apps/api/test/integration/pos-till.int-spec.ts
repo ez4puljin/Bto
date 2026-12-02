@@ -20,7 +20,9 @@ import { createHttpApp } from '../harness/apps';
 import { type ProductJson, unitOf } from '../harness/catalog';
 import { createEdgeApp, edgeDatabase, kioskApi } from '../harness/edge';
 import { expectReconciled } from '../harness/inventory';
+import { bearer, login, seedUser } from '../harness/identity';
 import { posActors, posStore } from '../harness/pos';
+import request from 'supertest';
 
 /**
  * The till's tools against a real centre (ADR-0104): the admin's quick buttons in the snapshot,
@@ -155,6 +157,78 @@ describe('pos till tools', () => {
     expect(detail.lines).toEqual([
       expect.objectContaining({ productSku: '9311', qty: '2', unitPrice: '1300.00' }),
     ]);
+  });
+
+  it('approves a void with a one-minute code, once, and the camera operator checks it (ADR-0270)', async () => {
+    const organizer = await login(central, await seedUser(central, { roles: ['FLOOR_ORGANIZER'] }));
+    const camera = await login(central, await seedUser(central, { roles: ['CCTV_OPERATOR'] }));
+    const http = () => request(central.getHttpServer());
+    const codeNow = async () =>
+      (
+        await http()
+          .get('/api/v1/pos/approval-codes/current')
+          .set(bearer(organizer.accessToken))
+          .expect(200)
+      ).body as { code: string; expiresAt: string };
+    const first = await codeNow();
+    expect(first.code).toMatch(/^[0-9]{6}$/);
+    // The same code until it is used or its minute runs out.
+    expect((await codeNow()).code).toBe(first.code);
+    // A camera operator has no code of their own.
+    await http()
+      .get('/api/v1/pos/approval-codes/current')
+      .set(bearer(camera.accessToken))
+      .expect(403);
+
+    const lines = [{ productUnitId: waterUnit(), qty: '1' }];
+    const ok = await voidOf(lines, { code: first.code }, 'QTY_REDUCED').expect(200);
+    expect(ok.body).toMatchObject({ approvedByName: expect.any(String) });
+    // Used once: the same code is refused, and the next one is shown at once.
+    const again = await voidOf(lines, { code: first.code }, 'QTY_REDUCED');
+    expect(again.status).toBe(403);
+    expect(again.body).toMatchObject({ code: 'POS_APPROVAL_CODE_INVALID' });
+    expect((await codeNow()).code).not.toBe(first.code);
+    // A return keeps the supervisor's PIN.
+    const unused = await codeNow();
+    await kiosk.post('/approvals/check', { code: unused.code }).expect(422);
+
+    await sync.pushOnce();
+    const log = await store.pos.voids({ reason: 'QTY_REDUCED' });
+    const voided = log.data[0] as { id: number; approvedBy: number; reviewedBy: number | null };
+    expect(voided).toMatchObject({ approvedBy: expect.any(Number), reviewedBy: null });
+    expect(voided.approvedBy).not.toBe(store.supervisorId);
+
+    const pending = (
+      await http()
+        .get('/api/v1/pos/void-reviews?reviewed=false')
+        .set(bearer(camera.accessToken))
+        .expect(200)
+    ).body as { data: { id: number; lines: unknown[] }[] };
+    const listed = pending.data.find((entry) => entry.id === voided.id);
+    expect(listed?.lines).toEqual([expect.objectContaining({ qty: '1' })]);
+    const checked = (
+      await http()
+        .post(`/api/v1/pos/void-reviews/${voided.id}`)
+        .set(bearer(camera.accessToken))
+        .expect(200)
+    ).body as { reviewedBy: number; reviewedByName: string; reviewedAt: string };
+    expect(checked).toMatchObject({
+      reviewedByName: expect.any(String),
+      reviewedAt: expect.any(String),
+    });
+    // Checked once: a second check keeps the first operator; a supervisor may not check.
+    await http()
+      .post(`/api/v1/pos/void-reviews/${voided.id}`)
+      .set(bearer(camera.accessToken))
+      .expect(200);
+    await http().get('/api/v1/pos/void-reviews').set(bearer(organizer.accessToken)).expect(403);
+    const done = (
+      await http()
+        .get('/api/v1/pos/void-reviews?reviewed=true')
+        .set(bearer(camera.accessToken))
+        .expect(200)
+    ).body as { data: { id: number; reviewedBy: number }[] };
+    expect(done.data.find((entry) => entry.id === voided.id)?.reviewedBy).toBe(checked.reviewedBy);
   });
 
   it('parks baskets on their till, resumes one and cancels the other as a void', async () => {

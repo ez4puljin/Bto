@@ -1,4 +1,4 @@
-import { type EdgeApproval, POS_LIMITS, type VoidReason } from '@tugeel/shared/pos';
+import { type EdgeApproval, POS_LIMITS, VOID_REASONS, type VoidReason } from '@tugeel/shared/pos';
 import { cn } from 'cn';
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatQty } from '@/lib/money';
+import { edgeProblemOf } from '../edge-client';
 import { typeDigits } from '../keys';
 import { useProblemText } from '../messages';
 import { useSupervisors } from '../queries';
@@ -51,12 +52,21 @@ export function ApprovalDialog(props: {
             <ShieldCheck aria-hidden className="size-5 text-primary" />
             {request ? t(`posKiosk.approval.titles.${request.kind}`) : null}
           </DialogTitle>
-          <DialogDescription>{t('posKiosk.approval.description')}</DialogDescription>
+          <DialogDescription>
+            {request && byCode(request)
+              ? t('posKiosk.approval.codeDescription')
+              : t('posKiosk.approval.description')}
+          </DialogDescription>
         </DialogHeader>
         {request ? <ApprovalForm request={request} onCancel={props.onClose} /> : null}
       </DialogContent>
     </Dialog>
   );
+}
+
+/** ADR-0270: taking goods off a cart is approved with the one-minute code, not a PIN. */
+function byCode(request: ApprovalRequest): boolean {
+  return (VOID_REASONS as readonly string[]).includes(request.kind);
 }
 
 export function ApprovalForm({
@@ -65,6 +75,141 @@ export function ApprovalForm({
 }: {
   request: ApprovalRequest;
   onCancel: () => void;
+}) {
+  // A centre that does not answer leaves the supervisor's PIN (ADR-0270).
+  const [offline, setOffline] = useState(false);
+  if (byCode(request) && !offline) {
+    return <CodeForm request={request} onCancel={onCancel} onOffline={() => setOffline(true)} />;
+  }
+  return <PinForm request={request} onCancel={onCancel} offline={offline} />;
+}
+
+/** The goods a void takes off, the first few. */
+function ItemList({ request }: { request: ApprovalRequest }) {
+  const { t } = useTranslation();
+  return (
+    <ul
+      className={cn(
+        'space-y-1 rounded-lg bg-muted px-3 py-2 text-[0.9375rem]',
+        request.items.length === 0 && 'hidden',
+      )}
+    >
+      {request.items.slice(0, SHOWN_ITEMS).map((item, index) => (
+        <li key={index} className="truncate">
+          {t('posKiosk.approval.item', {
+            name: item.name,
+            qty: formatQty(item.qty),
+            uom: item.uomName,
+          })}
+        </li>
+      ))}
+      {request.items.length > SHOWN_ITEMS ? (
+        <li className="text-muted-foreground">
+          {t('posKiosk.approval.more', { count: request.items.length - SHOWN_ITEMS })}
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+/**
+ * ADR-0270: the code the head cashier or the floor organizer reads out from «Засварын код»; sent
+ * as soon as its six digits are typed. A used or old code is refused and the next one is asked.
+ */
+function CodeForm({
+  request,
+  onCancel,
+  onOffline,
+}: {
+  request: ApprovalRequest;
+  onCancel: () => void;
+  onOffline: () => void;
+}) {
+  const { t } = useTranslation();
+  const problemText = useProblemText();
+  const length = POS_LIMITS.approvalCodeLength;
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
+
+  const submit = async (typed: string) => {
+    if (typed.length !== length || pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      await request.run({ code: typed });
+    } catch (caught) {
+      const problem = edgeProblemOf(caught);
+      if (problem.code === 'POS_APPROVAL_CODE_OFFLINE') {
+        onOffline();
+        return;
+      }
+      setError(problemText(caught));
+      setCode('');
+      input.current?.focus();
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const change = (next: string) => {
+    const digits = next.replace(/\D/g, '').slice(0, length);
+    setCode(digits);
+    if (digits.length === length) void submit(digits);
+  };
+
+  return (
+    <form
+      className="min-w-0 space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit(code);
+      }}
+    >
+      <ItemList request={request} />
+      <label className="block space-y-1.5">
+        <span className="text-sm font-medium">{t('posKiosk.approval.code')}</span>
+        <Input
+          ref={input}
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={length}
+          disabled={pending}
+          className="h-14 text-center font-mono text-3xl tracking-[0.5em] md:text-3xl"
+          value={code}
+          onChange={(event) => change(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') return;
+            typeDigits(event, code, change);
+          }}
+        />
+      </label>
+      {error ? <KioskAlert>{error}</KioskAlert> : null}
+      <DialogFooter>
+        <Button type="button" variant="outline" className="h-11" onClick={onCancel}>
+          {t('common.cancel')}
+        </Button>
+        <Button type="submit" className="h-11" disabled={code.length !== length || pending}>
+          {t('posKiosk.approval.approve')}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function PinForm({
+  request,
+  onCancel,
+  offline,
+}: {
+  request: ApprovalRequest;
+  onCancel: () => void;
+  offline: boolean;
 }) {
   const { t } = useTranslation();
   const problemText = useProblemText();
@@ -106,27 +251,8 @@ export function ApprovalForm({
         void submit();
       }}
     >
-      <ul
-        className={cn(
-          'space-y-1 rounded-lg bg-muted px-3 py-2 text-[0.9375rem]',
-          request.items.length === 0 && 'hidden',
-        )}
-      >
-        {request.items.slice(0, SHOWN_ITEMS).map((item, index) => (
-          <li key={index} className="truncate">
-            {t('posKiosk.approval.item', {
-              name: item.name,
-              qty: formatQty(item.qty),
-              uom: item.uomName,
-            })}
-          </li>
-        ))}
-        {request.items.length > SHOWN_ITEMS ? (
-          <li className="text-muted-foreground">
-            {t('posKiosk.approval.more', { count: request.items.length - SHOWN_ITEMS })}
-          </li>
-        ) : null}
-      </ul>
+      <ItemList request={request} />
+      {offline ? <KioskAlert>{t('posKiosk.approval.codeOffline')}</KioskAlert> : null}
       {supervisors.isError ? <KioskAlert>{problemText(supervisors.error)}</KioskAlert> : null}
       {supervisors.isSuccess && list.length === 0 ? (
         <KioskAlert>{t('posKiosk.approval.noSupervisors')}</KioskAlert>

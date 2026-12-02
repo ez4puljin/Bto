@@ -6,6 +6,8 @@ import {
   mayRegisterProducts,
   mayRequestTransfers,
   mayStoreReceive,
+  mayReviewVoids,
+  mayShowApprovalCode,
 } from '../state/phase';
 import type { Me } from '../api/session';
 
@@ -22,6 +24,8 @@ export type MenuKey =
   | 'expiry'
   | 'counts'
   | 'stockProblems'
+  | 'approvalCode'
+  | 'voidReviews'
   | 'labels'
   | 'productNew'
   | 'attendance'
@@ -75,6 +79,11 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayCountStockProblems(me)
           ? [{ key: 'stockProblems' as const, href: '/stock-problems' }]
           : []),
+        // ADR-0270: the floor organizer's code and the camera operator's list of corrections.
+        ...(mayShowApprovalCode(me)
+          ? [{ key: 'approvalCode' as const, href: '/approval-code' }]
+          : []),
+        ...(mayReviewVoids(me) ? [{ key: 'voidReviews' as const, href: '/void-reviews' }] : []),
         // «Үнийн шошго»: the store seller's, who prints the labels of their till's products.
         ...(mayRequestTransfers(me) ? [{ key: 'labels' as const, href: '/labels' }] : []),
         ...(mayRegisterProducts(me) ? [{ key: 'productNew' as const, href: '/products/new' }] : []),

@@ -25,12 +25,14 @@ import {
   PosSaleLoyaltyController,
 } from './controllers/pos-loyalty.controller';
 import {
+  PosApprovalCodesController,
   PosAttentionController,
   PosDayCountsController,
   PosRejectionsController,
   PosSalesController,
   PosShiftsController,
   PosShortfallsController,
+  PosVoidReviewsController,
   PosVoidsController,
 } from './controllers/pos-records.controller';
 import { PosSyncController } from './controllers/pos-sync.controller';
@@ -41,6 +43,7 @@ import {
 import { EdgeTokenGuard } from './guards/edge-token.guard';
 import { PinHasher } from './pin-hasher';
 import { PosAcceptService } from './services/pos-accept.service';
+import { PosApprovalCodesService } from './services/pos-approval-codes.service';
 import { PosCashiersService } from './services/pos-cashiers.service';
 import { PosCustomersService } from './services/pos-customers.service';
 import { PosDayCountsService } from './services/pos-day-counts.service';
@@ -67,6 +70,7 @@ const SERVICES = [
   PosCashiersService,
   PosShiftsService,
   PosVoidsService,
+  PosApprovalCodesService,
   PosQuickButtonsService,
   PosReceiptTemplatesService,
   PosCustomersService,
@@ -117,6 +121,8 @@ export class PosModule {}
     PosShortfallsController,
     PosRejectionsController,
     PosVoidsController,
+    PosVoidReviewsController,
+    PosApprovalCodesController,
     PosQuickButtonsController,
     PosVoucherBatchesController,
     PosSaleVouchersController,

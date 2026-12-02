@@ -22,6 +22,19 @@ export const STOCK_PROBLEMS_COUNT_RIGHT = 'problems.count';
 /** Store receivings (ADR-0272): the seller records a delivery note, the floor organizer approves it. */
 export const STORE_RECEIVE_RIGHT = 'inventory.store_receivings.manage';
 export const STORE_RECEIVE_APPROVE_RIGHT = 'inventory.store_receivings.approve';
+/** ADR-0270: «Засварын код» (head cashier, floor organizer) and «Касс засвар» (camera operator). */
+export const APPROVAL_CODES_RIGHT = 'pos.approval.codes';
+export const VOID_REVIEW_RIGHT = 'pos.voids.review';
+
+/** ADR-0270: who shows the one-minute code a till's correction is approved with. */
+export function mayShowApprovalCode(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(APPROVAL_CODES_RIGHT);
+}
+
+/** ADR-0270: who checks the tills' corrections against the cameras. */
+export function mayReviewVoids(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(VOID_REVIEW_RIGHT);
+}
 
 /** A sales rep: the shop, the cart and the orders are theirs. */
 export function isRep(me: Pick<Me, 'permissions'>): boolean {

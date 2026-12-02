@@ -1,6 +1,6 @@
 {
-  "id": "808eaa45-c391-4225-aa1f-dbd5b136a24a",
-  "prevId": "a475be9b-8c96-4f65-9b53-b4b238992649",
+  "id": "81b0b59b-a3b6-4f77-b8d3-a0d80187fa4a",
+  "prevId": "64e66641-da49-4362-a954-44968a995cd1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -29321,6 +29321,163 @@
       },
       "isRLSEnabled": false
     },
+    "public.pos_approval_codes": {
+      "name": "pos_approval_codes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pos_approval_codes_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "used_edge_node_id": {
+          "name": "used_edge_node_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "used_till_code": {
+          "name": "used_till_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "used_for": {
+          "name": "used_for",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "pos_approval_codes_user_idx": {
+          "name": "pos_approval_codes_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pos_approval_codes_open_idx": {
+          "name": "pos_approval_codes_open_idx",
+          "columns": [
+            {
+              "expression": "code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"pos_approval_codes\".\"used_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pos_approval_codes_user_id_users_id_fk": {
+          "name": "pos_approval_codes_user_id_users_id_fk",
+          "tableFrom": "pos_approval_codes",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_approval_codes_used_edge_node_id_pos_edge_nodes_id_fk": {
+          "name": "pos_approval_codes_used_edge_node_id_pos_edge_nodes_id_fk",
+          "tableFrom": "pos_approval_codes",
+          "tableTo": "pos_edge_nodes",
+          "columnsFrom": [
+            "used_edge_node_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pos_approval_codes_code": {
+          "name": "pos_approval_codes_code",
+          "value": "\"pos_approval_codes\".\"code\" ~ '^[0-9]{6}$'"
+        },
+        "pos_approval_codes_expiry": {
+          "name": "pos_approval_codes_expiry",
+          "value": "\"pos_approval_codes\".\"expires_at\" > \"pos_approval_codes\".\"issued_at\""
+        },
+        "pos_approval_codes_used": {
+          "name": "pos_approval_codes_used",
+          "value": "(\"pos_approval_codes\".\"used_at\" IS NULL) = (\"pos_approval_codes\".\"used_edge_node_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.pos_cashier_tills": {
       "name": "pos_cashier_tills",
       "schema": "",
@@ -34336,6 +34493,65 @@
           "value": "\"pos_void_lines\".\"unit_price\" >= 0 AND \"pos_void_lines\".\"total\" >= 0"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.pos_void_reviews": {
+      "name": "pos_void_reviews",
+      "schema": "",
+      "columns": {
+        "void_id": {
+          "name": "void_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "pos_void_reviews_void_id_pos_voids_id_fk": {
+          "name": "pos_void_reviews_void_id_pos_voids_id_fk",
+          "tableFrom": "pos_void_reviews",
+          "tableTo": "pos_voids",
+          "columnsFrom": [
+            "void_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_void_reviews_reviewed_by_users_id_fk": {
+          "name": "pos_void_reviews_reviewed_by_users_id_fk",
+          "tableFrom": "pos_void_reviews",
+          "tableTo": "users",
+          "columnsFrom": [
+            "reviewed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.pos_voids": {

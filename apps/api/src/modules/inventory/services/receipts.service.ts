@@ -1197,8 +1197,8 @@ export class ReceiptsService implements OnModuleInit {
       lines.map((line) => line.productId),
       true,
     );
-    // A draft saved before ADR-0153 has no number yet: it takes today's R- number, not the
-    // posting's GR- one (owner 2026-12-02).
+    // A draft saved before ADR-0153 has no number yet: it gets today's R-YYYYMMDD-NNNN here, never
+    // the stock posting's yearly GR- number.
     if (header.number === null) {
       await tx
         .update(goodsReceipts)

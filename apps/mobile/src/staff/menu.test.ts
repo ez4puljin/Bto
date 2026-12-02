@@ -67,6 +67,13 @@ describe('the staff menu', () => {
     expect(keysOf(['inventory.store_receivings.price_alerts'])).not.toContain('receivings');
   });
 
+  it('shows «Засварын код» and «Касс засвар» only to who holds their rights (ADR-0270)', () => {
+    expect(keysOf([])).not.toContain('approvalCode');
+    expect(keysOf([])).not.toContain('voidReviews');
+    expect(keysOf(['pos.approval.codes'])).toContain('approvalCode');
+    expect(keysOf(['pos.voids.review'])).toContain('voidReviews');
+  });
+
   it('gives a driver «Ачилт» (ADR-0179), first among their favourites', () => {
     expect(keysOf(['sales.orders.load'])).toContain('loading');
     expect(keysOf(['sales.orders.pick'])).not.toContain('loading');

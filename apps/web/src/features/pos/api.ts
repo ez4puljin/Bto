@@ -43,6 +43,7 @@ export type VoidReason = Void['reason'];
 export type PaymentType = Schemas['PosPaymentType'];
 export type PaymentTypesRequest = Schemas['PosPaymentTypesRequest'];
 export type DayCount = Schemas['PosDayCount'];
+export type ApprovalCode = Schemas['PosApprovalCode'];
 
 /** Idempotent routes take the key from the caller: one key per user intent (ADR-0004). */
 type Keyed<T> = T & { key: string };
@@ -87,6 +88,21 @@ export function useTills(edgeNodeId?: number, enabled = true) {
     enabled,
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/pos/tills', { params: { query: { edgeNodeId } }, signal })),
+  });
+}
+
+/**
+ * ADR-0270: «Засварын код» — the person's one-minute code, read again every two seconds so the
+ * next one shows as soon as a till has used it.
+ */
+export function useApprovalCode() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['pos', 'approval-code'] as const,
+    refetchInterval: 2000,
+    refetchIntervalInBackground: false,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/pos/approval-codes/current', { signal })),
   });
 }
 

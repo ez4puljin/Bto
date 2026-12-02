@@ -728,6 +728,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         ],
       },
       {
+        to: '/pos/approval-code',
+        label: 'nav.posApprovalCode',
+        icon: ShieldCheck,
+        permission: 'pos.approval.codes',
+      },
+      {
         to: '/pos/vouchers',
         label: 'nav.posVouchers',
         icon: TicketPercent,

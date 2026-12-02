@@ -237,7 +237,12 @@ describe('a customer’s sales and «НӨАТ хасуулах» (ADR-0240)', ()
       }),
     );
     await waitFor(() =>
-      expect(screen.queryByText(mn.finance.ebarimtReceipts.types.B2B, { exact: false })).toBeNull(),
+      // The page's own rows: the menu may name the word too (owner 2026-12-02).
+      expect(
+        within(screen.getByRole('main')).queryByText(mn.finance.ebarimtReceipts.types.B2B, {
+          exact: false,
+        }),
+      ).toBeNull(),
     );
     dialog = await open();
     await user.click(dialog.getByRole('button', { name: text.dialog.submit }));

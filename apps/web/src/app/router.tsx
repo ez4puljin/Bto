@@ -174,6 +174,7 @@ import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
 import { PosReceivingsPage } from '@/features/pos/receivings-page';
 import { PosVoidsPage } from '@/features/pos/voids-page';
+import { PosApprovalCodePage } from '@/features/pos/approval-code-page';
 import { PosVoucherPrintPage } from '@/features/pos/voucher-print-page';
 import { PosVouchersPage } from '@/features/pos/vouchers-page';
 import { GuideArticlePage, GuidePage } from '@/features/guide/guide-pages';
@@ -1034,6 +1035,15 @@ function posRoutes(): RouteObject[] {
           ]}
         >
           <PosReceivingsPage />
+        </RequirePermission>
+      ),
+    },
+    {
+      path: 'pos/approval-code',
+      handle: { width: 'reading' },
+      element: (
+        <RequirePermission permission="pos.approval.codes">
+          <PosApprovalCodePage />
         </RequirePermission>
       ),
     },

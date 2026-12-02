@@ -123,6 +123,10 @@ export const PERMISSIONS = [
   'pos.manage',
   'pos.till.operate',
   'pos.till.supervise',
+  // ADR-0270: showing the one-minute code a till's void is approved with (the head cashier, the
+  // floor organizer); checking each void against the cameras and marking it checked.
+  'pos.approval.codes',
+  'pos.voids.review',
   // The bonus card (ADR-0112): registering members, their PINs, blocks and hand adjustments.
   'pos.loyalty.manage',
   // App notices (ADR-0062 #5): writing, listing and withdrawing the notices the rep app shows.
@@ -211,6 +215,8 @@ export const SYSTEM_ROLES = [
   'HR',
   'POS_CASHIER',
   'POS_SUPERVISOR',
+  'FLOOR_ORGANIZER',
+  'CCTV_OPERATOR',
   'SALES_REP',
   'DRIVER',
   'PRODUCT_SPECIALIST',
@@ -348,10 +354,22 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'inventory.store_receivings.manage',
     'pos.till.operate',
     'pos.till.supervise',
+    // The one-minute code a cashier's void is approved with (ADR-0270).
+    'pos.approval.codes',
     'pos.read',
     // What happens to goods near their date on the shelves (ADR-0172 #4).
     'expiry.items.manage',
   ],
+  // «Заалны зохион байгуулагч» (ADR-0270): the one-minute code for the tills' voids, in the staff
+  // app; what happens to goods near their date on the shelves (ADR-0172 #4); the supermarket's
+  // delivery notes reviewed and approved into a receipt (ADR-0272).
+  FLOOR_ORGANIZER: [
+    'pos.approval.codes',
+    'expiry.items.manage',
+    'inventory.store_receivings.approve',
+  ],
+  // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
+  CCTV_OPERATOR: ['pos.voids.review'],
   // The rep app only (ADR-0061 #5): not sales.orders.read/manage (other orders), not
   // partners.customers.read (credit data); /sales-rep/* serves what an order needs.
   // The chat of the stores on the rep's own round, nobody else's (ADR-0224 #5).

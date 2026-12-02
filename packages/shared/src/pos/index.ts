@@ -130,6 +130,9 @@ export const POS_LIMITS = {
   maxConsumerNo: 8,
   maxCardField: 40,
   pinLength: 6,
+  /** ADR-0270: the approval code's digits and how long one stays in force. */
+  approvalCodeLength: 6,
+  approvalCodeSeconds: 60,
   maxParked: 20,
   maxQuickGroups: 12,
   maxQuickButtons: 60,

@@ -18,6 +18,8 @@ import {
   mayPick,
   mayRequestTransfers,
   mayStoreReceive,
+  mayReviewVoids,
+  mayShowApprovalCode,
 } from '../../src/state/phase';
 import { useSignedIn } from '../../src/state/session';
 import { ShopProvider } from '../../src/state/shop';
@@ -44,6 +46,8 @@ export default function StaffLayout() {
   const driver = mayLoad(me);
   const specialist = mayCountStockProblems(me);
   const receiver = mayStoreReceive(me);
+  const codeShower = mayShowApprovalCode(me);
+  const camera = mayReviewVoids(me);
   return (
     // The rep's orders wait in the outbox (owner 2026-11-19): nothing locks the cart any more.
     <ShopProvider server={server} userId={me.id} keepsPending={false}>
@@ -114,6 +118,13 @@ export default function StaffLayout() {
                   <Stack.Protected guard={specialist}>
                     <Stack.Screen name="stock-problems/index" />
                     <Stack.Screen name="stock-problems/[id]" />
+                  </Stack.Protected>
+                  {/* ADR-0270: «Засварын код» and the camera operator's «Касс засвар». */}
+                  <Stack.Protected guard={codeShower}>
+                    <Stack.Screen name="approval-code" />
+                  </Stack.Protected>
+                  <Stack.Protected guard={camera}>
+                    <Stack.Screen name="void-reviews" />
                   </Stack.Protected>
                   {/* «Ирц» (ADR-0131): everyone's. */}
                   <Stack.Screen name="attendance/index" />

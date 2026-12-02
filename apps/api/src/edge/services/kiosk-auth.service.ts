@@ -2,15 +2,18 @@ import { Inject, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type {
   EdgeApproval,
+  EdgeApprover,
   EdgeCashier,
   EdgeLoginResponse,
   EdgeSupervisor,
   SnapshotCashier,
+  VoidReason,
 } from '@tugeel/shared/pos';
 import { isPin } from '@tugeel/shared/pos';
 import { verify } from 'argon2';
 import { eq } from 'drizzle-orm';
-import { AppError } from '../../common/errors/app-error';
+import { AppError, invalid } from '../../common/errors/app-error';
+import { CentralClient, CentralError } from './central.client';
 import { EdgeLinkService } from './edge-link.service';
 import { EDGE_DB, type EdgeDb } from '../db/edge-db';
 import { edgePinAttempts } from '../db/schema';
@@ -29,6 +32,8 @@ export interface KioskClaims {
 const SESSION_HOURS = 12;
 const MAX_FAILURES = 5;
 const LOCK_MS = 60_000;
+/** ADR-0270: the centre answers a typed approval code within this, or the till offers the PIN. */
+const CODE_TIMEOUT_MS = 8_000;
 
 /**
  * Cashiers sign in at a till with their six-digit PIN (ADR-0063 #6), checked offline against the
@@ -43,7 +48,11 @@ export class KioskAuthService {
     private readonly link: EdgeLinkService,
     private readonly store: SnapshotStore,
     private readonly jwt: JwtService,
+    private readonly central: CentralClient,
   ) {}
+
+  /** ADR-0270: wrong approval codes in a row on each till, and until when the till is locked. */
+  private readonly codeFailures = new Map<string, { count: number; lockedUntil: number }>();
 
   /** The till's sign-in list: active cashiers with a PIN, by name — the till's own when it has a list (ADR-0124). */
   cashiers(tillCode?: string): { userId: number; fullName: string; photo: boolean }[] {
@@ -92,12 +101,24 @@ export class KioskAuthService {
     return list && list.length > 0 ? new Set(list) : null;
   }
 
-  async approve(approval: EdgeApproval | null, tillCode?: string): Promise<SnapshotCashier | null> {
+  async approve(
+    approval: EdgeApproval | null,
+    tillCode?: string,
+    codePurpose?: VoidReason,
+  ): Promise<EdgeApprover | null> {
     if (!approval) {
       if (this.store.get().snapshot.settings.supervisorRequired) {
         throw new AppError('POS_SUPERVISOR_REQUIRED', 'a supervisor must approve this');
       }
       return null;
+    }
+    if (approval.code !== undefined) {
+      // ADR-0270: a code approves taking goods off a cart; returns and the rest keep the PIN.
+      if (!codePurpose) throw invalid('code', 'pin', 'this step is approved with a PIN');
+      return this.approveByCode(approval.code, tillCode, codePurpose);
+    }
+    if (approval.supervisorUserId === undefined || approval.pin === undefined) {
+      throw new AppError('POS_SUPERVISOR_REQUIRED', 'a supervisor must approve this');
     }
     const supervisor = await this.verifyPin(approval.supervisorUserId, approval.pin);
     const allowed = this.allowedOf(tillCode, 'supervisorUserIds');
@@ -117,6 +138,44 @@ export class KioskAuthService {
       });
     }
     return supervisor;
+  }
+
+  /**
+   * ADR-0270: a head cashier's or a floor organizer's one-minute code, taken once by the centre,
+   * which answers whose it was. Five wrong codes in a row lock the till's codes for a minute; a
+   * centre that does not answer leaves the supervisor's PIN to the till.
+   */
+  private async approveByCode(
+    code: string,
+    tillCode: string | undefined,
+    purpose: string,
+  ): Promise<EdgeApprover> {
+    const key = tillCode ?? '';
+    const now = Date.now();
+    const failures = this.codeFailures.get(key);
+    if (failures && failures.lockedUntil > now) {
+      throw new AppError('POS_APPROVAL_CODE_LOCKED', 'too many wrong codes', {
+        retryAfterSeconds: Math.ceil((failures.lockedUntil - now) / 1000),
+      });
+    }
+    try {
+      const approver = await this.central.consumeApprovalCode(
+        { code, tillCode: key, purpose },
+        CODE_TIMEOUT_MS,
+      );
+      this.codeFailures.delete(key);
+      return { userId: approver.userId, fullName: approver.fullName };
+    } catch (error: unknown) {
+      if (error instanceof CentralError && error.code === 'POS_APPROVAL_CODE_INVALID') {
+        const count = (failures?.count ?? 0) + 1;
+        this.codeFailures.set(key, {
+          count: count >= MAX_FAILURES ? 0 : count,
+          lockedUntil: count >= MAX_FAILURES ? now + LOCK_MS : 0,
+        });
+        throw new AppError('POS_APPROVAL_CODE_INVALID', 'the code is wrong, used or expired');
+      }
+      throw new AppError('POS_APPROVAL_CODE_OFFLINE', 'the centre did not check the code');
+    }
   }
 
   async login(device: BoundDevice, userId: number, pin: string): Promise<EdgeLoginResponse> {

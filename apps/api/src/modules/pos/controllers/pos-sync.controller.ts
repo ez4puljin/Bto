@@ -5,6 +5,7 @@ import { systemActor } from '../../identity';
 import type { RelayClaimResponse } from '@tugeel/shared/mn';
 import { Decimal } from '@tugeel/shared/money';
 import type {
+  ApprovalCodeConsumedWire,
   CreditCheckResponseWire,
   CustomerFeedResponseWire,
   LoyaltyFeedResponseWire,
@@ -12,6 +13,7 @@ import type {
   VoucherFeedResponseWire,
 } from '@tugeel/shared/pos';
 import {
+  ApprovalCodeConsumeDto,
   CreditCheckDto,
   HeartbeatDto,
   HeartbeatResponseDto,
@@ -26,6 +28,7 @@ import {
 } from '../../ebarimt';
 import { CurrentEdge, EdgeTokenGuard } from '../guards/edge-token.guard';
 import { PosAcceptService } from '../services/pos-accept.service';
+import { PosApprovalCodesService } from '../services/pos-approval-codes.service';
 import { PosCustomersService } from '../services/pos-customers.service';
 import { PosLoyaltyService } from '../services/pos-loyalty.service';
 import { PosVouchersService } from '../services/pos-vouchers.service';
@@ -56,7 +59,22 @@ export class PosSyncController {
     private readonly vouchers: PosVouchersService,
     private readonly loyalty: PosLoyaltyService,
     private readonly relay: EbarimtRelayService,
+    private readonly approvalCodes: PosApprovalCodesService,
   ) {}
+
+  /**
+   * ADR-0270: a code typed at a till for a void, taken once; answers whose it was, or
+   * `POS_APPROVAL_CODE_INVALID`. `ApprovalCodeConsumedWire` of @tugeel/shared/pos.
+   */
+  @Post('approval-codes/consume')
+  @HttpCode(200)
+  @ApiOkResponse({ schema: { type: 'object', additionalProperties: true } })
+  consumeApprovalCode(
+    @CurrentEdge() node: EdgeNode,
+    @Body() body: ApprovalCodeConsumeDto,
+  ): Promise<ApprovalCodeConsumedWire> {
+    return this.approvalCodes.consume(node, body);
+  }
 
   /**
    * The customers a till may charge (ADR-0109), apart from the snapshot so a balance moving does

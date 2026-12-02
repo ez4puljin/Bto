@@ -165,6 +165,7 @@ export {
   vatWaivers,
 } from '../modules/finance/schema';
 export {
+  posApprovalCodes,
   posCashiers,
   posCashierTills,
   posDayCounts,
@@ -191,6 +192,7 @@ export {
   posTills,
   posTillUsers,
   posVoidLines,
+  posVoidReviews,
   posVoids,
   posVoucherBatches,
   posVouchers,

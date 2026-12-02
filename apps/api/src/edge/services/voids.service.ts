@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import {
+  type EdgeApprover,
   type EdgeCartLine,
   type EdgeCashier,
   type EdgeVoidRequest,
   type EdgeVoidResponse,
   lineMoney,
-  type SnapshotCashier,
   type VoidDocWire,
   type VoidReason,
 } from '@tugeel/shared/pos';
@@ -19,8 +19,8 @@ import { OutboxService } from './outbox.service';
 import { EdgeShiftsService } from './shifts.service';
 
 /**
- * Goods taken off a cart before payment (ADR-0104): the kiosk asks for a supervisor's PIN when a
- * line is removed, a quantity lowered or a cart cancelled, and the edge logs it with its value at
+ * Goods taken off a cart before payment (ADR-0104): the kiosk asks for an approval — the one-minute
+ * code of a head cashier or a floor organizer (ADR-0270), or a supervisor's PIN — when a line is removed, a quantity lowered or a cart cancelled, and the edge logs it with its value at
  * today's prices and replays it to the centre (VOID) for the owner's «Хасалт» list.
  */
 @Injectable()
@@ -43,7 +43,7 @@ export class EdgeVoidsService {
       .from(edgeVoids)
       .where(eq(edgeVoids.clientId, request.clientId));
     if (existing) return { clientId: request.clientId, approvedByName: null };
-    const approver = await this.auth.approve(request.approval);
+    const approver = await this.auth.approve(request.approval, tillCode, request.reason);
     await inEdgeTransaction(this.db, (tx) =>
       this.write(tx, tillCode, cashier, approver, request.clientId, request.reason, request.lines),
     );
@@ -55,7 +55,7 @@ export class EdgeVoidsService {
     tx: EdgeTx,
     tillCode: string,
     cashier: EdgeCashier,
-    approver: SnapshotCashier | null,
+    approver: EdgeApprover | null,
     clientId: string,
     reason: VoidReason,
     lines: readonly EdgeCartLine[],
