@@ -95,6 +95,32 @@ function EntryText({ entry }: { entry: Entry }) {
       </span>
     );
   }
+  if (item.kind === 'RECEIVING_PRICE') {
+    const change = item.receivingPrice;
+    const first = change?.changes[0];
+    return (
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">
+          {t('notifications.staffKinds.RECEIVING_PRICE')}
+        </span>
+        <span className="block truncate text-[0.8125rem] text-muted-foreground">
+          {change
+            ? t('notifications.receivingPriceLine', {
+                supplier: change.supplierName,
+                number: change.receiptNumber,
+                count: change.changeCount,
+              })
+            : ''}
+        </span>
+        {first ? (
+          <span className="block truncate text-xs text-muted-foreground">
+            {first.productName} · {formatTugrik(first.previousPrice)} →{' '}
+            {formatTugrik(first.newPrice)}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
   if (item.kind === 'PHONE_ORDER') {
     return (
       <span className="min-w-0 flex-1">
@@ -141,7 +167,7 @@ function EntryIcon({ entry }: { entry: Entry }) {
   const Icon =
     entry.kind === 'notice'
       ? Megaphone
-      : entry.item.kind === 'PRICE_CHANGED'
+      : entry.item.kind === 'PRICE_CHANGED' || entry.item.kind === 'RECEIVING_PRICE'
         ? Tags
         : entry.item.kind === 'ORDER_SOLD'
           ? PackageCheck
@@ -163,6 +189,11 @@ const orderLink = (entry: Entry) => {
     return item.priceChange
       ? `/pricing/settings?receiptId=${item.priceChange.receiptId}`
       : '/pricing/settings';
+  }
+  if (item.kind === 'RECEIVING_PRICE') {
+    return item.receivingPrice
+      ? `/pos/receivings?receiving=${item.receivingPrice.receivingId}`
+      : '/pos/receivings';
   }
   if (item.kind === 'PHONE_CALLBACK') {
     return item.callId !== null ? `/sales/phone-calls/${item.callId}` : null;

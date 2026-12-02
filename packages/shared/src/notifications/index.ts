@@ -26,6 +26,8 @@ export const USER_NOTIFICATION_KINDS = [
   'PHONE_ORDER',
   'PHONE_CALLBACK',
   'PRICE_CHANGED',
+  // A store receiving approved at another price than the product's last receipt (ADR-0272).
+  'RECEIVING_PRICE',
 ] as const;
 export type UserNotificationKind = (typeof USER_NOTIFICATION_KINDS)[number];
 
@@ -213,5 +215,59 @@ export function priceChangeSummaryOf(value: unknown): PriceChangeSummary | null 
       r.overwrittenManualCount,
       changes.filter((c) => c.overrodeManual).length,
     ),
+  };
+}
+
+/** One product of a RECEIVING_PRICE notification (ADR-0272), money as strings. */
+export interface ReceivingPriceChange {
+  productId: number;
+  productName: string;
+  unitName: string;
+  previousPrice: string;
+  newPrice: string;
+}
+
+/** What a RECEIVING_PRICE notification shows (ADR-0272). */
+export interface ReceivingPriceSummary {
+  receivingId: number;
+  receiptId: number;
+  receiptNumber: string;
+  supplierName: string;
+  changeCount: number;
+  /** The first 20 changes. */
+  changes: ReceivingPriceChange[];
+}
+
+/** A stored RECEIVING_PRICE payload read back defensively; null when it is not one. */
+export function receivingPriceSummaryOf(value: unknown): ReceivingPriceSummary | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const num = (field: unknown) => (typeof field === 'number' ? field : null);
+  const str = (field: unknown) => (typeof field === 'string' ? field : '');
+  const receivingId = num(record.receivingId);
+  const receiptId = num(record.receiptId);
+  if (receivingId === null || receiptId === null) return null;
+  const changes = Array.isArray(record.changes) ? (record.changes as unknown[]) : [];
+  return {
+    receivingId,
+    receiptId,
+    receiptNumber: str(record.receiptNumber),
+    supplierName: str(record.supplierName),
+    changeCount: num(record.changeCount) ?? changes.length,
+    changes: changes.flatMap((entry) => {
+      if (typeof entry !== 'object' || entry === null) return [];
+      const change = entry as Record<string, unknown>;
+      const productId = num(change.productId);
+      if (productId === null) return [];
+      return [
+        {
+          productId,
+          productName: str(change.productName),
+          unitName: str(change.unitName),
+          previousPrice: str(change.previousPrice),
+          newPrice: str(change.newPrice),
+        },
+      ];
+    }),
   };
 }

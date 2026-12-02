@@ -4,6 +4,7 @@ import { JobsWorkerModule } from '../../common/jobs/worker/jobs-worker.module';
 import { CatalogModule } from '../catalog';
 import { FinanceModule, PAYMENT_LISTENER } from '../finance';
 import { IdentityModule } from '../identity';
+import { STORE_RECEIVING_LISTENER } from '../inventory';
 import { PartnersModule } from '../partners';
 import { PHONE_AGENT_LISTENER } from '../phone-agent';
 import { ORDER_LISTENER, SALE_LISTENER } from '../sales';
@@ -24,6 +25,7 @@ import { NoticesService } from './services/notices.service';
 import { PhoneNotifier } from './services/phone-notifier';
 import { SaleNotifier } from './services/sale-notifier';
 import { ReceiptPriceNotifier } from './services/receipt-price-notifier';
+import { ReceivingPriceNotifier } from './services/receiving-price-notifier';
 import { SettlementSmsService } from './services/settlement-sms.service';
 import { SmsSendFlowService } from './services/sms-send-flow.service';
 import { SmsSettingsFlowService } from './services/sms-settings-flow.service';
@@ -46,8 +48,11 @@ import { SmsSettingsFlowService } from './services/sms-settings-flow.service';
     SaleNotifier,
     PhoneNotifier,
     ReceiptPriceNotifier,
+    ReceivingPriceNotifier,
     SmsSettingsFlowService,
     SettlementSmsService,
+    // A store receiving approved at a changed price (ADR-0272).
+    { provide: STORE_RECEIVING_LISTENER, useExisting: ReceivingPriceNotifier },
     { provide: SALE_LISTENER, useExisting: SaleNotifier },
     // The phone AI line's new orders and callbacks (ADR-0232 #9).
     { provide: PHONE_AGENT_LISTENER, useExisting: PhoneNotifier },
@@ -66,6 +71,7 @@ import { SmsSettingsFlowService } from './services/sms-settings-flow.service';
     ORDER_LISTENER,
     PAYMENT_LISTENER,
     PHONE_AGENT_LISTENER,
+    STORE_RECEIVING_LISTENER,
   ],
 })
 export class NotificationsModule {}

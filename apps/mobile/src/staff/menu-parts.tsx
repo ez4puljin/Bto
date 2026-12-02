@@ -19,6 +19,7 @@ import {
   Newspaper,
   PackageCheck,
   PackagePlus,
+  PackageSearch,
   Send,
   Tag,
   MapPinned,
@@ -37,7 +38,8 @@ import { feedCount, useFeed, useToday } from '../api/community';
 import { useFacilityStatus } from '../api/facility';
 import { useNotificationSummary } from '../api/notifications';
 import { readJson, userKey, writeJson } from '../device/storage';
-import { isRep, mayRecordFacility, mayTakeCleaningPhotos } from '../state/phase';
+import { useStoreReceivingCounts } from '../api/store-receivings';
+import { isRep, mayRecordFacility, mayStoreReceive, mayTakeCleaningPhotos } from '../state/phase';
 import { useSignedIn } from '../state/session';
 import { colors } from '../theme/tokens';
 import {
@@ -56,6 +58,7 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   loading: { Icon: Truck, color: colors.tint.brown },
   visits: { Icon: MapPinned, color: colors.tint.green },
   transfers: { Icon: ArrowLeftRight, color: colors.tint.teal },
+  receivings: { Icon: PackageSearch, color: colors.tint.green },
   expiry: { Icon: CalendarClock, color: colors.tint.red },
   counts: { Icon: ClipboardList, color: colors.tint.purple },
   stockProblems: { Icon: ClipboardList, color: colors.tint.red },
@@ -113,6 +116,8 @@ export function useStaffMenu(): {
   const today = useToday();
   const feed = useFeed().data;
   const unread = useNotificationSummary(isRep(me)).data?.unread ?? 0;
+  // The organizer's notes waiting for review, the seller's returned ones (ADR-0272).
+  const receivings = useStoreReceivingCounts(mayStoreReceive(me)).data;
   const groups = useMemo(() => menuOf(me), [me]);
   // «Орчны хяналт» (ADR-0271): what is left of today's sheet keeps its count on the menu and home.
   const facility = useFacilityStatus(mayRecordFacility(me) || mayTakeCleaningPhotos(me)).data;
@@ -129,6 +134,8 @@ export function useStaffMenu(): {
           return feed?.openPolls ?? 0;
         case 'repNotifications':
           return unread;
+        case 'receivings':
+          return (receivings?.submitted ?? 0) + (receivings?.returned ?? 0);
         case 'facilityChecks':
           return facility ? facility.missingReadings + facility.unratedPhotos : 0;
         case 'cleaningPhotos':
@@ -137,7 +144,7 @@ export function useStaffMenu(): {
           return 0;
       }
     },
-    [feed, unread, facility],
+    [feed, unread, receivings, facility],
   );
   const open = useCallback(
     (item: MenuItem) => {
