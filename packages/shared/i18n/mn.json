@@ -9204,6 +9204,8 @@
       "ebarimtCancelled": "Энэ баримт хүчингүй болсон",
       "replaced": "Хүчингүй болсон баримт: {{ddtd}}",
       "lottery": "Сугалаа: {{lottery}}",
+      "lotteryLabel": "Сугалаа",
+      "ebarimtTotal": "Дүн",
       "qr": "e-Баримтын QR код",
       "title": "Төлбөр төлөгдлөө",
       "summary": "Нийт {{total}}, хариулт {{change}}",

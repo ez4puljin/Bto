@@ -287,6 +287,32 @@ describe('the Emart-like receipt (owner 2026-12-02)', () => {
     expect(screen.queryByText(/Өгсөн/)).toBeNull();
   });
 
+  it('prints no POS, cashier or change, and the lottery and the amount beside the QR', () => {
+    const receipt = sampleReceipt(
+      'SALE',
+      { test: false, company: false, credit: false, member: false },
+      null,
+      null,
+    );
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ReceiptView
+          receipt={receipt}
+          print={{ lottery: 'ЖИ 12345678', qrData: 'QR' }}
+          layout={defaultReceiptLayout()}
+          paper
+        />
+      </I18nextProvider>,
+    );
+    expect(screen.queryByText(mn.pos.fields.till)).toBeNull();
+    expect(screen.queryByText(mn.pos.fields.cashier)).toBeNull();
+    expect(screen.queryByText(mn.pos.fields.change)).toBeNull();
+    const qr = screen.getByRole('img', { name: r.qr });
+    const beside = qr.parentElement?.nextElementSibling;
+    expect(beside).toHaveTextContent('ЖИ 12345678');
+    expect(beside).toHaveTextContent('27,700₮');
+  });
+
   it('prints a left logo straight above the heading beside it', () => {
     const base = defaultReceiptLayout();
     draw(

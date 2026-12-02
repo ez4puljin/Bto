@@ -280,14 +280,6 @@ function BlockOptions(props: {
           {toggle(t('pos.receiptTemplates.options.showCompany'), block.showCompany, 'showCompany')}
         </div>
       );
-    case 'DOC_INFO':
-      return (
-        <div className="flex flex-col gap-3">
-          {about}
-          {toggle(t('pos.receiptTemplates.options.showTill'), block.showTill, 'showTill')}
-          {toggle(t('pos.receiptTemplates.options.showCashier'), block.showCashier, 'showCashier')}
-        </div>
-      );
     case 'LINES':
       return (
         <div className="flex flex-col gap-3">
