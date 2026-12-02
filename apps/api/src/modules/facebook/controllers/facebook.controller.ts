@@ -83,7 +83,7 @@ export class FacebookController {
   conversations(
     @Query() query: FacebookConversationsQueryDto,
   ): Promise<FacebookConversationPageDto> {
-    return this.inbox.list({ cursor: query.cursor, limit: query.limit, unreadOnly: query.unread });
+    return this.flow.list({ cursor: query.cursor, limit: query.limit, unreadOnly: query.unread });
   }
 
   @Get('unread')
