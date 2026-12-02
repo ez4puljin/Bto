@@ -1,4 +1,4 @@
-import { FACILITY_POINT_KINDS, FACILITY_RATINGS } from '@tugeel/shared';
+import { FACILITY_PHOTO_KINDS, FACILITY_POINT_KINDS, FACILITY_RATINGS } from '@tugeel/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -8,9 +8,11 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { reading } from '../../common/db/types';
 import { files, users } from '../identity/schema';
@@ -104,9 +106,11 @@ export const facilityPhotos = pgTable(
   {
     id: id(),
     checkDate: date('check_date', { mode: 'string' }).notNull(),
-    taskId: ref('task_id')
-      .notNull()
-      .references(() => facilityCleaningTasks.id),
+    /** CLEANING (a task's), SHELF (a seller's evening shelves) or REVIEW (a handover's evidence). */
+    kind: text('kind', { enum: FACILITY_PHOTO_KINDS }).notNull().default('CLEANING'),
+    taskId: ref('task_id').references(() => facilityCleaningTasks.id),
+    /** The handover review an organiser's evidence photo belongs to, once the review is saved. */
+    reviewId: ref('review_id').references((): AnyPgColumn => facilityShiftReviews.id),
     fileId: ref('file_id')
       .notNull()
       .references(() => files.id),
@@ -125,6 +129,12 @@ export const facilityPhotos = pgTable(
     index('facility_photos_unrated_idx')
       .on(t.checkDate)
       .where(sql`${t.rating} IS NULL`),
+    index('facility_photos_review_idx').on(t.reviewId),
+    check('facility_photos_kind', sql`${t.kind} IN ('CLEANING', 'SHELF', 'REVIEW')`),
+    check(
+      'facility_photos_task',
+      sql`(${t.kind} = 'CLEANING') = (${t.taskId} IS NOT NULL) AND (${t.kind} = 'REVIEW' OR ${t.reviewId} IS NULL)`,
+    ),
     check(
       'facility_photos_rating',
       sql`${t.rating} IS NULL OR ${t.rating} IN ('GOOD', 'FAIR', 'POOR')`,
@@ -137,5 +147,61 @@ export const facilityPhotos = pgTable(
       'facility_photos_rating_note',
       sql`${t.ratingNote} IS NULL OR length(${t.ratingNote}) <= 300`,
     ),
+  ],
+);
+
+/**
+ * What the organiser rates a seller on at the 16:00 handover (ADR-0273): «Барааны өрөлт»,
+ * «Барааны дүүргэлт», … ; the owner's list, changed in the settings.
+ */
+export const facilityReviewCriteria = pgTable(
+  'facility_review_criteria',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    active: boolean('active').notNull().default(true),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('facility_review_criteria_name', sql`length(btrim(${t.name})) BETWEEN 1 AND 60`)],
+);
+
+/**
+ * The organiser's review of a seller handing over their shift, one per seller and day; saved
+ * again the same day it replaces the scores (the audit keeps the old ones).
+ */
+export const facilityShiftReviews = pgTable(
+  'facility_shift_reviews',
+  {
+    id: id(),
+    reviewDate: date('review_date', { mode: 'string' }).notNull(),
+    sellerId: userRef('seller_id').notNull(),
+    note: text('note'),
+    reviewedAt: at('reviewed_at').notNull().defaultNow(),
+    reviewedBy: userRef('reviewed_by').notNull(),
+  },
+  (t) => [
+    unique('facility_shift_reviews_day').on(t.reviewDate, t.sellerId),
+    index('facility_shift_reviews_seller_idx').on(t.sellerId, t.reviewDate),
+    check('facility_shift_reviews_note', sql`${t.note} IS NULL OR length(${t.note}) <= 300`),
+  ],
+);
+
+/** One criterion's rating in a review. */
+export const facilityShiftReviewScores = pgTable(
+  'facility_shift_review_scores',
+  {
+    reviewId: ref('review_id')
+      .notNull()
+      .references(() => facilityShiftReviews.id),
+    criterionId: ref('criterion_id')
+      .notNull()
+      .references(() => facilityReviewCriteria.id),
+    rating: text('rating', { enum: FACILITY_RATINGS }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.reviewId, t.criterionId] }),
+    check('facility_shift_review_scores_rating', sql`${t.rating} IN ('GOOD', 'FAIR', 'POOR')`),
   ],
 );

@@ -3,6 +3,7 @@ import {
   mayCountStockProblems,
   mayRecordFacility,
   mayTakeCleaningPhotos,
+  mayTakeShelfPhotos,
   mayLoad,
   mayPick,
   mayRegisterProducts,
@@ -30,6 +31,8 @@ export type MenuKey =
   | 'cleaningPhotos'
   | 'approvalCode'
   | 'voidReviews'
+  | 'handover'
+  | 'shelfPhotos'
   | 'labels'
   | 'productNew'
   | 'attendance'
@@ -93,6 +96,9 @@ export function menuOf(me: Rights): MenuGroup[] {
           ? [{ key: 'approvalCode' as const, href: '/approval-code' }]
           : []),
         ...(mayReviewVoids(me) ? [{ key: 'voidReviews' as const, href: '/void-reviews' }] : []),
+        // «Ээлжийн үнэлгээ» (ADR-0273): the organiser's 16:00 review; the seller's counter photos.
+        ...(mayRecordFacility(me) ? [{ key: 'handover' as const, href: '/handover' }] : []),
+        ...(mayTakeShelfPhotos(me) ? [{ key: 'shelfPhotos' as const, href: '/shelf' }] : []),
         // «Үнийн шошго»: the store seller's, who prints the labels of their till's products.
         ...(mayRequestTransfers(me) ? [{ key: 'labels' as const, href: '/labels' }] : []),
         ...(mayRegisterProducts(me) ? [{ key: 'productNew' as const, href: '/products/new' }] : []),
@@ -142,6 +148,8 @@ export function menuOf(me: Rights): MenuGroup[] {
 const FIRST_FAVOURITES: readonly MenuKey[] = [
   'facilityChecks',
   'cleaningPhotos',
+  'handover',
+  'shelfPhotos',
   'rep',
   'visits',
   'picking',

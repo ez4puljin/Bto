@@ -26,6 +26,8 @@ export const STORE_RECEIVE_APPROVE_RIGHT = 'inventory.store_receivings.approve';
 /** «Орчны хяналт» (ADR-0271): the floor organiser's day sheet and ratings; the cleaner's photos. */
 export const FACILITY_RECORD_RIGHT = 'facility.checks.record';
 export const FACILITY_PHOTO_RIGHT = 'facility.photos.take';
+/** «Лангууны зураг» (ADR-0273): the seller's evening photos and their own handover reviews. */
+export const FACILITY_SHELF_RIGHT = 'facility.shelf.photos';
 
 export function mayRecordFacility(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(FACILITY_RECORD_RIGHT);
@@ -47,6 +49,10 @@ export function mayShowApprovalCode(me: Pick<Me, 'permissions'>): boolean {
 /** ADR-0270: who checks the tills' corrections against the cameras. */
 export function mayReviewVoids(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(VOID_REVIEW_RIGHT);
+}
+
+export function mayTakeShelfPhotos(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(FACILITY_SHELF_RIGHT);
 }
 
 /** A sales rep: the shop, the cart and the orders are theirs. */

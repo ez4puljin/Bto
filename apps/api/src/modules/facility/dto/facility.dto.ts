@@ -2,15 +2,18 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   FACILITY_NAME_MAX,
   FACILITY_NOTE_MAX,
+  FACILITY_PHOTO_KINDS,
   FACILITY_POINT_KINDS,
   FACILITY_RATINGS,
   FACILITY_VALUE_PATTERN,
+  type FacilityPhotoKind,
   type FacilityPointKind,
   type FacilityRating,
 } from '@tugeel/shared';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -79,8 +82,16 @@ export class FacilityDayTaskDto extends FacilityTaskDto {
 export class FacilityPhotoDto {
   @ApiProperty() id: number;
   @ApiProperty({ description: 'The business day (Ulaanbaatar)' }) checkDate: string;
-  @ApiProperty() taskId: number;
-  @ApiProperty() taskName: string;
+  @ApiProperty({
+    enum: FACILITY_PHOTO_KINDS,
+    description: 'CLEANING (a cleaner’s task), SHELF (a seller’s counter) or REVIEW (evidence)',
+  })
+  kind: FacilityPhotoKind;
+  @ApiProperty({ type: Number, nullable: true, description: 'The cleaning task (CLEANING only)' })
+  taskId: number | null;
+  @ApiProperty({ description: 'The task’s name, or what the photo is' }) taskName: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'The review it documents' })
+  reviewId: number | null;
   @ApiProperty({
     type: String,
     nullable: true,
@@ -122,6 +133,56 @@ export class FacilityStatusDto {
   @ApiProperty() unratedPhotos: number;
   @ApiProperty() tasksWithoutPhoto: number;
   @ApiProperty() myPhotosToday: number;
+  @ApiProperty() sellersTotal: number;
+  @ApiProperty() sellersNotReviewed: number;
+  @ApiProperty({ description: 'After the handover hour with a seller not reviewed today' })
+  handoverDue: boolean;
+  @ApiProperty() myShelfPhotosToday: number;
+  @ApiProperty({ description: 'The evening came and the seller took no shelf photo today' })
+  shelfDue: boolean;
+  @ApiProperty() reviewedToday: boolean;
+}
+
+export class FacilityCriterionDto {
+  @ApiProperty() id: number;
+  @ApiProperty() name: string;
+  @ApiProperty() sortOrder: number;
+  @ApiProperty() active: boolean;
+}
+
+export class FacilitySellerDto {
+  @ApiProperty() id: number;
+  @ApiProperty() fullName: string;
+  @ApiProperty({ description: 'Reviewed on that day already' }) reviewed: boolean;
+  @ApiProperty({ description: 'Shelf photos the seller took that day' }) shelfPhotos: number;
+}
+
+export class FacilityScoreDto {
+  @ApiProperty() criterionId: number;
+  @ApiProperty() criterionName: string;
+  @ApiProperty({ enum: FACILITY_RATINGS }) rating: FacilityRating;
+}
+
+export class FacilityReviewDto {
+  @ApiProperty() id: number;
+  @ApiProperty() reviewDate: string;
+  @ApiProperty() sellerId: number;
+  @ApiProperty() sellerName: string;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty() reviewedAt: string;
+  @ApiProperty() reviewedByName: string;
+  @ApiProperty({ type: [FacilityScoreDto] }) scores: FacilityScoreDto[];
+  @ApiProperty({ type: [FacilityPhotoDto], description: 'The organiser’s evidence photos' })
+  photos: FacilityPhotoDto[];
+}
+
+export class FacilityHandoverDto {
+  @ApiProperty() date: string;
+  @ApiProperty() today: string;
+  @ApiProperty({ type: [FacilityCriterionDto], description: 'The active criteria' })
+  criteria: FacilityCriterionDto[];
+  @ApiProperty({ type: [FacilitySellerDto] }) sellers: FacilitySellerDto[];
+  @ApiProperty({ type: [FacilityReviewDto] }) reviews: FacilityReviewDto[];
 }
 
 // ── requests ─────────────────────────────────────────────────────────────────
@@ -161,7 +222,15 @@ export class FacilityPhotoRequestDto {
   @IsInt()
   @IsPositive()
   fileId: number;
-  @ApiProperty() @IsInt() @IsPositive() taskId: number;
+  @ApiPropertyOptional({ enum: FACILITY_PHOTO_KINDS, description: 'CLEANING when left out' })
+  @IsOptional()
+  @IsIn(FACILITY_PHOTO_KINDS)
+  kind?: FacilityPhotoKind;
+  @ApiPropertyOptional({ description: 'The cleaning task; required for CLEANING' })
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  taskId?: number;
   @ApiPropertyOptional({ description: 'The phone’s clock at the shutter, ISO 8601' })
   @IsOptional()
   @IsISO8601({ strict: true })
@@ -205,4 +274,41 @@ export class FacilitySetupQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   includeArchived?: string;
+}
+
+export class FacilityCriterionRequestDto {
+  @ApiProperty() @IsString() @MinLength(1) @MaxLength(FACILITY_NAME_MAX) name: string;
+  @ApiProperty() @IsInt() @Min(0) @Max(10_000) sortOrder: number;
+  @ApiProperty() @IsBoolean() active: boolean;
+}
+
+export class FacilityScoreInputDto {
+  @ApiProperty() @IsInt() @IsPositive() criterionId: number;
+  @ApiProperty({ enum: FACILITY_RATINGS }) @IsIn(FACILITY_RATINGS) rating: FacilityRating;
+}
+
+export class FacilityReviewRequestDto {
+  @ApiProperty() @IsInt() @IsPositive() sellerId: number;
+  @ApiProperty({ type: [FacilityScoreInputDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => FacilityScoreInputDto)
+  scores: FacilityScoreInputDto[];
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(FACILITY_NOTE_MAX)
+  note?: string | null;
+  @ApiPropertyOptional({
+    type: [Number],
+    description: 'The organiser’s REVIEW photos of today to attach',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsInt({ each: true })
+  @IsPositive({ each: true })
+  photoIds?: number[];
 }

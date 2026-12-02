@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   CalendarClock,
   CalendarDays,
+  ClipboardCheck,
   ClipboardList,
   ClipboardPen,
   Sparkles,
@@ -25,6 +26,7 @@ import {
   MapPinned,
   Truck,
   ShoppingBag,
+  Store,
   UserRound,
   WalletCards,
   UsersRound,
@@ -39,7 +41,13 @@ import { useFacilityStatus } from '../api/facility';
 import { useNotificationSummary } from '../api/notifications';
 import { readJson, userKey, writeJson } from '../device/storage';
 import { useStoreReceivingCounts } from '../api/store-receivings';
-import { isRep, mayRecordFacility, mayStoreReceive, mayTakeCleaningPhotos } from '../state/phase';
+import {
+  isRep,
+  mayRecordFacility,
+  mayStoreReceive,
+  mayTakeCleaningPhotos,
+  mayTakeShelfPhotos,
+} from '../state/phase';
 import { useSignedIn } from '../state/session';
 import { colors } from '../theme/tokens';
 import {
@@ -66,6 +74,8 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   cleaningPhotos: { Icon: Sparkles, color: colors.tint.teal },
   approvalCode: { Icon: ShieldCheck, color: colors.tint.indigo },
   voidReviews: { Icon: Video, color: colors.tint.purple },
+  handover: { Icon: ClipboardCheck, color: colors.tint.purple },
+  shelfPhotos: { Icon: Store, color: colors.tint.green },
   labels: { Icon: Tag, color: colors.tint.orange },
   productNew: { Icon: PackagePlus, color: colors.tint.blue },
   attendance: { Icon: CalendarCheck, color: colors.tint.green },
@@ -120,7 +130,9 @@ export function useStaffMenu(): {
   const receivings = useStoreReceivingCounts(mayStoreReceive(me)).data;
   const groups = useMemo(() => menuOf(me), [me]);
   // «Орчны хяналт» (ADR-0271): what is left of today's sheet keeps its count on the menu and home.
-  const facility = useFacilityStatus(mayRecordFacility(me) || mayTakeCleaningPhotos(me)).data;
+  const facility = useFacilityStatus(
+    mayRecordFacility(me) || mayTakeCleaningPhotos(me) || mayTakeShelfPhotos(me),
+  ).data;
   const countOf = useCallback(
     (key: MenuKey): number => {
       switch (key) {
@@ -140,6 +152,10 @@ export function useStaffMenu(): {
           return facility ? facility.missingReadings + facility.unratedPhotos : 0;
         case 'cleaningPhotos':
           return facility?.tasksWithoutPhoto ?? 0;
+        case 'handover':
+          return facility?.handoverDue ? facility.sellersNotReviewed : 0;
+        case 'shelfPhotos':
+          return facility?.shelfDue ? 1 : 0;
         default:
           return 0;
       }

@@ -336,3 +336,201 @@ describe('«Орчны хяналт»: readings, stamped cleaning photos and rat
     expect((await day(organiser)).points.some((one) => one.id === point.id)).toBe(false);
   });
 });
+
+interface ReviewJson {
+  id: number;
+  reviewDate: string;
+  sellerId: number;
+  note: string | null;
+  scores: { criterionId: number; criterionName: string; rating: string }[];
+  photos: { id: number; kind: string; reviewId: number | null; url: string | null }[];
+}
+interface HandoverJson {
+  date: string;
+  criteria: { id: number; name: string }[];
+  sellers: { id: number; fullName: string; reviewed: boolean; shelfPhotos: number }[];
+  reviews: ReviewJson[];
+}
+
+describe('«Ээлжийн үнэлгээ»: sellers’ shelf photos and the 16:00 handover review (ADR-0273)', () => {
+  let app: NestExpressApplication;
+  let admin: string;
+  let organiser: string;
+  let seller: string;
+  let sellerId: number;
+  let otherSeller: string;
+  let cleaner: string;
+  const http = () => request(app.getHttpServer());
+
+  const upload = async (token: string): Promise<number> => {
+    const body = await sharp({
+      create: { width: 1200, height: 1600, channels: 3, background: { r: 200, g: 180, b: 90 } },
+    })
+      .jpeg({ quality: 80 })
+      .toBuffer();
+    const issued = (
+      await http()
+        .post('/api/v1/files/presign')
+        .set(bearer(token))
+        .send({ kind: 'facility.photo_upload', contentType: 'image/jpeg', sizeBytes: body.length })
+        .expect(201)
+    ).body as { fileId: number; uploadUrl: string };
+    await http().put(issued.uploadUrl).set('Content-Type', 'image/jpeg').send(body).expect(204);
+    return issued.fileId;
+  };
+  const photo = async (token: string, kind: string, expected = 201) => {
+    const fileId = await upload(token);
+    return (
+      await http()
+        .post('/api/v1/facility/photos')
+        .set(bearer(token))
+        .set(idempotency())
+        .send({ fileId, kind })
+        .expect(expected)
+    ).body as { id: number; kind: string; taskName: string; taskId: number | null };
+  };
+  const sheet = async () =>
+    (await http().get('/api/v1/facility/handover').set(bearer(organiser)).expect(200))
+      .body as HandoverJson;
+
+  beforeAll(async () => {
+    app = await createHttpApp();
+    const user = async (role: string) => {
+      const seeded = await seedUser(app, { roles: [role] });
+      return { id: seeded.id, token: (await login(app, seeded)).accessToken };
+    };
+    admin = (await user('ADMIN')).token;
+    const one = await user('SELLER');
+    seller = one.token;
+    sellerId = one.id;
+    otherSeller = (await user('SELLER')).token;
+    cleaner = (await user('CLEANER')).token;
+    organiser = await customRoleUser(app, admin, ['facility.checks.record']);
+    let order = 0;
+    for (const name of ['Барааны өрөлт', 'Үнийн шошго', 'Хувцаслалт']) {
+      order += 1;
+      await http()
+        .post('/api/v1/facility/handover/criteria')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({ name, sortOrder: order, active: true })
+        .expect(201);
+    }
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('takes a seller’s shelf photo with their right only', async () => {
+    await photo(cleaner, 'SHELF', 403);
+    await photo(seller, 'CLEANING', 403);
+    const shelf = await photo(seller, 'SHELF');
+    expect(shelf).toMatchObject({ kind: 'SHELF', taskId: null, taskName: 'Лангууны зураг' });
+    const status = (await http().get('/api/v1/facility/status').set(bearer(seller)).expect(200))
+      .body as { myShelfPhotosToday: number; shelfDue: boolean; reviewedToday: boolean };
+    expect(status).toMatchObject({ myShelfPhotosToday: 1, shelfDue: false, reviewedToday: false });
+    const mine = (await http().get('/api/v1/facility/photos/mine').set(bearer(seller)).expect(200))
+      .body as { id: number }[];
+    expect(mine.map((one) => one.id)).toEqual([shelf.id]);
+  });
+
+  it('reviews a seller on every criterion with evidence, replaces it the same day, and shows it', async () => {
+    await http().get('/api/v1/facility/handover').set(bearer(seller)).expect(403);
+    const before = await sheet();
+    expect(before.criteria.map((one) => one.name)).toEqual([
+      'Барааны өрөлт',
+      'Үнийн шошго',
+      'Хувцаслалт',
+    ]);
+    expect(before.sellers).toHaveLength(2);
+    expect(before.sellers.find((one) => one.id === sellerId)).toMatchObject({
+      reviewed: false,
+      shelfPhotos: 1,
+    });
+    expect(
+      (await http().get('/api/v1/facility/status').set(bearer(organiser)).expect(200)).body,
+    ).toMatchObject({ sellersTotal: 2, sellersNotReviewed: 2 });
+
+    const [a, b, c] = before.criteria;
+    if (!a || !b || !c) throw new Error('criteria missing');
+    const evidence = await photo(organiser, 'REVIEW');
+    const send = (body: object, token = organiser) =>
+      http().put('/api/v1/facility/handover/reviews').set(bearer(token)).send(body);
+    // Every criterion is rated.
+    await send({ sellerId, scores: [{ criterionId: a.id, rating: 'GOOD' }] }).expect(422);
+    await send({ sellerId, scores: [{ criterionId: a.id, rating: 'GOOD' }] }, otherSeller).expect(
+      403,
+    );
+    const first = (
+      await send({
+        sellerId,
+        scores: [
+          { criterionId: a.id, rating: 'GOOD' },
+          { criterionId: b.id, rating: 'POOR' },
+          { criterionId: c.id, rating: 'FAIR' },
+        ],
+        note: 'Шошго дутуу',
+        photoIds: [evidence.id],
+      }).expect(200)
+    ).body as ReviewJson;
+    expect(first.scores.map((one) => one.rating)).toEqual(['GOOD', 'POOR', 'FAIR']);
+    expect(first.photos.map((one) => one.id)).toEqual([evidence.id]);
+    expect(first.note).toBe('Шошго дутуу');
+
+    // The same photo is not another review's; the same day's review is replaced.
+    const again = (
+      await send({
+        sellerId,
+        scores: [
+          { criterionId: a.id, rating: 'GOOD' },
+          { criterionId: b.id, rating: 'GOOD' },
+          { criterionId: c.id, rating: 'GOOD' },
+        ],
+      }).expect(200)
+    ).body as ReviewJson;
+    expect(again.id).toBe(first.id);
+    expect(again.scores.map((one) => one.rating)).toEqual(['GOOD', 'GOOD', 'GOOD']);
+    expect(again.note).toBeNull();
+    expect(again.photos).toHaveLength(1);
+
+    const after = await sheet();
+    expect(after.sellers.find((one) => one.id === sellerId)?.reviewed).toBe(true);
+    expect(after.reviews).toHaveLength(1);
+    expect(
+      (await http().get('/api/v1/facility/status').set(bearer(organiser)).expect(200)).body,
+    ).toMatchObject({ sellersNotReviewed: 1 });
+
+    const mine = (
+      await http().get('/api/v1/facility/handover/mine').set(bearer(seller)).expect(200)
+    ).body as ReviewJson[];
+    expect(mine.map((one) => one.id)).toEqual([first.id]);
+    expect(
+      (await http().get('/api/v1/facility/handover/mine').set(bearer(otherSeller)).expect(200))
+        .body,
+    ).toEqual([]);
+    expect(
+      (await http().get('/api/v1/facility/status').set(bearer(seller)).expect(200)).body,
+    ).toMatchObject({ reviewedToday: true });
+  });
+
+  it('lets the settings change the criteria', async () => {
+    await http()
+      .post('/api/v1/facility/handover/criteria')
+      .set(bearer(organiser))
+      .set(idempotency())
+      .send({ name: 'Нөөц', sortOrder: 9, active: true })
+      .expect(403);
+    const [first] = (await sheet()).criteria;
+    if (!first) throw new Error('criteria missing');
+    await http()
+      .put(`/api/v1/facility/handover/criteria/${first.id}`)
+      .set(bearer(admin))
+      .send({ name: first.name, sortOrder: 1, active: false })
+      .expect(200);
+    expect((await sheet()).criteria).toHaveLength(2);
+    const all = (
+      await http().get('/api/v1/facility/handover/criteria').set(bearer(organiser)).expect(200)
+    ).body as unknown[];
+    expect(all).toHaveLength(3);
+  });
+});
