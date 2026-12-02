@@ -60,6 +60,13 @@ describe('the staff menu', () => {
     expect(keysOf(['problems.count'])).toContain('stockProblems');
   });
 
+  it('shows «Бараа хүлээн авалт» to the store sellers and the floor organizer (ADR-0271)', () => {
+    expect(keysOf([])).not.toContain('receivings');
+    expect(keysOf(['inventory.store_receivings.manage'])).toContain('receivings');
+    expect(keysOf(['inventory.store_receivings.approve'])).toContain('receivings');
+    expect(keysOf(['inventory.store_receivings.price_alerts'])).not.toContain('receivings');
+  });
+
   it('gives a driver «Ачилт» (ADR-0179), first among their favourites', () => {
     expect(keysOf(['sales.orders.load'])).toContain('loading');
     expect(keysOf(['sales.orders.pick'])).not.toContain('loading');

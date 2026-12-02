@@ -17,6 +17,7 @@ import {
   mayLoad,
   mayPick,
   mayRequestTransfers,
+  mayStoreReceive,
 } from '../../src/state/phase';
 import { useSignedIn } from '../../src/state/session';
 import { ShopProvider } from '../../src/state/shop';
@@ -42,6 +43,7 @@ export default function StaffLayout() {
   const seller = mayRequestTransfers(me);
   const driver = mayLoad(me);
   const specialist = mayCountStockProblems(me);
+  const receiver = mayStoreReceive(me);
   return (
     // The rep's orders wait in the outbox (owner 2026-11-19): nothing locks the cart any more.
     <ShopProvider server={server} userId={me.id} keepsPending={false}>
@@ -98,6 +100,12 @@ export default function StaffLayout() {
                     <Stack.Screen name="transfers/[id]/receive" />
                   </Stack.Protected>
                   {/* «Харилцагчийн чат» (ADR-0224): who has `chat.answer` or `chat.answer_own`. */}
+                  <Stack.Protected guard={receiver}>
+                    <Stack.Screen name="receivings/index" />
+                    <Stack.Screen name="receivings/new" />
+                    <Stack.Screen name="receivings/[id]" />
+                  </Stack.Protected>
+
                   <Stack.Protected guard={chatter}>
                     <Stack.Screen name="chats/index" />
                     <Stack.Screen name="chats/[id]" />
