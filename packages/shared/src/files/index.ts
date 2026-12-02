@@ -21,6 +21,9 @@ export const PDF_CONTENT_TYPE = 'application/pdf';
 /** Office Open XML workbook (.xlsx); the old binary .xls is not accepted (ADR-0036). */
 export const XLSX_CONTENT_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/** Office Open XML document (.docx), only for files sent to a person on Facebook. */
+export const DOCX_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 export const FILE_KINDS = {
   'catalog.product_image': {
@@ -199,7 +202,7 @@ export const FILE_KINDS = {
       'image/gif',
       PDF_CONTENT_TYPE,
       XLSX_CONTENT_TYPE,
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      DOCX_CONTENT_TYPE,
     ],
     maxBytes: 25 * 1024 * 1024,
     visibility: 'private',
@@ -223,7 +226,9 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
+  'image/gif': 'gif',
   [XLSX_CONTENT_TYPE]: 'xlsx',
+  [DOCX_CONTENT_TYPE]: 'docx',
   [PDF_CONTENT_TYPE]: 'pdf',
 };
 
@@ -234,7 +239,7 @@ export function extensionFor(contentType: string): string {
   return extension;
 }
 
-/** Whether the first bytes of a file match its declared type (JPEG, PNG, WebP, PDF; xlsx is a ZIP). */
+/** Whether the first bytes of a file match its declared type (JPEG, PNG, WebP, GIF, PDF; xlsx and docx are ZIPs). */
 export function matchesMagicBytes(contentType: string, head: Uint8Array): boolean {
   const starts = (bytes: readonly number[], offset = 0) =>
     bytes.every((byte, index) => head[offset + index] === byte);
@@ -245,7 +250,11 @@ export function matchesMagicBytes(contentType: string, head: Uint8Array): boolea
       return starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     case 'image/webp':
       return starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8);
+    case 'image/gif':
+      // GIF8
+      return starts([0x47, 0x49, 0x46, 0x38]);
     case XLSX_CONTENT_TYPE:
+    case DOCX_CONTENT_TYPE:
       return starts([0x50, 0x4b, 0x03, 0x04]);
     case PDF_CONTENT_TYPE:
       // %PDF-

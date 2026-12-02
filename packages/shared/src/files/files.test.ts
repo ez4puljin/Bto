@@ -5,6 +5,7 @@ import {
   FILE_KIND_PATTERN,
   FILE_KINDS,
   isFileKind,
+  DOCX_CONTENT_TYPE,
   matchesMagicBytes,
   XLSX_CONTENT_TYPE,
 } from './index';
@@ -38,7 +39,11 @@ describe('file kinds (ADR-0029)', () => {
     expect(matchesMagicBytes('image/webp', webp)).toBe(true);
     expect(matchesMagicBytes('image/jpeg', png)).toBe(false);
     expect(matchesMagicBytes('image/gif', png)).toBe(false);
-    expect(() => extensionFor('image/gif')).toThrow(RangeError);
+    const gif = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+    expect(matchesMagicBytes('image/gif', gif)).toBe(true);
+    expect(extensionFor('image/gif')).toBe('gif');
+    expect(matchesMagicBytes('image/bmp', png)).toBe(false);
+    expect(() => extensionFor('image/bmp')).toThrow(RangeError);
   });
 
   it('keeps import sheets private and recognises the xlsx (ZIP) signature', () => {
@@ -48,6 +53,10 @@ describe('file kinds (ADR-0029)', () => {
       contentTypes: [XLSX_CONTENT_TYPE],
     });
     expect(extensionFor(XLSX_CONTENT_TYPE)).toBe('xlsx');
+    expect(extensionFor(DOCX_CONTENT_TYPE)).toBe('docx');
+    expect(matchesMagicBytes(DOCX_CONTENT_TYPE, Uint8Array.from([0x50, 0x4b, 0x03, 0x04]))).toBe(
+      true,
+    );
     const zip = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
     expect(matchesMagicBytes(XLSX_CONTENT_TYPE, zip)).toBe(true);
     // An old binary .xls (OLE2) renamed to .xlsx is refused.
