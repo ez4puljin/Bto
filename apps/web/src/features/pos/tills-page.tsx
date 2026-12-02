@@ -17,7 +17,6 @@ import {
   TruncateCell,
 } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
-import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -94,7 +93,11 @@ const NODE_COLUMNS: readonly ColumnSpec[] = [
  * store's edge servers with their tokens. A token or a pairing code is shown once; a new token stops
  * the old one at once, so it is asked as a destructive step (ADR-0066).
  */
-export function PosTillsPage() {
+/**
+ * The tills and the store edges with their dialogs, shown inside «Посын тохиргоо» since the owner
+ * folded the «Касс» page into it (2026-12-02).
+ */
+export function PosTillsPanel() {
   const { t } = useTranslation();
   const canManage = useHasPermission('pos.manage');
   const nodes = useEdgeNodes();
@@ -173,23 +176,20 @@ export function PosTillsPage() {
 
   return (
     <div>
-      <PageHeader
-        title={t('pos.tills.title')}
-        actions={
-          canManage ? (
-            <Button onClick={() => setNewTill(true)}>
-              <Plus />
-              {t('pos.actions.newTill')}
-            </Button>
-          ) : null
-        }
-      />
       <ProblemAlert problem={problemFromError(nodes.error ?? tills.error) ?? action.problem} />
       <section aria-labelledby="pos-tills-heading" className="mb-6">
         <SectionHeading
           id="pos-tills-heading"
           title={t('pos.tills.listTitle')}
           description={t('pos.tills.description')}
+          action={
+            canManage ? (
+              <Button variant="outline" size="sm" onClick={() => setNewTill(true)}>
+                <Plus />
+                {t('pos.actions.newTill')}
+              </Button>
+            ) : null
+          }
         />
         <ListCard scroll>
           <ListTable columns={TILL_COLUMNS}>
