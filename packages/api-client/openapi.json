@@ -78571,6 +78571,19 @@
           "name": {
             "type": "string"
           },
+          "roleId": {
+            "type": "number",
+            "description": "the position’s own permission set (ADR-0275)"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "adminPosition": {
+            "type": "boolean"
+          },
           "roleIds": {
             "type": "array",
             "items": {
@@ -78619,6 +78632,9 @@
         "required": [
           "id",
           "name",
+          "roleId",
+          "permissions",
+          "adminPosition",
           "roleIds",
           "roles",
           "baseSalary",
@@ -78640,23 +78656,30 @@
           },
           "baseSalary": {
             "type": "string",
+            "nullable": true,
             "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
-            "example": "1500000.00"
+            "example": "1500000.00",
+            "description": "null only while the position has no salary yet (ADR-0275)"
           },
-          "roleIds": {
+          "permissions": {
             "uniqueItems": true,
-            "maxItems": 100,
+            "maxItems": 500,
+            "description": "the rights the position gives (ADR-0275)",
             "type": "array",
             "items": {
-              "type": "number",
-              "minimum": 1
+              "type": "string"
             }
+          },
+          "grantsAdmin": {
+            "type": "boolean",
+            "description": "the position also gives ADMIN, every right"
           }
         },
         "required": [
           "name",
           "baseSalary",
-          "roleIds"
+          "permissions",
+          "grantsAdmin"
         ]
       },
       "HrMessageKind": {

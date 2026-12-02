@@ -148,14 +148,24 @@ export class StaffAccountsService {
     if (taken) throw invalid('phone', 'unique', 'this phone belongs to another staff member');
   }
 
-  /** Whether the account holds any role, and ADMIN (who may change its password, ADR-0145). */
+  /**
+   * Whether the account holds any right, and ADMIN (who may change its password, ADR-0145). Since
+   * ADR-0275 every position holds a role, so a role without rights (a position with nothing
+   * ticked) counts as none.
+   */
   async heldRoles(tx: Tx, userId: number): Promise<{ any: boolean; admin: boolean }> {
     const rows = await tx
-      .select({ code: roles.code })
+      .select({
+        code: roles.code,
+        rights: sql<boolean>`EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = ${roles.id})`,
+      })
       .from(userRoles)
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
       .where(eq(userRoles.userId, userId));
-    return { any: rows.length > 0, admin: rows.some((row) => row.code === 'ADMIN') };
+    return {
+      any: rows.some((row) => row.rights),
+      admin: rows.some((row) => row.code === 'ADMIN'),
+    };
   }
 
   /**

@@ -46,7 +46,8 @@ describe('hr directory', () => {
       .send({
         name: body.position ?? `Directory staff ${body.phone}`,
         baseSalary: '1000000',
-        roleIds: [],
+        permissions: [],
+        grantsAdmin: false,
       })
       .expect(201);
     const created = await http()

@@ -118,7 +118,12 @@ describe('payroll position salaries', () => {
     const position = await http()
       .post('/api/v1/hr/positions')
       .set(bearer(admin))
-      .send({ name: 'Position salary test', baseSalary: '1000000', roleIds: [] })
+      .send({
+        name: 'Position salary test',
+        baseSalary: '1000000',
+        permissions: [],
+        grantsAdmin: false,
+      })
       .expect(201);
     positionId = (position.body as { id: number }).id;
     legacy = await seedUser(app);
@@ -255,7 +260,12 @@ describe('payroll position salaries', () => {
     await http()
       .put(`/api/v1/hr/positions/${positionId}`)
       .set(bearer(admin))
-      .send({ name: 'Position salary test', baseSalary: '1200000', roleIds: [] })
+      .send({
+        name: 'Position salary test',
+        baseSalary: '1200000',
+        permissions: [],
+        grantsAdmin: false,
+      })
       .expect(200);
     const terms = await http()
       .get(api(`/terms/${fresh.userId}`))
@@ -279,7 +289,12 @@ describe('payroll position salaries', () => {
     const secondPosition = await http()
       .post('/api/v1/hr/positions')
       .set(bearer(admin))
-      .send({ name: 'Higher paid position', baseSalary: '2000000', roleIds: [] })
+      .send({
+        name: 'Higher paid position',
+        baseSalary: '2000000',
+        permissions: [],
+        grantsAdmin: false,
+      })
       .expect(201);
     const secondPositionId = (secondPosition.body as { id: number }).id;
     await http()
@@ -313,7 +328,12 @@ describe('payroll position salaries', () => {
     await http()
       .put(`/api/v1/hr/positions/${positionId}`)
       .set(bearer(admin))
-      .send({ name: 'Updated position name', baseSalary: '1300000', roleIds: [] })
+      .send({
+        name: 'Updated position name',
+        baseSalary: '1300000',
+        permissions: [],
+        grantsAdmin: false,
+      })
       .expect(200);
     const approved = await http()
       .get(api(`/runs/${currentRun.id}`))
@@ -390,7 +410,12 @@ describe('employee-only salary overrides', () => {
     const position = await http()
       .post('/api/v1/hr/positions')
       .set(bearer(admin))
-      .send({ name: 'Individual salary defaults', baseSalary: '1000000', roleIds: [] })
+      .send({
+        name: 'Individual salary defaults',
+        baseSalary: '1000000',
+        permissions: [],
+        grantsAdmin: false,
+      })
       .expect(201);
     positionId = (position.body as { id: number }).id;
     const makeEmployee = async () => {
@@ -502,7 +527,12 @@ describe('employee-only salary overrides', () => {
     await http()
       .put(`/api/v1/hr/positions/${positionId}`)
       .set(bearer(admin))
-      .send({ name: 'Individual salary defaults', baseSalary: '1800000', roleIds: [] })
+      .send({
+        name: 'Individual salary defaults',
+        baseSalary: '1800000',
+        permissions: [],
+        grantsAdmin: false,
+      })
       .expect(200);
     expect((await read(employee).expect(200)).body).toMatchObject({
       nextBaseSalary: '1500000.00',
@@ -544,18 +574,16 @@ describe('employee-only salary overrides', () => {
   });
 
   it('allows a payroll manager to revise and reset their own override, with audited changes', async () => {
-    const managerRole = (
-      await http()
-        .post('/api/v1/roles')
-        .set(bearer(admin))
-        .send({ name: 'Own salary manager', permissions: ['hr.payroll.manage', 'hr.payroll.view'] })
-        .expect(201)
-    ).body as { id: number };
     const managerPosition = (
       await http()
         .post('/api/v1/hr/positions')
         .set(bearer(admin))
-        .send({ name: 'Own salary position', baseSalary: '1000000', roleIds: [managerRole.id] })
+        .send({
+          name: 'Own salary position',
+          baseSalary: '1000000',
+          permissions: ['hr.payroll.manage', 'hr.payroll.view'],
+          grantsAdmin: false,
+        })
         .expect(201)
     ).body as { id: number };
     const phone = uniquePhone();

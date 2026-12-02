@@ -397,14 +397,13 @@ describe('users and roles API (SPEC §5.1, ADR-0027)', () => {
       expect(audit.rows.map((row) => row.action)).toEqual(['UPDATE', 'UPDATE']);
     });
 
-    it('keeps a system role undeletable, its name, and the admin-only rights with ADMIN', async () => {
+    it('keeps a system role undeletable and the admin-only rights with ADMIN', async () => {
       const remove = await http()
         .delete(`/api/v1/roles/${roleId('WAREHOUSE')}`)
         .set(asAdmin())
         .expect(409);
       expect(remove.body).toMatchObject({ code: 'ROLE_SYSTEM_READONLY' });
       for (const [id, body, constraint] of [
-        [roleId('WAREHOUSE'), { name: 'Нярав' }, 'systemRole'],
         [roleId('WAREHOUSE'), { permissions: ['identity.users.manage'] }, 'isAssignable'],
         [roleId('WAREHOUSE'), { permissions: ['identity.nothing'] }, 'isPermission'],
         [roleId('ADMIN'), { permissions: ['identity.users.read'] }, 'adminLocked'],
@@ -468,7 +467,7 @@ describe('users and roles API (SPEC §5.1, ADR-0027)', () => {
         .post('/api/v1/roles')
         .set(asAdmin())
         .send({ name: 'хэрэглэгч ХАРАГЧ', permissions: [] })
-        .expect(409);
+        .expect(422);
       const viewer = await seedUser(app);
       const viewerToken = (await login(app, viewer)).accessToken;
       await http().get('/api/v1/users').set(bearer(viewerToken)).expect(403);

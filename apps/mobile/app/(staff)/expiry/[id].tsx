@@ -207,7 +207,7 @@ function RecordBody({
       .join(' · ');
 
   const roleName = (role: ExpiryRole) =>
-    role.code && isSystemRole(role.code) ? t(`roles.system.${role.code}`) : (role.name ?? '');
+    role.name ?? (role.code && isSystemRole(role.code) ? t(`roles.system.${role.code}`) : '');
   const liable = [
     ...item.liability.roles.map(roleName),
     ...item.liability.users.map((user) => user.fullName),

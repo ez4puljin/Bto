@@ -4,11 +4,11 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
-  IsInt,
+  IsBoolean,
   IsString,
   Matches,
   MaxLength,
-  Min,
+  ValidateIf,
 } from 'class-validator';
 
 @ApiSchema({ name: 'HrPositionSalary' })
@@ -29,6 +29,9 @@ export class HrPositionRoleDto {
 export class HrPositionDto {
   @ApiProperty() id: number;
   @ApiProperty() name: string;
+  @ApiProperty({ description: 'the position’s own permission set (ADR-0275)' }) roleId: number;
+  @ApiProperty({ type: [String] }) permissions: string[];
+  @ApiProperty() adminPosition: boolean;
   @ApiProperty({ type: [Number] }) roleIds: number[];
   @ApiProperty({ type: [HrPositionRoleDto] }) roles: HrPositionRoleDto[];
   @ApiProperty({ type: String, nullable: true }) baseSalary: string | null;
@@ -48,15 +51,23 @@ export class HrPositionRequestDto {
   @IsString()
   @MaxLength(80)
   name: string;
-  @ApiProperty({ example: '1500000.00' })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '1500000.00',
+    description: 'null only while the position has no salary yet (ADR-0275)',
+  })
+  @ValidateIf((_, value) => value !== null)
   @IsString()
   @Matches(/^\d{1,12}(\.\d{1,2})?$/)
-  baseSalary: string;
-  @ApiProperty({ type: [Number] })
+  baseSalary: string | null;
+  @ApiProperty({ type: [String], description: 'the rights the position gives (ADR-0275)' })
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(500)
   @ArrayUnique()
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  roleIds: number[];
+  @IsString({ each: true })
+  permissions: string[];
+  @ApiProperty({ description: 'the position also gives ADMIN, every right' })
+  @IsBoolean()
+  grantsAdmin: boolean;
 }
