@@ -1,5 +1,20 @@
 export { ERROR_CODES, ErrorCode, isErrorCode } from './errors';
 export { Decimal, type DecimalInput, isDecimal, roundHalfUp, toMoney, toWholeMnt } from './money';
+// «Орчны хяналт» (ADR-0271): no subpath of its own, the root serves it.
+export {
+  FACILITY_CLOCK_SKEW_MINUTES,
+  FACILITY_NAME_MAX,
+  FACILITY_NOTE_MAX,
+  FACILITY_PHOTO_KEEP_DAYS,
+  FACILITY_PHOTO_SIDE,
+  FACILITY_POINT_KINDS,
+  FACILITY_RATE_DAYS,
+  FACILITY_RATINGS,
+  FACILITY_VALUE_PATTERN,
+  type FacilityPointKind,
+  type FacilityRating,
+  facilityOutOfRange,
+} from './facility';
 // «Асуудалтай бараа» (ADR-0230): no subpath of its own, the root serves it.
 export {
   STOCK_PROBLEM_EVENT_KINDS,

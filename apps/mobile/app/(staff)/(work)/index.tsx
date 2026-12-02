@@ -20,6 +20,7 @@ import { isWorkdayFlag, liveWorkedMinutes } from '../../../src/attendance/status
 import { isOnDay } from '../../../src/community/calendar-day';
 import { calendarItemTitle, CalendarItemIcon } from '../../../src/community/calendar-item';
 import { monthOf, ubTime, weekdayOf } from '../../../src/dates/dates';
+import { FacilityReminder } from '../../../src/facility/reminder';
 import { initialsOf } from '../../../src/format/format';
 import { StaffWordmarkHeader } from '../../../src/staff/brand';
 import { firstNameOf, greetingOf, monthDayOf } from '../../../src/staff/home';
@@ -192,6 +193,8 @@ export default function StaffHomeScreen() {
       >
         {/* A newer APK on the server (ADR-0174 #7, #10): the press downloads and installs it. */}
         {update ? <UpdateCard release={update} /> : null}
+        {/* «Орчны хяналт» (ADR-0271): stays until the day's readings, ratings or photos are done. */}
+        <FacilityReminder />
 
         {/* Today's attendance: its top opens «Ирц»; the button under it punches. A button never
             sits inside another (a screen reader would skip it, a browser refuses it). */}

@@ -42,6 +42,7 @@ import { ProcurementHttpModule } from './modules/procurement';
 import { ReportingHttpModule } from './modules/reporting';
 import { SalesHttpModule } from './modules/sales';
 import { SegmentsHttpModule } from './modules/segments';
+import { FacilityHttpModule } from './modules/facility';
 import { StockProblemsHttpModule } from './modules/stock-problems';
 
 /** The HTTP API (ROLE=api). Business modules are added here, one per session. */
@@ -88,6 +89,7 @@ import { StockProblemsHttpModule } from './modules/stock-problems';
     ErxesHttpModule,
     ChatHttpModule,
     PrintingHttpModule,
+    FacilityHttpModule,
     StockProblemsHttpModule,
     PhoneAgentHttpModule,
     MarketingHttpModule,

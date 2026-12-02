@@ -102,6 +102,8 @@ const MODULE_DEPS = {
   // on-hand (inventory), the warehouses' fixed customers (partners), product names (catalog); it
   // moves stock only through inventory's services; nobody imports it.
   'stock-problems': ['identity', 'catalog', 'partners', 'inventory', 'pos'],
+  // «Орчны хяналт» (ADR-0271): files and names only; it writes its own tables; nobody imports it.
+  facility: ['identity'],
   // «Маркетингийн зураг» (ADR-0261): product names and photos (catalog) for advertising pictures;
   // it writes only its own settings; nobody imports it.
   marketing: ['identity', 'catalog', 'pricing'], // ADR-0265: a product's prices for its skill fields

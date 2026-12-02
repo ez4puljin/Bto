@@ -1,0 +1,658 @@
+import { Readable } from 'node:stream';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  FACILITY_CLOCK_SKEW_MINUTES,
+  FACILITY_PHOTO_KEEP_DAYS,
+  FACILITY_PHOTO_SIDE,
+  FACILITY_RATE_DAYS,
+  type FacilityPointKind,
+  type FacilityRating,
+  facilityOutOfRange,
+} from '@tugeel/shared';
+import type { Permission } from '@tugeel/shared/auth';
+import { Decimal } from '@tugeel/shared/money';
+import { addDays, businessDate, businessDateTime } from '@tugeel/shared/time';
+import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { DB } from '../../../common/db/db.tokens';
+import type { Db } from '../../../common/db/db.types';
+import { inTransaction } from '../../../common/db/transaction';
+import { AppError, invalid, notFound } from '../../../common/errors/app-error';
+import { stampedPhoto } from '../../../common/images/stamped-photo';
+import { AuditService, type AuthContext, StorageService, UserNamesService } from '../../identity';
+import { facilityCleaningTasks, facilityPhotos, facilityPoints, facilityReadings } from '../schema';
+
+const UPLOAD = 'facility.photo_upload';
+const PHOTO = 'facility.cleaning_photo';
+const RECORD: Permission = 'facility.checks.record';
+const TAKE: Permission = 'facility.photos.take';
+
+type PointRow = typeof facilityPoints.$inferSelect;
+type TaskRow = typeof facilityCleaningTasks.$inferSelect;
+type PhotoRow = typeof facilityPhotos.$inferSelect;
+
+export interface PointView {
+  id: number;
+  kind: FacilityPointKind;
+  name: string;
+  minValue: string | null;
+  maxValue: string | null;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface TaskView {
+  id: number;
+  name: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface ReadingView {
+  pointId: number;
+  value: string;
+  outOfRange: boolean;
+  note: string | null;
+  recordedAt: Date;
+  recordedByName: string;
+}
+
+export interface PhotoView {
+  id: number;
+  checkDate: string;
+  taskId: number;
+  taskName: string;
+  /** Null once the picture was purged after its days. */
+  url: string | null;
+  takenAt: Date;
+  takenById: number;
+  takenByName: string;
+  /** The phone's clock differed from the server's by more than the allowed minutes. */
+  clockSkewed: boolean;
+  rating: FacilityRating | null;
+  ratingNote: string | null;
+  ratedAt: Date | null;
+  ratedByName: string | null;
+  /** The organiser may still rate (or re-rate) it. */
+  rateable: boolean;
+}
+
+export interface DayView {
+  date: string;
+  today: string;
+  /** Readings may be typed only on the day itself. */
+  editable: boolean;
+  points: (PointView & { reading: ReadingView | null })[];
+  tasks: (TaskView & { photoCount: number })[];
+  /** The day's photos, oldest first: the organiser's list by the hour and minute. */
+  photos: PhotoView[];
+  missingReadings: number;
+  outOfRange: number;
+  unratedPhotos: number;
+  tasksWithoutPhoto: number;
+}
+
+export interface StatusView {
+  today: string;
+  /** For the organiser: today's readings not yet typed, of `readingsTotal`. */
+  missingReadings: number;
+  readingsTotal: number;
+  /** For the organiser: photos of the last days that still wait for a rating. */
+  unratedPhotos: number;
+  /** For both: today's active tasks without a photo yet. */
+  tasksWithoutPhoto: number;
+  /** For the cleaner: their own photos taken today. */
+  myPhotosToday: number;
+}
+
+export interface ReadingInput {
+  pointId: number;
+  value: string;
+  note?: string | null;
+}
+
+export interface PointInput {
+  kind: FacilityPointKind;
+  name: string;
+  minValue: string | null;
+  maxValue: string | null;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface TaskInput {
+  name: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+const toPoint = (row: PointRow): PointView => ({
+  id: row.id,
+  kind: row.kind,
+  name: row.name,
+  minValue: row.minValue?.toFixed(1) ?? null,
+  maxValue: row.maxValue?.toFixed(1) ?? null,
+  sortOrder: row.sortOrder,
+  active: row.active,
+});
+
+const toTask = (row: TaskRow): TaskView => ({
+  id: row.id,
+  name: row.name,
+  sortOrder: row.sortOrder,
+  active: row.active,
+});
+
+const trimmedNote = (note: string | null | undefined): string | null => {
+  const text = note?.trim() ?? '';
+  return text === '' ? null : text;
+};
+
+async function readAll(body: Readable): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of body) chunks.push(Buffer.from(chunk as Uint8Array));
+  return Buffer.concat(chunks);
+}
+
+/**
+ * «Орчны хяналт» (ADR-0271): the floor organiser's daily readings of the chillers, freezers and
+ * hall, the cleaners' photos stamped with the server's date and time, and the organiser's ratings.
+ * The business day is Ulaanbaatar's.
+ */
+@Injectable()
+export class FacilityService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly audit: AuditService,
+    private readonly storage: StorageService,
+    private readonly names: UserNamesService,
+  ) {}
+
+  // ------------------------------------------------------------------------------ settings
+
+  async setup(includeArchived: boolean): Promise<{ points: PointView[]; tasks: TaskView[] }> {
+    const points = await this.db
+      .select()
+      .from(facilityPoints)
+      .where(includeArchived ? undefined : eq(facilityPoints.active, true))
+      .orderBy(asc(facilityPoints.sortOrder), asc(facilityPoints.id));
+    const tasks = await this.db
+      .select()
+      .from(facilityCleaningTasks)
+      .where(includeArchived ? undefined : eq(facilityCleaningTasks.active, true))
+      .orderBy(asc(facilityCleaningTasks.sortOrder), asc(facilityCleaningTasks.id));
+    return { points: points.map(toPoint), tasks: tasks.map(toTask) };
+  }
+
+  async savePoint(ctx: AuthContext, id: number | null, input: PointInput): Promise<PointView> {
+    const min = input.minValue === null ? null : new Decimal(input.minValue);
+    const max = input.maxValue === null ? null : new Decimal(input.maxValue);
+    if (min && max && min.greaterThan(max)) {
+      throw invalid('minValue', 'range', 'the lower bound is above the upper one');
+    }
+    const values = {
+      kind: input.kind,
+      name: input.name.trim(),
+      minValue: min,
+      maxValue: max,
+      sortOrder: input.sortOrder,
+      active: input.active,
+    };
+    return inTransaction(this.db, async (tx) => {
+      let before: PointRow | undefined;
+      let row: PointRow | undefined;
+      if (id === null) {
+        [row] = await tx.insert(facilityPoints).values(values).returning();
+      } else {
+        [before] = await tx
+          .select()
+          .from(facilityPoints)
+          .where(eq(facilityPoints.id, id))
+          .for('update');
+        if (!before) throw notFound('facility_point', id);
+        [row] = await tx
+          .update(facilityPoints)
+          .set({ ...values, updatedAt: sql`now()` })
+          .where(eq(facilityPoints.id, id))
+          .returning();
+      }
+      if (!row) throw new Error('facility point write returned no row');
+      await this.audit.record(tx, ctx, {
+        action: id === null ? 'CREATE' : 'UPDATE',
+        entity: 'facility_points',
+        entityId: row.id,
+        before: before ? toPoint(before) : null,
+        after: toPoint(row),
+      });
+      return toPoint(row);
+    });
+  }
+
+  async saveTask(ctx: AuthContext, id: number | null, input: TaskInput): Promise<TaskView> {
+    const values = { name: input.name.trim(), sortOrder: input.sortOrder, active: input.active };
+    return inTransaction(this.db, async (tx) => {
+      let before: TaskRow | undefined;
+      let row: TaskRow | undefined;
+      if (id === null) {
+        [row] = await tx.insert(facilityCleaningTasks).values(values).returning();
+      } else {
+        [before] = await tx
+          .select()
+          .from(facilityCleaningTasks)
+          .where(eq(facilityCleaningTasks.id, id))
+          .for('update');
+        if (!before) throw notFound('facility_cleaning_task', id);
+        [row] = await tx
+          .update(facilityCleaningTasks)
+          .set({ ...values, updatedAt: sql`now()` })
+          .where(eq(facilityCleaningTasks.id, id))
+          .returning();
+      }
+      if (!row) throw new Error('facility task write returned no row');
+      await this.audit.record(tx, ctx, {
+        action: id === null ? 'CREATE' : 'UPDATE',
+        entity: 'facility_cleaning_tasks',
+        entityId: row.id,
+        before: before ? toTask(before) : null,
+        after: toTask(row),
+      });
+      return toTask(row);
+    });
+  }
+
+  // ------------------------------------------------------------------------------ the day
+
+  /** One day's sheet: the points with their readings, the tasks and the photos by time. */
+  async day(date: string): Promise<DayView> {
+    const today = businessDate();
+    if (date > today) throw invalid('date', 'future', 'a day that has not come yet');
+    const { points, tasks } = await this.setup(false);
+    const readings = await this.db
+      .select()
+      .from(facilityReadings)
+      .where(eq(facilityReadings.checkDate, date));
+    const photoRows = await this.db
+      .select()
+      .from(facilityPhotos)
+      .where(eq(facilityPhotos.checkDate, date))
+      .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
+    const photos = await this.photoViews(photoRows, today);
+    const names = await this.names.namesOf(readings.map((row) => row.recordedBy));
+    const byPoint = new Map(readings.map((row) => [row.pointId, row]));
+
+    // A point archived later still shows on the days it was read.
+    const shownPoints = [...points];
+    const archivedIds = readings
+      .map((row) => row.pointId)
+      .filter((pointId) => !points.some((point) => point.id === pointId));
+    if (archivedIds.length > 0) {
+      const archived = await this.db
+        .select()
+        .from(facilityPoints)
+        .where(inArray(facilityPoints.id, archivedIds));
+      shownPoints.push(...archived.map(toPoint));
+    }
+
+    const viewPoints = shownPoints.map((point) => {
+      const row = byPoint.get(point.id);
+      return {
+        ...point,
+        reading: row
+          ? {
+              pointId: row.pointId,
+              value: row.value.toFixed(1),
+              outOfRange: row.outOfRange,
+              note: row.note,
+              recordedAt: row.recordedAt,
+              recordedByName: names.get(row.recordedBy) ?? '',
+            }
+          : null,
+      };
+    });
+    const viewTasks = tasks.map((task) => ({
+      ...task,
+      photoCount: photos.filter((photo) => photo.taskId === task.id).length,
+    }));
+    return {
+      date,
+      today,
+      editable: date === today,
+      points: viewPoints,
+      tasks: viewTasks,
+      photos,
+      missingReadings: viewPoints.filter((point) => point.active && point.reading === null).length,
+      outOfRange: viewPoints.filter((point) => point.reading?.outOfRange === true).length,
+      unratedPhotos: photos.filter((photo) => photo.rating === null && photo.url !== null).length,
+      tasksWithoutPhoto: viewTasks.filter((task) => task.photoCount === 0).length,
+    };
+  }
+
+  /**
+   * The organiser's readings of today, as many points as were typed; one typed again replaces
+   * its value. A day gone by is not written again: the sheet of that day stays as it was.
+   */
+  async recordReadings(
+    ctx: AuthContext,
+    date: string,
+    entries: readonly ReadingInput[],
+  ): Promise<DayView> {
+    const today = businessDate();
+    if (date !== today) throw invalid('date', 'today', 'readings are typed on the day itself');
+    const ids = [...new Set(entries.map((entry) => entry.pointId))];
+    if (ids.length !== entries.length) throw invalid('readings', 'unique', 'a point twice');
+    if (ids.length > 0) {
+      await inTransaction(this.db, async (tx) => {
+        const points = await tx
+          .select()
+          .from(facilityPoints)
+          .where(and(inArray(facilityPoints.id, ids), eq(facilityPoints.active, true)));
+        const pointOf = new Map(points.map((point) => [point.id, point]));
+        const existing = await tx
+          .select()
+          .from(facilityReadings)
+          .where(and(eq(facilityReadings.checkDate, date), inArray(facilityReadings.pointId, ids)))
+          .for('update');
+        const before = new Map(existing.map((row) => [row.pointId, row]));
+        for (const entry of entries) {
+          const point = pointOf.get(entry.pointId);
+          if (!point) throw notFound('facility_point', entry.pointId);
+          const value = new Decimal(entry.value);
+          const note = trimmedNote(entry.note);
+          const outOfRange = facilityOutOfRange(
+            entry.value,
+            point.minValue?.toFixed(1) ?? null,
+            point.maxValue?.toFixed(1) ?? null,
+          );
+          const old = before.get(point.id);
+          if (old && old.value.equals(value) && old.note === note) continue;
+          const [row] = await tx
+            .insert(facilityReadings)
+            .values({
+              checkDate: date,
+              pointId: point.id,
+              value,
+              outOfRange,
+              note,
+              recordedBy: ctx.userId,
+            })
+            .onConflictDoUpdate({
+              target: [facilityReadings.checkDate, facilityReadings.pointId],
+              set: { value, outOfRange, note, recordedBy: ctx.userId, recordedAt: sql`now()` },
+            })
+            .returning();
+          if (!row) throw new Error('facility reading write returned no row');
+          await this.audit.record(tx, ctx, {
+            action: old ? 'UPDATE' : 'CREATE',
+            entity: 'facility_readings',
+            entityId: row.id,
+            before: old ? { value: old.value.toFixed(1), note: old.note } : null,
+            after: {
+              checkDate: date,
+              pointId: point.id,
+              value: value.toFixed(1),
+              outOfRange,
+              note,
+            },
+          });
+        }
+      });
+    }
+    return this.day(date);
+  }
+
+  // ------------------------------------------------------------------------------ photos
+
+  /**
+   * A cleaner's photo: the upload is read, stamped with the server's date and time, the task and
+   * the cleaner's name, scaled down and kept as a new public file; the raw upload is let go. The
+   * photo belongs to today in Ulaanbaatar, whatever the phone's clock says.
+   */
+  async addPhoto(
+    ctx: AuthContext,
+    input: { fileId: number; taskId: number; deviceTakenAt: Date | null },
+  ): Promise<PhotoView> {
+    const [task] = await this.db
+      .select()
+      .from(facilityCleaningTasks)
+      .where(eq(facilityCleaningTasks.id, input.taskId));
+    if (!task || !task.active) throw notFound('facility_cleaning_task', input.taskId);
+    const upload = await this.storage.openUploaded(input.fileId, UPLOAD);
+    if (upload.file.ownerId !== ctx.userId) {
+      throw new AppError('FORBIDDEN', 'the upload is another user’s', { reason: 'OWNER' });
+    }
+    const raw = await readAll(upload.body);
+    const takenAt = new Date();
+    const who = (await this.names.namesOf([ctx.userId])).get(ctx.userId) ?? '';
+    const [day, time] = businessDateTime(takenAt).split(' ');
+    let stamped: Buffer;
+    try {
+      stamped = await stampedPhoto(
+        raw,
+        { title: `${day}  ${time}`, caption: `${task.name} · ${who}` },
+        FACILITY_PHOTO_SIDE,
+      );
+    } catch {
+      throw new AppError('UNSUPPORTED_MEDIA_TYPE', 'the photo could not be read');
+    }
+    const kept = await this.storage.ingest({
+      kind: PHOTO,
+      contentType: 'image/jpeg',
+      bytes: stamped,
+      ownerId: ctx.userId,
+    });
+    const checkDate = businessDate(takenAt);
+    const id = await inTransaction(this.db, async (tx) => {
+      await this.storage.confirm(tx, kept.id, PHOTO);
+      await this.storage.markDeleted(tx, upload.file.id);
+      const [row] = await tx
+        .insert(facilityPhotos)
+        .values({
+          checkDate,
+          taskId: task.id,
+          fileId: kept.id,
+          takenAt,
+          takenBy: ctx.userId,
+          deviceTakenAt: input.deviceTakenAt,
+        })
+        .returning();
+      if (!row) throw new Error('facility photo insert returned no row');
+      await this.audit.record(tx, ctx, {
+        action: 'CREATE',
+        entity: 'facility_photos',
+        entityId: row.id,
+        after: { checkDate, taskId: task.id, fileId: kept.id, bytes: stamped.length },
+      });
+      return row.id;
+    });
+    return this.photo(id);
+  }
+
+  /** The person's own photos of a day, oldest first, with their ratings. */
+  async myPhotos(ctx: AuthContext, date: string): Promise<PhotoView[]> {
+    const rows = await this.db
+      .select()
+      .from(facilityPhotos)
+      .where(and(eq(facilityPhotos.checkDate, date), eq(facilityPhotos.takenBy, ctx.userId)))
+      .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
+    return this.photoViews(rows, businessDate());
+  }
+
+  /** The organiser's rating of a photo, or a changed one, within its days. */
+  async rate(
+    ctx: AuthContext,
+    id: number,
+    rating: FacilityRating,
+    note: string | null | undefined,
+  ): Promise<PhotoView> {
+    const today = businessDate();
+    await inTransaction(this.db, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(facilityPhotos)
+        .where(eq(facilityPhotos.id, id))
+        .for('update');
+      if (!row) throw notFound('facility_photo', id);
+      if (!rateable(row, today)) throw invalid('id', 'rateWindow', 'too old to rate');
+      const ratingNote = trimmedNote(note);
+      if (row.rating === rating && row.ratingNote === ratingNote) return;
+      await tx
+        .update(facilityPhotos)
+        .set({ rating, ratingNote, ratedAt: sql`now()`, ratedBy: ctx.userId })
+        .where(eq(facilityPhotos.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'RATE',
+        entity: 'facility_photos',
+        entityId: id,
+        before: { rating: row.rating, ratingNote: row.ratingNote },
+        after: { rating, ratingNote },
+      });
+    });
+    return this.photo(id);
+  }
+
+  async photo(id: number): Promise<PhotoView> {
+    const [row] = await this.db.select().from(facilityPhotos).where(eq(facilityPhotos.id, id));
+    if (!row) throw notFound('facility_photo', id);
+    const [view] = await this.photoViews([row], businessDate());
+    if (!view) throw notFound('facility_photo', id);
+    return view;
+  }
+
+  // ------------------------------------------------------------------------------ reminders
+
+  /**
+   * What the staff app keeps reminding of (ADR-0271 #5): for the organiser, today's readings not
+   * typed and the photos of the last days not rated; for both, today's tasks without a photo; for
+   * the cleaner, how many photos they took today. Counts the caller has no right to are zero.
+   */
+  async status(ctx: AuthContext): Promise<StatusView> {
+    const today = businessDate();
+    const records = ctx.permissions.has(RECORD);
+    const takes = ctx.permissions.has(TAKE);
+    const empty: StatusView = {
+      today,
+      missingReadings: 0,
+      readingsTotal: 0,
+      unratedPhotos: 0,
+      tasksWithoutPhoto: 0,
+      myPhotosToday: 0,
+    };
+    if (!records && !takes) return empty;
+
+    const [tasks] = await this.db
+      .select({
+        without: sql<number>`count(*) FILTER (WHERE NOT EXISTS (
+          SELECT 1 FROM facility_photos p
+          WHERE p.task_id = facility_cleaning_tasks.id AND p.check_date = ${today}))::int`,
+      })
+      .from(facilityCleaningTasks)
+      .where(eq(facilityCleaningTasks.active, true));
+    const status = { ...empty, tasksWithoutPhoto: tasks?.without ?? 0 };
+
+    if (takes) {
+      const [mine] = await this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(facilityPhotos)
+        .where(and(eq(facilityPhotos.checkDate, today), eq(facilityPhotos.takenBy, ctx.userId)));
+      status.myPhotosToday = mine?.count ?? 0;
+    }
+    if (records) {
+      const [points] = await this.db
+        .select({
+          total: sql<number>`count(*)::int`,
+          missing: sql<number>`count(*) FILTER (WHERE NOT EXISTS (
+            SELECT 1 FROM facility_readings r
+            WHERE r.point_id = facility_points.id AND r.check_date = ${today}))::int`,
+        })
+        .from(facilityPoints)
+        .where(eq(facilityPoints.active, true));
+      const [unrated] = await this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(facilityPhotos)
+        .where(
+          and(
+            isNull(facilityPhotos.rating),
+            isNull(facilityPhotos.purgedAt),
+            gte(facilityPhotos.checkDate, addDays(today, -(FACILITY_RATE_DAYS - 1))),
+            lte(facilityPhotos.checkDate, today),
+          ),
+        );
+      status.readingsTotal = points?.total ?? 0;
+      status.missingReadings = points?.missing ?? 0;
+      status.unratedPhotos = unrated?.count ?? 0;
+    }
+    return status;
+  }
+
+  // ------------------------------------------------------------------------------ housekeeping
+
+  /**
+   * Lets the pictures older than FACILITY_PHOTO_KEEP_DAYS go (the storage's cleanup removes their
+   * bytes); the rows and ratings stay. Returns how many were let go.
+   */
+  async purgeOldPhotos(): Promise<number> {
+    const before = addDays(businessDate(), -FACILITY_PHOTO_KEEP_DAYS);
+    return inTransaction(this.db, async (tx) => {
+      const old = await tx
+        .select({ id: facilityPhotos.id, fileId: facilityPhotos.fileId })
+        .from(facilityPhotos)
+        .where(and(lt(facilityPhotos.checkDate, before), isNull(facilityPhotos.purgedAt)))
+        .limit(5_000)
+        .for('update', { skipLocked: true });
+      for (const row of old) await this.storage.markDeleted(tx, row.fileId);
+      if (old.length > 0) {
+        await tx
+          .update(facilityPhotos)
+          .set({ purgedAt: sql`now()` })
+          .where(
+            inArray(
+              facilityPhotos.id,
+              old.map((row) => row.id),
+            ),
+          );
+      }
+      return old.length;
+    });
+  }
+
+  // ------------------------------------------------------------------------------ helpers
+
+  private async photoViews(rows: readonly PhotoRow[], today: string): Promise<PhotoView[]> {
+    if (rows.length === 0) return [];
+    const taskIds = [...new Set(rows.map((row) => row.taskId))];
+    const tasks = await this.db
+      .select({ id: facilityCleaningTasks.id, name: facilityCleaningTasks.name })
+      .from(facilityCleaningTasks)
+      .where(inArray(facilityCleaningTasks.id, taskIds));
+    const taskName = new Map(tasks.map((task) => [task.id, task.name]));
+    const names = await this.names.namesOf(
+      rows.flatMap((row) => (row.ratedBy === null ? [row.takenBy] : [row.takenBy, row.ratedBy])),
+    );
+    const urls = await this.storage.publicUrls(
+      rows.filter((row) => row.purgedAt === null).map((row) => row.fileId),
+    );
+    const skewMs = FACILITY_CLOCK_SKEW_MINUTES * 60_000;
+    return rows.map((row) => ({
+      id: row.id,
+      checkDate: row.checkDate,
+      taskId: row.taskId,
+      taskName: taskName.get(row.taskId) ?? '',
+      url: urls.get(row.fileId) ?? null,
+      takenAt: row.takenAt,
+      takenById: row.takenBy,
+      takenByName: names.get(row.takenBy) ?? '',
+      clockSkewed:
+        row.deviceTakenAt !== null &&
+        Math.abs(row.deviceTakenAt.getTime() - row.takenAt.getTime()) > skewMs,
+      rating: row.rating,
+      ratingNote: row.ratingNote,
+      ratedAt: row.ratedAt,
+      ratedByName: row.ratedBy === null ? null : (names.get(row.ratedBy) ?? ''),
+      rateable: rateable(row, today),
+    }));
+  }
+}
+
+/** A photo whose picture is still there, taken within the last FACILITY_RATE_DAYS days. */
+function rateable(row: Pick<PhotoRow, 'checkDate' | 'purgedAt'>, today: string): boolean {
+  return row.purgedAt === null && row.checkDate >= addDays(today, -(FACILITY_RATE_DAYS - 1));
+}

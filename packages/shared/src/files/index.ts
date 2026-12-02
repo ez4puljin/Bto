@@ -139,6 +139,28 @@ export const FILE_KINDS = {
     visibility: 'public',
     permissions: ['hr.attendance.manage'],
   },
+  /**
+   * A cleaner's photo as it leaves the phone (ADR-0271): private and never attached; the server
+   * stamps its own date and time on it and keeps the stamped copy below instead.
+   */
+  'facility.photo_upload': {
+    contentTypes: ['image/jpeg'],
+    maxBytes: 2 * 1024 * 1024,
+    visibility: 'private',
+    permissions: ['facility.photos.take'],
+  },
+  /**
+   * The stamped cleaning photo (ADR-0271), written by the server; public under its random name
+   * like the employees' photos, so the staff app shows it without a token. An upload of this kind
+   * is never attached to anything (only the server's own stamped copy is), so the right named here
+   * only satisfies the registry.
+   */
+  'facility.cleaning_photo': {
+    contentTypes: ['image/jpeg'],
+    maxBytes: 1024 * 1024,
+    visibility: 'public',
+    permissions: ['facility.settings.manage'],
+  },
   /** A bank's statement in Excel for «Банкны хуулга хаах» (ADR-0169): kept privately as what came in. */
   'finance.bank_statement': {
     contentTypes: [XLSX_CONTENT_TYPE],

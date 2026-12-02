@@ -14,6 +14,8 @@ import { useLiveStock } from '../../src/state/live-stock';
 import {
   isRep,
   mayCountStockProblems,
+  mayRecordFacility,
+  mayTakeCleaningPhotos,
   mayLoad,
   mayPick,
   mayRequestTransfers,
@@ -42,6 +44,8 @@ export default function StaffLayout() {
   const seller = mayRequestTransfers(me);
   const driver = mayLoad(me);
   const specialist = mayCountStockProblems(me);
+  const organiser = mayRecordFacility(me);
+  const cleaner = mayTakeCleaningPhotos(me);
   return (
     // The rep's orders wait in the outbox (owner 2026-11-19): nothing locks the cart any more.
     <ShopProvider server={server} userId={me.id} keepsPending={false}>
@@ -106,6 +110,14 @@ export default function StaffLayout() {
                   <Stack.Protected guard={specialist}>
                     <Stack.Screen name="stock-problems/index" />
                     <Stack.Screen name="stock-problems/[id]" />
+                  </Stack.Protected>
+                  {/* «Орчны хяналт» (ADR-0271): the floor organiser's sheet; the cleaner's photos. */}
+                  <Stack.Protected guard={organiser}>
+                    <Stack.Screen name="facility/index" />
+                    <Stack.Screen name="facility/photo/[id]" />
+                  </Stack.Protected>
+                  <Stack.Protected guard={cleaner}>
+                    <Stack.Screen name="cleaning/index" />
                   </Stack.Protected>
                   {/* «Ирц» (ADR-0131): everyone's. */}
                   <Stack.Screen name="attendance/index" />

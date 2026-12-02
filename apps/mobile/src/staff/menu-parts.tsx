@@ -8,6 +8,8 @@ import {
   CalendarDays,
   ClipboardList,
   ClipboardPen,
+  Sparkles,
+  Thermometer,
   HeartHandshake,
   History,
   IdCard,
@@ -30,9 +32,10 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useMemo } from 'react';
 import { feedCount, useFeed, useToday } from '../api/community';
+import { useFacilityStatus } from '../api/facility';
 import { useNotificationSummary } from '../api/notifications';
 import { readJson, userKey, writeJson } from '../device/storage';
-import { isRep } from '../state/phase';
+import { isRep, mayRecordFacility, mayTakeCleaningPhotos } from '../state/phase';
 import { useSignedIn } from '../state/session';
 import { colors } from '../theme/tokens';
 import {
@@ -54,6 +57,8 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   expiry: { Icon: CalendarClock, color: colors.tint.red },
   counts: { Icon: ClipboardList, color: colors.tint.purple },
   stockProblems: { Icon: ClipboardList, color: colors.tint.red },
+  facilityChecks: { Icon: Thermometer, color: colors.tint.cyan },
+  cleaningPhotos: { Icon: Sparkles, color: colors.tint.teal },
   labels: { Icon: Tag, color: colors.tint.orange },
   productNew: { Icon: PackagePlus, color: colors.tint.blue },
   attendance: { Icon: CalendarCheck, color: colors.tint.green },
@@ -105,6 +110,8 @@ export function useStaffMenu(): {
   const feed = useFeed().data;
   const unread = useNotificationSummary(isRep(me)).data?.unread ?? 0;
   const groups = useMemo(() => menuOf(me), [me]);
+  // «Орчны хяналт» (ADR-0271): what is left of today's sheet keeps its count on the menu and home.
+  const facility = useFacilityStatus(mayRecordFacility(me) || mayTakeCleaningPhotos(me)).data;
   const countOf = useCallback(
     (key: MenuKey): number => {
       switch (key) {
@@ -118,11 +125,15 @@ export function useStaffMenu(): {
           return feed?.openPolls ?? 0;
         case 'repNotifications':
           return unread;
+        case 'facilityChecks':
+          return facility ? facility.missingReadings + facility.unratedPhotos : 0;
+        case 'cleaningPhotos':
+          return facility?.tasksWithoutPhoto ?? 0;
         default:
           return 0;
       }
     },
-    [feed, unread],
+    [feed, unread, facility],
   );
   const open = useCallback(
     (item: MenuItem) => {

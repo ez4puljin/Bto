@@ -1,6 +1,8 @@
 import {
   isRep,
   mayCountStockProblems,
+  mayRecordFacility,
+  mayTakeCleaningPhotos,
   mayLoad,
   mayPick,
   mayRegisterProducts,
@@ -20,6 +22,8 @@ export type MenuKey =
   | 'expiry'
   | 'counts'
   | 'stockProblems'
+  | 'facilityChecks'
+  | 'cleaningPhotos'
   | 'labels'
   | 'productNew'
   | 'attendance'
@@ -71,6 +75,11 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayCountStockProblems(me)
           ? [{ key: 'stockProblems' as const, href: '/stock-problems' }]
           : []),
+        // «Орчны хяналт» (ADR-0271): the floor organiser's day sheet, the cleaner's photos.
+        ...(mayRecordFacility(me) ? [{ key: 'facilityChecks' as const, href: '/facility' }] : []),
+        ...(mayTakeCleaningPhotos(me)
+          ? [{ key: 'cleaningPhotos' as const, href: '/cleaning' }]
+          : []),
         // «Үнийн шошго»: the store seller's, who prints the labels of their till's products.
         ...(mayRequestTransfers(me) ? [{ key: 'labels' as const, href: '/labels' }] : []),
         ...(mayRegisterProducts(me) ? [{ key: 'productNew' as const, href: '/products/new' }] : []),
@@ -118,6 +127,8 @@ export function menuOf(me: Rights): MenuGroup[] {
 
 /** Before the person has chosen any: their work first, then the company's side. */
 const FIRST_FAVOURITES: readonly MenuKey[] = [
+  'facilityChecks',
+  'cleaningPhotos',
   'rep',
   'visits',
   'picking',
