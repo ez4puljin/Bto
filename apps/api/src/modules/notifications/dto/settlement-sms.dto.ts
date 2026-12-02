@@ -188,6 +188,12 @@ export class SmsStatusDto {
 export class SmsSettingsDto {
   @ApiProperty() hasKey: boolean;
   @ApiProperty({ type: String, nullable: true, example: '9f2c' }) keyLast4: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The first characters of the saved key, then ****; never the whole key',
+  })
+  keyMask: string | null;
   @ApiProperty() keyUnreadable: boolean;
   @ApiProperty() secretReady: boolean;
   @ApiProperty() enabled: boolean;

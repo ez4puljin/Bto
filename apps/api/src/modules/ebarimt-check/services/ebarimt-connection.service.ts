@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { EbarimtApiEnvironment, EbarimtPullReason } from '@tugeel/shared/ebarimt-check';
 import { eq, sql } from 'drizzle-orm';
 import { AppConfig } from '../../../common/config/app-config';
-import { openSealed, seal } from '../../../common/crypto/secret-box';
+import { maskSecret, openSealed, seal } from '../../../common/crypto/secret-box';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -34,7 +34,11 @@ export interface EbarimtConnectionView {
   hasPassword: boolean;
   /** A saved password that ERKHET_KEY_SECRET no longer opens. */
   passwordUnreadable: boolean;
+  /** **** when a password is saved: none of its characters is shown. */
+  passwordMask: string | null;
   hasApiKey: boolean;
+  /** The saved key's first characters, then ****; the whole value never leaves the server. */
+  apiKeyMask: string | null;
   apiKeyUnreadable: boolean;
   companyRegister: string | null;
   nightly: boolean;
@@ -99,8 +103,10 @@ export class EbarimtConnectionService {
       username: row?.username ?? null,
       hasPassword: Boolean(row?.passwordSealed),
       passwordUnreadable: password === null,
+      passwordMask: maskSecret(password, { reveal: false }),
       hasApiKey: Boolean(row?.apiKeySealed),
       apiKeyUnreadable: apiKey === null,
+      apiKeyMask: maskSecret(apiKey),
       companyRegister: row?.companyRegister ?? null,
       nightly: row?.nightly ?? false,
       secretReady: Boolean(this.config.get('ERKHET_KEY_SECRET')),

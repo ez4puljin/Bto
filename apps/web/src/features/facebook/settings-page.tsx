@@ -113,6 +113,7 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
             id="fb-app-secret"
             type="password"
             autoComplete="off"
+            placeholder={settings.appSecretMask ?? undefined}
             value={appSecret}
             onChange={(event) => setAppSecret(event.target.value)}
           />
@@ -132,6 +133,7 @@ function SettingsForm({ settings }: { settings: FacebookSettings }) {
             id="fb-page-token"
             type="password"
             autoComplete="off"
+            placeholder={settings.pageTokenMask ?? undefined}
             value={pageToken}
             onChange={(event) => setPageToken(event.target.value)}
           />

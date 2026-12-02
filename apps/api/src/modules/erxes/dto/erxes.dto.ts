@@ -121,6 +121,12 @@ export class ErxesSettingsDto {
   @ApiProperty({ description: 'A password is saved' }) hasPassword: boolean;
   @ApiProperty({ description: 'A saved password ERKHET_KEY_SECRET no longer opens' })
   passwordUnreadable: boolean;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '**** when a password is saved; none of its characters',
+  })
+  passwordMask: string | null;
 
   @ApiProperty({ description: 'ERKHET_KEY_SECRET is set, so a password can be saved' })
   secretReady: boolean;

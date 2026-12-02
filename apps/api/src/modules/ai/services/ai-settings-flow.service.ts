@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleInit, Inject } from '@nestjs/common';
+import { maskSecret } from '../../../common/crypto/secret-box';
 import {
   AI_MODEL_CATALOG,
   type AiBudgetState,
@@ -45,6 +46,8 @@ export interface AiSettingsView {
   baseUrl: string | null;
   /** The saved key's last characters; the key itself never leaves the server. */
   keyHint: string | null;
+  /** The saved key's first characters, then ****; the whole value never leaves the server. */
+  keyMask: string | null;
   /** A saved key that AI_KEY_SECRET no longer opens. */
   keyUnreadable: boolean;
   /** AI_KEY_SECRET is set, so a key can be saved here. */
@@ -444,6 +447,7 @@ export class AiSettingsFlowService implements OnModuleInit, LlmConnectionStore {
       model: inForce.model,
       baseUrl: row?.baseUrl ?? null,
       keyHint: row?.apiKeyHint ?? null,
+      keyMask: row ? maskSecret(this.keyOf(row)) : null,
       keyUnreadable: row ? this.keyOf(row) === null : false,
       secretReady: Boolean(this.config.get('AI_KEY_SECRET')),
       readerReady: this.reader.configured,

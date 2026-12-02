@@ -20182,6 +20182,8 @@ export interface components {
             baseUrl: string | null;
             /** @description The last characters of the key */
             keyHint: string | null;
+            /** @description The first characters of the saved key, then ****; never the whole key */
+            keyMask: string | null;
             /** @description A saved key that AI_KEY_SECRET no longer opens */
             keyUnreadable: boolean;
             /** @description AI_KEY_SECRET is set: a key can be saved here */
@@ -20314,6 +20316,8 @@ export interface components {
         PictureSettings: {
             /** @description The saved key's last characters */
             keyHint: string | null;
+            /** @description The first characters of the saved key, then ****; never the whole key */
+            keyMask: string | null;
             /** @description A saved key AI_KEY_SECRET no longer opens */
             keyUnreadable: boolean;
             /** @description AI_KEY_SECRET is set, so a key can be saved */
@@ -27332,6 +27336,8 @@ export interface components {
             hasKey: boolean;
             /** @example 9f2c */
             keyLast4: string | null;
+            /** @description The first characters of the saved key, then ****; never the whole key */
+            keyMask: string | null;
             keyUnreadable: boolean;
             secretReady: boolean;
             enabled: boolean;
@@ -30438,10 +30444,14 @@ export interface components {
             hasPassword: boolean;
             /** @description A saved password ERKHET_KEY_SECRET no longer opens */
             passwordUnreadable: boolean;
+            /** @description **** when a password is saved; none of its characters */
+            passwordMask: string | null;
             /** @description A key is saved; it is never returned */
             hasApiKey: boolean;
             /** @description A saved key ERKHET_KEY_SECRET no longer opens */
             apiKeyUnreadable: boolean;
+            /** @description The first characters of the saved key, then ****; never the whole key */
+            apiKeyMask: string | null;
             companyRegister: string | null;
             nightly: boolean;
             /** @description ERKHET_KEY_SECRET is set, so a password and a key can be saved */
@@ -31086,6 +31096,8 @@ export interface components {
             hasPassword: boolean;
             /** @description A saved password ERKHET_KEY_SECRET no longer opens */
             passwordUnreadable: boolean;
+            /** @description **** when a password is saved; none of its characters */
+            passwordMask: string | null;
             /** @description ERKHET_KEY_SECRET is set, so a password can be saved */
             secretReady: boolean;
             nightly: boolean;
@@ -31434,6 +31446,8 @@ export interface components {
             hasPassword: boolean;
             /** @description A saved password ERKHET_KEY_SECRET no longer opens */
             passwordUnreadable: boolean;
+            /** @description **** when a password is saved; none of its characters */
+            passwordMask: string | null;
             /** @description ERKHET_KEY_SECRET is set, so a password can be saved */
             secretReady: boolean;
             /** @description The every-minute copy is on */
@@ -32056,6 +32070,10 @@ export interface components {
             pageName: string | null;
             hasPageToken: boolean;
             hasAppSecret: boolean;
+            /** @description The first characters of the saved value, then ****; null when none is saved */
+            pageTokenMask: string | null;
+            /** @description The first characters of the saved value, then ****; null when none is saved */
+            appSecretMask: string | null;
             /** @description A saved value ERKHET_KEY_SECRET no longer opens */
             unreadable: boolean;
             /** @description ERKHET_KEY_SECRET is set, so secrets can be saved */
@@ -33052,6 +33070,8 @@ export interface components {
         MarketingImageSettings: {
             /** @description The saved key's last characters */
             keyHint: string | null;
+            /** @description The first characters of the saved key, then ****; never the whole key */
+            keyMask: string | null;
             keyUnreadable: boolean;
             secretReady: boolean;
             model: string;

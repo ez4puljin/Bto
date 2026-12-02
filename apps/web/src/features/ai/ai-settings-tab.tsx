@@ -106,6 +106,7 @@ function ConnectionCard({ view }: { view: AiSettings }) {
   const keyText = (() => {
     if (view.source === 'ENV') return t('aiSettings.connection.keyEnv');
     if (view.provider === 'ollama') return t('aiSettings.connection.keyNotNeeded');
+    if (view.keyMask) return view.keyMask;
     return view.keyHint ? `••••${view.keyHint}` : t('aiSettings.connection.keyNone');
   })();
 

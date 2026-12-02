@@ -140,6 +140,12 @@ export class AiSettingsDto {
   @ApiProperty({ type: String, nullable: true }) baseUrl: string | null;
   @ApiProperty({ type: String, nullable: true, description: 'The last characters of the key' })
   keyHint: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The first characters of the saved key, then ****; never the whole key',
+  })
+  keyMask: string | null;
   @ApiProperty({ description: 'A saved key that AI_KEY_SECRET no longer opens' })
   keyUnreadable: boolean;
   @ApiProperty({ description: 'AI_KEY_SECRET is set: a key can be saved here' })

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { AppConfig } from '../../../common/config/app-config';
-import { openSealed, seal } from '../../../common/crypto/secret-box';
+import { maskSecret, openSealed, seal } from '../../../common/crypto/secret-box';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -33,6 +33,9 @@ export interface FacebookSettingsView {
   pageName: string | null;
   hasPageToken: boolean;
   hasAppSecret: boolean;
+  /** The saved token's and app secret's first characters, then **** (never the whole value). */
+  pageTokenMask: string | null;
+  appSecretMask: string | null;
   /** A saved value ERKHET_KEY_SECRET no longer opens. */
   unreadable: boolean;
   secretReady: boolean;
@@ -87,6 +90,8 @@ export class FacebookSettingsFlowService {
       pageName: row.pageName,
       hasPageToken: Boolean(row.pageTokenSealed),
       hasAppSecret: Boolean(row.appSecretSealed),
+      pageTokenMask: maskSecret(token),
+      appSecretMask: maskSecret(appSecret),
       unreadable: token === null || appSecret === null,
       secretReady: Boolean(this.config.get('ERKHET_KEY_SECRET')),
       connected: Boolean(row.pageId && token && appSecret),

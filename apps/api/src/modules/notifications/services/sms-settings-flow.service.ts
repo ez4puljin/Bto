@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { AppConfig } from '../../../common/config/app-config';
-import { openSealed, seal } from '../../../common/crypto/secret-box';
+import { maskSecret, openSealed, seal } from '../../../common/crypto/secret-box';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -20,6 +20,8 @@ export interface SmsSettingsView {
   hasKey: boolean;
   /** The saved key's last four characters, to tell keys apart. */
   keyLast4: string | null;
+  /** The saved key's first characters, then ****; the whole value never leaves the server. */
+  keyMask: string | null;
   /** A saved key that ERKHET_KEY_SECRET no longer opens. */
   keyUnreadable: boolean;
   /** ERKHET_KEY_SECRET is set, so a key can be saved here. */
@@ -75,6 +77,7 @@ export class SmsSettingsFlowService {
       hasKey: Boolean(row?.apiKeySealed),
       keyLast4: typeof key === 'string' ? key.slice(-4) : null,
       keyUnreadable: key === null,
+      keyMask: maskSecret(key),
       secretReady: Boolean(this.config.get('ERKHET_KEY_SECRET')),
       enabled: row?.enabled ?? true,
       updatedAt: row?.updatedAt ?? null,

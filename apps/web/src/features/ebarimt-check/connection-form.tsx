@@ -180,7 +180,9 @@ function ConnectionForm(props: {
               type="password"
               autoComplete="new-password"
               spellCheck={false}
-              placeholder={passwordKept ? t('ebarimtCheck.connection.saved') : undefined}
+              placeholder={
+                passwordKept ? (view.passwordMask ?? t('ebarimtCheck.connection.saved')) : undefined
+              }
               disabled={!view.secretReady}
               value={password}
               onChange={(event) => {
@@ -199,7 +201,9 @@ function ConnectionForm(props: {
               type="password"
               autoComplete="off"
               spellCheck={false}
-              placeholder={keyKept ? t('ebarimtCheck.connection.saved') : undefined}
+              placeholder={
+                keyKept ? (view.apiKeyMask ?? t('ebarimtCheck.connection.saved')) : undefined
+              }
               disabled={!view.secretReady}
               value={apiKey}
               onChange={(event) => {

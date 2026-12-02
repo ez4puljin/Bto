@@ -17,6 +17,7 @@ const SETTINGS: Schemas['AiSettings'] = {
   model: 'claude-sonnet-5-5',
   baseUrl: null,
   keyHint: 'WXYZ',
+  keyMask: null,
   keyUnreadable: false,
   secretReady: true,
   readerReady: true,
@@ -90,6 +91,7 @@ const ROLES = [
 
 const PICTURE: Schemas['PictureSettings'] = {
   keyHint: null,
+  keyMask: null,
   keyUnreadable: false,
   secretReady: true,
   stampUrl: null,
