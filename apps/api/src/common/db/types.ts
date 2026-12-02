@@ -51,6 +51,8 @@ export const weight = decimalColumn(12, 4);
 export const coordinate = decimalColumn(9, 6);
 /** Percentages up to 999.99, NUMERIC(5,2) (a price profile's markups, ADR-0048). */
 export const percent = decimalColumn(5, 2);
+/** A thermometer's or a hygrometer's reading, NUMERIC(5,1): °C or % (ADR-0271). */
+export const reading = decimalColumn(5, 1);
 
 /**
  * JSONB that round-trips every JSON value. Drizzle's own jsonb() runs JSON.parse a second time on

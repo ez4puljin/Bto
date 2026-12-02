@@ -490,6 +490,12 @@ describe('nightly jobs', () => {
           missed: 'once',
         },
         {
+          name: 'facility.purgePhotos',
+          cron: '40 3 * * *',
+          timezone: 'Asia/Ulaanbaatar',
+          missed: 'once',
+        },
+        {
           name: 'finance.reconcile',
           cron: '15 3 * * *',
           timezone: 'Asia/Ulaanbaatar',

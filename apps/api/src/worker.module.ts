@@ -22,6 +22,7 @@ import { InventoryWorkerModule } from './modules/inventory';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PhoneAgentWorkerModule } from './modules/phone-agent';
 import { ReportingWorkerModule } from './modules/reporting';
+import { FacilityWorkerModule } from './modules/facility';
 import { StockProblemsWorkerModule } from './modules/stock-problems';
 
 /** The pg-boss worker (ROLE=worker): job handlers and their schedules (ADR-0040), no public HTTP. */
@@ -53,6 +54,7 @@ import { StockProblemsWorkerModule } from './modules/stock-problems';
     EbarimtIntegrationModule,
     EbarimtCheckWorkerModule,
     // «Асуудалтай бараа» (ADR-0230): the worker builds the morning sheets at 07:00.
+    FacilityWorkerModule,
     StockProblemsWorkerModule,
     // The phone AI order line (ADR-0232): the worker fills a finished call's transcript from
     // ElevenLabs and closes the calls a dead bridge left open.

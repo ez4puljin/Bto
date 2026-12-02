@@ -57,6 +57,8 @@ declare module './job-catalog' {
     'ebarimtcheck.pull': ScheduledPayload;
     /** Mornings at 07:00: each warehouse's sheet of its problem products (ADR-0230 #6). */
     'stockproblems.morningSheets': ScheduledPayload;
+    /** Nights at 03:40: the cleaning photos past their days let go of their pictures (ADR-0271). */
+    'facility.purgePhotos': ScheduledPayload;
     /** Sends one settlement SMS batch through WeSend, message by message (ADR-0216). */
     'notifications.sendSms': { batchId: number };
     /** Fills one ended phone call's transcript from the provider's copy (ADR-0232 #3). */
@@ -136,6 +138,7 @@ const BTO_JOB_QUEUES = {
   },
   'ebarimtcheck.pull': scheduledQueue(),
   'stockproblems.morningSheets': scheduledQueue(),
+  'facility.purgePhotos': scheduledQueue(),
   // One job per batch (singletonKey = the batch id). A retry skips what is no longer QUEUED and
   // resends with each message's own Idempotency-Key, so WeSend never sends a text twice.
   'notifications.sendSms': {

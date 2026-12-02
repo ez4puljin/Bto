@@ -55531,6 +55531,629 @@
         ]
       }
     },
+    "/api/v1/facility/setup": {
+      "get": {
+        "operationId": "Facility_setup",
+        "parameters": [
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "description": "\"true\" lists the archived points and tasks too",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilitySetupDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The check points and the cleaning tasks.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/status": {
+      "get": {
+        "operationId": "Facility_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityStatusDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What the staff app keeps reminding of; zeros for one who holds neither right.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/day": {
+      "get": {
+        "operationId": "Facility_day",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; today when left out",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityDayDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One day's sheet: readings, tasks and the photos by time.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/day/{date}/readings": {
+      "put": {
+        "operationId": "Facility_readings",
+        "parameters": [
+          {
+            "name": "date",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityReadingsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityDayDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Today's readings: the points typed; one typed again replaces its value.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/photos": {
+      "post": {
+        "operationId": "Facility_addPhoto",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityPhotoRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityPhotoDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A cleaner's photo: stamped with the server's date and time and kept small.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/photos/mine": {
+      "get": {
+        "operationId": "Facility_myPhotos",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM-DD; today when left out",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacilityPhotoDto"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The person's own photos of a day (today when left out).",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/photos/{id}": {
+      "get": {
+        "operationId": "Facility_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityPhotoDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/photos/{id}/rating": {
+      "put": {
+        "operationId": "Facility_rate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityRatingRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityPhotoDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The organiser's rating of a photo, within its days.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/points": {
+      "post": {
+        "operationId": "Facility_createPoint",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityPointRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityPointDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/points/{id}": {
+      "put": {
+        "operationId": "Facility_updatePoint",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityPointRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityPointDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/tasks": {
+      "post": {
+        "operationId": "Facility_createTask",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityTaskRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityTaskDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/tasks/{id}": {
+      "put": {
+        "operationId": "Facility_updateTask",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityTaskRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityTaskDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "facility"
+        ]
+      }
+    },
     "/api/v1/stock-problems/warehouses": {
       "get": {
         "operationId": "StockProblems_warehouses",
@@ -58242,7 +58865,10 @@
           "problems.count",
           "problems.manage",
           "phone.calls.read",
-          "phone.lines.manage"
+          "phone.lines.manage",
+          "facility.photos.take",
+          "facility.checks.record",
+          "facility.settings.manage"
         ]
       },
       "RoleRef": {
@@ -59673,6 +60299,8 @@
               "procurement.invoice_image",
               "hr.employee_photo",
               "hr.message_image",
+              "facility.photo_upload",
+              "facility.cleaning_photo",
               "finance.bank_statement",
               "ebarimt.source",
               "imports.source"
@@ -117771,6 +118399,528 @@
         },
         "required": [
           "ok"
+        ]
+      },
+      "FacilityPointDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "CHILLER",
+              "FREEZER",
+              "HALL_TEMP",
+              "HALL_HUMIDITY"
+            ],
+            "type": "string",
+            "description": "CHILLER, FREEZER (°C), HALL_TEMP (°C) or HALL_HUMIDITY (%)"
+          },
+          "name": {
+            "type": "string"
+          },
+          "minValue": {
+            "type": "string",
+            "nullable": true,
+            "description": "The standard’s lower bound"
+          },
+          "maxValue": {
+            "type": "string",
+            "nullable": true,
+            "description": "The standard’s upper bound"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "minValue",
+          "maxValue",
+          "sortOrder",
+          "active"
+        ]
+      },
+      "FacilityTaskDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sortOrder",
+          "active"
+        ]
+      },
+      "FacilitySetupDto": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityPointDto"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityTaskDto"
+            }
+          }
+        },
+        "required": [
+          "points",
+          "tasks"
+        ]
+      },
+      "FacilityStatusDto": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string"
+          },
+          "missingReadings": {
+            "type": "number"
+          },
+          "readingsTotal": {
+            "type": "number"
+          },
+          "unratedPhotos": {
+            "type": "number"
+          },
+          "tasksWithoutPhoto": {
+            "type": "number"
+          },
+          "myPhotosToday": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "today",
+          "missingReadings",
+          "readingsTotal",
+          "unratedPhotos",
+          "tasksWithoutPhoto",
+          "myPhotosToday"
+        ]
+      },
+      "FacilityReadingDto": {
+        "type": "object",
+        "properties": {
+          "pointId": {
+            "type": "number"
+          },
+          "value": {
+            "type": "string",
+            "description": "One decimal, e.g. \"-18.5\""
+          },
+          "outOfRange": {
+            "type": "boolean",
+            "description": "Outside the point’s standard when it was typed"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedAt": {
+            "type": "string"
+          },
+          "recordedByName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pointId",
+          "value",
+          "outOfRange",
+          "note",
+          "recordedAt",
+          "recordedByName"
+        ]
+      },
+      "FacilityDayPointDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "CHILLER",
+              "FREEZER",
+              "HALL_TEMP",
+              "HALL_HUMIDITY"
+            ],
+            "type": "string",
+            "description": "CHILLER, FREEZER (°C), HALL_TEMP (°C) or HALL_HUMIDITY (%)"
+          },
+          "name": {
+            "type": "string"
+          },
+          "minValue": {
+            "type": "string",
+            "nullable": true,
+            "description": "The standard’s lower bound"
+          },
+          "maxValue": {
+            "type": "string",
+            "nullable": true,
+            "description": "The standard’s upper bound"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "reading": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FacilityReadingDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "minValue",
+          "maxValue",
+          "sortOrder",
+          "active",
+          "reading"
+        ]
+      },
+      "FacilityDayTaskDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "photoCount": {
+            "type": "number",
+            "description": "Photos of this task on the day"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sortOrder",
+          "active",
+          "photoCount"
+        ]
+      },
+      "FacilityPhotoDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "checkDate": {
+            "type": "string",
+            "description": "The business day (Ulaanbaatar)"
+          },
+          "taskId": {
+            "type": "number"
+          },
+          "taskName": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true,
+            "description": "The stamped picture; null once it was removed after its days"
+          },
+          "takenAt": {
+            "type": "string",
+            "description": "The server’s time the photo arrived: the time stamped on it"
+          },
+          "takenById": {
+            "type": "number"
+          },
+          "takenByName": {
+            "type": "string"
+          },
+          "clockSkewed": {
+            "type": "boolean",
+            "description": "The phone’s clock was off by more than a few minutes"
+          },
+          "rating": {
+            "nullable": true,
+            "enum": [
+              "GOOD",
+              "FAIR",
+              "POOR"
+            ],
+            "type": "string"
+          },
+          "ratingNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "ratedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "ratedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "rateable": {
+            "type": "boolean",
+            "description": "The organiser may still rate it"
+          }
+        },
+        "required": [
+          "id",
+          "checkDate",
+          "taskId",
+          "taskName",
+          "url",
+          "takenAt",
+          "takenById",
+          "takenByName",
+          "clockSkewed",
+          "rating",
+          "ratingNote",
+          "ratedAt",
+          "ratedByName",
+          "rateable"
+        ]
+      },
+      "FacilityDayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string",
+            "description": "The server’s today (Ulaanbaatar)"
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Readings may be typed: the day is today"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityDayPointDto"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityDayTaskDto"
+            }
+          },
+          "photos": {
+            "description": "Oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityPhotoDto"
+            }
+          },
+          "missingReadings": {
+            "type": "number"
+          },
+          "outOfRange": {
+            "type": "number"
+          },
+          "unratedPhotos": {
+            "type": "number"
+          },
+          "tasksWithoutPhoto": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "today",
+          "editable",
+          "points",
+          "tasks",
+          "photos",
+          "missingReadings",
+          "outOfRange",
+          "unratedPhotos",
+          "tasksWithoutPhoto"
+        ]
+      },
+      "FacilityReadingInputDto": {
+        "type": "object",
+        "properties": {
+          "pointId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "value": {
+            "type": "string",
+            "description": "One decimal at most, e.g. \"4\" or \"-18.5\""
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "pointId",
+          "value"
+        ]
+      },
+      "FacilityReadingsRequestDto": {
+        "type": "object",
+        "properties": {
+          "readings": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityReadingInputDto"
+            }
+          }
+        },
+        "required": [
+          "readings"
+        ]
+      },
+      "FacilityPhotoRequestDto": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The upload of kind facility.photo_upload"
+          },
+          "taskId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "deviceTakenAt": {
+            "type": "string",
+            "description": "The phone’s clock at the shutter, ISO 8601"
+          }
+        },
+        "required": [
+          "fileId",
+          "taskId"
+        ]
+      },
+      "FacilityRatingRequestDto": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "enum": [
+              "GOOD",
+              "FAIR",
+              "POOR"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "rating"
+        ]
+      },
+      "FacilityPointRequestDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "CHILLER",
+              "FREEZER",
+              "HALL_TEMP",
+              "HALL_HUMIDITY"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "minValue": {
+            "type": "string",
+            "nullable": true
+          },
+          "maxValue": {
+            "type": "string",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "minValue",
+          "maxValue",
+          "sortOrder",
+          "active"
+        ]
+      },
+      "FacilityTaskRequestDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "sortOrder",
+          "active"
         ]
       },
       "StockProblemWarehouseDto": {

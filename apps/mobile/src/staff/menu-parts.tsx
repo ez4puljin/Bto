@@ -8,6 +8,8 @@ import {
   CalendarDays,
   ClipboardList,
   ClipboardPen,
+  Sparkles,
+  Thermometer,
   HeartHandshake,
   History,
   IdCard,
@@ -33,10 +35,11 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useMemo } from 'react';
 import { feedCount, useFeed, useToday } from '../api/community';
+import { useFacilityStatus } from '../api/facility';
 import { useNotificationSummary } from '../api/notifications';
 import { readJson, userKey, writeJson } from '../device/storage';
 import { useStoreReceivingCounts } from '../api/store-receivings';
-import { isRep, mayStoreReceive } from '../state/phase';
+import { isRep, mayRecordFacility, mayStoreReceive, mayTakeCleaningPhotos } from '../state/phase';
 import { useSignedIn } from '../state/session';
 import { colors } from '../theme/tokens';
 import {
@@ -59,6 +62,8 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   expiry: { Icon: CalendarClock, color: colors.tint.red },
   counts: { Icon: ClipboardList, color: colors.tint.purple },
   stockProblems: { Icon: ClipboardList, color: colors.tint.red },
+  facilityChecks: { Icon: Thermometer, color: colors.tint.cyan },
+  cleaningPhotos: { Icon: Sparkles, color: colors.tint.teal },
   approvalCode: { Icon: ShieldCheck, color: colors.tint.indigo },
   voidReviews: { Icon: Video, color: colors.tint.purple },
   labels: { Icon: Tag, color: colors.tint.orange },
@@ -114,6 +119,8 @@ export function useStaffMenu(): {
   // The organizer's notes waiting for review, the seller's returned ones (ADR-0272).
   const receivings = useStoreReceivingCounts(mayStoreReceive(me)).data;
   const groups = useMemo(() => menuOf(me), [me]);
+  // «Орчны хяналт» (ADR-0271): what is left of today's sheet keeps its count on the menu and home.
+  const facility = useFacilityStatus(mayRecordFacility(me) || mayTakeCleaningPhotos(me)).data;
   const countOf = useCallback(
     (key: MenuKey): number => {
       switch (key) {
@@ -129,11 +136,15 @@ export function useStaffMenu(): {
           return unread;
         case 'receivings':
           return (receivings?.submitted ?? 0) + (receivings?.returned ?? 0);
+        case 'facilityChecks':
+          return facility ? facility.missingReadings + facility.unratedPhotos : 0;
+        case 'cleaningPhotos':
+          return facility?.tasksWithoutPhoto ?? 0;
         default:
           return 0;
       }
     },
-    [feed, unread, receivings],
+    [feed, unread, receivings, facility],
   );
   const open = useCallback(
     (item: MenuItem) => {
