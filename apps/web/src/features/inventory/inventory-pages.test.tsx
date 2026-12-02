@@ -26,7 +26,7 @@ describe('inventory menu', () => {
   it('shows the warehouse its documents and keeps the shelf setup for admins', async () => {
     renderApp('/system/status', signedIn(WAREHOUSE_ME));
     const nav = await findSidebar();
-    expect(within(nav).getByText(mn.nav.groups.inventory)).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: mn.nav.groups.inventory })).toBeInTheDocument();
     for (const label of [mn.nav.stock, mn.nav.receipts, mn.nav.binMoves, mn.nav.adjustments]) {
       expect(within(nav).getByRole('link', { name: label })).toBeInTheDocument();
     }

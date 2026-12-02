@@ -827,14 +827,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
     ],
   },
+  // «Систем» in four parts, so the long list reads at a glance (owner 2026-12-02): the
+  // organisation, rights and settings, the watch over the system, and the help.
   {
-    label: 'nav.groups.system',
+    label: 'nav.groups.systemOrg',
     items: [
-      // ADR-0214: the how-to articles; open to everyone who is signed in.
-      { to: '/guide', label: 'nav.guide', icon: LifeBuoy },
-      // ADR-0251: what changed in Bto, newest first; open to everyone who is signed in.
-      { to: '/news', label: 'nav.news', icon: Megaphone },
-      { to: '/roles', label: 'nav.roles', icon: ShieldCheck, permission: 'identity.users.read' },
       // ADR-0084: the Finance Core company; everyone reads it, finance.settings.manage edits it.
       { to: '/company', label: 'nav.company', icon: Briefcase, permission: 'finance.read' },
       {
@@ -855,18 +852,17 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Warehouse,
         permission: 'identity.org.manage',
       },
+    ],
+  },
+  {
+    label: 'nav.groups.systemAccess',
+    items: [
+      { to: '/roles', label: 'nav.roles', icon: ShieldCheck, permission: 'identity.users.read' },
       {
         to: '/settings',
         label: 'nav.settings',
         icon: Settings,
         permission: 'identity.settings.read',
-      },
-      { to: '/audit', label: 'nav.audit', icon: ScrollText, permission: 'identity.audit.read' },
-      {
-        to: '/imports',
-        label: 'nav.imports',
-        icon: FileSpreadsheet,
-        permission: 'imports.manage',
       },
       // ADR-0226: the printers price labels go to (a LAN printer or a PC's bridge).
       { to: '/system/printers', label: 'nav.printers', icon: Printer, permission: 'pos.manage' },
@@ -877,7 +873,19 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Phone,
         permission: 'phone.lines.manage',
       },
+      {
+        to: '/imports',
+        label: 'nav.imports',
+        icon: FileSpreadsheet,
+        permission: 'imports.manage',
+      },
+    ],
+  },
+  {
+    label: 'nav.groups.systemMonitor',
+    items: [
       { to: '/system/status', label: 'nav.systemStatus', icon: Activity },
+      { to: '/audit', label: 'nav.audit', icon: ScrollText, permission: 'identity.audit.read' },
       // ADR-0197: which screens are opened, and which nobody opens.
       {
         to: '/system/usage',
@@ -885,6 +893,15 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: MousePointerClick,
         permission: 'identity.audit.read',
       },
+    ],
+  },
+  {
+    label: 'nav.groups.systemHelp',
+    items: [
+      // ADR-0214: the how-to articles; open to everyone who is signed in.
+      { to: '/guide', label: 'nav.guide', icon: LifeBuoy },
+      // ADR-0251: what changed in Bto, newest first; open to everyone who is signed in.
+      { to: '/news', label: 'nav.news', icon: Megaphone },
     ],
   },
 ];
@@ -978,14 +995,19 @@ export const NAV_MODULES: readonly NavModule[] = [
   },
   { key: 'pos', label: 'nav.modules.pos', icon: Store, groups: ['nav.groups.pos'] },
   { key: 'app', label: 'nav.modules.app', icon: Smartphone, groups: ['nav.groups.app'] },
+  { key: 'ai', label: 'nav.modules.ai', icon: Sparkles, groups: ['nav.groups.ai'], tool: true },
   {
     key: 'system',
     label: 'nav.modules.system',
     icon: Settings,
-    groups: ['nav.groups.system'],
+    groups: [
+      'nav.groups.systemOrg',
+      'nav.groups.systemAccess',
+      'nav.groups.systemMonitor',
+      'nav.groups.systemHelp',
+    ],
     tool: true,
   },
-  { key: 'ai', label: 'nav.modules.ai', icon: Sparkles, groups: ['nav.groups.ai'], tool: true },
 ];
 
 /** A module with the groups and entries a user with these permissions sees in it. */
