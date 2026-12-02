@@ -172,6 +172,7 @@ import { PriceLabelsPage } from '@/features/pricing/price-labels-page';
 import { PosSettingsPage } from '@/features/pos/settings-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
+import { PosReceivingsPage } from '@/features/pos/receivings-page';
 import { PosVoidsPage } from '@/features/pos/voids-page';
 import { PosApprovalCodePage } from '@/features/pos/approval-code-page';
 import { PosVoucherPrintPage } from '@/features/pos/voucher-print-page';
@@ -1020,6 +1021,23 @@ function posRoutes(): RouteObject[] {
     { path: 'pos/shifts', handle: { width: 'wide' }, element: read(<PosShiftsPage />) },
     { path: 'pos/sales', handle: { width: 'wide' }, element: read(<PosSalesPage />) },
     { path: 'pos/voids', handle: { width: 'wide' }, element: read(<PosVoidsPage />) },
+    // The sellers' deliveries from suppliers and the floor organizer's review (ADR-0272).
+    {
+      path: 'pos/receivings',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission
+          permission={[
+            'inventory.store_receivings.manage',
+            'inventory.store_receivings.approve',
+            'inventory.store_receivings.price_alerts',
+            'inventory.costs.manage',
+          ]}
+        >
+          <PosReceivingsPage />
+        </RequirePermission>
+      ),
+    },
     {
       path: 'pos/approval-code',
       handle: { width: 'reading' },

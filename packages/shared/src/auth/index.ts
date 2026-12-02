@@ -40,6 +40,12 @@ export const PERMISSIONS = [
   // The keeper's side of a goods issue (ADR-0117): ticking, confirming and returning the lines of
   // the warehouses in the write scope.
   'inventory.issues.confirm',
+  // Store receivings (ADR-0272): the supermarket seller enters a supplier's delivery note in the
+  // staff app; the floor organizer reviews and approves it into a goods receipt; the holders of the
+  // price alert are told when an approved price differs from the product's last receipt price.
+  'inventory.store_receivings.manage',
+  'inventory.store_receivings.approve',
+  'inventory.store_receivings.price_alerts',
   // Purchase orders (ADR-0115): read; type quantities (the supplier's orderer, or a keeper for the
   // own warehouse's products while «Бэлдэж»); every supplier, statuses and orderers; the last
   // receipt price and the estimated cost beside each line.
@@ -322,6 +328,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'ebarimt.check.read',
     'ebarimt.check.edit',
     'ebarimt.check.settings',
+    // A store receiving approved at another price than the last receipt's (ADR-0272).
+    'inventory.store_receivings.price_alerts',
     // Erkhet's lists against Bto's (ADR-0203): reading only; bringing Bto to Erkhet is the admin's.
     'erkhet.sync.read',
     // A record's status and who is liable for it (ADR-0172 #4).
@@ -340,11 +348,17 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'hr.payroll.score',
     'expiry.liability.manage',
   ],
-  // Store staff request and receive transfers within the supermarket's write scope (ADR-0035).
-  POS_CASHIER: ['inventory.transfers.manage', 'pos.till.operate'],
+  // Store staff request and receive transfers within the supermarket's write scope (ADR-0035),
+  // and enter the suppliers' deliveries at the store (ADR-0272).
+  POS_CASHIER: [
+    'inventory.transfers.manage',
+    'inventory.store_receivings.manage',
+    'pos.till.operate',
+  ],
   // The senior cashier approves returns and drawer opens at the till (owner 2026-10-16).
   POS_SUPERVISOR: [
     'inventory.transfers.manage',
+    'inventory.store_receivings.manage',
     'pos.till.operate',
     'pos.till.supervise',
     // The one-minute code a cashier's void is approved with (ADR-0270).
@@ -354,8 +368,14 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'expiry.items.manage',
   ],
   // «Заалны зохион байгуулагч» (ADR-0270): the one-minute code for the tills' voids, in the staff
-  // app; what happens to goods near their date on the shelves (ADR-0172 #4).
-  FLOOR_ORGANIZER: ['pos.approval.codes', 'expiry.items.manage', 'facility.checks.record'],
+  // app; what happens to goods near their date on the shelves (ADR-0172 #4); the facility's day
+  // sheet (ADR-0271); the supermarket's delivery notes reviewed and approved into a receipt (ADR-0272).
+  FLOOR_ORGANIZER: [
+    'pos.approval.codes',
+    'expiry.items.manage',
+    'facility.checks.record',
+    'inventory.store_receivings.approve',
+  ],
   // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
   CCTV_OPERATOR: ['pos.voids.review'],
   // The rep app only (ADR-0061 #5): not sales.orders.read/manage (other orders), not

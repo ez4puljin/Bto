@@ -60,6 +60,13 @@ describe('the staff menu', () => {
     expect(keysOf(['problems.count'])).toContain('stockProblems');
   });
 
+  it('shows «Бараа хүлээн авалт» to the store sellers and the floor organizer (ADR-0272)', () => {
+    expect(keysOf([])).not.toContain('receivings');
+    expect(keysOf(['inventory.store_receivings.manage'])).toContain('receivings');
+    expect(keysOf(['inventory.store_receivings.approve'])).toContain('receivings');
+    expect(keysOf(['inventory.store_receivings.price_alerts'])).not.toContain('receivings');
+  });
+
   it('shows «Засварын код» and «Касс засвар» only to who holds their rights (ADR-0270)', () => {
     expect(keysOf([])).not.toContain('approvalCode');
     expect(keysOf([])).not.toContain('voidReviews');

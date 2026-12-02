@@ -1,6 +1,7 @@
 import {
   ADJUSTMENT_REASON_CODES,
   RECEIPT_ORIGINS,
+  STORE_RECEIVING_STATUSES,
   RECEIPT_PAYMENT_METHODS,
   BIN_TYPES,
   SELLABLE_BIN_TYPES,
@@ -539,6 +540,107 @@ export const goodsReceiptDiscountLines = pgTable(
   (t) => [
     primaryKey({ columns: [t.discountId, t.lineId] }),
     index('goods_receipt_discount_lines_line_idx').on(t.lineId),
+  ],
+);
+
+export { STORE_RECEIVING_STATUSES };
+
+/**
+ * A supermarket seller's receiving of one supplier delivery note at the store (ADR-0272): the
+ * supplier, the scanned products with the note's quantities and prices, and a photo of the note.
+ * OPEN while the seller enters it, SUBMITTED for the floor organizer's review (who may return it to
+ * OPEN with a reason), APPROVED once the organizer approves it, which creates and posts a goods
+ * receipt into the store warehouse (`receipt_id`). Nothing here moves stock or money before that.
+ */
+export const storeReceivings = pgTable(
+  'store_receivings',
+  {
+    id: id(),
+    /** The STORE warehouse the goods arrive at. */
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    supplierId: ref('supplier_id')
+      .notNull()
+      .references(() => suppliers.id),
+    status: text('status', { enum: STORE_RECEIVING_STATUSES }).notNull().default('OPEN'),
+    /** The supplier's delivery note (падаан) number, when it has one. */
+    supplierDocNo: text('supplier_doc_no'),
+    note: text('note'),
+    /** The photo of the delivery note (file kind `inventory.receipt_note`); required to submit. */
+    notePhotoFileId: ref('note_photo_file_id').references(() => files.id),
+    /** Why the organizer returned it to the seller; cleared at the next submit. */
+    returnNote: text('return_note'),
+    createdBy: userRef('created_by'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    submittedBy: userRef('submitted_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvedBy: userRef('approved_by'),
+    /** The goods receipt the approval made. */
+    receiptId: ref('receipt_id').references(() => goodsReceipts.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('store_receivings_status_idx').on(t.status, t.id),
+    index('store_receivings_warehouse_idx').on(t.warehouseId, t.status, t.id),
+    index('store_receivings_supplier_idx').on(t.supplierId, t.id),
+    uniqueIndex('store_receivings_receipt_key')
+      .on(t.receiptId)
+      .where(sql`${t.receiptId} IS NOT NULL`),
+    check('store_receivings_status', inList(t.status, STORE_RECEIVING_STATUSES)),
+    check(
+      'store_receivings_approved',
+      sql`(${t.status} = 'APPROVED') = (${t.receiptId} IS NOT NULL AND ${t.approvedAt} IS NOT NULL)`,
+    ),
+    check(
+      'store_receivings_submitted',
+      sql`${t.status} NOT IN ('SUBMITTED', 'APPROVED')
+        OR (${t.submittedAt} IS NOT NULL AND ${t.notePhotoFileId} IS NOT NULL)`,
+    ),
+    check(
+      'store_receivings_texts',
+      sql`(${t.supplierDocNo} IS NULL OR length(${t.supplierDocNo}) BETWEEN 1 AND 50)
+        AND (${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 500)
+        AND (${t.returnNote} IS NULL OR length(${t.returnNote}) BETWEEN 1 AND 500)`,
+    ),
+  ],
+);
+
+/**
+ * A product of a store receiving (ADR-0272): one line per product, in the unit it was scanned or
+ * chosen in, with the delivery note's price per that unit (VAT included as printed).
+ */
+export const storeReceivingLines = pgTable(
+  'store_receiving_lines',
+  {
+    id: id(),
+    receivingId: ref('receiving_id')
+      .notNull()
+      .references(() => storeReceivings.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    productUnitId: ref('product_unit_id')
+      .notNull()
+      .references(() => productUnits.id),
+    enteredQty: qty('entered_qty').notNull(),
+    factorSnapshot: factor('factor_snapshot').notNull(),
+    qtyBase: qty('qty_base').notNull(),
+    /** The note's price per entered unit. */
+    unitPrice: money('unit_price').notNull(),
+    /** unitPrice × enteredQty, rounded to the tugrik's two decimals. */
+    amount: money('amount').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('store_receiving_lines_product_key').on(t.receivingId, t.productId),
+    check(
+      'store_receiving_lines_values',
+      sql`${t.enteredQty} > 0 AND ${t.qtyBase} > 0 AND ${t.factorSnapshot} > 0
+        AND ${t.unitPrice} >= 0 AND ${t.amount} >= 0`,
+    ),
   ],
 );
 

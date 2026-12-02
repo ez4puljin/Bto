@@ -7,6 +7,7 @@ import {
   mayPick,
   mayRegisterProducts,
   mayRequestTransfers,
+  mayStoreReceive,
   mayReviewVoids,
   mayShowApprovalCode,
 } from '../state/phase';
@@ -21,6 +22,7 @@ export type MenuKey =
   | 'picking'
   | 'loading'
   | 'transfers'
+  | 'receivings'
   | 'expiry'
   | 'counts'
   | 'stockProblems'
@@ -73,6 +75,8 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayPick(me) ? [{ key: 'picking' as const, href: '/picking' }] : []),
         ...(mayLoad(me) ? [{ key: 'loading' as const, href: '/loading' }] : []),
         ...(mayRequestTransfers(me) ? [{ key: 'transfers' as const, href: '/transfers' }] : []),
+        // «Бараа хүлээн авалт» (ADR-0272): the supermarket's delivery notes and their review.
+        ...(mayStoreReceive(me) ? [{ key: 'receivings' as const, href: '/receivings' }] : []),
         { key: 'expiry', href: '/expiry' },
         { key: 'counts', href: '/counts' },
         // «Асуудалтай бараа» (ADR-0230): the product specialist's morning sheet.
@@ -143,6 +147,7 @@ const FIRST_FAVOURITES: readonly MenuKey[] = [
   'picking',
   'loading',
   'transfers',
+  'receivings',
   'community',
 ];
 

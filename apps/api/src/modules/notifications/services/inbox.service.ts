@@ -3,6 +3,8 @@ import {
   NOTICE_LIMITS,
   priceChangeSummaryOf,
   type PriceChangeSummary,
+  receivingPriceSummaryOf,
+  type ReceivingPriceSummary,
   type NoticeAudience,
   type NoticeKind,
   type UserNotificationKind,
@@ -36,6 +38,8 @@ export interface MyNotification {
   id: number;
   kind: UserNotificationKind;
   priceChange?: PriceChangeSummary | null;
+  /** A RECEIVING_PRICE's store receiving and its changed prices (ADR-0272). */
+  receivingPrice?: ReceivingPriceSummary | null;
   orderId: number | null;
   /** Empty for a PHONE_CALLBACK. */
   orderNumber: string;
@@ -187,6 +191,9 @@ export class InboxService {
           kind: row.kind,
           ...(row.kind === 'PRICE_CHANGED'
             ? { priceChange: priceChangeSummaryOf(row.payload) }
+            : {}),
+          ...(row.kind === 'RECEIVING_PRICE'
+            ? { receivingPrice: receivingPriceSummaryOf(row.payload) }
             : {}),
           orderId: row.orderId,
           orderNumber: payload.orderNumber,

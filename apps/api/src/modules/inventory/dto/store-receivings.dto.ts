@@ -1,0 +1,190 @@
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
+import { PageQueryDto } from '../../../common/pagination/page';
+import { STORE_RECEIVING_STATUSES } from '../schema';
+import type { StoreReceivingStatus } from '../services/store-receivings.service';
+import { QTY, queryBoolean, trimmed } from './bins.dto';
+import { MONEY } from './receipts.dto';
+
+@ApiSchema({ name: 'StoreReceivingWarehouse' })
+export class StoreReceivingWarehouseDto {
+  @ApiProperty() id: number;
+  @ApiProperty() name: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingContext' })
+export class StoreReceivingContextDto {
+  @ApiProperty({ type: [StoreReceivingWarehouseDto] })
+  storeWarehouses: StoreReceivingWarehouseDto[];
+  @ApiProperty() mayManage: boolean;
+  @ApiProperty() mayApprove: boolean;
+  @ApiProperty({ description: 'Whether the previous receipt prices are shown' })
+  maySeePrices: boolean;
+}
+
+@ApiSchema({ name: 'StoreReceivingCounts' })
+export class StoreReceivingCountsDto {
+  @ApiProperty({ description: 'Waiting for the floor organizer (organizers only)' })
+  submitted: number;
+  @ApiProperty({ description: 'Returned to the sellers to fix (sellers only)' })
+  returned: number;
+}
+
+export class StoreReceivingListQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: STORE_RECEIVING_STATUSES })
+  @IsOptional()
+  @IsIn(STORE_RECEIVING_STATUSES)
+  status?: StoreReceivingStatus;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) warehouseId?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) supplierId?: number;
+  @ApiPropertyOptional({ description: 'Only what the caller created' })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  mine?: boolean;
+}
+
+export class CreateStoreReceivingDto {
+  @ApiProperty({ description: 'The STORE warehouse' }) @IsInt() @Min(1) warehouseId: number;
+  @ApiProperty() @IsInt() @Min(1) supplierId: number;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(50)
+  supplierDocNo?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(500)
+  note?: string | null;
+}
+
+export class UpdateStoreReceivingDto {
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) supplierId?: number;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(50)
+  supplierDocNo?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(500)
+  note?: string | null;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description:
+      'An uploaded photo of the delivery note (kind inventory.receipt_note); null removes',
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(1)
+  notePhotoFileId?: number | null;
+}
+
+export class PutStoreReceivingLineDto {
+  @ApiProperty({ description: 'The unit scanned or chosen' })
+  @IsInt()
+  @Min(1)
+  productUnitId: number;
+  @ApiProperty({ example: '12', description: 'Quantity in that unit' })
+  @IsString()
+  @Matches(QTY)
+  qty: string;
+  @ApiProperty({ example: '2500', description: 'The note’s price per that unit, VAT included' })
+  @IsString()
+  @Matches(MONEY)
+  unitPrice: string;
+}
+
+export class ReturnStoreReceivingDto {
+  @ApiProperty({ description: 'What the sellers should fix' })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  reason: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingPrevious' })
+export class StoreReceivingPreviousDto {
+  @ApiProperty({ example: '2500.00', description: 'Per the line’s unit' }) unitPrice: string;
+  @ApiProperty({ type: String, format: 'date' }) date: string;
+  @ApiProperty() receiptNumber: string;
+  @ApiProperty() supplierName: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingLine' })
+export class StoreReceivingLineDto {
+  @ApiProperty() id: number;
+  @ApiProperty() productId: number;
+  @ApiProperty() productSku: string;
+  @ApiProperty() productName: string;
+  @ApiProperty() productUnitId: number;
+  @ApiProperty() unitName: string;
+  @ApiProperty({ type: String, nullable: true }) barcode: string | null;
+  @ApiProperty() enteredQty: string;
+  @ApiProperty() qtyBase: string;
+  @ApiProperty() unitPrice: string;
+  @ApiProperty() amount: string;
+  @ApiProperty({ type: StoreReceivingPreviousDto, nullable: true })
+  previous: StoreReceivingPreviousDto | null;
+  @ApiProperty() priceChanged: boolean;
+}
+
+@ApiSchema({ name: 'StoreReceivingSummary' })
+export class StoreReceivingSummaryDto {
+  @ApiProperty() id: number;
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty() supplierId: number;
+  @ApiProperty() supplierName: string;
+  @ApiProperty({ enum: STORE_RECEIVING_STATUSES }) status: StoreReceivingStatus;
+  @ApiProperty({ type: String, nullable: true }) supplierDocNo: string | null;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty({ type: String, nullable: true }) returnNote: string | null;
+  @ApiProperty() hasPhoto: boolean;
+  @ApiProperty() lineCount: number;
+  @ApiProperty() totalAmount: string;
+  @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) submittedAt: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) approvedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) approvedByName: string | null;
+  @ApiProperty({ type: Number, nullable: true }) receiptId: number | null;
+  @ApiProperty({ type: String, nullable: true }) receiptNumber: string | null;
+  @ApiProperty({ type: String, format: 'date-time' }) updatedAt: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingPage' })
+export class StoreReceivingPageDto {
+  @ApiProperty({ type: [StoreReceivingSummaryDto] }) data: StoreReceivingSummaryDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}
+
+@ApiSchema({ name: 'StoreReceivingDetail' })
+export class StoreReceivingDetailDto extends StoreReceivingSummaryDto {
+  @ApiProperty() totalQtyBase: string;
+  @ApiProperty() priceChangedCount: number;
+  @ApiProperty({ type: [StoreReceivingLineDto] }) lines: StoreReceivingLineDto[];
+}
