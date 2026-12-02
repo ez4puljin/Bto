@@ -144,7 +144,7 @@ export function ReceiptView({
       className={cn(
         'bg-background font-mono leading-relaxed text-foreground',
         paper
-          ? cn('w-full px-1 py-2', BASE_PAPER[used.size])
+          ? cn('w-full px-0 py-2', BASE_PAPER[used.size])
           : cn(
               'mx-auto w-full rounded-xl border border-dashed border-input px-5 py-4',
               used.paper === 'MM58' ? 'max-w-[17rem]' : 'max-w-sm',
@@ -207,7 +207,7 @@ function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
     case 'HEADING':
       return <Heading block={block} info={info} />;
     case 'DOC_INFO':
-      return <DocInfo showTill={block.showTill} showCashier={block.showCashier} info={info} />;
+      return <DocInfo info={info} />;
     case 'LINES':
       if (block.compact) {
         return (
@@ -354,8 +354,6 @@ function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
               {receipt.tenders.map((tender, index) => (
                 <TenderRow key={index} tender={tender} />
               ))}
-              <dt className="font-sans font-semibold">{t('pos.fields.change')}</dt>
-              <dd className="text-right font-semibold">{formatTugrik(receipt.change)}</dd>
             </>
           )}
         </dl>
@@ -584,18 +582,10 @@ function Heading({
 
 /**
  * The time and the number in one row and the ДДТД under them, as an Emart receipt has it (owner
- * 2026-12-02); then the POS and the cashier as set, and the returned sale, the customer and the
- * buyer whenever there.
+ * 2026-12-02); then the returned sale, the customer and the buyer whenever there. The POS and the
+ * cashier are not printed (owner 2026-12-02).
  */
-function DocInfo({
-  showTill,
-  showCashier,
-  info,
-}: {
-  showTill: boolean;
-  showCashier: boolean;
-  info: Facts;
-}) {
+function DocInfo({ info }: { info: Facts }) {
   const { t } = useTranslation();
   const { receipt, credit } = info;
   const facts = receipt.ebarimt;
@@ -615,18 +605,6 @@ function DocInfo({
           <>
             <dt className="text-muted-foreground">{t('posKiosk.receipt.refunds')}</dt>
             <dd className="text-right">{receipt.refundsNumber}</dd>
-          </>
-        ) : null}
-        {showTill ? (
-          <>
-            <dt className="text-muted-foreground">{t('pos.fields.till')}</dt>
-            <dd className="text-right">{receipt.tillCode}</dd>
-          </>
-        ) : null}
-        {showCashier ? (
-          <>
-            <dt className="text-muted-foreground">{t('pos.fields.cashier')}</dt>
-            <dd className="truncate text-right">{receipt.cashierName}</dd>
           </>
         ) : null}
         {credit ? (
@@ -683,12 +661,30 @@ function EbarimtBlock({ info }: { info: Facts }) {
           {t('posKiosk.receipt.replaced', { ddtd: facts.inactiveId })}
         </p>
       ) : null}
-      {print?.lottery ? (
+      {print?.qrData ? (
+        // The QR on the left, the lottery and the amount beside it (owner 2026-12-02).
+        <div className="flex items-center gap-3 text-left">
+          <div className="shrink-0">
+            <QrCode data={print.qrData} label={t('posKiosk.receipt.qr')} />
+          </div>
+          <dl className="min-w-0 flex-1 space-y-2 font-sans">
+            {print.lottery ? (
+              <div>
+                <dt className="text-[0.9em]">{t('posKiosk.receipt.lotteryLabel')}</dt>
+                <dd className="text-[1.1em] font-semibold break-words">{print.lottery}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt className="text-[0.9em]">{t('posKiosk.receipt.ebarimtTotal')}</dt>
+              <dd className="text-[1.1em] font-semibold">{formatTugrik(receipt.total)}</dd>
+            </div>
+          </dl>
+        </div>
+      ) : print?.lottery ? (
         <p className="font-sans text-[1.1em] font-semibold">
           {t('posKiosk.receipt.lottery', { lottery: print.lottery })}
         </p>
       ) : null}
-      {print?.qrData ? <QrCode data={print.qrData} label={t('posKiosk.receipt.qr')} /> : null}
     </section>
   );
 }

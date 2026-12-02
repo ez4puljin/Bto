@@ -116,9 +116,8 @@ describe('kiosk: e-Barimt and printing (ADR-0065)', () => {
     await payExact(user);
     await user.keyboard('{Enter}');
     const dialog = await screen.findByRole('dialog', { name: k.receipt.title });
-    expect(
-      within(dialog).getByText(k.receipt.lottery.replace('{{lottery}}', LOTTERY)),
-    ).toBeVisible();
+    // The lottery beside the QR (owner 2026-12-02).
+    expect(within(dialog).getByText(LOTTERY)).toBeVisible();
     expect(within(dialog).getByRole('img', { name: k.receipt.qr })).toBeInTheDocument();
     expect(within(dialog).getByText(`ДДТД: ${DDTD}`)).toBeInTheDocument();
     expect(within(dialog).queryByText(k.receipt.test)).not.toBeInTheDocument();

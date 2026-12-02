@@ -108,9 +108,8 @@ describe('kiosk: the sale screen', () => {
     expect(sale.receiptType).toBe('B2C');
     expect(within(receipt).getByText('POS: К1-261017-0004')).toBeInTheDocument();
     expect(within(receipt).getByText(k.receipt.test)).toBeInTheDocument();
-    expect(within(receipt).getByText(mn.pos.fields.change).nextElementSibling).toHaveTextContent(
-      '0₮',
-    );
+    // The receipt prints no change (owner 2026-12-02).
+    expect(within(receipt).queryByText(mn.pos.fields.change)).toBeNull();
 
     // «Шинэ борлуулалт (Enter)» has the focus: Enter starts the next sale with an empty cart.
     expect(within(receipt).getByRole('button', { name: k.receipt.newSale })).toHaveFocus();
@@ -172,10 +171,11 @@ describe('kiosk: the sale screen', () => {
       { kind: 'CASH', paymentTypeId: null, amount: '5000.00', tendered: '10000.00' },
       { kind: 'CARD', paymentTypeId: null, amount: '2000.00', terminalId: null, rrn: null },
     ]);
-    // The change to hand back stands large above the receipt, and the receipt lists it too.
-    const [strip, line] = within(receipt).getAllByText(mn.pos.fields.change);
-    expect(strip?.nextElementSibling).toHaveTextContent('5,000₮');
-    expect(line?.nextElementSibling).toHaveTextContent('5,000₮');
+    // The change to hand back stands large above the receipt; the receipt itself prints none
+    // (owner 2026-12-02).
+    const changes = within(receipt).getAllByText(mn.pos.fields.change);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]?.nextElementSibling).toHaveTextContent('5,000₮');
   });
 
   it('keeps the client id when a payment is tried again', async () => {
