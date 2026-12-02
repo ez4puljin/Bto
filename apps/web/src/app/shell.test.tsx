@@ -150,7 +150,9 @@ describe('home page (ADR-0114)', () => {
   it('gives an admin every module and the tools', async () => {
     renderApp('/', signedIn(ADMIN_ME));
     const modules = within(await screen.findByRole('region', { name: mn.home.modules }));
-    expect(modules.getAllByRole('link')).toHaveLength(9);
+    expect(modules.getAllByRole('link')).toHaveLength(10);
+    // «AI» stands among the modules, after «Апп» (owner 2026-12-02).
+    expect(modules.getByRole('link', { name: mn.nav.modules.ai })).toHaveAttribute('href', '/m/ai');
     expect(modules.getByRole('link', { name: mn.nav.modules.app })).toHaveAttribute(
       'href',
       '/m/app',
@@ -160,7 +162,7 @@ describe('home page (ADR-0114)', () => {
       'href',
       '/m/system',
     );
-    expect(tools.getByRole('link', { name: mn.nav.modules.ai })).toHaveAttribute('href', '/m/ai');
+    expect(tools.queryByRole('link', { name: mn.nav.modules.ai })).toBeNull();
   });
 
   it('never names a shortcut like a menu entry (docs/ui.md §5)', () => {

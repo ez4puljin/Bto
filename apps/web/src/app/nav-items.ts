@@ -987,8 +987,9 @@ export interface NavModule {
  * The top bar's modules (ADR-0114): the menu groups gathered into areas that fit one line at
  * 1366 px (the pills drop their arrows below 2xl) — «Бараа» holds the catalogue, prices and
  * segments, «Санхүү» the books, «Тайлан» Erkhet's reports and the management reports (ADR-0133),
- * «Апп» the two mobile apps' settings (ADR-0127). «Систем» and the assistant are tools at the
- * bar's right. Every group belongs to exactly one module (a test proves it).
+ * «Апп» the two mobile apps' settings (ADR-0127), «AI» the assistant and the marketing pictures
+ * (owner 2026-12-02). «Систем» is a tool at the bar's right. Every group belongs to exactly one
+ * module (a test proves it).
  */
 export const NAV_MODULES: readonly NavModule[] = [
   { key: 'sales', label: 'nav.modules.sales', icon: ShoppingCart, groups: ['nav.groups.sales'] },
@@ -1036,7 +1037,8 @@ export const NAV_MODULES: readonly NavModule[] = [
   },
   { key: 'pos', label: 'nav.modules.pos', icon: Store, groups: ['nav.groups.pos'] },
   { key: 'app', label: 'nav.modules.app', icon: Smartphone, groups: ['nav.groups.app'] },
-  { key: 'ai', label: 'nav.modules.ai', icon: Sparkles, groups: ['nav.groups.ai'], tool: true },
+  // «AI» after «Апп» on the bar (owner 2026-12-02).
+  { key: 'ai', label: 'nav.modules.ai', icon: Sparkles, groups: ['nav.groups.ai'] },
   {
     key: 'system',
     label: 'nav.modules.system',
