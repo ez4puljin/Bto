@@ -10,10 +10,43 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { problemFromError } from '@/lib/problem';
+import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { type PayrollSettings, usePayrollMutations, usePayrollSettings } from './payroll-api';
 import { cleanPercent } from './payroll-helpers';
+
+/** One width for every short figure on the page, so the fields line up down the form. */
+const FIELD_WIDTH = 'w-full @md:w-44';
+
+/** A short figure with its unit («%», «×») drawn inside the field, like the money fields' «₮». */
+function UnitInput(props: {
+  id: string;
+  unit: string;
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className={cn('relative', FIELD_WIDTH)}>
+      <Input
+        id={props.id}
+        inputMode="decimal"
+        autoComplete="off"
+        className="pr-8 text-right font-mono"
+        disabled={props.disabled}
+        value={props.value}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-base font-medium text-muted-foreground"
+      >
+        {props.unit}
+      </span>
+    </div>
+  );
+}
 
 type PercentKey = 'employeeSiPercent' | 'employerSiPercent' | 'pitPercent' | 'latePenaltyPercent';
 
@@ -30,13 +63,12 @@ function SettingsForm({ settings }: { settings: PayrollSettings }) {
   };
   const percentRow = (key: PercentKey, label: string, hint?: string) => (
     <FormRow label={label} htmlFor={`pay-${key}`} hint={hint} error={errors[key]}>
-      <Input
+      <UnitInput
         id={`pay-${key}`}
-        inputMode="decimal"
-        className="sm:w-32"
+        unit="%"
         disabled={!canManage}
         value={draft[key]}
-        onChange={(event) => set({ [key]: cleanPercent(event.target.value) })}
+        onChange={(value) => set({ [key]: cleanPercent(value) })}
       />
     </FormRow>
   );
@@ -90,14 +122,15 @@ function SettingsForm({ settings }: { settings: PayrollSettings }) {
           htmlFor="pay-minimumWage"
           error={errors.minimumWage}
         >
-          <MoneyInput
-            id="pay-minimumWage"
-            className="sm:w-44"
-            suffix="₮"
-            disabled={!canManage}
-            value={draft.minimumWage}
-            onValueChange={(raw) => set({ minimumWage: raw })}
-          />
+          <div className={FIELD_WIDTH}>
+            <MoneyInput
+              id="pay-minimumWage"
+              suffix="₮"
+              disabled={!canManage}
+              value={draft.minimumWage}
+              onValueChange={(raw) => set({ minimumWage: raw })}
+            />
+          </div>
         </FormRow>
         <FormRow
           label={t('payroll.web.settings.siCap')}
@@ -105,13 +138,12 @@ function SettingsForm({ settings }: { settings: PayrollSettings }) {
           hint={t('payroll.web.settings.siCapHint')}
           error={errors.siCapMultiplier}
         >
-          <Input
+          <UnitInput
             id="pay-siCapMultiplier"
-            inputMode="decimal"
-            className="sm:w-32"
+            unit="×"
             disabled={!canManage}
             value={draft.siCapMultiplier}
-            onChange={(event) => set({ siCapMultiplier: cleanPercent(event.target.value) })}
+            onChange={(value) => set({ siCapMultiplier: cleanPercent(value) })}
           />
         </FormRow>
       </FormSection>
@@ -122,48 +154,62 @@ function SettingsForm({ settings }: { settings: PayrollSettings }) {
           hint={t('payroll.web.settings.creditsHint')}
           error={errors.pitCredits}
         >
-          <ul className="flex flex-col gap-2">
-            {draft.pitCredits.map((step, index) => (
-              <li key={index} className="flex flex-wrap items-center gap-2">
-                <span className="text-[0.8125rem] text-muted-foreground">
-                  {t('payroll.web.settings.upTo')}
-                </span>
-                <MoneyInput
-                  aria-label={t('payroll.web.settings.upToFor', { index: index + 1 })}
-                  className="w-40"
-                  suffix="₮"
-                  placeholder={t('payroll.web.settings.open')}
-                  disabled={!canManage}
-                  value={step.upTo ?? ''}
-                  onValueChange={(raw) => setCredit(index, { upTo: raw === '' ? null : raw })}
-                />
-                <span className="text-[0.8125rem] text-muted-foreground">
-                  {t('payroll.web.settings.credit')}
-                </span>
-                <MoneyInput
-                  aria-label={t('payroll.web.settings.creditFor', { index: index + 1 })}
-                  className="w-36"
-                  suffix="₮"
-                  disabled={!canManage}
-                  value={step.credit}
-                  onValueChange={(raw) => setCredit(index, { credit: raw })}
-                />
-                {canManage ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t('payroll.web.settings.removeStep', { index: index + 1 })}
-                    onClick={() =>
-                      set({ pitCredits: draft.pitCredits.filter((_, at) => at !== index) })
-                    }
+          <div className="flex max-w-md flex-col gap-2">
+            <div
+              aria-hidden
+              className="grid grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-2 px-0.5 text-xs text-muted-foreground"
+            >
+              <span />
+              <span>{t('payroll.web.settings.upTo')}</span>
+              <span>{t('payroll.web.settings.credit')}</span>
+              <span />
+            </div>
+            <ol className="flex flex-col gap-2">
+              {draft.pitCredits.map((step, index) => (
+                <li
+                  key={index}
+                  className="grid grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)_2.25rem] items-center gap-2"
+                >
+                  <span
+                    aria-hidden
+                    className="flex size-6 items-center justify-center rounded-full bg-fill text-xs font-medium text-muted-foreground tabular-nums"
                   >
-                    <Trash2 />
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+                    {index + 1}
+                  </span>
+                  <MoneyInput
+                    aria-label={t('payroll.web.settings.upToFor', { index: index + 1 })}
+                    suffix="₮"
+                    placeholder={t('payroll.web.settings.open')}
+                    disabled={!canManage}
+                    value={step.upTo ?? ''}
+                    onValueChange={(raw) => setCredit(index, { upTo: raw === '' ? null : raw })}
+                  />
+                  <MoneyInput
+                    aria-label={t('payroll.web.settings.creditFor', { index: index + 1 })}
+                    suffix="₮"
+                    disabled={!canManage}
+                    value={step.credit}
+                    onValueChange={(raw) => setCredit(index, { credit: raw })}
+                  />
+                  {canManage ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t('payroll.web.settings.removeStep', { index: index + 1 })}
+                      onClick={() =>
+                        set({ pitCredits: draft.pitCredits.filter((_, at) => at !== index) })
+                      }
+                    >
+                      <Trash2 />
+                    </Button>
+                  ) : (
+                    <span />
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
           {canManage ? (
             <Button
               type="button"
