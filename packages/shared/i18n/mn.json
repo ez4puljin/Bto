@@ -3127,6 +3127,7 @@
         "markup": "Нэмэгдэл",
         "weight": "{{kg}} кг",
         "weightColumn": "Жин (кг)",
+        "weightTotalColumn": "Нийт жин (кг)",
         "weightMissing": "{{count}} барааны жин бүртгэлгүй тул нийт жинд ороогүй",
         "docTotal": "Дүн (НӨАТ-тэй)",
         "vatTotal": "НӨАТ",

@@ -961,8 +961,15 @@ export function productSearch(q: string | undefined): { match: SQL; rank: SQL } 
                sql`, `,
              )}))`
       : sql`false`;
+    // A part of a barcode (four digits or more) finds it too: the receipt's search (owner 2026-12-02).
+    const partial =
+      text.length >= 4
+        ? sql`EXISTS (SELECT 1 FROM ${productBarcodes} b JOIN ${productUnits} u ON u.id = b.product_unit_id
+           WHERE u.product_id = products.id AND u.superseded_at IS NULL
+             AND b.code LIKE ${`%${escapeLike(text)}%`})`
+        : sql`false`;
     exact = or(eq(products.sku, text), barcode) ?? sql`false`;
-    match = or(match, like(products.sku, `${text}%`), barcode) ?? match;
+    match = or(match, like(products.sku, `${text}%`), barcode, partial) ?? match;
   }
   return {
     match,
