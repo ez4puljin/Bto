@@ -12,6 +12,7 @@ import { posReceiptBarcode } from '@tugeel/shared/pos';
 import { describe, expect, it } from 'vitest';
 import { wedgeScan } from '@/test/scan';
 import {
+  APPROVAL_CODE,
   CASHIER,
   COMPANY,
   type EdgeHandler,
@@ -96,8 +97,17 @@ async function approve(user: ReturnType<typeof userEvent.setup>, pin = '654321')
   return dialog;
 }
 
+/** ADR-0270: a void is approved with the one-minute code, sent as its sixth digit is typed. */
+async function approveByCode(user: ReturnType<typeof userEvent.setup>, code = APPROVAL_CODE) {
+  const dialog = await screen.findByRole('dialog', { name: /./ });
+  const field = within(dialog).getByLabelText(k.approval.code);
+  await waitFor(() => expect(field).toHaveFocus());
+  await user.type(field, code);
+  return dialog;
+}
+
 describe('kiosk: the till tools (ADR-0104)', () => {
-  it('asks a supervisor before removing a line, refusing a wrong PIN', async () => {
+  it('asks for the correction code before removing a line, refusing a wrong one', async () => {
     const edge = await openSale();
     const user = userEvent.setup();
     await wedgeScan(MILK_BARCODE);
@@ -106,22 +116,41 @@ describe('kiosk: the till tools (ADR-0104)', () => {
 
     const dialog = await screen.findByRole('dialog', { name: k.approval.titles.LINE_REMOVED });
     expect(within(dialog).getByText(/Сүү 1л — 1 ш/)).toBeInTheDocument();
-    await approve(user, '111111');
-    expect(await within(dialog).findByText(mn.errors.POS_PIN_INVALID)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(k.approval.pin)).not.toBeInTheDocument();
+    await approveByCode(user, '111111');
+    expect(
+      await within(dialog).findByText(mn.errors.POS_APPROVAL_CODE_INVALID),
+    ).toBeInTheDocument();
     expect(screen.getByText('Сүү 1л')).toBeInTheDocument();
 
-    await user.type(within(dialog).getByLabelText(k.approval.pin), '654321');
-    await user.click(within(dialog).getByRole('button', { name: k.approval.approve }));
+    await user.type(within(dialog).getByLabelText(k.approval.code), APPROVAL_CODE);
     expect(await screen.findByText(k.sale.empty)).toBeInTheDocument();
     const [wrong, right] = edge.callsTo('POST /voids').map((call) => call.body);
     expect(right).toEqual({
       clientId: expect.any(String),
       reason: 'LINE_REMOVED',
       lines: [{ productUnitId: 11, qty: '1' }],
-      approval: { supervisorUserId: SUPERVISOR.userId, pin: '654321' },
+      approval: { code: APPROVAL_CODE },
     });
     // The retry of one void keeps its client id.
     expect((wrong as { clientId: string }).clientId).toBe((right as { clientId: string }).clientId);
+  });
+
+  it('falls back to the supervisor’s PIN when the centre cannot check the code (ADR-0270)', async () => {
+    const edge = await openSale();
+    const user = userEvent.setup();
+    await wedgeScan(MILK_BARCODE);
+    await waitFor(() => qtyField('Сүү 1л (ш)'));
+    await user.keyboard('{Delete}');
+    const dialog = await approveByCode(user, '000000');
+    expect(await within(dialog).findByText(k.approval.codeOffline)).toBeInTheDocument();
+    await approve(user);
+    expect(await screen.findByText(k.sale.empty)).toBeInTheDocument();
+    expect(edge.callsTo('POST /voids').at(-1)?.body).toEqual(
+      expect.objectContaining({
+        approval: { supervisorUserId: SUPERVISOR.userId, pin: '654321' },
+      }),
+    );
   });
 
   it('cancels the whole cart only with an approval', async () => {
@@ -132,7 +161,7 @@ describe('kiosk: the till tools (ADR-0104)', () => {
     await waitFor(() => expect(qtyField('Сүү 1л (ш)')).toHaveValue('2'));
     await user.click(screen.getByRole('button', { name: k.sale.cancel }));
     await screen.findByRole('dialog', { name: k.approval.titles.CART_CANCELLED });
-    await approve(user);
+    await approveByCode(user);
     expect(await screen.findByText(k.sale.empty)).toBeInTheDocument();
     expect(edge.callsTo('POST /voids')[0]?.body).toEqual(
       expect.objectContaining({

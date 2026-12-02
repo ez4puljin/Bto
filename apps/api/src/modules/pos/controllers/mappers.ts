@@ -172,6 +172,7 @@ export const voidDto = (row: VoidSummary): VoidDto => ({
   ...row,
   voidedAt: iso(row.voidedAt),
   total: money(row.total),
+  reviewedAt: row.reviewedAt === null ? null : iso(row.reviewedAt),
 });
 
 export const voidDetailDto = (row: VoidDetail): VoidDetailDto => ({

@@ -289,7 +289,16 @@ export function storeRoutes(extra: Record<string, EdgeHandler> = {}): Record<str
     'GET /day-summary': (call) => json(daySummaryOf(call.url.searchParams.get('day') ?? '')),
     'GET /supervisors': () => json([SUPERVISOR]),
     'POST /voids': (call) => {
-      const body = call.body as { clientId: string; approval: { pin: string } | null };
+      const body = call.body as {
+        clientId: string;
+        approval: { pin?: string; code?: string } | null;
+      };
+      // ADR-0270: the one-minute code; `000000` stands for a centre that does not answer.
+      if (body.approval?.code !== undefined) {
+        if (body.approval.code === '000000') return problem('POS_APPROVAL_CODE_OFFLINE', 503);
+        if (body.approval.code !== APPROVAL_CODE) return problem('POS_APPROVAL_CODE_INVALID', 403);
+        return json({ clientId: body.clientId, approvedByName: SUPERVISOR.fullName });
+      }
       if (body.approval && body.approval.pin !== '654321') {
         return problem('POS_PIN_INVALID', 401, { attemptsLeft: 4 });
       }
@@ -300,6 +309,9 @@ export function storeRoutes(extra: Record<string, EdgeHandler> = {}): Record<str
     ...extra,
   };
 }
+
+/** ADR-0270: the code the fake centre takes for a void. */
+export const APPROVAL_CODE = '482913';
 
 /** A route written with a placeholder (`POST /card-attempts/:id/result`) for any one segment. */
 function patternOf(

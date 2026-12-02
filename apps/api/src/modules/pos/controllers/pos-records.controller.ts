@@ -24,10 +24,14 @@ import {
   ShortfallListQueryDto,
   ShortfallPageDto,
   SyncOutcomeDto,
+  ApprovalCodeDto,
   VoidDetailDto,
   VoidListQueryDto,
   VoidPageDto,
+  VoidReviewPageDto,
+  VoidReviewQueryDto,
 } from '../dto/pos.dto';
+import { PosApprovalCodesService } from '../services/pos-approval-codes.service';
 import { PosDayCountsService } from '../services/pos-day-counts.service';
 import { PosQueryService } from '../services/pos-query.service';
 import { PosReplayService } from '../services/pos-replay.service';
@@ -256,6 +260,60 @@ export class PosVoidsController {
   @ApiOkResponse({ type: VoidDetailDto })
   async get(@Param('id', ParseIntPipe) id: number): Promise<VoidDetailDto> {
     return voidDetailDto(await this.voids.get(id));
+  }
+}
+
+/**
+ * ADR-0270: «Засварын код» — the head cashier's and the floor organizer's one-minute code, which a
+ * cashier types at the till to take goods off a cart. Read again every few seconds: once a till
+ * has used it, the next one is shown.
+ */
+@ApiTags('pos')
+@Controller('pos/approval-codes')
+export class PosApprovalCodesController {
+  constructor(private readonly codes: PosApprovalCodesService) {}
+
+  @Get('current')
+  @RequirePermission('pos.approval.codes')
+  @ApiOkResponse({ type: ApprovalCodeDto })
+  async current(@CurrentUser() ctx: AuthContext): Promise<ApprovalCodeDto> {
+    const code = await this.codes.current(ctx);
+    return {
+      code: code.code,
+      issuedAt: code.issuedAt.toISOString(),
+      expiresAt: code.expiresAt.toISOString(),
+      serverTime: code.serverTime.toISOString(),
+    };
+  }
+}
+
+/** ADR-0270: the camera operator checks each void against the cameras, in the staff app. */
+@ApiTags('pos')
+@Controller('pos/void-reviews')
+export class PosVoidReviewsController {
+  constructor(private readonly voids: PosVoidsService) {}
+
+  @Get()
+  @RequirePermission('pos.voids.review')
+  @ApiOkResponse({ type: VoidReviewPageDto })
+  async list(@Query() query: VoidReviewQueryDto): Promise<VoidReviewPageDto> {
+    const page = await this.voids.reviewPage({
+      reviewed: query.reviewed === undefined ? undefined : query.reviewed === 'true',
+      cursor: query.cursor,
+      limit: query.limit,
+    });
+    return { data: page.data.map(voidDetailDto), nextCursor: page.nextCursor };
+  }
+
+  @Post(':id')
+  @HttpCode(200)
+  @RequirePermission('pos.voids.review')
+  @ApiOkResponse({ type: VoidDetailDto })
+  async review(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<VoidDetailDto> {
+    return voidDetailDto(await this.voids.review(ctx, id));
   }
 }
 

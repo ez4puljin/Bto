@@ -27,6 +27,8 @@ import {
   UsersRound,
   Vote,
   Megaphone,
+  ShieldCheck,
+  Video,
 } from 'lucide-react-native';
 import { useCallback, useMemo } from 'react';
 import { feedCount, useFeed, useToday } from '../api/community';
@@ -54,6 +56,8 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   expiry: { Icon: CalendarClock, color: colors.tint.red },
   counts: { Icon: ClipboardList, color: colors.tint.purple },
   stockProblems: { Icon: ClipboardList, color: colors.tint.red },
+  approvalCode: { Icon: ShieldCheck, color: colors.tint.indigo },
+  voidReviews: { Icon: Video, color: colors.tint.purple },
   labels: { Icon: Tag, color: colors.tint.orange },
   productNew: { Icon: PackagePlus, color: colors.tint.blue },
   attendance: { Icon: CalendarCheck, color: colors.tint.green },

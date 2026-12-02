@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { wedgeScan } from '@/test/scan';
 import { SESSION_STORAGE_KEY } from './edge-client';
 import {
+  APPROVAL_CODE,
   BREAD_BARCODE,
   CASHIER,
   MILK_BARCODE,
@@ -593,10 +594,10 @@ it('keeps a scanned expiry label distinct from fresh goods through the actual sa
     screen.getByRole('button', { name: k.sale.remove.replace('{{name}}', markedName) }),
   );
   const approval = await screen.findByRole('dialog', { name: k.approval.titles.LINE_REMOVED });
-  const pin = within(approval).getByLabelText(k.approval.pin);
-  await waitFor(() => expect(pin).toHaveFocus());
-  await user.type(pin, '654321');
-  await user.click(within(approval).getByRole('button', { name: k.approval.approve }));
+  // ADR-0270: the one-minute correction code, sent as its sixth digit is typed.
+  const code = within(approval).getByLabelText(k.approval.code);
+  await waitFor(() => expect(code).toHaveFocus());
+  await user.type(code, APPROVAL_CODE);
   await waitFor(() =>
     expect(screen.queryByLabelText(k.sale.qtyFor.replace('{{name}}', markedName))).toBeNull(),
   );

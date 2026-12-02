@@ -837,6 +837,47 @@ export const posVoids = pgTable(
   ],
 );
 
+/**
+ * ADR-0270: a camera operator's check of a void against the cameras — one per void, kept beside
+ * the append-only void log, never changed.
+ */
+export const posVoidReviews = pgTable('pos_void_reviews', {
+  voidId: ref('void_id')
+    .primaryKey()
+    .references(() => posVoids.id),
+  reviewedBy: userRef('reviewed_by').notNull(),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * ADR-0270: the one-minute codes a till's void is approved with. A head cashier or a floor
+ * organizer is shown their code in force (one at a time); the edge hands a typed code here, it is
+ * taken once and its owner is the void's approver, and the next one is issued at once.
+ */
+export const posApprovalCodes = pgTable(
+  'pos_approval_codes',
+  {
+    id: id(),
+    userId: userRef('user_id').notNull(),
+    code: text('code').notNull(),
+    issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    usedEdgeNodeId: ref('used_edge_node_id').references(() => posEdgeNodes.id),
+    usedTillCode: text('used_till_code'),
+    usedFor: text('used_for'),
+  },
+  (t) => [
+    index('pos_approval_codes_user_idx').on(t.userId, t.id),
+    index('pos_approval_codes_open_idx')
+      .on(t.code)
+      .where(sql`${t.usedAt} IS NULL`),
+    check('pos_approval_codes_code', sql`${t.code} ~ '^[0-9]{6}$'`),
+    check('pos_approval_codes_expiry', sql`${t.expiresAt} > ${t.issuedAt}`),
+    check('pos_approval_codes_used', sql`(${t.usedAt} IS NULL) = (${t.usedEdgeNodeId} IS NULL)`),
+  ],
+);
+
 export const posVoidLines = pgTable(
   'pos_void_lines',
   {

@@ -37491,6 +37491,157 @@
         ]
       }
     },
+    "/api/v1/pos/void-reviews": {
+      "get": {
+        "operationId": "PosVoidReviews_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "reviewed",
+            "required": false,
+            "in": "query",
+            "description": "Checked (true) or not (false)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosVoidReviewPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/void-reviews/{id}": {
+      "post": {
+        "operationId": "PosVoidReviews_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosVoidDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/approval-codes/current": {
+      "get": {
+        "operationId": "PosApprovalCodes_current",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosApprovalCode"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/quick-buttons": {
       "get": {
         "operationId": "PosQuickButtons_list",
@@ -39207,6 +39358,54 @@
         ],
         "tags": [
           "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/sync/approval-codes/consume": {
+      "post": {
+        "operationId": "PosSync_consumeApprovalCode",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCodeConsumeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "ADR-0270: a code typed at a till for a void, taken once; answers whose it was, or\n`POS_APPROVAL_CODE_INVALID`. `ApprovalCodeConsumedWire` of @tugeel/shared/pos.",
+        "tags": [
+          "pos-sync"
         ]
       }
     },
@@ -57355,6 +57554,8 @@
           "pos.manage",
           "pos.till.operate",
           "pos.till.supervise",
+          "pos.approval.codes",
+          "pos.voids.review",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -94649,6 +94850,20 @@
           },
           "lineCount": {
             "type": "number"
+          },
+          "reviewedBy": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0270: the camera operator"
+          },
+          "reviewedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
           }
         },
         "required": [
@@ -94665,7 +94880,10 @@
           "reason",
           "voidedAt",
           "total",
-          "lineCount"
+          "lineCount",
+          "reviewedBy",
+          "reviewedByName",
+          "reviewedAt"
         ]
       },
       "PosVoidPage": {
@@ -94803,6 +95021,20 @@
           "lineCount": {
             "type": "number"
           },
+          "reviewedBy": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0270: the camera operator"
+          },
+          "reviewedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -94825,7 +95057,57 @@
           "voidedAt",
           "total",
           "lineCount",
+          "reviewedBy",
+          "reviewedByName",
+          "reviewedAt",
           "lines"
+        ]
+      },
+      "PosVoidReviewPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosVoidDetail"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "PosApprovalCode": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "482913"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The server clock, for the countdown"
+          }
+        },
+        "required": [
+          "code",
+          "issuedAt",
+          "expiresAt",
+          "serverTime"
         ]
       },
       "PosQuickButton": {
@@ -96356,6 +96638,28 @@
           "counts",
           "total",
           "countedAt"
+        ]
+      },
+      "ApprovalCodeConsumeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          },
+          "tillCode": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "code",
+          "tillCode",
+          "purpose"
         ]
       },
       "PosCreditCheckRequest": {
@@ -118675,6 +118979,9 @@
           "POS_SESSION_EXPIRED",
           "POS_SNAPSHOT_MISSING",
           "POS_SUPERVISOR_REQUIRED",
+          "POS_APPROVAL_CODE_INVALID",
+          "POS_APPROVAL_CODE_OFFLINE",
+          "POS_APPROVAL_CODE_LOCKED",
           "POS_PARKED_LIMIT",
           "POS_BUYER_REQUIRED",
           "POS_CUSTOMER_REQUIRED",

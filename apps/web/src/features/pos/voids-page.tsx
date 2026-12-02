@@ -254,6 +254,16 @@ function VoidBody({ entry }: { entry: VoidDetail }) {
         ),
     },
     { label: t('pos.fields.approvedBy'), value: entry.approvedByName ?? t('pos.fields.none') },
+    {
+      label: t('pos.voids.reviewedBy'),
+      value:
+        entry.reviewedAt === null
+          ? t('pos.voids.notReviewed')
+          : t('pos.voids.reviewedValue', {
+              name: entry.reviewedByName ?? '',
+              at: formatUbDateTime(Date.parse(entry.reviewedAt)),
+            }),
+    },
     { label: t('pos.fields.total'), value: formatTugrik(entry.total) },
   ];
   return (
