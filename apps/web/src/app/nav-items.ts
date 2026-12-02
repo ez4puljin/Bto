@@ -77,6 +77,7 @@ import {
   ScrollText,
   Settings,
   Shapes,
+  ShieldCheck,
   ShoppingBag,
   ShoppingBasket,
   ShoppingCart,

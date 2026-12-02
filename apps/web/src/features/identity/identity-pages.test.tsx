@@ -18,6 +18,19 @@ type Schemas = components['schemas'];
 const STAMP = '2026-10-01T02:00:00.000Z';
 const list = <T,>(data: T[]) => json({ data, nextCursor: null });
 
+const BRANCHES: Schemas['Branch'][] = [
+  {
+    id: 1,
+    code: 'MAIN',
+    name: 'Төв салбар',
+    branchNo: '001',
+    districtCode: null,
+    address: null,
+    status: 'ACTIVE',
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  },
+];
 const ADMIN_MENU = [
   mn.nav.hrStaff,
   mn.nav.branches,
