@@ -24,15 +24,17 @@ describe('the guide', () => {
   it('draws only the categories that have articles, and lists every article', async () => {
     renderApp('/guide', signedIn(WORKER_ME));
     await screen.findByRole('heading', { name: mn.guide.title });
+    // The page itself: the menu drawer names the modules too.
+    const page = within(screen.getByRole('main'));
     for (const { key } of DRAWN) {
-      expect(screen.getByRole('heading', { name: mn.guide.categories[key] })).toBeTruthy();
+      expect(page.getByRole('heading', { name: mn.guide.categories[key] })).toBeTruthy();
     }
     for (const key of GUIDE_CATEGORIES) {
       if (DRAWN.some((drawn) => drawn.key === key)) continue;
-      expect(screen.queryByRole('heading', { name: mn.guide.categories[key] }), key).toBeNull();
+      expect(page.queryByRole('heading', { name: mn.guide.categories[key] }), key).toBeNull();
     }
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(DRAWN.length);
-    const hrefs = screen
+    expect(page.getAllByRole('heading', { level: 2 })).toHaveLength(DRAWN.length);
+    const hrefs = page
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'))
       .filter((href) => href?.startsWith('/guide/') && href.split('/').length === 4);
