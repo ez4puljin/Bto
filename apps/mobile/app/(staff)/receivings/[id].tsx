@@ -32,7 +32,7 @@ import { useBarcodeLookup } from '../../../src/api/transfers';
 import { shortDate } from '../../../src/dates/dates';
 import { formatMnt, formatQty } from '../../../src/format/format';
 import { takeNotePhoto, useNotePhotoSource } from '../../../src/receivings/photo';
-import { priceOf, qtyOf, receivingTone } from '../../../src/receivings/tones';
+import { priceOf, qtyOf } from '../../../src/receivings/tones';
 import { useDebounced } from '../../../src/state/use-debounced';
 import { colors, radii, spacing, tabular, type } from '../../../src/theme/tokens';
 import { ScanSheet } from '../../../src/transfers/scan-sheet';
