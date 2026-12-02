@@ -722,8 +722,9 @@ describe('the line panel (ADR-0099 #3)', () => {
     expect(
       within(screen.getByLabelText(panelText.infoLabel)).getByText(panelText.noHome),
     ).toBeInTheDocument();
-    // The warehouse is asked first, once the product's locations are in.
-    await waitFor(() => expect(warehouse).toHaveFocus());
+    // The cursor goes to the quantity; the warehouse is out of Tab's way (owner 2026-12-02).
+    await waitFor(() => expect(panel().getByLabelText(mn.inventory.qty)).toHaveFocus());
+    expect(warehouse).toHaveAttribute('tabindex', '-1');
     // Without the warehouse nothing is added.
     await user.click(panel().getByRole('button', { name: mn.common.save }));
     expect(await panel().findByText(panelText.pickHome)).toBeInTheDocument();
@@ -752,14 +753,15 @@ describe('the line panel (ADR-0099 #3)', () => {
     const user = userEvent.setup();
     await findPanel();
     await pickByKeyboard(user, 'Кока');
-    // Two units: the cursor goes to «Нэгж» first.
+    // Two units: the cursor still goes to the quantity; «Нэгж» is chosen by the mouse and Tab
+    // skips it (owner 2026-12-02).
     const unit = panel().getByLabelText(mn.inventory.unit);
-    await waitFor(() => expect(unit).toHaveFocus());
+    const qty = panel().getByLabelText(mn.inventory.qty);
+    await waitFor(() => expect(qty).toHaveFocus());
+    expect(unit).toHaveAttribute('tabindex', '-1');
     await user.selectOptions(unit, '77');
-    expect(unit).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(panel().getByLabelText(mn.inventory.qty)).toHaveFocus();
-    await user.keyboard('2{Enter}');
+    await user.click(qty);
+    await user.keyboard('{Control>}a{/Control}2{Enter}');
     expect(panel().getByLabelText(form.unitPrice)).toHaveFocus();
     expect(screen.queryByText('Шинэ зарах үнэ (ш)')).toBeNull();
     await typeThenEnter(user, '24000');
@@ -1091,7 +1093,7 @@ describe('delivery-note prices (ADR-0078, ADR-0099)', () => {
     const lines = within(screen.getByRole('region', { name: form.linesTitle }));
     expect(lines.getByRole('cell', { name: '24,000' })).toBeInTheDocument();
     // «Жин (кг)»: 48 pieces of 0.26 kg; rice has no weight.
-    expect(lines.getByRole('columnheader', { name: form.weightColumn })).toBeInTheDocument();
+    expect(lines.getByRole('columnheader', { name: form.weightTotalColumn })).toBeInTheDocument();
     const cola = within(lines.getByRole('row', { name: /Кока кола/ }));
     expect(cola.getByRole('cell', { name: '12.48' })).toBeInTheDocument();
     const rice = within(lines.getByRole('row', { name: /Будаа/ }));

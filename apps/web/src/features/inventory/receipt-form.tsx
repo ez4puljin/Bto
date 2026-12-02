@@ -400,7 +400,9 @@ function LinesTable(props: {
           ) : null}
           <TableHead className="text-right">{t('inventory.qty')}</TableHead>
           {shape.weight ? (
-            <TableHead className="text-right">{t('inventory.receipt.form.weightColumn')}</TableHead>
+            <TableHead className="text-right">
+              {t('inventory.receipt.form.weightTotalColumn')}
+            </TableHead>
           ) : null}
           {check ? (
             <>

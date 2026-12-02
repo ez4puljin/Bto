@@ -279,10 +279,6 @@ export function ReceiptLinePanel(props: {
   const locations = useProductLocations(productId, product !== null);
   const home = locations.data?.find((row) => row.isHome)?.warehouseId;
   const homeless = product !== null && locations.isSuccess && home === undefined && !editing;
-  // A product without a home asks for its warehouse first, once its locations are in.
-  useEffect(() => {
-    if (homeless) warehouseRef.current?.focus();
-  }, [homeless]);
   const homeRow = locations.data?.find((row) => row.isHome);
   const homeName = editing ? editing.warehouseName : home === undefined ? '' : warehouseName(home);
   const locationText =
@@ -343,12 +339,11 @@ export function ReceiptLinePanel(props: {
     setMessage(null);
     setLanded(null);
     setWarehouseId(undefined);
-    // The next field once the product's fields have rendered.
+    // The quantity once the product's fields have rendered: the unit and the warehouse are
+    // chosen by the mouse when needed (owner 2026-12-02).
     window.setTimeout(() => {
-      const target =
-        next.units.length > 1 && unitPick === undefined ? unitRef.current : qtyRef.current;
-      target?.focus();
-      if (target instanceof HTMLInputElement) target.select();
+      qtyRef.current?.focus();
+      qtyRef.current?.select();
     }, 0);
   };
 
@@ -420,8 +415,6 @@ export function ReceiptLinePanel(props: {
   /** The fields Enter walks through, in order; the last one adds the line. */
   const chain = (): (HTMLElement | null)[] => [
     searchRef.current,
-    homeless ? warehouseRef.current : null,
-    product && product.units.length > 1 && !editing ? unitRef.current : null,
     qtyRef.current,
     canReference && (free || entry.free) && !printedPriceRef.current?.disabled
       ? printedPriceRef.current
@@ -748,6 +741,11 @@ export function ReceiptLinePanel(props: {
                     {match.sku}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{match.name}</span>
+                  {barcodeOf(match, typed) ? (
+                    <span className="shrink-0 font-mono text-[0.8125rem] text-muted-foreground">
+                      {barcodeOf(match, typed)}
+                    </span>
+                  ) : null}
                   <span className="shrink-0 text-[0.8125rem] text-muted-foreground">
                     {match.units.map((candidate) => candidate.uomName).join(' / ')}
                     {match.weightKg
@@ -770,6 +768,8 @@ export function ReceiptLinePanel(props: {
       aria-label={t('inventory.receipt.panel.homeLabel')}
       className="min-w-0 flex-1"
       value={warehouseId ?? ''}
+      // Out of Tab's way: the product goes straight on to its quantity (owner 2026-12-02).
+      tabIndex={-1}
       onChange={(event) =>
         setWarehouseId(event.target.value ? Number.parseInt(event.target.value, 10) : undefined)
       }
@@ -802,6 +802,7 @@ export function ReceiptLinePanel(props: {
       disabled={!product || editing !== null || singleUnit}
       className={!free && singleUnit ? cn(PLAIN_FIELD, 'bg-none disabled:opacity-100') : undefined}
       value={unitId ?? ''}
+      tabIndex={-1}
       onChange={(event) => setUnitId(Number.parseInt(event.target.value, 10))}
       onKeyDown={onEnter}
     >
@@ -1215,6 +1216,19 @@ function EditProduct(props: { productId: number | null; label: string; onOpen: (
       </Link>
     </Button>
   );
+}
+
+/** The barcode a match shows: the one the typed digits are part of, else the base unit's first. */
+function barcodeOf(
+  match: { units: readonly { isBase: boolean; barcodes?: readonly string[] }[] },
+  typed: string,
+): string | null {
+  const all = match.units.flatMap((unit) => unit.barcodes ?? []);
+  if (/^\d{4,}$/.test(typed)) {
+    const hit = all.find((code) => code.includes(typed));
+    if (hit) return hit;
+  }
+  return match.units.find((unit) => unit.isBase)?.barcodes?.[0] ?? all[0] ?? null;
 }
 
 /** One fact; `gives`: the one that is cut, whole on hover, when the line runs out of room. */
