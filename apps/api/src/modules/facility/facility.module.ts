@@ -5,6 +5,7 @@ import { IdentityModule } from '../identity';
 import { FacilityController } from './controllers/facility.controller';
 import { PurgePhotosJob } from './jobs/purge-photos.job';
 import { FacilityService } from './services/facility.service';
+import { HandoverService } from './services/handover.service';
 
 /**
  * «Орчны хяналт» (docs/modules/facility.md, ADR-0271): the floor organiser's daily readings, the
@@ -12,8 +13,8 @@ import { FacilityService } from './services/facility.service';
  */
 @Module({
   imports: [IdentityModule],
-  providers: [FacilityService],
-  exports: [FacilityService],
+  providers: [FacilityService, HandoverService],
+  exports: [FacilityService, HandoverService],
 })
 export class FacilityModule {}
 

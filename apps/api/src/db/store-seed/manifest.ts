@@ -377,6 +377,11 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   }),
   'public.facility_cleaning_tasks': copy('the cleaning tasks (ADR-0271)', { seeded: true }),
   'public.facility_readings': empty(HISTORY),
+  'public.facility_review_criteria': copy('the handover review criteria (ADR-0273)', {
+    seeded: true,
+  }),
+  'public.facility_shift_reviews': empty(HISTORY),
+  'public.facility_shift_review_scores': empty(HISTORY),
   'public.facility_photos': empty(HISTORY),
   'public.report_views': empty('saved report views are made again'),
   'public.screen_usage': empty(HISTORY),

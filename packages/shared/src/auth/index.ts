@@ -173,6 +173,9 @@ export const PERMISSIONS = [
   'facility.photos.take',
   'facility.checks.record',
   'facility.settings.manage',
+  // The seller's evening photos of their department's shelves and their own handover reviews
+  // (ADR-0273); the organiser reviews them with `facility.checks.record`.
+  'facility.shelf.photos',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -227,6 +230,7 @@ export const SYSTEM_ROLES = [
   'DRIVER',
   'PRODUCT_SPECIALIST',
   'CLEANER',
+  'SELLER',
 ] as const;
 
 export type SystemRole = (typeof SYSTEM_ROLES)[number];
@@ -389,6 +393,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   PRODUCT_SPECIALIST: ['problems.read', 'problems.count'],
   // «Үйлчлэгч» (ADR-0271): the cleaning photos in the staff app, by the camera only.
   CLEANER: ['facility.photos.take'],
+  // «Худалдагч» (ADR-0273): the evening shelf photos and their own handover reviews.
+  SELLER: ['facility.shelf.photos'],
 };
 
 /** One admin's tick on a system role, kept as a difference from the code (ADR-0165 #2). */

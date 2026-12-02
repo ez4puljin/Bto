@@ -2,29 +2,53 @@ import { Readable } from 'node:stream';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   FACILITY_CLOCK_SKEW_MINUTES,
+  FACILITY_HANDOVER_HOUR,
   FACILITY_PHOTO_KEEP_DAYS,
   FACILITY_PHOTO_SIDE,
   FACILITY_RATE_DAYS,
+  FACILITY_SHELF_HOUR,
+  type FacilityPhotoKind,
   type FacilityPointKind,
   type FacilityRating,
   facilityOutOfRange,
 } from '@tugeel/shared';
 import type { Permission } from '@tugeel/shared/auth';
+import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { addDays, businessDate, businessDateTime } from '@tugeel/shared/time';
-import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { stampedPhoto } from '../../../common/images/stamped-photo';
-import { AuditService, type AuthContext, StorageService, UserNamesService } from '../../identity';
-import { facilityCleaningTasks, facilityPhotos, facilityPoints, facilityReadings } from '../schema';
+import {
+  AuditService,
+  type AuthContext,
+  PermissionHoldersService,
+  StorageService,
+  UserNamesService,
+} from '../../identity';
+import {
+  facilityCleaningTasks,
+  facilityPhotos,
+  facilityPoints,
+  facilityReadings,
+  facilityShiftReviews,
+} from '../schema';
 
 const UPLOAD = 'facility.photo_upload';
 const PHOTO = 'facility.cleaning_photo';
 const RECORD: Permission = 'facility.checks.record';
 const TAKE: Permission = 'facility.photos.take';
+const SHELF: Permission = 'facility.shelf.photos';
+
+/** The right each kind of photo takes. */
+const PHOTO_RIGHT: Record<FacilityPhotoKind, Permission> = {
+  CLEANING: TAKE,
+  SHELF,
+  REVIEW: RECORD,
+};
 
 type PointRow = typeof facilityPoints.$inferSelect;
 type TaskRow = typeof facilityCleaningTasks.$inferSelect;
@@ -59,8 +83,12 @@ export interface ReadingView {
 export interface PhotoView {
   id: number;
   checkDate: string;
-  taskId: number;
+  kind: FacilityPhotoKind;
+  /** The cleaning task (CLEANING only). */
+  taskId: number | null;
+  /** The task's name, or what the photo is («Лангууны зураг», «Ээлжийн үнэлгээ»). */
   taskName: string;
+  reviewId: number | null;
   /** Null once the picture was purged after its days. */
   url: string | null;
   takenAt: Date;
@@ -100,8 +128,19 @@ export interface StatusView {
   unratedPhotos: number;
   /** For both: today's active tasks without a photo yet. */
   tasksWithoutPhoto: number;
-  /** For the cleaner: their own photos taken today. */
+  /** For the cleaner: their own cleaning photos taken today. */
   myPhotosToday: number;
+  /** For the organiser: sellers, and those not yet reviewed today (ADR-0273). */
+  sellersTotal: number;
+  sellersNotReviewed: number;
+  /** For the organiser: the handover hour has come and someone is not reviewed yet. */
+  handoverDue: boolean;
+  /** For the seller: their own shelf photos taken today. */
+  myShelfPhotosToday: number;
+  /** For the seller: the evening has come and no shelf photo was taken today. */
+  shelfDue: boolean;
+  /** For the seller: whether they were reviewed today. */
+  reviewedToday: boolean;
 }
 
 export interface ReadingInput {
@@ -165,6 +204,7 @@ export class FacilityService {
     private readonly audit: AuditService,
     private readonly storage: StorageService,
     private readonly names: UserNamesService,
+    private readonly holders: PermissionHoldersService,
   ) {}
 
   // ------------------------------------------------------------------------------ settings
@@ -273,7 +313,7 @@ export class FacilityService {
     const photoRows = await this.db
       .select()
       .from(facilityPhotos)
-      .where(eq(facilityPhotos.checkDate, date))
+      .where(and(eq(facilityPhotos.checkDate, date), ne(facilityPhotos.kind, 'REVIEW')))
       .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
     const photos = await this.photoViews(photoRows, today);
     const names = await this.names.namesOf(readings.map((row) => row.recordedBy));
@@ -408,13 +448,30 @@ export class FacilityService {
    */
   async addPhoto(
     ctx: AuthContext,
-    input: { fileId: number; taskId: number; deviceTakenAt: Date | null },
+    input: {
+      kind: FacilityPhotoKind;
+      fileId: number;
+      taskId: number | null;
+      deviceTakenAt: Date | null;
+    },
   ): Promise<PhotoView> {
-    const [task] = await this.db
-      .select()
-      .from(facilityCleaningTasks)
-      .where(eq(facilityCleaningTasks.id, input.taskId));
-    if (!task || !task.active) throw notFound('facility_cleaning_task', input.taskId);
+    if (!ctx.permissions.has(PHOTO_RIGHT[input.kind])) {
+      throw new AppError('FORBIDDEN', `no right to take ${input.kind} photos`, {
+        reason: 'PERMISSION',
+      });
+    }
+    let label: string = mn.mobile.facility.kinds[input.kind];
+    let taskId: number | null = null;
+    if (input.kind === 'CLEANING') {
+      if (input.taskId === null) throw invalid('taskId', 'required', 'a cleaning photo’s task');
+      const [task] = await this.db
+        .select()
+        .from(facilityCleaningTasks)
+        .where(eq(facilityCleaningTasks.id, input.taskId));
+      if (!task || !task.active) throw notFound('facility_cleaning_task', input.taskId);
+      label = task.name;
+      taskId = task.id;
+    }
     const upload = await this.storage.openUploaded(input.fileId, UPLOAD);
     if (upload.file.ownerId !== ctx.userId) {
       throw new AppError('FORBIDDEN', 'the upload is another user’s', { reason: 'OWNER' });
@@ -427,7 +484,7 @@ export class FacilityService {
     try {
       stamped = await stampedPhoto(
         raw,
-        { title: `${day}  ${time}`, caption: `${task.name} · ${who}` },
+        { title: `${day}  ${time}`, caption: `${label} · ${who}` },
         FACILITY_PHOTO_SIDE,
       );
     } catch {
@@ -447,7 +504,8 @@ export class FacilityService {
         .insert(facilityPhotos)
         .values({
           checkDate,
-          taskId: task.id,
+          kind: input.kind,
+          taskId,
           fileId: kept.id,
           takenAt,
           takenBy: ctx.userId,
@@ -459,7 +517,7 @@ export class FacilityService {
         action: 'CREATE',
         entity: 'facility_photos',
         entityId: row.id,
-        after: { checkDate, taskId: task.id, fileId: kept.id, bytes: stamped.length },
+        after: { checkDate, kind: input.kind, taskId, fileId: kept.id, bytes: stamped.length },
       });
       return row.id;
     });
@@ -471,7 +529,13 @@ export class FacilityService {
     const rows = await this.db
       .select()
       .from(facilityPhotos)
-      .where(and(eq(facilityPhotos.checkDate, date), eq(facilityPhotos.takenBy, ctx.userId)))
+      .where(
+        and(
+          eq(facilityPhotos.checkDate, date),
+          eq(facilityPhotos.takenBy, ctx.userId),
+          ne(facilityPhotos.kind, 'REVIEW'),
+        ),
+      )
       .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
     return this.photoViews(rows, businessDate());
   }
@@ -525,35 +589,61 @@ export class FacilityService {
    * the cleaner, how many photos they took today. Counts the caller has no right to are zero.
    */
   async status(ctx: AuthContext): Promise<StatusView> {
-    const today = businessDate();
+    const now = new Date();
+    const today = businessDate(now);
+    const hour = Number.parseInt((businessDateTime(now).split(' ')[1] ?? '00').slice(0, 2), 10);
     const records = ctx.permissions.has(RECORD);
     const takes = ctx.permissions.has(TAKE);
-    const empty: StatusView = {
+    const shelf = ctx.permissions.has(SHELF);
+    const status: StatusView = {
       today,
       missingReadings: 0,
       readingsTotal: 0,
       unratedPhotos: 0,
       tasksWithoutPhoto: 0,
       myPhotosToday: 0,
+      sellersTotal: 0,
+      sellersNotReviewed: 0,
+      handoverDue: false,
+      myShelfPhotosToday: 0,
+      shelfDue: false,
+      reviewedToday: false,
     };
-    if (!records && !takes) return empty;
+    if (!records && !takes && !shelf) return status;
 
-    const [tasks] = await this.db
-      .select({
-        without: sql<number>`count(*) FILTER (WHERE NOT EXISTS (
-          SELECT 1 FROM facility_photos p
-          WHERE p.task_id = facility_cleaning_tasks.id AND p.check_date = ${today}))::int`,
-      })
-      .from(facilityCleaningTasks)
-      .where(eq(facilityCleaningTasks.active, true));
-    const status = { ...empty, tasksWithoutPhoto: tasks?.without ?? 0 };
-
-    if (takes) {
-      const [mine] = await this.db
-        .select({ count: sql<number>`count(*)::int` })
+    if (records || takes) {
+      const [tasks] = await this.db
+        .select({
+          without: sql<number>`count(*) FILTER (WHERE NOT EXISTS (
+            SELECT 1 FROM facility_photos p
+            WHERE p.task_id = facility_cleaning_tasks.id AND p.check_date = ${today}))::int`,
+        })
+        .from(facilityCleaningTasks)
+        .where(eq(facilityCleaningTasks.active, true));
+      status.tasksWithoutPhoto = tasks?.without ?? 0;
+    }
+    if (takes || shelf) {
+      const mine = await this.db
+        .select({ kind: facilityPhotos.kind, count: sql<number>`count(*)::int` })
         .from(facilityPhotos)
-        .where(and(eq(facilityPhotos.checkDate, today), eq(facilityPhotos.takenBy, ctx.userId)));
-      status.myPhotosToday = mine?.count ?? 0;
+        .where(and(eq(facilityPhotos.checkDate, today), eq(facilityPhotos.takenBy, ctx.userId)))
+        .groupBy(facilityPhotos.kind);
+      const count = (kind: FacilityPhotoKind) => mine.find((row) => row.kind === kind)?.count ?? 0;
+      if (takes) status.myPhotosToday = count('CLEANING');
+      if (shelf) {
+        status.myShelfPhotosToday = count('SHELF');
+        status.shelfDue = hour >= FACILITY_SHELF_HOUR && status.myShelfPhotosToday === 0;
+        const [reviewed] = await this.db
+          .select({ id: facilityShiftReviews.id })
+          .from(facilityShiftReviews)
+          .where(
+            and(
+              eq(facilityShiftReviews.reviewDate, today),
+              eq(facilityShiftReviews.sellerId, ctx.userId),
+            ),
+          );
+        status.reviewedToday = reviewed !== undefined;
+      }
     }
     if (records) {
       const [points] = await this.db
@@ -572,6 +662,7 @@ export class FacilityService {
           and(
             isNull(facilityPhotos.rating),
             isNull(facilityPhotos.purgedAt),
+            ne(facilityPhotos.kind, 'REVIEW'),
             gte(facilityPhotos.checkDate, addDays(today, -(FACILITY_RATE_DAYS - 1))),
             lte(facilityPhotos.checkDate, today),
           ),
@@ -579,6 +670,23 @@ export class FacilityService {
       status.readingsTotal = points?.total ?? 0;
       status.missingReadings = points?.missing ?? 0;
       status.unratedPhotos = unrated?.count ?? 0;
+      const sellers = (await this.holders.activeHolders(SHELF, { excludeAdminOnly: true })).filter(
+        (id) => id !== ctx.userId,
+      );
+      if (sellers.length > 0) {
+        const [reviewed] = await this.db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(facilityShiftReviews)
+          .where(
+            and(
+              eq(facilityShiftReviews.reviewDate, today),
+              inArray(facilityShiftReviews.sellerId, sellers),
+            ),
+          );
+        status.sellersTotal = sellers.length;
+        status.sellersNotReviewed = sellers.length - (reviewed?.count ?? 0);
+        status.handoverDue = hour >= FACILITY_HANDOVER_HOUR && status.sellersNotReviewed > 0;
+      }
     }
     return status;
   }
@@ -614,15 +722,26 @@ export class FacilityService {
     });
   }
 
+  /** The organiser's evidence photos of these reviews, oldest first. */
+  async photosOfReviews(reviewIds: readonly number[]): Promise<PhotoView[]> {
+    if (reviewIds.length === 0) return [];
+    const rows = await this.db
+      .select()
+      .from(facilityPhotos)
+      .where(inArray(facilityPhotos.reviewId, [...reviewIds]))
+      .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
+    return this.photoViews(rows, businessDate());
+  }
+
   // ------------------------------------------------------------------------------ helpers
 
   private async photoViews(rows: readonly PhotoRow[], today: string): Promise<PhotoView[]> {
     if (rows.length === 0) return [];
-    const taskIds = [...new Set(rows.map((row) => row.taskId))];
+    const taskIds = [...new Set(rows.flatMap((row) => (row.taskId === null ? [] : [row.taskId])))];
     const tasks = await this.db
       .select({ id: facilityCleaningTasks.id, name: facilityCleaningTasks.name })
       .from(facilityCleaningTasks)
-      .where(inArray(facilityCleaningTasks.id, taskIds));
+      .where(taskIds.length > 0 ? inArray(facilityCleaningTasks.id, taskIds) : sql`false`);
     const taskName = new Map(tasks.map((task) => [task.id, task.name]));
     const names = await this.names.namesOf(
       rows.flatMap((row) => (row.ratedBy === null ? [row.takenBy] : [row.takenBy, row.ratedBy])),
@@ -634,8 +753,11 @@ export class FacilityService {
     return rows.map((row) => ({
       id: row.id,
       checkDate: row.checkDate,
+      kind: row.kind,
       taskId: row.taskId,
-      taskName: taskName.get(row.taskId) ?? '',
+      taskName:
+        row.taskId === null ? mn.mobile.facility.kinds[row.kind] : (taskName.get(row.taskId) ?? ''),
+      reviewId: row.reviewId,
       url: urls.get(row.fileId) ?? null,
       takenAt: row.takenAt,
       takenById: row.takenBy,
@@ -653,6 +775,10 @@ export class FacilityService {
 }
 
 /** A photo whose picture is still there, taken within the last FACILITY_RATE_DAYS days. */
-function rateable(row: Pick<PhotoRow, 'checkDate' | 'purgedAt'>, today: string): boolean {
-  return row.purgedAt === null && row.checkDate >= addDays(today, -(FACILITY_RATE_DAYS - 1));
+function rateable(row: Pick<PhotoRow, 'checkDate' | 'purgedAt' | 'kind'>, today: string): boolean {
+  return (
+    row.kind !== 'REVIEW' &&
+    row.purgedAt === null &&
+    row.checkDate >= addDays(today, -(FACILITY_RATE_DAYS - 1))
+  );
 }

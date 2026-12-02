@@ -14081,7 +14081,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A cleaner's photo: stamped with the server's date and time and kept small. */
+        /**
+         * A camera photo: a cleaner's task, a seller's counter in the evening, or the organiser's evidence
+         *     for a review; stamped with the server's date and time and kept small. The kind's right is
+         *     checked by the service.
+         */
         post: operations["Facility_addPhoto"];
         delete?: never;
         options?: never;
@@ -14132,6 +14136,89 @@ export interface paths {
         get?: never;
         /** The organiser's rating of a photo, within its days. */
         put: operations["Facility_rate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Facility_handoverDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/handover/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Today's review of a seller; given again the same day it replaces the earlier one. */
+        put: operations["Facility_saveReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/handover/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The seller's own reviews, newest first. */
+        get: operations["Facility_myReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/handover/criteria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every criterion, archived ones too. */
+        get: operations["Facility_criteria"];
+        put?: never;
+        post: operations["Facility_createCriterion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/handover/criteria/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Facility_updateCriterion"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14976,7 +15063,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage";
+        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos";
         RoleRef: {
             id: number;
             /** @description System roles only */
@@ -31936,6 +32023,14 @@ export interface components {
             unratedPhotos: number;
             tasksWithoutPhoto: number;
             myPhotosToday: number;
+            sellersTotal: number;
+            sellersNotReviewed: number;
+            /** @description After the handover hour with a seller not reviewed today */
+            handoverDue: boolean;
+            myShelfPhotosToday: number;
+            /** @description The evening came and the seller took no shelf photo today */
+            shelfDue: boolean;
+            reviewedToday: boolean;
         };
         FacilityReadingDto: {
             pointId: number;
@@ -31975,8 +32070,17 @@ export interface components {
             id: number;
             /** @description The business day (Ulaanbaatar) */
             checkDate: string;
-            taskId: number;
+            /**
+             * @description CLEANING (a cleaner’s task), SHELF (a seller’s counter) or REVIEW (evidence)
+             * @enum {string}
+             */
+            kind: "CLEANING" | "SHELF" | "REVIEW";
+            /** @description The cleaning task (CLEANING only) */
+            taskId: number | null;
+            /** @description The task’s name, or what the photo is */
             taskName: string;
+            /** @description The review it documents */
+            reviewId: number | null;
             /** @description The stamped picture; null once it was removed after its days */
             url: string | null;
             /** @description The server’s time the photo arrived: the time stamped on it */
@@ -32020,7 +32124,13 @@ export interface components {
         FacilityPhotoRequestDto: {
             /** @description The upload of kind facility.photo_upload */
             fileId: number;
-            taskId: number;
+            /**
+             * @description CLEANING when left out
+             * @enum {string}
+             */
+            kind?: "CLEANING" | "SHELF" | "REVIEW";
+            /** @description The cleaning task; required for CLEANING */
+            taskId?: number;
             /** @description The phone’s clock at the shutter, ISO 8601 */
             deviceTakenAt?: string;
         };
@@ -32028,6 +32138,63 @@ export interface components {
             /** @enum {string} */
             rating: "GOOD" | "FAIR" | "POOR";
             note?: string | null;
+        };
+        FacilityCriterionDto: {
+            id: number;
+            name: string;
+            sortOrder: number;
+            active: boolean;
+        };
+        FacilitySellerDto: {
+            id: number;
+            fullName: string;
+            /** @description Reviewed on that day already */
+            reviewed: boolean;
+            /** @description Shelf photos the seller took that day */
+            shelfPhotos: number;
+        };
+        FacilityScoreDto: {
+            criterionId: number;
+            criterionName: string;
+            /** @enum {string} */
+            rating: "GOOD" | "FAIR" | "POOR";
+        };
+        FacilityReviewDto: {
+            id: number;
+            reviewDate: string;
+            sellerId: number;
+            sellerName: string;
+            note: string | null;
+            reviewedAt: string;
+            reviewedByName: string;
+            scores: components["schemas"]["FacilityScoreDto"][];
+            /** @description The organiser’s evidence photos */
+            photos: components["schemas"]["FacilityPhotoDto"][];
+        };
+        FacilityHandoverDto: {
+            date: string;
+            today: string;
+            /** @description The active criteria */
+            criteria: components["schemas"]["FacilityCriterionDto"][];
+            sellers: components["schemas"]["FacilitySellerDto"][];
+            reviews: components["schemas"]["FacilityReviewDto"][];
+        };
+        FacilityScoreInputDto: {
+            criterionId: number;
+            /** @enum {string} */
+            rating: "GOOD" | "FAIR" | "POOR";
+        };
+        FacilityReviewRequestDto: {
+            sellerId: number;
+            scores: components["schemas"]["FacilityScoreInputDto"][];
+            note?: string | null;
+            /** @description The organiser’s REVIEW photos of today to attach */
+            photoIds?: number[];
+        };
+        FacilityCriterionRequestDto: {
+            name: string;
+            sortOrder: number;
+            active: boolean;
         };
         FacilityPointRequestDto: {
             /** @enum {string} */
@@ -65622,6 +65789,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FacilityPhotoDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_handoverDay: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM-DD; today when left out */
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityHandoverDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_saveReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityReviewRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityReviewDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_myReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityReviewDto"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_criteria: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityCriterionDto"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_createCriterion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityCriterionRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityCriterionDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_updateCriterion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityCriterionRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityCriterionDto"];
                 };
             };
             /** @description RFC 9457 problem details */

@@ -28,6 +28,7 @@ export interface Shot {
 export function ShotCamera({
   visible,
   title,
+  hint,
   busy,
   onShot,
   onClose,
@@ -35,6 +36,8 @@ export function ShotCamera({
   visible: boolean;
   /** What the photo is of, shown on top («Шал угаалт»). */
   title: string;
+  /** What to photograph; the cleaning hint when left out. */
+  hint?: string;
   busy: boolean;
   onShot: (shot: Shot) => void;
   onClose: () => void;
@@ -117,7 +120,7 @@ export function ShotCamera({
               {title}
             </Text>
             <Text style={[type.secondary, styles.hintText]}>
-              {t('mobile.facility.camera.hint')}
+              {hint ?? t('mobile.facility.camera.hint')}
             </Text>
           </View>
           <View

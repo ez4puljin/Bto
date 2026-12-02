@@ -45,3 +45,17 @@ export function facilityOutOfRange(value: string, min: string | null, max: strin
   if (max !== null && reading.greaterThan(new Decimal(max))) return true;
   return false;
 }
+
+/**
+ * What a photo is (ADR-0273): a cleaner's photo of a cleaning task, a seller's evening photo of
+ * their department's shelves, or the organiser's evidence beside a shift handover review.
+ */
+export const FACILITY_PHOTO_KINDS = ['CLEANING', 'SHELF', 'REVIEW'] as const;
+export type FacilityPhotoKind = (typeof FACILITY_PHOTO_KINDS)[number];
+
+/** The sellers change shift at 16:00 (owner 2026-12-02): from then the organiser's review is due. */
+export const FACILITY_HANDOVER_HOUR = 16;
+/** From 18:00 a seller without today's shelf photo is reminded. */
+export const FACILITY_SHELF_HOUR = 18;
+/** A seller's reviews shown to them: the latest this many. */
+export const FACILITY_MY_REVIEWS = 60;

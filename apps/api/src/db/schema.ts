@@ -355,4 +355,7 @@ export {
   facilityPhotos,
   facilityPoints,
   facilityReadings,
+  facilityReviewCriteria,
+  facilityShiftReviews,
+  facilityShiftReviewScores,
 } from '../modules/facility/schema';
