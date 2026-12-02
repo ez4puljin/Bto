@@ -302,17 +302,6 @@ function BlockOptions(props: {
           {toggle(t('pos.receiptTemplates.options.large'), block.large, 'large')}
         </div>
       );
-    case 'PAYMENTS':
-      return (
-        <div className="flex flex-col gap-3">
-          {about}
-          {toggle(
-            t('pos.receiptTemplates.options.showTendered'),
-            block.showTendered,
-            'showTendered',
-          )}
-        </div>
-      );
     case 'BARCODE':
       return (
         <div className="flex flex-col gap-3">

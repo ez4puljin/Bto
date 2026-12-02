@@ -106,7 +106,7 @@ describe('kiosk: the sale screen', () => {
       { kind: 'CASH', paymentTypeId: null, amount: '3500.00', tendered: '3500.00' },
     ]);
     expect(sale.receiptType).toBe('B2C');
-    expect(within(receipt).getByText('К1-261017-0004')).toBeInTheDocument();
+    expect(within(receipt).getByText('POS: К1-261017-0004')).toBeInTheDocument();
     expect(within(receipt).getByText(k.receipt.test)).toBeInTheDocument();
     expect(within(receipt).getByText(mn.pos.fields.change).nextElementSibling).toHaveTextContent(
       '0₮',

@@ -152,13 +152,52 @@ export function ReceiptView({
             ),
       )}
     >
-      {used.blocks
-        .filter((block) => receiptBlockShown(block, info.shown))
-        .map((block, index) => (
-          <BlockView key={index} block={block} info={info} />
-        ))}
+      {pairLogoWithHeading(used.blocks.filter((block) => receiptBlockShown(block, info.shown))).map(
+        (item, index) =>
+          item.type === 'LOGO_HEADING' ? (
+            <div key={index} className="flex items-center gap-3 pb-1.5">
+              <img
+                src={item.logo.image}
+                alt=""
+                className="block h-auto shrink-0 [image-rendering:pixelated]"
+                style={{ width: `${item.logo.width / 2}%` }}
+              />
+              <div className="min-w-0 flex-1">
+                <Heading block={{ ...item.heading, align: 'LEFT' }} info={info} />
+              </div>
+            </div>
+          ) : (
+            <BlockView key={index} block={item} info={info} />
+          ),
+      )}
     </article>
   );
+}
+
+type LogoBlock = Extract<ReceiptBlock, { type: 'LOGO' }>;
+type HeadingBlock = Extract<ReceiptBlock, { type: 'HEADING' }>;
+
+/**
+ * A left-aligned logo straight above the heading prints beside it, the store's name and TIN to its
+ * right, as an Emart receipt has it (owner 2026-12-02); any other logo prints on its own line.
+ */
+function pairLogoWithHeading(
+  blocks: ReceiptBlock[],
+): (ReceiptBlock | { type: 'LOGO_HEADING'; logo: LogoBlock; heading: HeadingBlock })[] {
+  const out: (ReceiptBlock | { type: 'LOGO_HEADING'; logo: LogoBlock; heading: HeadingBlock })[] =
+    [];
+  for (let index = 0; index < blocks.length; index += 1) {
+    const block = blocks[index];
+    const next = blocks[index + 1];
+    if (!block) continue;
+    if (block.type === 'LOGO' && block.align === 'LEFT' && next?.type === 'HEADING') {
+      out.push({ type: 'LOGO_HEADING', logo: block, heading: next });
+      index += 1;
+    } else {
+      out.push(block);
+    }
+  }
+  return out;
 }
 
 function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
@@ -199,7 +238,9 @@ function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
           </ul>
         );
       }
-      // One grid for the header and every row, so the columns line up; the name column wraps.
+      // One grid for the header and every row, so the columns line up (owner 2026-12-02, as an Emart
+      // receipt has it): №, the name, then the price, the quantity and the amount pressed to the right
+      // and never cut; only the name column wraps.
       return (
         <>
           <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] gap-x-2 gap-y-1 py-1.5">
@@ -209,13 +250,13 @@ function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
             <span className="border-b border-current pb-0.5 text-left font-sans">
               {t('posKiosk.receipt.colName')}
             </span>
-            <span className="border-b border-current pb-0.5 text-right font-sans">
-              {t('posKiosk.receipt.colQty')}
-            </span>
-            <span className="border-b border-current pb-0.5 text-right font-sans">
+            <span className="border-b border-current pb-0.5 text-right font-sans whitespace-nowrap">
               {t('posKiosk.receipt.colPrice')}
             </span>
-            <span className="border-b border-current pb-0.5 text-right font-sans">
+            <span className="border-b border-current pb-0.5 text-right font-sans whitespace-nowrap">
+              {t('posKiosk.receipt.colQty')}
+            </span>
+            <span className="border-b border-current pb-0.5 text-right font-sans whitespace-nowrap">
               {t('posKiosk.receipt.colTotal')}
             </span>
             {receipt.lines.map((line, index) => (
@@ -229,9 +270,9 @@ function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
                     </span>
                   ) : null}
                 </span>
-                <span className="text-right">{formatQty(paidQty(line))}</span>
-                <span className="text-right">{formatMnt(line.unitPrice)}</span>
-                <span className="text-right">{formatMnt(line.total)}</span>
+                <span className="text-right whitespace-nowrap">{formatMnt(line.unitPrice)}</span>
+                <span className="text-right whitespace-nowrap">{formatQty(paidQty(line))}</span>
+                <span className="text-right whitespace-nowrap">{formatMnt(line.total)}</span>
               </Fragment>
             ))}
           </div>
@@ -311,7 +352,7 @@ function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
           ) : (
             <>
               {receipt.tenders.map((tender, index) => (
-                <TenderRow key={index} tender={tender} showTendered={block.showTendered} />
+                <TenderRow key={index} tender={tender} />
               ))}
               <dt className="font-sans font-semibold">{t('pos.fields.change')}</dt>
               <dd className="text-right font-semibold">{formatTugrik(receipt.change)}</dd>
@@ -466,9 +507,9 @@ function PromotionList({ receipt, compact }: { receipt: EdgeReceipt; compact: bo
         {free.map(({ line, bonus }, index) => (
           <Fragment key={index}>
             <span className="min-w-0 font-sans font-medium break-words">{line.name}</span>
-            <span className="text-right">{formatQty(bonus.freeQty)}</span>
-            <span className="text-right">{formatMnt(line.unitPrice)}</span>
-            <span className="text-right">{formatMnt(bonus.freeAmount)}</span>
+            <span className="text-right whitespace-nowrap">{formatMnt(line.unitPrice)}</span>
+            <span className="text-right whitespace-nowrap">{formatQty(bonus.freeQty)}</span>
+            <span className="text-right whitespace-nowrap">{formatMnt(bonus.freeAmount)}</span>
           </Fragment>
         ))}
       </div>
@@ -541,7 +582,11 @@ function Heading({
   );
 }
 
-/** The number and the time; the POS and the cashier as set; the returned sale, the customer, the buyer and the ДДТД whenever there. */
+/**
+ * The time and the number in one row and the ДДТД under them, as an Emart receipt has it (owner
+ * 2026-12-02); then the POS and the cashier as set, and the returned sale, the customer and the
+ * buyer whenever there.
+ */
 function DocInfo({
   showTill,
   showCashier,
@@ -555,56 +600,57 @@ function DocInfo({
   const { receipt, credit } = info;
   const facts = receipt.ebarimt;
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 py-1.5">
-      <dt className="text-muted-foreground">{t('pos.fields.number')}</dt>
-      <dd className="text-right font-semibold">{receipt.number}</dd>
-      <dt className="text-muted-foreground">{t('pos.fields.soldAt')}</dt>
-      <dd className="text-right">{formatUbDateTime(Date.parse(receipt.soldAt))}</dd>
-      {info.refund && receipt.refundsNumber ? (
-        <>
-          <dt className="text-muted-foreground">{t('posKiosk.receipt.refunds')}</dt>
-          <dd className="text-right">{receipt.refundsNumber}</dd>
-        </>
-      ) : null}
-      {showTill ? (
-        <>
-          <dt className="text-muted-foreground">{t('pos.fields.till')}</dt>
-          <dd className="text-right">{receipt.tillCode}</dd>
-        </>
-      ) : null}
-      {showCashier ? (
-        <>
-          <dt className="text-muted-foreground">{t('pos.fields.cashier')}</dt>
-          <dd className="truncate text-right">{receipt.cashierName}</dd>
-        </>
-      ) : null}
-      {credit ? (
-        <>
-          <dt className="text-muted-foreground">{t('posKiosk.receipt.creditCustomer')}</dt>
-          <dd className="text-right font-semibold">
-            {credit.customerName}
-            <span className="block font-normal">{credit.customerCode}</span>
-          </dd>
-        </>
-      ) : null}
-      {facts.receiptType === 'B2B' && facts.customerTin ? (
-        <>
-          <dt className="text-muted-foreground">{t('posKiosk.receipt.buyer')}</dt>
-          <dd className="text-right">
-            {facts.customerName}
-            <span className="block">
-              {t('posKiosk.receipt.buyerTin', { tin: facts.customerTin })}
-            </span>
-          </dd>
-        </>
-      ) : null}
+    <div className="py-1.5">
+      <p className="flex items-baseline justify-between gap-x-2 font-semibold whitespace-nowrap">
+        <span>{formatUbDateTime(Date.parse(receipt.soldAt)).slice(0, 16)}</span>
+        <span>{t('posKiosk.receipt.posNumber', { number: receipt.number })}</span>
+      </p>
       {facts.ddtd ? (
-        <>
-          <dt className="text-muted-foreground">{t('pos.fields.ddtd')}</dt>
-          <dd className="text-right break-all">{facts.ddtd}</dd>
-        </>
+        <p className="pt-0.5 text-[0.9em] break-all">
+          {t('posKiosk.receipt.ddtdLine', { ddtd: facts.ddtd })}
+        </p>
       ) : null}
-    </dl>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 pt-1">
+        {info.refund && receipt.refundsNumber ? (
+          <>
+            <dt className="text-muted-foreground">{t('posKiosk.receipt.refunds')}</dt>
+            <dd className="text-right">{receipt.refundsNumber}</dd>
+          </>
+        ) : null}
+        {showTill ? (
+          <>
+            <dt className="text-muted-foreground">{t('pos.fields.till')}</dt>
+            <dd className="text-right">{receipt.tillCode}</dd>
+          </>
+        ) : null}
+        {showCashier ? (
+          <>
+            <dt className="text-muted-foreground">{t('pos.fields.cashier')}</dt>
+            <dd className="truncate text-right">{receipt.cashierName}</dd>
+          </>
+        ) : null}
+        {credit ? (
+          <>
+            <dt className="text-muted-foreground">{t('posKiosk.receipt.creditCustomer')}</dt>
+            <dd className="text-right font-semibold">
+              {credit.customerName}
+              <span className="block font-normal">{credit.customerCode}</span>
+            </dd>
+          </>
+        ) : null}
+        {facts.receiptType === 'B2B' && facts.customerTin ? (
+          <>
+            <dt className="text-muted-foreground">{t('posKiosk.receipt.buyer')}</dt>
+            <dd className="text-right">
+              {facts.customerName}
+              <span className="block">
+                {t('posKiosk.receipt.buyerTin', { tin: facts.customerTin })}
+              </span>
+            </dd>
+          </>
+        ) : null}
+      </dl>
+    </div>
   );
 }
 
@@ -712,27 +758,13 @@ function RefundRow({ kind, amount }: { kind: string; amount: string }) {
   );
 }
 
-function TenderRow({
-  tender,
-  showTendered,
-}: {
-  tender: EdgeReceipt['tenders'][number];
-  showTendered: boolean;
-}) {
+/** A tender and what it paid; the cash handed over is never printed (owner 2026-12-02). */
+function TenderRow({ tender }: { tender: EdgeReceipt['tenders'][number] }) {
   const { t } = useTranslation();
   return (
     <>
       <dt>{t(`pos.tenderKinds.${tender.kind}`)}</dt>
-      <dd className="text-right">
-        {formatMnt(tender.amount)}
-        {showTendered &&
-        tender.tendered !== null &&
-        !new Decimal(tender.tendered).eq(tender.amount) ? (
-          <span className="block text-[0.9em] text-muted-foreground">
-            {t('posKiosk.receipt.tendered', { amount: formatMnt(tender.tendered) })}
-          </span>
-        ) : null}
-      </dd>
+      <dd className="text-right">{formatMnt(tender.amount)}</dd>
     </>
   );
 }

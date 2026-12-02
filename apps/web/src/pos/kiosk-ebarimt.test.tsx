@@ -120,7 +120,7 @@ describe('kiosk: e-Barimt and printing (ADR-0065)', () => {
       within(dialog).getByText(k.receipt.lottery.replace('{{lottery}}', LOTTERY)),
     ).toBeVisible();
     expect(within(dialog).getByRole('img', { name: k.receipt.qr })).toBeInTheDocument();
-    expect(within(dialog).getByText(DDTD)).toBeInTheDocument();
+    expect(within(dialog).getByText(`ДДТД: ${DDTD}`)).toBeInTheDocument();
     expect(within(dialog).queryByText(k.receipt.test)).not.toBeInTheDocument();
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     // The printed sheet carried the lottery; once printed, the page drops it.
