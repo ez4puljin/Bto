@@ -31,6 +31,7 @@ import { products } from '../catalog/schema';
 import { invoices } from '../finance/schema';
 import { customerUsers, files, users } from '../identity/schema';
 import { customers } from '../partners/schema';
+import { storeReceivings } from '../inventory/schema';
 import { phoneCallbacks } from '../phone-agent/schema';
 import { salesOrders } from '../sales/schema';
 
@@ -197,10 +198,14 @@ export const userNotifications = pgTable(
   {
     id: id(),
     userId: userRef('user_id').notNull(),
-    kind: text('kind', { enum: ['ORDER_SOLD', 'PHONE_ORDER', 'PHONE_CALLBACK'] }).notNull(),
+    kind: text('kind', {
+      enum: ['ORDER_SOLD', 'PHONE_ORDER', 'PHONE_CALLBACK', 'RECEIVING_PRICE'],
+    }).notNull(),
     orderId: ref('order_id').references(() => salesOrders.id),
     /** The callback task a PHONE_CALLBACK tells of (ADR-0232 #9). */
     callbackId: ref('callback_id').references(() => phoneCallbacks.id),
+    /** The store receiving a RECEIVING_PRICE tells of (ADR-0271). */
+    storeReceivingId: ref('store_receiving_id').references(() => storeReceivings.id),
     payload: jsonValue('payload').notNull(),
     createdAt: createdAt(),
     readAt: timestamp('read_at', { withTimezone: true }),
@@ -217,13 +222,20 @@ export const userNotifications = pgTable(
     uniqueIndex('user_notifications_callback_user')
       .on(t.kind, t.callbackId, t.userId)
       .where(sql`${t.callbackId} IS NOT NULL`),
+    uniqueIndex('user_notifications_receiving_user')
+      .on(t.kind, t.storeReceivingId, t.userId)
+      .where(sql`${t.storeReceivingId} IS NOT NULL`),
     index('user_notifications_user_idx').on(t.userId, t.id),
     index('user_notifications_unread_idx')
       .on(t.userId)
       .where(sql`${t.readAt} IS NULL`),
     check(
       'user_notifications_kind',
-      inList(t.kind, ['ORDER_SOLD', 'PHONE_ORDER', 'PHONE_CALLBACK']),
+      inList(t.kind, ['ORDER_SOLD', 'PHONE_ORDER', 'PHONE_CALLBACK', 'RECEIVING_PRICE']),
+    ),
+    check(
+      'user_notifications_receiving',
+      sql`(${t.kind} = 'RECEIVING_PRICE') = (${t.storeReceivingId} IS NOT NULL)`,
     ),
     check(
       'user_notifications_phone_order',

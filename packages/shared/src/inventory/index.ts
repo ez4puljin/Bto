@@ -543,7 +543,7 @@ export const RECEIPT_PAYMENT_METHODS = ['CREDIT', 'CASH', 'BANK'] as const;
 export type ReceiptPaymentMethod = (typeof RECEIPT_PAYMENT_METHODS)[number];
 
 /** Where a receipt came from (ADR-0115): typed in the window, a sheet import, a purchase order. */
-export const RECEIPT_ORIGINS = ['MANUAL', 'IMPORT', 'ORDER'] as const;
+export const RECEIPT_ORIGINS = ['MANUAL', 'IMPORT', 'ORDER', 'STORE'] as const;
 export type ReceiptOrigin = (typeof RECEIPT_ORIGINS)[number];
 
 /**

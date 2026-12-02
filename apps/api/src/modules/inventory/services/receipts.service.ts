@@ -150,6 +150,20 @@ export interface ReceiptInput {
   lines?: readonly ReceiptLineInput[];
 }
 
+/** What a store receiving's approval makes into a goods receipt (ADR-0271). */
+export interface StoreReceiptInput {
+  supplierId: number;
+  /** The STORE warehouse every line goes to. */
+  warehouseId: number;
+  supplierDocNo: string | null;
+  note: string | null;
+  /** The store receiving's reference, kept as the receipt's origin reference. */
+  originRef: string;
+  /** The delivery note's photo, already a confirmed `inventory.receipt_note` file. */
+  notePhotoFileId: number | null;
+  lines: readonly { productUnitId: number; enteredQty: Decimal; unitPrice: Decimal }[];
+}
+
 export interface ReceiptPatch {
   supplierId?: number;
   supplierDocNo?: string | null;
@@ -687,6 +701,61 @@ export class ReceiptsService implements OnModuleInit {
   }
 
   /**
+   * A store receiving's approval (ADR-0271), in its transaction: a goods receipt of origin STORE
+   * whose lines all lie in the store warehouse, priced from the delivery note, with the note's
+   * photo and totals taken from the lines the floor organizer approved; posted at once (the
+   * organizer's approval is the count's confirmation), so it waits only for the accountant's price
+   * check as every receipt does. Returns the receipt's id and number.
+   */
+  async createStoreReceiptInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    input: StoreReceiptInput,
+  ): Promise<{ id: number; number: string }> {
+    if (input.lines.length === 0)
+      throw invalid('lines', 'empty', 'a receipt needs at least one line');
+    const id = await this.createInTx(tx, ctx, {
+      supplierId: input.supplierId,
+      supplierDocNo: input.supplierDocNo,
+      note: input.note,
+      origin: 'STORE',
+      originRef: input.originRef,
+      lines: [],
+    });
+    let header = await this.lockHeader(tx, id);
+    for (const line of input.lines) {
+      await this.insertLine(
+        tx,
+        ctx,
+        header,
+        {
+          productUnitId: line.productUnitId,
+          enteredQty: line.enteredQty,
+          docUnitPrice: line.unitPrice,
+        },
+        input.warehouseId,
+      );
+    }
+    const lines = await this.linesOf(tx, id);
+    const noteTotalQty = lines.reduce((sum, line) => sum.plus(line.qtyBase), new Decimal(0));
+    const noteTotalAmount = lines.reduce(
+      (sum, line) => sum.plus(line.docAmount ?? new Decimal(0)),
+      new Decimal(0),
+    );
+    await tx
+      .update(goodsReceipts)
+      .set({ noteTotalQty, noteTotalAmount, notePhotoFileId: input.notePhotoFileId })
+      .where(eq(goodsReceipts.id, id));
+    header = await this.lockHeader(tx, id);
+    await this.postLocked(tx, ctx, header, lines);
+    const [posted] = await tx
+      .select({ number: goodsReceipts.number })
+      .from(goodsReceipts)
+      .where(eq(goodsReceipts.id, id));
+    return { id, number: posted?.number ?? '' };
+  }
+
+  /**
    * `R-YYYYMMDD-NNNN` by the day the receipt is created, counted afresh each day (owner
    * 2026-12-02); the database's clock decides the day, as a posting's does. Receipts numbered
    * before keep their `GR-YYYY-NNNNNN`.
@@ -1128,6 +1197,14 @@ export class ReceiptsService implements OnModuleInit {
       lines.map((line) => line.productId),
       true,
     );
+    // A draft saved before ADR-0153 has no number yet: it takes today's R- number, not the
+    // posting's GR- one (owner 2026-12-02).
+    if (header.number === null) {
+      await tx
+        .update(goodsReceipts)
+        .set({ number: await this.allocateNumber(tx) })
+        .where(eq(goodsReceipts.id, id));
+    }
     const result = await this.posting.post(tx, ctx, {
       docs: [{ docType: 'GR', docId: id, expectedStatus: 'DRAFT', nextStatus: 'POSTED' }],
       movements: lines.map((line) => ({
@@ -2336,6 +2413,8 @@ export class ReceiptsService implements OnModuleInit {
     actor: Actor,
     header: ReceiptRow,
     line: ReceiptLineInput,
+    /** A store receiving's STORE warehouse (ADR-0271): the line goes there, not to a home. */
+    storeWarehouseId?: number,
   ): Promise<number> {
     // A line the order expects starts empty and waits for the keeper's count (ADR-0115).
     const expectedQty = line.expectedQty ?? null;
@@ -2346,7 +2425,8 @@ export class ReceiptsService implements OnModuleInit {
     // A line entered by hand brings goods, so never for an INACTIVE product (owner 2026-11-30,
     // ADR-0258 #5). The order's expected line starts empty; the posting refuses it once counted.
     if (expectedQty === null) await this.assertActiveProducts(tx, [productId]);
-    let warehouseId = (await this.locations.homeOf([productId], tx)).get(productId);
+    let warehouseId =
+      storeWarehouseId ?? (await this.locations.homeOf([productId], tx)).get(productId);
     if (warehouseId === undefined) {
       if (line.warehouseId === undefined || line.warehouseId === null) {
         throw new AppError('PRODUCT_NO_HOME', `product ${productId} has no home warehouse`, {

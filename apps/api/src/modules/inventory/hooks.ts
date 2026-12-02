@@ -314,3 +314,32 @@ export interface SalePriceReader {
 }
 
 export const SALE_PRICE_READER = Symbol('SALE_PRICE_READER');
+
+/** One product whose approved store-receiving price differs from its last receipt's (ADR-0271). */
+export interface StoreReceivingPriceChange {
+  productId: number;
+  productName: string;
+  unitName: string;
+  /** Per entered unit of the receiving's line, VAT included as printed. */
+  previousPrice: string;
+  newPrice: string;
+}
+
+/** What the approval of a store receiving tells (ADR-0271), by value. */
+export interface StoreReceivingPriceNotice {
+  receivingId: number;
+  receiptId: number;
+  receiptNumber: string;
+  supplierName: string;
+  changes: StoreReceivingPriceChange[];
+}
+
+/**
+ * Told inside the approval's transaction when some approved price differs from the product's last
+ * receipt price (ADR-0271); notifications binds it, inventory never imports notifications.
+ */
+export interface StoreReceivingListener {
+  onPriceChanges(tx: Tx, notice: StoreReceivingPriceNotice): Promise<void>;
+}
+
+export const STORE_RECEIVING_LISTENER = Symbol('STORE_RECEIVING_LISTENER');

@@ -76,6 +76,8 @@ export {
   stocktakeBins,
   stocktakeLines,
   stocktakes,
+  storeReceivingLines,
+  storeReceivings,
   transferLines,
   transferRequests,
   transfers,

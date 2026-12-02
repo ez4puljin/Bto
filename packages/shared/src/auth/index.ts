@@ -40,6 +40,12 @@ export const PERMISSIONS = [
   // The keeper's side of a goods issue (ADR-0117): ticking, confirming and returning the lines of
   // the warehouses in the write scope.
   'inventory.issues.confirm',
+  // Store receivings (ADR-0271): the supermarket seller enters a supplier's delivery note in the
+  // staff app; the floor organizer reviews and approves it into a goods receipt; the holders of the
+  // price alert are told when an approved price differs from the product's last receipt price.
+  'inventory.store_receivings.manage',
+  'inventory.store_receivings.approve',
+  'inventory.store_receivings.price_alerts',
   // Purchase orders (ADR-0115): read; type quantities (the supplier's orderer, or a keeper for the
   // own warehouse's products while «Бэлдэж»); every supplier, statuses and orderers; the last
   // receipt price and the estimated cost beside each line.
@@ -309,6 +315,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'ebarimt.check.read',
     'ebarimt.check.edit',
     'ebarimt.check.settings',
+    // A store receiving approved at another price than the last receipt's (ADR-0271).
+    'inventory.store_receivings.price_alerts',
     // Erkhet's lists against Bto's (ADR-0203): reading only; bringing Bto to Erkhet is the admin's.
     'erkhet.sync.read',
     // A record's status and who is liable for it (ADR-0172 #4).
@@ -327,11 +335,17 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'hr.payroll.score',
     'expiry.liability.manage',
   ],
-  // Store staff request and receive transfers within the supermarket's write scope (ADR-0035).
-  POS_CASHIER: ['inventory.transfers.manage', 'pos.till.operate'],
+  // Store staff request and receive transfers within the supermarket's write scope (ADR-0035),
+  // and enter the suppliers' deliveries at the store (ADR-0271).
+  POS_CASHIER: [
+    'inventory.transfers.manage',
+    'inventory.store_receivings.manage',
+    'pos.till.operate',
+  ],
   // The senior cashier approves returns and drawer opens at the till (owner 2026-10-16).
   POS_SUPERVISOR: [
     'inventory.transfers.manage',
+    'inventory.store_receivings.manage',
     'pos.till.operate',
     'pos.till.supervise',
     'pos.read',

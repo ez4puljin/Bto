@@ -110,7 +110,17 @@ const MODULE_DEPS = {
   // keys and the open invoices the reminders read.
   // ADR-0232 #9: phone-agent only for its PHONE_AGENT_LISTENER token, its notice types and the
   // callback's foreign key.
-  notifications: ['identity', 'partners', 'catalog', 'sales', 'finance', 'phone-agent'],
+  // ADR-0271: inventory only for its STORE_RECEIVING_LISTENER token, its notice type and the
+  // store receiving's foreign key.
+  notifications: [
+    'identity',
+    'partners',
+    'catalog',
+    'sales',
+    'finance',
+    'phone-agent',
+    'inventory',
+  ],
   // The phone AI order line (ADR-0232): the shop and the draft path of sales, a cart's prices
   // (pricing), units (catalog), who is calling and the default address (partners); it writes only
   // its own tables; nobody imports its services (notifications binds its listener).

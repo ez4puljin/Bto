@@ -16,6 +16,7 @@ import { ProductRegistrationsController } from './controllers/product-registrati
 import { ReceiptNotesController } from './controllers/receipt-notes.controller';
 import { ReceiptLinesController, ReceiptsController } from './controllers/receipts.controller';
 import { StockController } from './controllers/stock.controller';
+import { StoreReceivingsController } from './controllers/store-receivings.controller';
 import { StockCountsController } from './controllers/stock-counts.controller';
 import { StocktakesController } from './controllers/stocktakes.controller';
 import { TransferRequestsController } from './controllers/transfer-requests.controller';
@@ -41,6 +42,7 @@ import { IssueExpenseTypesService } from './services/issue-expense-types.service
 import { StockQueryService } from './services/stock-query.service';
 import { StockCountsService } from './services/stock-counts.service';
 import { StocktakesService } from './services/stocktakes.service';
+import { StoreReceivingsService } from './services/store-receivings.service';
 import { SystemBinsService } from './services/system-bins.service';
 import { TransferRequestsService } from './services/transfer-requests.service';
 import { TransfersService } from './services/transfers.service';
@@ -63,6 +65,7 @@ const CORE_SERVICES = [
   StockQueryService,
   StocktakesService,
   StockCountsService,
+  StoreReceivingsService,
   SystemBinsService,
   TransfersService,
 ];
@@ -132,6 +135,7 @@ export class InventoryBootstrap implements OnApplicationBootstrap {
     StockController,
     StocktakesController,
     StockCountsController,
+    StoreReceivingsController,
     TransferRequestsController,
     TransfersController,
     TransferLinesController,
