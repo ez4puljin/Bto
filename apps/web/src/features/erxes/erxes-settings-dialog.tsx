@@ -175,6 +175,7 @@ function SignInForm({ view }: { view: ErxesSettings }) {
             autoComplete="new-password"
             spellCheck={false}
             className="sm:w-96"
+            placeholder={view.hasPassword && !moved ? (view.passwordMask ?? undefined) : undefined}
             disabled={!view.secretReady}
             value={password}
             onChange={(event) => setPassword(event.target.value)}

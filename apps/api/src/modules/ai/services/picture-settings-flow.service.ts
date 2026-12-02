@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { maskSecret } from '../../../common/crypto/secret-box';
 import { eq, sql } from 'drizzle-orm';
 import { AppConfig } from '../../../common/config/app-config';
 import { DB } from '../../../common/db/db.tokens';
@@ -32,6 +33,8 @@ type PictureSettingsRow = typeof aiPictureSettings.$inferSelect;
 export interface PictureSettingsView {
   /** The saved key's last characters; the key itself never leaves the server. */
   keyHint: string | null;
+  /** The saved key's first characters, then ****; the whole value never leaves the server. */
+  keyMask: string | null;
   /** A saved key that AI_KEY_SECRET no longer opens. */
   keyUnreadable: boolean;
   /** AI_KEY_SECRET is set, so a key can be saved here. */
@@ -103,6 +106,7 @@ export class PictureSettingsFlowService implements OnModuleInit, PictureSettings
     const names = row?.updatedBy ? await this.names.namesOf([row.updatedBy]) : null;
     return {
       keyHint: row?.apiKeyHint ?? null,
+      keyMask: row ? maskSecret(this.keyOf(row)) : null,
       keyUnreadable: row ? this.keyOf(row) === null : false,
       secretReady: Boolean(this.config.get('AI_KEY_SECRET')),
       stampUrl: row?.stampFileId ? (urls?.get(row.stampFileId) ?? null) : null,

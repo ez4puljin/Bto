@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { AppConfig } from '../../../common/config/app-config';
-import { openSealed, seal } from '../../../common/crypto/secret-box';
+import { maskSecret, openSealed, seal } from '../../../common/crypto/secret-box';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -31,6 +31,8 @@ type SettingsRow = typeof marketingImageSettings.$inferSelect;
 export interface ImageSettingsView {
   /** The saved key's last characters; the key itself never leaves the server. */
   keyHint: string | null;
+  /** The saved key's first characters, then ****; the whole value never leaves the server. */
+  keyMask: string | null;
   keyUnreadable: boolean;
   secretReady: boolean;
   model: string;
@@ -104,6 +106,7 @@ export class ImageSettingsFlowService {
     const names = row?.updatedBy ? await this.names.namesOf([row.updatedBy]) : null;
     return {
       keyHint: row?.apiKeyHint ?? null,
+      keyMask: row ? maskSecret(this.keyOf(row)) : null,
       keyUnreadable: row ? this.keyOf(row) === null : false,
       secretReady: Boolean(this.config.get('AI_KEY_SECRET')),
       model: row?.model ?? DEFAULT_IMAGE_MODEL,

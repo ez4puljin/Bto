@@ -179,6 +179,12 @@ export class GalleryPictureQueryDto {
 export class ImageSettingsDto {
   @ApiProperty({ type: String, nullable: true, description: "The saved key's last characters" })
   keyHint: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The first characters of the saved key, then ****; never the whole key',
+  })
+  keyMask: string | null;
   @ApiProperty() keyUnreadable: boolean;
   @ApiProperty() secretReady: boolean;
   @ApiProperty() model: string;

@@ -50,6 +50,12 @@ export class TestPictureSettingsDto {
 export class PictureSettingsDto {
   @ApiProperty({ type: String, nullable: true, description: "The saved key's last characters" })
   keyHint: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The first characters of the saved key, then ****; never the whole key',
+  })
+  keyMask: string | null;
 
   @ApiProperty({ description: 'A saved key AI_KEY_SECRET no longer opens' })
   keyUnreadable: boolean;

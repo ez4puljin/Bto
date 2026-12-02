@@ -76475,6 +76475,11 @@
             "nullable": true,
             "description": "The last characters of the key"
           },
+          "keyMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first characters of the saved key, then ****; never the whole key"
+          },
           "keyUnreadable": {
             "type": "boolean",
             "description": "A saved key that AI_KEY_SECRET no longer opens"
@@ -76520,6 +76525,7 @@
           "model",
           "baseUrl",
           "keyHint",
+          "keyMask",
           "keyUnreadable",
           "secretReady",
           "readerReady",
@@ -76900,6 +76906,11 @@
             "nullable": true,
             "description": "The saved key's last characters"
           },
+          "keyMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first characters of the saved key, then ****; never the whole key"
+          },
           "keyUnreadable": {
             "type": "boolean",
             "description": "A saved key AI_KEY_SECRET no longer opens"
@@ -76925,6 +76936,7 @@
         },
         "required": [
           "keyHint",
+          "keyMask",
           "keyUnreadable",
           "secretReady",
           "stampUrl",
@@ -101589,6 +101601,11 @@
             "nullable": true,
             "example": "9f2c"
           },
+          "keyMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first characters of the saved key, then ****; never the whole key"
+          },
           "keyUnreadable": {
             "type": "boolean"
           },
@@ -101611,6 +101628,7 @@
         "required": [
           "hasKey",
           "keyLast4",
+          "keyMask",
           "keyUnreadable",
           "secretReady",
           "enabled",
@@ -113021,6 +113039,11 @@
             "type": "boolean",
             "description": "A saved password ERKHET_KEY_SECRET no longer opens"
           },
+          "passwordMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "**** when a password is saved; none of its characters"
+          },
           "hasApiKey": {
             "type": "boolean",
             "description": "A key is saved; it is never returned"
@@ -113028,6 +113051,11 @@
           "apiKeyUnreadable": {
             "type": "boolean",
             "description": "A saved key ERKHET_KEY_SECRET no longer opens"
+          },
+          "apiKeyMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first characters of the saved key, then ****; never the whole key"
           },
           "companyRegister": {
             "type": "string",
@@ -113067,8 +113095,10 @@
           "username",
           "hasPassword",
           "passwordUnreadable",
+          "passwordMask",
           "hasApiKey",
           "apiKeyUnreadable",
+          "apiKeyMask",
           "companyRegister",
           "nightly",
           "secretReady",
@@ -115437,6 +115467,11 @@
             "type": "boolean",
             "description": "A saved password ERKHET_KEY_SECRET no longer opens"
           },
+          "passwordMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "**** when a password is saved; none of its characters"
+          },
           "secretReady": {
             "type": "boolean",
             "description": "ERKHET_KEY_SECRET is set, so a password can be saved"
@@ -115464,6 +115499,7 @@
           "username",
           "hasPassword",
           "passwordUnreadable",
+          "passwordMask",
           "secretReady",
           "nightly",
           "complete",
@@ -116683,6 +116719,11 @@
             "type": "boolean",
             "description": "A saved password ERKHET_KEY_SECRET no longer opens"
           },
+          "passwordMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "**** when a password is saved; none of its characters"
+          },
           "secretReady": {
             "type": "boolean",
             "description": "ERKHET_KEY_SECRET is set, so a password can be saved"
@@ -116742,6 +116783,7 @@
           "email",
           "hasPassword",
           "passwordUnreadable",
+          "passwordMask",
           "secretReady",
           "enabled",
           "complete",
@@ -118910,6 +118952,16 @@
           "hasAppSecret": {
             "type": "boolean"
           },
+          "pageTokenMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first characters of the saved value, then ****; null when none is saved"
+          },
+          "appSecretMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first characters of the saved value, then ****; null when none is saved"
+          },
           "unreadable": {
             "type": "boolean",
             "description": "A saved value ERKHET_KEY_SECRET no longer opens"
@@ -118948,6 +119000,8 @@
           "pageName",
           "hasPageToken",
           "hasAppSecret",
+          "pageTokenMask",
+          "appSecretMask",
           "unreadable",
           "secretReady",
           "connected",
@@ -122504,6 +122558,11 @@
             "nullable": true,
             "description": "The saved key's last characters"
           },
+          "keyMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "The first characters of the saved key, then ****; never the whole key"
+          },
           "keyUnreadable": {
             "type": "boolean"
           },
@@ -122538,6 +122597,7 @@
         },
         "required": [
           "keyHint",
+          "keyMask",
           "keyUnreadable",
           "secretReady",
           "model",

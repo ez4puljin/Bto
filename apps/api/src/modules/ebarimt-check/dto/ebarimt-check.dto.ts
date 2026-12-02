@@ -469,9 +469,21 @@ export class EbarimtConnectionDto {
   @ApiProperty({ description: 'A password is saved; it is never returned' }) hasPassword!: boolean;
   @ApiProperty({ description: 'A saved password ERKHET_KEY_SECRET no longer opens' })
   passwordUnreadable!: boolean;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '**** when a password is saved; none of its characters',
+  })
+  passwordMask!: string | null;
   @ApiProperty({ description: 'A key is saved; it is never returned' }) hasApiKey!: boolean;
   @ApiProperty({ description: 'A saved key ERKHET_KEY_SECRET no longer opens' })
   apiKeyUnreadable!: boolean;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The first characters of the saved key, then ****; never the whole key',
+  })
+  apiKeyMask!: string | null;
   @ApiProperty({ type: String, nullable: true }) companyRegister!: string | null;
   @ApiProperty() nightly!: boolean;
   @ApiProperty({ description: 'ERKHET_KEY_SECRET is set, so a password and a key can be saved' })

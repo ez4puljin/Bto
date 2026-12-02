@@ -139,6 +139,7 @@ export function PictureSettingsCard() {
                   autoComplete="off"
                   spellCheck={false}
                   className="sm:w-80"
+                  placeholder={view.keyMask ?? undefined}
                   disabled={!view.secretReady}
                   value={key}
                   onChange={(event) => setKey(event.target.value)}

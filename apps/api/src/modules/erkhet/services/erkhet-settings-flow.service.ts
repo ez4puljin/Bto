@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { AppConfig } from '../../../common/config/app-config';
-import { openSealed, seal } from '../../../common/crypto/secret-box';
+import { maskSecret, openSealed, seal } from '../../../common/crypto/secret-box';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -35,6 +35,8 @@ export interface ErkhetSettingsView {
   hasPassword: boolean;
   /** A saved password that ERKHET_KEY_SECRET no longer opens. */
   passwordUnreadable: boolean;
+  /** **** when a password is saved: none of its characters is shown. */
+  passwordMask: string | null;
   /** ERKHET_KEY_SECRET is set, so a password can be saved here. */
   secretReady: boolean;
   nightly: boolean;
@@ -112,6 +114,7 @@ export class ErkhetSettingsFlowService {
       username: row?.username ?? null,
       hasPassword: Boolean(row?.passwordSealed),
       passwordUnreadable: password === null,
+      passwordMask: maskSecret(password, { reveal: false }),
       secretReady: Boolean(this.config.get('ERKHET_KEY_SECRET')),
       nightly: row?.nightly ?? true,
       complete: row ? this.accountOf(row).account !== null : false,

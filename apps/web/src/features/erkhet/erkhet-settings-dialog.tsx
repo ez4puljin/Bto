@@ -180,6 +180,7 @@ function SettingsForm({ view, onClose }: { view: ErkhetSettings; onClose: () => 
           autoComplete="new-password"
           spellCheck={false}
           className="sm:w-80"
+          placeholder={view.hasPassword && !moved ? (view.passwordMask ?? undefined) : undefined}
           disabled={!view.secretReady}
           value={password}
           onChange={(event) => setPassword(event.target.value)}

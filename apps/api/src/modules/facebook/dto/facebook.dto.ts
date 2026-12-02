@@ -10,6 +10,13 @@ const NULL_DATE = { ...DATE, nullable: true } as const;
 const NULL_TEXT = { type: String, nullable: true } as const;
 const WINDOWS = ['OPEN', 'HUMAN_AGENT', 'CLOSED'] as const;
 
+/** A saved secret's mask (owner 2026-12-02): its first characters, then ****; the whole value never. */
+const SECRET_MASK_PROPERTY = {
+  description: 'The first characters of the saved value, then ****; null when none is saved',
+  type: String,
+  nullable: true,
+} as const;
+
 @ApiSchema({ name: 'FacebookSettings' })
 export class FacebookSettingsDto {
   @ApiProperty({ description: 'The webhook path under the public host, for Meta’s dashboard' })
@@ -20,6 +27,8 @@ export class FacebookSettingsDto {
   @ApiProperty(NULL_TEXT) pageName: string | null;
   @ApiProperty() hasPageToken: boolean;
   @ApiProperty() hasAppSecret: boolean;
+  @ApiProperty(SECRET_MASK_PROPERTY) pageTokenMask: string | null;
+  @ApiProperty(SECRET_MASK_PROPERTY) appSecretMask: string | null;
   @ApiProperty({ description: 'A saved value ERKHET_KEY_SECRET no longer opens' })
   unreadable: boolean;
   @ApiProperty({ description: 'ERKHET_KEY_SECRET is set, so secrets can be saved' })

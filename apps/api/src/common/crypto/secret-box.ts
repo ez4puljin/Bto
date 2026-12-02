@@ -45,3 +45,21 @@ export function openSealed(sealed: string, secret: string, context: string): str
     return null;
   }
 }
+
+/** What stands for the hidden rest of a secret on a settings screen. */
+export const SECRET_MASK = '****';
+
+/**
+ * What a settings screen shows of a saved secret (owner 2026-12-02): its first few characters, then
+ * `****`, so the screen tells that a value is saved without revealing it. At most four characters
+ * and never more than a quarter of the value; a password (`reveal: false`) shows none. The whole
+ * value never leaves the server: the mask is made here, from the opened value.
+ */
+export function maskSecret(
+  plain: string | null | undefined,
+  options: { reveal?: boolean } = {},
+): string | null {
+  if (!plain) return null;
+  const shown = options.reveal === false ? 0 : Math.min(4, Math.floor(plain.length / 4));
+  return `${plain.slice(0, shown)}${SECRET_MASK}`;
+}
