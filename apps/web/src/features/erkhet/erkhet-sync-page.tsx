@@ -6,7 +6,7 @@ import {
   type ErkhetSyncIssue,
   type ErkhetSyncKind,
 } from '@tugeel/shared/erkhet';
-import { ArrowLeftRight, RefreshCw, Settings2 } from 'lucide-react';
+import { ArrowLeftRight, CheckCheck, RefreshCw, Settings2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -141,6 +141,7 @@ export function ErkhetSyncPage() {
   const actions = useErkhetActions();
   const action = useAction();
   const [confirming, setConfirming] = useState(false);
+  const [confirmingAll, setConfirmingAll] = useState(false);
   const settingsOpen = params.get('settings') === '1' && canSet;
   const part = params.get('part') === 'ledger' ? 'ledger' : 'check';
 
@@ -221,6 +222,24 @@ export function ErkhetSyncPage() {
     }
   };
 
+  const applyAll = async () => {
+    const done = await action.run(async () => {
+      const result = await actions.applyAll.mutateAsync();
+      toast.success(t('erkhet.applyAll.done', { count: result.applied }));
+      if (result.left + result.stale + result.refused > 0) {
+        toast.warning(
+          t('erkhet.applyAll.left', {
+            left: result.left,
+            stale: result.stale,
+            refused: result.refused,
+          }),
+        );
+      }
+    });
+    if (done) setConfirmingAll(false);
+  };
+  const auto = latest?.summary?.auto;
+
   return (
     <div>
       <PageHeader
@@ -232,6 +251,16 @@ export function ErkhetSyncPage() {
               <Button variant="outline" onClick={() => patch({ settings: '1' })}>
                 <Settings2 />
                 {t('erkhet.settings.open')}
+              </Button>
+            ) : null}
+            {canManage && part === 'check' && latest ? (
+              <Button
+                variant="outline"
+                disabled={running || actions.applyAll.isPending}
+                onClick={() => setConfirmingAll(true)}
+              >
+                <CheckCheck />
+                {t('erkhet.applyAll.button')}
               </Button>
             ) : null}
             {canManage && part === 'check' ? (
@@ -304,6 +333,13 @@ export function ErkhetSyncPage() {
                   ? t('erkhet.neverChecked')
                   : null}
             </p>
+            {auto ? (
+              <p className="text-sm text-muted-foreground">
+                {auto.failed
+                  ? t('erkhet.applyAll.autoFailed')
+                  : t('erkhet.applyAll.auto', { applied: auto.applied, left: auto.left })}
+              </p>
+            ) : null}
           </div>
 
           {summary ? (
@@ -446,6 +482,16 @@ export function ErkhetSyncPage() {
               onClose={() => setConfirming(false)}
             />
           ) : null}
+          <ConfirmDialog
+            open={confirmingAll}
+            title={t('erkhet.applyAll.button')}
+            description={t('erkhet.applyAll.confirm')}
+            confirmLabel={t('erkhet.apply.confirmLabel')}
+            pending={actions.applyAll.isPending}
+            problem={action.problem}
+            onConfirm={() => void applyAll()}
+            onClose={() => setConfirmingAll(false)}
+          />
         </>
       ) : null}
       {settingsOpen ? <ErkhetSettingsDialog onClose={() => patch({ settings: null })} /> : null}

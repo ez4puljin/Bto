@@ -15,6 +15,7 @@ export type ErkhetListSummary = Schemas['ErkhetListSummary'];
 export type ErkhetItem = Schemas['ErkhetItem'];
 export type ErkhetApplyResult = Schemas['ErkhetApplyResult'];
 export type ErkhetApplyRequest = Schemas['ErkhetApplyRequest'];
+export type ErkhetAutoSummary = Schemas['ErkhetAutoSummary'];
 
 const KEYS = {
   settings: ['erkhet', 'settings'] as const,
@@ -114,6 +115,11 @@ export function useErkhetActions() {
     apply: useMutation({
       mutationFn: async (body: ErkhetApplyRequest) =>
         unwrap(await api.POST('/api/v1/erkhet/sync/apply', { body })),
+      onSettled: () => queryClient.invalidateQueries({ queryKey: KEYS.items }),
+    }),
+    /** «Бүгдийг тааруулах» (ADR-0277): the full sync now, as the night runs it. */
+    applyAll: useMutation({
+      mutationFn: async () => unwrap(await api.POST('/api/v1/erkhet/sync/apply-all')),
       onSettled: () => queryClient.invalidateQueries({ queryKey: KEYS.items }),
     }),
   };

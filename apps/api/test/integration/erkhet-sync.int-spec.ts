@@ -241,7 +241,7 @@ describe('Erkhet sync check', () => {
         summary: Record<
           'customers' | 'products',
           { erkhet: number; bto: number; agreed: number; issues: Record<string, number> }
-        >;
+        > & { auto?: { applied: number; failed: boolean } };
       } | null;
       failed: { id: number; failure: string } | null;
     };
@@ -1075,6 +1075,88 @@ describe('Erkhet sync check', () => {
     expect(erxes.writes).toBe(0);
   });
 
+  it('brings everything Erkhet settles to Bto at once, by code where barcodes fail (ADR-0277)', async () => {
+    const catalog = catalogApi(app, admin);
+    const drinks = await catalog.category('Ундаа');
+    const pcs = await catalog.uomId('PCS');
+    // A Bto product without a barcode: Erkhet's barcode is unknown to Bto, its code settles it.
+    const bare = await catalog.product({
+      sku: '410001',
+      name: 'Баркодгүй ундаа',
+      categoryId: drinks,
+      baseUomId: pcs,
+      baseBarcodes: [],
+    });
+    await pricingApi(app, admin).terms(bare.id, '500', profile, null);
+    erxes.down = true;
+    erkhet.items = await fullItemSheet([
+      { code: '900001', name: 'Кола 0.5л', category: 'Ундаа', barcodes: EAN_A, price: 1700 },
+      {
+        code: '410001',
+        name: 'Баркодгүй ундаа',
+        category: 'Ундаа',
+        barcodes: '8690000000050',
+        price: 600,
+      },
+      {
+        code: '410002',
+        name: 'Шинэ шоколад',
+        category: 'Ундаа',
+        barcodes: '8690000000067',
+        price: 1100,
+      },
+      // Bto's 100001 is another product with barcodes of its own: left for a person.
+      { code: '100001', name: 'Өөр нэр', category: 'Ундаа', barcodes: '8690000000074', price: 300 },
+    ]);
+    erkhet.customers = await customerSheet([
+      ['50002', 'Эрхэтийн нэр', '501', '1-р хороо', ''],
+      ['50010', 'Арав дэлгүүр', '501', '1-р хороо', '99112244'],
+    ]);
+    expect(await check()).toMatchObject({ status: 'DONE' });
+    const priced = (await items({ kind: 'PRODUCT', issue: 'PRICE_DIFFERS' })).data;
+    expect(priced.find((one) => one.erkhetCode === '410001')?.btoId).toBe(bare.id);
+    const named = await sql.query<{ name: string }>('SELECT name FROM customers WHERE id = $1', [
+      renamed.id,
+    ]);
+
+    await http().post('/api/v1/erkhet/sync/apply-all').set(bearer(reader)).expect(403);
+    const result = await http()
+      .post('/api/v1/erkhet/sync/apply-all')
+      .set(bearer(admin))
+      .expect(200);
+    expect(result.body).toMatchObject({ failed: false, left: 1 });
+    expect((result.body as { applied: number }).applied).toBeGreaterThanOrEqual(3);
+
+    expect(await priceOf(bare.id)).toBe('600.00');
+    expect(await priceOf(cola.id)).toBe('1700.00');
+    const added = await sql.query<{ id: string; category_id: string }>(
+      `SELECT id, category_id FROM products WHERE name = 'Шинэ шоколад'`,
+    );
+    expect(added.rows).toHaveLength(1);
+    expect(Number(added.rows[0]?.category_id)).toBe(drinks);
+    expect(await priceOf(Number(added.rows[0]?.id))).toBe('1100.00');
+    // No second product under a new code for an Erkhet code Bto holds under another name.
+    expect((await sql.query(`SELECT 1 FROM products WHERE name = 'Өөр нэр'`)).rows).toHaveLength(0);
+    const left = (await items({ kind: 'PRODUCT', issue: 'MISSING_IN_BTO', open: 'true' })).data;
+    expect(left.map((one) => one.erkhetCode)).toEqual(['100001']);
+    expect((await sql.query(`SELECT 1 FROM customers WHERE code = '50010'`)).rows).toHaveLength(1);
+    // A customer's name stays Bto's.
+    expect(
+      (await sql.query<{ name: string }>('SELECT name FROM customers WHERE id = $1', [renamed.id]))
+        .rows[0]?.name,
+    ).toBe(named.rows[0]?.name);
+    // Changes are the person's: audited, and the rows marked as theirs.
+    const marks = await sql.query<{ resolved_by: string | null }>(
+      `SELECT DISTINCT resolved_by FROM erkhet_sync_items
+       WHERE run_id = (SELECT max(id) FROM erkhet_sync_runs) AND resolution IS NOT NULL`,
+    );
+    expect(marks.rows.every((row) => row.resolved_by !== null)).toBe(true);
+    // A second run finds nothing more to do.
+    const again = await http().post('/api/v1/erkhet/sync/apply-all').set(bearer(admin)).expect(200);
+    expect(again.body).toMatchObject({ applied: 0, left: 1 });
+    erxes.down = false;
+  });
+
   it('says why a check failed and keeps the last good one on the page', async () => {
     const good = (await overview()).latest;
     erkhet.password = 'changed-in-erkhet';
@@ -1105,6 +1187,14 @@ describe('Erkhet sync check', () => {
     });
     expect(await flow.execute(night.runId ?? 0)).toEqual({ status: 'DONE' });
     expect((await overview()).latest).toMatchObject({ id: night.runId, trigger: 'NIGHTLY' });
+    // The full sync follows the night's check, as the job's, and its counts join the run's
+    // (ADR-0277).
+    expect((await overview()).latest?.summary.auto).toMatchObject({ failed: false });
+    const marks = await sql.query<{ resolved_by: string | null }>(
+      `SELECT resolved_by FROM erkhet_sync_items WHERE run_id = $1 AND resolution = 'APPLIED'`,
+      [night.runId],
+    );
+    expect(marks.rows.every((row) => row.resolved_by === null)).toBe(true);
     expect(await sync.startNightly(actor)).toEqual({ started: false, reason: 'ALREADY_TODAY' });
 
     await http()

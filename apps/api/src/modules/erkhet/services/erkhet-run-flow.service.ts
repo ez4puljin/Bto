@@ -8,9 +8,16 @@ import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { ErkhetError, ErkhetGateway } from '../../../integrations/erkhet';
 import { CatalogImportService } from '../../catalog';
+import { systemActor } from '../../identity';
 import { CustomerCategoriesService, CustomersService } from '../../partners';
 import { ProductPricesService } from '../../pricing';
-import { type ErkhetRunSummary, erkhetSyncItems, erkhetSyncRuns } from '../schema';
+import {
+  type ErkhetAutoSummary,
+  type ErkhetRunSummary,
+  erkhetSyncItems,
+  erkhetSyncRuns,
+} from '../schema';
+import { ErkhetApplyService } from './erkhet-apply.service';
 import {
   compareCustomers,
   compareProducts,
@@ -25,7 +32,8 @@ const INSERT_CHUNK = 500;
 /**
  * One check, in the worker (ADR-0203 #5): signs in to Erkhet and downloads its two lists with no
  * transaction open, reads Bto's side through the owning modules, compares, and writes the rows
- * that differ in one transaction. Nothing is written to Erkhet and nothing in Bto changes here.
+ * that differ in one transaction. Nothing is written to Erkhet. After the night's check the full
+ * sync brings Bto to Erkhet (ADR-0277) through `ErkhetApplyService`, and its counts join the run's.
  *
  * pg-boss delivers at least once: a check that already ended is left alone, and one found RUNNING
  * (its worker died) simply runs again, since it writes nothing before its last transaction.
@@ -42,6 +50,7 @@ export class ErkhetRunFlowService {
     private readonly categories: CustomerCategoriesService,
     private readonly catalog: CatalogImportService,
     private readonly prices: ProductPricesService,
+    private readonly applier: ErkhetApplyService,
   ) {}
 
   async execute(runId: number): Promise<{ status: string; failure?: ErkhetFailure }> {
@@ -51,12 +60,13 @@ export class ErkhetRunFlowService {
       .where(
         and(eq(erkhetSyncRuns.id, runId), inArray(erkhetSyncRuns.status, ['QUEUED', 'RUNNING'])),
       )
-      .returning({ id: erkhetSyncRuns.id });
+      .returning({ id: erkhetSyncRuns.id, trigger: erkhetSyncRuns.trigger });
     if (!claimed) return { status: 'SKIPPED' };
     try {
       const found = await this.compare();
       if ('failure' in found) return await this.fail(runId, found.failure);
       await this.finish(runId, found.items, found.summary);
+      if (claimed.trigger === 'NIGHTLY') await this.syncAll(runId, found.summary);
       return { status: 'DONE' };
     } catch (error: unknown) {
       this.logger.error({ runId, err: error }, 'the Erkhet check failed');
@@ -158,6 +168,33 @@ export class ErkhetRunFlowService {
           .where(and(lt(erkhetSyncRuns.id, oldest), sql`${erkhetSyncRuns.itemCount} > 0`));
       }
     });
+  }
+
+  /**
+   * The full sync after the night's check (ADR-0277). The check stands whatever happens here: a
+   * failure is logged and counted, and the rows it did not reach stay open for the next night or
+   * a person. Changes are audited as the job's.
+   */
+  private async syncAll(runId: number, summary: ErkhetRunSummary): Promise<void> {
+    let auto: ErkhetAutoSummary | null;
+    try {
+      auto = await this.applier.applyAll(systemActor('job:erkhet.sync'));
+    } catch (error: unknown) {
+      this.logger.error({ runId, err: error }, 'the Erkhet full sync failed');
+      auto = {
+        applied: 0,
+        stale: 0,
+        refused: 0,
+        left: 0,
+        failed: true,
+        at: new Date().toISOString(),
+      };
+    }
+    if (!auto) return;
+    await this.db
+      .update(erkhetSyncRuns)
+      .set({ summary: { ...summary, auto } })
+      .where(eq(erkhetSyncRuns.id, runId));
   }
 
   private async fail(runId: number, failure: ErkhetFailure) {

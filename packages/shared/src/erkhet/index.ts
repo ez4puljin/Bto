@@ -67,6 +67,22 @@ export function erkhetIssueAppliable(kind: ErkhetSyncKind, issue: ErkhetSyncIssu
   return issue === 'PRICE_DIFFERS' || issue === 'MISSING_IN_BTO' || issue === 'NO_BTO_PRICE';
 }
 
+/**
+ * What the full sync brings to Erkhet by itself after each night's check, and «Бүгдийг тааруулах»
+ * at once (ADR-0277, owner 2026-12-02: «Шөнө бүр, Эрхэт ялна»), in this order: prices, prices of
+ * unpriced products, missing customers, missing products. A customer's name stays Bto's; nothing
+ * is switched off or deleted; the rest is left for a person.
+ */
+export const ERKHET_AUTO_ISSUES: readonly (readonly [ErkhetSyncKind, ErkhetSyncIssue])[] = [
+  ['PRODUCT', 'PRICE_DIFFERS'],
+  ['PRODUCT', 'NO_BTO_PRICE'],
+  ['CUSTOMER', 'MISSING_IN_BTO'],
+  ['PRODUCT', 'MISSING_IN_BTO'],
+];
+
+/** The price profile the full sync gives a product erxes does not settle (ADR-0277). */
+export const ERKHET_AUTO_PROFILE_NAME = 'Үндсэн';
+
 /** What a product row of «Bto-д тааруулах» takes beyond Erkhet's cells (ADR-0222, ADR-0223). */
 export type ErkhetApplyChoice = 'categoryId' | 'profileId';
 

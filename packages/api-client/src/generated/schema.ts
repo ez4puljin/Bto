@@ -10976,6 +10976,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The newest APK of an app. It answers with a redirect to the release's own file name (below): the
+         *     apps installed today ask this address, and the download they follow is the one Cloudflare keeps.
+         */
         get: operations["AppReleases_download"];
         put?: never;
         post?: never;
@@ -13063,6 +13067,26 @@ export interface paths {
         put?: never;
         /** Brings Bto to Erkhet for the chosen rows, or for every open row of one issue. */
         post: operations["Erkhet_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erkhet/sync/apply-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Бүгдийг тааруулах» (ADR-0277): the full sync now, on the latest finished check, as the night
+         *     runs it after its own; 409 ERKHET_RUN_SUPERSEDED when no check has finished.
+         */
+        post: operations["Erkhet_applyAll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -31194,9 +31218,25 @@ export interface components {
                 [key: string]: number;
             };
         };
+        ErkhetAutoSummary: {
+            /** @description Rows brought to Erkhet */
+            applied: number;
+            /** @description Bto changed since the check: left alone */
+            stale: number;
+            /** @description A rule of Bto refused the change */
+            refused: number;
+            /** @description Open rows left for a person */
+            left: number;
+            /** @description The full sync stopped on an error */
+            failed: boolean;
+            /** Format: date-time */
+            at: string;
+        };
         ErkhetRunSummary: {
             customers: components["schemas"]["ErkhetListSummary"];
             products: components["schemas"]["ErkhetListSummary"];
+            /** @description What the full sync did after the night's check (ADR-0277) */
+            auto?: components["schemas"]["ErkhetAutoSummary"];
         };
         ErkhetRun: {
             id: number;
@@ -64105,6 +64145,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErkhetApplyResult"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Erkhet_applyAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetAutoSummary"];
                 };
             };
             /** @description RFC 9457 problem details */

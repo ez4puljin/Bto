@@ -68,12 +68,14 @@ export class ErkhetJobsBootstrap implements OnApplicationBootstrap {
   }
 }
 
-/** The worker's side: the check itself and the night's schedule. */
+/** The worker's side: the check itself, the night's schedule and the full sync after it. */
 @Module({
-  imports: [...IMPORTS, JobsWorkerModule],
+  // ADR-0277: the full sync after the night's check files new products as erxes files them.
+  imports: [...IMPORTS, ErxesFactsModule, JobsWorkerModule],
   providers: [
     ErkhetSettingsFlowService,
     ErkhetSyncService,
+    ErkhetApplyService,
     ErkhetRunFlowService,
     ErkhetLedgerService,
     ErkhetLedgerFlowService,
