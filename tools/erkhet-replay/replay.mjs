@@ -290,6 +290,9 @@ const today = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ulaanbaatar' }).format(new Date());
 
 const sum = (values) => values.reduce((a, b) => a + b, 0);
+/** A decimal string in whole thousandths / hundredths, without float drift. */
+const thousandths = (value) => Math.round(Number.parseFloat(value) * 1000);
+const cents = (value) => Math.round(Number.parseFloat(value) * 100);
 /** A count as Bto takes it: base units, three places. */
 const qty = (count) => Number.parseFloat(count).toFixed(3);
 
@@ -360,27 +363,63 @@ async function receipt(api, doc, key) {
     },
     `${key}/create`,
   );
-  const detail = await api.request(
-    'POST',
-    `/receipts/${created.id}/post`,
-    undefined,
-    `${key}/post`,
-  );
-  if (detail.costingStatus !== 'COSTED') {
-    await api.request(
-      'PUT',
-      `/receipts/${created.id}/costs`,
-      {
-        costingVersion: detail.costingVersion,
-        lines: detail.lines.map((line) => ({
-          lineId: line.id,
-          unitPrice: Number.parseFloat(
-            lines.find((own) => own.productUnitId === line.productUnitId)?.unitPrice ?? '0',
-          ).toFixed(2),
-        })),
-      },
-      `${key}/costs`,
+  // The delivery note's totals (ADR-0115): Σ base pieces and Σ line amounts, as the lines hold them.
+  let detail = await api.get(`/receipts/${created.id}`);
+  if (detail.status === 'DRAFT') {
+    const noteQty = sum(detail.lines.map((line) => thousandths(line.qtyBase)));
+    const noteAmount = sum(
+      detail.lines.map((line) =>
+        line.docAmount != null
+          ? cents(line.docAmount)
+          : Math.round(
+              Number.parseFloat(line.docUnitPrice ?? '0') *
+                Number.parseFloat(line.enteredQty) *
+                100,
+            ),
+      ),
     );
+    // Dated today: the books' accounts (posting rules) of an October date point at closed accounts
+    // (ACCOUNT_ROLE_MISSING), and Bto books everything else of the replay today as well.
+    await api.request(
+      'PATCH',
+      `/receipts/${created.id}`,
+      {
+        supplierDocDate: today(),
+        noteTotalQty: detail.noteTotalQty ?? (noteQty / 1000).toFixed(3),
+        noteTotalAmount: detail.noteTotalAmount ?? (noteAmount / 100).toFixed(2),
+      },
+      `${key}/draft-today`,
+    );
+    detail = await api.request('POST', `/receipts/${created.id}/post`, undefined, `${key}/post`);
+  }
+  if (detail.costingStatus !== 'COSTED') {
+    try {
+      await api.request(
+        'PUT',
+        `/receipts/${created.id}/costs`,
+        {
+          costingVersion: detail.costingVersion,
+          lines: detail.lines.map((line) => ({
+            lineId: line.id,
+            // The line's own amount, so the costing equals the note to the tugrik.
+            ...(line.docAmount != null
+              ? { amount: Number.parseFloat(line.docAmount).toFixed(2) }
+              : {
+                  unitPrice: Number.parseFloat(
+                    line.docUnitPrice ??
+                      lines.find((own) => own.productUnitId === line.productUnitId)?.unitPrice ??
+                      '0',
+                  ).toFixed(2),
+                }),
+          })),
+        },
+        `${key}/costs`,
+      );
+    } catch (error) {
+      // Posted by the first runs with October's date: in stock at the provisional cost, not costed.
+      if (error.code === 'ACCOUNT_ROLE_MISSING') return { id: created.id, uncosted: error.code };
+      throw error;
+    }
   }
   return { id: created.id };
 }
@@ -405,9 +444,50 @@ async function move(api, doc, key) {
     },
     `${key}/create`,
   );
-  await api.request('POST', `/transfers/${created.id}/ship`, { lines: [] }, `${key}/ship`);
-  await api.request('POST', `/transfers/${created.id}/receive`, { lines: [] }, `${key}/receive`);
-  return { id: created.id };
+  let transfer = await api.get(`/transfers/${created.id}`);
+  if (transfer.status === 'CANCELLED') return { id: created.id, cancelled: 'no stock' };
+  if (transfer.status === 'DRAFT') {
+    // Each line leaves the source shelf holding most of it, as much as is there (never below zero).
+    const counts = [];
+    let short = 0;
+    for (const line of transfer.lines) {
+      const want =
+        Number.parseFloat(line.requestedQty) * Number.parseFloat(line.requestFactor ?? '1');
+      const bin = (await shelves(api, line.productId, doc.warehouse.id))[0];
+      const ship = bin ? Math.min(bin.onHand, want) : 0;
+      if (ship < want) short += 1;
+      counts.push(
+        ship > 0
+          ? {
+              lineId: line.id,
+              productUnitId: line.baseUnitId,
+              qty: ship.toFixed(3),
+              binId: bin.binId,
+            }
+          : { lineId: line.id, productUnitId: line.baseUnitId, qty: '0' },
+      );
+    }
+    if (!counts.some((count) => count.qty !== '0')) {
+      await api.request(
+        'POST',
+        `/transfers/${created.id}/cancel`,
+        { reason: `${PIPELINE}: үлдэгдэл хүрэлцээгүй` },
+        `${key}/cancel`,
+      );
+      return { id: created.id, cancelled: 'no stock' };
+    }
+    transfer = await api.request(
+      'POST',
+      `/transfers/${created.id}/ship`,
+      { lines: counts },
+      `${key}/ship-counted`,
+    );
+    transfer.short = short;
+  }
+  if (transfer.status === 'SHIPPED') {
+    await api.request('POST', `/transfers/${created.id}/receive`, { lines: [] }, `${key}/receive`);
+  }
+  return { id: created.id, short: transfer.short ?? 0 };
 }
 
 /** One line per product (Bto keeps one line of a product per document). */
@@ -440,41 +520,93 @@ async function wholesale(api, doc, key, pipeline) {
     },
     `${key}/create`,
   );
-  const moveTo = (action) =>
+  const moveTo = (action, extra = {}) =>
     api.request(
       'POST',
       `/sales-orders/${created.id}/move`,
-      { stageId: stage(action) },
+      { stageId: stage(action), ...extra },
       `${key}/move/${action}`,
     );
-  await moveTo('CONFIRM');
-  await moveTo('PICK');
-  const order = await api.get(`/sales-orders/${created.id}`);
+  let order = await api.get(`/sales-orders/${created.id}`);
+  if (order.status === 'DRAFT' || order.status === 'SUBMITTED') {
+    await moveTo('CONFIRM');
+    order = await api.get(`/sales-orders/${created.id}`);
+  }
+  if (order.status === 'CANCELLED') return { id: created.id, cancelled: 'no stock' };
+  if (order.status === 'DELIVERED') return { id: created.id };
   const info = await api.get(`/sales-orders/${created.id}/pick-info`);
-  const picks = order.lines.map((line) => {
+  const picks = [];
+  for (const line of order.lines) {
     const proposal = info.find((row) => row.lineId === line.id);
     const bins = (proposal?.bins ?? []).sort(
       (a, b) => Number.parseFloat(b.onHand) - Number.parseFloat(a.onHand),
     );
-    const bin = bins.find((row) => row.id === proposal?.proposedBinId) ?? bins[0];
+    const bin = bins[0];
     const have = bin ? Number.parseFloat(bin.onHand) : 0;
     const want = Number.parseFloat(line.qtyBase);
-    return { lineId: line.id, qty: Math.max(0, Math.min(have, want)).toFixed(3), binId: bin?.id };
-  });
-  const usable = picks.filter((pick) => pick.binId !== undefined);
-  if (!usable.some((pick) => Number.parseFloat(pick.qty) > 0)) {
-    await api.request(
-      'POST',
-      `/sales-orders/${created.id}/move`,
-      { stageId: stage('CANCEL'), reason: 'Эрхэт туршилт: үлдэгдэл хүрэлцээгүй' },
-      `${key}/cancel`,
-    );
+    const qtyPicked = Math.max(0, Math.min(have, want));
+    // A line with nothing to pick is still named once, at 0, on a shelf of its warehouse.
+    const binId =
+      qtyPicked > 0
+        ? bin.id
+        : (proposal?.proposedBinId ?? bin?.id ?? (await anyShelf(api, line.warehouseId)));
+    picks.push({ lineId: line.id, qty: qtyPicked.toFixed(3), binId, want });
+  }
+  const nothing = !picks.some((pick) => Number.parseFloat(pick.qty) > 0);
+  if (nothing && order.status === 'CONFIRMED') {
+    // Cancelled while confirmed: a picking order can no longer be cancelled.
+    await moveTo('CANCEL', { reason: `${PIPELINE}: үлдэгдэл хүрэлцээгүй` });
     return { id: created.id, cancelled: 'no stock' };
   }
-  await api.request('POST', `/sales-orders/${created.id}/pick`, { lines: usable }, `${key}/pick`);
+  if (order.status === 'CONFIRMED') {
+    await moveTo('PICK');
+    order = await api.get(`/sales-orders/${created.id}`);
+  }
+  if (order.status === 'PICKING') {
+    if (nothing) {
+      // Left from the first run (picking with no stock): waits until goods come in.
+      return { id: created.id, waiting: 'no stock' };
+    }
+    await api.request(
+      'POST',
+      `/sales-orders/${created.id}/pick`,
+      { lines: picks.map(({ lineId, qty, binId }) => ({ lineId, qty, binId })) },
+      `${key}/pick-all`,
+    );
+    order = await api.get(`/sales-orders/${created.id}`);
+  }
+  if (order.status !== 'PACKED') {
+    throw new Error(`order ${created.id} is ${order.status} after picking`);
+  }
   await moveTo('SALE');
-  const short = sum(picks.map((pick, at) => (pick.qty === qty(lines[at]?.count ?? '0') ? 0 : 1)));
+  const short = picks.filter((pick) => Number.parseFloat(pick.qty) < pick.want).length;
   return { id: created.id, short };
+}
+
+/** Shelves of a warehouse holding a product, sellable, most first (base units). */
+async function shelves(api, productId, warehouseId) {
+  const stock = await api.get(`/stock/products/${productId}`);
+  const by = new Map();
+  for (const bin of stock.bins ?? []) {
+    if (bin.warehouseId !== warehouseId || !bin.sellable) continue;
+    by.set(bin.binId, (by.get(bin.binId) ?? 0) + Number.parseFloat(bin.onHand));
+  }
+  return [...by]
+    .map(([binId, onHand]) => ({ binId, onHand }))
+    .filter((bin) => bin.onHand > 0)
+    .sort((a, b) => b.onHand - a.onHand);
+}
+
+const anyShelves = new Map();
+/** Some shelf of a warehouse, for a line picked at 0. */
+async function anyShelf(api, warehouseId) {
+  if (!anyShelves.has(warehouseId)) {
+    const page = await api.get(`/bins?warehouseId=${warehouseId}`);
+    const rows = Array.isArray(page) ? page : page.data;
+    if (!rows?.length) throw new Error(`warehouse ${warehouseId} has no shelf`);
+    anyShelves.set(warehouseId, rows[0].id);
+  }
+  return anyShelves.get(warehouseId);
 }
 
 async function runDay(api, options) {
@@ -494,7 +626,7 @@ async function runDay(api, options) {
   for (const doc of docs) {
     if (written >= limit) break;
     const key = `${doc.date}/${doc.key}`;
-    if (done.has(key)) continue;
+    if (done.has(key) && !done.data[key].failed && !done.data[key].waiting) continue;
     if (doc.type === 'POS_SALE') {
       tally.POS_SALE_waiting = (tally.POS_SALE_waiting ?? 0) + 1;
       continue;
@@ -509,7 +641,19 @@ async function runDay(api, options) {
       console.log(`  ${doc.type} ${doc.billNumber}: ${outcome.failed}`);
     }
     await done.mark(key, { type: doc.type, ...outcome });
-    const name = outcome.failed ? 'failed' : outcome.skipped ? 'skipped' : 'made';
+    const name = outcome.failed
+      ? 'failed'
+      : outcome.skipped
+        ? 'skipped'
+        : outcome.cancelled
+          ? 'cancelled'
+          : outcome.uncosted
+            ? 'uncosted'
+            : outcome.waiting
+              ? 'waiting'
+              : outcome.short
+                ? 'short'
+                : 'made';
     tally[`${doc.type}_${name}`] = (tally[`${doc.type}_${name}`] ?? 0) + 1;
     written += 1;
     if (written % 25 === 0) console.log(`  … ${written}`, JSON.stringify(tally));
@@ -561,7 +705,7 @@ async function opening(api, options) {
     // An adjustment holds at most 500 lines.
     for (let part = 0; part * 500 < lines.length; part += 1) {
       const key = `opening/${warehouse.id}/${part}`;
-      if (done.has(key)) continue;
+      if (done.has(key) && !done.data[key].failed && !done.data[key].waiting) continue;
       const chunk = lines.slice(part * 500, part * 500 + 500);
       const created = await api.request(
         'POST',
