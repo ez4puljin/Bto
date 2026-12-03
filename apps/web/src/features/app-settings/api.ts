@@ -111,3 +111,36 @@ export function useStaffAssortmentMutations() {
     }),
   };
 }
+
+export type StaffAppMenuPerson = Schemas['StaffAppMenuPerson'];
+
+const STAFF_APP_MENUS_KEY = ['app-settings', 'staff-menus'] as const;
+
+/** Every active staff member's staff-app menus, by position and on their own (ADR-0278). */
+export function useStaffAppMenus() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: STAFF_APP_MENUS_KEY,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/staff-app-menus', { signal })),
+    select: (page) => page.data,
+  });
+}
+
+/** Replaces one person's own menu rights; the answer replaces their row. */
+export function useSaveStaffAppMenus() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      userId: number;
+      permissions: StaffAppMenuPerson['extraPermissions'];
+    }) =>
+      unwrap(
+        await api.PUT('/api/v1/staff-app-menus/{userId}', {
+          params: { path: { userId: input.userId } },
+          body: { permissions: input.permissions },
+        }),
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: STAFF_APP_MENUS_KEY }),
+  });
+}

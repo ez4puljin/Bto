@@ -147,6 +147,29 @@ export const userRoles = pgTable(
 );
 
 /**
+ * Rights given to one person on top of their position's (ADR-0278): only the staff app's menu
+ * rights (`STAFF_APP_MENU_PERMISSIONS`), ticked by ADMIN on «Апп → Ажилтны аппын цэс». The guard
+ * reads them with the roles' rights; a person's position stays their access otherwise.
+ */
+export const userExtraPermissions = pgTable(
+  'user_extra_permissions',
+  {
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    permissionCode: text('permission_code')
+      .notNull()
+      .references(() => permissions.code, { onDelete: 'cascade' }),
+    grantedBy: bigint('granted_by', { mode: 'number' }).references(() => users.id),
+    grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.permissionCode] }),
+    index('user_extra_permissions_permission_code_idx').on(t.permissionCode),
+  ],
+);
+
+/**
  * A user's roles inside one Finance Core company (ADR-0075 #8, ADR-0076): no row, no access to that
  * company's books. This installation books into one company (`bto.company_code`), so every write of
  * `user_roles` mirrors itself here for it (ADR-0084). `company_code` is the core's company code, not

@@ -1421,6 +1421,97 @@
         ]
       }
     },
+    "/api/v1/staff-app-menus": {
+      "get": {
+        "operationId": "StaffAppMenus_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffAppMenuPersonList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/v1/staff-app-menus/{userId}": {
+      "put": {
+        "operationId": "StaffAppMenus_setExtras",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffAppMenuExtrasRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffAppMenuPerson"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/branches": {
       "get": {
         "operationId": "Org_branches",
@@ -61163,6 +61254,104 @@
             }
           }
         }
+      },
+      "StaffAppMenuPosition": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "description": "A system role's code"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "The position's name"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "StaffAppMenuPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffAppMenuPosition"
+            }
+          },
+          "admin": {
+            "type": "boolean",
+            "description": "ADMIN: every menu"
+          },
+          "positionPermissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            }
+          },
+          "extraPermissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "username",
+          "positions",
+          "admin",
+          "positionPermissions",
+          "extraPermissions"
+        ]
+      },
+      "StaffAppMenuPersonList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffAppMenuPerson"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "StaffAppMenuExtrasRequest": {
+        "type": "object",
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            }
+          }
+        },
+        "required": [
+          "permissions"
+        ]
       },
       "Branch": {
         "type": "object",

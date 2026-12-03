@@ -57,6 +57,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.role_permissions': copy(),
   'public.role_permission_overrides': copy(),
   'public.user_roles': copy(),
+  'public.user_extra_permissions': copy(),
   'public.user_company_roles': copy(),
   'public.user_scopes': copy(),
   'public.branches': copy(),

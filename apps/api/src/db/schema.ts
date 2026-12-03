@@ -19,6 +19,7 @@ export {
   screenUsageSeen,
   settings,
   userCompanyRoles,
+  userExtraPermissions,
   userRoles,
   userScopes,
   users,

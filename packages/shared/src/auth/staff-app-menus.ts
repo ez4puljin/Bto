@@ -1,0 +1,107 @@
+import type { Permission } from './index';
+
+/**
+ * The staff app's menus that a right opens (ADR-0174, ADR-0278): what «Апп → Ажилтны аппын цэс»
+ * shows per person and the only rights it may add to one person on top of their position. The
+ * phone draws its «Цэс» from the same rights (`apps/mobile/src/staff/menu.ts`); a menu without a
+ * right here is everyone's.
+ */
+export type StaffAppMenuKey =
+  | 'rep'
+  | 'visits'
+  | 'picking'
+  | 'loading'
+  | 'transfers'
+  | 'receivings'
+  | 'expiry'
+  | 'counts'
+  | 'stockProblems'
+  | 'facilityChecks'
+  | 'cleaningPhotos'
+  | 'approvalCode'
+  | 'voidReviews'
+  | 'handover'
+  | 'shelfPhotos'
+  | 'labels'
+  | 'productNew'
+  | 'attendance'
+  | 'attendanceRequests'
+  | 'attendanceHistory'
+  | 'payroll'
+  | 'community'
+  | 'notices'
+  | 'news'
+  | 'polls'
+  | 'calendar'
+  | 'thanks'
+  | 'feedback'
+  | 'location'
+  | 'myDetails'
+  | 'repNotifications'
+  | 'repSettings'
+  | 'profile';
+
+export interface StaffAppMenuRight {
+  permission: Permission;
+  menus: readonly StaffAppMenuKey[];
+}
+
+/** A right and the menus it opens on the phone, in the order the phone's «Ажил» draws them. */
+export const STAFF_APP_MENU_RIGHTS: readonly StaffAppMenuRight[] = [
+  { permission: 'sales.orders.rep', menus: ['rep', 'visits', 'repNotifications', 'repSettings'] },
+  { permission: 'sales.orders.pick', menus: ['picking'] },
+  { permission: 'sales.orders.load', menus: ['loading'] },
+  { permission: 'inventory.transfers.manage', menus: ['transfers', 'labels'] },
+  { permission: 'inventory.store_receivings.manage', menus: ['receivings'] },
+  { permission: 'inventory.store_receivings.approve', menus: ['receivings'] },
+  { permission: 'problems.count', menus: ['stockProblems'] },
+  { permission: 'facility.checks.record', menus: ['facilityChecks', 'cleaningPhotos', 'handover'] },
+  { permission: 'facility.photos.take', menus: ['cleaningPhotos'] },
+  { permission: 'pos.approval.codes', menus: ['approvalCode'] },
+  { permission: 'pos.voids.review', menus: ['voidReviews'] },
+  { permission: 'facility.shelf.photos', menus: ['shelfPhotos'] },
+  { permission: 'catalog.products.register', menus: ['productNew'] },
+];
+
+/** The menus every staff member sees whatever their position. */
+export const STAFF_APP_COMMON_MENUS: readonly StaffAppMenuKey[] = [
+  'expiry',
+  'counts',
+  'attendance',
+  'attendanceRequests',
+  'attendanceHistory',
+  'payroll',
+  'community',
+  'notices',
+  'news',
+  'polls',
+  'calendar',
+  'thanks',
+  'feedback',
+  'location',
+  'myDetails',
+  'profile',
+];
+
+/** The rights «Ажилтны аппын цэс» may add to one person. */
+export const STAFF_APP_MENU_PERMISSIONS: readonly Permission[] = [
+  ...new Set(STAFF_APP_MENU_RIGHTS.map((right) => right.permission)),
+];
+
+export function isStaffAppMenuPermission(value: unknown): value is Permission {
+  return (
+    typeof value === 'string' && (STAFF_APP_MENU_PERMISSIONS as readonly string[]).includes(value)
+  );
+}
+
+/** The right-bound menus these rights open, each once, in the catalogue's order. */
+export function staffAppMenusOf(rights: Iterable<string>): StaffAppMenuKey[] {
+  const held = new Set(rights);
+  return [
+    ...new Set(
+      STAFF_APP_MENU_RIGHTS.filter((right) => held.has(right.permission)).flatMap(
+        (right) => right.menus,
+      ),
+    ),
+  ];
+}
