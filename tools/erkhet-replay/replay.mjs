@@ -366,53 +366,60 @@ async function receipt(api, doc, key) {
   // The delivery note's totals (ADR-0115): Σ base pieces and Σ line amounts, as the lines hold them.
   let detail = await api.get(`/receipts/${created.id}`);
   if (detail.status === 'DRAFT') {
-    if (detail.noteTotalQty === null || detail.noteTotalAmount === null) {
-      const noteQty = sum(detail.lines.map((line) => thousandths(line.qtyBase)));
-      const noteAmount = sum(
-        detail.lines.map((line) =>
-          line.docAmount != null
-            ? cents(line.docAmount)
-            : Math.round(
-                Number.parseFloat(line.docUnitPrice ?? '0') *
-                  Number.parseFloat(line.enteredQty) *
-                  100,
-              ),
-        ),
-      );
-      await api.request(
-        'PATCH',
-        `/receipts/${created.id}`,
-        {
-          noteTotalQty: (noteQty / 1000).toFixed(3),
-          noteTotalAmount: (noteAmount / 100).toFixed(2),
-        },
-        `${key}/note`,
-      );
-    }
+    const noteQty = sum(detail.lines.map((line) => thousandths(line.qtyBase)));
+    const noteAmount = sum(
+      detail.lines.map((line) =>
+        line.docAmount != null
+          ? cents(line.docAmount)
+          : Math.round(
+              Number.parseFloat(line.docUnitPrice ?? '0') *
+                Number.parseFloat(line.enteredQty) *
+                100,
+            ),
+      ),
+    );
+    // Dated today: the books' accounts (posting rules) of an October date point at closed accounts
+    // (ACCOUNT_ROLE_MISSING), and Bto books everything else of the replay today as well.
+    await api.request(
+      'PATCH',
+      `/receipts/${created.id}`,
+      {
+        supplierDocDate: today(),
+        noteTotalQty: detail.noteTotalQty ?? (noteQty / 1000).toFixed(3),
+        noteTotalAmount: detail.noteTotalAmount ?? (noteAmount / 100).toFixed(2),
+      },
+      `${key}/draft-today`,
+    );
     detail = await api.request('POST', `/receipts/${created.id}/post`, undefined, `${key}/post`);
   }
   if (detail.costingStatus !== 'COSTED') {
-    await api.request(
-      'PUT',
-      `/receipts/${created.id}/costs`,
-      {
-        costingVersion: detail.costingVersion,
-        lines: detail.lines.map((line) => ({
-          lineId: line.id,
-          // The line's own amount, so the costing equals the note to the tugrik.
-          ...(line.docAmount != null
-            ? { amount: Number.parseFloat(line.docAmount).toFixed(2) }
-            : {
-                unitPrice: Number.parseFloat(
-                  line.docUnitPrice ??
-                    lines.find((own) => own.productUnitId === line.productUnitId)?.unitPrice ??
-                    '0',
-                ).toFixed(2),
-              }),
-        })),
-      },
-      `${key}/costs`,
-    );
+    try {
+      await api.request(
+        'PUT',
+        `/receipts/${created.id}/costs`,
+        {
+          costingVersion: detail.costingVersion,
+          lines: detail.lines.map((line) => ({
+            lineId: line.id,
+            // The line's own amount, so the costing equals the note to the tugrik.
+            ...(line.docAmount != null
+              ? { amount: Number.parseFloat(line.docAmount).toFixed(2) }
+              : {
+                  unitPrice: Number.parseFloat(
+                    line.docUnitPrice ??
+                      lines.find((own) => own.productUnitId === line.productUnitId)?.unitPrice ??
+                      '0',
+                  ).toFixed(2),
+                }),
+          })),
+        },
+        `${key}/costs`,
+      );
+    } catch (error) {
+      // Posted by the first runs with October's date: in stock at the provisional cost, not costed.
+      if (error.code === 'ACCOUNT_ROLE_MISSING') return { id: created.id, uncosted: error.code };
+      throw error;
+    }
   }
   return { id: created.id };
 }
@@ -640,11 +647,13 @@ async function runDay(api, options) {
         ? 'skipped'
         : outcome.cancelled
           ? 'cancelled'
-          : outcome.waiting
-            ? 'waiting'
-            : outcome.short
-              ? 'short'
-              : 'made';
+          : outcome.uncosted
+            ? 'uncosted'
+            : outcome.waiting
+              ? 'waiting'
+              : outcome.short
+                ? 'short'
+                : 'made';
     tally[`${doc.type}_${name}`] = (tally[`${doc.type}_${name}`] ?? 0) + 1;
     written += 1;
     if (written % 25 === 0) console.log(`  … ${written}`, JSON.stringify(tally));
