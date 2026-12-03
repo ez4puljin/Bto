@@ -46,4 +46,12 @@ document made, so a run continues where the last one stopped; requests carry sta
 `Idempotency-Key`s) and `warehouses.json`, an optional map `{ "Erkhet location": "Bto warehouse" }`
 for names that differ.
 
+A document that failed, or an order left waiting for stock, is tried again by the next run of its
+day; each step looks at the document's state first, so a rerun finishes what the last one began
+(the creating request is replayed by its key, so it must run on the same Ulaanbaatar day). A
+receipt gets its delivery-note totals from its own lines before posting (ADR-0115); a transfer
+ships from the source shelf holding most of each product, as much as is there, and is cancelled
+when nothing is; an order with nothing to pick is cancelled while still confirmed (a picking order
+cannot be), otherwise every line is picked as far as the shelves allow and sold.
+
 `node --test tools/erkhet-replay/plan.test.mjs` checks the grouping.
