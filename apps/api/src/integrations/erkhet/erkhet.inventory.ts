@@ -5,6 +5,7 @@
  * (`tools/erkhet-replay`). Pure
  * functions: nothing here reaches Erkhet.
  */
+import { Decimal } from '@tugeel/shared/money';
 import { ErkhetPageError, readAmount, scriptItems } from './erkhet.journal';
 
 /** One line of an inventory document as Erkhet lists it. */
@@ -52,18 +53,18 @@ function whole(value: unknown, what: string): number {
   return number;
 }
 
-/** A plain decimal (`10.0000000000000`, `4090.909090909091`) to scale 4, half up. */
+/**
+ * A number as Erkhet's list writes it (`10.0000000000000`, `4090.909090909091`, `1e-05`, `1,234.5`)
+ * to scale 4, half up.
+ */
 export function readQuantity(value: unknown): string {
   const raw = text(value).replace(/[\s,]/g, '');
   if (raw === '') return '0.0000';
-  const match = /^(-?)(\d{1,13})(?:\.(\d+))?$/.exec(raw);
-  if (!match) throw new ErkhetPageError('a count or price of the list is not a number');
-  const digits = `${match[2] ?? '0'}${(match[3] ?? '').padEnd(5, '0').slice(0, 5)}`;
-  let scaled = BigInt(digits.slice(0, -1));
-  if (Number.parseInt(digits.slice(-1), 10) >= 5) scaled += 1n;
-  const out = scaled.toString().padStart(5, '0');
-  const value4 = `${out.slice(0, -4)}.${out.slice(-4)}`;
-  return match[1] === '-' && scaled !== 0n ? `-${value4}` : value4;
+  if (!/^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(raw)) {
+    throw new ErkhetPageError('a count or price of the list is not a number');
+  }
+  const value4 = new Decimal(raw).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+  return value4.isZero() ? '0.0000' : value4.toFixed(4);
 }
 
 /** The lines of one page in the page's order; an empty array for a page past the end. */

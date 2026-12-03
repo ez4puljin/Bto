@@ -170,7 +170,7 @@ async function directory(api) {
     products[row.sku] = { id: row.id, unitId: base?.id ?? row.baseUnit.id, status: row.status };
   }
   const warehouses = {};
-  for (const row of await api.all('/warehouses?limit=200')) {
+  for (const row of await api.all('/warehouses')) {
     if (row.status === 'ACTIVE') warehouses[nameKey(row.name)] = { id: row.id, name: row.name };
   }
   const suppliers = {};
@@ -186,9 +186,25 @@ async function directory(api) {
   return data;
 }
 
-/** The Bto warehouse of an Erkhet location, by name or by `warehouses.json` in the state folder. */
+/**
+ * Erkhet's locations whose Bto warehouse has another name (the centre's warehouses, 2026-12-03).
+ * Erkhet's «Гэр ахуйн барааны агуулах», «Discrepancy Control» and «Аяны барааны гадна лангуу» have
+ * no Bto warehouse and are left out.
+ */
+export const DEFAULT_WAREHOUSES = {
+  заал: 'Үндсэн заал',
+  'ус ундаа архи пиво': 'Архи Ус ундаа пиво',
+  'агуулахын хөргүүр': 'Хөргүүр (Агуулах)',
+  'жижиглэн барааны агуулах': 'Жижиглэн агуулах',
+  'гэрээт компаний агуулах': 'Гэрээт компани',
+};
+
+/** The Bto warehouse of an Erkhet location: by name, else the map above or `warehouses.json`. */
 async function warehouseResolver(dir) {
-  const overrides = await readJson(join(STATE, 'warehouses.json'), {});
+  const overrides = {
+    ...DEFAULT_WAREHOUSES,
+    ...(await readJson(join(STATE, 'warehouses.json'), {})),
+  };
   return (location) => {
     const key = nameKey(location);
     const named = overrides[key] ?? overrides[location];
