@@ -62462,6 +62462,7 @@
               "hr.message_image",
               "facility.photo_upload",
               "facility.cleaning_photo",
+              "inventory.count_video",
               "finance.bank_statement",
               "ebarimt.source",
               "imports.source",
@@ -71577,6 +71578,10 @@
           "showStock": {
             "type": "boolean"
           },
+          "requireVideo": {
+            "type": "boolean",
+            "description": "Every phone entry comes with a clip of the product"
+          },
           "startedAt": {
             "type": "string",
             "nullable": true,
@@ -71611,6 +71616,7 @@
           "scopeMode",
           "scopeLabel",
           "showStock",
+          "requireVideo",
           "startedAt",
           "postedAt",
           "effectiveDate",
@@ -71672,6 +71678,10 @@
           "showStock": {
             "type": "boolean",
             "description": "Counters see the stock and a mismatch notice"
+          },
+          "requireVideo": {
+            "type": "boolean",
+            "description": "Counters record a short clip of each product they count"
           },
           "note": {
             "type": "string",
@@ -71833,6 +71843,10 @@
           "showStock": {
             "type": "boolean"
           },
+          "requireVideo": {
+            "type": "boolean",
+            "description": "Every phone entry comes with a clip of the product"
+          },
           "startedAt": {
             "type": "string",
             "nullable": true,
@@ -71915,6 +71929,7 @@
           "scopeMode",
           "scopeLabel",
           "showStock",
+          "requireVideo",
           "startedAt",
           "postedAt",
           "effectiveDate",
@@ -71965,6 +71980,10 @@
           "showStock": {
             "type": "boolean"
           },
+          "requireVideo": {
+            "type": "boolean",
+            "description": "Every phone entry comes with a clip of the product"
+          },
           "startedAt": {
             "type": "string",
             "nullable": true,
@@ -71992,6 +72011,7 @@
           "scopeMode",
           "scopeLabel",
           "showStock",
+          "requireVideo",
           "startedAt",
           "mine",
           "recount"
@@ -72596,6 +72616,11 @@
           "correction": {
             "type": "boolean",
             "description": "Typed in the count window in place of the entries before it"
+          },
+          "videoUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The counter's clip of this entry"
           }
         },
         "required": [
@@ -72614,7 +72639,8 @@
           "createdAt",
           "voided",
           "sent",
-          "correction"
+          "correction",
+          "videoUrl"
         ]
       },
       "StockCountMovedDocument": {
@@ -72863,6 +72889,12 @@
             "nullable": true,
             "maxLength": 64,
             "description": "The scanned barcode; needed for a product of the recount list"
+          },
+          "videoFileId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "An upload of kind inventory.count_video; needed when the count takes videos"
           }
         },
         "required": [
@@ -125257,6 +125289,7 @@
           "COUNT_SESSION_REQUIRED",
           "COUNT_BARCODE_REQUIRED",
           "COUNT_BARCODE_MISMATCH",
+          "COUNT_VIDEO_REQUIRED",
           "PICK_TAKEN",
           "LINE_EDIT_PART_DONE",
           "PICK_STATE_INVALID",

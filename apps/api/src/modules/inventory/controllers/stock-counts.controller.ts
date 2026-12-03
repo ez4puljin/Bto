@@ -113,6 +113,7 @@ export class StockCountsController {
         ...(dto.scopeIds === undefined ? {} : { scopeIds: dto.scopeIds }),
         ...(dto.scopeLabel === undefined ? {} : { scopeLabel: dto.scopeLabel }),
         ...(dto.showStock === undefined ? {} : { showStock: dto.showStock }),
+        ...(dto.requireVideo === undefined ? {} : { requireVideo: dto.requireVideo }),
         ...(dto.note === undefined ? {} : { note: dto.note }),
       }),
     );
@@ -327,6 +328,7 @@ export class StockCountsController {
         productUnitId: dto.productUnitId,
         qty: new Decimal(dto.qty),
         barcode: dto.barcode ?? null,
+        videoFileId: dto.videoFileId ?? null,
       }),
     );
   }

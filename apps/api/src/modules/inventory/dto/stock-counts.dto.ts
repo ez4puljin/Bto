@@ -91,6 +91,8 @@ export class StockCountSummaryDto {
   @ApiProperty({ enum: COUNT_SCOPE_MODES }) scopeMode: CountScopeMode;
   @ApiProperty({ type: String, nullable: true }) scopeLabel: string | null;
   @ApiProperty() showStock: boolean;
+  @ApiProperty({ description: 'Every phone entry comes with a clip of the product' })
+  requireVideo: boolean;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) startedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) postedAt: string | null;
   @ApiProperty({ type: String, format: 'date', nullable: true }) effectiveDate: string | null;
@@ -264,6 +266,8 @@ export class StockCountEntryDto {
   @ApiProperty({ description: 'Its session was sent' }) sent: boolean;
   @ApiProperty({ description: 'Typed in the count window in place of the entries before it' })
   correction: boolean;
+  @ApiProperty({ type: String, nullable: true, description: "The counter's clip of this entry" })
+  videoUrl: string | null;
 }
 
 @ApiSchema({ name: 'StockCountMovedDocument' })
@@ -286,6 +290,8 @@ export class OpenStockCountDto {
   @ApiProperty({ enum: COUNT_SCOPE_MODES }) scopeMode: CountScopeMode;
   @ApiProperty({ type: String, nullable: true }) scopeLabel: string | null;
   @ApiProperty() showStock: boolean;
+  @ApiProperty({ description: 'Every phone entry comes with a clip of the product' })
+  requireVideo: boolean;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) startedAt: string | null;
   @ApiProperty({ enum: COUNT_MINE, description: 'OPEN: started and not sent yet' })
   mine: (typeof COUNT_MINE)[number];
@@ -475,6 +481,10 @@ export class CreateStockCountDto {
   @IsOptional()
   @IsBoolean()
   showStock?: boolean;
+  @ApiPropertyOptional({ description: 'Counters record a short clip of each product they count' })
+  @IsOptional()
+  @IsBoolean()
+  requireVideo?: boolean;
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
   @IsOptional()
   @Transform(trimmed)
@@ -564,6 +574,15 @@ export class CreateStockCountEntryDto {
   @IsString()
   @MaxLength(64)
   barcode?: string | null;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'An upload of kind inventory.count_video; needed when the count takes videos',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  videoFileId?: number | null;
 }
 
 @ApiSchema({ name: 'StockCountApproveRequest' })

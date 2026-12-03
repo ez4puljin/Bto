@@ -23,3 +23,9 @@ export function sameQty(a: string, b: string): boolean {
 export function isPack(unit: { isBase: boolean; factorToBase: string }): boolean {
   return !unit.isBase && !sameQty(unit.factorToBase, '1');
 }
+
+/**
+ * A count's clip (ADR-0282): 5 to 10 seconds, without sound, 480p at 800 kbit/s, so a clip weighs
+ * 0.5 to 1 MB and a count of 3,000 products about 2.5 GB.
+ */
+export const CLIP = { minSeconds: 5, maxSeconds: 10, bitrate: 800_000 } as const;

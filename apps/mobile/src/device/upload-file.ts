@@ -14,3 +14,12 @@ export function localUpload(uri: string): Promise<LocalUpload> {
     put: (url, headers) => file.upload(url, { httpMethod: 'PUT', headers }),
   });
 }
+
+/** Lets a sent file of the phone's cache go (a count's clips would fill it, ADR-0282). */
+export function discardLocal(uri: string): void {
+  try {
+    new File(uri).delete();
+  } catch {
+    // The system clears its cache anyway.
+  }
+}

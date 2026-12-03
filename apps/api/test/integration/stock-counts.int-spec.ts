@@ -41,6 +41,7 @@ interface DetailJson {
   different: number;
   uncountedLines: number;
   uncounted: string | null;
+  requireVideo: boolean;
   recountAt: string | null;
   recountLeft: number;
   sessions: SessionJson[];
@@ -667,5 +668,73 @@ describe('stock counts', () => {
     await act(admin, fifth.id, 'approve', { uncounted: 'LEAVE' }).expect(200);
     expect(await onHand(cola.id)).toBe('67.000');
     await correct(admin, '66').expect(409);
+  });
+
+  it('takes a clip of each product when the count asks for videos (ADR-0282)', async () => {
+    const filmed = await create({ scopeMode: 'SCANNED', requireVideo: true });
+    expect(filmed).toMatchObject({ requireVideo: true });
+    await start(counter1, filmed.id).expect(200);
+    const bare = await count(counter1, filmed.id, cola, 'PCS', '3').expect(409);
+    expect((bare.body as { code: string }).code).toBe('COUNT_VIDEO_REQUIRED');
+
+    // An MP4 starts with its «ftyp» box; anything else is refused as not a video.
+    const clip = Buffer.concat([
+      Buffer.from([0, 0, 0, 24]),
+      Buffer.from('ftypmp42', 'latin1'),
+      Buffer.alloc(52, 1),
+    ]);
+    const upload = async (token: string, bytes: Buffer, status = 204) => {
+      const issued = (
+        await http()
+          .post('/api/v1/files/presign')
+          .set(bearer(token))
+          .send({
+            kind: 'inventory.count_video',
+            contentType: 'video/mp4',
+            sizeBytes: bytes.length,
+          })
+          .expect(201)
+      ).body as { fileId: number; uploadUrl: string };
+      await http()
+        .put(issued.uploadUrl)
+        .set('Content-Type', 'video/mp4')
+        .send(bytes)
+        .expect(status);
+      return issued.fileId;
+    };
+    await upload(counter1, Buffer.alloc(64, 7), 415);
+    const videoFileId = await upload(counter1, clip);
+    const withVideo = (token: string, fileId: number) =>
+      http()
+        .post(`${base}/${filmed.id}/session/entries`)
+        .set(bearer(token))
+        .set(idempotency())
+        .send({
+          productId: cola.id,
+          productUnitId: unitOf(cola, 'PCS').id,
+          qty: '3',
+          videoFileId: fileId,
+        });
+    // Somebody else's clip does not count.
+    await start(counter2, filmed.id).expect(200);
+    await withVideo(counter2, videoFileId).expect(403);
+    await withVideo(counter1, videoFileId).expect(201);
+    // A clip is attached once.
+    await withVideo(counter1, videoFileId).expect(409);
+
+    const [line] = await lines(filmed.id);
+    if (!line) throw new Error('no line');
+    const entries = (
+      await http()
+        .get(`${base}/${filmed.id}/lines/${line.id}/entries`)
+        .set(bearer(keeper))
+        .expect(200)
+    ).body as { videoUrl: string | null }[];
+    expect(entries).toHaveLength(1);
+    const url = entries[0]?.videoUrl;
+    if (!url) throw new Error('no video url');
+    const played = await http().get(url).expect(200);
+    expect(played.headers['content-type']).toBe('video/mp4');
+    await act(keeper, filmed.id, 'cancel').expect(200);
   });
 });
