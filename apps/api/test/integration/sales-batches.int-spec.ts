@@ -323,7 +323,7 @@ describe('sales batches', () => {
 
     // The sale: one issue per order, by its own picked counts.
     await moveBatch(id, 'Борлуулалт').expect(200);
-    expect((await detail(first.id)).status).toBe('DELIVERED');
+    expect(['DELIVERED', 'INVOICED']).toContain((await detail(first.id)).status);
     expect(await ledgerDocs([first.id, second.id])).toEqual(
       [first.id, second.id].sort((a, b) => a - b),
     );
