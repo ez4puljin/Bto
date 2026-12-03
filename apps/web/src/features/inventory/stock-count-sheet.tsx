@@ -1,5 +1,5 @@
 import { addDays, businessDate, businessMonthStart } from '@tugeel/shared/time';
-import { ClipboardCheck, FileDown, Printer } from 'lucide-react';
+import { ClipboardCheck, FileDown, Printer, Video } from 'lucide-react';
 import { Fragment, type ReactNode, useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -704,6 +704,8 @@ function ProductReportDialog(props: {
     { productId: row.productId },
   );
   const entries = useStockCountLineEntries(props.countId, row.lineId);
+  // The entry whose clip plays under its row (ADR-0282).
+  const [playing, setPlaying] = useState<number | null>(null);
   const lines = report.data?.rows ?? [];
   const closing = lines.at(-1)?.balanceQty ?? report.data?.openingQty ?? null;
   return (
@@ -813,28 +815,57 @@ function ProductReportDialog(props: {
               </TableHeader>
               <TableBody>
                 {(entries.data ?? []).map((entry) => (
-                  <TableRow key={entry.id} className={entry.voided ? 'opacity-60' : undefined}>
-                    <TableCell className="font-mono">{time(entry.createdAt)}</TableCell>
-                    <TableCell>{entry.userName}</TableCell>
-                    <TableCell className={NUM}>
-                      {`${formatQty(entry.enteredQty)} ${entry.unitName}`}
-                    </TableCell>
-                    <TableCell className={cn(NUM, entry.voided && 'line-through')}>
-                      {formatQty(entry.qtyBase)}
-                    </TableCell>
-                    <TableCell>
-                      {entry.correction ? (
-                        <Badge variant="secondary" className="mr-1">
-                          {t('inventory.counts.sheet.corrected')}
-                        </Badge>
-                      ) : null}
-                      {entry.voided ? (
-                        <Badge variant="outline">{t('inventory.counts.line.voided')}</Badge>
-                      ) : entry.sent ? null : (
-                        <Badge variant="warning">{t('inventory.counts.sessions.notSent')}</Badge>
-                      )}
-                    </TableCell>
-                  </TableRow>
+                  <Fragment key={entry.id}>
+                    <TableRow className={entry.voided ? 'opacity-60' : undefined}>
+                      <TableCell className="font-mono">{time(entry.createdAt)}</TableCell>
+                      <TableCell>{entry.userName}</TableCell>
+                      <TableCell className={NUM}>
+                        {`${formatQty(entry.enteredQty)} ${entry.unitName}`}
+                      </TableCell>
+                      <TableCell className={cn(NUM, entry.voided && 'line-through')}>
+                        {formatQty(entry.qtyBase)}
+                      </TableCell>
+                      <TableCell>
+                        {entry.correction ? (
+                          <Badge variant="secondary" className="mr-1">
+                            {t('inventory.counts.sheet.corrected')}
+                          </Badge>
+                        ) : null}
+                        {entry.voided ? (
+                          <Badge variant="outline">{t('inventory.counts.line.voided')}</Badge>
+                        ) : entry.sent ? null : (
+                          <Badge variant="warning">{t('inventory.counts.sessions.notSent')}</Badge>
+                        )}
+                        {entry.videoUrl ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="ml-1"
+                            aria-expanded={playing === entry.id}
+                            onClick={() => setPlaying(playing === entry.id ? null : entry.id)}
+                          >
+                            <Video />
+                            {t('inventory.counts.line.video')}
+                          </Button>
+                        ) : null}
+                      </TableCell>
+                    </TableRow>
+                    {entry.videoUrl && playing === entry.id ? (
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={5}>
+                          <video
+                            className="max-h-[60vh] w-full rounded-lg bg-black"
+                            src={entry.videoUrl}
+                            controls
+                            autoPlay
+                            muted
+                            playsInline
+                            aria-label={t('inventory.counts.line.videoPlay')}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>

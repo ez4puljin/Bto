@@ -8,6 +8,7 @@ import {
   ScanLine,
   Send,
   TriangleAlert,
+  Video,
 } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +32,8 @@ import {
 import { useProductSearch } from '../../../src/api/expiry';
 import { type AppProblem, problemFrom } from '../../../src/api/problem';
 import { useBarcodeLookup } from '../../../src/api/transfers';
-import { baseQtyOf, isPack, sameQty, totalAfter } from '../../../src/counts/rules';
+import { ClipCamera } from '../../../src/counts/clip-camera';
+import { baseQtyOf, CLIP, isPack, sameQty, totalAfter } from '../../../src/counts/rules';
 import { ubTime } from '../../../src/dates/dates';
 import { useLeaveGuard } from '../../../src/expiry/leave-guard';
 import { HeaderSearch } from '../../../src/expiry/parts';
@@ -103,10 +105,14 @@ export default function CountScreen() {
   const [last, setLast] = useState<Last | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [taking, setTaking] = useState<StockCountEntry | null>(null);
+  // The clip of the chosen product, when the count takes videos (ADR-0282).
+  const [clip, setClip] = useState<string | null>(null);
+  const [filming, setFilming] = useState(false);
 
   const count = mine.data?.count ?? null;
   const counting = mine.data?.session != null;
   const open = mine.data?.status === 'COUNTING';
+  const withVideo = count?.requireVideo === true;
   const entries = mine.data?.entries ?? [];
   const recount = mine.data?.recount ?? [];
   const guard = useLeaveGuard(counting);
@@ -130,6 +136,9 @@ export default function CountScreen() {
     setProblem(null);
     setText('');
     setKey(Crypto.randomUUID());
+    setClip(null);
+    // The clip comes first: the product is filmed, then its number is typed.
+    setFilming(withVideo);
   };
 
   const onCode = async (code: string) => {
@@ -161,6 +170,7 @@ export default function CountScreen() {
 
   const save = async () => {
     if (!product || !unit || typedBase === null || add.isPending) return;
+    if (withVideo && clip === null) return;
     setProblem(null);
     try {
       const answer = await add.mutateAsync({
@@ -169,6 +179,7 @@ export default function CountScreen() {
         productUnitId: unit.id,
         qty,
         barcode: product.code,
+        videoUri: withVideo ? clip : null,
       });
       const mismatch =
         answer.expectedQty !== null &&
@@ -182,6 +193,7 @@ export default function CountScreen() {
       });
       setProduct(null);
       setQty('');
+      setClip(null);
       setKey(Crypto.randomUUID());
       // Whoever scanned goes on scanning; a search goes back to the search.
       if (product.scanned && navigation.isFocused()) setScanning(true);
@@ -248,6 +260,15 @@ export default function CountScreen() {
 
   const sheets = (
     <>
+      <ClipCamera
+        visible={filming}
+        title={product?.name ?? ''}
+        onClip={(uri) => {
+          setClip(uri);
+          setFilming(false);
+        }}
+        onClose={() => setFilming(false)}
+      />
       <ScanSheet
         visible={scanning}
         hint={last ? lastText(last) : t('mobile.counts.scanHint')}
@@ -454,12 +475,31 @@ export default function CountScreen() {
                     {t('mobile.counts.recount.scanOnly')}
                   </Notice>
                 </View>
+              ) : withVideo && clip === null ? (
+                <Notice icon={Video} tone="info">
+                  {t('mobile.counts.clip.needed', { min: CLIP.minSeconds, max: CLIP.maxSeconds })}
+                </Notice>
               ) : units.isPending ? (
                 <ActivityIndicator color={colors.primary} />
               ) : units.error ? (
                 <ProblemText problem={problemFrom(units.error)} style={styles.flat} />
               ) : (
                 <>
+                  {withVideo ? (
+                    <View style={styles.clipRow}>
+                      <CircleCheck size={18} strokeWidth={2.2} color={colors.success} />
+                      <Text style={[type.secondary, styles.flex]}>
+                        {t('mobile.counts.clip.done')}
+                      </Text>
+                      <PillButton
+                        title={t('mobile.counts.clip.again')}
+                        variant="soft"
+                        height={36}
+                        style={styles.change}
+                        onPress={() => setFilming(true)}
+                      />
+                    </View>
+                  ) : null}
                   {(units.data?.length ?? 0) > 1 ? (
                     <Segmented
                       small={(units.data?.length ?? 0) > 2}
@@ -505,7 +545,13 @@ export default function CountScreen() {
           </ScrollView>
           <FooterBar column>
             <ProblemText problem={problem} style={styles.flat} />
-            {needsScan ? (
+            {!needsScan && withVideo && clip === null ? (
+              <PillButton
+                title={t('mobile.counts.clip.start')}
+                icon={<Video size={20} strokeWidth={2.2} color={colors.primaryForeground} />}
+                onPress={() => setFilming(true)}
+              />
+            ) : needsScan ? (
               <PillButton
                 title={t('mobile.counts.scan')}
                 icon={<ScanLine size={20} strokeWidth={2.2} color={colors.primaryForeground} />}
@@ -717,4 +763,5 @@ const styles = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.hairlineStrong },
   struck: { textDecorationLine: 'line-through', color: colors.muted },
   recountHint: { marginBottom: spacing.xs },
+  clipRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 });

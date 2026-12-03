@@ -1250,6 +1250,8 @@ export const stocktakes = pgTable(
     scopeLabel: text('scope_label'),
     /** Whether the counters' phones see the stock and the mismatch (ADR-0176 #4). */
     showStock: boolean('show_stock').notNull().default(false),
+    /** Every entry from a phone comes with a short clip of the product being counted (ADR-0282). */
+    requireVideo: boolean('require_video').notNull().default(false),
     /** Where the surplus and the shortage go unless a line says otherwise (ADR-0176 #7). */
     surplusAccountCode: text('surplus_account_code'),
     surplusPartyKind: text('surplus_party_kind', { enum: COUNT_PARTY_KINDS }),
@@ -1471,6 +1473,8 @@ export const stockCountEntries = pgTable(
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     /** Typed in the count window in place of the counters' entries (ADR-0181). */
     correction: boolean('correction').notNull().default(false),
+    /** The counter's clip of the product being counted (ADR-0282). */
+    videoFileId: ref('video_file_id').references(() => files.id),
   },
   (t) => [
     index('stock_count_entries_session_idx').on(t.sessionId, t.id),

@@ -666,6 +666,7 @@ export function toStockCountSummaryDto(count: StockCountSummary): StockCountSumm
     scopeMode: count.scopeMode,
     scopeLabel: count.scopeLabel,
     showStock: count.showStock,
+    requireVideo: count.requireVideo,
     startedAt: count.startedAt?.toISOString() ?? null,
     postedAt: count.postedAt?.toISOString() ?? null,
     effectiveDate: count.effectiveDate,
@@ -800,6 +801,7 @@ export function toStockCountEntryDto(entry: StockCountEntry): StockCountEntryDto
     voided: entry.voided,
     sent: entry.sent,
     correction: entry.correction,
+    videoUrl: entry.videoUrl,
   };
 }
 
@@ -824,6 +826,7 @@ export function toOpenStockCountDto(count: OpenStockCount): OpenStockCountDto {
     scopeMode: count.scopeMode,
     scopeLabel: count.scopeLabel,
     showStock: count.showStock,
+    requireVideo: count.requireVideo,
     startedAt: count.startedAt?.toISOString() ?? null,
     mine: count.mine,
     recount: count.recount,

@@ -18,6 +18,8 @@ export interface FileKindDefinition {
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const PDF_CONTENT_TYPE = 'application/pdf';
+/** MPEG-4 video as a phone's camera records it (ADR-0282). */
+export const MP4_CONTENT_TYPE = 'video/mp4';
 /** Office Open XML workbook (.xlsx); the old binary .xls is not accepted (ADR-0036). */
 export const XLSX_CONTENT_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -171,6 +173,18 @@ export const FILE_KINDS = {
     visibility: 'public',
     permissions: ['facility.settings.manage'],
   },
+  /**
+   * A counter's short clip of a product being counted (ADR-0282): recorded in the staff app without
+   * sound, 480p at a low bitrate, attached to its count entry; public under its random name like
+   * the cleaning photos, so the count window plays it without a token.
+   */
+  'inventory.count_video': {
+    contentTypes: [MP4_CONTENT_TYPE],
+    maxBytes: 6 * 1024 * 1024,
+    visibility: 'public',
+    permissions: ['inventory.stocktakes.manage'],
+    anyStaff: true,
+  },
   /** A bank's statement in Excel for «Банкны хуулга хаах» (ADR-0169): kept privately as what came in. */
   'finance.bank_statement': {
     contentTypes: [XLSX_CONTENT_TYPE],
@@ -230,6 +244,8 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   [XLSX_CONTENT_TYPE]: 'xlsx',
   [DOCX_CONTENT_TYPE]: 'docx',
   [PDF_CONTENT_TYPE]: 'pdf',
+  // Stored names take letters only (`files_key_format`); the type served is the row's.
+  [MP4_CONTENT_TYPE]: 'mpeg',
 };
 
 /** File-name extension for a content type the registry allows. */
@@ -256,6 +272,9 @@ export function matchesMagicBytes(contentType: string, head: Uint8Array): boolea
     case XLSX_CONTENT_TYPE:
     case DOCX_CONTENT_TYPE:
       return starts([0x50, 0x4b, 0x03, 0x04]);
+    case MP4_CONTENT_TYPE:
+      // An ISO base media file: the «ftyp» box comes first, after its four size bytes.
+      return starts([0x66, 0x74, 0x79, 0x70], 4);
     case PDF_CONTENT_TYPE:
       // %PDF-
       return starts([0x25, 0x50, 0x44, 0x46, 0x2d]);

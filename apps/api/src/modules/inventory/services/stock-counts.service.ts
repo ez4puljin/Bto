@@ -37,6 +37,7 @@ import {
   AuditService,
   OrgService,
   ScopeService,
+  StorageService,
   UserNamesService,
 } from '../../identity';
 import { CustomersService, ProductSuppliersService, SuppliersService } from '../../partners';
@@ -85,6 +86,7 @@ export type CountLineFilter =
   'ALL' | 'COUNTED' | 'UNCOUNTED' | 'DIFFERENT' | 'MATCHED' | 'UNLISTED' | 'MOVED' | 'FOREIGN';
 
 const MANAGE = 'inventory.stocktakes.manage';
+const COUNT_VIDEO = 'inventory.count_video';
 const APPROVE = 'inventory.stocktakes.approve';
 const COSTS = 'inventory.costs.manage';
 /** Warehouses with shelves, as a shelf count (ADR-0038). */
@@ -133,6 +135,8 @@ export interface StockCountInput {
   scopeLabel?: string | null;
   /** Counters see the stock and are told when their count differs. */
   showStock?: boolean;
+  /** Every number from a phone comes with a short clip of the product (ADR-0282). */
+  requireVideo?: boolean;
 }
 
 export interface StockCountSession {
@@ -156,6 +160,7 @@ export interface StockCountSummary {
   scopeMode: CountScopeMode;
   scopeLabel: string | null;
   showStock: boolean;
+  requireVideo: boolean;
   startedAt: Date | null;
   postedAt: Date | null;
   effectiveDate: string | null;
@@ -303,6 +308,8 @@ export interface StockCountEntry {
   voided: boolean;
   sent: boolean;
   correction: boolean;
+  /** Where the counter's clip of this entry plays from; null without one (ADR-0282). */
+  videoUrl: string | null;
 }
 
 /** A count as a counter's phone lists it. */
@@ -314,6 +321,7 @@ export interface OpenStockCount {
   scopeMode: CountScopeMode;
   scopeLabel: string | null;
   showStock: boolean;
+  requireVideo: boolean;
   startedAt: Date | null;
   /** NONE: not started; OPEN: counting, must be sent; SENT: sent at least once. */
   mine: 'NONE' | 'OPEN' | 'SENT';
@@ -360,6 +368,8 @@ export interface StockCountEntryInput {
   qty: Decimal;
   /** The barcode the product was scanned by; a product of the recount list needs it (ADR-0281). */
   barcode?: string | null;
+  /** The uploaded clip of the product being counted; a count with videos needs it (ADR-0282). */
+  videoFileId?: number | null;
 }
 
 export interface StockCountQuery {
@@ -482,6 +492,7 @@ export class StockCountsService implements OnModuleInit {
     private readonly productSuppliers: ProductSuppliersService,
     private readonly scope: ScopeService,
     private readonly stock: StockQueryService,
+    private readonly storage: StorageService,
     private readonly suppliers: SuppliersService,
     private readonly units: UnitConversionService,
     private readonly users: UserNamesService,
@@ -545,6 +556,7 @@ export class StockCountsService implements OnModuleInit {
           scopeIds,
           scopeLabel: optionalText(input.scopeLabel) ?? null,
           showStock: input.showStock ?? false,
+          requireVideo: input.requireVideo ?? false,
         })
         .returning();
       if (!header) throw new Error('stock count insert returned no row');
@@ -667,6 +679,7 @@ export class StockCountsService implements OnModuleInit {
       scopeMode: row.scopeMode ?? 'ALL',
       scopeLabel: row.scopeLabel,
       showStock: row.showStock,
+      requireVideo: row.requireVideo,
       startedAt: row.startedAt,
       postedAt: row.postedAt,
       effectiveDate: row.effectiveDate,
@@ -1202,6 +1215,10 @@ export class StockCountsService implements OnModuleInit {
       executor,
     );
     const people = await this.users.summariesOf(rows.map((row) => row.entry.userId));
+    const videos = await this.storage.publicUrls(
+      rows.flatMap((row) => (row.entry.videoFileId === null ? [] : [row.entry.videoFileId])),
+      executor,
+    );
     return rows.map(({ entry, sentAt }) => ({
       id: entry.id,
       sessionId: entry.sessionId,
@@ -1219,6 +1236,7 @@ export class StockCountsService implements OnModuleInit {
       voided: entry.voidedAt !== null,
       sent: sentAt !== null,
       correction: entry.correction,
+      videoUrl: entry.videoFileId === null ? null : (videos.get(entry.videoFileId) ?? null),
     }));
   }
 
@@ -1284,6 +1302,7 @@ export class StockCountsService implements OnModuleInit {
       scopeMode: row.scopeMode ?? 'ALL',
       scopeLabel: row.scopeLabel,
       showStock: row.showStock,
+      requireVideo: row.requireVideo,
       startedAt: row.startedAt,
       mine: !state.has(row.id) ? 'NONE' : state.get(row.id) ? 'OPEN' : 'SENT',
       recount: row.status === 'COUNTING' ? (left.get(row.id) ?? 0) : 0,
@@ -1387,9 +1406,22 @@ export class StockCountsService implements OnModuleInit {
     id: number,
     input: StockCountEntryInput,
   ): Promise<StockCountProductInfo> {
+    const videoFileId = input.videoFileId ?? null;
+    if (videoFileId !== null) {
+      // Before the transaction: the storage may look at the bytes (ADR-0014).
+      const video = await this.storage.verifyUploaded(videoFileId, COUNT_VIDEO);
+      if (video.ownerId !== ctx.userId) {
+        throw new AppError('FORBIDDEN', 'the upload is another user’s', { reason: 'OWNER' });
+      }
+    }
     return inTransaction(this.db, async (tx) => {
       const header = await this.lockCount(tx, id, 'share');
       assertState(header, 'COUNTING');
+      if (header.requireVideo && videoFileId === null) {
+        throw new AppError('COUNT_VIDEO_REQUIRED', 'record the product being counted', {
+          productId: input.productId,
+        });
+      }
       const session = await this.openSession(tx, id, ctx.userId);
       if (!session) {
         throw new AppError('COUNT_SESSION_REQUIRED', 'start counting first', { id });
@@ -1436,8 +1468,10 @@ export class StockCountsService implements OnModuleInit {
           enteredQty: input.qty,
           factorSnapshot: converted.factorSnapshot,
           qtyBase: converted.qtyBase,
+          videoFileId,
         })
         .returning({ id: stockCountEntries.id });
+      if (videoFileId !== null) await this.storage.confirm(tx, videoFileId, COUNT_VIDEO);
       return {
         ...(await this.infoOf(tx, header, session.id, input.productId)),
         entryId: entry?.id ?? null,

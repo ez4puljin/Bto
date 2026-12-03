@@ -226,6 +226,7 @@ function CountCreateDialog({ onCancel }: { onCancel: () => void }) {
   const [suppliers, setSuppliers] = useState<Named[]>([]);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [showStock, setShowStock] = useState(false);
+  const [requireVideo, setRequireVideo] = useState(false);
   const [note, setNote] = useState('');
   const [supplierQ, setSupplierQ] = useState('');
   const warehouseId = picked ?? defaultId;
@@ -284,6 +285,7 @@ function CountCreateDialog({ onCancel }: { onCancel: () => void }) {
           ...(chosen.ids.length > 0 ? { scopeIds: chosen.ids } : {}),
           ...(chosen.label ? { scopeLabel: chosen.label.slice(0, 200) } : {}),
           showStock,
+          requireVideo,
           ...(note.trim() ? { note: note.trim() } : {}),
         });
         remember(warehouseId);
@@ -437,6 +439,15 @@ function CountCreateDialog({ onCancel }: { onCancel: () => void }) {
               <span className="font-medium">{t('inventory.counts.showStock')}</span>
               <span className="text-[0.8125rem] text-muted-foreground">
                 {t('inventory.counts.showStockHint')}
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-3 text-sm">
+            <Switch className="mt-0.5" checked={requireVideo} onCheckedChange={setRequireVideo} />
+            <span className="flex flex-col">
+              <span className="font-medium">{t('inventory.counts.requireVideo')}</span>
+              <span className="text-[0.8125rem] text-muted-foreground">
+                {t('inventory.counts.requireVideoHint')}
               </span>
             </span>
           </label>

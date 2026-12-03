@@ -14,3 +14,8 @@ export async function localUpload(uri: string): Promise<LocalUpload> {
     },
   };
 }
+
+/** Nothing to let go on the web: the blob belongs to the page. */
+export function discardLocal(uri: string): void {
+  void uri;
+}

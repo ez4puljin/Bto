@@ -132,6 +132,7 @@ export function StockCountPage() {
               })}
             </span>
             {detail.showStock ? <span>{t('inventory.counts.stockShown')}</span> : null}
+            {detail.requireVideo ? <span>{t('inventory.counts.videoOn')}</span> : null}
             {detail.startedByName ? (
               <span>{t('inventory.counts.startedBy', { name: detail.startedByName })}</span>
             ) : null}
