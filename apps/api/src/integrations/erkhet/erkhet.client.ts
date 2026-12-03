@@ -139,6 +139,20 @@ export class ErkhetClient {
     return this.text(`${this.companyUrl(ERKHET_LEDGER_PATHS.journal)}?${params.toString()}`);
   }
 
+  /**
+   * One page of the inventory transactions («Бараа материал», `inventory/trs/`) of the inclusive
+   * dates: 100 lines a page, pages counted from 1; a page past the end answers 200 without lines.
+   * The page's HTML (`readInventoryPage`).
+   */
+  async inventoryPage(query: { from: string; to: string; page: number }): Promise<string> {
+    const params = new URLSearchParams({
+      date1: query.from,
+      date2: query.to,
+      page: String(query.page),
+    });
+    return this.text(`${this.companyUrl('inventory/trs/')}?${params.toString()}`);
+  }
+
   /** Erkhet's internal account ids by account code, from the journal's filter form. */
   async accountIds(): Promise<Map<string, string>> {
     const params = new URLSearchParams({ main_text: 'Ерөнхий журнал' });

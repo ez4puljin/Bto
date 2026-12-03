@@ -147,3 +147,9 @@ The clearing account is «Эрхэтээс хуулсан гүйлгээний �
 
 `integrations/erkhet/erkhet.journal.spec.ts` (the script and table forms, thousands separators, the empty last page, several lines in one transaction, the account list, the update address), `erkhet.client.journal.spec.ts` (the three requests, GET only, never «delete»), `services/erkhet-ledger-plan.spec.ts` (new, changed, vanished, unmatched; the documents; the pairing) and `test/integration/erkhet-ledger-copy.int-spec.ts` (rights; a check posts nothing; a post makes the party balance the opening plus debits less credits; a second run posts nothing; a changed and a vanished transaction follow; an unmatched party is left out and picked up; a revert; the ledger row's address; the SMS balance; a closed month; Bto's own documents; GET only).
 
+
+---
+
+# The October replay's reader (`tools/erkhet-replay`)
+
+`GET /api/v1/erkhet/inventory-lines?date&page&pages` (`erkhet.sync.manage`): Erkhet's inventory transactions («Бараа материал», `/{company}/inventory/trs/?date1&date2&page`, 100 lines a page in `var items`) of one day, up to 20 pages a request, through the saved sign-in (`ErkhetInventoryFlowService`, `ErkhetClient.inventoryPage`, `readInventoryPage`); `{ lines, nextPage }`, `nextPage` null once a page came empty. GET only, nothing stored. The tool `tools/erkhet-replay` makes the lines again in Bto through the staff API (its README); `erkhet.inventory.spec.ts` checks the reading.

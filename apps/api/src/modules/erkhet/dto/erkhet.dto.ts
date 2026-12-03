@@ -25,6 +25,7 @@ import {
   IsString,
   Length,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateIf,
@@ -42,6 +43,7 @@ import {
   type ErkhetCheck,
   erkhetOrigin,
 } from '../services/erkhet-settings-flow.service';
+import { ERKHET_INVENTORY_MAX_PAGES } from '../services/erkhet-inventory-flow.service';
 import type { ErkhetItem, ErkhetOverview, ErkhetRun } from '../services/erkhet-sync.service';
 
 const trimmed = ({ value }: { value: unknown }) =>
@@ -420,4 +422,57 @@ export function toItemDto(item: ErkhetItem): ErkhetItemDto {
     btoPrice: item.btoPrice?.toFixed(2) ?? null,
     resolvedAt: item.resolvedAt?.toISOString() ?? null,
   };
+}
+
+// ---- the inventory transactions, for the October replay (tools/erkhet-replay) ------------------
+
+export class ErkhetInventoryQueryDto {
+  @ApiProperty({ example: '2026-10-01' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date: string;
+
+  @ApiPropertyOptional({ description: 'The first page, from 1', default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  page?: number;
+
+  @ApiPropertyOptional({ description: 'Pages to read, 100 lines each', default: 10 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(ERKHET_INVENTORY_MAX_PAGES)
+  pages?: number;
+}
+
+@ApiSchema({ name: 'ErkhetInventoryLine' })
+export class ErkhetInventoryLineDto {
+  @ApiProperty() recordId: number;
+  @ApiProperty() trId: number;
+  @ApiProperty() date: string;
+  @ApiProperty() kind: number;
+  @ApiProperty() accountCode: string;
+  @ApiProperty() location: string;
+  @ApiProperty() itemCode: string;
+  @ApiProperty() itemName: string;
+  @ApiProperty() count: string;
+  @ApiProperty() unitPrice: string;
+  @ApiProperty() debit: string;
+  @ApiProperty() credit: string;
+  @ApiProperty() discount: string;
+  @ApiProperty() totalWithVat: string;
+  @ApiProperty() party: string;
+  @ApiProperty() description: string;
+  @ApiProperty() billNumber: string;
+  @ApiProperty() relAccounts: string;
+  @ApiProperty() user: string;
+}
+
+@ApiSchema({ name: 'ErkhetInventoryPage' })
+export class ErkhetInventoryPageDto {
+  @ApiProperty({ type: [ErkhetInventoryLineDto] }) lines: ErkhetInventoryLineDto[];
+  @ApiProperty({ type: Number, nullable: true }) nextPage: number | null;
 }

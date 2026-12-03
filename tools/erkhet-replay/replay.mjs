@@ -1,0 +1,607 @@
+#!/usr/bin/env node
+/**
+ * The October replay (README.md beside this file): Erkhet's stock documents of a day made again in
+ * Bto through its staff API, as people would make them. Run on the centre's PC against the real
+ * system, owner's decision of 2026-12-03. Nothing here writes to Erkhet.
+ *
+ *   node tools/erkhet-replay/replay.mjs fetch --date 2026-10-01
+ *   node tools/erkhet-replay/replay.mjs plan --date 2026-10-01
+ *   node tools/erkhet-replay/replay.mjs opening --file opening.json [--apply]
+ *   node tools/erkhet-replay/replay.mjs run --date 2026-10-01 [--apply] [--limit 50]
+ *
+ * Credentials only from the environment: BTO_REPLAY_LOGIN, BTO_REPLAY_PASSWORD. The address:
+ * BTO_REPLAY_URL (default http://127.0.0.1/api/v1). State: .data/erkhet-replay/ of the checkout.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { nameKey, moveTarget, planDay, summarize } from './plan.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const STATE = resolve(process.env.BTO_REPLAY_STATE ?? join(HERE, '../../.data/erkhet-replay'));
+const BASE = (process.env.BTO_REPLAY_URL ?? 'http://127.0.0.1/api/v1').replace(/\/$/, '');
+/** Every replayed document says where it came from. */
+const NOTE = 'Эрхэт 10-р сарын туршилт';
+const PIPELINE = 'Эрхэт туршилт';
+
+// ---- arguments ---------------------------------------------------------------------------------
+
+export function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  const options = { command, apply: false };
+  for (let at = 0; at < rest.length; at += 1) {
+    const arg = rest[at];
+    if (arg === '--apply') options.apply = true;
+    else if (arg.startsWith('--')) options[arg.slice(2)] = rest[(at += 1)];
+    else throw new Error(`unknown argument ${arg}`);
+  }
+  if (options.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(options.date)) {
+    throw new Error('--date is YYYY-MM-DD');
+  }
+  return options;
+}
+
+// ---- files -------------------------------------------------------------------------------------
+
+async function readJson(path, fallback) {
+  if (!existsSync(path)) return fallback;
+  return JSON.parse(await readFile(path, 'utf8'));
+}
+
+async function writeJson(path, data) {
+  await mkdir(dirname(path), { recursive: true });
+  const temp = `${path}.tmp`;
+  await writeFile(temp, `${JSON.stringify(data, null, 1)}\n`);
+  await rename(temp, path);
+}
+
+// ---- the API -----------------------------------------------------------------------------------
+
+/** A stable UUID per operation, so a repeated request is answered from Bto's idempotency table. */
+export function idempotencyKey(key) {
+  const hex = createHash('sha256').update(`erkhet-replay\n${key}`).digest('hex').split('');
+  hex[12] = '5';
+  hex[16] = '8';
+  const s = hex.slice(0, 32).join('');
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
+}
+
+export class Api {
+  constructor(base = BASE, fetcher = fetch) {
+    this.base = base;
+    this.fetcher = fetcher;
+    this.token = null;
+  }
+
+  async login() {
+    const login = process.env.BTO_REPLAY_LOGIN;
+    const password = process.env.BTO_REPLAY_PASSWORD;
+    if (!login || !password) throw new Error('set BTO_REPLAY_LOGIN and BTO_REPLAY_PASSWORD');
+    this.token = null;
+    const session = await this.request('POST', '/auth/login', { login, password });
+    this.token = session.accessToken;
+  }
+
+  async request(method, path, body, key, retried = false) {
+    const response = await this.fetcher(`${this.base}${path}`, {
+      method,
+      redirect: 'error',
+      signal: AbortSignal.timeout(180_000),
+      headers: {
+        Accept: 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+        ...(key ? { 'Idempotency-Key': idempotencyKey(key) } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const raw = await response.text();
+    let data;
+    try {
+      data = raw ? JSON.parse(raw) : null;
+    } catch {
+      throw new Error(`${method} ${path}: HTTP ${response.status}, not JSON`);
+    }
+    if (response.status === 401 && this.token && !retried) {
+      await this.login();
+      return this.request(method, path, body, key, true);
+    }
+    if (!response.ok) {
+      const error = new Error(
+        `${method} ${path}: HTTP ${response.status} ${data?.code ?? ''} ${data?.detail ?? ''}`.trim(),
+      );
+      error.status = response.status;
+      error.code = data?.code;
+      error.params = data?.params;
+      throw error;
+    }
+    return data;
+  }
+
+  get(path) {
+    return this.request('GET', path);
+  }
+
+  async all(path) {
+    const rows = [];
+    let cursor = null;
+    do {
+      const sep = path.includes('?') ? '&' : '?';
+      const page = await this.get(
+        cursor ? `${path}${sep}cursor=${encodeURIComponent(cursor)}` : path,
+      );
+      if (Array.isArray(page)) return page;
+      rows.push(...page.data);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return rows;
+  }
+}
+
+// ---- Erkhet ------------------------------------------------------------------------------------
+
+async function fetchDay(api, date) {
+  const lines = [];
+  let page = 1;
+  while (page !== null) {
+    const read = await api.get(`/erkhet/inventory-lines?date=${date}&page=${page}&pages=20`);
+    lines.push(...read.lines);
+    page = read.nextPage;
+    process.stdout.write(`\r${date}: ${lines.length} lines`);
+  }
+  process.stdout.write('\n');
+  const ids = new Set(lines.map((line) => line.recordId));
+  if (ids.size !== lines.length) throw new Error(`${date}: a line came twice; read again`);
+  return lines;
+}
+
+// ---- Bto's reference data ----------------------------------------------------------------------
+
+async function directory(api) {
+  const cached = join(STATE, 'directory.json');
+  const known = await readJson(cached, null);
+  if (known && Date.now() - known.at < 6 * 3600_000) return known;
+  console.log('reading Bto products, warehouses, suppliers and customers …');
+  const products = {};
+  for (const row of await api.all('/products?limit=200')) {
+    const base = row.units.find((unit) => unit.isBase) ?? row.units[0];
+    products[row.sku] = { id: row.id, unitId: base?.id ?? row.baseUnit.id, status: row.status };
+  }
+  const warehouses = {};
+  for (const row of await api.all('/warehouses?limit=200')) {
+    if (row.status === 'ACTIVE') warehouses[nameKey(row.name)] = { id: row.id, name: row.name };
+  }
+  const suppliers = {};
+  for (const row of await api.all('/suppliers?limit=200')) {
+    suppliers[nameKey(row.name)] = row.id;
+  }
+  const customers = {};
+  for (const row of await api.all('/customers?limit=200')) {
+    if (row.status === 'ACTIVE') customers[nameKey(row.name)] = row.id;
+  }
+  const data = { at: Date.now(), products, warehouses, suppliers, customers };
+  await writeJson(cached, data);
+  return data;
+}
+
+/** The Bto warehouse of an Erkhet location, by name or by `warehouses.json` in the state folder. */
+async function warehouseResolver(dir) {
+  const overrides = await readJson(join(STATE, 'warehouses.json'), {});
+  return (location) => {
+    const key = nameKey(location);
+    const named = overrides[key] ?? overrides[location];
+    if (named !== undefined) return dir.warehouses[nameKey(named)] ?? null;
+    return dir.warehouses[key] ?? null;
+  };
+}
+
+/** The day's plan with Bto's ids, and what cannot be matched. */
+async function mapDay(api, date) {
+  const lines = await readJson(join(STATE, 'erkhet', `${date}.json`), null);
+  if (!lines) throw new Error(`no Erkhet lines for ${date}: run fetch first`);
+  const dir = await directory(api);
+  const warehouseOf = await warehouseResolver(dir);
+  const { docs, skipped } = planDay(lines);
+  const missing = { warehouses: {}, products: {}, suppliers: {}, customers: {} };
+  const count = (bucket, name) => {
+    bucket[name] = (bucket[name] ?? 0) + 1;
+  };
+  for (const doc of docs) {
+    doc.warehouse = warehouseOf(doc.location);
+    if (!doc.warehouse) count(missing.warehouses, doc.location);
+    if (doc.type === 'MOVE') {
+      doc.target = warehouseOf(moveTarget(doc.party));
+      if (!doc.target) count(missing.warehouses, `→ ${doc.party}`);
+    }
+    if (doc.type === 'RECEIPT') {
+      doc.supplierId = dir.suppliers[nameKey(doc.party)] ?? null;
+      if (!doc.supplierId) count(missing.suppliers, doc.party);
+    }
+    if (doc.type === 'WHOLESALE') {
+      doc.customerId = dir.customers[nameKey(doc.party)] ?? null;
+      if (!doc.customerId) count(missing.customers, doc.party);
+    }
+    for (const line of doc.lines) {
+      const product = dir.products[line.itemCode];
+      line.productUnitId = product?.unitId ?? null;
+      if (!product) count(missing.products, `${line.itemCode} ${line.itemName}`);
+    }
+  }
+  return { date, docs, skipped, missing };
+}
+
+function printPlan(mapped) {
+  console.log(`\n${mapped.date}: documents by type and warehouse (amounts before VAT)`);
+  for (const row of summarize(mapped.docs)) {
+    console.log(
+      `  ${row.type.padEnd(10)} ${row.location.padEnd(32)} ${String(row.documents).padStart(5)} docs ${String(row.lines).padStart(6)} lines ${row.amount.padStart(16)}`,
+    );
+  }
+  console.log('  left out:', JSON.stringify(mapped.skipped));
+  for (const [kind, names] of Object.entries(mapped.missing)) {
+    const list = Object.entries(names).sort((a, b) => b[1] - a[1]);
+    if (!list.length) continue;
+    console.log(`  not in Bto, ${kind}: ${list.length}`);
+    for (const [name, times] of list.slice(0, 15)) console.log(`    ${times}× ${name}`);
+  }
+}
+
+// ---- writing -----------------------------------------------------------------------------------
+
+/** The journal of finished documents: a run picks up where the last one stopped. */
+class Done {
+  constructor(path, data) {
+    this.path = path;
+    this.data = data;
+  }
+  static async open() {
+    const path = join(STATE, 'done.json');
+    return new Done(path, await readJson(path, {}));
+  }
+  has(key) {
+    return this.data[key] !== undefined;
+  }
+  async mark(key, value) {
+    this.data[key] = value;
+    await writeJson(this.path, this.data);
+  }
+}
+
+/** Today in Ulaanbaatar, as Bto's business dates are. */
+const today = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ulaanbaatar' }).format(new Date());
+
+const sum = (values) => values.reduce((a, b) => a + b, 0);
+/** A count as Bto takes it: base units, three places. */
+const qty = (count) => Number.parseFloat(count).toFixed(3);
+
+async function salesPipeline(api) {
+  const tree = await api.get('/sales-boards');
+  const boards = Array.isArray(tree) ? tree : tree.data;
+  for (const board of boards) {
+    for (const pipeline of board.pipelines ?? []) {
+      if (pipeline.name === PIPELINE) {
+        const detail = await api.get(`/sales-pipelines/${pipeline.id}`);
+        if (detail.stages.some((stage) => stage.ebarimt)) {
+          throw new Error(`the pipeline «${PIPELINE}» has a stage that issues e-Barimt`);
+        }
+        return detail;
+      }
+    }
+  }
+  const board = boards[0];
+  if (!board) throw new Error('no sales board in Bto');
+  const created = await api.request(
+    'POST',
+    '/sales-pipelines',
+    {
+      boardId: board.id,
+      name: PIPELINE,
+      visibility: 'PUBLIC',
+      ownOrdersOnly: false,
+      kind: 'SALES',
+      roles: { VIEW: [], MANAGE: [], ALL_ORDERS: [] },
+      stages: [
+        ['Ноорог', 'NONE'],
+        ['Баталгаажсан', 'CONFIRM'],
+        ['Бэлтгэж байна', 'PICK'],
+        ['Борлуулсан', 'SALE'],
+        ['Цуцалсан', 'CANCEL'],
+      ].map(([name, action]) => ({
+        name,
+        action,
+        printPickList: false,
+        printDeliveryNote: false,
+        ebarimt: false,
+        roles: { VIEW: [], EDIT: [], MOVE: [] },
+      })),
+    },
+    'pipeline',
+  );
+  return api.get(`/sales-pipelines/${created.id}`);
+}
+
+async function receipt(api, doc, key) {
+  const lines = doc.lines.filter((line) => line.productUnitId);
+  if (!lines.length || !doc.supplierId || !doc.warehouse) return { skipped: 'unmatched' };
+  const created = await api.request(
+    'POST',
+    '/receipts',
+    {
+      supplierId: doc.supplierId,
+      supplierDocNo: doc.billNumber.slice(0, 60) || null,
+      supplierDocDate: doc.date,
+      paymentMethod: 'CREDIT',
+      note: `${NOTE}: ${doc.description}`.slice(0, 500),
+      lines: lines.map((line) => ({
+        productUnitId: line.productUnitId,
+        enteredQty: qty(line.count),
+        warehouseId: doc.warehouse.id,
+        docUnitPrice: Number.parseFloat(line.unitPrice).toFixed(2),
+      })),
+    },
+    `${key}/create`,
+  );
+  const detail = await api.request(
+    'POST',
+    `/receipts/${created.id}/post`,
+    undefined,
+    `${key}/post`,
+  );
+  if (detail.costingStatus !== 'COSTED') {
+    await api.request(
+      'PUT',
+      `/receipts/${created.id}/costs`,
+      {
+        costingVersion: detail.costingVersion,
+        lines: detail.lines.map((line) => ({
+          lineId: line.id,
+          unitPrice: Number.parseFloat(
+            lines.find((own) => own.productUnitId === line.productUnitId)?.unitPrice ?? '0',
+          ).toFixed(2),
+        })),
+      },
+      `${key}/costs`,
+    );
+  }
+  return { id: created.id };
+}
+
+async function move(api, doc, key) {
+  const lines = doc.lines.filter((line) => line.productUnitId);
+  if (!lines.length || !doc.warehouse || !doc.target || doc.target.id === doc.warehouse.id) {
+    return { skipped: 'unmatched' };
+  }
+  const created = await api.request(
+    'POST',
+    '/transfers',
+    {
+      origin: 'PUSH',
+      sourceWarehouseId: doc.warehouse.id,
+      destWarehouseId: doc.target.id,
+      note: `${NOTE}: ${doc.description}`.slice(0, 500),
+      lines: mergeLines(lines).map((line) => ({
+        productUnitId: line.productUnitId,
+        qty: qty(line.count),
+      })),
+    },
+    `${key}/create`,
+  );
+  await api.request('POST', `/transfers/${created.id}/ship`, { lines: [] }, `${key}/ship`);
+  await api.request('POST', `/transfers/${created.id}/receive`, { lines: [] }, `${key}/receive`);
+  return { id: created.id };
+}
+
+/** One line per product (Bto keeps one line of a product per document). */
+function mergeLines(lines) {
+  const by = new Map();
+  for (const line of lines) {
+    const prior = by.get(line.productUnitId);
+    if (prior) prior.count = String(Number.parseFloat(prior.count) + Number.parseFloat(line.count));
+    else by.set(line.productUnitId, { ...line });
+  }
+  return [...by.values()];
+}
+
+async function wholesale(api, doc, key, pipeline) {
+  const lines = mergeLines(doc.lines.filter((line) => line.productUnitId));
+  if (!lines.length || !doc.customerId || !doc.warehouse) return { skipped: 'unmatched' };
+  const stage = (action) => pipeline.stages.find((row) => row.action === action)?.id;
+  const credit = /дт:1201/.test(doc.lines[0]?.relAccounts ?? '');
+  const created = await api.request(
+    'POST',
+    '/sales-orders',
+    {
+      customerId: doc.customerId,
+      pipelineId: pipeline.id,
+      fulfilment: 'PICKUP',
+      deliveryDate: today(),
+      paymentMethod: credit ? 'CREDIT' : 'CASH',
+      note: `${NOTE}: ${doc.billNumber} ${doc.description}`.slice(0, 500),
+      lines: lines.map((line) => ({ productUnitId: line.productUnitId, qty: qty(line.count) })),
+    },
+    `${key}/create`,
+  );
+  const moveTo = (action) =>
+    api.request(
+      'POST',
+      `/sales-orders/${created.id}/move`,
+      { stageId: stage(action) },
+      `${key}/move/${action}`,
+    );
+  await moveTo('CONFIRM');
+  await moveTo('PICK');
+  const order = await api.get(`/sales-orders/${created.id}`);
+  const info = await api.get(`/sales-orders/${created.id}/pick-info`);
+  const picks = order.lines.map((line) => {
+    const proposal = info.find((row) => row.lineId === line.id);
+    const bins = (proposal?.bins ?? []).sort(
+      (a, b) => Number.parseFloat(b.onHand) - Number.parseFloat(a.onHand),
+    );
+    const bin = bins.find((row) => row.id === proposal?.proposedBinId) ?? bins[0];
+    const have = bin ? Number.parseFloat(bin.onHand) : 0;
+    const want = Number.parseFloat(line.qtyBase);
+    return { lineId: line.id, qty: Math.max(0, Math.min(have, want)).toFixed(3), binId: bin?.id };
+  });
+  const usable = picks.filter((pick) => pick.binId !== undefined);
+  if (!usable.some((pick) => Number.parseFloat(pick.qty) > 0)) {
+    await api.request(
+      'POST',
+      `/sales-orders/${created.id}/move`,
+      { stageId: stage('CANCEL'), reason: 'Эрхэт туршилт: үлдэгдэл хүрэлцээгүй' },
+      `${key}/cancel`,
+    );
+    return { id: created.id, cancelled: 'no stock' };
+  }
+  await api.request('POST', `/sales-orders/${created.id}/pick`, { lines: usable }, `${key}/pick`);
+  await moveTo('SALE');
+  const short = sum(picks.map((pick, at) => (pick.qty === qty(lines[at]?.count ?? '0') ? 0 : 1)));
+  return { id: created.id, short };
+}
+
+async function runDay(api, options) {
+  const mapped = await mapDay(api, options.date);
+  printPlan(mapped);
+  if (!options.apply) {
+    console.log('\nA dry run: nothing written. Add --apply to write.');
+    return;
+  }
+  const done = await Done.open();
+  const pipeline = await salesPipeline(api);
+  const order = { RECEIPT: 0, MOVE: 1, WHOLESALE: 2, POS_SALE: 3 };
+  const docs = [...mapped.docs].sort((a, b) => order[a.type] - order[b.type] || a.trId - b.trId);
+  const limit = options.limit ? Number.parseInt(options.limit, 10) : Infinity;
+  const tally = {};
+  let written = 0;
+  for (const doc of docs) {
+    if (written >= limit) break;
+    const key = `${doc.date}/${doc.key}`;
+    if (done.has(key)) continue;
+    if (doc.type === 'POS_SALE') {
+      tally.POS_SALE_waiting = (tally.POS_SALE_waiting ?? 0) + 1;
+      continue;
+    }
+    let outcome;
+    try {
+      if (doc.type === 'RECEIPT') outcome = await receipt(api, doc, key);
+      else if (doc.type === 'MOVE') outcome = await move(api, doc, key);
+      else outcome = await wholesale(api, doc, key, pipeline);
+    } catch (error) {
+      outcome = { failed: `${error.code ?? ''} ${error.message}`.trim(), params: error.params };
+      console.log(`  ${doc.type} ${doc.billNumber}: ${outcome.failed}`);
+    }
+    await done.mark(key, { type: doc.type, ...outcome });
+    const name = outcome.failed ? 'failed' : outcome.skipped ? 'skipped' : 'made';
+    tally[`${doc.type}_${name}`] = (tally[`${doc.type}_${name}`] ?? 0) + 1;
+    written += 1;
+    if (written % 25 === 0) console.log(`  … ${written}`, JSON.stringify(tally));
+  }
+  console.log(`\n${options.date}:`, JSON.stringify(tally));
+}
+
+// ---- the opening -------------------------------------------------------------------------------
+
+/**
+ * Each warehouse's stock on the first day as Erkhet's «Бараа материал /Өртгөөр/» shows it: the file
+ * holds `{ "<location>": [[code, qty, value], …] }`. One OPENING adjustment per warehouse at
+ * Erkhet's unit cost; a negative or zero quantity is left out (Bto never holds less than nothing).
+ */
+async function opening(api, options) {
+  if (!options.file) throw new Error('--file opening.json');
+  const data = JSON.parse(await readFile(options.file, 'utf8'));
+  const dir = await directory(api);
+  const warehouseOf = await warehouseResolver(dir);
+  const done = await Done.open();
+  for (const [location, rows] of Object.entries(data)) {
+    const warehouse = warehouseOf(location);
+    const lines = [];
+    let missing = 0;
+    let negative = 0;
+    for (const [code, count, value] of rows) {
+      const product = dir.products[code];
+      const quantity = Number.parseFloat(count);
+      if (!(quantity > 0)) {
+        negative += 1;
+        continue;
+      }
+      if (!product) {
+        missing += 1;
+        continue;
+      }
+      const cost = Math.max(0, Number.parseFloat(value) / quantity);
+      lines.push({ productUnitId: product.unitId, enteredQty: quantity.toFixed(3), cost });
+    }
+    console.log(
+      `${location} → ${warehouse?.name ?? 'NOT IN BTO'}: ${lines.length} products, ${missing} not in Bto, ${negative} zero or below`,
+    );
+    if (!options.apply || !warehouse || !lines.length) continue;
+    const bins = await api.all(`/bins?warehouseId=${warehouse.id}&limit=200`);
+    const bin =
+      bins.find((row) => row.sellable && ['SALESFLOOR', 'STORAGE', 'PICKING'].includes(row.type)) ??
+      bins.find((row) => row.type === 'RECEIVING');
+    if (!bin) throw new Error(`${warehouse.name}: no bin to put the opening on`);
+    // An adjustment holds at most 500 lines.
+    for (let part = 0; part * 500 < lines.length; part += 1) {
+      const key = `opening/${warehouse.id}/${part}`;
+      if (done.has(key)) continue;
+      const chunk = lines.slice(part * 500, part * 500 + 500);
+      const created = await api.request(
+        'POST',
+        '/adjustments',
+        {
+          warehouseId: warehouse.id,
+          reason: 'OPENING',
+          note: `${NOTE}: 10-р сарын 1-ний эхний үлдэгдэл (${part + 1})`,
+          lines: chunk.map((line) => ({
+            productUnitId: line.productUnitId,
+            enteredQty: line.enteredQty,
+            binId: bin.id,
+            unitCost: line.cost.toFixed(4),
+          })),
+        },
+        `${key}/create`,
+      );
+      await api.request('POST', `/adjustments/${created.id}/submit`, undefined, `${key}/submit`);
+      await api.request('POST', `/adjustments/${created.id}/post`, {}, `${key}/post`);
+      await done.mark(key, { id: created.id, lines: chunk.length });
+      console.log(`  posted adjustment ${created.id} (${chunk.length} lines)`);
+    }
+  }
+}
+
+// ---- main --------------------------------------------------------------------------------------
+
+export async function main(argv = process.argv.slice(2)) {
+  const options = parseArgs(argv);
+  const api = new Api();
+  await api.login();
+  if (options.command === 'fetch') {
+    await writeJson(
+      join(STATE, 'erkhet', `${options.date}.json`),
+      await fetchDay(api, options.date),
+    );
+  } else if (options.command === 'plan') {
+    const mapped = await mapDay(api, options.date);
+    printPlan(mapped);
+    await writeJson(join(STATE, 'plan', `${options.date}.json`), {
+      summary: summarize(mapped.docs),
+      skipped: mapped.skipped,
+      missing: mapped.missing,
+    });
+  } else if (options.command === 'opening') {
+    await opening(api, options);
+  } else if (options.command === 'run') {
+    await runDay(api, options);
+  } else {
+    throw new Error('commands: fetch, plan, opening, run');
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}

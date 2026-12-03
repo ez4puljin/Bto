@@ -52652,6 +52652,78 @@
         ]
       }
     },
+    "/api/v1/erkhet/inventory-lines": {
+      "get": {
+        "operationId": "Erkhet_inventoryLines",
+        "parameters": [
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "example": "2026-10-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "The first page, from 1",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pages",
+            "required": false,
+            "in": "query",
+            "description": "Pages to read, 100 lines each",
+            "schema": {
+              "minimum": 1,
+              "maximum": 20,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetInventoryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Erkhet's inventory transactions of one day, a few pages at a time, read through the saved\nsign-in for the October replay (`tools/erkhet-replay`). GET only in Erkhet; nothing is stored.",
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
     "/api/v1/erkhet/ledger": {
       "get": {
         "operationId": "ErkhetLedger_overview",
@@ -116521,6 +116593,108 @@
           "skipped",
           "fallback",
           "erxesFailure"
+        ]
+      },
+      "ErkhetInventoryLine": {
+        "type": "object",
+        "properties": {
+          "recordId": {
+            "type": "number"
+          },
+          "trId": {
+            "type": "number"
+          },
+          "date": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "number"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "count": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          },
+          "debit": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "discount": {
+            "type": "string"
+          },
+          "totalWithVat": {
+            "type": "string"
+          },
+          "party": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "billNumber": {
+            "type": "string"
+          },
+          "relAccounts": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordId",
+          "trId",
+          "date",
+          "kind",
+          "accountCode",
+          "location",
+          "itemCode",
+          "itemName",
+          "count",
+          "unitPrice",
+          "debit",
+          "credit",
+          "discount",
+          "totalWithVat",
+          "party",
+          "description",
+          "billNumber",
+          "relAccounts",
+          "user"
+        ]
+      },
+      "ErkhetInventoryPage": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErkhetInventoryLine"
+            }
+          },
+          "nextPage": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lines",
+          "nextPage"
         ]
       },
       "ErkhetLedgerAccountSummary": {

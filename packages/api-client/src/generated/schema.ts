@@ -13093,6 +13093,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/erkhet/inventory-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Erkhet's inventory transactions of one day, a few pages at a time, read through the saved
+         *     sign-in for the October replay (`tools/erkhet-replay`). GET only in Erkhet; nothing is stored.
+         */
+        get: operations["Erkhet_inventoryLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/erkhet/ledger": {
         parameters: {
             query?: never;
@@ -31394,6 +31414,31 @@ export interface components {
              * @enum {string|null}
              */
             erxesFailure: "NOT_CONFIGURED" | "KEY_UNREADABLE" | "LOGIN_FAILED" | "UNREACHABLE" | "TIMEOUT" | "UNEXPECTED_ANSWER" | null;
+        };
+        ErkhetInventoryLine: {
+            recordId: number;
+            trId: number;
+            date: string;
+            kind: number;
+            accountCode: string;
+            location: string;
+            itemCode: string;
+            itemName: string;
+            count: string;
+            unitPrice: string;
+            debit: string;
+            credit: string;
+            discount: string;
+            totalWithVat: string;
+            party: string;
+            description: string;
+            billNumber: string;
+            relAccounts: string;
+            user: string;
+        };
+        ErkhetInventoryPage: {
+            lines: components["schemas"]["ErkhetInventoryLine"][];
+            nextPage: number | null;
         };
         ErkhetLedgerAccountSummary: {
             /** @description Erkhet's account code */
@@ -64249,6 +64294,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErkhetAutoSummary"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Erkhet_inventoryLines: {
+        parameters: {
+            query: {
+                date: string;
+                /** @description The first page, from 1 */
+                page?: number;
+                /** @description Pages to read, 100 lines each */
+                pages?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetInventoryPage"];
                 };
             };
             /** @description RFC 9457 problem details */

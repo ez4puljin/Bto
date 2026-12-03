@@ -80,7 +80,7 @@ function sides(debitText: unknown, creditText: unknown): { debit: string; credit
 // ---- the script form ---------------------------------------------------------------------------
 
 /** The array of `var items = [ … ];`, or null when the page has no such script. */
-function scriptItems(html: string): unknown[] | null {
+export function scriptItems(html: string): unknown[] | null {
   const start = /\bvar\s+items\s*=\s*\[/.exec(html);
   if (!start) return null;
   const open = start.index + start[0].length - 1;
