@@ -74,11 +74,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // BLUETOOTH_CONNECT at the first use; the older BLUETOOTH covers Android 11 and below. Nothing
       // is scanned for, so neither BLUETOOTH_SCAN nor the location is needed.
       ...(variantName === 'staff' ? bluetooth : []),
+      // A count's clip is recorded with its sound (staff only, ADR-0282 #4), asked at the first clip.
+      ...(variantName === 'staff' ? ['android.permission.RECORD_AUDIO'] : []),
     ],
     // The store map asks for the position only while it is open (foreground, the owner 2026-10-18);
     // the customer app never asks for it.
     blockedPermissions: [
-      'android.permission.RECORD_AUDIO',
+      ...(variantName === 'staff' ? [] : ['android.permission.RECORD_AUDIO']),
       'android.permission.ACCESS_BACKGROUND_LOCATION',
       ...(variant.location ? [] : location),
     ],
@@ -86,7 +88,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     'expo-router',
-    ['expo-camera', { recordAudioAndroid: false }],
+    ['expo-camera', { recordAudioAndroid: variantName === 'staff' }],
     // The staff app's own photo (ADR-0209): the camera or the pictures, never the microphone.
     ['expo-image-picker', { microphonePermission: false }],
     'expo-secure-store',

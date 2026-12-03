@@ -26,8 +26,9 @@ products loads neither the phones nor the server.
    must be the caller's own (403), is confirmed in the entry's transaction, and a count with
    `require_video` refuses an entry without one (`COUNT_VIDEO_REQUIRED`, 409). A quantity typed in
    the window (ADR-0181) needs none.
-4. The staff app records with its own camera view (`expo-camera`, no new package): no sound (the
-   app has no microphone right), 480p at 800 kbit/s (`CLIP`), stoppable after 5 seconds and stopped
+4. The staff app records with its own camera view (`expo-camera`, no new package): with its sound (owner
+   2026-12-04; the staff app alone gets the microphone right, asked at the first clip, and a
+   refusal only makes the clips silent), 480p at 800 kbit/s (`CLIP`), stoppable after 5 seconds and stopped
    at 10. The phone's own encoder does the compression while it records, so there is no second
    pass on the phone and none on the server. The clip goes up when the number is saved, and its
    local file is deleted after; a retried save sends the same file id.

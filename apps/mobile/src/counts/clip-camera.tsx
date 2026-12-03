@@ -1,4 +1,4 @@
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { StatusBar } from 'expo-status-bar';
 import { Camera, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
@@ -14,8 +14,8 @@ import { Text } from '../ui/text';
 import { CLIP } from './rules';
 
 /**
- * The count's clip camera (ADR-0282): one press starts a silent recording of the product being
- * counted, 480p at a low bitrate so a clip is well under a megabyte; it may be stopped after
+ * The count's clip camera (ADR-0282): one press starts a recording, with its sound, of the product
+ * being counted (silent when the person refused the microphone), 480p at a low bitrate so a clip is well under a megabyte; it may be stopped after
  * `CLIP.minSeconds` and stops by itself at `CLIP.maxSeconds`. Only what the lens sees now goes up:
  * there is no way to pick a video from the phone.
  */
@@ -34,6 +34,7 @@ export function ClipCamera({
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
+  const [microphone, requestMicrophone] = useMicrophonePermissions();
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [seconds, setSeconds] = useState<number | null>(null);
@@ -51,6 +52,16 @@ export function ClipCamera({
       setReady(false);
     }
   }, [visible]);
+
+  // The microphone is asked once, after the camera; a refusal only makes the clips silent.
+  const askMicrophone =
+    visible &&
+    permission?.granted === true &&
+    microphone?.granted === false &&
+    microphone.canAskAgain;
+  useEffect(() => {
+    if (askMicrophone) void requestMicrophone();
+  }, [askMicrophone, requestMicrophone]);
 
   const record = async () => {
     if (recording || !ready) return;
@@ -107,7 +118,7 @@ export function ClipCamera({
               style={StyleSheet.absoluteFill}
               facing="back"
               mode="video"
-              mute
+              mute={microphone?.granted !== true}
               videoQuality="480p"
               videoBitrate={CLIP.bitrate}
               onCameraReady={() => setReady(true)}
