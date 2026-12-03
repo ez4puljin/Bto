@@ -57,6 +57,14 @@ export interface LlmConnectionStore {
 }
 
 /**
+ * A second source of a model for work that allows it (owner 2026-12-03): the OpenAI key saved for
+ * «Маркетингийн зураг», used by «AI ашиглах» on the registration form while no model is connected.
+ */
+export interface LlmFallbackSource {
+  config(): Promise<LlmConfig | null>;
+}
+
+/**
  * The model in force for every caller (ADR-0162): the connection saved on the settings screen,
  * else the environment's. Read at every call, so a saved key works at once and no process keeps an
  * old one. Work takes a metered client: the limit is checked once before it starts, and each call
@@ -66,6 +74,7 @@ export interface LlmConnectionStore {
 export class LlmGateway {
   private readonly logger = new Logger(LlmGateway.name);
   private store: LlmConnectionStore | null = null;
+  private fallback: LlmFallbackSource | null = null;
   private failure: LlmFailure | null = null;
 
   constructor(
@@ -87,9 +96,23 @@ export class LlmGateway {
     return this.environment;
   }
 
-  /** The client for one piece of work; an AppError past the limit, null while the AI is off. */
-  async forWork(work: LlmWork): Promise<LlmClient | null> {
+  attachFallback(source: LlmFallbackSource): void {
+    this.fallback = source;
+  }
+
+  /** The connection in force, else, for work that allows it, the fallback's; null when neither. */
+  async currentOrFallback(): Promise<LlmClient | null> {
     const client = await this.current();
+    if (client) return client;
+    return createLlmClient((await this.fallback?.config()) ?? null, this.fetchFn);
+  }
+
+  /**
+   * The client for one piece of work; an AppError past the limit, null while the AI is off.
+   * `fallback`: the work may use the fallback source when no model is connected.
+   */
+  async forWork(work: LlmWork, options: { fallback?: boolean } = {}): Promise<LlmClient | null> {
+    const client = options.fallback ? await this.currentOrFallback() : await this.current();
     if (!client) return null;
     await this.store?.assertWithinLimits();
     return {

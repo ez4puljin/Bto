@@ -55,6 +55,23 @@ describe('OpenAiImageClient (ADR-0261)', () => {
     expect(form.getAll('image[]')).toHaveLength(1);
   });
 
+  it('cuts a product out on a transparent background (owner 2026-12-03)', async () => {
+    let sent: RequestInit | undefined;
+    let address = '';
+    const client = new OpenAiImageClient('sk-test-key', 'gpt-image-1', (url, init) => {
+      address = url;
+      sent = init;
+      return Promise.resolve(answer(200, { data: [{ b64_json: PNG.toString('base64') }] }));
+    });
+    const { png } = await client.cutOut({ data: Buffer.from([1, 2, 3]), mediaType: 'image/jpeg' });
+    expect(png.equals(PNG)).toBe(true);
+    expect(address).toBe('https://api.openai.com/v1/images/edits');
+    const form = sent?.body as FormData;
+    expect(form.get('background')).toBe('transparent');
+    expect(form.get('output_format')).toBe('png');
+    expect(form.getAll('image[]')).toHaveLength(1);
+  });
+
   it('keeps only the provider code of a refusal', async () => {
     const client = new OpenAiImageClient('sk-test-key', 'gpt-image-1', () =>
       Promise.resolve(

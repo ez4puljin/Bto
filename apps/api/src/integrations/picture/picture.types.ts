@@ -20,9 +20,12 @@ export interface PictureAccount {
   freeCalls: number | null;
 }
 
-/** A service that removes the background of a photo (ADR-0198). */
+/**
+ * A service that removes the background of a photo (ADR-0198): remove.bg, or the image model of
+ * «Маркетингийн зураг» with its key (owner 2026-12-03).
+ */
 export interface BackgroundRemover {
-  readonly provider: 'removebg';
+  readonly provider: 'removebg' | 'openai';
   cutOut(photo: PicturePhoto): Promise<CutOut>;
   /** A free request that tells whether the key works and what is left on the account. */
   account(): Promise<PictureAccount>;

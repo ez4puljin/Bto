@@ -31,7 +31,8 @@ const PICTURE_STAMP = 'ai.picture_stamp';
 const PRODUCT_IMAGE = 'catalog.product_image';
 const PRODUCT_THUMB = 'catalog.product_thumb';
 
-const ANSWER_TOKENS = 2_000;
+/** Room for a reasoning model's thinking too (the marketing key's reader, owner 2026-12-03). */
+const ANSWER_TOKENS = 8_000;
 /** Product names shown to the model as the catalogue's style. */
 const NAME_EXAMPLES = 40;
 
@@ -100,14 +101,17 @@ export class ProductAiFlowService {
 
   async status(): Promise<ProductAiStatus> {
     return {
-      read: (await this.llm.current()) !== null,
+      read: (await this.llm.currentOrFallback()) !== null,
       picture: (await this.pictures.remover()) !== null,
     };
   }
 
   /** Reads the photos and proposes the form's values. */
   async read(ctx: AuthContext, photoFileIds: readonly number[]): Promise<ProductProposal> {
-    const llm = await this.llm.forWork({ purpose: 'PRODUCT_READ', userId: actorUserId(ctx) });
+    const llm = await this.llm.forWork(
+      { purpose: 'PRODUCT_READ', userId: actorUserId(ctx) },
+      { fallback: true },
+    );
     if (llm === null) {
       throw new AppError('AI_NOT_CONFIGURED', 'no model is configured to read product photos');
     }

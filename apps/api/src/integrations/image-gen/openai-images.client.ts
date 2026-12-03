@@ -10,6 +10,12 @@ export const IMAGE_TIMEOUT_MS = 240_000;
 const CHECK_TIMEOUT_MS = 20_000;
 const MAX_RESULT_BYTES = 30 * 1024 * 1024;
 const PROVIDER_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+/** The catalogue picture's cut-out: the product exactly as photographed, nothing else. */
+const CUT_OUT_PROMPT =
+  'Remove the background of this product photo. Keep only the product itself, exactly as it is ' +
+  'in the photo: the same shape, colours, label, printed text, logos and proportions, nothing ' +
+  'redrawn, added or translated. Remove hands, fingers, shelves, tables and every other object. ' +
+  'Fully transparent background, no shadow, no reflection, the product centred and upright.';
 
 export const IMAGE_SIZES = ['1024x1024', '1024x1536', '1536x1024'] as const;
 export type ImageSize = (typeof IMAGE_SIZES)[number];
@@ -158,6 +164,36 @@ export class OpenAiImageClient {
           }
         : null,
     };
+  }
+
+  /**
+   * The product of one photo on a transparent background (owner 2026-12-03: «AI ашиглах» on the
+   * registration form works with this key): an edit of the photo that keeps only the product.
+   */
+  async cutOut(photo: ImageReference): Promise<ImageResult> {
+    const form = new FormData();
+    form.set('model', this.model);
+    form.set('prompt', CUT_OUT_PROMPT);
+    form.set('size', 'auto');
+    form.set('quality', 'medium');
+    form.set('background', 'transparent');
+    form.set('output_format', 'png');
+    form.set('n', '1');
+    const extension = photo.mediaType.split('/')[1] ?? 'png';
+    form.append(
+      'image[]',
+      new Blob([new Uint8Array(photo.data)], { type: photo.mediaType }),
+      `photo.${extension}`,
+    );
+    const payload = await this.send('images/edits', { method: 'POST', body: form }, this.timeoutMs);
+    const parsed = ImagesAnswer.safeParse(payload);
+    const first = parsed.success ? parsed.data.data[0] : undefined;
+    if (!first) throw new ImageGenError('INVALID_RESPONSE', 'the service sent no picture');
+    const bytes = Buffer.from(first.b64_json, 'base64');
+    if (bytes.length === 0 || bytes.length > MAX_RESULT_BYTES) {
+      throw new ImageGenError('INVALID_RESPONSE', 'the picture is empty or too large');
+    }
+    return { png: bytes, usage: null };
   }
 
   /** A free request that tells whether the key reaches the model. */
