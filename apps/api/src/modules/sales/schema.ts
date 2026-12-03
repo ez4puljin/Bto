@@ -118,11 +118,16 @@ export const salesOrders = pgTable(
     createdBy: userRef('created_by'),
     /** The store's customer app account that sent a CUSTOMER_APP order (ADR-0079 #5). */
     customerUserId: ref('customer_user_id').references(() => customerUsers.id),
+    /** «Ачилтаар бэлдэх» (ADR-0280): the batch the order is prepared and moved with; null alone. */
+    batchId: ref('batch_id').references((): AnyPgColumn => salesPickBatches.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex('sales_orders_number').on(t.number),
+    index('sales_orders_batch_idx')
+      .on(t.batchId, t.id)
+      .where(sql`${t.batchId} IS NOT NULL`),
     index('sales_orders_customer_idx').on(t.customerId, t.id),
     index('sales_orders_status_idx').on(t.status, t.id),
     index('sales_orders_stage_live_idx')
@@ -783,6 +788,34 @@ export const salesOrderPicks = pgTable(
     check('sales_order_picks_status', inList(t.status, PICK_STATUSES)),
     check('sales_order_picks_picker', sql`(${t.status} = 'OPEN') = (${t.pickerId} IS NULL)`),
     check('sales_order_picks_done', sql`(${t.status} = 'DONE') = (${t.doneAt} IS NOT NULL)`),
+  ],
+);
+
+/**
+ * «Ачилтаар бэлдэх» (ADR-0280): several orders of one pipeline's stage prepared together — each
+ * warehouse picks its goods of all of them at once, on one A4 sheet — and moved over the stages as
+ * one card. The orders stay whole (`sales_orders.batch_id`); a stage's action runs per order. A
+ * batch is never deleted: it is dissolved (its orders leave it) or ends with its orders.
+ */
+export const salesPickBatches = pgTable(
+  'sales_pick_batches',
+  {
+    id: id(),
+    pipelineId: ref('pipeline_id')
+      .notNull()
+      .references(() => salesPipelines.id),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+    dissolvedAt: timestamp('dissolved_at', { withTimezone: true }),
+    dissolvedBy: userRef('dissolved_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('sales_pick_batches_pipeline_idx').on(t.pipelineId, t.id),
+    check(
+      'sales_pick_batches_dissolved',
+      sql`(${t.dissolvedAt} IS NULL) = (${t.dissolvedBy} IS NULL)`,
+    ),
   ],
 );
 

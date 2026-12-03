@@ -119,6 +119,13 @@ export const BOARD_LIMITS = {
   excludedOnCard: 20,
 } as const;
 
+/**
+ * «Ачилтаар бэлдэх» (ADR-0280): a batch holds at least two orders of one stage and at most
+ * `maxOrders`; an order joins while it is in one of `BATCH_STATUSES` (before the main transaction).
+ */
+export const BATCH_LIMITS = { minOrders: 2, maxOrders: 50 } as const;
+export const BATCH_STATUSES: readonly OrderStatus[] = ['DRAFT', 'CONFIRMED', 'PICKING', 'PACKED'];
+
 /** The states an order may be edited in (ADR-0056 #4): until picking starts. */
 export const EDITABLE_STATUSES: readonly OrderStatus[] = ['DRAFT', 'CONFIRMED'];
 

@@ -183,6 +183,7 @@ const ORDER: Schemas['SalesOrderDetail'] = {
   changes: [],
   excludedLines: [],
   loading: null,
+  batchId: null,
   moves: [
     {
       fromStageId: null,

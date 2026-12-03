@@ -179,6 +179,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.sales_order_excluded_lines': empty(DOCUMENT),
   'public.sales_order_picks': empty(DOCUMENT),
   'public.sales_order_loads': empty(DOCUMENT),
+  'public.sales_pick_batches': empty(DOCUMENT),
   'public.sales_order_changes': empty(HISTORY),
   'public.sales_stage_moves': empty(HISTORY),
   'public.order_status_events': empty(HISTORY),

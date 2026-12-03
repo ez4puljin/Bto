@@ -98,3 +98,87 @@ export function useConfirmPart() {
     onSettled: refresh,
   });
 }
+
+// «Ачилтаар бэлдэх» (ADR-0280): a batch's part in the keeper's warehouse — every order's goods
+// there at once, a product once with each orderer's share.
+
+/** `GET /sales-batches/work`: the batches in the keeper's warehouses, not done or done today. */
+export function useBatchWork() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: ['picking', 'batches'],
+    queryFn: async () => unwrap(await session.client.GET('/api/v1/sales-batches/work')),
+    refetchInterval: POLL_MS,
+  });
+}
+
+export function usePickBatch(id: number | null) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: ['picking', 'batch', id],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/sales-batches/{id}', {
+          params: { path: { id: id ?? 0 } },
+        }),
+      ),
+    enabled: id !== null,
+    refetchInterval: POLL_MS,
+  });
+}
+
+/** The shelves of the batch's products in a warehouse: the fixed one, else the fullest. */
+export function useBatchShelves(id: number | null, warehouseId: number) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: ['picking', 'batch', id, 'shelves', warehouseId],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/sales-batches/{id}/picks/{warehouseId}/info', {
+          params: { path: { id: id ?? 0, warehouseId } },
+        }),
+      ),
+    enabled: id !== null,
+  });
+}
+
+/** «Бэлдэж эхлэх» on a batch: every order's part in the warehouse is the keeper's. */
+export function useTakeBatch() {
+  const { session } = useSignedIn();
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ batchId, warehouseId }: { batchId: number; warehouseId: number }) =>
+      unwrap(
+        await session.client.POST('/api/v1/sales-batches/{id}/picks/{warehouseId}/take', {
+          params: { path: { id: batchId, warehouseId } },
+        }),
+      ),
+    onSettled: refresh,
+  });
+}
+
+/** «Батлах» on a batch: every orderer's share once, with its count and shelf. */
+export function useConfirmBatch() {
+  const { session } = useSignedIn();
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({
+      batchId,
+      warehouseId,
+      key,
+      lines,
+    }: {
+      batchId: number;
+      warehouseId: number;
+      key: string;
+      lines: ConfirmLine[];
+    }) =>
+      unwrap(
+        await session.client.POST('/api/v1/sales-batches/{id}/picks/{warehouseId}/pick', {
+          params: { path: { id: batchId, warehouseId }, header: { 'Idempotency-Key': key } },
+          body: { lines },
+        }),
+      ),
+    onSettled: refresh,
+  });
+}

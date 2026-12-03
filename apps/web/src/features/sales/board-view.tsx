@@ -10,6 +10,7 @@ import {
 import {
   AlertTriangle,
   ArrowRightLeft,
+  Layers,
   CalendarDays,
   Ellipsis,
   Minus,
@@ -63,6 +64,10 @@ import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
+import { BatchCard, BatchMoveDialogs, BatchPickDialog, BatchProblem } from './batch-card';
+import { BATCH_DRAG_TYPE, columnItems } from './batch-items';
+import { useBatchMover } from './use-batch-mover';
+import { useBatchMutations } from './batches-api';
 import { LineEditDialog } from './line-edit-dialog';
 import { MoveDialogs } from './move-dialogs';
 import { OrderStatusBadge, PaymentLabel } from './order-badges';
@@ -93,6 +98,8 @@ const MIN_BOARD = 280;
 const INTERACTIVE = 'a, button, input, select, textarea, label, [role="menuitem"]';
 /** The orders whose parts are still worked on; afterwards the card drops them. */
 const PICKING_STATUSES: readonly OrderCard['status'][] = ['CONFIRMED', 'PICKING', 'PACKED'];
+/** The orders a batch takes (ADR-0280, `BATCH_STATUSES`): before the main transaction. */
+const BATCH_JOINABLE: readonly OrderCard['status'][] = ['DRAFT', ...PICKING_STATUSES];
 
 /**
  * «Самбараар» (ADR-0056 #8, ADR-0057 #7): the pipeline's visible stages as columns in their own
@@ -142,7 +149,21 @@ export function BoardView({
     const from = live.find((entry) => entry.id === fromStageId);
     return from ? canMoveTo(live, from, to, moveAny) : false;
   };
-  const [dragging, setDragging] = useState<{ orderId: number; stageId: number } | null>(null);
+  const [dragging, setDragging] = useState<{
+    orderId: number;
+    stageId: number;
+    /** «Ачилтаар бэлдэх» (ADR-0280): a batch dragged as one. */
+    batchId?: number;
+  } | null>(null);
+  const batchMover = useBatchMover();
+  const batchMutations = useBatchMutations();
+  const [picking, setPicking] = useState<{
+    stage: SalesStage;
+    cards: OrderCard[];
+    batchId: number | null;
+  } | null>(null);
+  const [dissolving, setDissolving] = useState<number | null>(null);
+  const batchAction = useAction();
   const [elsewhereTarget, setElsewhereTarget] = useState<{
     orderId: number;
     pipelineId: number;
@@ -160,6 +181,12 @@ export function BoardView({
   const dropOn = (stage: SalesStage) => (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     setOver(null);
+    const batchId = Number.parseInt(event.dataTransfer.getData(BATCH_DRAG_TYPE), 10);
+    if (batchId && dragging?.batchId === batchId && allows(dragging.stageId, stage)) {
+      batchMover.start(batchId, stage);
+      setDragging(null);
+      return;
+    }
     const orderId = Number.parseInt(event.dataTransfer.getData(DRAG_TYPE), 10);
     if (orderId && dragging?.orderId === orderId && allows(dragging.stageId, stage)) {
       mover.start(orderId, stage);
@@ -183,7 +210,26 @@ export function BoardView({
       setArchiving(null);
     });
 
-  const problem = problemFromError(cards.error) ?? (archiving ? null : action.problem);
+  const problem =
+    problemFromError(cards.error) ??
+    (archiving ? null : action.problem) ??
+    (dissolving !== null ? null : batchAction.problem);
+  const singlesOf = (stage: SalesStage) =>
+    (cards.data?.find((entry) => entry.stageId === stage.id)?.cards ?? []).filter(
+      (card) => card.batchId === null && BATCH_JOINABLE.includes(card.status),
+    );
+  const removeFromBatch = (batchId: number, orderId: number) =>
+    void batchAction.run(async () => {
+      await batchMutations.remove.mutateAsync({ id: batchId, orderId });
+      toast.success(t('sales.batch.removed'));
+    });
+  const dissolve = () =>
+    void batchAction.run(async () => {
+      if (dissolving === null) return;
+      await batchMutations.dissolve.mutateAsync(dissolving);
+      toast.success(t('sales.batch.dissolved'));
+      setDissolving(null);
+    });
   // A search (customer, or the number's last digits) keeps only the stages it found cards in.
   const searching = Boolean(filters.q);
   const shownStages =
@@ -198,6 +244,11 @@ export function BoardView({
       {problem ? (
         <div className="mb-3">
           <ProblemAlert problem={problem} />
+        </div>
+      ) : null}
+      {batchMover.problem && !batchMover.pending ? (
+        <div className="mb-3">
+          <BatchProblem problem={batchMover.problem} />
         </div>
       ) : null}
       <div
@@ -261,6 +312,14 @@ export function BoardView({
                   <StageMenu
                     stage={stage}
                     canManage={pipeline.canManage}
+                    onBatch={
+                      stage.canMove
+                        ? () => {
+                            batchAction.clear();
+                            setPicking({ stage, cards: singlesOf(stage), batchId: null });
+                          }
+                        : null
+                    }
                     onSort={(value) => sort(stage, value)}
                     onPrint={() =>
                       setPrinting({
@@ -286,26 +345,59 @@ export function BoardView({
               ) : null}
               {/* overscroll-y only: shift + wheel chains sideways to the board (ADR-0129 #4). */}
               <div className="-mx-1 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:thin]">
-                {(column?.cards ?? []).map((card) => (
-                  <Card
-                    key={card.id}
-                    card={card}
-                    targets={stages.filter((target) => canMoveTo(live, stage, target, moveAny))}
-                    elsewhere={elsewhere}
-                    onOpen={() => onOpen(card.id)}
-                    onEdit={
-                      canEditLines && LINE_EDIT_STATUSES.includes(card.status)
-                        ? () => setEditing(card.id)
-                        : null
-                    }
-                    onMove={(target) => mover.start(card.id, target)}
-                    onMoveElsewhere={(pipelineId) =>
-                      setElsewhereTarget({ orderId: card.id, pipelineId })
-                    }
-                    onDragStart={() => setDragging({ orderId: card.id, stageId: stage.id })}
-                    onDragEnd={() => setDragging(null)}
-                  />
-                ))}
+                {columnItems(column?.cards ?? []).map((item) => {
+                  if (item.kind === 'batch') {
+                    return (
+                      <BatchCard
+                        key={`batch-${item.id}`}
+                        id={item.id}
+                        cards={item.cards}
+                        targets={stages.filter((target) => canMoveTo(live, stage, target, moveAny))}
+                        canAdd={stage.canMove}
+                        onOpen={onOpen}
+                        onMove={(target) => batchMover.start(item.id, target)}
+                        onAdd={() => {
+                          batchAction.clear();
+                          setPicking({ stage, cards: singlesOf(stage), batchId: item.id });
+                        }}
+                        onRemove={(orderId) => removeFromBatch(item.id, orderId)}
+                        onDissolve={() => {
+                          batchAction.clear();
+                          setDissolving(item.id);
+                        }}
+                        onDragStart={() =>
+                          setDragging({
+                            orderId: item.cards[0]?.id ?? 0,
+                            stageId: stage.id,
+                            batchId: item.id,
+                          })
+                        }
+                        onDragEnd={() => setDragging(null)}
+                      />
+                    );
+                  }
+                  const card = item.card;
+                  return (
+                    <Card
+                      key={card.id}
+                      card={card}
+                      targets={stages.filter((target) => canMoveTo(live, stage, target, moveAny))}
+                      elsewhere={elsewhere}
+                      onOpen={() => onOpen(card.id)}
+                      onEdit={
+                        canEditLines && LINE_EDIT_STATUSES.includes(card.status)
+                          ? () => setEditing(card.id)
+                          : null
+                      }
+                      onMove={(target) => mover.start(card.id, target)}
+                      onMoveElsewhere={(pipelineId) =>
+                        setElsewhereTarget({ orderId: card.id, pipelineId })
+                      }
+                      onDragStart={() => setDragging({ orderId: card.id, stageId: stage.id })}
+                      onDragEnd={() => setDragging(null)}
+                    />
+                  );
+                })}
                 {more > 0 ? (
                   <Button
                     variant="link"
@@ -322,6 +414,22 @@ export function BoardView({
         })}
       </div>
       <MoveDialogs mover={mover} />
+      <BatchMoveDialogs mover={batchMover} />
+      <BatchPickDialog target={picking} onClose={() => setPicking(null)} />
+      <ConfirmDialog
+        open={dissolving !== null}
+        title={t('sales.batch.dissolveTitle', { id: dissolving ?? 0 })}
+        description={t('sales.batch.dissolveDescription')}
+        confirmLabel={t('sales.batch.dissolve')}
+        variant="destructive"
+        pending={batchMutations.dissolve.isPending}
+        problem={batchAction.problem}
+        onConfirm={dissolve}
+        onClose={() => {
+          setDissolving(null);
+          batchAction.clear();
+        }}
+      />
       <LineEditDialog orderId={editing} onClose={() => setEditing(null)} />
       <ElsewhereDialog
         target={elsewhereTarget}
@@ -401,6 +509,7 @@ function useBoardHeight(ref: RefObject<HTMLElement | null>): number | null {
 function StageMenu({
   stage,
   canManage,
+  onBatch,
   onSort,
   onPrint,
   onArchiveCards,
@@ -408,6 +517,8 @@ function StageMenu({
 }: {
   stage: SalesStage;
   canManage: boolean;
+  /** «Ачилтаар бэлдэх» (ADR-0280); null when the role may not move cards of the stage. */
+  onBatch: (() => void) | null;
   onSort: (sort: CardSort) => void;
   onPrint: () => void;
   onArchiveCards: () => void;
@@ -442,6 +553,12 @@ function StageMenu({
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        {onBatch ? (
+          <DropdownMenuItem onSelect={onBatch}>
+            <Layers />
+            {t('sales.batch.create')}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={onPrint}>
           <Printer />
           {t('sales.work.printAll')}

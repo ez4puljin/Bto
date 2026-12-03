@@ -25,6 +25,7 @@ const work = (fields: Partial<PickWork>): PickWork => ({
   customerName: 'Номин',
   deliveryDate: '2026-11-01',
   lines: 3,
+  batchId: null,
   ...fields,
 });
 

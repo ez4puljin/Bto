@@ -915,7 +915,23 @@ export class SalesOrdersService implements OnModuleInit {
     id: number,
     input: { stageId: number; reason?: string | null },
   ): Promise<MoveResult> {
-    const print = await inTransaction(this.db, async (tx) => {
+    const print = await inTransaction(this.db, (tx) => this.moveInTx(tx, ctx, id, input));
+    return { order: await this.queries.detail(ctx, id), print };
+  }
+
+  /**
+   * The move of one card inside the caller's transaction. A card of a batch («Ачилтаар бэлдэх»,
+   * ADR-0280) moves with its batch (`inBatch`); alone it only goes to a CANCEL stage, which takes
+   * it out of the batch.
+   */
+  async moveInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    input: { stageId: number; reason?: string | null },
+    options: { inBatch?: boolean } = {},
+  ): Promise<PrintKind[]> {
+    {
       const { order } = await this.lockSeen(ctx, tx, id);
       if (order.pipelineId === null || order.stageId === null) {
         throw new AppError('ORDER_STATE_INVALID', 'the order is in no pipeline', {
@@ -955,6 +971,14 @@ export class SalesOrdersService implements OnModuleInit {
         });
       }
       if (stage.id === order.stageId) return [];
+      if (order.batchId !== null && !options.inBatch) {
+        // The cancel below takes it out of the batch.
+        if (stage.action !== 'CANCEL') {
+          throw new AppError('ORDER_IN_BATCH', 'the order moves with its batch', {
+            batchId: order.batchId,
+          });
+        }
+      }
       switch (stage.action) {
         case 'CONFIRM':
           if (order.status === 'DRAFT') await this.submitInTx(tx, ctx, order);
@@ -1012,8 +1036,7 @@ export class SalesOrdersService implements OnModuleInit {
         after: { pipelineId: pipeline.id, stageId: stage.id, action: stage.action },
       });
       return this.pipelines.printsOf(stage);
-    });
-    return { order: await this.queries.detail(ctx, id), print };
+    }
   }
 
   /** What the pick form proposes per line: the fixed shelf, else the shelves holding the product. */
@@ -1808,6 +1831,8 @@ export class SalesOrdersService implements OnModuleInit {
           cancelledAt: sql`now()`,
           cancelledBy: actorUserId(actor),
           cancelReason: why,
+          // ADR-0280: a cancelled order needs no picking, so it leaves its batch.
+          batchId: null,
           updatedAt: sql`now()`,
         })
         .where(eq(salesOrders.id, id));

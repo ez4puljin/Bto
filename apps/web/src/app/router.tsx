@@ -59,6 +59,7 @@ import { PriceQuotePage } from '@/features/pricing/quote-page';
 import { SupplierPricingPage } from '@/features/pricing/supplier-pricing-page';
 import { SalesOrderNewPage, SalesOrderPage } from '@/features/sales/orders-pages';
 import { SalesBatchPrintPage, SalesOrderPrintPage } from '@/features/sales/print-page';
+import { BatchSheetPrintPage } from '@/features/sales/batch-sheet-page';
 import { DocumentTemplateEditorPage } from '@/features/sales/document-template-editor';
 import { DocumentTemplatesPage } from '@/features/sales/document-templates-page';
 import { SalesSettingsPage } from '@/features/sales/settings-page';
@@ -214,6 +215,18 @@ export const routes: RouteObject[] = [
       <RequireAuth>
         <RequirePermission permission="sales.orders.read">
           <SalesBatchPrintPage />
+        </RequirePermission>
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    // «Ачилтаар бэлдэх» (ADR-0280): a batch's A4 sheet per warehouse.
+    path: '/sales/batches/:id/print',
+    element: (
+      <RequireAuth>
+        <RequirePermission permission="sales.orders.read">
+          <BatchSheetPrintPage />
         </RequirePermission>
       </RequireAuth>
     ),

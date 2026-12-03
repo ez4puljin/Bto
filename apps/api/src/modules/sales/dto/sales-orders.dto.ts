@@ -444,6 +444,8 @@ export class SalesPickWorkDto extends SalesOrderPickPartDto {
   @ApiProperty() customerName: string;
   @ApiProperty({ type: String, format: 'date' }) deliveryDate: string;
   @ApiProperty({ description: "The order's lines in this warehouse" }) lines: number;
+  @ApiProperty({ type: Number, nullable: true, description: 'The batch (ADR-0280)' })
+  batchId: number | null;
 }
 
 @ApiSchema({ name: 'SalesPickAssignRequest' })
@@ -528,6 +530,8 @@ export class SalesOrderDetailDto {
   @ApiProperty({ type: Number, nullable: true }) stageId: number | null;
   @ApiProperty({ type: String, nullable: true }) stageName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) stageEnteredAt: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'The batch (ADR-0280)' })
+  batchId: number | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) pickedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) deliveredAt: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) archivedAt: string | null;

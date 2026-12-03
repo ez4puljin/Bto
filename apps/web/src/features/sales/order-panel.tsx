@@ -230,6 +230,11 @@ function PanelBody({
                   {detail.archivedAt ? (
                     <Badge variant="outline">{t('sales.work.archivedBadge')}</Badge>
                   ) : null}
+                  {detail.batchId !== null ? (
+                    <Badge variant="outline" title={t('sales.batch.inBatchHint')}>
+                      {t('sales.batch.inBatch', { id: detail.batchId })}
+                    </Badge>
+                  ) : null}
                 </>
               ) : null}
             </div>

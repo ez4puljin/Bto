@@ -1,17 +1,23 @@
 import { useRouter } from 'expo-router';
-import { ChevronRight, PackageCheck, PackageOpen, PackageSearch } from 'lucide-react-native';
+import {
+  ChevronRight,
+  Layers,
+  PackageCheck,
+  PackageOpen,
+  PackageSearch,
+} from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usePickWork } from '../../../src/api/picking';
+import { useBatchWork, usePickWork } from '../../../src/api/picking';
 import { problemFrom } from '../../../src/api/problem';
 import { shortDate } from '../../../src/dates/dates';
 import { initialsOf } from '../../../src/format/format';
 import { HeaderSegments } from '../../../src/picking/header-segments';
 import { PickStatusPill } from '../../../src/picking/pills';
 import { WORK_SECTIONS, type WorkSection, workGroups } from '../../../src/picking/sections';
-import type { PickWork } from '../../../src/picking/types';
+import type { BatchWork, PickWork } from '../../../src/picking/types';
 import { isRep } from '../../../src/state/phase';
 import { useSignedIn } from '../../../src/state/session';
 import { colors, fonts, radii, spacing, type } from '../../../src/theme/tokens';
@@ -36,13 +42,23 @@ export default function PickingHomeScreen() {
   const { me } = useSignedIn();
   const rep = isRep(me);
   const work = usePickWork();
-  const sections = useMemo(() => workGroups(work.data ?? [], me.id), [work.data, me.id]);
+  const batchWork = useBatchWork();
+  // «Ачилтаар бэлдэх» (ADR-0280): an order of a batch is picked with its batch, not alone.
+  const singles = useMemo(
+    () => (work.data ?? []).filter((row) => row.batchId === null || row.batchId === undefined),
+    [work.data],
+  );
+  const sections = useMemo(() => workGroups(singles, me.id), [singles, me.id]);
+  const batchesOf = (key: WorkSection): BatchWork[] =>
+    (batchWork.data ?? []).filter((row) => batchSection(row) === key);
   const [chosen, setChosen] = useState<WorkSection | null>(null);
   // Until the keeper picks a list, the first one with rows shows.
-  const shown = chosen ?? sections[0]?.key ?? 'take';
+  const firstBatch = WORK_SECTIONS.find((key) => batchesOf(key).length > 0);
+  const shown = chosen ?? firstBatch ?? sections[0]?.key ?? 'take';
   const rows = sections.find((section) => section.key === shown)?.data ?? [];
+  const batchRows = batchesOf(shown);
   const countOf = (key: WorkSection) =>
-    sections.find((section) => section.key === key)?.data.length ?? 0;
+    (sections.find((section) => section.key === key)?.data.length ?? 0) + batchesOf(key).length;
 
   const renderRow = ({ item, index }: { item: PickWork; index: number }) => (
     <View
@@ -134,6 +150,59 @@ export default function PickingHomeScreen() {
       </StoreHeader>
       <FlatList<PickWork>
         data={rows}
+        ListHeaderComponent={
+          batchRows.length > 0 ? (
+            <View style={styles.batches}>
+              {batchRows.map((item, index) => (
+                <View
+                  key={`${item.batchId}:${item.warehouseId}`}
+                  style={[
+                    styles.cell,
+                    index === 0 && styles.firstCell,
+                    index === batchRows.length - 1 && styles.lastCell,
+                  ]}
+                >
+                  {index > 0 ? <Separator inset={ICON_INSET} /> : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      router.push(`/picking/batch/${item.batchId}?warehouse=${item.warehouseId}`)
+                    }
+                    style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                  >
+                    <IconTile color={colors.tint.blue}>
+                      <Layers size={20} strokeWidth={2} color={colors.primaryForeground} />
+                    </IconTile>
+                    <View style={styles.grow}>
+                      <View style={styles.rowTop}>
+                        <Text style={[type.rowStrong, styles.rowTitle]} numberOfLines={1}>
+                          {t('mobile.picking.batch.row', { id: item.batchId })}
+                        </Text>
+                        <PickStatusPill status={item.status} />
+                      </View>
+                      <Text style={type.secondary} numberOfLines={2}>
+                        {[
+                          item.warehouseName,
+                          t('mobile.picking.batch.orders', { n: item.orders }),
+                          t('mobile.picking.items', { n: item.products }),
+                          item.pickerNames.join(', '),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    </View>
+                    <ChevronRight
+                      size={18}
+                      strokeWidth={2.4}
+                      color={colors.input}
+                      style={styles.chevron}
+                    />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          ) : null
+        }
         keyExtractor={(row) => `${row.orderId}:${row.warehouseId}`}
         contentContainerStyle={[
           styles.list,
@@ -141,9 +210,12 @@ export default function PickingHomeScreen() {
         ]}
         renderItem={renderRow}
         refreshing={work.isRefetching}
-        onRefresh={() => void work.refetch()}
+        onRefresh={() => {
+          void work.refetch();
+          void batchWork.refetch();
+        }}
         ListEmptyComponent={
-          work.isLoading ? (
+          batchRows.length > 0 ? null : work.isLoading ? (
             <ActivityIndicator style={styles.loading} color={colors.primary} />
           ) : work.error ? (
             <ProblemText problem={problemFrom(work.error)} />
@@ -160,7 +232,15 @@ export default function PickingHomeScreen() {
   );
 }
 
+/** A batch's list as a part's: to take, the caller's, others', done today. */
+function batchSection(row: BatchWork): WorkSection {
+  if (row.status === 'OPEN') return 'take';
+  if (row.status === 'DONE') return 'done';
+  return row.mine ? 'mine' : 'others';
+}
+
 const styles = StyleSheet.create({
+  batches: { marginBottom: spacing.md },
   grow: { flex: 1, minWidth: 0, gap: spacing.xs },
   pressed: { backgroundColor: colors.accent },
   faded: { opacity: 0.7 },
