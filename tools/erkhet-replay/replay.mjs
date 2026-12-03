@@ -342,27 +342,30 @@ async function salesPipeline(api) {
   return api.get(`/sales-pipelines/${created.id}`);
 }
 
-async function receipt(api, doc, key) {
+async function receipt(api, doc, key, knownId) {
   const lines = doc.lines.filter((line) => line.productUnitId);
   if (!lines.length || !doc.supplierId || !doc.warehouse) return { skipped: 'unmatched' };
-  const created = await api.request(
-    'POST',
-    '/receipts',
-    {
-      supplierId: doc.supplierId,
-      supplierDocNo: doc.billNumber.slice(0, 60) || null,
-      supplierDocDate: doc.date,
-      paymentMethod: 'CREDIT',
-      note: `${NOTE}: ${doc.description}`.slice(0, 500),
-      lines: lines.map((line) => ({
-        productUnitId: line.productUnitId,
-        enteredQty: qty(line.count),
-        warehouseId: doc.warehouse.id,
-        docUnitPrice: Number.parseFloat(line.unitPrice).toFixed(2),
-      })),
-    },
-    `${key}/create`,
-  );
+  // A document made by an earlier run is taken by its id: its create request named that day's date.
+  const created = knownId
+    ? { id: knownId }
+    : await api.request(
+        'POST',
+        '/receipts',
+        {
+          supplierId: doc.supplierId,
+          supplierDocNo: doc.billNumber.slice(0, 60) || null,
+          supplierDocDate: doc.date,
+          paymentMethod: 'CREDIT',
+          note: `${NOTE}: ${doc.description}`.slice(0, 500),
+          lines: lines.map((line) => ({
+            productUnitId: line.productUnitId,
+            enteredQty: qty(line.count),
+            warehouseId: doc.warehouse.id,
+            docUnitPrice: Number.parseFloat(line.unitPrice).toFixed(2),
+          })),
+        },
+        `${key}/create`,
+      );
   // The delivery note's totals (ADR-0115): Σ base pieces and Σ line amounts, as the lines hold them.
   let detail = await api.get(`/receipts/${created.id}`);
   if (detail.status === 'DRAFT') {
@@ -424,26 +427,29 @@ async function receipt(api, doc, key) {
   return { id: created.id };
 }
 
-async function move(api, doc, key) {
+async function move(api, doc, key, knownId) {
   const lines = doc.lines.filter((line) => line.productUnitId);
   if (!lines.length || !doc.warehouse || !doc.target || doc.target.id === doc.warehouse.id) {
     return { skipped: 'unmatched' };
   }
-  const created = await api.request(
-    'POST',
-    '/transfers',
-    {
-      origin: 'PUSH',
-      sourceWarehouseId: doc.warehouse.id,
-      destWarehouseId: doc.target.id,
-      note: `${NOTE}: ${doc.description}`.slice(0, 500),
-      lines: mergeLines(lines).map((line) => ({
-        productUnitId: line.productUnitId,
-        qty: qty(line.count),
-      })),
-    },
-    `${key}/create`,
-  );
+  // A document made by an earlier run is taken by its id: its create request named that day's date.
+  const created = knownId
+    ? { id: knownId }
+    : await api.request(
+        'POST',
+        '/transfers',
+        {
+          origin: 'PUSH',
+          sourceWarehouseId: doc.warehouse.id,
+          destWarehouseId: doc.target.id,
+          note: `${NOTE}: ${doc.description}`.slice(0, 500),
+          lines: mergeLines(lines).map((line) => ({
+            productUnitId: line.productUnitId,
+            qty: qty(line.count),
+          })),
+        },
+        `${key}/create`,
+      );
   let transfer = await api.get(`/transfers/${created.id}`);
   if (transfer.status === 'CANCELLED') return { id: created.id, cancelled: 'no stock' };
   if (transfer.status === 'DRAFT') {
@@ -501,25 +507,28 @@ function mergeLines(lines) {
   return [...by.values()];
 }
 
-async function wholesale(api, doc, key, pipeline) {
+async function wholesale(api, doc, key, pipeline, knownId) {
   const lines = mergeLines(doc.lines.filter((line) => line.productUnitId));
   if (!lines.length || !doc.customerId || !doc.warehouse) return { skipped: 'unmatched' };
   const stage = (action) => pipeline.stages.find((row) => row.action === action)?.id;
   const credit = /дт:1201/.test(doc.lines[0]?.relAccounts ?? '');
-  const created = await api.request(
-    'POST',
-    '/sales-orders',
-    {
-      customerId: doc.customerId,
-      pipelineId: pipeline.id,
-      fulfilment: 'PICKUP',
-      deliveryDate: today(),
-      paymentMethod: credit ? 'CREDIT' : 'CASH',
-      note: `${NOTE}: ${doc.billNumber} ${doc.description}`.slice(0, 500),
-      lines: lines.map((line) => ({ productUnitId: line.productUnitId, qty: qty(line.count) })),
-    },
-    `${key}/create`,
-  );
+  // A document made by an earlier run is taken by its id: its create request named that day's date.
+  const created = knownId
+    ? { id: knownId }
+    : await api.request(
+        'POST',
+        '/sales-orders',
+        {
+          customerId: doc.customerId,
+          pipelineId: pipeline.id,
+          fulfilment: 'PICKUP',
+          deliveryDate: today(),
+          paymentMethod: credit ? 'CREDIT' : 'CASH',
+          note: `${NOTE}: ${doc.billNumber} ${doc.description}`.slice(0, 500),
+          lines: lines.map((line) => ({ productUnitId: line.productUnitId, qty: qty(line.count) })),
+        },
+        `${key}/create`,
+      );
   const moveTo = (action, extra = {}) =>
     api.request(
       'POST',
@@ -633,9 +642,9 @@ async function runDay(api, options) {
     }
     let outcome;
     try {
-      if (doc.type === 'RECEIPT') outcome = await receipt(api, doc, key);
-      else if (doc.type === 'MOVE') outcome = await move(api, doc, key);
-      else outcome = await wholesale(api, doc, key, pipeline);
+      if (doc.type === 'RECEIPT') outcome = await receipt(api, doc, key, done.data[key]?.id);
+      else if (doc.type === 'MOVE') outcome = await move(api, doc, key, done.data[key]?.id);
+      else outcome = await wholesale(api, doc, key, pipeline, done.data[key]?.id);
     } catch (error) {
       outcome = { failed: `${error.code ?? ''} ${error.message}`.trim(), params: error.params };
       console.log(`  ${doc.type} ${doc.billNumber}: ${outcome.failed}`);
