@@ -57,6 +57,9 @@ describe("Erkhet's inventory list", () => {
     expect(readQuantity('0.00005')).toBe('0.0001');
     expect(readQuantity('-2.5')).toBe('-2.5000');
     expect(readQuantity('')).toBe('0.0000');
+    expect(readQuantity('1e-05')).toBe('0.0000');
+    expect(readQuantity('1.5E+2')).toBe('150.0000');
+    expect(readQuantity('12345678901234.5')).toBe('12345678901234.5000');
     expect(() => readQuantity('abc')).toThrow();
   });
 });
