@@ -134,6 +134,7 @@ export {
   salesOrderExcludedLines,
   salesOrderLines,
   salesOrderPicks,
+  salesPickBatches,
   salesOrders,
   salesPipelineRoles,
   salesPipelines,

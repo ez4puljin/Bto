@@ -1,0 +1,393 @@
+import type { ProblemDetails } from '@tugeel/api-client';
+import { Decimal } from '@tugeel/shared/money';
+import { ArrowRightLeft, Layers, Printer, Plus, Unlink, X } from 'lucide-react';
+import { type MouseEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { FormField } from '@/components/form';
+import { ProblemAlert } from '@/components/problem-alert';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { formatTugrik } from '@/lib/money';
+import { usePrintFormat } from '@/lib/print-format';
+import { toast } from '@/lib/toast';
+import { useAction } from '@/lib/use-action';
+import { cn } from '@/lib/utils';
+import { randomUuid } from '@/lib/uuid';
+import { batchSheetPath, useBatchMutations } from './batches-api';
+import { BATCH_DRAG_TYPE, warehouseProgress } from './batch-items';
+
+import type { BatchMover } from './use-batch-mover';
+import { OrderStatusBadge } from './order-badges';
+import { PICK_TONES } from './pick-tones';
+import { openPrint, type OrderCard, type SalesStage } from './pipelines-api';
+
+const INTERACTIVE = 'a, button, input, select, textarea, label, [role="menuitem"]';
+
+/**
+ * «Ачилтаар бэлдэх» on the board (ADR-0280): the batch as one solid card — its number, the orders
+ * inside it (each opens its own panel, where it is edited as before), each warehouse's progress
+ * over all of them and the total. It is dragged or moved through its menu as one; the menu also
+ * prints the A4 sheets, adds orders of the stage, and dissolves it.
+ */
+export function BatchCard({
+  id,
+  cards,
+  targets,
+  canAdd,
+  onOpen,
+  onMove,
+  onAdd,
+  onRemove,
+  onDissolve,
+  onDragStart,
+  onDragEnd,
+}: {
+  id: number;
+  cards: OrderCard[];
+  targets: SalesStage[];
+  canAdd: boolean;
+  onOpen: (orderId: number) => void;
+  onMove: (stage: SalesStage) => void;
+  onAdd: () => void;
+  onRemove: (orderId: number) => void;
+  onDissolve: () => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+}) {
+  const { t } = useTranslation();
+  const [format] = usePrintFormat();
+  const title = t('sales.batch.title', { id });
+  const total = cards.reduce(
+    (sum, card) => (card.total === null ? sum : sum.plus(card.total)),
+    new Decimal(0),
+  );
+  const parts = warehouseProgress(cards);
+  return (
+    <article
+      draggable={targets.length > 0}
+      aria-label={title}
+      className="relative shrink-0 rounded-lg border-2 border-primary/40 bg-card p-3 text-sm shadow-card"
+      onDragStart={(event) => {
+        if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
+        event.dataTransfer.setData(BATCH_DRAG_TYPE, String(id));
+        event.dataTransfer.effectAllowed = 'move';
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Layers className="size-4 shrink-0 text-primary" aria-hidden />
+          <span className="font-semibold">{title}</span>
+          <span className="text-xs text-muted-foreground">
+            {t('sales.batch.orders', { count: cards.length })}
+          </span>
+        </div>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="-mt-1 -mr-1 size-7 text-muted-foreground"
+              aria-label={`${t('sales.batch.menu')}: ${title}`}
+              title={`${t('sales.batch.menu')}: ${title}`}
+            >
+              <ArrowRightLeft />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            {targets.length > 0 ? (
+              <>
+                <DropdownMenuLabel>{t('sales.boards.move')}</DropdownMenuLabel>
+                {targets.map((target) => (
+                  <DropdownMenuItem key={target.id} onSelect={() => onMove(target)}>
+                    {target.name}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            <DropdownMenuItem onSelect={() => openPrint(batchSheetPath(id, format))}>
+              <Printer />
+              {t('sales.batch.print')}
+            </DropdownMenuItem>
+            {canAdd ? (
+              <DropdownMenuItem onSelect={onAdd}>
+                <Plus />
+                {t('sales.batch.add')}
+              </DropdownMenuItem>
+            ) : null}
+            {canAdd ? (
+              <DropdownMenuItem variant="destructive" onSelect={onDissolve}>
+                <Unlink />
+                {t('sales.batch.dissolve')}
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <ul className="mt-2 divide-y divide-border/60 rounded-md border border-border/70">
+        {cards.map((card) => (
+          <li key={card.id} className="flex items-start gap-1 px-2 py-1.5">
+            <button
+              type="button"
+              className="min-w-0 flex-1 text-left outline-none"
+              onClick={(event: MouseEvent) => {
+                event.stopPropagation();
+                onOpen(card.id);
+              }}
+            >
+              <span className="flex flex-wrap items-center gap-x-1.5">
+                <span className="font-mono text-xs font-medium underline-offset-4 hover:underline">
+                  {card.number ?? t('sales.order.draftNo', { id: card.id })}
+                </span>
+                <OrderStatusBadge status={card.status} />
+              </span>
+              <span className="block text-xs leading-snug break-words">
+                <span className="font-medium">{card.customerName}</span>
+                {card.createdByName ? (
+                  <span className="text-muted-foreground">{` · ${card.createdByName}`}</span>
+                ) : null}
+              </span>
+            </button>
+            {card.total !== null ? (
+              <span className="shrink-0 font-mono text-xs">{formatTugrik(card.total)}</span>
+            ) : null}
+            {canAdd ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="-my-0.5 size-6 shrink-0 text-muted-foreground"
+                aria-label={`${t('sales.batch.remove')}: ${card.number ?? card.id}`}
+                title={t('sales.batch.remove')}
+                onClick={() => onRemove(card.id)}
+              >
+                <X className="size-3.5" />
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {parts.length > 0 ? (
+        <ul className="mt-2 divide-y divide-border/60 overflow-hidden rounded-md border border-border/70">
+          {parts.map((part) => {
+            const tone = PICK_TONES[part.status];
+            return (
+              <li
+                key={part.warehouseId}
+                className={cn('flex items-center gap-1.5 px-2 py-1 text-xs', tone.row)}
+              >
+                <span className={cn('size-2 shrink-0 rounded-full', tone.dot)} aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{part.name}</span>
+                  {part.pickers ? (
+                    <span className="block truncate text-muted-foreground">{part.pickers}</span>
+                  ) : null}
+                </span>
+                <span className={cn('shrink-0 font-medium', tone.text)}>
+                  {t(`sales.pick.card.${part.status}`)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {total.gt(0) ? (
+        <div className="mt-2 flex items-center justify-between text-xs">
+          <span className="text-muted-foreground">{t('sales.boards.card.total')}</span>
+          <span className="font-mono text-sm font-semibold">{formatTugrik(total.toFixed(0))}</span>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+/**
+ * «Ачилтаар бэлдэх» / «Захиалга нэмэх»: the stage's single cards with ticks (all ticked to start a
+ * batch); a new batch needs two.
+ */
+export function BatchPickDialog({
+  target,
+  onClose,
+}: {
+  target: { stage: SalesStage; cards: OrderCard[]; batchId: number | null } | null;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={target !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
+      {target ? (
+        <BatchPickForm
+          key={`${target.stage.id}:${target.batchId}`}
+          target={target}
+          onClose={onClose}
+        />
+      ) : null}
+    </Dialog>
+  );
+}
+
+function BatchPickForm({
+  target,
+  onClose,
+}: {
+  target: { stage: SalesStage; cards: OrderCard[]; batchId: number | null };
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const mutations = useBatchMutations();
+  const action = useAction();
+  const [key] = useState(randomUuid);
+  const adding = target.batchId !== null;
+  const [chosen, setChosen] = useState<Set<number>>(
+    () => new Set(adding ? [] : target.cards.map((card) => card.id)),
+  );
+  const min = adding ? 1 : 2;
+  const toggle = (id: number) =>
+    setChosen((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const submit = () =>
+    void action.run(async () => {
+      const orderIds = [...chosen];
+      if (target.batchId !== null) {
+        await mutations.add.mutateAsync({ id: target.batchId, orderIds });
+        toast.success(t('sales.batch.added'));
+      } else {
+        const batch = await mutations.create.mutateAsync({ orderIds, key });
+        toast.success(t('sales.batch.created', { id: batch.id }));
+      }
+      onClose();
+    });
+  return (
+    <DialogContent size="md">
+      <DialogHeader>
+        <DialogTitle>
+          {adding
+            ? t('sales.batch.addTitle', { id: target.batchId })
+            : t('sales.batch.createTitle', { stage: target.stage.name })}
+        </DialogTitle>
+        <DialogDescription>
+          {adding ? t('sales.batch.addDescription') : t('sales.batch.createDescription')}
+        </DialogDescription>
+      </DialogHeader>
+      <ProblemAlert problem={action.problem} />
+      {target.cards.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('sales.batch.noCards')}</p>
+      ) : (
+        <div className="flex max-h-[50vh] flex-col gap-1 overflow-y-auto">
+          <Label className="flex min-h-9 items-center gap-2 border-b border-border px-1 pb-1 touch:min-h-11">
+            <Checkbox
+              checked={chosen.size === target.cards.length}
+              onCheckedChange={(checked) =>
+                setChosen(new Set(checked === true ? target.cards.map((card) => card.id) : []))
+              }
+            />
+            {t('sales.batch.selectAll')}
+          </Label>
+          {target.cards.map((card) => (
+            <Label
+              key={card.id}
+              className="flex min-h-9 items-center gap-2 rounded-md px-1 font-normal hover:bg-accent touch:min-h-11"
+            >
+              <Checkbox checked={chosen.has(card.id)} onCheckedChange={() => toggle(card.id)} />
+              <span className="font-mono text-xs">
+                {card.number ?? t('sales.order.draftNo', { id: card.id })}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                {card.customerName}
+                {card.createdByName ? (
+                  <span className="text-muted-foreground">{` · ${card.createdByName}`}</span>
+                ) : null}
+              </span>
+              {card.total !== null ? (
+                <span className="shrink-0 font-mono text-xs">{formatTugrik(card.total)}</span>
+              ) : null}
+            </Label>
+          ))}
+        </div>
+      )}
+      <DialogFooter className="items-center">
+        <span className="mr-auto text-xs text-muted-foreground">
+          {chosen.size < min && !adding
+            ? t('sales.batch.minHint')
+            : t('sales.batch.selected', { count: chosen.size })}
+        </span>
+        <Button variant="outline" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button
+          disabled={chosen.size < min || mutations.create.isPending || mutations.add.isPending}
+          onClick={submit}
+        >
+          {adding ? t('sales.batch.add') : t('sales.batch.create')}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  );
+}
+
+/** The order a batch's refusal names, above the problem itself. */
+export function BatchProblem({ problem }: { problem: ProblemDetails | null }) {
+  const { t } = useTranslation();
+  if (!problem) return null;
+  const number = problem.params?.orderNumber;
+  return (
+    <div className="flex flex-col gap-1">
+      {typeof number === 'string' ? (
+        <p className="text-sm font-medium text-destructive">
+          {t('sales.batch.failedOrder', { number })}
+        </p>
+      ) : null}
+      <ProblemAlert problem={problem} />
+    </div>
+  );
+}
+
+/** The cancel reason of a batch moved to a CANCEL stage. */
+export function BatchMoveDialogs({ mover }: { mover: BatchMover }) {
+  const { t } = useTranslation();
+  return (
+    <ConfirmDialog
+      open={mover.pending !== null}
+      title={t('sales.order.cancelTitle')}
+      description={t('sales.order.cancelDescription')}
+      confirmLabel={t('sales.order.cancel')}
+      disabled={!mover.reason.trim()}
+      pending={mover.busy}
+      problem={mover.problem}
+      onConfirm={() => mover.confirm()}
+      onClose={() => mover.cancel()}
+    >
+      <FormField label={t('sales.order.cancelReason')} htmlFor="batch-cancel-reason">
+        <Textarea
+          id="batch-cancel-reason"
+          rows={2}
+          value={mover.reason}
+          onChange={(event) => mover.setReason(event.target.value)}
+        />
+      </FormField>
+    </ConfirmDialog>
+  );
+}

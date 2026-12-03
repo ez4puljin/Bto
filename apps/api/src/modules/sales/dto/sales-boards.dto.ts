@@ -393,6 +393,12 @@ export class SalesOrderCardDto {
     description: 'Who loaded the order onto a truck and when (ADR-0179)',
   })
   loading: SalesOrderLoadingDto | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: '«Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in',
+  })
+  batchId: number | null;
 }
 
 @ApiSchema({ name: 'SalesStageCards' })

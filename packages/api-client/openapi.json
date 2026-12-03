@@ -29589,6 +29589,547 @@
         ]
       }
     },
+    "/api/v1/sales-batches/work": {
+      "get": {
+        "operationId": "SalesBatches_work",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesBatchWork"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The keeper's batches in their warehouses (the staff app's «Бэлтгэл»).",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-batches": {
+      "post": {
+        "operationId": "SalesBatches_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesBatchCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBatch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-batches/{id}": {
+      "get": {
+        "operationId": "SalesBatches_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBatch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-batches/{id}/add": {
+      "post": {
+        "operationId": "SalesBatches_add",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesBatchCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBatch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "More orders of the batch's stage into it.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-batches/{id}/remove": {
+      "post": {
+        "operationId": "SalesBatches_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesBatchRemoveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBatch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "An order out of the batch (one order left dissolves it).",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-batches/{id}/dissolve": {
+      "post": {
+        "operationId": "SalesBatches_dissolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every order out: each a card of its own again.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-batches/{id}/move": {
+      "post": {
+        "operationId": "SalesBatches_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderMoveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBatchMoveResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The batch to a stage: every order moved, the stage's action run per order, all or none.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-batches/{id}/picks/{warehouseId}/info": {
+      "get": {
+        "operationId": "SalesBatches_pickInfo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesBatchPickInfo"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The shelves of a warehouse's products in the batch.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-batches/{id}/picks/{warehouseId}/take": {
+      "post": {
+        "operationId": "SalesBatches_take",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBatch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A keeper takes the batch's part in their warehouse.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-batches/{id}/picks/{warehouseId}/pick": {
+      "post": {
+        "operationId": "SalesBatches_pick",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesBatchPickRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBatch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The warehouse's picked counts, each orderer's share once; every order's part picked.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-loading": {
       "get": {
         "operationId": "SalesLoading_work",
@@ -84952,6 +85493,11 @@
             "nullable": true,
             "format": "date-time"
           },
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The batch (ADR-0280)"
+          },
           "pickedAt": {
             "type": "string",
             "nullable": true,
@@ -85066,6 +85612,7 @@
           "stageId",
           "stageName",
           "stageEnteredAt",
+          "batchId",
           "pickedAt",
           "deliveredAt",
           "archivedAt",
@@ -86043,6 +86590,11 @@
                 "$ref": "#/components/schemas/SalesOrderLoading"
               }
             ]
+          },
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "«Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in"
           }
         },
         "required": [
@@ -86065,7 +86617,8 @@
           "stageEnteredAt",
           "picks",
           "excluded",
-          "loading"
+          "loading",
+          "batchId"
         ]
       },
       "SalesStageCards": {
@@ -88725,6 +89278,11 @@
           "lines": {
             "type": "number",
             "description": "The order's lines in this warehouse"
+          },
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The batch (ADR-0280)"
           }
         },
         "required": [
@@ -88740,7 +89298,8 @@
           "orderStatus",
           "customerName",
           "deliveryDate",
-          "lines"
+          "lines",
+          "batchId"
         ]
       },
       "SalesPicker": {
@@ -88756,6 +89315,399 @@
         "required": [
           "id",
           "fullName"
+        ]
+      },
+      "SalesBatchWork": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "PICKING",
+              "DONE"
+            ],
+            "type": "string"
+          },
+          "pickerNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The caller is picking a part of it"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "products": {
+            "type": "number"
+          },
+          "stageName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "batchId",
+          "warehouseId",
+          "warehouseName",
+          "status",
+          "pickerNames",
+          "mine",
+          "orders",
+          "products"
+        ]
+      },
+      "SalesBatchCreateRequest": {
+        "type": "object",
+        "properties": {
+          "orderIds": {
+            "minItems": 1,
+            "description": "Orders of one stage, in no other batch",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "orderIds"
+        ]
+      },
+      "SalesBatchOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "APPROVAL_PENDING",
+              "CONFIRMED",
+              "PICKING",
+              "PACKED",
+              "DISPATCHED",
+              "DELIVERED",
+              "DELIVERY_FAILED",
+              "INVOICED",
+              "CLOSED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "status",
+          "customerName",
+          "createdByName",
+          "total"
+        ]
+      },
+      "SalesBatchShare": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "lineId": {
+            "type": "number"
+          },
+          "qtyBase": {
+            "type": "string",
+            "description": "Ordered, base units"
+          },
+          "qtyApproved": {
+            "type": "string",
+            "description": "Reserved, base units"
+          },
+          "qtyPicked": {
+            "type": "string",
+            "nullable": true
+          },
+          "qty": {
+            "type": "string",
+            "description": "Ordered, in the ordered unit"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "freeQtyBase": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "orderId",
+          "lineId",
+          "qtyBase",
+          "qtyApproved",
+          "qtyPicked",
+          "qty",
+          "unitName",
+          "freeQtyBase"
+        ]
+      },
+      "SalesBatchProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "productSku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "baseUnitName": {
+            "type": "string"
+          },
+          "qtyBase": {
+            "type": "string",
+            "description": "Ordered by every orderer, base units"
+          },
+          "qtyApproved": {
+            "type": "string",
+            "description": "Reserved, base units"
+          },
+          "qtyPicked": {
+            "type": "string",
+            "nullable": true
+          },
+          "shares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesBatchShare"
+            }
+          }
+        },
+        "required": [
+          "productId",
+          "productSku",
+          "productName",
+          "baseUnitName",
+          "qtyBase",
+          "qtyApproved",
+          "qtyPicked",
+          "shares"
+        ]
+      },
+      "SalesBatchWarehouse": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "PICKING",
+              "DONE"
+            ],
+            "type": "string"
+          },
+          "pickerNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "orderIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesBatchProduct"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "status",
+          "pickerNames",
+          "orderIds",
+          "products"
+        ]
+      },
+      "SalesBatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "pipelineId": {
+            "type": "number"
+          },
+          "pipelineName": {
+            "type": "string",
+            "nullable": true
+          },
+          "stageId": {
+            "type": "number",
+            "nullable": true
+          },
+          "stageName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dissolvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesBatchOrder"
+            }
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesBatchWarehouse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "pipelineId",
+          "pipelineName",
+          "stageId",
+          "stageName",
+          "createdByName",
+          "createdAt",
+          "dissolvedAt",
+          "orders",
+          "warehouses"
+        ]
+      },
+      "SalesBatchRemoveRequest": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "orderId"
+        ]
+      },
+      "SalesBatchMoveResult": {
+        "type": "object",
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/SalesBatch"
+          },
+          "print": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PICK_LIST",
+                "DELIVERY_NOTE"
+              ]
+            },
+            "description": "Documents the stage prints"
+          },
+          "orderIds": {
+            "description": "The orders moved",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "batch",
+          "print",
+          "orderIds"
+        ]
+      },
+      "SalesBatchPickInfo": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "proposedBinId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The fixed shelf, else the fullest"
+          },
+          "bins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderPickBin"
+            }
+          }
+        },
+        "required": [
+          "productId",
+          "proposedBinId",
+          "bins"
+        ]
+      },
+      "SalesBatchPickRequest": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "description": "Every line of every order's part in the warehouse once (each orderer's share)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderPickLineRequest"
+            }
+          }
+        },
+        "required": [
+          "lines"
         ]
       },
       "SalesLoadingOrder": {
@@ -124164,6 +125116,8 @@
           "CREDIT_NEEDS_APPROVAL",
           "ORDER_STATE_INVALID",
           "STAGE_SKIP",
+          "ORDER_IN_BATCH",
+          "BATCH_DISSOLVED",
           "ORDER_CHANGED",
           "ORDER_ALREADY_LOADED",
           "ORDER_NOT_LOADABLE",

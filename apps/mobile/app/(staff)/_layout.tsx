@@ -97,6 +97,7 @@ export default function StaffLayout() {
                   <Stack.Protected guard={picker}>
                     <Stack.Screen name="picking/index" />
                     <Stack.Screen name="picking/[id]" />
+                    <Stack.Screen name="picking/batch/[id]" />
                   </Stack.Protected>
                   {/* The driver's loading (ADR-0179). */}
                   <Stack.Protected guard={driver}>

@@ -1,5 +1,6 @@
 import {
   type Permission,
+  isSystemRole,
   STAFF_APP_COMMON_MENUS,
   STAFF_APP_MENU_RIGHTS,
   type StaffAppMenuKey,
@@ -42,7 +43,11 @@ function usePositionNames() {
     (person: StaffAppMenuPerson) =>
       person.positions
         .map(
-          (position) => position.name ?? (position.code ? t(`roles.system.${position.code}`) : ''),
+          (position) =>
+            position.name ??
+            (position.code && isSystemRole(position.code)
+              ? t(`roles.system.${position.code}`)
+              : (position.code ?? '')),
         )
         .filter((name) => name !== '')
         .join(', '),

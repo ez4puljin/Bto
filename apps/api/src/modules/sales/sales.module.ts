@@ -8,6 +8,8 @@ import { PricingModule } from '../pricing';
 import { SalesBoardsController } from './controllers/sales-boards.controller';
 import { SalesOrdersController } from './controllers/sales-orders.controller';
 import { SalesPicksController } from './controllers/sales-picks.controller';
+import { SalesBatchesController } from './controllers/sales-batches.controller';
+import { SalesBatchesService } from './services/sales-batches.service';
 import { SalesLoadingController } from './controllers/sales-loading.controller';
 import { RepVisitsController, SalesRepVisitsController } from './controllers/rep-visits.controller';
 import { RepVisitsService } from './services/rep-visits.service';
@@ -57,6 +59,7 @@ import { LiveStockHub } from './services/live-stock.hub';
     SalesOrderExportService,
     SalesOrdersService,
     SalesPicksService,
+    SalesBatchesService,
     SalesLoadingService,
     RepVisitsService,
     SalesRepOrdersService,
@@ -76,6 +79,7 @@ import { LiveStockHub } from './services/live-stock.hub';
     SalesOrderExportService,
     SalesOrdersService,
     SalesPicksService,
+    SalesBatchesService,
     SalesLoadingService,
     RepVisitsService,
     SalesRepOrdersService,
@@ -112,6 +116,7 @@ export class SalesLiveModule {}
     SalesRepController,
     SalesRepLiveStockController,
     SalesPicksController,
+    SalesBatchesController,
     SalesLoadingController,
     SalesRepVisitsController,
     RepVisitsController,

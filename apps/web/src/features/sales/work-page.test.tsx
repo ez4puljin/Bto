@@ -109,6 +109,7 @@ const CARD: Schemas['SalesOrderCard'] = {
   picks: [],
   excluded: { count: 0, total: '0', lines: [] },
   loading: null,
+  batchId: null,
 };
 const CARDS: Schemas['SalesStageCards'][] = [
   { stageId: 1, count: 1, total: '0', cards: [CARD] },
@@ -182,6 +183,7 @@ const ORDER: Schemas['SalesOrderDetail'] = {
   changes: [],
   excludedLines: [],
   loading: null,
+  batchId: null,
   moves: [],
 };
 const ROW: Schemas['SalesOrderSummary'] = {

@@ -59,6 +59,7 @@ const order = (id: number, fields: Partial<Schemas['SalesOrderDetail']> = {}) =>
     changes: [],
     excludedLines: [],
     loading: null,
+    batchId: null,
     moves: [],
     ...fields,
   }) satisfies Schemas['SalesOrderDetail'];

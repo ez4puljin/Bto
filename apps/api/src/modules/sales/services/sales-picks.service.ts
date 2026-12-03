@@ -65,6 +65,8 @@ export interface PickWork extends PickPart {
   deliveryDate: string;
   /** The order's lines in this warehouse. */
   lines: number;
+  /** «Ачилтаар бэлдэх» (ADR-0280): the batch the order is picked with; null alone. */
+  batchId: number | null;
 }
 
 /** One line of a part's pick: the quantity picked (base units) and the shelf it left. */
@@ -242,8 +244,93 @@ export class SalesPicksService {
         customerName: customers.get(row.order.customerId)?.name ?? '',
         deliveryDate: row.order.deliveryDate,
         lines: countOf.get(`${row.order.id}:${row.part.warehouseId}`) ?? 0,
+        batchId: row.order.batchId,
       };
     });
+  }
+
+  /**
+   * «Ачилтаар бэлдэх» (ADR-0280): the caller takes an order's part in a warehouse for a batch.
+   * A part already theirs or done, or an order without goods there, is left (false); another
+   * picker's part is refused unless the caller is a lead, who takes it over.
+   */
+  async takeForBatchInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    orderId: number,
+    warehouseId: number,
+  ): Promise<boolean> {
+    const order = await this.lockOrder(ctx, tx, orderId);
+    this.assertPicking(order);
+    this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+    const [part] = await tx
+      .select()
+      .from(salesOrderPicks)
+      .where(
+        and(eq(salesOrderPicks.orderId, orderId), eq(salesOrderPicks.warehouseId, warehouseId)),
+      )
+      .for('update');
+    if (!part || part.status === 'DONE') return false;
+    if (part.status === 'PICKING' && part.pickerId === ctx.userId) return false;
+    if (part.status === 'PICKING' && !ctx.permissions.has(LEAD)) throw takenOrState(part);
+    await this.takeInTx(tx, ctx, order, part, ctx.userId);
+    return true;
+  }
+
+  /**
+   * A batch's part of an order picked (ADR-0280): taken by the caller first when nobody holds it,
+   * then picked as a part is (`pickInTx`).
+   */
+  async pickForBatchInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    orderId: number,
+    warehouseId: number,
+    input: readonly PartPickInput[],
+  ): Promise<boolean> {
+    const order = await this.lockOrder(ctx, tx, orderId);
+    this.assertPicking(order);
+    this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+    const part = await this.lockPart(tx, orderId, warehouseId);
+    if (part.status === 'OPEN') {
+      await this.takeInTx(tx, ctx, order, part, ctx.userId);
+      part.status = 'PICKING';
+      part.pickerId = ctx.userId;
+    }
+    return this.pickInTx(tx, ctx, order, warehouseId, input);
+  }
+
+  /** The lines of these orders' parts in a warehouse that are not picked yet, by order. */
+  async openLinesOfInTx(
+    tx: Tx,
+    orderIds: readonly number[],
+    warehouseId: number,
+  ): Promise<Map<number, number[]>> {
+    if (orderIds.length === 0) return new Map();
+    const rows = await tx
+      .select({ orderId: salesOrderLines.orderId, lineId: salesOrderLines.id })
+      .from(salesOrderLines)
+      .innerJoin(
+        salesOrderPicks,
+        and(
+          eq(salesOrderPicks.orderId, salesOrderLines.orderId),
+          eq(salesOrderPicks.warehouseId, salesOrderLines.warehouseId),
+        ),
+      )
+      .innerJoin(salesOrders, eq(salesOrders.id, salesOrderLines.orderId))
+      .where(
+        and(
+          idIn(salesOrderLines.orderId, orderIds),
+          eq(salesOrderLines.warehouseId, warehouseId),
+          sql`${salesOrderPicks.status} <> 'DONE'`,
+          inArray(salesOrders.status, [...OPEN_ORDERS]),
+        ),
+      )
+      .orderBy(asc(salesOrderLines.orderId), asc(salesOrderLines.lineNo));
+    const byOrder = new Map<number, number[]>();
+    for (const row of rows)
+      byOrder.set(row.orderId, [...(byOrder.get(row.orderId) ?? []), row.lineId]);
+    return byOrder;
   }
 
   pickersOf(warehouseId: number): Promise<{ id: number; fullName: string }[]> {

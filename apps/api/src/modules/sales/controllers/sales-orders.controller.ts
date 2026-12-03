@@ -118,6 +118,7 @@ function toDetail(order: OrderDetail): SalesOrderDetailDto {
     stageId: order.stageId,
     stageName: order.stageName,
     stageEnteredAt: iso(order.stageEnteredAt),
+    batchId: order.batchId,
     pickedAt: iso(order.pickedAt),
     deliveredAt: iso(order.deliveredAt),
     archivedAt: iso(order.archivedAt),

@@ -258,6 +258,8 @@ export interface OrderCard {
   excluded: CardExcluded;
   /** Who loaded the order onto a truck and when (ADR-0179); null when not loaded. */
   loading: OrderLoading | null;
+  /** «Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in; null alone. */
+  batchId: number | null;
 }
 
 /** The red block of a card: how many lines were taken off, their sum and the first few. */
@@ -432,6 +434,7 @@ export class SalesOrderQueryService {
       stage_id: string | number;
       stage_entered_at: string | Date | null;
       created_by: string | number | null;
+      batch_id: string | number | null;
       line_count: string | number;
     }>(sql`
       SELECT c.*
@@ -444,7 +447,7 @@ export class SalesOrderQueryService {
                  ${salesOrders.deliveryDate}::text AS delivery_date, ${salesOrders.total}::text AS total,
                  ${salesOrders.subtotal}::text AS subtotal, ${salesOrders.discountTotal}::text AS discount_total,
                  ${salesOrders.stageId} AS stage_id, ${salesOrders.stageEnteredAt} AS stage_entered_at,
-                 ${salesOrders.createdBy} AS created_by,
+                 ${salesOrders.createdBy} AS created_by, ${salesOrders.batchId} AS batch_id,
                  (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count
             FROM ${salesOrders}
            WHERE ${salesOrders.stageId} = s.id AND ${where}
@@ -515,6 +518,7 @@ export class SalesOrderQueryService {
                 })),
               excluded: cardExcluded(excluded.get(int(row.id)) ?? []),
               loading: loadings.get(int(row.id)) ?? null,
+              batchId: row.batch_id === null ? null : int(row.batch_id),
               createdByName: createdBy === null ? null : (names.get(createdBy) ?? null),
               stageEnteredAt:
                 row.stage_entered_at instanceof Date
