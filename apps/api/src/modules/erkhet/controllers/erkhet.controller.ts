@@ -7,6 +7,8 @@ import {
   ErkhetApplyResultDto,
   ErkhetAutoSummaryDto,
   ErkhetCheckDto,
+  ErkhetInventoryPageDto,
+  ErkhetInventoryQueryDto,
   ErkhetItemPageDto,
   ErkhetItemsQueryDto,
   ErkhetOverviewDto,
@@ -19,6 +21,7 @@ import {
   UpdateErkhetSettingsDto,
 } from '../dto/erkhet.dto';
 import { ErkhetApplyService } from '../services/erkhet-apply.service';
+import { ErkhetInventoryFlowService } from '../services/erkhet-inventory-flow.service';
 import { ErkhetSettingsFlowService } from '../services/erkhet-settings-flow.service';
 import { ErkhetSyncService } from '../services/erkhet-sync.service';
 
@@ -37,6 +40,7 @@ export class ErkhetController {
     private readonly settings: ErkhetSettingsFlowService,
     private readonly sync: ErkhetSyncService,
     private readonly applier: ErkhetApplyService,
+    private readonly inventory: ErkhetInventoryFlowService,
   ) {}
 
   @Get('settings')
@@ -113,5 +117,16 @@ export class ErkhetController {
     const result = await this.applier.applyAll(ctx);
     if (!result) throw new AppError('ERKHET_RUN_SUPERSEDED', 'no finished check');
     return result;
+  }
+
+  /**
+   * Erkhet's inventory transactions of one day, a few pages at a time, read through the saved
+   * sign-in for the October replay (`tools/erkhet-replay`). GET only in Erkhet; nothing is stored.
+   */
+  @Get('inventory-lines')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: ErkhetInventoryPageDto })
+  async inventoryLines(@Query() query: ErkhetInventoryQueryDto): Promise<ErkhetInventoryPageDto> {
+    return this.inventory.read(query.date, query.page ?? 1, query.pages ?? 10);
   }
 }

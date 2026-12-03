@@ -20,3 +20,4 @@ export {
   type ErkhetFetch,
   type ErkhetListFile,
 } from './erkhet.types';
+export { type ErkhetInventoryLine, readInventoryPage, readQuantity } from './erkhet.inventory';

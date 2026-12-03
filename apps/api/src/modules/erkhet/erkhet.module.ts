@@ -15,6 +15,7 @@ import { ErkhetNightlyJob } from './jobs/erkhet-nightly.job';
 import { ErkhetSyncJob } from './jobs/erkhet-sync.job';
 import { ErkhetApplyService } from './services/erkhet-apply.service';
 import { ErkhetLedgerFlowService } from './services/erkhet-ledger-flow.service';
+import { ErkhetInventoryFlowService } from './services/erkhet-inventory-flow.service';
 import { ErkhetLedgerService } from './services/erkhet-ledger.service';
 import { ErkhetRunFlowService } from './services/erkhet-run-flow.service';
 import { ErkhetSettingsFlowService } from './services/erkhet-settings-flow.service';
@@ -44,6 +45,7 @@ const IMPORTS = [
     ErkhetSyncService,
     ErkhetApplyService,
     ErkhetLedgerService,
+    ErkhetInventoryFlowService,
   ],
   controllers: [ErkhetController, ErkhetLedgerController],
 })
