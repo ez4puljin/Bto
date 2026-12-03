@@ -46,6 +46,12 @@ export class WarehouseBalanceDto {
 @ApiSchema({ name: 'ProductStock' })
 export class ProductStockDto {
   @ApiProperty({ type: StockProductDto }) product: StockProductDto;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Base units in one box; the stock list only, null without a box',
+  })
+  boxFactor?: string | null;
   @ApiProperty() onHand: string;
   @ApiProperty() available: string;
   @ApiPropertyOptional({ description: 'Cost holders only, MNT' }) value?: string;

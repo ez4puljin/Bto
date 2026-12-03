@@ -18300,6 +18300,8 @@ export interface components {
         };
         ProductStock: {
             product: components["schemas"]["StockProduct"];
+            /** @description Base units in one box; the stock list only, null without a box */
+            boxFactor?: string | null;
             onHand: string;
             available: string;
             /** @description Cost holders only, MNT */
@@ -18422,6 +18424,8 @@ export interface components {
         };
         ProductStockDetail: {
             product: components["schemas"]["StockProduct"];
+            /** @description Base units in one box; the stock list only, null without a box */
+            boxFactor?: string | null;
             onHand: string;
             available: string;
             /** @description Cost holders only, MNT */

@@ -26,6 +26,7 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Table,
   TableBody,
@@ -75,9 +76,10 @@ import { SimilarProductsDialog, StockReportMenu } from './similar-products-panel
  */
 function stockColumns(warehouseIds: readonly number[], withCosts: boolean): ColumnSpec[] {
   return [
+    { key: 'select', kind: 'check' },
     { key: 'sku', kind: 'code' },
     { key: 'product', kind: 'text', weight: 3, min: 11 },
-    ...warehouseIds.map((id): ColumnSpec => ({ key: `w${id}`, kind: 'qty' })),
+    ...warehouseIds.map((id): ColumnSpec => ({ key: `w${id}`, kind: 'qty', width: 7 })),
     { key: 'onHand', kind: 'qty', width: 8.5 },
     { key: 'available', kind: 'qty', width: 9 },
     ...(withCosts ? [{ key: 'value', kind: 'money', drop: 1 } as const] : []),
@@ -175,6 +177,16 @@ export function StockPage() {
     [stockWarehouses, canSeeCosts],
   );
   const [similarFor, setSimilarFor] = useState<number | undefined>();
+  // Ticked products (owner 2026-12-03): the stock report of only those, from the filter bar.
+  const [chosen, setChosen] = useState<ReadonlyMap<number, string>>(new Map());
+  const toggle = (id: number, label: string, on: boolean) =>
+    setChosen((previous) => {
+      const next = new Map(previous);
+      if (on) next.set(id, label);
+      else next.delete(id);
+      return next;
+    });
+  const ticked = rows.filter((row) => chosen.has(row.product.id)).length;
   const filtered = Boolean(q || categoryId || stage || activeFilterFields(filters).length > 0);
 
   const applyFilters = (next: ProductFilters) =>
@@ -282,20 +294,62 @@ export function StockPage() {
                 )
               }
             />
+            {chosen.size > 0 ? (
+              <div className="flex items-center gap-2">
+                <StockReportMenu
+                  productIds={[...chosen.keys()]}
+                  labels={[...chosen.values()]}
+                  trigger="button"
+                  text={t('inventory.stock.report.chosen', { count: chosen.size })}
+                />
+                <Button type="button" variant="ghost" onClick={() => setChosen(new Map())}>
+                  {t('common.clearSelection')}
+                </Button>
+              </div>
+            ) : null}
           </FilterBar>
           <ProblemAlert problem={problemFromError(stock.error)} onRetry={stock.refetch} />
           <ListCard scroll beside>
             <ListTable columns={columns}>
               <TableHeader>
                 <TableRow>
+                  <TableHead>
+                    <Checkbox
+                      aria-label={t('common.selectAll')}
+                      checked={
+                        ticked > 0 && ticked === rows.length
+                          ? true
+                          : ticked > 0
+                            ? 'indeterminate'
+                            : false
+                      }
+                      disabled={rows.length === 0}
+                      onCheckedChange={(checked) =>
+                        setChosen((previous) => {
+                          const next = new Map(previous);
+                          for (const row of rows) {
+                            if (checked === true) next.set(row.product.id, labelOf(row.product));
+                            else next.delete(row.product.id);
+                          }
+                          return next;
+                        })
+                      }
+                    />
+                  </TableHead>
                   <TableHead>{t('inventory.sku')}</TableHead>
                   <TableHead>{t('inventory.product')}</TableHead>
+                  {/* The whole name, on several lines, each warehouse apart (owner 2026-12-03). */}
                   {stockWarehouses.map((id) => (
-                    <TableHead key={id} className="truncate text-right" title={warehouseName(id)}>
+                    <TableHead
+                      key={id}
+                      className="h-auto border-l py-1.5 text-center leading-tight break-words whitespace-normal"
+                    >
                       {warehouseName(id)}
                     </TableHead>
                   ))}
-                  <TableHead className="text-right">{t('inventory.stock.onHand')}</TableHead>
+                  <TableHead className="border-l text-right">
+                    {t('inventory.stock.onHand')}
+                  </TableHead>
                   <TableHead className="text-right">{t('inventory.stock.available')}</TableHead>
                   {canSeeCosts ? (
                     <TableHead className="text-right">{t('inventory.stock.value')}</TableHead>
@@ -309,7 +363,23 @@ export function StockPage() {
               <TableBody>
                 {stock.isPending ? <SkeletonRows columns={columns.length} /> : null}
                 {rows.map((row) => (
-                  <LinkRow key={row.product.id} to={`/inventory/stock/${row.product.id}`}>
+                  <LinkRow
+                    key={row.product.id}
+                    to={`/inventory/stock/${row.product.id}`}
+                    selected={chosen.has(row.product.id)}
+                  >
+                    <TableCell className="p-0 first:pl-0">
+                      {/* The whole cell ticks the row, its box in line with the header's. */}
+                      <label className="flex cursor-pointer items-center py-2.5 pr-3 pl-5">
+                        <Checkbox
+                          aria-label={t('common.selectRow', { name: row.product.sku })}
+                          checked={chosen.has(row.product.id)}
+                          onCheckedChange={(checked) =>
+                            toggle(row.product.id, labelOf(row.product), checked === true)
+                          }
+                        />
+                      </label>
+                    </TableCell>
                     <TableCell className="font-mono">{row.product.sku}</TableCell>
                     <TruncateCell text={row.product.name}>
                       <Link
@@ -322,16 +392,21 @@ export function StockPage() {
                     {stockWarehouses.map((id) => {
                       const qty = onHandIn(row, id);
                       return (
-                        <TableCell key={id} className="text-right font-mono">
+                        <TableCell key={id} className="border-l text-center font-mono">
                           {qty === null ? '' : formatQty(qty)}
                         </TableCell>
                       );
                     })}
-                    <TableCell className="text-right font-mono">
+                    <TableCell className="border-l text-right font-mono">
                       {t('inventory.qtyWithUnit', {
                         qty: formatQty(row.onHand),
                         unit: row.product.baseUnitName,
                       })}
+                      <BoxesLine
+                        onHand={row.onHand}
+                        boxFactor={row.boxFactor}
+                        unit={row.product.baseUnitName}
+                      />
                     </TableCell>
                     <TableCell className="text-right font-mono">
                       {formatQty(row.available)}
@@ -365,6 +440,37 @@ export function StockPage() {
         </div>
       </div>
       <SimilarProductsDialog productId={similarFor} onClose={() => setSimilarFor(undefined)} />
+    </div>
+  );
+}
+
+/** «SKU - name», the report's label of a product. */
+function labelOf(product: { sku: string; name: string }): string {
+  return `${product.sku} - ${product.name}`;
+}
+
+/**
+ * The balance in boxes and pieces under the pieces (owner 2026-12-03): «3 хайрцаг 4 ш» by the
+ * product's box; nothing without a box or under one box.
+ */
+function BoxesLine(props: { onHand: string; boxFactor?: string | null; unit: string }) {
+  const { t } = useTranslation();
+  if (!props.boxFactor) return null;
+  const factor = new Decimal(props.boxFactor);
+  if (factor.lte(1)) return null;
+  const onHand = new Decimal(props.onHand);
+  const boxes = onHand.div(factor).trunc();
+  if (boxes.isZero()) return null;
+  const pieces = onHand.minus(boxes.times(factor));
+  return (
+    <div className="text-xs leading-tight text-muted-foreground">
+      {pieces.isZero()
+        ? t('inventory.stock.boxes', { boxes: formatQty(boxes.toFixed()) })
+        : t('inventory.stock.boxesAndPieces', {
+            boxes: formatQty(boxes.toFixed()),
+            pieces: formatQty(pieces.toFixed()),
+            unit: props.unit,
+          })}
     </div>
   );
 }

@@ -431,6 +431,7 @@ export function toLowStockRowDto(row: LowStockRow): LowStockRowDto {
 export function toProductStockDto(stock: ProductStock, withCosts: boolean): ProductStockDto {
   return {
     product: toStockProductDto(stock.product),
+    ...(stock.boxFactor === undefined ? {} : { boxFactor: stock.boxFactor?.toFixed() ?? null }),
     onHand: stock.onHand.toFixed(),
     available: stock.available.toFixed(),
     ...(withCosts ? { value: stock.value.toFixed(2) } : {}),
