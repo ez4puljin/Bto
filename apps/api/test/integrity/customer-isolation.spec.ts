@@ -19,6 +19,8 @@ const HIDDEN_PUBLIC_ROUTES = [
   'GET /api/v1/files/public/:name',
   'GET /api/v1/facebook/webhook',
   'POST /api/v1/facebook/webhook',
+  // The newest APK by its own name, cached by Cloudflare (PR 111): a download, not an API operation.
+  'GET /api/v1/app-releases/:variant/apk/:fileName',
 ];
 
 interface Operation {
