@@ -70346,6 +70346,11 @@
           "product": {
             "$ref": "#/components/schemas/StockProduct"
           },
+          "boxFactor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units in one box; the stock list only, null without a box"
+          },
           "onHand": {
             "type": "string"
           },
@@ -70750,6 +70755,11 @@
         "properties": {
           "product": {
             "$ref": "#/components/schemas/StockProduct"
+          },
+          "boxFactor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units in one box; the stock list only, null without a box"
           },
           "onHand": {
             "type": "string"

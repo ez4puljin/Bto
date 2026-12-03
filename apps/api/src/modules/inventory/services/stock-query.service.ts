@@ -81,6 +81,8 @@ export interface WarehouseBalance {
 
 export interface ProductStock {
   product: ProductSummary;
+  /** Base units in one box (the BOX unit); set only by the stock list (owner 2026-12-03). */
+  boxFactor?: Decimal | null;
   onHand: Decimal;
   available: Decimal;
   value: Decimal;
@@ -181,8 +183,15 @@ export class StockQueryService {
       page.data.map((product) => product.id),
       query.warehouseId,
     );
+    // The box beside the pieces (owner 2026-12-03): the factor of the product's BOX unit.
+    const flags = await this.productQuery.unitFlagsOf(page.data.map((product) => product.id));
     return {
-      data: page.data.map((product) => withTotals(product, balances.get(product.id) ?? [])),
+      data: page.data.map((product) => ({
+        ...withTotals(product, balances.get(product.id) ?? []),
+        boxFactor:
+          product.units.find((unit) => !unit.isBase && flags.get(unit.id)?.uomCode === 'BOX')
+            ?.factorToBase ?? null,
+      })),
       nextCursor: page.nextCursor,
       total: page.total,
     };
