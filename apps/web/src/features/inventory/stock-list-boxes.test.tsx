@@ -41,10 +41,11 @@ describe('stock list (owner 2026-12-03)', () => {
   it('shows boxes and pieces under the balance and reports the ticked products', async () => {
     const user = userEvent.setup();
     renderApp('/inventory/stock', stockApi());
-    expect(await screen.findByText('2 хайрцаг 4 ш')).toBeInTheDocument();
-    expect(screen.getByText('2 хайрцаг')).toBeInTheDocument();
+    // Under the warehouse's, the balance's and the available quantity alike.
+    expect(await screen.findAllByText('2 хайрцаг 4 ш')).toHaveLength(3);
+    expect(screen.getAllByText('2 хайрцаг')).toHaveLength(3);
     // Under one box or without a box: only the pieces.
-    expect(screen.queryAllByText(/хайрцаг/)).toHaveLength(2);
+    expect(screen.queryAllByText(/хайрцаг/)).toHaveLength(6);
 
     expect(screen.queryByRole('button', { name: /барааны тайлан/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'P1 сонгох' }));

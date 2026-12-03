@@ -1,7 +1,8 @@
 import { ComingSoonNote } from '@/components/coming-soon';
 import { BINS_SOON } from '@/lib/features';
 import { Decimal } from '@tugeel/shared/money';
-import { Boxes, History, Sparkles } from 'lucide-react';
+import type { TFunction } from 'i18next';
+import { Boxes, Download, History, Printer, Sparkles } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -51,13 +52,15 @@ import {
 } from '@/features/catalog/product-filters';
 import { listStageOf, PRODUCT_STAGES, STAGE_FILTER } from '@/features/catalog/product-stage';
 import type { ColumnSpec } from '@/lib/column-layout';
-import { formatUbDateTime } from '@/lib/dayjs';
+import { formatUbDateTime, formatUbToday } from '@/lib/dayjs';
+import { saveBlob } from '@/lib/download';
 import { formatCount, formatQty, formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { cn } from '@/lib/utils';
 import {
   onHandIn,
+  type ProductStock,
   STOCK_KINDS,
   useProductStock,
   useReconciliation,
@@ -66,6 +69,7 @@ import {
 } from './api';
 import { useWarehouseName, useWarehouseOptions } from './helpers';
 import { WarehouseSelect } from './shared';
+import { printSheet, type Sheet, sheetToXlsx } from './stock-list-export';
 import { SimilarProductsDialog, StockReportMenu } from './similar-products-panel';
 
 /**
@@ -178,14 +182,22 @@ export function StockPage() {
   );
   const [similarFor, setSimilarFor] = useState<number | undefined>();
   // Ticked products (owner 2026-12-03): the stock report of only those, from the filter bar.
-  const [chosen, setChosen] = useState<ReadonlyMap<number, string>>(new Map());
-  const toggle = (id: number, label: string, on: boolean) =>
+  const [chosen, setChosen] = useState<ReadonlyMap<number, ProductStock>>(new Map());
+  const toggle = (row: ProductStock, on: boolean) =>
     setChosen((previous) => {
       const next = new Map(previous);
-      if (on) next.set(id, label);
-      else next.delete(id);
+      if (on) next.set(row.product.id, row);
+      else next.delete(row.product.id);
       return next;
     });
+  const chosenSheet = () =>
+    stockSheet([...chosen.values()], stockWarehouses, warehouseName, canSeeCosts, t);
+  const subtitle = () =>
+    [
+      formatUbToday(),
+      warehouseId ? warehouseName(warehouseId) : t('inventory.allWarehouses'),
+      t('inventory.stock.export.count', { count: chosen.size }),
+    ].join(' · ');
   const ticked = rows.filter((row) => chosen.has(row.product.id)).length;
   const filtered = Boolean(q || categoryId || stage || activeFilterFields(filters).length > 0);
 
@@ -296,9 +308,30 @@ export function StockPage() {
             />
             {chosen.size > 0 ? (
               <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    saveBlob(
+                      sheetToXlsx(chosenSheet()),
+                      `${t('inventory.stock.export.file')} ${formatUbToday()}.xlsx`,
+                    )
+                  }
+                >
+                  <Download />
+                  {t('inventory.stock.export.excel', { count: chosen.size })}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => printSheet(chosenSheet(), subtitle())}
+                >
+                  <Printer />
+                  {t('inventory.stock.export.print')}
+                </Button>
                 <StockReportMenu
                   productIds={[...chosen.keys()]}
-                  labels={[...chosen.values()]}
+                  labels={[...chosen.values()].map((row) => labelOf(row.product))}
                   trigger="button"
                   text={t('inventory.stock.report.chosen', { count: chosen.size })}
                 />
@@ -328,7 +361,7 @@ export function StockPage() {
                         setChosen((previous) => {
                           const next = new Map(previous);
                           for (const row of rows) {
-                            if (checked === true) next.set(row.product.id, labelOf(row.product));
+                            if (checked === true) next.set(row.product.id, row);
                             else next.delete(row.product.id);
                           }
                           return next;
@@ -347,12 +380,16 @@ export function StockPage() {
                       {warehouseName(id)}
                     </TableHead>
                   ))}
-                  <TableHead className="border-l text-right">
+                  <TableHead className="border-l text-center">
                     {t('inventory.stock.onHand')}
                   </TableHead>
-                  <TableHead className="text-right">{t('inventory.stock.available')}</TableHead>
+                  <TableHead className="border-l text-center">
+                    {t('inventory.stock.available')}
+                  </TableHead>
                   {canSeeCosts ? (
-                    <TableHead className="text-right">{t('inventory.stock.value')}</TableHead>
+                    <TableHead className="border-l text-right">
+                      {t('inventory.stock.value')}
+                    </TableHead>
                   ) : null}
                   <TableHead>
                     <span className="sr-only">{t('common.actions')}</span>
@@ -374,9 +411,7 @@ export function StockPage() {
                         <Checkbox
                           aria-label={t('common.selectRow', { name: row.product.sku })}
                           checked={chosen.has(row.product.id)}
-                          onCheckedChange={(checked) =>
-                            toggle(row.product.id, labelOf(row.product), checked === true)
-                          }
+                          onCheckedChange={(checked) => toggle(row, checked === true)}
                         />
                       </label>
                     </TableCell>
@@ -393,11 +428,20 @@ export function StockPage() {
                       const qty = onHandIn(row, id);
                       return (
                         <TableCell key={id} className="border-l text-center font-mono">
-                          {qty === null ? '' : formatQty(qty)}
+                          {qty === null ? null : (
+                            <>
+                              {formatQty(qty)}
+                              <BoxesLine
+                                onHand={qty}
+                                boxFactor={row.boxFactor}
+                                unit={row.product.baseUnitName}
+                              />
+                            </>
+                          )}
                         </TableCell>
                       );
                     })}
-                    <TableCell className="border-l text-right font-mono">
+                    <TableCell className="border-l text-center font-mono">
                       {t('inventory.qtyWithUnit', {
                         qty: formatQty(row.onHand),
                         unit: row.product.baseUnitName,
@@ -408,11 +452,16 @@ export function StockPage() {
                         unit={row.product.baseUnitName}
                       />
                     </TableCell>
-                    <TableCell className="text-right font-mono">
+                    <TableCell className="border-l text-center font-mono">
                       {formatQty(row.available)}
+                      <BoxesLine
+                        onHand={row.available}
+                        boxFactor={row.boxFactor}
+                        unit={row.product.baseUnitName}
+                      />
                     </TableCell>
                     {canSeeCosts ? (
-                      <TableCell className="text-right font-mono">
+                      <TableCell className="border-l text-right font-mono">
                         {row.value === undefined ? t('common.none') : formatTugrik(row.value)}
                       </TableCell>
                     ) : null}
@@ -450,29 +499,95 @@ function labelOf(product: { sku: string; name: string }): string {
 }
 
 /**
- * The balance in boxes and pieces under the pieces (owner 2026-12-03): «3 хайрцаг 4 ш» by the
+ * A quantity in boxes and pieces under its pieces, in every quantity column (owner 2026-12-03): «3 хайрцаг 4 ш» by the
  * product's box; nothing without a box or under one box.
  */
-function BoxesLine(props: { onHand: string; boxFactor?: string | null; unit: string }) {
+function BoxesLine(props: {
+  /** The quantity in base units: on hand, available or one warehouse's. */
+  onHand: string;
+  boxFactor?: string | null;
+  unit: string;
+}) {
   const { t } = useTranslation();
-  if (!props.boxFactor) return null;
-  const factor = new Decimal(props.boxFactor);
+  const text = boxesText(props.onHand, props.boxFactor, props.unit, t);
+  return text === null ? null : (
+    <div className="text-xs leading-tight text-muted-foreground">{text}</div>
+  );
+}
+
+function boxesText(
+  qty: string,
+  boxFactor: string | null | undefined,
+  unit: string,
+  t: TFunction,
+): string | null {
+  if (!boxFactor) return null;
+  const factor = new Decimal(boxFactor);
   if (factor.lte(1)) return null;
-  const onHand = new Decimal(props.onHand);
+  const onHand = new Decimal(qty);
   const boxes = onHand.div(factor).trunc();
   if (boxes.isZero()) return null;
   const pieces = onHand.minus(boxes.times(factor));
-  return (
-    <div className="text-xs leading-tight text-muted-foreground">
-      {pieces.isZero()
-        ? t('inventory.stock.boxes', { boxes: formatQty(boxes.toFixed()) })
-        : t('inventory.stock.boxesAndPieces', {
-            boxes: formatQty(boxes.toFixed()),
-            pieces: formatQty(pieces.toFixed()),
-            unit: props.unit,
-          })}
-    </div>
+  return pieces.isZero()
+    ? t('inventory.stock.boxes', { boxes: formatQty(boxes.toFixed()) })
+    : t('inventory.stock.boxesAndPieces', {
+        boxes: formatQty(boxes.toFixed()),
+        pieces: formatQty(pieces.toFixed()),
+        unit,
+      });
+}
+
+/**
+ * The ticked rows as the list shows them, for Excel and print (owner 2026-12-03): each quantity a
+ * number, the boxes beside the balance; the warehouses the list shows that any ticked row holds.
+ */
+function stockSheet(
+  rows: readonly ProductStock[],
+  listWarehouses: readonly number[],
+  warehouseName: (id: number) => string,
+  withCosts: boolean,
+  t: TFunction,
+): Sheet {
+  const held = new Set(
+    rows.flatMap((row) => listWarehouses.filter((id) => onHandIn(row, id) !== null)),
   );
+  const rest = [
+    ...new Set(
+      rows.flatMap((row) =>
+        row.warehouses
+          .filter((w) => !new Decimal(w.onHand).isZero() && !listWarehouses.includes(w.warehouseId))
+          .map((w) => w.warehouseId),
+      ),
+    ),
+  ];
+  const warehouses = [...listWarehouses.filter((id) => held.has(id)), ...rest];
+  const num = (value: string) => ({ n: new Decimal(value).toFixed() });
+  const header = [
+    t('inventory.sku'),
+    t('inventory.product'),
+    ...warehouses.map(warehouseName),
+    t('inventory.stock.onHand'),
+    t('inventory.stock.export.boxes'),
+    t('inventory.stock.available'),
+    ...(withCosts ? [t('inventory.stock.value')] : []),
+  ];
+  return {
+    title: t('inventory.stock.export.title'),
+    header,
+    numeric: header.map((_, at) => at >= 2),
+    rows: rows.map((row) => [
+      row.product.sku,
+      row.product.name,
+      ...warehouses.map((id) => {
+        const qty = onHandIn(row, id);
+        return qty === null ? null : num(qty);
+      }),
+      num(row.onHand),
+      boxesText(row.onHand, row.boxFactor, row.product.baseUnitName, t),
+      num(row.available),
+      ...(withCosts ? [row.value === undefined ? null : num(row.value)] : []),
+    ]),
+  };
 }
 
 /** The red banner of a drifting reconciliation (§5.3 D10). */
