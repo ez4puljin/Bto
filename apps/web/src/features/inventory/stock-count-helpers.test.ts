@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupBySupplier, sheetSearch, signedMnt, sumsOf } from './stock-count-helpers';
+import { groupBySupplier, groupSheet, sheetSearch, signedMnt, sumsOf } from './stock-count-helpers';
 
 const row = (
   lineId: number,
@@ -43,12 +43,33 @@ describe('the count sheet', () => {
     expect(groups[2]?.shortageQty).toBe('-3');
   });
 
+  it('cuts rows by who counted them, two counters together, the uncounted last', () => {
+    const by = (id: number, ...names: string[]) => ({
+      ...row(id, 1, '-1', '-10'),
+      counters: names.map((name, index) => ({ userId: index + 1, name })),
+    });
+    const groups = groupSheet(
+      [by(1, 'Дорж'), by(2), by(3, 'Бат'), by(4, 'Дорж', 'Бат')],
+      'COUNTER',
+    );
+    expect(groups.map((group) => [group.name, group.rows.map((r) => r.lineId)])).toEqual([
+      ['Бат', [3]],
+      ['Бат, Дорж', [4]],
+      ['Дорж', [1]],
+      [null, [2]],
+    ]);
+    expect(groups[0]?.netAmount).toBe('-10.00');
+  });
+
   it('signs a money difference and carries the filters to the print page', () => {
     expect(signedMnt('361200.00')).toBe('+361,200');
     expect(signedMnt('-6800.00')).toBe('-6,800');
     expect(signedMnt('0.00')).toBe('0');
     expect(sheetSearch({ filter: 'DIFFERENT', supplierId: 5, q: 'скоч' })).toBe(
       'filter=DIFFERENT&q=%D1%81%D0%BA%D0%BE%D1%87&supplierId=5',
+    );
+    expect(sheetSearch({ filter: 'DIFFERENT', group: 'COUNTER' })).toBe(
+      'filter=DIFFERENT&group=COUNTER',
     );
   });
 });

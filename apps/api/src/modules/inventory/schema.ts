@@ -1262,6 +1262,11 @@ export const stocktakes = pgTable(
     /** The shortage is the party's debt at the selling price (ADR-0176 #8). */
     shortageCharged: boolean('shortage_charged').notNull().default(false),
     uncounted: text('uncounted', { enum: COUNT_UNCOUNTED_MODES }),
+    /**
+     * When every counter had sent (ADR-0281): from then the products nobody had counted go to every
+     * counter of the count, and each of their entries must come with the product's scanned barcode.
+     */
+    recountAt: timestamp('recount_at', { withTimezone: true }),
     ...postingColumns(),
   },
   (t) => [

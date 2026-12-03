@@ -41,6 +41,8 @@ interface DetailJson {
   different: number;
   uncountedLines: number;
   uncounted: string | null;
+  recountAt: string | null;
+  recountLeft: number;
   sessions: SessionJson[];
   surplus: SettlementJson;
   shortage: SettlementJson;
@@ -68,9 +70,11 @@ interface InfoJson {
   expectedQty: string | null;
   countedQty: string | null;
   entryId: number | null;
+  recount: boolean;
 }
 interface MineJson {
   status: string;
+  recount: { productId: number; countedQty: string }[];
   session: { id: number } | null;
   entries: { id: number; enteredQty: string; qtyBase: string; voided: boolean; sent: boolean }[];
 }
@@ -159,12 +163,24 @@ describe('stock counts', () => {
   };
   const start = (token: string, id: number) =>
     http().post(`${base}/${id}/session`).set(bearer(token));
-  const count = (token: string, id: number, product: ProductJson, unit: string, qty: string) =>
+  const count = (
+    token: string,
+    id: number,
+    product: ProductJson,
+    unit: string,
+    qty: string,
+    barcode?: string,
+  ) =>
     http()
       .post(`${base}/${id}/session/entries`)
       .set(bearer(token))
       .set(idempotency())
-      .send({ productId: product.id, productUnitId: unitOf(product, unit).id, qty });
+      .send({
+        productId: product.id,
+        productUnitId: unitOf(product, unit).id,
+        qty,
+        ...(barcode ? { barcode } : {}),
+      });
   const send = (token: string, id: number) =>
     http().post(`${base}/${id}/session/send`).set(bearer(token));
   const act = (token: string, id: number, action: string, body: Record<string, unknown> = {}) =>
@@ -203,6 +219,7 @@ describe('stock counts', () => {
       name: 'Будаа ТО',
       categoryId: category,
       baseUomId: pcs,
+      baseBarcodes: ['TO-RICE-8902'],
     });
     water = await catalog.product({
       sku: '8903',
@@ -307,11 +324,38 @@ describe('stock counts', () => {
       differenceQty: '-4',
     });
 
+    // Everyone has sent: the rice and the water, which nobody counted, go to every counter, and
+    // from now on they are counted only by their scanned barcode (ADR-0281).
+    const recounting = await detail(first.id);
+    expect(recounting.recountAt).not.toBeNull();
+    expect(recounting.recountLeft).toBe(2);
+
     // A second counter's 2 land on top of the 44; the rice is counted as it stands.
     await start(counter2, first.id).expect(200);
     await count(counter2, first.id, cola, 'PCS', '2').expect(201);
-    await count(counter2, first.id, rice, 'PCS', '10').expect(201);
+    const typed = await count(counter2, first.id, rice, 'PCS', '10').expect(409);
+    expect((typed.body as { code: string }).code).toBe('COUNT_BARCODE_REQUIRED');
+    const wrongCode = await count(counter2, first.id, rice, 'PCS', '10', 'NO-SUCH-CODE').expect(
+      409,
+    );
+    expect((wrongCode.body as { code: string }).code).toBe('COUNT_BARCODE_MISMATCH');
+    const scanned = (await count(counter2, first.id, rice, 'PCS', '6', 'TO-RICE-8902').expect(201))
+      .body as InfoJson;
+    expect(scanned).toMatchObject({ recount: true, myQty: '6', countedQty: '6' });
+    // A third counter's number on the same product adds up, before either is sent.
+    await start(counter1, first.id).expect(200);
+    const together = (await count(counter1, first.id, rice, 'PCS', '4', 'TO-RICE-8902').expect(201))
+      .body as InfoJson;
+    expect(together).toMatchObject({ recount: true, myQty: '4', countedQty: '10' });
+    const list = (await http().get(`${base}/${first.id}/session`).set(bearer(counter1)).expect(200))
+      .body as MineJson;
+    expect(list.recount.map((row) => [row.productId, row.countedQty])).toEqual([
+      [water.id, '0'],
+      [rice.id, '10'],
+    ]);
+    await send(counter1, first.id).expect(200);
     await send(counter2, first.id).expect(200);
+    expect((await detail(first.id)).recountLeft).toBe(1);
     const colaLine = await lineOf(first.id, cola);
     expect(colaLine).toMatchObject({ countedQty: '46', differenceQty: '-2' });
     expect(colaLine.counters.map((counter) => counter.qty).sort()).toEqual(['2', '44']);

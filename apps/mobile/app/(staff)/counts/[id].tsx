@@ -21,6 +21,7 @@ import {
   View,
 } from 'react-native';
 import {
+  type RecountProduct,
   type StockCountEntry,
   useCountMutations,
   useCountProductInfo,
@@ -57,6 +58,8 @@ interface Chosen {
   /** The unit the barcode was of (a box's barcode counts in boxes); null picks the base unit. */
   unitId: number | null;
   scanned: boolean;
+  /** The barcode read, sent with the number: a product nobody had counted needs it (ADR-0281). */
+  code: string | null;
 }
 
 /** What the last number did, shown until the next one: the scanner's hint and the list's banner. */
@@ -105,6 +108,7 @@ export default function CountScreen() {
   const counting = mine.data?.session != null;
   const open = mine.data?.status === 'COUNTING';
   const entries = mine.data?.entries ?? [];
+  const recount = mine.data?.recount ?? [];
   const guard = useLeaveGuard(counting);
 
   const results = useProductSearch(counting && !product ? q : '');
@@ -143,6 +147,7 @@ export default function CountScreen() {
           name: hit.product.name,
           unitId: hit.unit.id,
           scanned: true,
+          code,
         });
       } else {
         toast.show({ message: t('mobile.counts.unknownBarcode') });
@@ -163,6 +168,7 @@ export default function CountScreen() {
         productId: product.id,
         productUnitId: unit.id,
         qty,
+        barcode: product.code,
       });
       const mismatch =
         answer.expectedQty !== null &&
@@ -342,6 +348,13 @@ export default function CountScreen() {
           {about}
           {!open ? (
             <EmptyState title={t('mobile.counts.closed')} hint={t('mobile.counts.closedHint')} />
+          ) : recount.length > 0 ? (
+            <>
+              <Notice icon={TriangleAlert} tone="warn">
+                {t('mobile.counts.recount.notice')}
+              </Notice>
+              <RecountList rows={recount} />
+            </>
           ) : count.mine === 'SENT' ? (
             <EmptyState
               icon={<ClipboardCheck size={44} strokeWidth={1.5} color={colors.success} />}
@@ -372,6 +385,8 @@ export default function CountScreen() {
 
   if (product) {
     const shown = info.data;
+    // A product nobody had counted is counted only by its barcode (ADR-0281).
+    const needsScan = shown?.recount === true && !product.scanned;
     const total =
       shown && shown.countedQty !== null ? totalAfter(shown.countedQty, typedBase) : null;
     const differs =
@@ -433,7 +448,13 @@ export default function CountScreen() {
                 </View>
               ) : null}
               <View style={styles.rule} />
-              {units.isPending ? (
+              {needsScan ? (
+                <View accessibilityRole="alert">
+                  <Notice icon={ScanLine} tone="warn">
+                    {t('mobile.counts.recount.scanOnly')}
+                  </Notice>
+                </View>
+              ) : units.isPending ? (
                 <ActivityIndicator color={colors.primary} />
               ) : units.error ? (
                 <ProblemText problem={problemFrom(units.error)} style={styles.flat} />
@@ -484,13 +505,24 @@ export default function CountScreen() {
           </ScrollView>
           <FooterBar column>
             <ProblemText problem={problem} style={styles.flat} />
-            <PillButton
-              title={t('mobile.counts.add')}
-              icon={<Plus size={20} strokeWidth={2.4} color={colors.primaryForeground} />}
-              loading={add.isPending}
-              disabled={typedBase === null || unit === null}
-              onPress={() => void save()}
-            />
+            {needsScan ? (
+              <PillButton
+                title={t('mobile.counts.scan')}
+                icon={<ScanLine size={20} strokeWidth={2.2} color={colors.primaryForeground} />}
+                onPress={() => {
+                  setProduct(null);
+                  setScanning(true);
+                }}
+              />
+            ) : (
+              <PillButton
+                title={t('mobile.counts.add')}
+                icon={<Plus size={20} strokeWidth={2.4} color={colors.primaryForeground} />}
+                loading={add.isPending}
+                disabled={typedBase === null || unit === null}
+                onPress={() => void save()}
+              />
+            )}
           </FooterBar>
         </KeyboardAvoidingView>
         {sheets}
@@ -532,6 +564,7 @@ export default function CountScreen() {
                       name: item.name,
                       unitId: null,
                       scanned: false,
+                      code: null,
                     })
                   }
                 />
@@ -555,6 +588,17 @@ export default function CountScreen() {
               icon={<ScanLine size={20} strokeWidth={2.2} color={colors.primaryForeground} />}
               onPress={() => setScanning(true)}
             />
+            {recount.length > 0 ? (
+              <View>
+                <SectionHeader style={styles.head}>
+                  {t('mobile.counts.recount.title', { n: formatCount(recount.length) })}
+                </SectionHeader>
+                <Text style={[type.secondary, styles.recountHint]}>
+                  {t('mobile.counts.recount.hint')}
+                </Text>
+                <RecountList rows={recount} onPress={() => setScanning(true)} />
+              </View>
+            ) : null}
             <View>
               <SectionHeader style={styles.head}>
                 {t('mobile.counts.history', { n: formatCount(entries.length) })}
@@ -608,6 +652,34 @@ export default function CountScreen() {
   );
 }
 
+/** The products nobody had counted when everyone had sent, with everyone's number so far. */
+function RecountList({ rows, onPress }: { rows: RecountProduct[]; onPress?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Group>
+      {rows.map((row) => (
+        <Row
+          key={row.productId}
+          title={row.name}
+          subtitle={row.sku}
+          chevron={false}
+          right={
+            <Text style={[type.rowStrong, tabular]}>
+              {sameQty(row.countedQty, '0')
+                ? t('mobile.counts.recount.none')
+                : t('mobile.counts.entryQty', {
+                    qty: formatQty(row.countedQty),
+                    unit: row.unitName,
+                  })}
+            </Text>
+          }
+          {...(onPress ? { onPress } : {})}
+        />
+      ))}
+    </Group>
+  );
+}
+
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.fact}>
@@ -644,4 +716,5 @@ const styles = StyleSheet.create({
   factLabel: { textAlign: 'center' },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.hairlineStrong },
   struck: { textDecorationLine: 'line-through', color: colors.muted },
+  recountHint: { marginBottom: spacing.xs },
 });

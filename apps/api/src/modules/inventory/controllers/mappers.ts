@@ -683,6 +683,8 @@ export function toStockCountDetailDto(count: StockCountDetail): StockCountDetail
     shortage: toCountSettlementDto(count.shortage),
     different: count.different,
     uncountedLines: count.uncountedLines,
+    recountAt: count.recountAt?.toISOString() ?? null,
+    recountLeft: count.recountLeft,
     sessions: count.sessions.map((session) => ({
       id: session.id,
       userId: session.userId,
@@ -734,6 +736,7 @@ export function toStockCountSheetDto(sheet: CountSheet): StockCountSheetDto {
       counted: t.counted,
       uncounted: t.uncounted,
       unlisted: t.unlisted,
+      foreign: t.foreign,
       matched: t.matched,
       different: t.different,
       surplusLines: t.surplusLines,
@@ -766,6 +769,13 @@ export function toStockCountSheetDto(sheet: CountSheet): StockCountSheetDto {
       corrected: row.corrected,
       movedDuring: row.movedDuring.toFixed(),
       movedAfter: row.movedAfter.toFixed(),
+      counters: row.counters.map((counter) => ({
+        userId: counter.userId,
+        name: counter.name,
+        qty: counter.qty.toFixed(),
+      })),
+      belongs: row.belongs,
+      homeWarehouseName: row.homeWarehouseName,
     })),
     truncated: sheet.truncated,
   };
@@ -815,6 +825,7 @@ export function toOpenStockCountDto(count: OpenStockCount): OpenStockCountDto {
     showStock: count.showStock,
     startedAt: count.startedAt?.toISOString() ?? null,
     mine: count.mine,
+    recount: count.recount,
   };
 }
 
@@ -826,6 +837,13 @@ export function toMyStockCountDto(mine: MyStockCount): MyStockCountDto {
       ? { id: mine.session.id, startedAt: mine.session.startedAt.toISOString() }
       : null,
     entries: mine.entries.map(toStockCountEntryDto),
+    recount: mine.recount.map((row) => ({
+      productId: row.productId,
+      sku: row.sku,
+      name: row.name,
+      unitName: row.unitName,
+      countedQty: row.countedQty.toFixed(),
+    })),
   };
 }
 
@@ -837,6 +855,7 @@ export function toStockCountProductInfoDto(info: StockCountProductInfo): StockCo
     expectedQty: info.expectedQty?.toFixed() ?? null,
     countedQty: info.countedQty?.toFixed() ?? null,
     entryId: info.entryId,
+    recount: info.recount,
   };
 }
 

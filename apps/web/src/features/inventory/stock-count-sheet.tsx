@@ -48,7 +48,16 @@ import {
 } from './counts-api';
 import { useWarehouseOptions } from './helpers';
 import { WarehouseSelect } from './shared';
-import { groupBySupplier, sheetSearch, signedMnt, signedQty, sumsOf } from './stock-count-helpers';
+import {
+  countersLine,
+  groupSheet,
+  SHEET_GROUPINGS,
+  type SheetGrouping,
+  sheetSearch,
+  signedMnt,
+  signedQty,
+  sumsOf,
+} from './stock-count-helpers';
 
 // The count sheet (ADR-0177), drawn after the old system's «Тооллогын хуудас»: the tiles over the
 // whole count, the views and filters, the products by supplier with their difference at the
@@ -73,6 +82,8 @@ function viewCount(totals: StockCountSheetTotals, view: StockCountSheetFilter): 
       return totals.matched;
     case 'UNLISTED':
       return totals.unlisted;
+    case 'FOREIGN':
+      return totals.foreign;
     case 'UNCOUNTED':
       return totals.uncounted;
     case 'ALL':
@@ -92,6 +103,7 @@ export function CountSheet({
 }) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<StockCountSheetFilter>('DIFFERENT');
+  const [grouping, setGrouping] = useState<SheetGrouping>('SUPPLIER');
   const [text, setText] = useState('');
   const q = useDeferredValue(text.trim());
   const [supplierId, setSupplierId] = useState('');
@@ -127,11 +139,16 @@ export function CountSheet({
 
   const data = sheet.data;
   const rows = useMemo(() => data?.rows ?? [], [data]);
-  const groups = useMemo(() => groupBySupplier(rows), [rows]);
+  const groups = useMemo(() => groupSheet(rows, grouping), [rows, grouping]);
   const shown = useMemo(() => sumsOf(rows), [rows]);
-  const numbers = useMemo(() => new Map(rows.map((row, index) => [row.lineId, index + 1])), [rows]);
+  // Numbered in the order the blocks show them, whatever they are grouped by.
+  const numbers = useMemo(
+    () =>
+      new Map(groups.flatMap((group) => group.rows).map((row, index) => [row.lineId, index + 1])),
+    [groups],
+  );
   const printHref = (pdf: boolean) =>
-    `/inventory/counts/${detail.id}/print?${sheetSearch(query)}${pdf ? '&pdf=1' : ''}`;
+    `/inventory/counts/${detail.id}/print?${sheetSearch({ ...query, group: grouping })}${pdf ? '&pdf=1' : ''}`;
 
   return (
     <section className="flex flex-col gap-3">
@@ -178,6 +195,13 @@ export function CountSheet({
               : t(`inventory.counts.sheet.views.${value}`)
           }
           onChange={setFilter}
+        />
+        <SegmentedControl
+          name={t('inventory.counts.sheet.groupBy')}
+          options={SHEET_GROUPINGS}
+          value={grouping}
+          label={(value) => t(`inventory.counts.sheet.groupings.${value}`)}
+          onChange={setGrouping}
         />
       </FilterBar>
       <FilterBar className="mb-0">
@@ -262,12 +286,15 @@ export function CountSheet({
           </TableHeader>
           <TableBody>
             {groups.map((group) => (
-              <Fragment key={group.supplierId ?? 'none'}>
+              <Fragment key={group.key}>
                 <TableRow className="bg-success-soft/50 hover:bg-success-soft/50">
                   <TableCell colSpan={9} className="py-1.5">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
                       <span className="font-semibold">
-                        {group.supplierName ?? t('inventory.counts.sheet.noSupplier')}
+                        {group.name ??
+                          (grouping === 'COUNTER'
+                            ? t('inventory.counts.sheet.noCounter')
+                            : t('inventory.counts.sheet.noSupplier'))}
                       </span>
                       <span className="text-muted-foreground">
                         {t('inventory.counts.sheet.groupCount', { count: group.rows.length })}
@@ -490,6 +517,13 @@ function SheetRow(props: {
         <span className="font-medium">{row.name}</span>
         <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
           {row.listed ? null : <Badge variant="outline">{t('inventory.counts.sheet.added')}</Badge>}
+          {row.belongs ? null : (
+            <Badge variant="warning">
+              {row.homeWarehouseName
+                ? t('inventory.counts.sheet.foreignHome', { warehouse: row.homeWarehouseName })
+                : t('inventory.counts.sheet.foreign')}
+            </Badge>
+          )}
           {row.corrected ? (
             <Badge variant="secondary">{t('inventory.counts.sheet.corrected')}</Badge>
           ) : null}
@@ -504,6 +538,11 @@ function SheetRow(props: {
             </Badge>
           )}
         </span>
+        {row.counters.length > 0 ? (
+          <span className="block text-[0.75rem] text-muted-foreground">
+            {t('inventory.counts.sheet.countedBy', { names: countersLine(row) })}
+          </span>
+        ) : null}
       </TableCell>
       <TableCell {...open} className={cn(open.className, NUM)}>
         {row.expectedQty === null ? '' : formatQty(row.expectedQty)}

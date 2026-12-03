@@ -326,6 +326,7 @@ export class StockCountsController {
         productId: dto.productId,
         productUnitId: dto.productUnitId,
         qty: new Decimal(dto.qty),
+        barcode: dto.barcode ?? null,
       }),
     );
   }

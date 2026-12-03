@@ -10,12 +10,12 @@ import {
   useStockCount,
   useStockCountSheet,
 } from './counts-api';
-import { SheetTiles } from './stock-count-sheet';
-import { groupBySupplier, signedMnt, signedQty, sumsOf } from './stock-count-helpers';
+import { countersLine, groupSheet, signedMnt, signedQty, sumsOf } from './stock-count-helpers';
 
 // The count sheet on paper (ADR-0177, printed from the browser as ADR-0058 has it): what the window's
-// view and filters show, A4 across, by supplier with the reasons. «PDF» opens the same page; the
-// browser's «Save as PDF» names the file after the count's day.
+// view and filters show, A4 across, by supplier or by counter with the reasons, without the tiles
+// (owner 2026-12-03, ADR-0281). «PDF» opens the same page; the browser's «Save as PDF» names the
+// file after the count's day.
 
 const cell = 'border border-black/30 px-1.5 py-0.5 align-top';
 const num = `${cell} text-right tabular-nums`;
@@ -26,6 +26,7 @@ export function StockCountPrintPage() {
   const id = Number.parseInt(useParams().id ?? '', 10);
   const [search] = useSearchParams();
   const filter = SHEET_FILTERS.find((value) => value === search.get('filter')) ?? 'DIFFERENT';
+  const grouping = search.get('group') === 'COUNTER' ? 'COUNTER' : 'SUPPLIER';
   const query: StockCountSheetQuery = {
     filter,
     ...(search.get('q') ? { q: search.get('q') ?? '' } : {}),
@@ -37,7 +38,7 @@ export function StockCountPrintPage() {
   const sheet = useStockCountSheet(id, query, false);
   const companyName = useCompanyName();
   const rows = useMemo(() => sheet.data?.rows ?? [], [sheet.data]);
-  const groups = useMemo(() => groupBySupplier(rows), [rows]);
+  const groups = useMemo(() => groupSheet(rows, grouping), [rows, grouping]);
   const shown = useMemo(() => sumsOf(rows), [rows]);
   const day = count.data?.effectiveDate ?? sheet.data?.priceDate ?? '';
   const title = search.get('pdf')
@@ -45,7 +46,11 @@ export function StockCountPrintPage() {
     : t('inventory.counts.print.title', {
         number: count.data?.number ?? t('inventory.counts.noNumber', { id }),
       });
-  const numbers = useMemo(() => new Map(rows.map((row, index) => [row.lineId, index + 1])), [rows]);
+  const numbers = useMemo(
+    () =>
+      new Map(groups.flatMap((group) => group.rows).map((row, index) => [row.lineId, index + 1])),
+    [groups],
+  );
 
   return (
     <PrintFrame
@@ -77,7 +82,6 @@ export function StockCountPrintPage() {
                 {t('inventory.counts.print.priceDate', { date: sheet.data.priceDate })}
               </p>
             </header>
-            <SheetTiles totals={sheet.data.totals} />
             <table className="w-full border-collapse text-[0.6875rem] leading-tight">
               <thead>
                 <tr className="bg-black/[0.06]">
@@ -94,11 +98,15 @@ export function StockCountPrintPage() {
               </thead>
               <tbody>
                 {groups.map((group) => (
-                  <Fragment key={group.supplierId ?? 'none'}>
+                  <Fragment key={group.key}>
                     <tr className="break-inside-avoid bg-black/[0.03]">
                       <td className={cell} colSpan={9}>
                         <span className="font-semibold">
-                          {group.supplierName ?? t('inventory.counts.sheet.noSupplier')}
+                          {grouping === 'COUNTER'
+                            ? t('inventory.counts.print.counterGroup', {
+                                names: group.name ?? t('inventory.counts.sheet.noCounter'),
+                              })
+                            : (group.name ?? t('inventory.counts.sheet.noSupplier'))}
                         </span>
                         <span className="ml-3">
                           {t('inventory.counts.print.groupLine', {
@@ -124,6 +132,18 @@ export function StockCountPrintPage() {
                                 {t('inventory.counts.print.added')}
                               </span>
                             )}
+                            {row.belongs ? null : (
+                              <span className="ml-1 italic">
+                                {t('inventory.counts.print.foreign')}
+                              </span>
+                            )}
+                            {grouping === 'SUPPLIER' && row.counters.length > 0 ? (
+                              <span className="block text-[0.625rem]">
+                                {t('inventory.counts.sheet.countedBy', {
+                                  names: countersLine(row),
+                                })}
+                              </span>
+                            ) : null}
                           </td>
                           <td className={num}>
                             {row.expectedQty === null ? '' : formatQty(row.expectedQty)}
