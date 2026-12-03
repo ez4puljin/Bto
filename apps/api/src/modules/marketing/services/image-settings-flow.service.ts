@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { AppConfig } from '../../../common/config/app-config';
 import { maskSecret, openSealed, seal } from '../../../common/crypto/secret-box';
@@ -14,12 +14,25 @@ import {
   type ImageQuality,
   OpenAiImageClient,
 } from '../../../integrations/image-gen';
+import { type LlmConfig, LlmGateway } from '../../../integrations/llm';
+import {
+  type BackgroundRemover,
+  PictureError,
+  PictureGateway,
+  type PicturePhoto,
+} from '../../../integrations/picture';
 import { type AuthContext, AuditService, UserNamesService } from '../../identity';
 import { marketingImageSettings } from '../schema';
 
 /** Binds the sealed key to its column (ADR-0162): it cannot be moved to another use. */
 const KEY_CONTEXT = 'marketing_image_settings.api_key';
 const KEY_HINT_LENGTH = 4;
+/**
+ * The model that reads a new product's photos with this key while no AI model is connected
+ * (owner 2026-12-03): OpenAI's small model, which reads pictures and keeps to a JSON schema.
+ */
+export const PRODUCT_READ_MODEL = 'gpt-5-mini';
+const PRODUCT_READ_TIMEOUT_MS = 120_000;
 
 /** The qualities a picture is made at, for the DTOs (which do not import integrations). */
 export { IMAGE_QUALITIES, type ImageQuality };
@@ -73,7 +86,7 @@ export interface ImageConnection {
  * response, an audit row or a log.
  */
 @Injectable()
-export class ImageSettingsFlowService {
+export class ImageSettingsFlowService implements OnModuleInit {
   private readonly logger = new Logger(ImageSettingsFlowService.name);
 
   constructor(
@@ -81,7 +94,54 @@ export class ImageSettingsFlowService {
     private readonly config: AppConfig,
     private readonly audit: AuditService,
     private readonly names: UserNamesService,
+    private readonly pictures: PictureGateway,
+    private readonly llm: LlmGateway,
   ) {}
+
+  /**
+   * «AI ашиглах» on the registration form works with this key too (owner 2026-12-03, «Маркетингийн
+   * зураг ai түлхүүрээр «Шинэ бараа» дээрх «AI ашиглах» ашиглагддаг байна»): the image model cuts
+   * the product out, and OpenAI's small model reads the photos while no AI model is connected.
+   */
+  onModuleInit(): void {
+    this.pictures.attachImageService({ remover: () => this.remover() });
+    this.llm.attachFallback({ config: () => this.readerConfig() });
+  }
+
+  /** The image model as the registration form's background service, or null without a key. */
+  async remover(): Promise<BackgroundRemover | null> {
+    const connection = await this.connection();
+    if (!connection) return null;
+    const { client } = connection;
+    return {
+      provider: 'openai',
+      cutOut: async (photo: PicturePhoto) => {
+        try {
+          return { png: (await client.cutOut(photo)).png, creditsCharged: null };
+        } catch (error: unknown) {
+          if (!(error instanceof ImageGenError)) throw error;
+          throw new PictureError(error.reason, error.message, {
+            status: error.status,
+            providerCode: error.providerCode,
+          });
+        }
+      },
+      account: () => Promise.resolve({ credits: null, freeCalls: null }),
+    };
+  }
+
+  /** The OpenAI reader of a new product's photos with this key, or null without one. */
+  async readerConfig(): Promise<LlmConfig | null> {
+    const row = await this.row();
+    const apiKey = row ? this.keyOf(row) : undefined;
+    if (!apiKey) return null;
+    return {
+      provider: 'openai',
+      model: PRODUCT_READ_MODEL,
+      apiKey,
+      timeoutMs: PRODUCT_READ_TIMEOUT_MS,
+    };
+  }
 
   /** The connection in force, or null while no usable key is saved. */
   async connection(): Promise<ImageConnection | null> {

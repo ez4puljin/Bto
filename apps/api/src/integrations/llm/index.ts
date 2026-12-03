@@ -6,6 +6,7 @@ export {
   type LlmCallFacts,
   type LlmConnectionStore,
   type LlmFailure,
+  type LlmFallbackSource,
   LlmGateway,
   type LlmSavedConnection,
   type LlmWork,

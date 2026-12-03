@@ -1,6 +1,7 @@
 // The background service of product pictures (ADR-0198, docs/modules/ai.md §13).
 export {
   type PictureFailure,
+  type PictureImageService,
   PictureGateway,
   type PictureSaved,
   type PictureSettingsStore,

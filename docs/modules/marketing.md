@@ -53,6 +53,7 @@ its `## Prompt`) is added to every prompt. A broken file is logged and left out;
 - The key goes only to `api.openai.com`; never into a response, an audit row or a log.
 - Prompts, typed values and pictures are never logged.
 - The image call runs outside any transaction (`*-flow.service.ts`).
+- The same key serves «AI ашиглах» on the registration form (owner 2026-12-03): `ImageSettingsFlowService` attaches itself at start to `PictureGateway` (the image model cuts the product out, `background: transparent`; it goes before a saved remove.bg key) and to `LlmGateway` as the fallback reader (`gpt-5-mini`, used only by `PRODUCT_READ` while no AI model is connected).
 
 ## 5. Status
 

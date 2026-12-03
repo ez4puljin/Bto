@@ -21,6 +21,14 @@ export interface PictureSettingsStore {
   saved(): Promise<PictureSaved>;
 }
 
+/**
+ * The marketing module's side (owner 2026-12-03): the image model behind the key saved for
+ * «Маркетингийн зураг», as a background service, or null while no such key is saved.
+ */
+export interface PictureImageService {
+  remover(): Promise<BackgroundRemover | null>;
+}
+
 /** The last call that failed, kept until one succeeds: the service's code, never its text. */
 export interface PictureFailure {
   reason: PictureErrorReason;
@@ -37,6 +45,7 @@ export interface PictureFailure {
 @Injectable()
 export class PictureGateway {
   private store: PictureSettingsStore | null = null;
+  private imageService: PictureImageService | null = null;
   private failure: PictureFailure | null = null;
 
   constructor(@Inject(PICTURE_FETCH) private readonly fetchFn: PictureFetch) {}
@@ -45,8 +54,18 @@ export class PictureGateway {
     this.store = store;
   }
 
-  /** The service for one cut-out, or null while no key is saved. */
+  attachImageService(service: PictureImageService): void {
+    this.imageService = service;
+  }
+
+  /**
+   * The service for one cut-out, or null while no key is saved: the marketing pictures' key first
+   * (owner 2026-12-03, «Маркетингийн зураг ai түлхүүрээр … ашиглагддаг байна»), remove.bg's key
+   * while that one is not saved.
+   */
   async remover(): Promise<BackgroundRemover | null> {
+    const image = await this.imageService?.remover();
+    if (image) return this.watched(image);
     const saved = await this.store?.saved();
     return saved?.apiKey ? this.watched(this.removerFor(saved.apiKey)) : null;
   }
