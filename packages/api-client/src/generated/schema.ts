@@ -455,6 +455,38 @@ export interface paths {
         patch: operations["Roles_update"];
         trace?: never;
     };
+    "/api/v1/staff-app-menus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StaffAppMenus_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff-app-menus/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["StaffAppMenus_setExtras"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/branches": {
         parameters: {
             query?: never;
@@ -15659,6 +15691,29 @@ export interface components {
             /** @description Custom roles only */
             name?: string;
             permissions?: components["schemas"]["Permission"][];
+        };
+        StaffAppMenuPosition: {
+            /** @description A system role's code */
+            code: string | null;
+            /** @description The position's name */
+            name: string | null;
+        };
+        StaffAppMenuPerson: {
+            id: number;
+            fullName: string;
+            username: string;
+            positions: components["schemas"]["StaffAppMenuPosition"][];
+            /** @description ADMIN: every menu */
+            admin: boolean;
+            positionPermissions: components["schemas"]["Permission"][];
+            extraPermissions: components["schemas"]["Permission"][];
+        };
+        StaffAppMenuPersonList: {
+            data: components["schemas"]["StaffAppMenuPerson"][];
+            nextCursor: string | null;
+        };
+        StaffAppMenuExtrasRequest: {
+            permissions: components["schemas"]["Permission"][];
         };
         Branch: {
             id: number;
@@ -34484,6 +34539,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Role"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StaffAppMenus_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAppMenuPersonList"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StaffAppMenus_setExtras: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffAppMenuExtrasRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffAppMenuPerson"];
                 };
             };
             /** @description RFC 9457 problem details */

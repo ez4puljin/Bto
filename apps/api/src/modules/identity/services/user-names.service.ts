@@ -4,7 +4,7 @@ import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { escapeLike } from '../../../common/db/like';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
-import { rolePermissions, roles, userRoles, users } from '../schema';
+import { rolePermissions, roles, userExtraPermissions, userRoles, users } from '../schema';
 
 export interface UserSummary {
   id: number;
@@ -167,10 +167,13 @@ export class UserNamesService {
     warehouseId: number,
   ): Promise<{ id: number; fullName: string }[]> {
     const { rows } = await this.db.execute<{ id: string; full_name: string }>(sql`
-      SELECT DISTINCT u.id::text, u.full_name FROM users u
-        JOIN user_roles ur ON ur.user_id = u.id
-        JOIN role_permissions rp ON rp.role_id = ur.role_id AND rp.permission_code = ${permission}
+      SELECT u.id::text, u.full_name FROM users u
        WHERE u.status = 'ACTIVE'
+         AND (EXISTS (SELECT 1 FROM user_roles ur
+                        JOIN role_permissions rp ON rp.role_id = ur.role_id
+                       WHERE ur.user_id = u.id AND rp.permission_code = ${permission})
+              OR EXISTS (SELECT 1 FROM user_extra_permissions uep
+                          WHERE uep.user_id = u.id AND uep.permission_code = ${permission}))
          AND (NOT EXISTS (SELECT 1 FROM user_scopes us WHERE us.user_id = u.id)
               OR EXISTS (SELECT 1 FROM user_scopes us
                           WHERE us.user_id = u.id
@@ -181,7 +184,7 @@ export class UserNamesService {
     return rows.map((row) => ({ id: Number.parseInt(row.id, 10), fullName: row.full_name }));
   }
 
-  /** Of these users, those who hold a permission through one of their roles (the POS supervisors). */
+  /** Of these users, those who hold a permission through a role or on their own (POS supervisors). */
   async holdersOf(permission: Permission, userIds: readonly number[]): Promise<Set<number>> {
     const ids = [...new Set(userIds)];
     if (ids.length === 0) return new Set();
@@ -190,6 +193,16 @@ export class UserNamesService {
       .from(userRoles)
       .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
       .where(and(inArray(userRoles.userId, ids), eq(rolePermissions.permissionCode, permission)));
-    return new Set(rows.map((row) => row.userId));
+    // The person's own rights on top of their position (ADR-0278).
+    const own = await this.db
+      .select({ userId: userExtraPermissions.userId })
+      .from(userExtraPermissions)
+      .where(
+        and(
+          inArray(userExtraPermissions.userId, ids),
+          eq(userExtraPermissions.permissionCode, permission),
+        ),
+      );
+    return new Set([...rows, ...own].map((row) => row.userId));
   }
 }

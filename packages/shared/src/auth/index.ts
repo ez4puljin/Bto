@@ -501,3 +501,5 @@ export function checkPassword(
   if (ownPhone && normalizeMnPhone(normalized) === ownPhone) return 'SAME_AS_PHONE';
   return null;
 }
+
+export * from './staff-app-menus';

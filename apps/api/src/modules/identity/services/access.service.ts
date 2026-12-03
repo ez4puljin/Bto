@@ -37,8 +37,8 @@ const toId = (value: string): number => Number.parseInt(value, 10);
 
 /**
  * Resolves the AuthContext of a session on every request (ADR-0027 #2): one query for session
- * validity, user status, effective permissions, the expanded write scope and the finance rights
- * per company (ADR-0084 #2). Revocations and role changes therefore apply to the very next request.
+ * validity, user status, effective permissions (the roles' and the person's own, ADR-0278), the
+ * expanded write scope and the finance rights per company (ADR-0084 #2). Revocations and role changes therefore apply to the very next request.
  */
 @Injectable()
 export class AccessService {
@@ -51,9 +51,12 @@ export class AccessService {
   ): Promise<ResolvedAccess | null> {
     const result = await this.db.execute<AccessRow>(sql`
       SELECT u.username, u.full_name, u.phone, s.created_at, s.expires_at,
-        ARRAY(SELECT DISTINCT rp.permission_code FROM user_roles ur
+        ARRAY(SELECT rp.permission_code FROM user_roles ur
                 JOIN role_permissions rp ON rp.role_id = ur.role_id
-               WHERE ur.user_id = u.id) AS permissions,
+               WHERE ur.user_id = u.id
+              UNION
+              SELECT uep.permission_code FROM user_extra_permissions uep
+               WHERE uep.user_id = u.id) AS permissions,
         ARRAY(SELECT ur.role_id::text FROM user_roles ur WHERE ur.user_id = u.id
                ORDER BY ur.role_id) AS role_ids,
         EXISTS (SELECT 1 FROM user_scopes us WHERE us.user_id = u.id) AS scoped,

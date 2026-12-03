@@ -847,6 +847,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Palette,
         permission: 'customer.home.manage',
       },
+      {
+        // ADR-0278: who sees which staff-app menu, and the menus added to one person (ADMIN).
+        to: '/app/staff-menus',
+        label: 'nav.appStaffMenus',
+        icon: ListChecks,
+        permission: 'identity.users.manage',
+      },
     ],
   },
   {

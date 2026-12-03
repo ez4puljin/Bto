@@ -19,6 +19,7 @@ import { MobileAuthController } from './controllers/mobile-auth.controller';
 import { FilesController } from './controllers/files.controller';
 import { AuditController, OrgController, SettingsController } from './controllers/org.controller';
 import { RolesController } from './controllers/roles.controller';
+import { StaffAppMenusController } from './controllers/staff-app-menus.controller';
 import { CustomerUsageController, UsageController } from './controllers/usage.controller';
 import { UsersController } from './controllers/users.controller';
 import { AuthGuard } from './guards/auth.guard';
@@ -45,6 +46,7 @@ import { OrgService } from './services/org.service';
 import { PasswordHasher } from './services/password-hasher.service';
 import { PermissionHoldersService } from './services/permission-holders.service';
 import { RolesService } from './services/roles.service';
+import { StaffAppMenusService } from './services/staff-app-menus.service';
 import { ScopeService } from './services/scope.service';
 import { SettingsService } from './services/settings.service';
 import { StaffAccountsService } from './services/staff-accounts.service';
@@ -68,6 +70,7 @@ const CORE_SERVICES = [
   ScopeService,
   SettingsService,
   StaffAccountsService,
+  StaffAppMenusService,
   StorageService,
   UserNamesService,
   PasswordHasher,
@@ -130,6 +133,7 @@ export class IdentityBootstrap implements OnApplicationBootstrap {
     MobileAuthController,
     UsersController,
     RolesController,
+    StaffAppMenusController,
     OrgController,
     SettingsController,
     AuditController,

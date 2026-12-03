@@ -136,6 +136,7 @@ import { AppGeneralPage } from '@/features/app-settings/general-page';
 import { AppHomePage } from '@/features/app-settings/home-page';
 import { AppOrdersPage } from '@/features/app-settings/orders-page';
 import { AppProductsPage } from '@/features/app-settings/products-page';
+import { AppStaffMenusPage } from '@/features/app-settings/staff-menus-page';
 import { AppStoresPage } from '@/features/app-settings/stores-page';
 import { AttendanceDashboardPage } from '@/features/hr/dashboard-page';
 import { AttendanceDaysPage } from '@/features/hr/days-page';
@@ -1164,6 +1165,15 @@ function appRoutes(): RouteObject[] {
       ),
     },
     { path: 'app/general', handle: { width: 'reading' }, element: home(<AppGeneralPage />) },
+    {
+      path: 'app/staff-menus',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="identity.users.manage">
+          <AppStaffMenusPage />
+        </RequirePermission>
+      ),
+    },
     {
       path: 'system/customer-app',
       handle: { width: 'wide' },
