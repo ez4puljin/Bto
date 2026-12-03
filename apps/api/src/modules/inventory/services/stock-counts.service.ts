@@ -24,6 +24,7 @@ import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagination/page';
 import {
+  BarcodeService,
   CatalogService,
   PRODUCT_SET_RESOLVER,
   ProductQueryService,
@@ -81,7 +82,7 @@ export type CountScopeMode = (typeof COUNT_SCOPE_MODES)[number];
 export type CountUncountedMode = (typeof COUNT_UNCOUNTED_MODES)[number];
 export type CountPartyKind = (typeof COUNT_PARTY_KINDS)[number];
 export type CountLineFilter =
-  'ALL' | 'COUNTED' | 'UNCOUNTED' | 'DIFFERENT' | 'MATCHED' | 'UNLISTED' | 'MOVED';
+  'ALL' | 'COUNTED' | 'UNCOUNTED' | 'DIFFERENT' | 'MATCHED' | 'UNLISTED' | 'MOVED' | 'FOREIGN';
 
 const MANAGE = 'inventory.stocktakes.manage';
 const APPROVE = 'inventory.stocktakes.approve';
@@ -171,6 +172,10 @@ export interface StockCountDetail extends StockCountSummary {
   different: number;
   uncountedLines: number;
   sessions: StockCountSession[];
+  /** When every counter had sent and the uncounted products went to them all (ADR-0281). */
+  recountAt: Date | null;
+  /** Of those products, how many nobody has counted yet. */
+  recountLeft: number;
 }
 
 export interface StockCountCounter {
@@ -242,6 +247,12 @@ export interface CountSheetRow {
   corrected: boolean;
   movedDuring: Decimal;
   movedAfter: Decimal;
+  /** Who counted it, with what each counted, sent or not yet (ADR-0281). */
+  counters: { userId: number; name: string; qty: Decimal }[];
+  /** The product has a place in this warehouse (its home or a fixed shelf); false: «not ours». */
+  belongs: boolean;
+  /** The warehouse the product's home is in, when it has one. */
+  homeWarehouseName: string | null;
 }
 
 /** The whole count, whatever the filter: the sheet's tiles. */
@@ -250,6 +261,8 @@ export interface CountSheetTotals {
   counted: number;
   uncounted: number;
   unlisted: number;
+  /** Products without a place in this warehouse (ADR-0281). */
+  foreign: number;
   matched: number;
   different: number;
   surplusLines: number;
@@ -304,6 +317,18 @@ export interface OpenStockCount {
   startedAt: Date | null;
   /** NONE: not started; OPEN: counting, must be sent; SENT: sent at least once. */
   mine: 'NONE' | 'OPEN' | 'SENT';
+  /** Products nobody counted, waiting for this counter too, after everyone sent (ADR-0281). */
+  recount: number;
+}
+
+/** A product nobody had counted when every counter had sent (ADR-0281). */
+export interface RecountProduct {
+  productId: number;
+  sku: string;
+  name: string;
+  unitName: string;
+  /** Everyone's quantity so far, sent or not: two counters' numbers add up. */
+  countedQty: Decimal;
 }
 
 export interface MyStockCount {
@@ -311,6 +336,8 @@ export interface MyStockCount {
   status: HeaderRow['status'];
   session: { id: number; startedAt: Date } | null;
   entries: StockCountEntry[];
+  /** The uncounted products, once everyone sent, while the count is counted (ADR-0281). */
+  recount: RecountProduct[];
 }
 
 /** One product as its counter sees it; the stock only when the count shows it. */
@@ -323,12 +350,16 @@ export interface StockCountProductInfo {
   /** Everyone's sent quantity plus this counter's unsent one. */
   countedQty: Decimal | null;
   entryId: number | null;
+  /** In the uncounted list: counted only by its scanned barcode, everyone's numbers shown. */
+  recount: boolean;
 }
 
 export interface StockCountEntryInput {
   productId: number;
   productUnitId: number;
   qty: Decimal;
+  /** The barcode the product was scanned by; a product of the recount list needs it (ADR-0281). */
+  barcode?: string | null;
 }
 
 export interface StockCountQuery {
@@ -440,6 +471,7 @@ export class StockCountsService implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly barcodes: BarcodeService,
     private readonly binsService: BinsService,
     private readonly catalog: CatalogService,
     private readonly customers: CustomersService,
@@ -656,6 +688,8 @@ export class StockCountsService implements OnModuleInit {
         })::int`,
         uncounted: sql<number>`count(*) FILTER (WHERE ${stockCountLines.countedQty} IS NULL
           AND ${stockCountLines.listed})::int`,
+        waiting: sql<number>`count(*) FILTER (WHERE ${stockCountLines.firstCountedAt} IS NULL
+          AND ${stockCountLines.listed})::int`,
       })
       .from(stockCountLines)
       .where(eq(stockCountLines.stocktakeId, id));
@@ -691,6 +725,8 @@ export class StockCountsService implements OnModuleInit {
       shortage: shortageOf(header),
       different: totals?.different ?? 0,
       uncountedLines: totals?.uncounted ?? 0,
+      recountAt: header.recountAt,
+      recountLeft: header.recountAt === null ? 0 : (totals?.waiting ?? 0),
       sessions: sessionRows.map((row) => ({
         id: row.id,
         userId: row.userId,
@@ -729,6 +765,7 @@ export class StockCountsService implements OnModuleInit {
     }
     if (filter === 'MATCHED') filters.push(matchedSql(header));
     if (filter === 'UNLISTED') filters.push(eq(stockCountLines.listed, false));
+    if (filter === 'FOREIGN') filters.push(foreignSql(header.warehouseId));
     if (filter === 'MOVED') {
       if (moved.size === 0) return { data: [], nextCursor: null };
       filters.push(inArray(stockCountLines.productId, [...moved.keys()]));
@@ -834,6 +871,8 @@ export class StockCountsService implements OnModuleInit {
     }
     const pending = await this.pendingOf(id);
     const moved = await this.posting.countMovedSince(id);
+    const counters = await this.countersOf(id, null);
+    const places = await this.placesOf(header.warehouseId, productIds);
     const corrected = new Set(
       (
         await this.db
@@ -878,6 +917,13 @@ export class StockCountsService implements OnModuleInit {
         corrected: corrected.has(row.productId),
         movedDuring: moved.get(row.productId)?.during ?? ZERO,
         movedAfter: moved.get(row.productId)?.after ?? ZERO,
+        counters: (counters.get(row.productId) ?? []).map((person) => ({
+          userId: person.userId,
+          name: person.name,
+          qty: person.qty.plus(person.pendingQty),
+        })),
+        belongs: places.here.has(row.productId),
+        homeWarehouseName: places.home.get(row.productId) ?? null,
       };
     });
     const totals = sheetTotals(all);
@@ -1060,10 +1106,10 @@ export class StockCountsService implements OnModuleInit {
   /** Who counted each product: sent and unsent quantities by counter. */
   private async countersOf(
     stocktakeId: number,
-    productIds: readonly number[],
+    productIds: readonly number[] | null,
   ): Promise<Map<number, StockCountCounter[]>> {
     const result = new Map<number, StockCountCounter[]>();
-    if (productIds.length === 0) return result;
+    if (productIds !== null && productIds.length === 0) return result;
     const rows = await this.db
       .select({
         productId: stockCountEntries.productId,
@@ -1079,7 +1125,7 @@ export class StockCountsService implements OnModuleInit {
         and(
           eq(stockCountEntries.stocktakeId, stocktakeId),
           isNull(stockCountEntries.voidedAt),
-          inArray(stockCountEntries.productId, [...productIds]),
+          productIds === null ? undefined : inArray(stockCountEntries.productId, [...productIds]),
         ),
       )
       .groupBy(stockCountEntries.productId, stockCountEntries.userId)
@@ -1096,6 +1142,28 @@ export class StockCountsService implements OnModuleInit {
       result.set(row.productId, list);
     }
     return result;
+  }
+
+  /**
+   * Which products have a place in the warehouse (their home or a fixed shelf there) and where each
+   * product's home is: a product with no place here is «not ours» on the sheet (ADR-0281).
+   */
+  private async placesOf(
+    warehouseId: number,
+    productIds: readonly number[],
+  ): Promise<{ here: Set<number>; home: Map<number, string> }> {
+    const here = new Set<number>();
+    const homeOf = new Map<number, number>();
+    for (const part of chunksOf(productIds)) {
+      for (const row of await this.locations.ofProducts(part, this.db)) {
+        if (row.warehouseId === warehouseId) here.add(row.productId);
+        if (row.isHome) homeOf.set(row.productId, row.warehouseId);
+      }
+    }
+    const names = await this.org.warehouseNames([...new Set(homeOf.values())]);
+    const home = new Map<number, string>();
+    for (const [productId, warehouse] of homeOf) home.set(productId, names.get(warehouse) ?? '');
+    return { here, home };
   }
 
   /** Every entry of one product, newest first: who counted what, and what was taken back. */
@@ -1187,6 +1255,27 @@ export class StockCountsService implements OnModuleInit {
       )
       .groupBy(stockCountSessions.stocktakeId);
     const state = new Map(mine.map((row) => [row.stocktakeId, row.open > 0]));
+    const recountIds = rows
+      .filter((row) => row.recountAt !== null && state.has(row.id))
+      .map((row) => row.id);
+    const waiting =
+      recountIds.length === 0
+        ? []
+        : await this.db
+            .select({
+              stocktakeId: stockCountLines.stocktakeId,
+              n: sql<number>`count(*)::int`,
+            })
+            .from(stockCountLines)
+            .where(
+              and(
+                inArray(stockCountLines.stocktakeId, recountIds),
+                eq(stockCountLines.listed, true),
+                isNull(stockCountLines.firstCountedAt),
+              ),
+            )
+            .groupBy(stockCountLines.stocktakeId);
+    const left = new Map(waiting.map((row) => [row.stocktakeId, row.n]));
     return rows.map((row) => ({
       id: row.id,
       warehouseId: row.warehouseId,
@@ -1197,6 +1286,7 @@ export class StockCountsService implements OnModuleInit {
       showStock: row.showStock,
       startedAt: row.startedAt,
       mine: !state.has(row.id) ? 'NONE' : state.get(row.id) ? 'OPEN' : 'SENT',
+      recount: row.status === 'COUNTING' ? (left.get(row.id) ?? 0) : 0,
     }));
   }
 
@@ -1213,7 +1303,70 @@ export class StockCountsService implements OnModuleInit {
       entries: session
         ? await this.entries(this.db, eq(stockCountEntries.sessionId, session.id))
         : [],
+      recount:
+        count.mine !== 'NONE' && header.status === 'COUNTING' ? await this.recountOf(header) : [],
     };
+  }
+
+  /**
+   * The recount list (ADR-0281): the listed products nobody had counted when everyone had sent,
+   * with everyone's quantity so far, sent or not; the ones still at nothing first, then by name.
+   */
+  private async recountOf(header: HeaderRow): Promise<RecountProduct[]> {
+    const recountAt = header.recountAt;
+    if (recountAt === null) return [];
+    const rows = await this.db
+      .select({ productId: stockCountLines.productId })
+      .from(stockCountLines)
+      .where(
+        and(
+          eq(stockCountLines.stocktakeId, header.id),
+          eq(stockCountLines.listed, true),
+          sql`(${stockCountLines.firstCountedAt} IS NULL
+            OR ${stockCountLines.firstCountedAt} > ${recountAt})`,
+        ),
+      )
+      .limit(MAX_SHEET_ROWS);
+    const productIds = rows.map((row) => row.productId);
+    if (productIds.length === 0) return [];
+    const sums = new Map<number, Decimal>();
+    for (const part of chunksOf(productIds)) {
+      const counted = await this.db
+        .select({
+          productId: stockCountEntries.productId,
+          qty: sql<string>`sum(${stockCountEntries.qtyBase})::text`,
+        })
+        .from(stockCountEntries)
+        .where(
+          and(
+            eq(stockCountEntries.stocktakeId, header.id),
+            isNull(stockCountEntries.voidedAt),
+            inArray(stockCountEntries.productId, part),
+          ),
+        )
+        .groupBy(stockCountEntries.productId);
+      for (const row of counted) sums.set(row.productId, new Decimal(row.qty));
+    }
+    const products = new Map<number, Awaited<ReturnType<CatalogService['getMany']>>[number]>();
+    for (const part of chunksOf(productIds)) {
+      for (const product of await this.catalog.getMany(part)) products.set(product.id, product);
+    }
+    return productIds
+      .map((productId): RecountProduct => {
+        const product = products.get(productId);
+        return {
+          productId,
+          sku: product?.sku ?? '',
+          name: product?.name ?? '',
+          unitName: product?.baseUnit.uomName ?? '',
+          countedQty: sums.get(productId) ?? ZERO,
+        };
+      })
+      .sort(
+        (a, b) =>
+          (sums.has(a.productId) ? 1 : 0) - (sums.has(b.productId) ? 1 : 0) ||
+          a.name.localeCompare(b.name, 'mn'),
+      );
   }
 
   /** Starts this counter's session; whoever starts must send, even with nothing counted. */
@@ -1257,6 +1410,7 @@ export class StockCountsService implements OnModuleInit {
         )
         .for('update');
       if (!line) throw new Error('stock count line is missing');
+      if (inRecount(header, line)) await this.assertScanned(tx, input);
       if (line.firstCountedAt === null) {
         // The stock the count is compared with: what the warehouse holds at the first entry.
         await this.stock.lockWarehouseBalances(tx, header.warehouseId, [input.productId]);
@@ -1289,6 +1443,22 @@ export class StockCountsService implements OnModuleInit {
         entryId: entry?.id ?? null,
       };
     });
+  }
+
+  /** A product of the recount list is counted only by its own scanned barcode (ADR-0281). */
+  private async assertScanned(tx: Tx, input: StockCountEntryInput): Promise<void> {
+    const code = input.barcode?.trim() ?? '';
+    if (code === '') {
+      throw new AppError('COUNT_BARCODE_REQUIRED', 'scan the product to count it', {
+        productId: input.productId,
+      });
+    }
+    const hits = await this.barcodes.lookup(code, tx);
+    if (!hits.some((hit) => hit.productId === input.productId)) {
+      throw new AppError('COUNT_BARCODE_MISMATCH', 'the barcode is of another product', {
+        productId: input.productId,
+      });
+    }
   }
 
   /** Takes back one of this counter's own unsent entries; the row stays, struck out. */
@@ -1384,6 +1554,22 @@ export class StockCountsService implements OnModuleInit {
             );
     const myQty = new Decimal(mine?.qty ?? '0');
     const shown = header.showStock;
+    const recount = line !== undefined && header.status === 'COUNTING' && inRecount(header, line);
+    let counted: Decimal | null = shown ? (line?.countedQty ?? ZERO).plus(myQty) : null;
+    if (recount) {
+      // Everyone's numbers, sent or not: two counters of one product see them add up.
+      const [all] = await executor
+        .select({ qty: sql<string>`coalesce(sum(${stockCountEntries.qtyBase}), 0)::text` })
+        .from(stockCountEntries)
+        .where(
+          and(
+            eq(stockCountEntries.stocktakeId, header.id),
+            eq(stockCountEntries.productId, productId),
+            isNull(stockCountEntries.voidedAt),
+          ),
+        );
+      counted = new Decimal(all?.qty ?? '0');
+    }
     return {
       productId,
       listed: line?.listed ?? false,
@@ -1391,8 +1577,9 @@ export class StockCountsService implements OnModuleInit {
       expectedQty: !shown
         ? null
         : (line?.expectedQty ?? (await this.onHandOf(executor, header.warehouseId, productId))),
-      countedQty: shown ? (line?.countedQty ?? ZERO).plus(myQty) : null,
+      countedQty: counted,
       entryId: null,
+      recount,
     };
   }
 
@@ -1413,13 +1600,14 @@ export class StockCountsService implements OnModuleInit {
   /** Sends this counter's session: its entries join the count window at once. */
   async send(ctx: AuthContext, id: number): Promise<MyStockCount> {
     await inTransaction(this.db, async (tx) => {
-      const header = await this.lockCount(tx, id, 'share');
+      // FOR UPDATE: two last sends at once must not each miss the other (the recount, ADR-0281).
+      const header = await this.lockCount(tx, id, 'update');
       assertState(header, 'COUNTING');
       const session = await this.openSession(tx, id, ctx.userId);
       if (!session) {
         throw new AppError('COUNT_SESSION_REQUIRED', 'start counting first', { id });
       }
-      await this.sendInTx(tx, ctx, id, session.id);
+      await this.sendInTx(tx, ctx, header, session.id);
     });
     return this.mine(ctx, id);
   }
@@ -1427,15 +1615,21 @@ export class StockCountsService implements OnModuleInit {
   /** A manager sends a session its counter left open, with what it holds. */
   async sendFor(ctx: AuthContext, id: number, sessionId: number): Promise<StockCountDetail> {
     await inTransaction(this.db, async (tx) => {
-      const header = await this.lockCount(tx, id, 'share');
+      const header = await this.lockCount(tx, id, 'update');
       this.scope.assertCanWriteWarehouse(ctx, header.warehouseId);
       assertState(header, 'COUNTING');
-      await this.sendInTx(tx, ctx, id, sessionId);
+      await this.sendInTx(tx, ctx, header, sessionId);
     });
     return this.get(id);
   }
 
-  private async sendInTx(tx: Tx, ctx: AuthContext, id: number, sessionId: number): Promise<void> {
+  private async sendInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    header: HeaderRow,
+    sessionId: number,
+  ): Promise<void> {
+    const id = header.id;
     const [session] = await tx
       .select()
       .from(stockCountSessions)
@@ -1483,6 +1677,31 @@ export class StockCountsService implements OnModuleInit {
         after: { sentSessionOf: session.userId },
       });
     }
+    if (header.recountAt === null) await this.startRecountIfAllSent(tx, ctx, id);
+  }
+
+  /**
+   * Once nobody is counting any more, the products nobody counted go to every counter (ADR-0281):
+   * from then each of them is counted by its scanned barcode, and the counters' numbers add up.
+   */
+  private async startRecountIfAllSent(tx: Tx, ctx: AuthContext, id: number): Promise<void> {
+    const [open] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(stockCountSessions)
+      .where(and(eq(stockCountSessions.stocktakeId, id), isNull(stockCountSessions.sentAt)));
+    if ((open?.n ?? 0) > 0) return;
+    const [started] = await tx
+      .update(stocktakes)
+      .set({ recountAt: sql`now()`, updatedAt: sql`now()` })
+      .where(and(eq(stocktakes.id, id), isNull(stocktakes.recountAt)))
+      .returning({ recountAt: stocktakes.recountAt });
+    if (!started) return;
+    await this.audit.record(tx, ctx, {
+      action: 'UPDATE',
+      entity: 'stocktakes',
+      entityId: id,
+      after: { recountAt: started.recountAt },
+    });
   }
 
   // ───────────────────────────── states ─────────────────────────────
@@ -2179,7 +2398,28 @@ function keepsRow(
       return !row.listed;
     case 'MOVED':
       return moved.has(row.productId);
+    case 'FOREIGN':
+      return !row.belongs;
   }
+}
+
+/** A line whose product has no place in the warehouse: not its home, no fixed shelf (ADR-0281). */
+function foreignSql(warehouseId: number): SQL {
+  return sql`NOT EXISTS (SELECT 1 FROM ${productLocations}
+    WHERE ${productLocations.warehouseId} = ${warehouseId}
+      AND ${productLocations.productId} = ${stockCountLines.productId})`;
+}
+
+/**
+ * A line of the recount list (ADR-0281): listed, and nobody had counted it when everyone had sent
+ * (its first count is later, or there is none yet).
+ */
+export function inRecount(header: Pick<HeaderRow, 'recountAt'>, line: LineRow): boolean {
+  return (
+    header.recountAt !== null &&
+    line.listed &&
+    (line.firstCountedAt === null || line.firstCountedAt > header.recountAt)
+  );
 }
 
 function sheetTotals(rows: readonly CountSheetRow[]): CountSheetTotals {
@@ -2188,6 +2428,7 @@ function sheetTotals(rows: readonly CountSheetRow[]): CountSheetTotals {
     counted: 0,
     uncounted: 0,
     unlisted: 0,
+    foreign: 0,
     matched: 0,
     different: 0,
     surplusLines: 0,
@@ -2204,6 +2445,7 @@ function sheetTotals(rows: readonly CountSheetRow[]): CountSheetTotals {
     if (row.countedQty !== null) totals.counted += 1;
     else if (row.listed) totals.uncounted += 1;
     if (!row.listed) totals.unlisted += 1;
+    if (!row.belongs) totals.foreign += 1;
     const difference = row.differenceQty;
     if (difference === null) continue;
     if (difference.isZero()) {

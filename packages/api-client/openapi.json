@@ -12424,7 +12424,8 @@
                 "DIFFERENT",
                 "MATCHED",
                 "UNLISTED",
-                "MOVED"
+                "MOVED",
+                "FOREIGN"
               ]
             }
           },
@@ -12496,7 +12497,8 @@
                 "DIFFERENT",
                 "MATCHED",
                 "UNLISTED",
-                "MOVED"
+                "MOVED",
+                "FOREIGN"
               ]
             }
           },
@@ -71881,6 +71883,16 @@
             "items": {
               "$ref": "#/components/schemas/StockCountSession"
             }
+          },
+          "recountAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When every counter had sent: the uncounted products went to them all"
+          },
+          "recountLeft": {
+            "type": "number",
+            "description": "Of those products, how many nobody has counted yet"
           }
         },
         "required": [
@@ -71905,7 +71917,9 @@
           "shortage",
           "different",
           "uncountedLines",
-          "sessions"
+          "sessions",
+          "recountAt",
+          "recountLeft"
         ]
       },
       "OpenStockCount": {
@@ -71954,6 +71968,10 @@
             ],
             "type": "string",
             "description": "OPEN: started and not sent yet"
+          },
+          "recount": {
+            "type": "number",
+            "description": "Uncounted products waiting for this counter too, after all sent"
           }
         },
         "required": [
@@ -71965,7 +71983,8 @@
           "scopeLabel",
           "showStock",
           "startedAt",
-          "mine"
+          "mine",
+          "recount"
         ]
       },
       "StockCountAccountChoice": {
@@ -72245,6 +72264,10 @@
           "unlisted": {
             "type": "number"
           },
+          "foreign": {
+            "type": "number",
+            "description": "Products without a place in this warehouse"
+          },
           "matched": {
             "type": "number"
           },
@@ -72285,6 +72308,7 @@
           "counted",
           "uncounted",
           "unlisted",
+          "foreign",
           "matched",
           "different",
           "surplusLines",
@@ -72311,6 +72335,27 @@
         "required": [
           "id",
           "name"
+        ]
+      },
+      "StockCountSheetCounter": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "example": "12",
+            "description": "Base units, sent and unsent"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "qty"
         ]
       },
       "StockCountSheetRow": {
@@ -72382,6 +72427,22 @@
           },
           "movedAfter": {
             "type": "string"
+          },
+          "counters": {
+            "description": "Who counted it, sent and unsent together",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountSheetCounter"
+            }
+          },
+          "belongs": {
+            "type": "boolean",
+            "description": "The product has its home or a fixed shelf in this warehouse"
+          },
+          "homeWarehouseName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The product's home warehouse"
           }
         },
         "required": [
@@ -72402,7 +72463,10 @@
           "reason",
           "corrected",
           "movedDuring",
-          "movedAfter"
+          "movedAfter",
+          "counters",
+          "belongs",
+          "homeWarehouseName"
         ]
       },
       "StockCountSheet": {
@@ -72690,6 +72754,35 @@
           "startedAt"
         ]
       },
+      "StockCountRecountProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "countedQty": {
+            "type": "string",
+            "example": "0",
+            "description": "Everyone's quantity so far, base units"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "countedQty"
+        ]
+      },
       "MyStockCount": {
         "type": "object",
         "properties": {
@@ -72721,13 +72814,21 @@
             "items": {
               "$ref": "#/components/schemas/StockCountEntry"
             }
+          },
+          "recount": {
+            "description": "The products nobody had counted when everyone had sent",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountRecountProduct"
+            }
           }
         },
         "required": [
           "count",
           "status",
           "session",
-          "entries"
+          "entries",
+          "recount"
         ]
       },
       "StockCountEntryRequest": {
@@ -72746,6 +72847,12 @@
             "type": "string",
             "example": "10",
             "description": "In that unit; 0 records a product found empty"
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64,
+            "description": "The scanned barcode; needed for a product of the recount list"
           }
         },
         "required": [
@@ -72781,6 +72888,10 @@
             "type": "number",
             "nullable": true,
             "description": "The entry just written"
+          },
+          "recount": {
+            "type": "boolean",
+            "description": "In the recount list: scanned only, everyone's quantity shown"
           }
         },
         "required": [
@@ -72789,7 +72900,8 @@
           "myQty",
           "expectedQty",
           "countedQty",
-          "entryId"
+          "entryId",
+          "recount"
         ]
       },
       "StockCountApproveRequest": {
@@ -125133,6 +125245,8 @@
           "PICK_INCOMPLETE",
           "COUNT_SESSIONS_OPEN",
           "COUNT_SESSION_REQUIRED",
+          "COUNT_BARCODE_REQUIRED",
+          "COUNT_BARCODE_MISMATCH",
           "PICK_TAKEN",
           "LINE_EDIT_PART_DONE",
           "PICK_STATE_INVALID",

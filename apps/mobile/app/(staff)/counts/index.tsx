@@ -5,6 +5,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type OpenStockCount, useOpenCounts } from '../../../src/api/counts';
 import { problemFrom } from '../../../src/api/problem';
+import { formatCount } from '../../../src/format/format';
 import { colors, spacing } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
 import { Group, ICON_INSET, IconTile, Row } from '../../../src/ui/grouped';
@@ -25,8 +26,9 @@ export default function CountsScreen() {
   const counts = useOpenCounts();
   const rows = counts.data ?? [];
 
-  const counting = rows.filter((count) => count.mine !== 'SENT');
-  const sent = rows.filter((count) => count.mine === 'SENT');
+  // A sent count with products nobody counted is still work to do (ADR-0281).
+  const counting = rows.filter((count) => count.mine !== 'SENT' || count.recount > 0);
+  const sent = rows.filter((count) => count.mine === 'SENT' && count.recount === 0);
 
   const row = (count: OpenStockCount) => (
     <Row
@@ -46,7 +48,12 @@ export default function CountsScreen() {
       subtitle={[count.scopeLabel, count.note].filter(Boolean).join(' · ')}
       minHeight={56}
       right={
-        count.mine === 'OPEN' ? (
+        count.recount > 0 ? (
+          <Pill
+            label={t('mobile.counts.recount.pill', { n: formatCount(count.recount) })}
+            tone="warn"
+          />
+        ) : count.mine === 'OPEN' ? (
           <Pill label={t('mobile.counts.mine.OPEN')} tone="warn" />
         ) : count.mine === 'SENT' ? (
           <Pill label={t('mobile.counts.mine.SENT')} tone="ok" />

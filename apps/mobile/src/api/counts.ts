@@ -11,6 +11,7 @@ export type OpenStockCount = Schemas['OpenStockCount'];
 export type MyStockCount = Schemas['MyStockCount'];
 export type StockCountEntry = Schemas['StockCountEntry'];
 export type StockCountProductInfo = Schemas['StockCountProductInfo'];
+export type RecountProduct = Schemas['StockCountRecountProduct'];
 export type ProductUnit = Schemas['ProductUnit'];
 
 const COUNTS = ['counts'] as const;
@@ -104,6 +105,8 @@ export function useCountMutations(id: number) {
         productId: number;
         productUnitId: number;
         qty: string;
+        /** The code it was scanned by; a product nobody had counted needs it (ADR-0281). */
+        barcode: string | null;
       }) =>
         unwrap(
           await session.client.POST('/api/v1/stock-counts/{id}/session/entries', {
@@ -112,6 +115,7 @@ export function useCountMutations(id: number) {
               productId: input.productId,
               productUnitId: input.productUnitId,
               qty: input.qty,
+              barcode: input.barcode,
             },
           }),
         ),

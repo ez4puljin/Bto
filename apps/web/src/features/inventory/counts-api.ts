@@ -35,7 +35,14 @@ export type StockCountSheetRow = Schemas['StockCountSheetRow'];
 export type StockCountSheetTotals = Schemas['StockCountSheetTotals'];
 
 /** The count sheet's views (ADR-0177), the differences first as on the old sheet. */
-export const SHEET_FILTERS = ['DIFFERENT', 'MATCHED', 'UNLISTED', 'UNCOUNTED', 'ALL'] as const;
+export const SHEET_FILTERS = [
+  'DIFFERENT',
+  'MATCHED',
+  'UNLISTED',
+  'FOREIGN',
+  'UNCOUNTED',
+  'ALL',
+] as const;
 export type StockCountSheetFilter = (typeof SHEET_FILTERS)[number];
 
 export interface StockCountSheetQuery {

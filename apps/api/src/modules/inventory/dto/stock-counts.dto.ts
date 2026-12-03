@@ -36,6 +36,7 @@ export const COUNT_LINE_FILTERS = [
   'MATCHED',
   'UNLISTED',
   'MOVED',
+  'FOREIGN',
 ] as const;
 type CountLineFilter = (typeof COUNT_LINE_FILTERS)[number];
 const COUNT_MINE = ['NONE', 'OPEN', 'SENT'] as const;
@@ -114,6 +115,15 @@ export class StockCountDetailDto extends StockCountSummaryDto {
   @ApiProperty({ description: 'Counted products that differ from their stock' }) different: number;
   @ApiProperty({ description: 'Listed products nobody counted' }) uncountedLines: number;
   @ApiProperty({ type: [StockCountSessionDto] }) sessions: StockCountSessionDto[];
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When every counter had sent: the uncounted products went to them all',
+  })
+  recountAt: string | null;
+  @ApiProperty({ description: 'Of those products, how many nobody has counted yet' })
+  recountLeft: number;
 }
 
 @ApiSchema({ name: 'StockCountCounter' })
@@ -158,6 +168,13 @@ export class StockCountLinePageDto {
   @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
 }
 
+@ApiSchema({ name: 'StockCountSheetCounter' })
+export class StockCountSheetCounterDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() name: string;
+  @ApiProperty({ example: '12', description: 'Base units, sent and unsent' }) qty: string;
+}
+
 @ApiSchema({ name: 'StockCountSheetRow' })
 export class StockCountSheetRowDto {
   @ApiProperty() lineId: number;
@@ -182,6 +199,15 @@ export class StockCountSheetRowDto {
   corrected: boolean;
   @ApiProperty() movedDuring: string;
   @ApiProperty() movedAfter: string;
+  @ApiProperty({
+    type: [StockCountSheetCounterDto],
+    description: 'Who counted it, sent and unsent together',
+  })
+  counters: StockCountSheetCounterDto[];
+  @ApiProperty({ description: 'The product has its home or a fixed shelf in this warehouse' })
+  belongs: boolean;
+  @ApiProperty({ type: String, nullable: true, description: "The product's home warehouse" })
+  homeWarehouseName: string | null;
 }
 
 @ApiSchema({ name: 'StockCountSheetTotals' })
@@ -190,6 +216,7 @@ export class StockCountSheetTotalsDto {
   @ApiProperty() counted: number;
   @ApiProperty() uncounted: number;
   @ApiProperty() unlisted: number;
+  @ApiProperty({ description: 'Products without a place in this warehouse' }) foreign: number;
   @ApiProperty() matched: number;
   @ApiProperty() different: number;
   @ApiProperty() surplusLines: number;
@@ -262,6 +289,18 @@ export class OpenStockCountDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) startedAt: string | null;
   @ApiProperty({ enum: COUNT_MINE, description: 'OPEN: started and not sent yet' })
   mine: (typeof COUNT_MINE)[number];
+  @ApiProperty({ description: 'Uncounted products waiting for this counter too, after all sent' })
+  recount: number;
+}
+
+@ApiSchema({ name: 'StockCountRecountProduct' })
+export class StockCountRecountProductDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty() unitName: string;
+  @ApiProperty({ example: '0', description: "Everyone's quantity so far, base units" })
+  countedQty: string;
 }
 
 @ApiSchema({ name: 'MyStockCountSession' })
@@ -278,6 +317,11 @@ export class MyStockCountDto {
   session: MyStockCountSessionDto | null;
   @ApiProperty({ type: [StockCountEntryDto], description: 'My entries, newest first' })
   entries: StockCountEntryDto[];
+  @ApiProperty({
+    type: [StockCountRecountProductDto],
+    description: 'The products nobody had counted when everyone had sent',
+  })
+  recount: StockCountRecountProductDto[];
 }
 
 @ApiSchema({ name: 'StockCountProductInfo' })
@@ -291,6 +335,8 @@ export class StockCountProductInfoDto {
   countedQty: string | null;
   @ApiProperty({ type: Number, nullable: true, description: 'The entry just written' })
   entryId: number | null;
+  @ApiProperty({ description: "In the recount list: scanned only, everyone's quantity shown" })
+  recount: boolean;
 }
 
 @ApiSchema({ name: 'StockCountAccountChoice' })
@@ -509,6 +555,15 @@ export class CreateStockCountEntryDto {
   @IsString()
   @Matches(QTY)
   qty: string;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'The scanned barcode; needed for a product of the recount list',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  barcode?: string | null;
 }
 
 @ApiSchema({ name: 'StockCountApproveRequest' })

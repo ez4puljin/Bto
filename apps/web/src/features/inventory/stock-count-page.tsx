@@ -273,6 +273,14 @@ function SessionsCard({ detail, mayForce }: { detail: StockCountDetail; mayForce
         <CardDescription>{t('inventory.counts.sessions.description')}</CardDescription>
       </CardHeader>
       <CardContent>
+        {detail.recountAt && detail.status === 'COUNTING' ? (
+          <p className="mb-2 rounded-lg bg-info-soft px-3 py-2 text-[0.8125rem]">
+            {t('inventory.counts.sessions.recount', {
+              time: formatUbMinute(detail.recountAt),
+              count: detail.recountLeft,
+            })}
+          </p>
+        ) : null}
         <SessionsTable
           detail={detail}
           {...(mayForce
