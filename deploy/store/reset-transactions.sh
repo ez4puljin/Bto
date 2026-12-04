@@ -28,6 +28,21 @@ SQL
   exit 0
 fi
 
+# ADR-0284: the tills keep their own shifts. A shift still open there, or a document the centre has
+# not taken yet, would be orphaned by the reset (2026-12-01: a till's shift stayed open after the
+# centre forgot it, and its next sale was refused). Refuse until every till shift is closed and sent.
+if edge_available; then
+  EDGE_OPEN=$(edge_pg psql -U "$EDGE_USER" -d "$EDGE_DB" -At -v ON_ERROR_STOP=1 -c \
+    "SELECT (SELECT count(*) FROM edge_shifts WHERE status = 'OPEN') || ' ' || (SELECT count(*) FROM edge_outbox WHERE status = 'PENDING')")
+  read -r EDGE_SHIFTS EDGE_UNSENT <<<"$EDGE_OPEN"
+  if [ "$EDGE_SHIFTS" != 0 ] || [ "$EDGE_UNSENT" != 0 ]; then
+    log "the till server has $EDGE_SHIFTS open shift(s) and $EDGE_UNSENT unsent document(s): close every shift at the tills and wait until they are sent; nothing changed"
+    exit 1
+  fi
+else
+  log "the till server's database is not running here: make sure every till shift is closed"
+fi
+
 # Hold auto-deploy's own lock for the whole reset: a round already running is waited for (up to
 # 20 minutes), and later rounds exit at once while the reset runs.
 DEPLOY_STATE=${BTO_DEPLOY_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/bto-deploy}
