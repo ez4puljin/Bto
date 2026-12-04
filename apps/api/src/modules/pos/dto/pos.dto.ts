@@ -829,6 +829,35 @@ export class DayCountRowDto {
   @ApiProperty({ example: 12 }) @IsInt() @Min(0) @Max(POS_LIMITS.maxNoteCount) count: number;
 }
 
+@ApiSchema({ name: 'PosPaymentHandover' })
+export class PaymentHandoverDto {
+  @ApiProperty({ maxLength: POS_LIMITS.maxHandoverField, example: 'Хаан банк' })
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(POS_LIMITS.maxHandoverField)
+  bank: string;
+  @ApiProperty({ maxLength: POS_LIMITS.maxHandoverField, example: '5012345678' })
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(POS_LIMITS.maxHandoverField)
+  account: string;
+  @ApiProperty({ type: String, nullable: true, maxLength: POS_LIMITS.maxHandoverField })
+  @IsOptional()
+  @IsString()
+  @MaxLength(POS_LIMITS.maxHandoverField)
+  holder: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    maxLength: POS_LIMITS.maxHandoverField,
+    description: 'The description pattern; {касс} {огноо} {кассчин} {ээлж} are filled in',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(POS_LIMITS.maxHandoverField)
+  reference: string | null;
+}
+
 @ApiSchema({ name: 'PosPaymentType' })
 export class PaymentTypeDto {
   @ApiProperty() id: number;
@@ -842,6 +871,12 @@ export class PaymentTypeDto {
     description: 'ADR-0208: the card terminal the till drives for this type; null: keyed by hand',
   })
   terminal: CardTerminal | null;
+  @ApiProperty({
+    type: PaymentHandoverDto,
+    nullable: true,
+    description: 'A TRANSFER type: where the cashier hands its money on; null: not set',
+  })
+  handover: PaymentHandoverDto | null;
 }
 
 @ApiSchema({ name: 'PosPaymentTypeInput' })
@@ -867,6 +902,15 @@ export class PaymentTypeInputDto {
   @IsOptional()
   @IsIn(CARD_TERMINALS)
   terminal?: CardTerminal | null;
+  @ApiPropertyOptional({
+    type: PaymentHandoverDto,
+    nullable: true,
+    description: 'A TRANSFER type only; left out keeps what the type has',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PaymentHandoverDto)
+  handover?: PaymentHandoverDto | null;
 }
 
 @ApiSchema({ name: 'PosPaymentTypesRequest' })

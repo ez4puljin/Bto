@@ -2,11 +2,13 @@ import { useMutation } from '@tanstack/react-query';
 import type { EdgeDaySummary, EdgePrintableReceipt } from '@tugeel/shared/pos';
 import { createContext, useContext } from 'react';
 import { useKiosk } from '../kiosk-context';
+import type { ShiftClosePrint } from '../shift-close';
 
 /** What the till's printer prints: a receipt, the day's summary (ADR-0111) or a test slip. */
 export type PrintJob =
   | { kind: 'receipt'; printable: EdgePrintableReceipt }
   | { kind: 'daySummary'; summary: EdgeDaySummary; printedAt: string }
+  | { kind: 'shiftClose'; data: ShiftClosePrint; printedAt: string }
   | { kind: 'test'; tillName: string; printedAt: string };
 
 interface PrintContextValue {
@@ -14,6 +16,8 @@ interface PrintContextValue {
   print: (printable: EdgePrintableReceipt) => void;
   /** Prints the day's summary with its last count; `printedAt` is the print time (ISO). */
   printDaySummary: (summary: EdgeDaySummary, printedAt: string) => void;
+  /** The shift's closing slip (owner 2026-12-04); `printedAt` is the print time (ISO). */
+  printShiftClose: (data: ShiftClosePrint, printedAt: string) => void;
   /** «Хэвлэгч шалгах»: a short slip that proves the printer prints. */
   printTest: (tillName: string, printedAt: string) => void;
 }

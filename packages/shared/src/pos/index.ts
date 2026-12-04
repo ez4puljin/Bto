@@ -33,6 +33,37 @@ export const CARD_TERMINALS = ['KHAN'] as const;
 export type CardTerminal = (typeof CARD_TERMINALS)[number];
 
 /**
+ * Where the cashier hands on the money a TRANSFER payment type took (owner 2026-12-04): the bank,
+ * the account and its holder the till's money goes to, and the transaction's description. The
+ * shift close shows it beside the type's total and prints it on the closing slip.
+ */
+export interface PaymentHandover {
+  bank: string;
+  account: string;
+  holder: string | null;
+  /** The description's pattern; `{касс}`, `{огноо}`, `{кассчин}`, `{ээлж}` are filled in. */
+  reference: string | null;
+}
+
+/** The description written when the admin left the pattern empty. */
+export const DEFAULT_HANDOVER_REFERENCE = '{касс} {огноо} {кассчин}';
+
+/** The transaction description of a shift's handover, from the type's pattern. */
+export function handoverReference(
+  pattern: string | null | undefined,
+  values: { till: string; day: string; cashier: string; shift: string },
+): string {
+  const text = pattern?.trim() || DEFAULT_HANDOVER_REFERENCE;
+  return text
+    .replaceAll('{касс}', values.till)
+    .replaceAll('{огноо}', values.day)
+    .replaceAll('{кассчин}', values.cashier)
+    .replaceAll('{ээлж}', values.shift)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
  * A card charge the till asked its terminal for (ADR-0208). PENDING: written before the terminal
  * was asked, no answer kept — the charge may have happened. APPROVED: the terminal took the money
  * (or the cashier read it off the terminal's slip). DECLINED: the terminal answered no. FAILED:
@@ -141,6 +172,8 @@ export const POS_LIMITS = {
   maxPaymentTypes: 12,
   maxPaymentTypeName: 40,
   maxNoteCount: 100_000,
+  /** A TRANSFER type's handover: the bank, the account, the holder and the description pattern. */
+  maxHandoverField: 80,
   /** A printed receipt's heading or closing line (ADR-0065). */
   maxReceiptText: 200,
   pairingCodeMinutes: 15,

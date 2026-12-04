@@ -101082,6 +101082,38 @@
           }
         }
       },
+      "PosPaymentHandover": {
+        "type": "object",
+        "properties": {
+          "bank": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "Хаан банк"
+          },
+          "account": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "5012345678"
+          },
+          "holder": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "The description pattern; {касс} {огноо} {кассчин} {ээлж} are filled in"
+          }
+        },
+        "required": [
+          "bank",
+          "account",
+          "holder",
+          "reference"
+        ]
+      },
       "PosPaymentType": {
         "type": "object",
         "properties": {
@@ -101118,6 +101150,16 @@
             ],
             "type": "string",
             "description": "ADR-0208: the card terminal the till drives for this type; null: keyed by hand"
+          },
+          "handover": {
+            "nullable": true,
+            "description": "A TRANSFER type: where the cashier hands its money on; null: not set",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosPaymentHandover"
+              }
+            ]
           }
         },
         "required": [
@@ -101126,7 +101168,8 @@
           "kind",
           "status",
           "sort",
-          "terminal"
+          "terminal",
+          "handover"
         ]
       },
       "PosPaymentTypeInput": {
@@ -101166,6 +101209,16 @@
             ],
             "type": "string",
             "description": "ADR-0208: a CARD type only; left out keeps what the type has"
+          },
+          "handover": {
+            "nullable": true,
+            "description": "A TRANSFER type only; left out keeps what the type has",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosPaymentHandover"
+              }
+            ]
           }
         },
         "required": [

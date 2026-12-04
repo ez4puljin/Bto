@@ -5,6 +5,7 @@ import {
   type SnapshotPaymentType,
   type PaymentTypeKind,
   type CardTerminal,
+  type PaymentHandover,
 } from '@tugeel/shared/pos';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
@@ -22,6 +23,8 @@ export interface PaymentType {
   sort: number;
   /** ADR-0208: the card terminal the till drives for this CARD type; null: keyed by hand. */
   terminal: CardTerminal | null;
+  /** A TRANSFER type: where the cashier hands its money on (owner 2026-12-04); null: not set. */
+  handover: PaymentHandover | null;
 }
 
 export interface PaymentTypesInput {
@@ -33,6 +36,8 @@ export interface PaymentTypesInput {
     status: PosStatus;
     /** Left out: the type keeps what it has (a new type: none). */
     terminal?: CardTerminal | null | undefined;
+    /** Left out: the type keeps what it has (a new type: none). */
+    handover?: PaymentHandover | null | undefined;
   }[];
 }
 
@@ -50,6 +55,20 @@ const FIRST_TYPES: readonly { name: string; kind: PaymentTypeKind }[] = [
   { name: 'Шилжүүлэг', kind: 'TRANSFER' },
   { name: 'Зээл', kind: 'CREDIT' },
 ];
+
+/** The handover as it is kept: trimmed, an empty holder or pattern null, no bank or account none. */
+function cleanHandover(handover: PaymentHandover | null): PaymentHandover | null {
+  if (!handover) return null;
+  const bank = handover.bank.trim();
+  const account = handover.account.trim();
+  if (!bank && !account) return null;
+  return {
+    bank,
+    account,
+    holder: handover.holder?.trim() || null,
+    reference: handover.reference?.trim() || null,
+  };
+}
 
 @Injectable()
 export class PosPaymentTypesService implements OnApplicationBootstrap {
@@ -77,6 +96,7 @@ export class PosPaymentTypesService implements OnApplicationBootstrap {
         status: posPaymentTypes.status,
         sort: posPaymentTypes.sort,
         terminal: posPaymentTypes.terminal,
+        handover: posPaymentTypes.handover,
       })
       .from(posPaymentTypes)
       .orderBy(asc(posPaymentTypes.sort), asc(posPaymentTypes.id));
@@ -91,6 +111,7 @@ export class PosPaymentTypesService implements OnApplicationBootstrap {
         kind: type.kind,
         // Only when set: a snapshot without terminals keeps its version.
         ...(type.terminal ? { terminal: type.terminal } : {}),
+        ...(type.handover ? { handover: type.handover } : {}),
       }));
   }
 
@@ -108,6 +129,7 @@ export class PosPaymentTypesService implements OnApplicationBootstrap {
         status: posPaymentTypes.status,
         sort: posPaymentTypes.sort,
         terminal: posPaymentTypes.terminal,
+        handover: posPaymentTypes.handover,
       })
       .from(posPaymentTypes)
       .where(inArray(posPaymentTypes.id, [...new Set(ids)]));
@@ -137,6 +159,9 @@ export class PosPaymentTypesService implements OnApplicationBootstrap {
       if (type.terminal && type.kind !== 'CARD') {
         throw invalid(`types[${index}].terminal`, 'kind', 'only a card type drives a terminal');
       }
+      if (type.handover && type.kind !== 'TRANSFER') {
+        throw invalid(`types[${index}].handover`, 'kind', 'only a transfer type is handed over');
+      }
     });
     if (activeOf('CASH') !== 1) throw invalid('types', 'cash', 'exactly one active cash type');
     if (activeOf('CREDIT') > 1) throw invalid('types', 'credit', 'at most one active credit type');
@@ -165,6 +190,7 @@ export class PosPaymentTypesService implements OnApplicationBootstrap {
           status: type.status,
           sort: sort++,
           ...(type.terminal !== undefined ? { terminal: type.terminal } : {}),
+          ...(type.handover !== undefined ? { handover: cleanHandover(type.handover) } : {}),
           updatedAt: sql`now()`,
         };
         if (type.id === null) await tx.insert(posPaymentTypes).values(values);
@@ -187,12 +213,13 @@ export class PosPaymentTypesService implements OnApplicationBootstrap {
         entity: 'pos_payment_types',
         entityId: 0,
         before: {
-          types: before.map(({ id, name, kind, status, terminal }) => ({
+          types: before.map(({ id, name, kind, status, terminal, handover }) => ({
             id,
             name,
             kind,
             status,
             terminal,
+            handover,
           })),
         },
         after: { types: input.types },

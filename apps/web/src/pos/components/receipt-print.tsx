@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { PAGE_RULES } from '@/lib/print-format';
 import { DaySummarySlip, TestSlip } from './day-summary-slip';
 import { type PrintJob, PrintContext } from './print-context';
+import type { ShiftClosePrint } from '../shift-close';
+import { ShiftCloseSlip } from './shift-close-slip';
 import { RECEIPT_PRINT_WIDTH, useReceiptLayout } from '../receipt-layout';
 import { KioskReceiptView } from './receipt';
 
@@ -40,6 +42,10 @@ export function PrintProvider({ children }: { children: ReactNode }) {
       send({ kind: 'daySummary', summary, printedAt }),
     [send],
   );
+  const printShiftClose = useCallback(
+    (data: ShiftClosePrint, printedAt: string) => send({ kind: 'shiftClose', data, printedAt }),
+    [send],
+  );
   const printTest = useCallback(
     (tillName: string, printedAt: string) => send({ kind: 'test', tillName, printedAt }),
     [send],
@@ -54,8 +60,8 @@ export function PrintProvider({ children }: { children: ReactNode }) {
     return () => window.cancelAnimationFrame(frame);
   }, [job]);
   const value = useMemo(
-    () => ({ print, printDaySummary, printTest }),
-    [print, printDaySummary, printTest],
+    () => ({ print, printDaySummary, printShiftClose, printTest }),
+    [print, printDaySummary, printShiftClose, printTest],
   );
   const current = job?.job ?? null;
   const receipt = current?.kind === 'receipt' ? current.printable : null;
@@ -96,6 +102,8 @@ export function PrintProvider({ children }: { children: ReactNode }) {
             />
           ) : current?.kind === 'daySummary' ? (
             <DaySummarySlip summary={current.summary} printedAt={current.printedAt} />
+          ) : current?.kind === 'shiftClose' ? (
+            <ShiftCloseSlip data={current.data} printedAt={current.printedAt} />
           ) : current?.kind === 'test' ? (
             <TestSlip tillName={current.tillName} printedAt={current.printedAt} />
           ) : null}

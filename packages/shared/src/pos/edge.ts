@@ -26,6 +26,7 @@ import type {
   CardAttemptSource,
   CardAttemptStatus,
   CardTerminal,
+  PaymentHandover,
   VoidReason,
 } from './index';
 import type { LoyaltyMemberStatus } from './loyalty';
@@ -364,6 +365,8 @@ export interface SnapshotPaymentType {
   kind: TenderKind;
   /** ADR-0208: the card terminal the till drives for this type; absent or null: keyed by hand. */
   terminal?: CardTerminal | null;
+  /** A TRANSFER type: where the cashier hands its money on (owner 2026-12-04); absent: not set. */
+  handover?: PaymentHandover | null;
 }
 
 /** A quick button: a product unit the admin put on the till's F7 panel (ADR-0104). */
@@ -747,6 +750,8 @@ export interface EdgeShiftSummary {
   cashierName: string;
   openingFloat: string;
   salesCount: number;
+  /** Sales with a credit part (owner 2026-12-04); absent on older edges. */
+  creditCount?: number;
   cashSales: string;
   cardSales: string;
   /** The sales' total and VAT, returns not netted. */
