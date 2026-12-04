@@ -39,6 +39,7 @@ import {
   lanAddressOf,
   mirrorCommandOf,
   mirrorFailed,
+  nextVersionOf,
   toolsDirOf,
   versionCodeAt,
 } from './apk-env.mjs';
@@ -138,10 +139,38 @@ console.log(`  JDK ${javaVersionOf(javaHome)}: ${javaHome}\n  Android SDK: ${and
 const variants = JSON.parse(readFileSync(path.join(appRoot, 'variants.json'), 'utf8'));
 const app = variants[variantName];
 if (!app) fail(`--variant ${variantName}: not one of ${Object.keys(variants).join(', ')}`);
-const { version } = app;
 const versionCode = versionCodeAt(new Date());
 const lan = lanAddressOf(os.networkInterfaces());
 const server = process.env.BTO_SERVER ?? (lan ? `http://${lan}:3300` : '');
+
+/**
+ * The release the phones are offered now, asked of the server the app is built for (or of
+ * BTO_RELEASES_FROM): the new build's version goes above it by itself (owner 2026-12-04). The job
+ * desk's build stops when the server does not say, since its APK may be published.
+ */
+async function publishedRelease() {
+  const from = process.env.BTO_RELEASES_FROM || server;
+  if (!from || debug) return null;
+  const url = `${from.replace(/\/+$/, '')}/api/v1/app-releases/${variantName}`;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.json();
+    return body?.release ?? null;
+  } catch (error) {
+    const message = `could not read the published release from ${url} (${error.message})`;
+    if (process.env.BTO_JOB_DESK === '1') fail(`${message}: the new version cannot be chosen`);
+    console.warn(`  ${message}: the version is variants.json's`);
+    return null;
+  }
+}
+
+step('Choosing the version');
+const published = await publishedRelease();
+const version = nextVersionOf(app.version, published?.version);
+console.log(
+  `  published: ${published ? `${published.version} (${published.versionCode})` : 'none'}; variants.json: ${app.version}; this build: ${version}`,
+);
 console.log(
   `  ${app.name} (${variantName}) ${version} (${versionCode}), server ${server || '(none: typed on the phone)'}`,
 );
@@ -162,6 +191,7 @@ const env = withJava(
     CI: '1',
     NODE_ENV: 'production',
     BTO_VERSION_CODE: String(versionCode),
+    BTO_VERSION_NAME: version,
     BTO_DEFAULT_SERVER: server,
     JAVA_HOME: javaHome,
     ANDROID_HOME: androidHome,

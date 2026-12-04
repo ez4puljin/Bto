@@ -31,6 +31,10 @@ const production = process.env.APP_ENV === 'production';
 /** The PC's address on the office network, filled in by `pnpm mobile:apk`. */
 const defaultServer = process.env.BTO_DEFAULT_SERVER || null;
 
+/** The build's own version, chosen by `pnpm mobile:apk` above the published release (owner 2026-12-04). */
+const builtVersion = process.env.BTO_VERSION_NAME ?? '';
+const versionName = /^\d+\.\d+\.\d+$/.test(builtVersion) ? builtVersion : variant.version;
+
 const versionCode = Number.parseInt(process.env.BTO_VERSION_CODE ?? '1', 10);
 
 /** Google Play forbids an app updating itself: a Play build sets BTO_PLAY_BUILD=1 (ADR-0166). */
@@ -51,7 +55,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: variant.name,
   slug: variant.slug,
   scheme: variant.slug,
-  version: variant.version,
+  version: versionName,
   orientation: 'portrait',
   userInterfaceStyle: 'light',
   icon: `${variant.assets}/icon.png`,

@@ -53,6 +53,11 @@ function installedCode(): number | undefined {
   return Constants.expoConfig?.android?.versionCode;
 }
 
+/** The version this phone shows («0.28.0»); unknown in a development run. */
+function installedVersion(): string | undefined {
+  return Constants.expoConfig?.version;
+}
+
 /** The server's newest release of this app, asked every two minutes. */
 function useReleaseQuery() {
   const { session } = useAppSession();
@@ -74,7 +79,7 @@ function useReleaseQuery() {
 /** The server's newer release of this app, or null; a server that does not answer offers nothing. */
 export function useAppUpdate(): AppRelease | null {
   const query = useReleaseQuery();
-  const update = updateOf(query.data?.release, installedCode());
+  const update = updateOf(query.data?.release, installedCode(), installedVersion());
   const nothingNew = query.isSuccess && update === null;
   useEffect(() => {
     if (nothingNew) clearDownloads();
@@ -100,7 +105,12 @@ export function useUpdateCheck(): {
   const check = useCallback(async () => {
     setState({ kind: 'checking' });
     const result = await refetch();
-    const outcome = checkOutcomeOf(result.isSuccess, result.data?.release, installedCode());
+    const outcome = checkOutcomeOf(
+      result.isSuccess,
+      result.data?.release,
+      installedCode(),
+      installedVersion(),
+    );
     setState({ kind: outcome });
     if (outcome === 'found') setFound((count) => count + 1);
   }, [refetch]);

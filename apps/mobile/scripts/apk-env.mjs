@@ -44,6 +44,54 @@ export function versionCodeAt(date) {
   return Math.floor((date.getTime() - Date.UTC(2026, 0, 1)) / 60_000);
 }
 
+/** `[major, minor, patch]` of a version like `0.28.0`; null for anything else. */
+export function versionPartsOf(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(typeof version === 'string' ? version : '');
+  return match ? match.slice(1, 4).map((part) => Number.parseInt(part, 10)) : null;
+}
+
+/** Below zero when a is older than b, zero when they are the same, above zero when a is newer. */
+export function compareVersions(a, b) {
+  const left = versionPartsOf(a);
+  const right = versionPartsOf(b);
+  if (!left || !right) throw new Error(`not a version: ${left ? b : a}`);
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return left[index] - right[index];
+  }
+  return 0;
+}
+
+/**
+ * The version a new build takes (owner 2026-12-04: every published APK has its own, higher
+ * number): variants.json's version when it is already above the published release's, else the
+ * published one with its last number raised by one (`0.28.0` → `0.28.1`). Nothing published yet:
+ * variants.json's.
+ */
+export function nextVersionOf(base, published) {
+  if (!versionPartsOf(base)) throw new Error(`variants.json's version is not x.y.z: ${base}`);
+  if (!published || compareVersions(base, published) > 0) return base;
+  const [major, minor, patch] = versionPartsOf(published);
+  return `${major}.${minor}.${patch + 1}`;
+}
+
+/**
+ * Why a release may not replace the published one, or null when it may: both its version and its
+ * version code must be higher, so a phone never sees the same number offered as an update. The very
+ * file that is published already may be published again (nothing changes).
+ */
+export function publishRefusalOf(published, next) {
+  if (!published) return null;
+  if (published.fileName === next.fileName) return null;
+  if (!versionPartsOf(published.version)) return null;
+  if (compareVersions(next.version, published.version) <= 0) {
+    return `version ${next.version} is not above the published ${published.version}: build again (the build raises it by itself)`;
+  }
+  if (!(next.versionCode > published.versionCode)) {
+    return `version code ${next.versionCode} is not above the published ${published.versionCode}`;
+  }
+  return null;
+}
+
 const PRIVATE_V4 = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/;
 const VIRTUAL =
   /vethernet|wsl|docker|virtualbox|vmware|hyper-v|loopback|tailscale|bluetooth|zerotier|^(br-|veth|virbr|tun|tap|wg)/i;

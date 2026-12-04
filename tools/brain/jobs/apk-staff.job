@@ -19,7 +19,9 @@ EXCLUDE=('*.test.ts' '*.test.tsx' '*.test.mjs' '*.spec.ts' '*.md')
 COMMAND='node apps/mobile/scripts/build-apk.mjs --variant staff'
 # The address a fresh install starts with: the real system's outside name, as every published
 # release since staff 0.19.0 (2026-11-13) was built; http://192.168.1.250 reaches only the store's Wi-Fi.
-JOB_ENV=(BTO_SERVER=https://app.puljika.site)
+# BTO_RELEASES_FROM: where the build reads the published release, to take a version above it
+# (owner 2026-12-04); the real system on this PC, not through Cloudflare.
+JOB_ENV=(BTO_SERVER=https://app.puljika.site BTO_RELEASES_FROM=http://127.0.0.1)
 # What the command makes, relative to the copy; the newest match is copied to the same place in ~/bto-dev.
 ARTIFACT='apps/mobile/build/apk/bto-staff-*.apk'
 # Run only when a request the build carries asked --publish; $ARTIFACT is the APK in ~/bto-dev. The

@@ -6,13 +6,39 @@ export interface AppRelease {
   sizeBytes: number;
 }
 
-/** The release when it is newer than this build, else null. An unknown build offers nothing. */
+/** `[major, minor, patch]` of a version like `0.28.0`; null for anything else. */
+function partsOf(version: string | null | undefined): number[] | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version ?? '');
+  return match ? match.slice(1, 4).map((part) => Number.parseInt(part, 10)) : null;
+}
+
+/** Is version a above version b? Unreadable versions say nothing (true). */
+export function isVersionAbove(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  const left = partsOf(a);
+  const right = partsOf(b);
+  if (!left || !right) return true;
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) return (left[index] ?? 0) > (right[index] ?? 0);
+  }
+  return false;
+}
+
+/**
+ * The release when it is newer than this build, else null. An unknown build offers nothing. Newer
+ * means both numbers (owner 2026-12-04): a higher build code and a higher version than the phone
+ * shows, so the same «0.28.0» is never offered as an update of itself.
+ */
 export function updateOf(
   release: AppRelease | null | undefined,
   installedCode: number | null | undefined,
+  installedVersion?: string | null,
 ): AppRelease | null {
   if (!release || !installedCode) return null;
-  return release.versionCode > installedCode ? release : null;
+  if (!(release.versionCode > installedCode)) return null;
+  return isVersionAbove(release.version, installedVersion) ? release : null;
 }
 
 /** «75» for a size in bytes: whole megabytes, at least one. */
@@ -42,7 +68,8 @@ export function checkOutcomeOf(
   answered: boolean,
   release: AppRelease | null | undefined,
   installedCode: number | null | undefined,
+  installedVersion?: string | null,
 ): CheckOutcome {
   if (!answered) return 'offline';
-  return updateOf(release, installedCode) ? 'found' : 'latest';
+  return updateOf(release, installedCode, installedVersion) ? 'found' : 'latest';
 }

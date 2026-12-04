@@ -10,6 +10,15 @@ describe('an app’s own update (ADR-0166)', () => {
     expect(updateOf(release, 501)).toBeNull();
   });
 
+  it('never offers the same or a lower version, whatever the build code (owner 2026-12-04)', () => {
+    expect(updateOf(release, 499, '0.3.9')).toBe(release);
+    expect(updateOf(release, 499, '0.4.0')).toBeNull();
+    expect(updateOf(release, 499, '0.4.1')).toBeNull();
+    expect(updateOf(release, 499, undefined)).toBe(release);
+    expect(checkOutcomeOf(true, release, 499, '0.4.0')).toBe('latest');
+    expect(checkOutcomeOf(true, release, 499, '0.3.2')).toBe('found');
+  });
+
   it('offers nothing with no release or an unknown build', () => {
     expect(updateOf(null, 499)).toBeNull();
     expect(updateOf(undefined, 499)).toBeNull();
