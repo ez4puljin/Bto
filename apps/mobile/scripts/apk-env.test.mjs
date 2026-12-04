@@ -11,12 +11,43 @@ import {
   MIRROR_SKIP,
   mirrorCommandOf,
   mirrorFailed,
+  nextVersionOf,
+  publishRefusalOf,
   robocopyFailed,
   toolsDirOf,
   versionCodeAt,
 } from './apk-env.mjs';
 
 describe('the APK build environment', () => {
+  it('gives every build a version above the published one (owner 2026-12-04)', () => {
+    expect(nextVersionOf('0.28.0', '0.28.0')).toBe('0.28.1');
+    expect(nextVersionOf('0.28.0', '0.28.4')).toBe('0.28.5');
+    expect(nextVersionOf('0.28.0', '0.28.10')).toBe('0.28.11');
+    expect(nextVersionOf('0.29.0', '0.28.4')).toBe('0.29.0');
+    expect(nextVersionOf('0.28.0', '0.30.2')).toBe('0.30.3');
+    expect(nextVersionOf('0.28.0', null)).toBe('0.28.0');
+    expect(() => nextVersionOf('0.28', null)).toThrow();
+  });
+
+  it('refuses to publish a release that is not above the published one', () => {
+    const published = {
+      version: '0.28.0',
+      versionCode: 483_225,
+      fileName: 'bto-staff-0.28.0-483225.apk',
+    };
+    const next = (version, versionCode) => ({
+      version,
+      versionCode,
+      fileName: `bto-staff-${version}-${versionCode}.apk`,
+    });
+    expect(publishRefusalOf(null, next('0.28.0', 1))).toBeNull();
+    expect(publishRefusalOf(published, next('0.28.1', 483_600))).toBeNull();
+    expect(publishRefusalOf(published, next('0.28.0', 483_600))).toMatch(/not above/);
+    expect(publishRefusalOf(published, next('0.27.9', 483_600))).toMatch(/not above/);
+    expect(publishRefusalOf(published, next('0.28.1', 483_225))).toMatch(/version code/);
+    expect(publishRefusalOf(published, { ...published })).toBeNull();
+  });
+
   it('reads the Java major version', () => {
     expect(javaMajor('openjdk version "17.0.16" 2025-07-15 LTS')).toBe(17);
     expect(javaMajor('openjdk version "25.0.2" 2026-01-20')).toBe(25);

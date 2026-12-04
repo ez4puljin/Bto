@@ -8,7 +8,9 @@ CONTRIBUTORS=(apps/mobile)
 SHARED_IMPORTED_BY=(apps/mobile/app apps/mobile/src)
 EXCLUDE=('*.test.ts' '*.test.tsx' '*.test.mjs' '*.spec.ts' '*.md')
 COMMAND='node apps/mobile/scripts/build-apk.mjs --variant customer'
-JOB_ENV=(BTO_SERVER=https://app.puljika.site)
+# BTO_RELEASES_FROM: where the build reads the published release, to take a version above it
+# (owner 2026-12-04); the real system on this PC, not through Cloudflare.
+JOB_ENV=(BTO_SERVER=https://app.puljika.site BTO_RELEASES_FROM=http://127.0.0.1)
 ARTIFACT='apps/mobile/build/apk/bto300-*.apk'
 STORE_STORAGE=/var/lib/docker/volumes/bto-store_storage/_data
 PUBLISH='sudo -n env "PATH=$PATH" BTO_JOB_DESK=1 node apps/mobile/scripts/publish-apk.mjs "$ARTIFACT" --storage "$STORE_STORAGE" && sudo -n chown -R 1000:1000 "$STORE_STORAGE/releases/customer"'
