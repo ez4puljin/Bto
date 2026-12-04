@@ -43,6 +43,10 @@ export const PHONE_ERROR_HTTP_STATUS = {
   PHONE_CALLBACK_NOT_FOUND: 404,
   /** A callback that is no longer open. */
   PHONE_CALLBACK_STATE: 409,
+  PHONE_ALIAS_NOT_FOUND: 404,
+  PHONE_LESSON_NOT_FOUND: 404,
+  /** The active instructions together would pass what one call can carry. */
+  PHONE_LESSONS_FULL: 409,
 } as const;
 
 export type PhoneErrorCode = keyof typeof PHONE_ERROR_HTTP_STATUS;

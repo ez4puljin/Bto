@@ -15238,6 +15238,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/phone-aliases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PhoneLearning_aliases"];
+        put?: never;
+        /** A word callers use for a product; the search finds the product by it from the next call. */
+        post: operations["PhoneLearning_teachAlias"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-aliases/{id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Зөв» keeps a word (an AI guess too), «Буруу» rejects it. */
+        post: operations["PhoneLearning_decideAlias"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PhoneLearning_lessons"];
+        put?: never;
+        /** An instruction the agent hears on every call from the next one. */
+        post: operations["PhoneLearning_teachLesson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/phone-lessons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PhoneLearning_updateLesson"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/marketing/skills": {
         parameters: {
             query?: never;
@@ -33420,7 +33487,7 @@ export interface components {
             reason: "WORKING_HOURS" | "LINE_INACTIVE" | "AI_CLOSED" | "AGENT_UNAVAILABLE" | null;
             /** @description The conversation’s signed URL, for this call only; never stored. Null when `answer` is false and in a replayed answer (then do not pick up) */
             signedUrl: string | null;
-            /** @description call_id, caller_known, store_name, can_deliver, greeting */
+            /** @description call_id, caller_known, store_name, can_deliver, greeting, lessons */
             dynamicVariables: {
                 [key: string]: unknown;
             } | null;
@@ -33616,6 +33683,58 @@ export interface components {
         PhoneNoHitSearchPage: {
             data: components["schemas"]["PhoneNoHitSearch"][];
             nextCursor: string | null;
+        };
+        PhoneAlias: {
+            id: number;
+            /** @description The word or phrase callers use, e.g. «улаан кола» */
+            phrase: string;
+            productId: number;
+            productName: string;
+            productSku: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "SUGGESTED" | "REJECTED";
+            /** @enum {string} */
+            source: "STAFF" | "AI";
+            /** @description The call an AI suggestion came from */
+            callId: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            decidedAt: string | null;
+        };
+        PhoneAliasPage: {
+            data: components["schemas"]["PhoneAlias"][];
+            nextCursor: string | null;
+        };
+        PhoneAliasCreateRequestDto: {
+            phrase: string;
+            productId: number;
+        };
+        PhoneAliasDecideRequestDto: {
+            /**
+             * @description Keep the word, or reject it
+             * @enum {string}
+             */
+            status: "ACTIVE" | "REJECTED";
+        };
+        PhoneLesson: {
+            id: number;
+            text: string;
+            active: boolean;
+            callId: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        PhoneLessonCreateRequestDto: {
+            text: string;
+            /** @description The call that taught it */
+            callId?: number | null;
+        };
+        PhoneLessonUpdateRequestDto: {
+            text?: string;
+            active?: boolean;
         };
         MarketingSkillField: {
             key: string;
@@ -69068,6 +69187,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhoneNoHitSearchPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhoneLearning_aliases: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+                status?: "ACTIVE" | "SUGGESTED" | "REJECTED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneAliasPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhoneLearning_teachAlias: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneAliasCreateRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneAlias"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhoneLearning_decideAlias: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneAliasDecideRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneAlias"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhoneLearning_lessons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneLesson"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhoneLearning_teachLesson: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneLessonCreateRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneLesson"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PhoneLearning_updateLesson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneLessonUpdateRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneLesson"];
                 };
             };
             /** @description RFC 9457 problem details */

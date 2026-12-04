@@ -19,12 +19,16 @@ import {
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/page';
 import {
+  PHONE_ALIAS_SOURCES,
+  PHONE_ALIAS_STATUSES,
   PHONE_CALL_OUTCOMES,
   PHONE_CALLBACK_STATUSES,
   PHONE_DECLINE_REASONS,
   PHONE_END_REASONS,
   PHONE_LIMITS,
   PHONE_MESSAGE_ROLES,
+  type PhoneAliasSource,
+  type PhoneAliasStatus,
   type PhoneCallbackStatus,
   type PhoneCallOutcome,
   type PhoneDeclineReason,
@@ -93,7 +97,7 @@ export class PhoneCallStartDto {
     type: 'object',
     additionalProperties: true,
     nullable: true,
-    description: 'call_id, caller_known, store_name, can_deliver, greeting',
+    description: 'call_id, caller_known, store_name, can_deliver, greeting, lessons',
   })
   dynamicVariables: Record<string, string | number | boolean> | null;
 }
@@ -445,4 +449,91 @@ export class PhoneNoHitSearchDto {
 export class PhoneNoHitSearchPageDto {
   @ApiProperty({ type: [PhoneNoHitSearchDto] }) data: PhoneNoHitSearchDto[];
   @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}
+
+// ---- what the line learns (ADR-0283) ---------------------------------------------------------
+
+@ApiSchema({ name: 'PhoneAlias' })
+export class PhoneAliasDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ description: 'The word or phrase callers use, e.g. «улаан кола»' }) phrase: string;
+  @ApiProperty() productId: number;
+  @ApiProperty() productName: string;
+  @ApiProperty() productSku: string;
+  @ApiProperty({ enum: PHONE_ALIAS_STATUSES }) status: PhoneAliasStatus;
+  @ApiProperty({ enum: PHONE_ALIAS_SOURCES }) source: PhoneAliasSource;
+  @ApiProperty({ type: Number, nullable: true, description: 'The call an AI suggestion came from' })
+  callId: number | null;
+  @ApiProperty({ format: 'date-time' }) createdAt: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) decidedAt: string | null;
+}
+
+@ApiSchema({ name: 'PhoneAliasPage' })
+export class PhoneAliasPageDto {
+  @ApiProperty({ type: [PhoneAliasDto] }) data: PhoneAliasDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}
+
+export class PhoneAliasQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: PHONE_ALIAS_STATUSES, default: 'ACTIVE' })
+  @IsOptional()
+  @IsIn(PHONE_ALIAS_STATUSES)
+  status?: PhoneAliasStatus;
+}
+
+export class PhoneAliasCreateRequestDto {
+  @ApiProperty({ minLength: 1, maxLength: PHONE_LIMITS.aliasMax })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(PHONE_LIMITS.aliasMax)
+  phrase: string;
+
+  @ApiProperty()
+  @IsInt()
+  @Min(1)
+  productId: number;
+}
+
+export class PhoneAliasDecideRequestDto {
+  @ApiProperty({ enum: ['ACTIVE', 'REJECTED'], description: 'Keep the word, or reject it' })
+  @IsIn(['ACTIVE', 'REJECTED'])
+  status: 'ACTIVE' | 'REJECTED';
+}
+
+@ApiSchema({ name: 'PhoneLesson' })
+export class PhoneLessonDto {
+  @ApiProperty() id: number;
+  @ApiProperty() text: string;
+  @ApiProperty() active: boolean;
+  @ApiProperty({ type: Number, nullable: true }) callId: number | null;
+  @ApiProperty({ format: 'date-time' }) createdAt: string;
+  @ApiProperty({ format: 'date-time' }) updatedAt: string;
+}
+
+export class PhoneLessonCreateRequestDto {
+  @ApiProperty({ minLength: 1, maxLength: PHONE_LIMITS.lessonMax })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(PHONE_LIMITS.lessonMax)
+  text: string;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'The call that taught it' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  callId?: number | null;
+}
+
+export class PhoneLessonUpdateRequestDto {
+  @ApiPropertyOptional({ minLength: 1, maxLength: PHONE_LIMITS.lessonMax })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(PHONE_LIMITS.lessonMax)
+  text?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
 }

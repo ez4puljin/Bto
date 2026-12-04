@@ -13,6 +13,11 @@ import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { PageQueryDto } from '../../../common/pagination/page';
 import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
 import {
+  PhoneAliasCreateRequestDto,
+  PhoneAliasDecideRequestDto,
+  PhoneAliasDto,
+  PhoneAliasPageDto,
+  PhoneAliasQueryDto,
   PhoneCallbackCloseRequestDto,
   PhoneCallbackDto,
   PhoneCallbackPageDto,
@@ -24,6 +29,9 @@ import {
   PhoneLineCreatedDto,
   PhoneLineCreateRequestDto,
   PhoneLineDto,
+  PhoneLessonCreateRequestDto,
+  PhoneLessonDto,
+  PhoneLessonUpdateRequestDto,
   PhoneLineUpdateRequestDto,
   PhoneNoHitSearchPageDto,
 } from '../dto/phone-agent.dto';
@@ -32,6 +40,11 @@ import {
   PhoneCallsService,
   type PhoneCallView,
 } from '../services/phone-calls.service';
+import {
+  type PhoneAliasView,
+  PhoneLearningService,
+  type PhoneLessonView,
+} from '../services/phone-learning.service';
 import { type PhoneLine, PhoneLinesService, staffAnswer } from '../services/phone-lines.service';
 
 const LINES = 'phone.lines.manage';
@@ -80,6 +93,18 @@ const callDto = (call: PhoneCallView): PhoneCallDto => ({
   orderNumber: call.orderNumber,
   costEstimate: call.costEstimate,
   reconciled: call.reconciled,
+});
+
+const aliasDto = (alias: PhoneAliasView): PhoneAliasDto => ({
+  ...alias,
+  createdAt: alias.createdAt.toISOString(),
+  decidedAt: alias.decidedAt?.toISOString() ?? null,
+});
+
+const lessonDto = (lesson: PhoneLessonView): PhoneLessonDto => ({
+  ...lesson,
+  createdAt: lesson.createdAt.toISOString(),
+  updatedAt: lesson.updatedAt.toISOString(),
 });
 
 const callbackDto = (callback: PhoneCallbackView): PhoneCallbackDto => ({
@@ -232,5 +257,93 @@ export class PhoneCallsController {
       data: page.data.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
       nextCursor: page.nextCursor,
     };
+  }
+}
+
+/**
+ * «Борлуулалт → Утасны дуудлага → Сургалт» (ADR-0283): what the line learns. Staff who read the
+ * calls teach the words callers use for products and keep or reject the AI's guesses; the lessons
+ * that change what the agent says are the lines' managers'.
+ */
+@ApiTags('phone-agent')
+@Controller()
+export class PhoneLearningController {
+  constructor(private readonly learning: PhoneLearningService) {}
+
+  @Get('phone-aliases')
+  @RequirePermission(CALLS)
+  @ApiOkResponse({ type: PhoneAliasPageDto })
+  async aliases(@Query() query: PhoneAliasQueryDto): Promise<PhoneAliasPageDto> {
+    const page = await this.learning.aliases({
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+      ...(query.limit === undefined ? {} : { limit: query.limit }),
+    });
+    return { data: page.data.map(aliasDto), nextCursor: page.nextCursor };
+  }
+
+  /** A word callers use for a product; the search finds the product by it from the next call. */
+  @Post('phone-aliases')
+  @RequirePermission(CALLS)
+  @Idempotent()
+  @ApiCreatedResponse({ type: PhoneAliasDto })
+  async teachAlias(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: PhoneAliasCreateRequestDto,
+  ): Promise<PhoneAliasDto> {
+    return aliasDto(
+      await this.learning.teachAlias(ctx, { phrase: body.phrase, productId: body.productId }),
+    );
+  }
+
+  /** «Зөв» keeps a word (an AI guess too), «Буруу» rejects it. */
+  @Post('phone-aliases/:id/decide')
+  @HttpCode(200)
+  @RequirePermission(CALLS)
+  @Idempotent()
+  @ApiOkResponse({ type: PhoneAliasDto })
+  async decideAlias(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: PhoneAliasDecideRequestDto,
+  ): Promise<PhoneAliasDto> {
+    return aliasDto(await this.learning.decideAlias(ctx, id, body.status));
+  }
+
+  @Get('phone-lessons')
+  @RequirePermission(CALLS)
+  @ApiOkResponse({ type: [PhoneLessonDto] })
+  async lessons(): Promise<PhoneLessonDto[]> {
+    return (await this.learning.lessons()).map(lessonDto);
+  }
+
+  /** An instruction the agent hears on every call from the next one. */
+  @Post('phone-lessons')
+  @RequirePermission(LINES)
+  @Idempotent()
+  @ApiCreatedResponse({ type: PhoneLessonDto })
+  async teachLesson(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: PhoneLessonCreateRequestDto,
+  ): Promise<PhoneLessonDto> {
+    return lessonDto(
+      await this.learning.teachLesson(ctx, { text: body.text, callId: body.callId ?? null }),
+    );
+  }
+
+  @Put('phone-lessons/:id')
+  @RequirePermission(LINES)
+  @ApiOkResponse({ type: PhoneLessonDto })
+  async updateLesson(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: PhoneLessonUpdateRequestDto,
+  ): Promise<PhoneLessonDto> {
+    return lessonDto(
+      await this.learning.updateLesson(ctx, id, {
+        ...(body.text === undefined ? {} : { text: body.text }),
+        ...(body.active === undefined ? {} : { active: body.active }),
+      }),
+    );
   }
 }

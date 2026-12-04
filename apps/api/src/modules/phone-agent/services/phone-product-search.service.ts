@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { CatalogService, CategoriesService } from '../../catalog';
 import { type RepProduct, SalesRepShopService, type ShopScope } from '../../sales';
 import { familyHint, PhoneSearchIndex } from '../phone-search';
+import { PhoneLearningService } from './phone-learning.service';
 
 /** How long a built index serves before the next search rebuilds it in the background. */
 const FRESH_MS = 10 * 60_000;
@@ -50,6 +51,7 @@ export class PhoneProductSearchService {
     private readonly shop: SalesRepShopService,
     private readonly catalog: CatalogService,
     private readonly categories: CategoriesService,
+    private readonly learning: PhoneLearningService,
   ) {}
 
   /** Builds the index ahead of the first search (a call was just answered); never throws. */
@@ -104,9 +106,13 @@ export class PhoneProductSearchService {
     };
   }
 
-  /** The index of this scope's shop: the last one while fresh, a rebuild started when it is not. */
+  /**
+   * The index of this scope's shop: the last one while fresh, a rebuild started when it is not.
+   * A word taught, kept or rejected since (ADR-0283) rebuilds it at once: the caller who said it
+   * next is found by it.
+   */
   private async indexFor(scope: ShopScope): Promise<PhoneSearchIndex> {
-    const key = JSON.stringify(scope);
+    const key = `${JSON.stringify(scope)}|${await this.learning.aliasStamp()}`;
     const built = this.built;
     if (built && built.key === key) {
       if (Date.now() - built.at > FRESH_MS) void this.rebuild(scope, key).catch(() => undefined);
@@ -132,6 +138,7 @@ export class PhoneProductSearchService {
 
   private async build(scope: ShopScope): Promise<PhoneSearchIndex> {
     const rows = await this.shop.index(scope);
+    const aliases = await this.learning.activeAliases();
     const all = await this.categories.list();
     const byId = new Map(all.map((category) => [category.id, category]));
     const chain = (id: number): string[] => {
@@ -152,6 +159,7 @@ export class PhoneProductSearchService {
           name: product.name,
           sku: product.sku,
           categoryNames: chain(product.categoryId),
+          aliases: aliases.get(product.id) ?? [],
         });
       }
     }

@@ -14,10 +14,13 @@ import {
   unique,
 } from 'drizzle-orm/pg-core';
 import { jsonValue } from '../../common/db/types';
+import { products } from '../catalog/schema';
 import { users } from '../identity/schema';
 import { customers } from '../partners/schema';
 import { salesOrders } from '../sales/schema';
 import {
+  PHONE_ALIAS_SOURCES,
+  PHONE_ALIAS_STATUSES,
   PHONE_CALL_OUTCOMES,
   PHONE_CALLBACK_STATUSES,
   PHONE_DECLINE_REASONS,
@@ -229,6 +232,77 @@ export const phoneCallbacks = pgTable(
     check(
       'phone_callbacks_done',
       sql`(${t.status} = 'OPEN') = (${t.doneAt} IS NULL) AND (${t.doneAt} IS NULL) = (${t.doneBy} IS NULL)`,
+    ),
+  ],
+);
+
+/**
+ * A word or phrase callers use for a product (ADR-0283): «улаан кола», «том ус». The phone's
+ * search finds the product by an ACTIVE one as if it were in its name. `phrase_key` is the phrase's
+ * strict search key (`@tugeel/shared/text`), one row per product and key. A SUGGESTED row is the
+ * AI's guess after a call (`call_id`, `created_by` null) until a person decides; a REJECTED one is
+ * kept so the same guess is not offered again. Never deleted: a word is switched off instead.
+ */
+export const phoneProductAliases = pgTable(
+  'phone_product_aliases',
+  {
+    id: id(),
+    phrase: text('phrase').notNull(),
+    phraseKey: text('phrase_key').notNull(),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    status: text('status', { enum: PHONE_ALIAS_STATUSES }).notNull(),
+    source: text('source', { enum: PHONE_ALIAS_SOURCES }).notNull(),
+    callId: ref('call_id').references(() => phoneCalls.id),
+    createdBy: userRef('created_by'),
+    decidedBy: userRef('decided_by'),
+    decidedAt: at('decided_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('phone_product_aliases_key').on(t.productId, t.phraseKey),
+    index('phone_product_aliases_status_idx').on(t.status, t.id),
+    check('phone_product_aliases_status', inList(t.status, PHONE_ALIAS_STATUSES)),
+    check('phone_product_aliases_source', inList(t.source, PHONE_ALIAS_SOURCES)),
+    check(
+      'phone_product_aliases_phrase',
+      sql`char_length(${t.phrase}) BETWEEN 1 AND ${lim(PHONE_LIMITS.aliasMax)} AND char_length(${t.phraseKey}) >= 1`,
+    ),
+    // A person's word is theirs; the AI's guess names the call it came from.
+    check(
+      'phone_product_aliases_origin',
+      sql`(${t.source} = 'STAFF') = (${t.createdBy} IS NOT NULL) AND (${t.source} = 'AI') = (${t.callId} IS NOT NULL)`,
+    ),
+    check(
+      'phone_product_aliases_decided',
+      sql`(${t.decidedAt} IS NULL) = (${t.decidedBy} IS NULL) AND (${t.status} <> 'SUGGESTED' OR ${t.decidedAt} IS NULL)`,
+    ),
+  ],
+);
+
+/**
+ * An instruction staff taught the agent after reading its calls (ADR-0283): «Хайрцгаар асуувал
+ * ширхгийн тоог хэл». The active ones go to every answered call as the dynamic variable
+ * `lessons`. Never deleted: switched off instead.
+ */
+export const phoneAgentLessons = pgTable(
+  'phone_agent_lessons',
+  {
+    id: id(),
+    text: text('text').notNull(),
+    active: boolean('active').notNull().default(true),
+    /** The call that taught it, when it came from reading one. */
+    callId: ref('call_id').references(() => phoneCalls.id),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      'phone_agent_lessons_text',
+      sql`char_length(${t.text}) BETWEEN 1 AND ${lim(PHONE_LIMITS.lessonMax)}`,
     ),
   ],
 );

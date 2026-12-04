@@ -59750,6 +59750,346 @@
         ]
       }
     },
+    "/api/v1/phone-aliases": {
+      "get": {
+        "operationId": "PhoneLearning_aliases",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "ACTIVE",
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "SUGGESTED",
+                "REJECTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneAliasPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "phone-agent"
+        ]
+      },
+      "post": {
+        "operationId": "PhoneLearning_teachAlias",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneAliasCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneAlias"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A word callers use for a product; the search finds the product by it from the next call.",
+        "tags": [
+          "phone-agent"
+        ]
+      }
+    },
+    "/api/v1/phone-aliases/{id}/decide": {
+      "post": {
+        "operationId": "PhoneLearning_decideAlias",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneAliasDecideRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneAlias"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Зөв» keeps a word (an AI guess too), «Буруу» rejects it.",
+        "tags": [
+          "phone-agent"
+        ]
+      }
+    },
+    "/api/v1/phone-lessons": {
+      "get": {
+        "operationId": "PhoneLearning_lessons",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PhoneLesson"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "phone-agent"
+        ]
+      },
+      "post": {
+        "operationId": "PhoneLearning_teachLesson",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneLessonCreateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneLesson"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "An instruction the agent hears on every call from the next one.",
+        "tags": [
+          "phone-agent"
+        ]
+      }
+    },
+    "/api/v1/phone-lessons/{id}": {
+      "put": {
+        "operationId": "PhoneLearning_updateLesson",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneLessonUpdateRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneLesson"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "phone-agent"
+        ]
+      }
+    },
     "/api/v1/marketing/skills": {
       "get": {
         "operationId": "Marketing_skills",
@@ -123711,7 +124051,7 @@
             "type": "object",
             "additionalProperties": true,
             "nullable": true,
-            "description": "call_id, caller_known, store_name, can_deliver, greeting"
+            "description": "call_id, caller_known, store_name, can_deliver, greeting, lessons"
           }
         },
         "required": [
@@ -124412,6 +124752,187 @@
           "data",
           "nextCursor"
         ]
+      },
+      "PhoneAlias": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "phrase": {
+            "type": "string",
+            "description": "The word or phrase callers use, e.g. «улаан кола»"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "productSku": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "SUGGESTED",
+              "REJECTED"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "STAFF",
+              "AI"
+            ],
+            "type": "string"
+          },
+          "callId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The call an AI suggestion came from"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "phrase",
+          "productId",
+          "productName",
+          "productSku",
+          "status",
+          "source",
+          "callId",
+          "createdAt",
+          "decidedAt"
+        ]
+      },
+      "PhoneAliasPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhoneAlias"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "PhoneAliasCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "phrase",
+          "productId"
+        ]
+      },
+      "PhoneAliasDecideRequestDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "REJECTED"
+            ],
+            "type": "string",
+            "description": "Keep the word, or reject it"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "PhoneLesson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "callId": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "active",
+          "callId",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "PhoneLessonCreateRequestDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "callId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "The call that taught it"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "PhoneLessonUpdateRequestDto": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
       },
       "MarketingSkillField": {
         "type": "object",

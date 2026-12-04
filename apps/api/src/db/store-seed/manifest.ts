@@ -374,6 +374,12 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.phone_calls': empty(HISTORY),
   'public.phone_call_messages': empty(HISTORY),
   'public.phone_callbacks': empty(HISTORY),
+  'public.phone_product_aliases': empty(
+    "learned from the real system's calls, never from the development database (ADR-0283)",
+  ),
+  'public.phone_agent_lessons': empty(
+    "taught from the real system's calls, never from the development database (ADR-0283)",
+  ),
   'public.facility_points': copy("the store's chillers, freezers and hall (ADR-0271)", {
     seeded: true,
   }),
