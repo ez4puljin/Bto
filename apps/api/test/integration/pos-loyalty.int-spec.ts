@@ -246,13 +246,16 @@ describe('pos bonus card', () => {
     ]);
     expect(spentSale.receipt.loyalty).toMatchObject({ earned: '90.00', spent: '100.00' });
     expect(spentSale.receipt.loyalty?.balance).toBe('120.00');
-    // The e-Barimt keeps the full price; the points go as cash until the accountant says.
+    // ADR-0284: the e-Barimt is for what the customer paid, the points taken off (owner
+    // 2026-12-04): 9 000 with its VAT in proportion, paid in cash.
     const posted = posapi.receiptPosts().at(-1) as {
       totalAmount: number;
+      totalVAT: number;
       payments: { code: string; paidAmount: number }[];
     };
-    expect(posted.totalAmount).toBe(9100);
-    expect(posted.payments).toEqual([{ code: 'CASH', status: 'PAID', paidAmount: 9100 }]);
+    expect(posted.totalAmount).toBe(9000);
+    expect(posted.totalVAT).toBeLessThan(9100 / 11);
+    expect(posted.payments).toEqual([{ code: 'CASH', status: 'PAID', paidAmount: 9000 }]);
     // No bonus card with credit.
     const credit = await sell({
       lines: lines('1'),

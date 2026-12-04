@@ -14,7 +14,7 @@ import {
   withinReturnWindow,
 } from '@tugeel/shared/pos';
 import { businessDate } from '@tugeel/shared/time';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -144,7 +144,25 @@ export class PosAcceptService {
       ...rest,
     });
     try {
-      const accepted = await inTransaction(this.db, (tx) => this.apply(tx, actor, node, event));
+      const accepted = await inTransaction(this.db, async (tx) => {
+        const done = await this.apply(tx, actor, node, event);
+        // ADR-0284: the edge sent a refused document again (with its shift) and it went in now:
+        // its earlier refusals are answered and leave the admin's list.
+        if (done.created) {
+          await tx
+            .update(posSyncRejections)
+            .set({ replayedAt: sql`now()` })
+            .where(
+              and(
+                eq(posSyncRejections.edgeNodeId, node.id),
+                eq(posSyncRejections.clientId, event.clientId),
+                eq(posSyncRejections.kind, event.kind),
+                isNull(posSyncRejections.replayedAt),
+              ),
+            );
+        }
+        return done;
+      });
       return outcome(accepted.created ? 'APPLIED' : 'DUPLICATE', {
         id: accepted.id,
         number: accepted.number,

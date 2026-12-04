@@ -9,7 +9,6 @@ import {
   type EbarimtStatus,
   POSAPI_DATE_PATTERN,
   VOUCHER_PAYMENT_CODE,
-  LOYALTY_PAYMENT_CODE,
 } from '@tugeel/shared/mn';
 import { Decimal } from '@tugeel/shared/money';
 import type {
@@ -43,6 +42,18 @@ import { PrintableCache } from './printable.cache';
 type ReceiptRow = typeof edgeReceipts.$inferSelect;
 type SaleRow = typeof edgeSales.$inferSelect;
 
+/**
+ * ADR-0284: what partner vouchers paid is taken off the receipt like bonus points (owner
+ * 2026-12-04: «Ваучер ч гэсэн мөн адил»). Off would keep it on the receipt as a payment under
+ * VOUCHER_PAYMENT_CODE.
+ */
+export const VOUCHERS_OFF_RECEIPT: boolean = true;
+
+/** What of a sale the receipt does not cover: bonus points, and partner vouchers when switched. */
+export function offReceipt(voucher: Decimal, points: Decimal): Decimal {
+  return VOUCHERS_OFF_RECEIPT ? points.plus(voucher) : points;
+}
+
 /** The loop takes this many operations at a time, oldest first. */
 const BATCH = 20;
 /** A refused receipt is tried again for a day (lotteries running out, the 3-day window). */
@@ -73,9 +84,9 @@ export interface IssueInput {
   card: Decimal;
   /** ADR-0111: a bank transfer at the till (`BANK_TRANSFER`). */
   transfer: Decimal;
-  /** ADR-0110: what partner vouchers paid, sent under VOUCHER_PAYMENT_CODE. */
+  /** ADR-0110: what partner vouchers paid; a payment, or taken off when switched (ADR-0284). */
   voucher?: Decimal;
-  /** ADR-0112: what bonus points paid, sent under LOYALTY_PAYMENT_CODE. */
+  /** ADR-0112: what bonus points paid; taken off the receipt (ADR-0284). */
   points?: Decimal;
   total: Decimal;
   vatTotal: Decimal;
@@ -166,8 +177,17 @@ export class EbarimtService implements OnApplicationBootstrap {
     };
   }
 
-  /** Queues a sale's receipt in the sale's own transaction. */
+  /**
+   * Queues a sale's receipt in the sale's own transaction. ADR-0284 (owner 2026-12-04): the
+   * receipt is for what the customer pays: what bonus points paid (and partner vouchers, when
+   * `VOUCHERS_OFF_RECEIPT`) is taken off the lines and their VAT in proportion, and is not one of
+   * its payments. Nothing left to pay, no receipt.
+   */
   async enqueueSale(tx: EdgeTx, input: IssueInput): Promise<void> {
+    const voucher = input.voucher ?? new Decimal(0);
+    const payable = input.total.minus(offReceipt(voucher, input.points ?? new Decimal(0)));
+    if (payable.lte(0)) return;
+    const lines = scaleLines(input.lines, payable);
     await tx.insert(edgeReceipts).values({
       op: 'ISSUE',
       ownerClientId: input.ownerClientId,
@@ -176,10 +196,15 @@ export class EbarimtService implements OnApplicationBootstrap {
       receiptType: input.receiptType,
       customerTin: input.customerTin,
       customerName: input.customerName,
-      lines: input.lines,
-      payments: payments(input.cash, input.card, input.transfer, input.voucher, input.points),
-      total: input.total,
-      vatTotal: input.vatTotal,
+      lines,
+      payments: payments(
+        input.cash,
+        input.card,
+        input.transfer,
+        VOUCHERS_OFF_RECEIPT ? new Decimal(0) : voucher,
+      ),
+      total: payable,
+      vatTotal: lines.reduce((sum, line) => sum.plus(line.vat), new Decimal(0)),
     });
   }
 
@@ -199,7 +224,12 @@ export class EbarimtService implements OnApplicationBootstrap {
     const first = ops[ops.length - 1];
     if (!latest || !first?.lines) return;
     const returns = await tx
-      .select({ doc: edgeSales.doc })
+      .select({
+        doc: edgeSales.doc,
+        cash: edgeSales.cashAmount,
+        card: edgeSales.cardAmount,
+        transfer: edgeSales.transferAmount,
+      })
       .from(edgeSales)
       .where(and(eq(edgeSales.refundsClientId, sale.clientId), eq(edgeSales.kind, 'RETURN')));
     const back = new Map<number, { qty: Decimal; total: Decimal; vat: Decimal }>();
@@ -237,7 +267,14 @@ export class EbarimtService implements OnApplicationBootstrap {
       customerTin: first.customerTin,
       customerName: first.customerName,
     };
-    if (kept.length === 0) {
+    // ADR-0284: the receipt is for what the customer paid, so the replacement is for what they paid
+    // less what the returns gave back in money (a voucher's or points' part is never paid back).
+    const refunded = returns.reduce(
+      (sum, row) => sum.plus(row.cash).plus(row.card).plus(row.transfer),
+      new Decimal(0),
+    );
+    const target = new Decimal(first.total).minus(refunded);
+    if (kept.length === 0 || target.lte(0)) {
       await tx.insert(edgeReceipts).values({
         ...common,
         op: 'CANCEL',
@@ -246,8 +283,9 @@ export class EbarimtService implements OnApplicationBootstrap {
       });
       return;
     }
-    const total = kept.reduce((sum, line) => sum.plus(line.total), new Decimal(0));
-    const vat = kept.reduce((sum, line) => sum.plus(line.vat), new Decimal(0));
+    const shown = scaleLines(kept, target);
+    const total = shown.reduce((sum, line) => sum.plus(line.total), new Decimal(0));
+    const vat = shown.reduce((sum, line) => sum.plus(line.vat), new Decimal(0));
     // The card and transfer parts are kept up to the new total, the rest is cash.
     const paidBy = (code: EbarimtPaymentCode) =>
       new Decimal(first.payments?.find((payment) => payment.code === code)?.amount ?? 0);
@@ -256,7 +294,7 @@ export class EbarimtService implements OnApplicationBootstrap {
     await tx.insert(edgeReceipts).values({
       ...common,
       op: 'ISSUE',
-      lines: kept,
+      lines: shown,
       payments: payments(total.minus(card).minus(transfer), card, transfer),
       total,
       vatTotal: vat,
@@ -839,12 +877,31 @@ export class EbarimtService implements OnApplicationBootstrap {
   }
 }
 
+/**
+ * The lines brought down to `target` (≤ their sum) in proportion to each line, money to 2 places,
+ * the last line taking what rounding leaves; each line's VAT in the same proportion (ADR-0284).
+ */
+export function scaleLines(lines: readonly EdgeReceiptLine[], target: Decimal): EdgeReceiptLine[] {
+  const full = lines.reduce((sum, line) => sum.plus(line.total), new Decimal(0));
+  if (lines.length === 0 || full.lte(0) || target.gte(full)) return [...lines];
+  let left = target;
+  return lines.map((line, index) => {
+    const was = new Decimal(line.total);
+    const total =
+      index === lines.length - 1 ? left : was.times(target).div(full).toDecimalPlaces(2);
+    left = left.minus(total);
+    const vat = was.gt(0)
+      ? new Decimal(line.vat).times(total).div(was).toDecimalPlaces(2)
+      : new Decimal(0);
+    return { ...line, total: total.toFixed(2), vat: vat.toFixed(2) };
+  });
+}
+
 function payments(
   cash: Decimal,
   card: Decimal,
   transfer: Decimal,
   voucher: Decimal = new Decimal(0),
-  points: Decimal = new Decimal(0),
 ): { code: EbarimtPaymentCode; amount: string }[] {
   const sums = new Map<EbarimtPaymentCode, Decimal>([
     ['CASH', cash],
@@ -852,7 +909,6 @@ function payments(
     ['BANK_TRANSFER', transfer],
   ]);
   sums.set(VOUCHER_PAYMENT_CODE, (sums.get(VOUCHER_PAYMENT_CODE) ?? new Decimal(0)).plus(voucher));
-  sums.set(LOYALTY_PAYMENT_CODE, (sums.get(LOYALTY_PAYMENT_CODE) ?? new Decimal(0)).plus(points));
   return [...sums]
     .filter(([, amount]) => amount.gt(0))
     .map(([code, amount]) => ({ code, amount: amount.toFixed(2) }));

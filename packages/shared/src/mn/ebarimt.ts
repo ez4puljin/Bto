@@ -33,9 +33,8 @@ export type EbarimtPaymentCode = (typeof EBARIMT_PAYMENT_CODES)[number];
 export const VOUCHER_PAYMENT_CODE: EbarimtPaymentCode = 'CASH';
 
 /**
- * The code a bonus card's points part of a till sale is sent under (ADR-0112): the receipt keeps
- * the full price and the points are a payment (owner 2026-10-28). TODO-VERIFY with the accountant
- * and ITC, like the voucher's.
+ * The code a bonus card's points part was sent under (ADR-0112). Since ADR-0284 (owner 2026-12-04)
+ * the points are taken off the receipt instead and this code is no longer used by the till.
  */
 export const LOYALTY_PAYMENT_CODE: EbarimtPaymentCode = 'CASH';
 

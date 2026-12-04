@@ -53,7 +53,7 @@ import { and, desc, eq, gte, ne, or, sql } from 'drizzle-orm';
 import { AppError, invalid, notFound } from '../../common/errors/app-error';
 import { EDGE_DB, type EdgeDb, type EdgeTx, inEdgeTransaction } from '../db/edge-db';
 import { edgeOutbox, edgeSales, edgeVoucherUses } from '../db/schema';
-import { EbarimtService } from '../ebarimt/ebarimt.service';
+import { EbarimtService, offReceipt } from '../ebarimt/ebarimt.service';
 import { TaxpayerClient } from '../ebarimt/taxpayer.client';
 import { CardAttemptsService } from './card-attempts.service';
 import { CreditGate } from './credit-gate.service';
@@ -378,7 +378,10 @@ export class CheckoutService {
         ? await this.taxpayers.lookup(request.buyer.tin)
         : null;
     const receiptType = buyer ? 'B2B' : 'B2C';
-    const issues = this.ebarimt.enabled && !customer;
+    // ADR-0284: the receipt is for what the customer pays after points and vouchers (owner 2026-12-04);
+    // nothing left to pay, no receipt.
+    const issues =
+      this.ebarimt.enabled && !customer && totals.total.gt(offReceipt(taken.paid, tenders.points));
     const settings = loaded.snapshot.settings;
     return inEdgeTransaction(this.db, async (tx) => {
       await this.assertExpiryCapacity(tx, loaded, request.lines, tillCode);
