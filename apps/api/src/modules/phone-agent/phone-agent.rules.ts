@@ -93,7 +93,8 @@ export const PHONE_LIMITS = {
   durationMax: 4 * 3_600,
   conversationIdMax: 100,
   queryMax: 100,
-  searchRows: 5,
+  /** Enough for a brand's flavours and sizes to be named together (the owner, 2026-12-04). */
+  searchRows: 8,
   quoteLines: 20,
   newProductsMax: 3,
   reasonMax: 500,
