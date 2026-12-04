@@ -255,7 +255,7 @@ export class PhoneToolsService implements OnModuleInit {
       case 'check_availability':
         return ready(await this.checkAvailability(parsed(tool, input.args)));
       case 'quote':
-        return ready(await this.quote(call, parsed(tool, input.args)));
+        return ready(await this.quote(line, call, parsed(tool, input.args)));
       case 'place_order':
         return this.placeOrder(line, input, parsed(tool, input.args));
       case 'order_status':
@@ -320,13 +320,16 @@ export class PhoneToolsService implements OnModuleInit {
   /**
    * The cart at today's wholesale prices, as the office's confirmation will price it again: a
    * preliminary total (answer 3) under a `quoteId` the order must name. Only a recognised store
-   * hears prices.
+   * hears prices: an unrecognised caller on a line that takes guest orders (ADR-0285) gets the
+   * same lines to hear back, without any amount.
    */
   private async quote(
+    line: PhoneLine,
     call: CallRow,
     args: { lines: { unitId: number; qty: string }[] },
   ): Promise<ToolResult> {
-    if (call.customerId === null) throw unknownCaller();
+    const guest = call.customerId === null;
+    if (guest && line.guestCustomerId === null) throw unknownCaller();
     const lines = args.lines.map((line) => ({
       productUnitId: line.unitId,
       qty: new Decimal(line.qty),
@@ -364,11 +367,16 @@ export class PhoneToolsService implements OnModuleInit {
         unitId: line.productUnitId,
         unit: product.units.find((unit) => unit.id === line.productUnitId)?.uomName ?? '',
         qty: line.qty.toString(),
-        total: line.result.total.toFixed(0),
+        ...(guest ? {} : { total: line.result.total.toFixed(0) }),
       };
     });
     return {
-      answer: { quoteId, preliminary: true, lines: spokenLines, total: quote.total.toFixed(0) },
+      answer: {
+        quoteId,
+        preliminary: true,
+        lines: spokenLines,
+        ...(guest ? { prices: false } : { total: quote.total.toFixed(0) }),
+      },
       meta: {
         quote_id: quoteId,
         quote_lines: lines.map((line) => ({
@@ -392,7 +400,12 @@ export class PhoneToolsService implements OnModuleInit {
     args: { quoteId: string; fulfilment?: 'PICKUP' | 'DELIVERY' | null; note?: string | null },
   ): Commit {
     return async (tx, call) => {
-      if (call.customerId === null) throw unknownCaller();
+      // An unrecognised caller's order is written on the line's guest customer until staff name
+      // the real one with the order's «Мэдээлэл» (ADR-0285): picked up, no address, no contact
+      // but the caller's number.
+      const guest = call.customerId === null;
+      const customerId = call.customerId ?? line.guestCustomerId;
+      if (customerId === null) throw unknownCaller();
       if (call.salesOrderId !== null) {
         throw new PhoneError('PHONE_ORDER_PLACED', `call ${call.id} already placed its order`);
       }
@@ -409,8 +422,8 @@ export class PhoneToolsService implements OnModuleInit {
       }
       const placement = await this.pipelines.phoneAiPlacement(tx);
       if (!placement) throw new PhoneError('PHONE_AI_CLOSED', 'no stage takes phone AI orders');
-      const address = await this.addresses.defaultAddress(call.customerId, tx);
-      const fulfilment = args.fulfilment ?? (address ? 'DELIVERY' : 'PICKUP');
+      const address = guest ? null : await this.addresses.defaultAddress(customerId, tx);
+      const fulfilment = guest ? 'PICKUP' : (args.fulfilment ?? (address ? 'DELIVERY' : 'PICKUP'));
       if (fulfilment === 'DELIVERY' && !address) {
         throw new PhoneError('PHONE_NO_DELIVERY_ADDRESS', 'the store has no default address');
       }
@@ -420,7 +433,7 @@ export class PhoneToolsService implements OnModuleInit {
         tx,
         actor,
         {
-          customerId: call.customerId,
+          customerId,
           pipelineId: placement.pipelineId,
           stageId: placement.stageId,
           fulfilment,
@@ -440,15 +453,18 @@ export class PhoneToolsService implements OnModuleInit {
         .update(phoneCalls)
         .set({ salesOrderId: orderId, orderNumber: number, outcome: 'ORDERED' })
         .where(eq(phoneCalls.id, call.id));
-      const customer = await this.calls.customerName(call.customerId, tx);
+      const customer = await this.calls.customerName(customerId, tx);
       await this.listener?.onPhoneOrder(tx, {
         callId: call.id,
         orderId,
         orderNumber: number,
-        customerId: call.customerId,
+        customerId,
         customerName: customer?.name ?? '',
       });
-      return { answer: { number, fulfilment, deliveryDate }, meta: { order_id: orderId } };
+      return {
+        answer: { number, fulfilment, deliveryDate, ...(guest ? { guest: true } : {}) },
+        meta: { order_id: orderId },
+      };
     };
   }
 

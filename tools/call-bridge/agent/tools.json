@@ -50,7 +50,7 @@
   {
     "type": "client",
     "name": "quote",
-    "description": "Price the whole cart at today's wholesale prices, recognised stores only. Answers quoteId, preliminary = true, lines (name, unit, qty, total) and total, in MNT. Read every line and the total back to the caller, say it is preliminary, and ask whether it is right.",
+    "description": "Price the whole cart at today's wholesale prices. For a recognised store it answers quoteId, preliminary = true, lines (name, unit, qty, total) and total, in MNT: read every line and the total back to the caller, say it is preliminary, and ask whether it is right. For an unrecognised caller on a line that takes guest orders it answers quoteId, lines (name, unit, qty) and prices = false, with no amounts: read every line back without any price and ask whether it is right.",
     "expects_response": true,
     "response_timeout_secs": 15,
     "parameters": {

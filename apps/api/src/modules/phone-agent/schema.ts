@@ -63,6 +63,11 @@ export const phoneLines = pgTable(
     schedule: jsonValue('schedule').notNull(),
     /** The agent's first sentence for this line; null = the agent's own configured greeting. */
     greeting: text('greeting'),
+    /**
+     * The customer an unrecognised caller's order is written on until staff name the real one
+     * (ADR-0285); null = unrecognised callers leave a callback and no order.
+     */
+    guestCustomerId: ref('guest_customer_id').references(() => customers.id),
     keyHash: text('key_hash').notNull(),
     lastSeenAt: at('last_seen_at'),
     createdBy: userRef('created_by').notNull(),
@@ -150,11 +155,6 @@ export const phoneCalls = pgTable(
     check(
       'phone_calls_conversation',
       sql`${t.elConversationId} IS NULL OR char_length(${t.elConversationId}) BETWEEN 1 AND ${lim(PHONE_LIMITS.conversationIdMax)}`,
-    ),
-    // An order belongs to a recognised caller's call (ADR-0232 #4).
-    check(
-      'phone_calls_order_customer',
-      sql`${t.salesOrderId} IS NULL OR ${t.customerId} IS NOT NULL`,
     ),
     check(
       'phone_calls_order_number',

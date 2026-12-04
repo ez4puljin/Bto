@@ -124051,7 +124051,7 @@
             "type": "object",
             "additionalProperties": true,
             "nullable": true,
-            "description": "call_id, caller_known, store_name, can_deliver, greeting, lessons"
+            "description": "call_id, caller_known, store_name, can_deliver, guest_orders, greeting, lessons"
           }
         },
         "required": [
@@ -124314,6 +124314,19 @@
             "type": "string",
             "nullable": true
           },
+          "guestCustomerId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The customer unrecognised callers’ orders are written on; null = none taken"
+          },
+          "guestCustomerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "guestCustomerCode": {
+            "type": "string",
+            "nullable": true
+          },
           "lastSeenAt": {
             "type": "string",
             "nullable": true,
@@ -124342,6 +124355,9 @@
           "active",
           "schedule",
           "greeting",
+          "guestCustomerId",
+          "guestCustomerName",
+          "guestCustomerCode",
           "lastSeenAt",
           "online",
           "workingHours",
@@ -124369,6 +124385,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "guestCustomerId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
           }
         },
         "required": [
@@ -124415,6 +124436,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "guestCustomerId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
           }
         }
       },

@@ -81,6 +81,7 @@ export class PhoneCallFlowService {
         caller_known: opened.customer !== null,
         store_name: opened.customer?.name ?? '',
         can_deliver: opened.canDeliver,
+        guest_orders: opened.customer === null && line.guestCustomerId !== null,
         greeting: line.greeting ?? '',
         lessons: await lessons,
       },

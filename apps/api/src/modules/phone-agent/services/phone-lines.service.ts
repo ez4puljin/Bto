@@ -6,6 +6,7 @@ import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid } from '../../../common/errors/app-error';
 import { type AuthContext, AuditService } from '../../identity';
+import { CustomersService } from '../../partners';
 import { PhoneError } from '../phone-agent.errors';
 import {
   emptySchedule,
@@ -23,6 +24,8 @@ export interface PhoneLine {
   active: boolean;
   schedule: PhoneSchedule;
   greeting: string | null;
+  /** Unrecognised callers' orders are written on this customer (ADR-0285); null = no such orders. */
+  guestCustomerId: number | null;
   lastSeenAt: Date | null;
   /** The station called within the last two minutes. */
   online: boolean;
@@ -34,6 +37,7 @@ export interface PhoneLineInput {
   name: string;
   schedule?: unknown;
   greeting?: string | null;
+  guestCustomerId?: number | null;
 }
 
 export interface PhoneLinePatch {
@@ -41,6 +45,7 @@ export interface PhoneLinePatch {
   active?: boolean;
   schedule?: unknown;
   greeting?: string | null;
+  guestCustomerId?: number | null;
 }
 
 type LineRow = typeof phoneLines.$inferSelect;
@@ -61,6 +66,7 @@ export class PhoneLinesService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly customers: CustomersService,
   ) {}
 
   async list(): Promise<PhoneLine[]> {
@@ -69,6 +75,17 @@ export class PhoneLinesService {
       .from(phoneLines)
       .orderBy(asc(phoneLines.name), asc(phoneLines.id));
     return rows.map(view);
+  }
+
+  /** The lines' guest customers (name and code), by customer id. */
+  async guests(lines: readonly PhoneLine[]): Promise<Map<number, { name: string; code: string }>> {
+    const ids = [...new Set(lines.flatMap((line) => line.guestCustomerId ?? []))];
+    return new Map(
+      (await this.customers.getMany(ids)).map((row) => [
+        row.id,
+        { name: row.name, code: row.code },
+      ]),
+    );
   }
 
   async get(id: number, executor: Db | Tx = this.db): Promise<PhoneLine> {
@@ -82,11 +99,20 @@ export class PhoneLinesService {
     const schedule =
       input.schedule === undefined ? emptySchedule() : checkedSchedule(input.schedule);
     const greeting = checkedGreeting(input.greeting ?? null);
+    const guestCustomerId = input.guestCustomerId ?? null;
     return inTransaction(this.db, async (tx) => {
+      if (guestCustomerId !== null) await this.customers.assertActive(tx, guestCustomerId);
       const [row] = await tx
         .insert(phoneLines)
         // The hash is replaced below, once the id is known: it covers the whole key.
-        .values({ name, schedule, greeting, keyHash: 'pending', createdBy: ctx.userId })
+        .values({
+          name,
+          schedule,
+          greeting,
+          guestCustomerId,
+          keyHash: 'pending',
+          createdBy: ctx.userId,
+        })
         .returning();
       if (!row) throw new Error('phone line not inserted');
       const key = newKey(row.id);
@@ -119,6 +145,12 @@ export class PhoneLinesService {
       if (patch.active !== undefined) changes.active = patch.active;
       if (patch.schedule !== undefined) changes.schedule = checkedSchedule(patch.schedule);
       if (patch.greeting !== undefined) changes.greeting = checkedGreeting(patch.greeting);
+      if (patch.guestCustomerId !== undefined) {
+        if (patch.guestCustomerId !== null) {
+          await this.customers.assertActive(tx, patch.guestCustomerId);
+        }
+        changes.guestCustomerId = patch.guestCustomerId;
+      }
       const [after] = await tx
         .update(phoneLines)
         .set(changes)
@@ -235,6 +267,7 @@ export function view(row: LineRow): PhoneLine {
     active: row.active,
     schedule: normalizeSchedule(row.schedule),
     greeting: row.greeting,
+    guestCustomerId: row.guestCustomerId,
     lastSeenAt: seen,
     online: seen !== null && Date.now() - seen.getTime() < PHONE_LIMITS.onlineSeconds * 1000,
     createdAt: row.createdAt,

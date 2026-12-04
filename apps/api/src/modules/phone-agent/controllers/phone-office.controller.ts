@@ -50,7 +50,10 @@ import { type PhoneLine, PhoneLinesService, staffAnswer } from '../services/phon
 const LINES = 'phone.lines.manage';
 const CALLS = 'phone.calls.read';
 
-const lineDto = (line: PhoneLine): PhoneLineDto => ({
+const lineDto = (
+  line: PhoneLine,
+  guests: ReadonlyMap<number, { name: string; code: string }>,
+): PhoneLineDto => ({
   id: line.id,
   name: line.name,
   active: line.active,
@@ -67,6 +70,11 @@ const lineDto = (line: PhoneLine): PhoneLineDto => ({
     })),
   },
   greeting: line.greeting,
+  guestCustomerId: line.guestCustomerId,
+  guestCustomerName:
+    line.guestCustomerId === null ? null : (guests.get(line.guestCustomerId)?.name ?? null),
+  guestCustomerCode:
+    line.guestCustomerId === null ? null : (guests.get(line.guestCustomerId)?.code ?? null),
   lastSeenAt: line.lastSeenAt?.toISOString() ?? null,
   online: line.online,
   workingHours: staffAnswer(line, new Date()),
@@ -123,7 +131,13 @@ export class PhoneLinesController {
   @RequirePermission(LINES)
   @ApiOkResponse({ type: [PhoneLineDto] })
   async list(): Promise<PhoneLineDto[]> {
-    return (await this.lines.list()).map(lineDto);
+    const lines = await this.lines.list();
+    const guests = await this.lines.guests(lines);
+    return lines.map((line) => lineDto(line, guests));
+  }
+
+  private async dto(line: PhoneLine): Promise<PhoneLineDto> {
+    return lineDto(line, await this.lines.guests([line]));
   }
 
   /** A new line, switched off; its key comes back this once and is never stored in the replay. */
@@ -139,8 +153,9 @@ export class PhoneLinesController {
       name: body.name,
       ...(body.schedule === undefined ? {} : { schedule: body.schedule }),
       greeting: body.greeting ?? null,
+      guestCustomerId: body.guestCustomerId ?? null,
     });
-    return { line: lineDto(line), key };
+    return { line: await this.dto(line), key };
   }
 
   /** The name, the working hours, the greeting, and on or off. */
@@ -152,12 +167,13 @@ export class PhoneLinesController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: PhoneLineUpdateRequestDto,
   ): Promise<PhoneLineDto> {
-    return lineDto(
+    return this.dto(
       await this.lines.update(ctx, id, {
         ...(body.name === undefined ? {} : { name: body.name }),
         ...(body.active === undefined ? {} : { active: body.active }),
         ...(body.schedule === undefined ? {} : { schedule: body.schedule }),
         ...(body.greeting === undefined ? {} : { greeting: body.greeting }),
+        ...(body.guestCustomerId === undefined ? {} : { guestCustomerId: body.guestCustomerId }),
       }),
     );
   }
@@ -173,7 +189,7 @@ export class PhoneLinesController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<PhoneLineCreatedDto> {
     const { line, key } = await this.lines.rotateKey(ctx, id);
-    return { line: lineDto(line), key };
+    return { line: await this.dto(line), key };
   }
 }
 

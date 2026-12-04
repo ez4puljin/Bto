@@ -1244,4 +1244,91 @@ describe('the phone AI order line (ADR-0232)', () => {
     // Without phone.calls.read, nothing of what the line learns.
     await http().get('/api/v1/phone-lessons').set(bearer(office)).expect(403);
   });
+  it('takes an unrecognised caller’s order on the line’s guest customer, without prices (ADR-0285)', async () => {
+    const guest = await partnersApi(app, office).customer({ name: 'Утасны бүртгэлгүй захиалга' });
+    // Only an active customer can stand in; a line without one keeps refusing (the test above).
+    await setLine({ guestCustomerId: 999_999_999 }).expect(404);
+    const line = (await setLine({ guestCustomerId: guest.id }).expect(200)).body as {
+      guestCustomerId: number;
+      guestCustomerName: string;
+    };
+    expect(line).toMatchObject({ guestCustomerId: guest.id, guestCustomerName: guest.name });
+    const before = Number(await phoneOrders());
+    const phone = uniquePhone();
+    const call = await answered(phone);
+    expect(call.dynamicVariables).toMatchObject({ caller_known: false, guest_orders: true });
+    // A recognised store is never a guest.
+    expect((await answered(storePhone)).dynamicVariables).toMatchObject({ guest_orders: false });
+    const quoted = (
+      await station()
+        .tool(call.callId, 'quote', 1, { lines: [{ unitId: unitOf(cola, 'BOX').id, qty: 2 }] })
+        .expect(200)
+    ).body as { answer: Record<string, unknown> & { quoteId: string } };
+    // The lines to read back, and not one amount.
+    expect(quoted.answer).toEqual({
+      quoteId: expect.any(String),
+      preliminary: true,
+      prices: false,
+      lines: [
+        {
+          productId: cola.id,
+          name: cola.name,
+          unitId: unitOf(cola, 'BOX').id,
+          unit: expect.any(String),
+          qty: '2',
+        },
+      ],
+    });
+    const place = (seq: number) =>
+      station().tool(call.callId, 'place_order', seq, {
+        quoteId: quoted.answer.quoteId,
+        fulfilment: 'DELIVERY',
+        note: 'Бүртгэлгүй дугаар',
+      });
+    // «No order without yes» holds for a guest too.
+    expect((await place(2).expect(409)).body).toMatchObject({ code: 'PHONE_ORDER_NOT_CONFIRMED' });
+    await station()
+      .events(call.callId, [
+        { seq: 3, role: 'AGENT', text: 'Хоёр хайрцаг кола. Зөв үү?' },
+        { seq: 4, role: 'USER', text: 'Тийм' },
+      ])
+      .expect(200);
+    const placed = (await place(5).expect(200)).body as { answer: Record<string, unknown> };
+    expect(placed.answer).toMatchObject({
+      number: expect.any(String),
+      fulfilment: 'PICKUP',
+      guest: true,
+    });
+    expect(Number(await phoneOrders())).toBe(before + 1);
+    const order = await sql.query(
+      `SELECT status, channel, customer_id::text, fulfilment, address_id::text, contact_phone, note
+         FROM sales_orders WHERE number = $1`,
+      [placed.answer.number],
+    );
+    // A draft on the guest customer, picked up, with the caller's number for the ring back.
+    expect(order.rows[0]).toEqual({
+      status: 'DRAFT',
+      channel: 'PHONE_AI',
+      customer_id: String(guest.id),
+      fulfilment: 'PICKUP',
+      address_id: null,
+      contact_phone: phone,
+      note: 'Бүртгэлгүй дугаар',
+    });
+    // The call stays an unrecognised caller's, with its order.
+    const stored = await sql.query(
+      'SELECT customer_id::text, order_number, outcome FROM phone_calls WHERE id = $1',
+      [call.callId],
+    );
+    expect(stored.rows[0]).toEqual({
+      customer_id: null,
+      order_number: placed.answer.number,
+      outcome: 'ORDERED',
+    });
+    // Still no status of anyone's orders for a stranger.
+    const status = await station().tool(call.callId, 'order_status', 6, {}).expect(409);
+    expect(status.body).toMatchObject({ code: 'PHONE_CALLER_UNKNOWN' });
+    await station().end(call.callId, { reason: 'COMPLETED', durationS: 30 }).expect(200);
+    await setLine({ guestCustomerId: null }).expect(200);
+  });
 });
