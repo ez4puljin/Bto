@@ -326,6 +326,25 @@
   html[data-app='pos'] [data-slot='dialog-title'] {
     padding-right: 3.5rem;
   }
+  /*
+   * The till answers at once (owner 2026-12-04: Chrome on the till laptop stuttered as «Борлуулалтын
+   * түүх» and the other dialogs opened and closed). The overlay's blur repaints the whole window on
+   * every frame of the fade, which Chrome on a laptop's power-saving graphics cannot keep up with:
+   * the kiosk draws no blur, and what opens and closes (a dialog, its overlay, a menu: Radix's
+   * `data-state`) appears and goes at once, as reduced motion does; its animation still ends, so
+   * the dialog still unmounts. Spinners keep turning.
+   */
+  html[data-app='pos'] *,
+  html[data-app='pos'] ::before,
+  html[data-app='pos'] ::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html[data-app='pos'] [data-state] {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
   /* An error above a list sits a gap away from its card. */
   [data-slot='alert'] + [data-slot='list-card'] {
     margin-top: 1rem;
