@@ -8,6 +8,7 @@ that bridge; Bto's side is `apps/api/src/modules/phone-agent` (docs/modules/phon
 |---|---|---|
 | `android/` | the app on the line's phone: the default phone app (dialer role), answers calls and carries their audio | stage 0: the probe; the real app is stage 3 |
 | `windows/` | the PC side: asks Bto whether to answer, holds the ElevenLabs conversation, plays and records the audio, forwards the agent's tools to Bto, stores the transcript, measures the response time | stage 2: test calls through the PC's headset (`local`); stage 3: the Android phone's LAN link (protocol v1) and the `bluetooth` audio mode (Phone Link + VB-Cable) |
+| `linux/` | the bridge on the Linux server itself (`pipewire` mode, 2026-12-04, the owner: no PC; the SIM's phone stays beside the server): the server's Bluetooth is the phone's hands-free unit through PipeWire (`../windows/btobridge/pipewire.py`); `install.sh` installs a user service | stage 3 without a PC |
 | `agent/` | the ElevenLabs agent as code: settings, the Mongolian prompt, the 8 client tools, and the script that pushes them | stage 2 |
 
 - Install and test calls: `windows/README.md`, for the owner `windows/README.mn.md`.

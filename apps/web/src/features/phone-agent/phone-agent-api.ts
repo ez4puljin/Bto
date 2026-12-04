@@ -40,6 +40,15 @@ export function usePhoneLines() {
 }
 
 /**
+ * The install line of the call bridge on the server itself (`tools/call-bridge/linux/install.sh`,
+ * the owner 2026-12-04: the line's phone beside the server, no PC): pasted into the server's
+ * terminal as its own user. The phone is then paired to the server's Bluetooth.
+ */
+export function callBridgeServerLine(key: string): string {
+  return `bash ~/bto/tools/call-bridge/linux/install.sh --key '${key}'`;
+}
+
+/**
  * The install line of the Windows call bridge (`tools/call-bridge/windows/install.ps1`, ADR-0232):
  * pasted into an ordinary PowerShell window (not administrator) on the PC beside the phone.
  */

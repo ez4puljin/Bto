@@ -405,6 +405,9 @@ def _ip(connection: Any) -> str:
 def lan_address(server: str) -> str | None:
     """This PC's address on the LAN the server is on (the route the OS would take to it)."""
     host = urlparse(server).hostname or "192.168.1.250"
+    if host in ("127.0.0.1", "localhost", "::1"):
+        # The bridge on the server itself (`pipewire` mode): the route to the LAN, not loopback.
+        host = "192.168.1.1"
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.connect((host, 80))

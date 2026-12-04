@@ -914,6 +914,10 @@ def open_audio(config: Config) -> AudioPort:
         return LocalAudio(config.input_device, config.output_device)
     if config.mode == "bluetooth":
         return BluetoothAudio(config.call_output_device, config.agent_output_device)
+    if config.mode == "pipewire":
+        from .pipewire import PipeWireAudio  # noqa: PLC0415 - Linux only
+
+        return PipeWireAudio(config.phone_bt_address)
     # ADR-0232 #13 A: a USB sound card wired to the phone. Not built: the owner bought no parts
     # (2026-11-20). It would be DeviceAudio(_InputCapture(cable_input_device),
     # _Playback(cable_output_device)).

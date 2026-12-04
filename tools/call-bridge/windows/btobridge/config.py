@@ -14,10 +14,11 @@ from typing import Any
 #: line's phone is paired to the PC with Windows Phone Link, the call's audio is captured by WASAPI
 #: loopback and the agent's voice goes into VB-Cable, Phone Link's microphone. `cable` (#13 A, a
 #: USB sound card wired to the phone) needs parts the owner did not buy (2026-11-20): only its seam
-#: and settings exist.
-MODES = ("local", "cable", "bluetooth")
+#: and settings exist. `pipewire` (2026-12-04, the owner: no PC beside the phone) runs on the Linux
+#: server: the phone is the server's Bluetooth headset through PipeWire (`pipewire.py`).
+MODES = ("local", "cable", "bluetooth", "pipewire")
 #: The modes in which the background task listens for the line's Android phone.
-PHONE_MODES = ("cable", "bluetooth")
+PHONE_MODES = ("cable", "bluetooth", "pipewire")
 
 #: The VB-Cable playback side: whatever plays into it is what Phone Link's microphone hears.
 VB_CABLE_INPUT = "CABLE Input"
@@ -69,6 +70,8 @@ class Config:
     #: cable (not built): the USB sound card's input (the phone's earpiece) and output (its mic).
     cable_input_device: int | str | None = None
     cable_output_device: int | str | None = None
+    #: pipewire: the phone's Bluetooth address («AA:BB:CC:DD:EE:FF»); None: the only Bluetooth call.
+    phone_bt_address: str | None = None
     #: Silence the caller's side while the agent speaks (and `echo_gate_hangover_ms` after), for an
     #: echo `calibrate` measured. Half duplex: the caller cannot talk over the agent then.
     echo_gate: bool = False

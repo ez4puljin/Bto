@@ -37,7 +37,7 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { useCreateParam } from '@/lib/use-create-param';
 import {
-  callBridgeInstallLine,
+  callBridgeServerLine,
   type PhoneLine,
   usePhoneLineMutations,
   usePhoneLines,
@@ -72,7 +72,7 @@ export function PhoneLinesPage() {
   const none = <span className="text-muted-foreground">{t('phoneAgent.lines.none')}</span>;
 
   const showKey = (name: string, key: string) =>
-    setShown({ name, line: callBridgeInstallLine(window.location.origin, key) });
+    setShown({ name, line: callBridgeServerLine(key) });
 
   const toggle = (line: PhoneLine, active: boolean) => {
     void action.run(async () => {
@@ -186,7 +186,7 @@ export function PhoneLinesPage() {
       <OneTimeCodeDialog
         open={shown !== null}
         title={t('phoneAgent.lines.keyTitle')}
-        description={t('phoneAgent.lines.keyDescription', { name: shown?.name ?? '' })}
+        description={t('phoneAgent.lines.keyDescriptionServer', { name: shown?.name ?? '' })}
         code={shown?.line ?? ''}
         onClose={() => setShown(null)}
       />

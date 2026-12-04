@@ -75,11 +75,12 @@ describe('phone lines screen', () => {
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText(mn.phoneAgent.lines.fields.name), LINE.name);
     await user.click(within(dialog).getByRole('button', { name: mn.common.save }));
-    const shown = await screen.findByText(/install\.ps1/);
+    // The bridge runs on the server beside the line's phone (2026-12-04): no PC.
+    const shown = await screen.findByText(/install\.sh/);
     expect(shown.textContent).toBe(
-      `[Net.ServicePointManager]::SecurityProtocol='Tls12'; & ([scriptblock]::Create((irm https://raw.githubusercontent.com/ez4puljin/Bto/main/tools/call-bridge/windows/install.ps1))) -Server '${window.location.origin}' -Key 'bpl_3_secret'`,
+      "bash ~/bto/tools/call-bridge/linux/install.sh --key 'bpl_3_secret'",
     );
-    expect(screen.getByText(mn.phoneAgent.lines.keyDescription)).toBeInTheDocument();
+    expect(screen.getByText(mn.phoneAgent.lines.keyDescriptionServer)).toBeInTheDocument();
   });
 
   it('saves the working hours and the greeting in the api shape', async () => {
