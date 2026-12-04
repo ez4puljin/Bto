@@ -6,7 +6,7 @@ import { agentBody, KEYWORDS_MAX, keywordList, loadAgent, push } from './push.mj
 
 const KEY = 'test-key-not-real';
 
-function fakeProvider({ existing = {}, heldVoice = null } = {}) {
+function fakeProvider({ existing = {}, heldVoice = null, voicesDenied = false } = {}) {
   const calls = [];
   let next = 1;
   const fetchImpl = async (url, init) => {
@@ -25,6 +25,11 @@ function fakeProvider({ existing = {}, heldVoice = null } = {}) {
     if (init.method === 'POST' && pathname === '/v1/convai/tools')
       return json({ id: `tool_${next++}` });
     if (init.method === 'PATCH') return json({ id: 'x' });
+    if (voicesDenied && pathname === '/v2/voices') {
+      return new Response(JSON.stringify({ detail: { status: 'missing_permissions' } }), {
+        status: 401,
+      });
+    }
     if (init.method === 'GET' && pathname === '/v2/voices') {
       return json({
         voices: heldVoice ? [{ voice_id: heldVoice, name: searchParams.get('search') }] : [],
@@ -165,4 +170,17 @@ test('the recogniser’s keywords stay within the provider’s limits', () => {
     () => keywordList(Array.from({ length: KEYWORDS_MAX + 1 }, (_, index) => `үг${index}`)),
     /at most 50/,
   );
+});
+
+test('a key without the voice permission still pushes the agent, with its present voice', async () => {
+  const { calls, fetchImpl } = fakeProvider({ voicesDenied: true });
+  const lines = [];
+  await push({
+    fetchImpl,
+    env: { ELEVENLABS_API_KEY: KEY, ELEVENLABS_AGENT_ID: 'agent_1' },
+    log: (l) => lines.push(l),
+  });
+  const patched = calls.find((c) => c.path === '/v1/convai/agents/agent_1');
+  assert.equal(patched.body.conversation_config.tts.voice_id, undefined);
+  assert.ok(lines.some((line) => line.startsWith('voice: not chosen')));
 });

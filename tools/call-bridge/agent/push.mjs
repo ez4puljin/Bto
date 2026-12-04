@@ -229,7 +229,17 @@ export async function push({ fetchImpl = fetch, env = process.env, argv = [], lo
 
   let voiceId = options.voice;
   if (!voiceId && !loaded.agent.conversation_config.tts.voice_id && pick) {
-    voiceId = await pickVoice(call, pick, log);
+    // The voice is never worth a failed push: a key without the voice permissions keeps the
+    // agent's present voice and says what to allow.
+    try {
+      voiceId = await pickVoice(call, pick, log);
+    } catch (error) {
+      if (!(error instanceof ProviderError)) throw error;
+      log(
+        `voice: not chosen (${error.message.slice(0, 160)}). The agent keeps its present voice. ` +
+          'Give the API key the «Voices» permission (read and write) and push again.',
+      );
+    }
   }
   const body = agentBody(loaded, toolIds, options.llm, options.asr, voiceId);
   const agentId = env.ELEVENLABS_AGENT_ID;
