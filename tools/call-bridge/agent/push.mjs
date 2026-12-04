@@ -7,10 +7,12 @@
 // The first time (no ELEVENLABS_AGENT_ID in the environment) it creates the agent and prints its
 // id: put it in deploy/store/.env as ELEVENLABS_AGENT_ID. Afterwards the same command updates that
 // agent in place. Options:
-//   --llm <model>   another LLM for this push (agent.json has claude-sonnet-5-5; claude-haiku-4-5
-//                   is the faster one to switch back to)
+//   --llm <model>   another LLM for this push (agent.json has claude-opus-5-5; claude-sonnet-5-5
+//                   and claude-haiku-4-5 are the faster ones to switch back to)
 //   --asr <id>      another speech recogniser for this push (agent.json has scribe_realtime; the
 //                   provider also lists scribe_v3_live)
+//   --voice <id>    this voice for this push (an id from the account or from --voices)
+//   --voices        list the voice library's candidates for _voice_pick and push nothing
 //   --dry-run       print what would be sent (no key needed, nothing sent)
 //
 // The tools are workspace tools (POST/PATCH /v1/convai/tools), found again by their name; the agent
@@ -63,7 +65,7 @@ export function keywordList(keywords) {
   return kept;
 }
 
-export function agentBody({ agent, prompt, keywords = [] }, toolIds, llm, asr) {
+export function agentBody({ agent, prompt, keywords = [] }, toolIds, llm, asr, voiceId = null) {
   const body = clean(structuredClone(agent));
   const settings = body.conversation_config.agent.prompt;
   settings.prompt = prompt.trim();
@@ -71,16 +73,63 @@ export function agentBody({ agent, prompt, keywords = [] }, toolIds, llm, asr) {
   if (llm) settings.llm = llm;
   body.conversation_config.asr.keywords = keywordList(keywords);
   if (asr) body.conversation_config.asr.provider = asr;
+  if (voiceId) body.conversation_config.tts.voice_id = voiceId;
   return body;
 }
 
+/** The voice library's voices for a pick, best first: those verified in the pick's language,
+ *  then by use in the last year (the most used voices are the ones people found natural). */
+export function rankVoices(voices, language) {
+  const verified = (voice) =>
+    (voice.verified_languages ?? []).some((entry) => entry?.language === language) ? 1 : 0;
+  return [...voices].sort(
+    (a, b) =>
+      verified(b) - verified(a) ||
+      (b.usage_character_count_1y ?? 0) - (a.usage_character_count_1y ?? 0),
+  );
+}
+
+async function sharedCandidates(call, pick) {
+  const query = new URLSearchParams({
+    language: pick.language,
+    gender: pick.gender,
+    page_size: '50',
+    include_custom_rates: 'false',
+    include_live_moderated: 'false',
+  });
+  const page = await call('GET', `/v1/shared-voices?${query}`);
+  return rankVoices(page?.voices ?? [], pick.language);
+}
+
+/** The voice of agent.json's _voice_pick: the one the account already holds under the pick's
+ *  name, else the best library voice, added to the account under that name. */
+async function pickVoice(call, pick, log) {
+  const mine = await call('GET', `/v2/voices?${new URLSearchParams({ search: pick.name })}`);
+  const held = (mine?.voices ?? []).find((voice) => voice?.name === pick.name);
+  if (held) return held.voice_id;
+  const [best] = await sharedCandidates(call, pick);
+  if (!best) {
+    log(`voice: no ${pick.gender} ${pick.language} voice in the library, default voice kept`);
+    return null;
+  }
+  const added = await call(
+    'POST',
+    `/v1/voices/add/${encodeURIComponent(best.public_owner_id)}/${encodeURIComponent(best.voice_id)}`,
+    { new_name: pick.name },
+  );
+  log(`voice: «${best.name}» added to the account as «${pick.name}»`);
+  return added?.voice_id ?? best.voice_id;
+}
+
 function parseArgs(argv) {
-  const options = { llm: null, asr: null, dryRun: false };
+  const options = { llm: null, asr: null, voice: null, voices: false, dryRun: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--dry-run') options.dryRun = true;
     else if (arg === '--llm') options.llm = argv[(index += 1)] ?? null;
     else if (arg === '--asr') options.asr = argv[(index += 1)] ?? null;
+    else if (arg === '--voice') options.voice = argv[(index += 1)] ?? null;
+    else if (arg === '--voices') options.voices = true;
     else throw new Error(`unknown option ${arg}`);
   }
   return options;
@@ -148,6 +197,18 @@ export async function push({ fetchImpl = fetch, env = process.env, argv = [], lo
   if (!key)
     throw new Error('ELEVENLABS_API_KEY is not set (run: set -a; . deploy/store/.env; set +a)');
   const call = client(fetchImpl, env.ELEVENLABS_BASE_URL || DEFAULT_BASE, key);
+  const pick = loaded.agent._voice_pick;
+
+  if (options.voices) {
+    if (!pick) throw new Error('agent.json has no _voice_pick');
+    for (const voice of (await sharedCandidates(call, pick)).slice(0, 15)) {
+      log(
+        `${voice.voice_id}  ${voice.name} (${voice.accent ?? '-'}, ${voice.age ?? '-'}; ` +
+          `${voice.usage_character_count_1y ?? 0} chars/year)  ${voice.preview_url ?? ''}`,
+      );
+    }
+    return null;
+  }
 
   const toolIds = [];
   for (const tool of loaded.tools) {
@@ -166,11 +227,18 @@ export async function push({ fetchImpl = fetch, env = process.env, argv = [], lo
     }
   }
 
-  const body = agentBody(loaded, toolIds, options.llm, options.asr);
+  let voiceId = options.voice;
+  if (!voiceId && !loaded.agent.conversation_config.tts.voice_id && pick) {
+    voiceId = await pickVoice(call, pick, log);
+  }
+  const body = agentBody(loaded, toolIds, options.llm, options.asr, voiceId);
   const agentId = env.ELEVENLABS_AGENT_ID;
   if (agentId) {
     await call('PATCH', `/v1/convai/agents/${encodeURIComponent(agentId)}`, body);
-    log(`agent ${agentId}: updated (llm ${body.conversation_config.agent.prompt.llm})`);
+    log(
+      `agent ${agentId}: updated (llm ${body.conversation_config.agent.prompt.llm}, ` +
+        `voice ${body.conversation_config.tts.voice_id ?? 'default'})`,
+    );
     return agentId;
   }
   const created = await call('POST', '/v1/convai/agents/create', body);
