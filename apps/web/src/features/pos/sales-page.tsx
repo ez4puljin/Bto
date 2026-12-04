@@ -1,6 +1,6 @@
 import { EBARIMT_STATUSES, SALE_KINDS } from '@tugeel/shared/pos';
 import { ReceiptText } from 'lucide-react';
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import {
@@ -23,7 +23,7 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DateRangeFilter } from '@/features/finance/date-range-filter';
 import type { ColumnSpec } from '@/lib/column-layout';
-import { formatUbDateTime } from '@/lib/dayjs';
+import { formatUbDateTime, ubTodayDate } from '@/lib/dayjs';
 import { formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { hrefWithParam, useSetParam } from '@/lib/search-params';
@@ -85,6 +85,16 @@ export function PosSalesPage() {
   const tillId = Number.parseInt(params.get('tillId') ?? '', 10) || undefined;
   const cashierUserId = Number.parseInt(params.get('cashierUserId') ?? '', 10) || undefined;
   const shiftId = Number.parseInt(params.get('shiftId') ?? '', 10) || undefined;
+  // Opened with no filter at all (the menu's link), the list shows today's sales (owner
+  // 2026-12-04); clearing the dates afterwards shows every day.
+  const openedBare = useRef(params.size === 0);
+  useEffect(() => {
+    // Only the first open: a later empty URL is the user's own «clear».
+    if (!openedBare.current) return;
+    openedBare.current = false;
+    const today = ubTodayDate();
+    setParams(new URLSearchParams({ from: today, to: today }), { replace: true });
+  }, [setParams]);
   const from = params.get('from') ?? undefined;
   const to = params.get('to') ?? undefined;
   const openId = Number.parseInt(params.get('sale') ?? '', 10);

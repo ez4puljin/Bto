@@ -29,6 +29,11 @@ export function ubInstant(date: string, time: string): string {
   return dayjs.tz(`${date}T${time}`, BUSINESS_TZ).toISOString();
 }
 
+/** Today's date in Ulaanbaatar, `YYYY-MM-DD` (a date filter's default). */
+export function ubTodayDate(): string {
+  return dayjs().tz(BUSINESS_TZ).format('YYYY-MM-DD');
+}
+
 /** Today in Ulaanbaatar with its weekday, e.g. "2026-10-13, Мягмар" (the home page). */
 export function formatUbToday(): string {
   return dayjs().tz(BUSINESS_TZ).format('YYYY-MM-DD, dddd');
