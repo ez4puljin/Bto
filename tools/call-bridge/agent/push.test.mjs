@@ -6,7 +6,7 @@ import { agentBody, KEYWORDS_MAX, keywordList, loadAgent, push } from './push.mj
 
 const KEY = 'test-key-not-real';
 
-function fakeProvider({ existing = {} } = {}) {
+function fakeProvider({ existing = {}, heldVoice = null } = {}) {
   const calls = [];
   let next = 1;
   const fetchImpl = async (url, init) => {
@@ -25,6 +25,30 @@ function fakeProvider({ existing = {} } = {}) {
     if (init.method === 'POST' && pathname === '/v1/convai/tools')
       return json({ id: `tool_${next++}` });
     if (init.method === 'PATCH') return json({ id: 'x' });
+    if (init.method === 'GET' && pathname === '/v2/voices') {
+      return json({
+        voices: heldVoice ? [{ voice_id: heldVoice, name: searchParams.get('search') }] : [],
+      });
+    }
+    if (init.method === 'GET' && pathname === '/v1/shared-voices') {
+      assert.equal(searchParams.get('language'), 'mn');
+      assert.equal(searchParams.get('gender'), 'female');
+      return json({
+        voices: [
+          { voice_id: 'v_a', public_owner_id: 'owner_a', name: 'A', usage_character_count_1y: 900 },
+          {
+            voice_id: 'v_b',
+            public_owner_id: 'owner_b',
+            name: 'B',
+            usage_character_count_1y: 100,
+            verified_languages: [{ language: 'mn' }],
+          },
+        ],
+      });
+    }
+    if (init.method === 'POST' && pathname.startsWith('/v1/voices/add/')) {
+      return json({ voice_id: 'v_added' });
+    }
     if (init.method === 'POST' && pathname === '/v1/convai/agents/create') {
       return json({ agent_id: 'agent_new' });
     }
@@ -44,8 +68,8 @@ test('creates the tools and the agent the first time and prints the id, never th
   const prompt = created.body.conversation_config.agent.prompt;
   assert.equal(prompt.tool_ids.length, 8);
   assert.ok(prompt.tool_ids.includes('tool_old'));
-  // Sonnet since the owner's decision of 2026-11-20, thinking off for the latency.
-  assert.equal(prompt.llm, 'claude-sonnet-5-5');
+  // Opus since the owner's decision of 2026-12-04, thinking off for the latency.
+  assert.equal(prompt.llm, 'claude-opus-5-5');
   assert.equal(prompt.thinking_budget, 0);
   assert.ok(prompt.prompt.startsWith('# Үүрэг'));
   const asr = created.body.conversation_config.asr;
@@ -54,17 +78,22 @@ test('creates the tools and the agent the first time and prints the id, never th
   assert.equal(asr.provider, 'scribe_realtime');
   assert.equal(created.body.conversation_config.turn.turn_eagerness, 'normal');
   assert.equal(created.body._asr, undefined);
-  assert.equal(created.body.conversation_config.tts.voice_id, undefined);
+  // The female Mongolian voice of _voice_pick, added from the library under its name.
+  assert.equal(created.body.conversation_config.tts.voice_id, 'v_added');
+  assert.equal(created.body._voice_pick, undefined);
+  const added = calls.find((c) => c.path.startsWith('/v1/voices/add/'));
+  assert.equal(added.path, '/v1/voices/add/owner_b/v_b');
+  assert.equal(added.body.new_name, 'Bto line (mn, female)');
   assert.equal(created.body._llm, undefined);
   assert.equal(
     created.body.conversation_config.agent.first_message,
-    'Сайн байна уу, Оргил бөөний төвийн захиалгын AI туслах байна. Яриа бичигдэж байгаа. Юугаар туслах вэ?',
+    'Сайн байна уу, Оргил бөөний төвийн захиалгын AI туслах байна. Юугаар туслах вэ?',
   );
   assert.equal(calls.filter((c) => c.method === 'PATCH').length, 1); // end_call existed
 });
 
 test('updates the agent in place when its id is set, with another LLM on request', async () => {
-  const { calls, fetchImpl } = fakeProvider();
+  const { calls, fetchImpl } = fakeProvider({ heldVoice: 'v_held' });
   await push({
     fetchImpl,
     env: { ELEVENLABS_API_KEY: KEY, ELEVENLABS_AGENT_ID: 'agent_1' },
@@ -75,6 +104,9 @@ test('updates the agent in place when its id is set, with another LLM on request
   assert.equal(patched.method, 'PATCH');
   assert.equal(patched.body.conversation_config.agent.prompt.llm, 'claude-haiku-4-5');
   assert.equal(patched.body.conversation_config.asr.provider, 'scribe_v3_live');
+  // The voice the account already holds under the pick's name: nothing added again.
+  assert.equal(patched.body.conversation_config.tts.voice_id, 'v_held');
+  assert.ok(!calls.some((c) => c.path.startsWith('/v1/voices/add/')));
   assert.ok(!calls.some((c) => c.path === '/v1/convai/agents/create'));
 });
 
