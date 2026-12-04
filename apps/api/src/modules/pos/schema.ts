@@ -23,6 +23,7 @@ import {
   LOYALTY_MEMBER_STATUSES,
   RECEIPT_TEMPLATE_KINDS,
   RECEIPT_TEMPLATE_LIMITS,
+  type PaymentHandover,
   type ReceiptLayout,
 } from '@tugeel/shared/pos';
 import { REG_NO_MAX_LENGTH } from '@tugeel/shared/taxpayer';
@@ -922,6 +923,8 @@ export const posPaymentTypes = pgTable(
     status: text('status', { enum: POS_STATUSES }).notNull().default('ACTIVE'),
     /** ADR-0208: the bank card terminal the till drives for this CARD type; null: keyed by hand. */
     terminal: text('terminal', { enum: CARD_TERMINALS }),
+    /** A TRANSFER type: where the cashier hands its money on (owner 2026-12-04); null: not set. */
+    handover: jsonValue('handover').$type<PaymentHandover | null>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -929,6 +932,10 @@ export const posPaymentTypes = pgTable(
     check(
       'pos_payment_types_terminal',
       sql`${t.terminal} IS NULL OR (${t.kind} = 'CARD' AND ${inList(t.terminal, CARD_TERMINALS)})`,
+    ),
+    check(
+      'pos_payment_types_handover',
+      sql`${t.handover} IS NULL OR (${t.kind} = 'TRANSFER' AND jsonb_typeof(${t.handover}) = 'object')`,
     ),
     uniqueIndex('pos_payment_types_name').on(t.name),
     uniqueIndex('pos_payment_types_one_cash')

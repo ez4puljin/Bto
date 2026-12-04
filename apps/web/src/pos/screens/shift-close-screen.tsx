@@ -1,15 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Decimal } from '@tugeel/shared/money';
 import {
+  DENOMINATIONS,
   type EdgeSession,
   type EdgeShiftCloseRequest,
   type EdgeShiftSummary,
   POS_LIMITS,
   cashVariance,
+  denominationTotal,
   handoverAmount,
 } from '@tugeel/shared/pos';
 import { cn } from 'cn';
-import { LogOut } from 'lucide-react';
+import { Landmark, LogOut, Printer } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -18,10 +20,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { formatUbDateTime } from '@/lib/dayjs';
-import { formatCount, formatTugrik } from '@/lib/money';
+import { formatCount, formatMnt, formatTugrik } from '@/lib/money';
 import { fieldMoney, parseMoney, wireMoney } from '../amounts';
+import { CardSettlement } from '../components/day-summary-dialog';
+import { COUNT_DIGITS, countOf } from '../notes';
 import { KioskHeader } from '../components/kiosk-header';
 import { KioskAlert } from '../components/layout';
+import { usePrint } from '../components/print-context';
+import { type ShiftClosePrint, type ShiftTransfer, transfersOf } from '../shift-close';
 import { useCredentials, useKiosk } from '../kiosk-context';
 import { typeDigits } from '../keys';
 import { useProblemText } from '../messages';
@@ -76,6 +82,111 @@ function VarianceTile({ variance }: { variance: Decimal | null }) {
 }
 
 /**
+ * The shift's figures as the day summary shows them (owner 2026-12-04): the sales and how many
+ * went on credit, every payment type's money, the returns and the cash the drawer should hold.
+ */
+function ShiftFigures({ shift }: { shift: EdgeShiftSummary }) {
+  const { t } = useTranslation();
+  const payments = shift.payments ?? [];
+  const credit = shift.creditSales && shift.creditSales !== '0.00' ? shift.creditSales : null;
+  return (
+    <dl className="divide-y divide-border">
+      <Figure label={t('pos.fields.openingFloat')} value={formatTugrik(shift.openingFloat)} />
+      <Figure label={t('pos.fields.salesCount')} value={formatCount(shift.salesCount)} />
+      <Figure
+        label={t('posKiosk.shiftClose.creditCount')}
+        value={t('posKiosk.shiftClose.creditCountValue', {
+          count: shift.creditCount ?? 0,
+          amount: formatTugrik(credit ?? '0'),
+        })}
+      />
+      {payments.length ? (
+        payments.map((payment) => (
+          <Figure
+            key={`${payment.paymentTypeId ?? payment.kind}:${payment.name}`}
+            label={payment.name}
+            value={formatTugrik(payment.net)}
+          />
+        ))
+      ) : (
+        <>
+          <Figure label={t('pos.fields.cashSales')} value={formatTugrik(shift.cashSales)} />
+          <Figure label={t('pos.fields.cardSales')} value={formatTugrik(shift.cardSales)} />
+        </>
+      )}
+      <Figure label={t('pos.fields.salesTotal')} value={formatTugrik(shift.total)} />
+      {shift.returnsCount ? (
+        <Figure
+          label={t('posKiosk.z.returns', { count: shift.returnsCount })}
+          value={`−${formatTugrik(shift.cashRefunds)}`}
+        />
+      ) : null}
+      <Figure
+        strong
+        label={t('pos.fields.expectedCash')}
+        value={formatTugrik(shift.expectedCash)}
+      />
+    </dl>
+  );
+}
+
+/**
+ * The money the cashier took by transfer into their own account, and where to send it on: the
+ * bank, the account, its holder and the description to write (owner 2026-12-04).
+ */
+function TransferReminder({ transfers }: { transfers: ShiftTransfer[] }) {
+  const { t } = useTranslation();
+  return (
+    <section
+      aria-labelledby="close-transfers"
+      className="space-y-3 rounded-xl bg-card p-5 shadow-card ring-1 ring-black/[0.06]"
+    >
+      <h2 id="close-transfers" className="flex items-center gap-2 text-[0.9375rem] font-semibold">
+        <Landmark aria-hidden className="size-5 text-primary" />
+        {t('posKiosk.shiftClose.transferTitle')}
+      </h2>
+      {transfers.map((transfer) =>
+        transfer.handover ? (
+          <div key={transfer.name} className="space-y-2 rounded-xl bg-info-soft px-4 py-3">
+            <p className="text-[0.9375rem] font-medium">
+              {t('posKiosk.shiftClose.transferText', {
+                name: transfer.name,
+                amount: formatTugrik(transfer.amount),
+              })}
+            </p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.9375rem]">
+              <dt className="text-muted-foreground">{t('posKiosk.shiftClose.transferBank')}</dt>
+              <dd className="font-semibold">{transfer.handover.bank}</dd>
+              <dt className="text-muted-foreground">{t('posKiosk.shiftClose.transferAccount')}</dt>
+              <dd className="font-mono text-lg font-semibold">{transfer.handover.account}</dd>
+              {transfer.handover.holder ? (
+                <>
+                  <dt className="text-muted-foreground">
+                    {t('posKiosk.shiftClose.transferHolder')}
+                  </dt>
+                  <dd>{transfer.handover.holder}</dd>
+                </>
+              ) : null}
+              <dt className="text-muted-foreground">
+                {t('posKiosk.shiftClose.transferReference')}
+              </dt>
+              <dd className="font-mono font-semibold">{transfer.reference}</dd>
+            </dl>
+          </div>
+        ) : (
+          <KioskAlert key={transfer.name} tone="warning">
+            {t('posKiosk.shiftClose.transferNotSet', {
+              name: transfer.name,
+              amount: formatTugrik(transfer.amount),
+            })}
+          </KioskAlert>
+        ),
+      )}
+    </section>
+  );
+}
+
+/**
  * «Ээлж хаах»: the shift's expected figures, the cash counted in the drawer, the change kept for
  * the next shift and a note; the variance follows the count. The answer is the Z summary.
  */
@@ -84,7 +195,7 @@ export function ShiftCloseScreen(props: {
   shift: EdgeShiftSummary;
   cartCount: number;
   onCancel: () => void;
-  onClosed: (summary: EdgeShiftSummary) => void;
+  onClosed: (summary: EdgeShiftSummary, print: ShiftClosePrint) => void;
 }) {
   const { t } = useTranslation();
   const { client } = useKiosk();
@@ -93,16 +204,28 @@ export function ShiftCloseScreen(props: {
   const problemText = useProblemText();
   const { shift } = props;
   const parked = useParked();
-  const [counted, setCounted] = useState('');
+  const { printShiftClose } = usePrint();
+  // The banknotes counted, one field per note (owner 2026-12-04): their total is the cash counted.
+  const [counts, setCounts] = useState<Record<number, string>>({});
   const [floatKept, setFloatKept] = useState(() => fieldMoney(shift.openingFloat));
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState(false);
   const close = useMutation({
     mutationFn: (body: EdgeShiftCloseRequest) => client.closeShift(body),
-    onSuccess: (summary) => {
+    onSuccess: (summary, body) => {
       setAsking(false);
-      props.onClosed(summary);
+      const print: ShiftClosePrint = {
+        summary,
+        tillCode: props.session.till.code,
+        tillName: props.session.till.name,
+        day: props.session.businessDate,
+        paymentTypes: props.session.paymentTypes ?? [],
+        counts: rows,
+        note: body.note,
+      };
+      printShiftClose(print, new Date().toISOString());
+      props.onClosed(summary, print);
     },
   });
 
@@ -111,12 +234,27 @@ export function ShiftCloseScreen(props: {
     void queryClient.invalidateQueries({ queryKey: kioskKeys.session(epoch) });
   }, [queryClient, epoch]);
 
-  const countedAmount = parseMoney(counted);
+  const rows = DENOMINATIONS.map((note) => ({ note, count: countOf(counts[note]) }));
+  const entered = Object.values(counts).some((text) => text !== '');
+  const countedAmount = denominationTotal(rows);
+  const setCount = (note: number, text: string) =>
+    setCounts((current) => ({
+      ...current,
+      [note]: text.replace(/\D/g, '').slice(0, COUNT_DIGITS),
+    }));
   const keptAmount = parseMoney(floatKept);
-  const keptTooMuch = countedAmount !== null && keptAmount !== null && keptAmount.gt(countedAmount);
-  const variance = countedAmount ? cashVariance(countedAmount, shift.expectedCash) : null;
+  const keptTooMuch = keptAmount !== null && keptAmount.gt(countedAmount);
+  const variance = entered ? cashVariance(countedAmount, shift.expectedCash) : null;
   const blocked = props.cartCount > 0;
-  const valid = countedAmount !== null && keptAmount !== null && !keptTooMuch && !blocked;
+  const valid = entered && keptAmount !== null && !keptTooMuch && !blocked;
+  const transfers = transfersOf({
+    summary: shift,
+    tillCode: props.session.till.code,
+    day: props.session.businessDate,
+    paymentTypes: props.session.paymentTypes ?? [],
+  });
+  // ADR-0208: a till whose card type drives the bank's terminal closes the terminal's day here.
+  const hasTerminal = (props.session.paymentTypes ?? []).some((type) => Boolean(type.terminal));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -124,7 +262,7 @@ export function ShiftCloseScreen(props: {
     if (valid) setAsking(true);
   };
   const confirm = () => {
-    if (!valid || close.isPending || countedAmount === null || keptAmount === null) return;
+    if (!valid || close.isPending || keptAmount === null) return;
     close.mutate({
       countedCash: wireMoney(countedAmount),
       floatKept: wireMoney(keptAmount),
@@ -155,75 +293,76 @@ export function ShiftCloseScreen(props: {
               {t('posKiosk.shiftClose.parkedWaiting', { count: parked.data.length })}
             </KioskAlert>
           ) : null}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section
-              aria-labelledby="close-expected"
-              className="rounded-xl bg-card p-5 shadow-card ring-1 ring-black/[0.06]"
-            >
-              <h2 id="close-expected" className="mb-2 text-[0.9375rem] font-semibold">
-                {t('posKiosk.shiftClose.expected')}
-              </h2>
-              <dl className="divide-y divide-border">
-                <Figure
-                  label={t('pos.fields.openingFloat')}
-                  value={formatTugrik(shift.openingFloat)}
-                />
-                <Figure label={t('pos.fields.salesCount')} value={formatCount(shift.salesCount)} />
-                <Figure label={t('pos.fields.cashSales')} value={formatTugrik(shift.cashSales)} />
-                <Figure label={t('pos.fields.cardSales')} value={formatTugrik(shift.cardSales)} />
-                {shift.creditSales && shift.creditSales !== '0.00' ? (
-                  <Figure
-                    label={t('posKiosk.z.creditSales')}
-                    value={formatTugrik(shift.creditSales)}
-                  />
-                ) : null}
-                <Figure label={t('pos.fields.salesTotal')} value={formatTugrik(shift.total)} />
-                {shift.returnsCount ? (
-                  <Figure
-                    label={t('posKiosk.z.returns', { count: shift.returnsCount })}
-                    value={`−${formatTugrik(shift.cashRefunds)}`}
-                  />
-                ) : null}
-                <Figure
-                  strong
-                  label={t('pos.fields.expectedCash')}
-                  value={formatTugrik(shift.expectedCash)}
-                />
-              </dl>
-            </section>
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <div className="space-y-4">
+              <section
+                aria-labelledby="close-expected"
+                className="rounded-xl bg-card p-5 shadow-card ring-1 ring-black/[0.06]"
+              >
+                <h2 id="close-expected" className="mb-2 text-[0.9375rem] font-semibold">
+                  {t('posKiosk.shiftClose.expected')}
+                </h2>
+                <ShiftFigures shift={shift} />
+              </section>
+              {transfers.length ? <TransferReminder transfers={transfers} /> : null}
+              {hasTerminal ? (
+                <div className="rounded-xl bg-card p-2 shadow-card ring-1 ring-black/[0.06]">
+                  <CardSettlement />
+                </div>
+              ) : null}
+            </div>
             <form
               aria-labelledby="close-count"
-              className="space-y-4 rounded-xl bg-card p-5 shadow-card ring-1 ring-black/[0.06]"
+              className="@container space-y-4 rounded-xl bg-card p-5 shadow-card ring-1 ring-black/[0.06]"
               onSubmit={submit}
               noValidate
             >
               <h2 id="close-count" className="text-[0.9375rem] font-semibold">
-                {t('posKiosk.shiftClose.count')}
+                {t('posKiosk.shiftClose.notesTitle')}
               </h2>
-              <div className="space-y-1.5">
-                <Label htmlFor="close-counted" className="text-[0.9375rem]">
-                  {t('pos.fields.countedCash')}
-                </Label>
-                <Input
-                  id="close-counted"
-                  autoFocus
-                  inputMode="decimal"
-                  autoComplete="off"
-                  className="h-14 text-right font-mono text-2xl md:text-2xl"
-                  value={counted}
-                  aria-invalid={tried && countedAmount === null}
-                  aria-describedby={
-                    tried && countedAmount === null ? 'close-counted-error' : undefined
-                  }
-                  onChange={(event) => setCounted(event.target.value)}
-                  onKeyDown={(event) => typeDigits(event, counted, setCounted)}
-                />
-                {tried && countedAmount === null ? (
-                  <p id="close-counted-error" className="text-sm text-destructive">
-                    {t('validation.money')}
-                  </p>
-                ) : null}
+              <p className="text-sm text-muted-foreground">{t('posKiosk.shiftClose.notesHint')}</p>
+              <div className="grid grid-cols-1 gap-x-6 gap-y-2 @md:grid-cols-2">
+                {DENOMINATIONS.map((note, index) => {
+                  const value = counts[note] ?? '';
+                  return (
+                    <label key={note} className="flex items-center gap-3">
+                      <span className="w-16 shrink-0 text-right font-mono text-[0.9375rem]">
+                        {formatCount(note)}
+                      </span>
+                      <Input
+                        aria-label={t('posKiosk.daySummary.noteCount', {
+                          note: formatCount(note),
+                        })}
+                        autoFocus={index === 0}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        className="h-11 w-20 text-right font-mono text-base md:text-base"
+                        value={value}
+                        onChange={(event) => setCount(note, event.target.value)}
+                        onKeyDown={(event) =>
+                          typeDigits(event, value, (next) => setCount(note, next))
+                        }
+                      />
+                      <span className="min-w-0 flex-1 truncate text-right font-mono text-sm text-muted-foreground">
+                        {formatMnt(new Decimal(note).times(countOf(value)).toFixed(2))}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
+              <div className="flex items-baseline justify-between border-t border-border pt-3">
+                <span className="text-[0.9375rem] font-medium">
+                  {t('posKiosk.shiftClose.notesTotal')}
+                </span>
+                <span data-testid="close-counted" className="font-mono text-2xl font-semibold">
+                  {formatTugrik(countedAmount.toFixed(2))}
+                </span>
+              </div>
+              {tried && !entered ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {t('posKiosk.shiftClose.notesEmpty')}
+                </p>
+              ) : null}
               <div className="space-y-1.5">
                 <Label htmlFor="close-float" className="text-[0.9375rem]">
                   {t('pos.fields.floatKept')}
@@ -302,9 +441,12 @@ export function ShiftCloseScreen(props: {
 export function ShiftSummaryScreen(props: {
   session: EdgeSession;
   summary: EdgeShiftSummary;
+  /** The closing slip as it was printed; «Хаалтын баримт хэвлэх» prints it again. */
+  print: ShiftClosePrint | null;
   onSignOut: () => void;
 }) {
   const { t } = useTranslation();
+  const { printShiftClose } = usePrint();
   const { summary } = props;
   const variance = summary.variance === null ? null : new Decimal(summary.variance);
   return (
@@ -338,6 +480,12 @@ export function ShiftSummaryScreen(props: {
               />
             ) : null}
             <Figure label={t('pos.fields.salesCount')} value={formatCount(summary.salesCount)} />
+            {summary.creditCount ? (
+              <Figure
+                label={t('posKiosk.shiftClose.creditCount')}
+                value={formatCount(summary.creditCount)}
+              />
+            ) : null}
             <Figure label={t('pos.fields.cashSales')} value={formatTugrik(summary.cashSales)} />
             <Figure label={t('pos.fields.cardSales')} value={formatTugrik(summary.cardSales)} />
             {summary.creditSales && summary.creditSales !== '0.00' ? (
@@ -388,10 +536,35 @@ export function ShiftSummaryScreen(props: {
             ) : null}
           </dl>
           <VarianceTile variance={variance} />
-          <Button size="lg" className="h-12 w-full text-base" autoFocus onClick={props.onSignOut}>
-            <LogOut />
-            {t('posKiosk.menu.logout')}
-          </Button>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="h-12 text-base"
+              onClick={() =>
+                printShiftClose(
+                  props.print ?? {
+                    summary,
+                    tillCode: props.session.till.code,
+                    tillName: props.session.till.name,
+                    day: props.session.businessDate,
+                    paymentTypes: props.session.paymentTypes ?? [],
+                    counts: [],
+                    note: null,
+                  },
+                  new Date().toISOString(),
+                )
+              }
+            >
+              <Printer />
+              {t('posKiosk.shiftClose.print')}
+            </Button>
+            <Button size="lg" className="h-12 text-base" autoFocus onClick={props.onSignOut}>
+              <LogOut />
+              {t('posKiosk.menu.logout')}
+            </Button>
+          </div>
         </section>
       </main>
     </div>

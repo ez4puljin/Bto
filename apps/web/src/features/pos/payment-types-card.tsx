@@ -1,6 +1,7 @@
 import {
   CARD_TERMINALS,
   type CardTerminal,
+  DEFAULT_HANDOVER_REFERENCE,
   PAYMENT_TYPE_KINDS,
   POS_LIMITS,
   type PaymentTypeKind,
@@ -29,14 +30,23 @@ interface Draft {
   active: boolean;
   /** ADR-0208: the bank terminal the till drives for a card type; null: keyed by hand. */
   terminal: CardTerminal | null;
+  /** A transfer type: where the cashier hands its money on (owner 2026-12-04). */
+  bank: string;
+  account: string;
+  holder: string;
+  reference: string;
 }
+
+const HANDOVER_FIELDS = ['bank', 'account', 'holder', 'reference'] as const;
 
 /**
  * «Төлбөрийн хэлбэрүүд» (ADR-0111): the ways to pay the till lists, in its order — a name, its kind
  * (cash, card terminal, bank transfer, credit), on or off the till. Saved as a whole list; a type is
  * never deleted, only taken off, and keeps its kind once saved. One cash type stays on. A card
  * type may drive the bank's terminal on the till PC (ADR-0208): the till then sends the amount
- * itself and records the payment only after the terminal approved.
+ * itself and records the payment only after the terminal approved. A transfer type names the bank
+ * account its money is handed on to and the description to write (owner 2026-12-04): the shift
+ * close reminds the cashier of it and prints it.
  */
 export function PaymentTypesCard() {
   const { t } = useTranslation();
@@ -67,6 +77,7 @@ function PaymentTypesView({ types }: { types: PaymentType[] }) {
           <span className="text-muted-foreground">
             {t(`pos.tenderKinds.${type.kind}`)}
             {type.terminal ? ` · ${t(`pos.paymentTypes.terminals.${type.terminal}`)}` : ''}
+            {type.handover ? ` · ${type.handover.bank} ${type.handover.account}` : ''}
           </span>
           <span className={type.status === 'ACTIVE' ? 'text-success' : 'text-muted-foreground'}>
             {t(`pos.statuses.${type.status}`)}
@@ -89,6 +100,10 @@ function PaymentTypesForm({ types, onClose }: { types: PaymentType[]; onClose: (
       kind: type.kind,
       active: type.status === 'ACTIVE',
       terminal: type.terminal,
+      bank: type.handover?.bank ?? '',
+      account: type.handover?.account ?? '',
+      holder: type.handover?.holder ?? '',
+      reference: type.handover?.reference ?? '',
     })),
   );
   const [added, setAdded] = useState(0);
@@ -112,6 +127,15 @@ function PaymentTypesForm({ types, onClose }: { types: PaymentType[]; onClose: (
             kind: row.kind,
             status: row.active ? 'ACTIVE' : 'INACTIVE',
             terminal: row.kind === 'CARD' ? row.terminal : null,
+            handover:
+              row.kind === 'TRANSFER' && (row.bank.trim() || row.account.trim())
+                ? {
+                    bank: row.bank.trim(),
+                    account: row.account.trim(),
+                    holder: row.holder.trim() || null,
+                    reference: row.reference.trim() || null,
+                  }
+                : null,
           })),
         });
         toast.success(t('pos.paymentTypes.saved'));
@@ -121,7 +145,7 @@ function PaymentTypesForm({ types, onClose }: { types: PaymentType[]; onClose: (
       });
   };
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+    <form className="@container flex flex-col gap-4" onSubmit={submit} noValidate>
       <p className="text-sm text-muted-foreground">{t('pos.paymentTypes.hint')}</p>
       <p className="text-sm text-muted-foreground">{t('pos.paymentTypes.terminalHint')}</p>
       <ol className="space-y-2">
@@ -192,6 +216,27 @@ function PaymentTypesForm({ types, onClose }: { types: PaymentType[]; onClose: (
             >
               <ArrowDown />
             </Button>
+            {row.kind === 'TRANSFER' ? (
+              <fieldset className="ml-8 grid basis-full grid-cols-1 gap-2 rounded-lg bg-muted/60 p-3 @lg:grid-cols-2">
+                <legend className="sr-only">
+                  {t('pos.paymentTypes.handover.title', { place: index + 1 })}
+                </legend>
+                <p className="text-sm text-muted-foreground @lg:col-span-2">
+                  {t('pos.paymentTypes.handover.hint')}
+                </p>
+                {HANDOVER_FIELDS.map((field) => (
+                  <label key={field} className="flex flex-col gap-1 text-sm">
+                    <span>{t(`pos.paymentTypes.handover.${field}`)}</span>
+                    <Input
+                      maxLength={POS_LIMITS.maxHandoverField}
+                      placeholder={field === 'reference' ? DEFAULT_HANDOVER_REFERENCE : undefined}
+                      value={row[field]}
+                      onChange={(event) => update(row.key, { [field]: event.target.value })}
+                    />
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
           </li>
         ))}
       </ol>
@@ -203,7 +248,18 @@ function PaymentTypesForm({ types, onClose }: { types: PaymentType[]; onClose: (
         onClick={() => {
           setRows((current) => [
             ...current,
-            { key: `new-${added}`, id: null, name: '', kind: 'CARD', active: true, terminal: null },
+            {
+              key: `new-${added}`,
+              id: null,
+              name: '',
+              kind: 'CARD',
+              active: true,
+              terminal: null,
+              bank: '',
+              account: '',
+              holder: '',
+              reference: '',
+            },
           ]);
           setAdded((count) => count + 1);
         }}

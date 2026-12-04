@@ -25,13 +25,11 @@ import { todayInUb } from '../day';
 import { useKiosk } from '../kiosk-context';
 import { typeDigits } from '../keys';
 import { useProblemText } from '../messages';
+import { COUNT_DIGITS, countOf } from '../notes';
 import { useCountDay, useDaySummary, useSession } from '../queries';
 import { DayField } from './day-field';
 import { KioskAlert } from './layout';
 import { usePrint } from './print-context';
-
-/** At most this many notes of one kind: the field takes digits only. */
-const COUNT_DIGITS = 5;
 
 /**
  * «Өдрийн нэгтгэл» (ADR-0111): the till's day by payment type and the cash it should hold; the
@@ -142,11 +140,6 @@ function Figures({ summary }: { summary: EdgeDaySummary }) {
       </div>
     </section>
   );
-}
-
-function countOf(text: string | undefined): number {
-  const value = Number.parseInt(text ?? '', 10);
-  return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
 /** The banknotes handed over: one field per note, the live total and its difference. */
@@ -275,7 +268,7 @@ function CountForm({ summary }: { summary: EdgeDaySummary }) {
  * once the day is over — never by itself. Written on the edge before the terminal is asked, like
  * a charge; an unanswered one is settled from the terminal's slip in the payment.
  */
-function CardSettlement() {
+export function CardSettlement() {
   const { t } = useTranslation();
   const { client, terminal } = useKiosk();
   const problemText = useProblemText();

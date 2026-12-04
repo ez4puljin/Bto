@@ -1,0 +1,2 @@
+ALTER TABLE "pos_payment_types" ADD COLUMN "handover" jsonb;--> statement-breakpoint
+ALTER TABLE "pos_payment_types" ADD CONSTRAINT "pos_payment_types_handover" CHECK ("pos_payment_types"."handover" IS NULL OR ("pos_payment_types"."kind" = 'TRANSFER' AND jsonb_typeof("pos_payment_types"."handover") = 'object'));

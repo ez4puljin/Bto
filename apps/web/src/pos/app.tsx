@@ -13,6 +13,7 @@ import { AddressOpen } from './screens/address-open';
 import { LinkScreen } from './screens/link-screen';
 import { LoginScreen } from './screens/login-screen';
 import { SaleScreen } from './screens/sale-screen';
+import type { ShiftClosePrint } from './shift-close';
 import { ShiftCloseScreen, ShiftSummaryScreen } from './screens/shift-close-screen';
 import { ShiftOpenScreen } from './screens/shift-open-screen';
 import { StartAdopt, TillChooser } from './screens/till-chooser';
@@ -72,15 +73,18 @@ function SessionGate(props: { cart: Cart; onSignOut: () => void }) {
   const session = useSession();
   const problemText = useProblemText();
   const [view, setView] = useState<'sale' | 'close'>('sale');
-  const [closed, setClosed] = useState<{ session: EdgeSession; summary: EdgeShiftSummary } | null>(
-    null,
-  );
+  const [closed, setClosed] = useState<{
+    session: EdgeSession;
+    summary: EdgeShiftSummary;
+    print: ShiftClosePrint;
+  } | null>(null);
 
   if (closed) {
     return (
       <ShiftSummaryScreen
         session={closed.session}
         summary={closed.summary}
+        print={closed.print}
         onSignOut={props.onSignOut}
       />
     );
@@ -101,7 +105,7 @@ function SessionGate(props: { cart: Cart; onSignOut: () => void }) {
         shift={shift}
         cartCount={props.cart.lines.length}
         onCancel={() => setView('sale')}
-        onClosed={(summary) => setClosed({ session: current, summary })}
+        onClosed={(summary, print) => setClosed({ session: current, summary, print })}
       />
     );
   }

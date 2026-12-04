@@ -103,12 +103,28 @@ describe('pos payment types and the till day', () => {
     const seeded = (await centre().get('/api/v1/pos/payment-types').set(bearer(actors.admin)))
       .body as PaymentTypeJson[];
     expect(seeded.map((type) => type.kind)).toEqual(['CASH', 'CARD', 'TRANSFER', 'CREDIT']);
+    const handover = {
+      bank: ' Хаан банк ',
+      account: '5012345678',
+      holder: 'Бүтэн-Оргил ХХК',
+      reference: '{касс} {огноо} {кассчин}',
+    };
     const rows = seeded.map((type) => ({
       id: type.id,
       name: type.name,
       kind: type.kind,
       status: type.status,
+      // Owner 2026-12-04: the transfer type names the account its money is handed on to.
+      ...(type.kind === 'TRANSFER' ? { handover } : {}),
     }));
+    // Only a transfer type is handed over.
+    await centre()
+      .put('/api/v1/pos/payment-types')
+      .set(bearer(actors.admin))
+      .send({
+        types: rows.map((row) => (row.kind === 'CASH' ? { ...row, handover } : row)),
+      })
+      .expect(422);
     await centre()
       .put('/api/v1/pos/payment-types')
       .set(bearer(actors.admin))
@@ -124,6 +140,10 @@ describe('pos payment types and the till day', () => {
         .expect(200)
     ).body as PaymentTypeJson[];
     expect(saved.at(-1)).toMatchObject({ name: 'Golomt terminal', kind: 'CARD', sort: 4 });
+    expect(saved.find((type) => type.kind === 'TRANSFER')).toMatchObject({
+      handover: { ...handover, bank: 'Хаан банк' },
+    });
+    expect(saved.find((type) => type.kind === 'CASH')).toMatchObject({ handover: null });
 
     expect(await sync.pullOnce()).toBe('changed');
     const code = (await store.pos.pairingCode(store.till.id).expect(200)).body as { code: string };
@@ -145,6 +165,11 @@ describe('pos payment types and the till day', () => {
       'Зээл',
       'Golomt terminal',
     ]);
+    expect(types.find((type) => type.kind === 'TRANSFER')?.handover).toMatchObject({
+      bank: 'Хаан банк',
+      account: '5012345678',
+    });
+    expect(types.find((type) => type.kind === 'CASH')).not.toHaveProperty('handover');
   });
 
   it('takes cash and a bank transfer: PosAPI gets BANK_TRANSFER, the centre the type names', async () => {
@@ -279,7 +304,11 @@ describe('pos payment types and the till day', () => {
 
   it('closes the shift with the transfers on their clearing account', async () => {
     const session = (await kiosk.get('/session').expect(200)).body as EdgeSession;
-    expect(session.shift).toMatchObject({ expectedCash: '11900.00', transferSales: '3000.00' });
+    expect(session.shift).toMatchObject({
+      expectedCash: '11900.00',
+      transferSales: '3000.00',
+      creditCount: 1,
+    });
     expect(session.shift?.payments?.map((payment) => payment.name)).toEqual([
       'Бэлэн',
       'Шилжүүлэг',

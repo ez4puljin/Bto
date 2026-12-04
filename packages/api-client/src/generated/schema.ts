@@ -27167,6 +27167,15 @@ export interface components {
         PosSaleLoyaltyReview: {
             note?: string | null;
         };
+        PosPaymentHandover: {
+            /** @example Хаан банк */
+            bank: string;
+            /** @example 5012345678 */
+            account: string;
+            holder: string | null;
+            /** @description The description pattern; {касс} {огноо} {кассчин} {ээлж} are filled in */
+            reference: string | null;
+        };
         PosPaymentType: {
             id: number;
             /** @example Khaanbank terminal */
@@ -27181,6 +27190,8 @@ export interface components {
              * @enum {string|null}
              */
             terminal: "KHAN" | null;
+            /** @description A TRANSFER type: where the cashier hands its money on; null: not set */
+            handover: components["schemas"]["PosPaymentHandover"] | null;
         };
         PosPaymentTypeInput: {
             /** @description Null adds a type */
@@ -27195,6 +27206,8 @@ export interface components {
              * @enum {string|null}
              */
             terminal?: "KHAN" | null;
+            /** @description A TRANSFER type only; left out keeps what the type has */
+            handover?: components["schemas"]["PosPaymentHandover"] | null;
         };
         PosPaymentTypesRequest: {
             /** @description The whole list, in order */
