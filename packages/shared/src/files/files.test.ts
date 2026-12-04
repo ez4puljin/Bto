@@ -24,11 +24,11 @@ describe('file kinds (ADR-0029)', () => {
     expect(isFileKind('toString')).toBe(false);
   });
 
-  it('lets every staff member upload only their own photo kind (ADR-0209)', () => {
+  it('lets every staff member upload only their own photo kind and a count clip (ADR-0209, ADR-0282)', () => {
     const open = Object.entries(FILE_KINDS).filter(
       ([, definition]) => 'anyStaff' in definition && definition.anyStaff,
     );
-    expect(open.map(([kind]) => kind)).toEqual(['hr.employee_photo']);
+    expect(open.map(([kind]) => kind)).toEqual(['hr.employee_photo', 'inventory.count_video']);
   });
 
   it('recognises image signatures', () => {
