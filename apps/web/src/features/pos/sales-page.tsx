@@ -1,6 +1,6 @@
 import { EBARIMT_STATUSES, SALE_KINDS } from '@tugeel/shared/pos';
 import { ReceiptText } from 'lucide-react';
-import { useDeferredValue, useEffect, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import {
@@ -87,12 +87,14 @@ export function PosSalesPage() {
   const shiftId = Number.parseInt(params.get('shiftId') ?? '', 10) || undefined;
   // Opened with no filter at all (the menu's link), the list shows today's sales (owner
   // 2026-12-04); clearing the dates afterwards shows every day.
+  const openedBare = useRef(params.size === 0);
   useEffect(() => {
-    if (params.size > 0) return;
+    // Only the first open: a later empty URL is the user's own «clear».
+    if (!openedBare.current) return;
+    openedBare.current = false;
     const today = ubTodayDate();
     setParams(new URLSearchParams({ from: today, to: today }), { replace: true });
-    // Only the first open: a later empty URL is the user's own «clear».
-  }, []);
+  }, [setParams]);
   const from = params.get('from') ?? undefined;
   const to = params.get('to') ?? undefined;
   const openId = Number.parseInt(params.get('sale') ?? '', 10);
