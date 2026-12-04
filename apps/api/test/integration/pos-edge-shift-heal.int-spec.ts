@@ -81,6 +81,9 @@ describe('pos edge: a shift the centre does not know', () => {
       await kiosk.post('/auth/pin', { userId: store.cashierId, pin: '123456' }).expect(200)
     ).body as EdgeLoginResponse;
     kiosk.setSession(login.token);
+    // The till's binding goes to the centre first, so each test sees only its own documents.
+    expect(await sync.pushOnce()).toMatchObject({ state: 'sent', rejected: 0 });
+    expect(await sync.pushOnce()).toEqual({ state: 'idle' });
   });
   afterAll(async () => {
     await edge?.close();
