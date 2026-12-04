@@ -6,7 +6,12 @@ import { agentBody, KEYWORDS_MAX, keywordList, loadAgent, push } from './push.mj
 
 const KEY = 'test-key-not-real';
 
-function fakeProvider({ existing = {}, heldVoice = null, voicesDenied = false } = {}) {
+function fakeProvider({
+  existing = {},
+  heldVoice = null,
+  voicesDenied = false,
+  emptyLibrary = false,
+} = {}) {
   const calls = [];
   let next = 1;
   const fetchImpl = async (url, init) => {
@@ -30,14 +35,26 @@ function fakeProvider({ existing = {}, heldVoice = null, voicesDenied = false } 
         status: 401,
       });
     }
+    if (init.method === 'GET' && pathname === '/v2/voices' && searchParams.get('voice_type')) {
+      const name = searchParams.get('search');
+      return json({
+        voices: [
+          { voice_id: 'v_man', name: `${name} - Deep`, labels: { gender: 'male' } },
+          { voice_id: `v_${name}`, name: `${name} - Warm`, labels: { gender: 'female' } },
+        ],
+      });
+    }
     if (init.method === 'GET' && pathname === '/v2/voices') {
       return json({
         voices: heldVoice ? [{ voice_id: heldVoice, name: searchParams.get('search') }] : [],
       });
     }
     if (init.method === 'GET' && pathname === '/v1/shared-voices') {
-      assert.equal(searchParams.get('language'), 'mn');
+      assert.ok(
+        searchParams.get('language') === 'mn' || searchParams.get('search') === 'mongolian',
+      );
       assert.equal(searchParams.get('gender'), 'female');
+      if (emptyLibrary) return json({ voices: [] });
       return json({
         voices: [
           { voice_id: 'v_a', public_owner_id: 'owner_a', name: 'A', usage_character_count_1y: 900 },
@@ -183,4 +200,17 @@ test('a key without the voice permission still pushes the agent, with its presen
   const patched = calls.find((c) => c.path === '/v1/convai/agents/agent_1');
   assert.equal(patched.body.conversation_config.tts.voice_id, undefined);
   assert.ok(lines.some((line) => line.startsWith('voice: not chosen')));
+});
+
+test('with no Mongolian voice in the library the provider’s own female voice is taken', async () => {
+  const { calls, fetchImpl } = fakeProvider({ emptyLibrary: true });
+  const lines = [];
+  await push({
+    fetchImpl,
+    env: { ELEVENLABS_API_KEY: KEY, ELEVENLABS_AGENT_ID: 'agent_1' },
+    log: (l) => lines.push(l),
+  });
+  const patched = calls.find((c) => c.path === '/v1/convai/agents/agent_1');
+  assert.equal(patched.body.conversation_config.tts.voice_id, 'v_Jessica');
+  assert.ok(!calls.some((c) => c.path.startsWith('/v1/voices/add/')));
 });
