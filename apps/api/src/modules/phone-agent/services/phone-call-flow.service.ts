@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ElevenLabsError, ElevenLabsGateway } from '../../../integrations/elevenlabs';
 import { type PhoneDeclineReason, PHONE_LIMITS } from '../phone-agent.rules';
 import { PhoneCallsService } from './phone-calls.service';
+import { PhoneLearningService } from './phone-learning.service';
 import { PhoneProductSearchService } from './phone-product-search.service';
 import { type PhoneLine, staffAnswer } from './phone-lines.service';
 
@@ -36,6 +37,7 @@ export class PhoneCallFlowService {
     private readonly calls: PhoneCallsService,
     private readonly agent: ElevenLabsGateway,
     private readonly products: PhoneProductSearchService,
+    private readonly learning: PhoneLearningService,
   ) {}
 
   async start(
@@ -49,6 +51,8 @@ export class PhoneCallFlowService {
       return { answer: false, callId: call.id, reason: call.declineReason ?? 'AGENT_UNAVAILABLE' };
     }
     let signedUrl: string;
+    // What staff taught the agent (ADR-0283), read while the signed URL is on its way.
+    const lessons = this.learning.lessonsText().catch(() => '-');
     try {
       signedUrl = await this.agent.getSignedUrl(PHONE_LIMITS.signedUrlTimeoutMs);
     } catch (error) {
@@ -78,6 +82,7 @@ export class PhoneCallFlowService {
         store_name: opened.customer?.name ?? '',
         can_deliver: opened.canDeliver,
         greeting: line.greeting ?? '',
+        lessons: await lessons,
       },
     };
   }

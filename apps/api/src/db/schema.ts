@@ -353,10 +353,12 @@ export {
   facebookSettings,
 } from '../modules/facebook/schema';
 export {
+  phoneAgentLessons,
   phoneCallbacks,
   phoneCallMessages,
   phoneCalls,
   phoneLines,
+  phoneProductAliases,
 } from '../modules/phone-agent/schema';
 export {
   facilityCleaningTasks,

@@ -1116,4 +1116,132 @@ describe('the phone AI order line (ADR-0232)', () => {
     process.stdout.write(`phone search ms (test DB): ${timings.join(', ')}\n`);
     await station().end(call.callId, { reason: 'COMPLETED', durationS: 30 }).expect(200);
   });
+
+  it('learns a word from a call, keeps it on «Зөв», and carries the lessons to the agent (ADR-0283)', async () => {
+    const coke = await flow.product('9621', 'Кока хар ундаа 1.5л', '2500', '12');
+    app.get(PhoneProductSearchService).forget();
+    // A call: the caller's words find nothing, then another way finds the product they quote.
+    const first = await answered(storePhone);
+    const missed = (
+      await station()
+        .tool(first.callId, 'search_products', 1, { query: 'зөгийхөх ундаа байна уу' })
+        .expect(200)
+    ).body as { answer: { products: ProductAnswer[] } };
+    expect(missed.answer.products).toEqual([]);
+    const found = (
+      await station().tool(first.callId, 'search_products', 2, { query: 'кока' }).expect(200)
+    ).body as { answer: { products: ProductAnswer[] } };
+    expect(found.answer.products.map((product) => product.productId)).toContain(coke.id);
+    await station()
+      .tool(first.callId, 'quote', 3, { lines: [{ unitId: flow.pcs(coke), qty: 2 }] })
+      .expect(200);
+    await station().end(first.callId, { reason: 'COMPLETED', durationS: 40 }).expect(200);
+
+    // The AI's guess waits for a person.
+    const suggested = (
+      await http().get('/api/v1/phone-aliases?status=SUGGESTED').set(bearer(admin)).expect(200)
+    ).body as {
+      data: { id: number; phrase: string; productId: number; source: string; callId: number }[];
+    };
+    const guess = suggested.data.find((row) => row.callId === first.callId);
+    expect(guess).toMatchObject({ phrase: 'зөгийхөх ундаа', productId: coke.id, source: 'AI' });
+    // Not used before «Зөв».
+    const before = await answered(storePhone);
+    const notYet = (
+      await station()
+        .tool(before.callId, 'search_products', 1, { query: 'зөгийхөх ундаа' })
+        .expect(200)
+    ).body as { answer: { products: ProductAnswer[] } };
+    expect(notYet.answer.products).toEqual([]);
+    await station().end(before.callId, { reason: 'COMPLETED', durationS: 5 }).expect(200);
+
+    await http()
+      .post(`/api/v1/phone-aliases/${guess?.id ?? 0}/decide`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({ status: 'ACTIVE' })
+      .expect(200);
+    // A person teaches another word straight away.
+    const taught = await http()
+      .post('/api/v1/phone-aliases')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({ phrase: '  Цэнгэг   ус ', productId: water.id })
+      .expect(201);
+    expect(taught.body).toMatchObject({ phrase: 'Цэнгэг ус', status: 'ACTIVE', source: 'STAFF' });
+    await http()
+      .post('/api/v1/phone-aliases')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({ phrase: 'x', productId: 999_999_999 })
+      .expect(404);
+
+    // The next call finds both by the taught words, first and as exact.
+    const next = await answered(storePhone);
+    const byGuess = (
+      await station()
+        .tool(next.callId, 'search_products', 1, { query: 'зөгийхөх ундаа авъя' })
+        .expect(200)
+    ).body as { answer: { products: ProductAnswer[] } };
+    expect(byGuess.answer.products[0]).toMatchObject({ productId: coke.id, match: 'exact' });
+    const byWord = (
+      await station().tool(next.callId, 'search_products', 2, { query: 'цэнгэг ус' }).expect(200)
+    ).body as { answer: { products: ProductAnswer[] } };
+    expect(byWord.answer.products[0]).toMatchObject({ productId: water.id, match: 'exact' });
+    await station().end(next.callId, { reason: 'COMPLETED', durationS: 20 }).expect(200);
+
+    // Rejected: found by the name only again.
+    await http()
+      .post(`/api/v1/phone-aliases/${(taught.body as { id: number }).id}/decide`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({ status: 'REJECTED' })
+      .expect(200);
+    const rejected = await answered(storePhone);
+    const gone = (
+      await station().tool(rejected.callId, 'search_products', 1, { query: 'цэнгэг' }).expect(200)
+    ).body as { answer: { products: ProductAnswer[] } };
+    expect(gone.answer.products.map((product) => product.productId)).not.toContain(water.id);
+    await station().end(rejected.callId, { reason: 'COMPLETED', durationS: 5 }).expect(200);
+
+    // Lessons: the agent hears the active ones on every call.
+    expect(rejected.dynamicVariables?.lessons).toBe('-');
+    const lesson = (
+      await http()
+        .post('/api/v1/phone-lessons')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({ text: 'Хайрцгаар асуувал нэг хайрцагт хэдэн ширхэг байдгийг хэл.' })
+        .expect(201)
+    ).body as { id: number; active: boolean };
+    expect(lesson.active).toBe(true);
+    const withLesson = await answered(storePhone);
+    expect(withLesson.dynamicVariables?.lessons).toBe(
+      '- Хайрцгаар асуувал нэг хайрцагт хэдэн ширхэг байдгийг хэл.',
+    );
+    await station().end(withLesson.callId, { reason: 'COMPLETED', durationS: 5 }).expect(200);
+    await http()
+      .put(`/api/v1/phone-lessons/${lesson.id}`)
+      .set(bearer(admin))
+      .send({ active: false })
+      .expect(200);
+    const tooLong = 'а'.repeat(300);
+    for (let index = 0; index < 9; index += 1) {
+      await http()
+        .post('/api/v1/phone-lessons')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({ text: tooLong })
+        .expect(201);
+    }
+    const full = await http()
+      .post('/api/v1/phone-lessons')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({ text: tooLong })
+      .expect(409);
+    expect(full.body).toMatchObject({ code: 'PHONE_LESSONS_FULL' });
+    // Without phone.calls.read, nothing of what the line learns.
+    await http().get('/api/v1/phone-lessons').set(bearer(office)).expect(403);
+  });
 });

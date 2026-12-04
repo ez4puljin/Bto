@@ -40,6 +40,18 @@ export type PhoneMessageSource = (typeof PHONE_MESSAGE_SOURCES)[number];
 export const PHONE_CALLBACK_STATUSES = ['OPEN', 'DONE', 'DROPPED'] as const;
 export type PhoneCallbackStatus = (typeof PHONE_CALLBACK_STATUSES)[number];
 
+/**
+ * A word callers use for a product (ADR-0283): ACTIVE ones the search finds the product by;
+ * SUGGESTED ones wait for staff (the AI proposed them after a call); REJECTED ones are never
+ * proposed again.
+ */
+export const PHONE_ALIAS_STATUSES = ['ACTIVE', 'SUGGESTED', 'REJECTED'] as const;
+export type PhoneAliasStatus = (typeof PHONE_ALIAS_STATUSES)[number];
+
+/** Who taught the word: a person, or the AI's suggestion after a call. */
+export const PHONE_ALIAS_SOURCES = ['STAFF', 'AI'] as const;
+export type PhoneAliasSource = (typeof PHONE_ALIAS_SOURCES)[number];
+
 /** What the bridge says ended the call. */
 export const PHONE_END_REASONS = [
   'COMPLETED',
@@ -86,6 +98,11 @@ export const PHONE_LIMITS = {
   newProductsMax: 3,
   reasonMax: 500,
   noteMax: 300,
+  /** A word or phrase callers use for a product (ADR-0283). */
+  aliasMax: 80,
+  /** One taught instruction for the agent, and all the active ones together. */
+  lessonMax: 300,
+  lessonsTotalMax: 3_000,
   orderNumberMax: 40,
   /** Dated exceptions a schedule keeps. */
   exceptionsMax: 60,

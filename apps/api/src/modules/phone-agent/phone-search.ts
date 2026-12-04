@@ -142,6 +142,8 @@ type TermKind = keyof typeof WEIGHT;
 const WORD_FLOOR = 0.4;
 /** A partial product's score (weighted share of the query's words) below which it is dropped. */
 const PRODUCT_FLOOR = 0.45;
+/** How close a said word must be to a taught word's word for the taught word to count as said. */
+const TAUGHT_FLOOR = 0.9;
 /** Credit for a word found only in the product's category («ундаа» in «Хийжүүлсэн ундаа»). */
 const CATEGORY_CREDIT = 0.8;
 
@@ -233,6 +235,8 @@ export interface PhoneSearchEntry {
   sku: string;
   /** The names of its category and the categories above it. */
   categoryNames: readonly string[];
+  /** The words staff taught for it (ADR-0283): «улаан кола», «том ус». */
+  aliases?: readonly string[];
 }
 
 interface IndexedEntry {
@@ -240,6 +244,8 @@ interface IndexedEntry {
   keys: { strict: string; phonetic: string };
   words: number[];
   categoryWords: number[];
+  /** Each taught word's own words: all of them in the query find the product first. */
+  aliasWords: number[][];
 }
 
 /** The shop's products ready for many searches: every distinct word's forms computed once. */
@@ -269,11 +275,15 @@ export class PhoneSearchIndex {
 
   private add(entries: readonly PhoneSearchEntry[]): void {
     for (const entry of entries) {
+      const aliasWords = (entry.aliases ?? [])
+        .map((alias) => this.wordIds(alias))
+        .filter((words) => words.length > 0);
       this.entries.push({
         entry,
         keys: searchKeys(entry.name, [entry.sku]),
-        words: this.wordIds(entry.name),
+        words: [...new Set([...this.wordIds(entry.name), ...aliasWords.flat()])],
         categoryWords: [...new Set(entry.categoryNames.flatMap((name) => this.wordIds(name)))],
+        aliasWords,
       });
     }
   }
@@ -354,10 +364,21 @@ export class PhoneSearchIndex {
         if (term.kind === 'brand' && best > 0) brandHit = true;
         gained += WEIGHT[term.kind] * best;
       }
+      // A taught word said whole (ADR-0283): the product comes first, the longer word before a shorter.
+      let taught = 0;
+      for (const alias of indexed.aliasWords) {
+        const said = alias.every((word) => scores.some((own) => (own[word] ?? 0) >= TAUGHT_FLOOR));
+        if (said) taught = Math.max(taught, alias.length);
+      }
       // An exact product ranks by the same share: a word that starts a name's word before one inside it.
-      const score = gained / total;
-      if (!exact && (score < PRODUCT_FLOOR || (hasBrand && !brandHit))) continue;
-      hits.push({ id: indexed.entry.id, name: indexed.entry.name, exact, score });
+      const score = taught > 0 ? 1 + taught / 10 : gained / total;
+      if (taught === 0 && !exact && (score < PRODUCT_FLOOR || (hasBrand && !brandHit))) continue;
+      hits.push({
+        id: indexed.entry.id,
+        name: indexed.entry.name,
+        exact: exact || taught > 0,
+        score,
+      });
     }
     hits.sort(
       (a, b) =>

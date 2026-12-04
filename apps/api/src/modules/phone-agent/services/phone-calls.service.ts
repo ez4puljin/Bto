@@ -22,6 +22,8 @@ import {
   PHONE_LIMITS,
 } from '../phone-agent.rules';
 import { phoneCallbacks, phoneCallMessages, phoneCalls, phoneLines } from '../schema';
+import { guessAliases } from '../phone-learning';
+import { PhoneLearningService } from './phone-learning.service';
 import { type PhoneLine, staffAnswer } from './phone-lines.service';
 
 export type CallRow = typeof phoneCalls.$inferSelect;
@@ -143,6 +145,7 @@ export class PhoneCallsService {
     private readonly pipelines: SalesPipelinesService,
     private readonly jobs: JobsService,
     private readonly audit: AuditService,
+    private readonly learning: PhoneLearningService,
   ) {}
 
   /**
@@ -371,6 +374,16 @@ export class PhoneCallsService {
         'phoneagent.reconcile',
         { callId },
         { singletonKey: String(callId), startAfter: 20 },
+      );
+      // What the call taught by itself (ADR-0283): words it did not find, then found another way.
+      const turns = await tx
+        .select({ seq: phoneCallMessages.seq, meta: phoneCallMessages.meta })
+        .from(phoneCallMessages)
+        .where(and(eq(phoneCallMessages.callId, callId), eq(phoneCallMessages.role, 'TOOL')));
+      await this.learning.suggestAliases(
+        tx,
+        callId,
+        guessAliases(turns.map((turn) => ({ seq: turn.seq, meta: metaOf(turn.meta) }))),
       );
     }
     return closed;

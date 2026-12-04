@@ -17,11 +17,16 @@ export type PhoneCall = Schemas['PhoneCall'];
 export type PhoneCallMessage = Schemas['PhoneCallMessage'];
 export type PhoneCallOutcome = NonNullable<PhoneCall['outcome']>;
 export type PhoneNoHitSearch = Schemas['PhoneNoHitSearch'];
+export type PhoneAlias = Schemas['PhoneAlias'];
+export type PhoneAliasStatus = PhoneAlias['status'];
+export type PhoneLesson = Schemas['PhoneLesson'];
 
 const KEYS = {
   lines: ['phone-agent', 'lines'] as const,
   calls: ['phone-agent', 'calls'] as const,
   noHits: ['phone-agent', 'no-hits'] as const,
+  aliases: ['phone-agent', 'aliases'] as const,
+  lessons: ['phone-agent', 'lessons'] as const,
 };
 
 /** The phone lines, asked again every half minute for their «online». */
@@ -154,4 +159,77 @@ export function usePhoneCallbackOf(callId: number, enabled: boolean) {
       return pages.flatMap((page) => page.data).find((item) => item.callId === callId) ?? null;
     },
   });
+}
+
+/** The words callers use for products (ADR-0283), one status at a time, newest first. */
+export function usePhoneAliases(status: PhoneAliasStatus) {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    queryKey: [...KEYS.aliases, status],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET('/api/v1/phone-aliases', {
+          params: { query: { status, cursor: pageParam, limit: 50 } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+/** The instructions the agent hears on every call (ADR-0283), the active ones first. */
+export function usePhoneLessons() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.lessons,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/phone-lessons', { signal })),
+  });
+}
+
+export function usePhoneLearningMutations() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  const aliasesChanged = () => queryClient.invalidateQueries({ queryKey: KEYS.aliases });
+  const lessonsChanged = () => queryClient.invalidateQueries({ queryKey: KEYS.lessons });
+  return {
+    teachAlias: useMutation({
+      mutationFn: async (body: Schemas['PhoneAliasCreateRequestDto']) =>
+        unwrap(
+          await api.POST('/api/v1/phone-aliases', {
+            params: { header: idempotencyKey(crypto.randomUUID()) },
+            body,
+          }),
+        ),
+      onSuccess: aliasesChanged,
+    }),
+    decideAlias: useMutation({
+      mutationFn: async ({ id, status }: { id: number; status: 'ACTIVE' | 'REJECTED' }) =>
+        unwrap(
+          await api.POST('/api/v1/phone-aliases/{id}/decide', {
+            params: { path: { id }, header: idempotencyKey(crypto.randomUUID()) },
+            body: { status },
+          }),
+        ),
+      onSuccess: aliasesChanged,
+    }),
+    teachLesson: useMutation({
+      mutationFn: async (body: Schemas['PhoneLessonCreateRequestDto']) =>
+        unwrap(
+          await api.POST('/api/v1/phone-lessons', {
+            params: { header: idempotencyKey(crypto.randomUUID()) },
+            body,
+          }),
+        ),
+      onSuccess: lessonsChanged,
+    }),
+    updateLesson: useMutation({
+      mutationFn: async ({
+        id,
+        ...body
+      }: { id: number } & Schemas['PhoneLessonUpdateRequestDto']) =>
+        unwrap(await api.PUT('/api/v1/phone-lessons/{id}', { params: { path: { id } }, body })),
+      onSuccess: lessonsChanged,
+    }),
+  };
 }

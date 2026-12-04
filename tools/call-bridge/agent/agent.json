@@ -17,7 +17,8 @@
           "caller_known": true,
           "store_name": "Туршилтын дэлгүүр",
           "can_deliver": true,
-          "greeting": ""
+          "greeting": "",
+          "lessons": "-"
         }
       },
       "prompt": {

@@ -1,4 +1,5 @@
-import { Phone } from 'lucide-react';
+import { Link2, Phone } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import {
@@ -10,6 +11,8 @@ import {
   ListCard,
   ListTable,
   LoadMore,
+  RowAction,
+  RowActions,
   SegmentedControl,
   SkeletonRows,
   SpacerCell,
@@ -27,8 +30,9 @@ import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { callerOf, formatDuration, OUTCOME_TONE, OUTCOMES } from './call-format';
 import { usePhoneCalls, usePhoneNoHits } from './phone-agent-api';
+import { LearningTab, TeachAliasDialog } from './phone-learning';
 
-const TABS = ['calls', 'noHits'] as const;
+const TABS = ['calls', 'noHits', 'learning'] as const;
 type Tab = (typeof TABS)[number];
 
 const CALL_COLUMNS: readonly ColumnSpec[] = [
@@ -46,6 +50,7 @@ const HIT_COLUMNS: readonly ColumnSpec[] = [
   { key: 'createdAt', kind: 'datetime', width: 10 },
   { key: 'query', kind: 'text', weight: 3, min: 12 },
   { key: 'spacer', kind: 'spacer' },
+  { key: 'actions', kind: 'actions', actions: 1 },
 ];
 
 /**
@@ -56,7 +61,7 @@ export function PhoneCallsPage() {
   const { t } = useTranslation();
   const [params] = useSearchParams();
   const setParam = useSetParam();
-  const tab: Tab = params.get('tab') === 'noHits' ? 'noHits' : 'calls';
+  const tab: Tab = TABS.find((value) => value === params.get('tab')) ?? 'calls';
   return (
     <>
       <PageHeader title={t('phoneAgent.calls.title')} />
@@ -65,10 +70,15 @@ export function PhoneCallsPage() {
           options={TABS}
           value={tab}
           label={(value) => t(`phoneAgent.calls.tabs.${value}`)}
-          onChange={(value) => setParam('tab', value === 'calls' ? null : value)}
+          onChange={(value) => {
+            setParam('part', null);
+            setParam('tab', value === 'calls' ? null : value);
+          }}
         />
       </FilterBar>
-      {tab === 'calls' ? <CallsList /> : <NoHitsList />}
+      {tab === 'calls' ? <CallsList /> : null}
+      {tab === 'noHits' ? <NoHitsList /> : null}
+      {tab === 'learning' ? <LearningTab /> : null}
     </>
   );
 }
@@ -180,6 +190,7 @@ function NoHitsList() {
   const { t } = useTranslation();
   const hits = usePhoneNoHits();
   const rows = hits.data?.pages.flatMap((page) => page.data) ?? [];
+  const [teaching, setTeaching] = useState<string | null>(null);
   return (
     <>
       <ProblemAlert problem={problemFromError(hits.error)} onRetry={hits.refetch} />
@@ -190,15 +201,23 @@ function NoHitsList() {
               <TableHead>{t('phoneAgent.calls.fields.startedAt')}</TableHead>
               <TableHead>{t('phoneAgent.calls.fields.query')}</TableHead>
               <SpacerHead />
+              <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {hits.isPending ? <SkeletonRows columns={3} /> : null}
+            {hits.isPending ? <SkeletonRows columns={4} /> : null}
             {rows.map((hit) => (
               <TableRow key={`${hit.callId}-${hit.seq}`}>
                 <TableCell className="font-mono">{formatUbMinute(hit.createdAt)}</TableCell>
                 <TruncateCell text={hit.query} />
                 <SpacerCell />
+                <RowActions>
+                  <RowAction
+                    label={`${t('phoneAgent.learning.teach')}: ${hit.query}`}
+                    icon={Link2}
+                    onClick={() => setTeaching(hit.query)}
+                  />
+                </RowActions>
               </TableRow>
             ))}
           </TableBody>
@@ -208,6 +227,11 @@ function NoHitsList() {
         ) : null}
         <LoadMore query={hits} />
       </ListCard>
+      <TeachAliasDialog
+        open={teaching !== null}
+        phrase={teaching ?? ''}
+        onClose={() => setTeaching(null)}
+      />
     </>
   );
 }
