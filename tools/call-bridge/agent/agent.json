@@ -26,6 +26,7 @@
           "caller_known": true,
           "store_name": "Туршилтын дэлгүүр",
           "can_deliver": true,
+          "guest_orders": false,
           "greeting": "",
           "lessons": "-"
         }
@@ -58,7 +59,7 @@
       "speculative_turn": true,
       "soft_timeout_config": {
         "timeout_seconds": 1.5,
-        "message": "За.",
+        "message": "Мм, одоохон.",
         "use_llm_generated_message": false
       }
     },

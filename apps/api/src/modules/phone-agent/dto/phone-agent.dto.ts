@@ -97,7 +97,7 @@ export class PhoneCallStartDto {
     type: 'object',
     additionalProperties: true,
     nullable: true,
-    description: 'call_id, caller_known, store_name, can_deliver, greeting, lessons',
+    description: 'call_id, caller_known, store_name, can_deliver, guest_orders, greeting, lessons',
   })
   dynamicVariables: Record<string, string | number | boolean> | null;
 }
@@ -248,6 +248,14 @@ export class PhoneLineDto {
   @ApiProperty() active: boolean;
   @ApiProperty({ type: PhoneScheduleDto }) schedule: PhoneScheduleDto;
   @ApiProperty({ type: String, nullable: true }) greeting: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'The customer unrecognised callers’ orders are written on; null = none taken',
+  })
+  guestCustomerId: number | null;
+  @ApiProperty({ type: String, nullable: true }) guestCustomerName: string | null;
+  @ApiProperty({ type: String, nullable: true }) guestCustomerCode: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastSeenAt: string | null;
   @ApiProperty({ description: 'The station called within the last two minutes' }) online: boolean;
   @ApiProperty({ description: 'Inside the working hours now' }) workingHours: boolean;
@@ -279,6 +287,12 @@ export class PhoneLineCreateRequestDto {
   @IsString()
   @MaxLength(PHONE_LIMITS.greetingMax)
   greeting?: string | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  guestCustomerId?: number | null;
 }
 
 export class PhoneLineUpdateRequestDto {
@@ -304,6 +318,12 @@ export class PhoneLineUpdateRequestDto {
   @IsString()
   @MaxLength(PHONE_LIMITS.greetingMax)
   greeting?: string | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  guestCustomerId?: number | null;
 }
 
 @ApiSchema({ name: 'PhoneCall' })

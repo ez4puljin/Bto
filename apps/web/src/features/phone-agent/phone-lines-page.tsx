@@ -15,6 +15,7 @@ import {
   TruncateCell,
 } from '@/components/list';
 import { PageHeader } from '@/components/page-header';
+import { CustomerPicker, type PickedCustomer } from '@/features/partners/customer-picker';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -226,6 +227,15 @@ function LineForm(props: {
   const [name, setName] = useState(line?.name ?? '');
   const [draft, setDraft] = useState(() => draftOf(line?.schedule));
   const [greeting, setGreeting] = useState(line?.greeting ?? '');
+  const [guest, setGuest] = useState<PickedCustomer | null>(
+    line?.guestCustomerId
+      ? {
+          id: line.guestCustomerId,
+          code: line.guestCustomerCode ?? '',
+          name: line.guestCustomerName ?? '',
+        }
+      : null,
+  );
   const [checked, setChecked] = useState(false);
 
   const submit = (event: FormEvent) => {
@@ -236,6 +246,7 @@ function LineForm(props: {
       name: name.trim(),
       schedule: scheduleOf(draft),
       greeting: greeting.trim() === '' ? null : greeting.trim(),
+      guestCustomerId: guest?.id ?? null,
     };
     void action
       .run(async () => {
@@ -290,6 +301,13 @@ function LineForm(props: {
             maxLength={GREETING_MAX}
             onChange={(event) => setGreeting(event.target.value)}
           />
+        </FormField>
+        <FormField
+          label={t('phoneAgent.lines.fields.guestCustomer')}
+          htmlFor="phone-line-guest"
+          hint={t('phoneAgent.lines.guestCustomerHint')}
+        >
+          <CustomerPicker id="phone-line-guest" value={guest} onChange={setGuest} searchFirst />
         </FormField>
         <ProblemAlert problem={action.problem} />
         <DialogFormFooter pending={pending} onCancel={props.onClose} />

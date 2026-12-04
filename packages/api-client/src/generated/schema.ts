@@ -33487,7 +33487,7 @@ export interface components {
             reason: "WORKING_HOURS" | "LINE_INACTIVE" | "AI_CLOSED" | "AGENT_UNAVAILABLE" | null;
             /** @description The conversation’s signed URL, for this call only; never stored. Null when `answer` is false and in a replayed answer (then do not pick up) */
             signedUrl: string | null;
-            /** @description call_id, caller_known, store_name, can_deliver, greeting, lessons */
+            /** @description call_id, caller_known, store_name, can_deliver, guest_orders, greeting, lessons */
             dynamicVariables: {
                 [key: string]: unknown;
             } | null;
@@ -33561,6 +33561,10 @@ export interface components {
             active: boolean;
             schedule: components["schemas"]["PhoneSchedule"];
             greeting: string | null;
+            /** @description The customer unrecognised callers’ orders are written on; null = none taken */
+            guestCustomerId: number | null;
+            guestCustomerName: string | null;
+            guestCustomerCode: string | null;
             /** Format: date-time */
             lastSeenAt: string | null;
             /** @description The station called within the last two minutes */
@@ -33578,6 +33582,7 @@ export interface components {
                 [key: string]: unknown;
             } & components["schemas"]["PhoneSchedule"];
             greeting?: string | null;
+            guestCustomerId?: number | null;
         };
         PhoneLineCreated: {
             line: components["schemas"]["PhoneLine"];
@@ -33592,6 +33597,7 @@ export interface components {
                 [key: string]: unknown;
             } & components["schemas"]["PhoneSchedule"];
             greeting?: string | null;
+            guestCustomerId?: number | null;
         };
         PhoneCall: {
             id: number;
