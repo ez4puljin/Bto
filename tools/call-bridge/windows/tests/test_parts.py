@@ -146,7 +146,7 @@ def test_config_round_trip_and_checks(tmp_path: Path) -> None:
     assert Config(server="x", key="bps_1_x", mode="radio").problems() == [
         "server must start with http:// or https://",
         "key does not look like a Bto phone line key (bpl_...)",
-        "mode must be one of local, cable, bluetooth",
+        "mode must be one of local, cable, bluetooth, pipewire",
     ]
     with pytest.raises(StageThree):
         open_audio(Config(server="http://x", key=KEY, mode="cable"))

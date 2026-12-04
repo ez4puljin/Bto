@@ -72,7 +72,7 @@ class LocalPhone:
 
 
 #: The phone's audio routes (Android `CallEndpoint` types) per audio mode.
-ROUTES = {"bluetooth": "BLUETOOTH", "cable": "WIRED_HEADSET"}
+ROUTES = {"bluetooth": "BLUETOOTH", "pipewire": "BLUETOOTH", "cable": "WIRED_HEADSET"}
 
 
 class Link(Protocol):

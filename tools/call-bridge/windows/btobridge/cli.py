@@ -140,7 +140,7 @@ async def check(config: Config) -> int:
 
 async def pair(config: Config) -> int:
     if config.mode not in PHONE_MODES:
-        print("Утас холбохын өмнө Bluetooth горимд суулгана уу (install.ps1 -Mode bluetooth).")
+        print("Утас холбохын өмнө Bluetooth горимд суулгана уу (install.ps1 -Mode bluetooth, серверт install.sh).")
         return 2
     pairing = Pairing(home() / PAIRING_FILE)
     code = pairing.new()
@@ -220,12 +220,19 @@ def status_lines(config: Config, status: dict[str, Any] | None, now: float) -> l
     return lines
 
 
-MODE_WORDS = {"local": "компьютерийн чихэвч (туршилт)", "bluetooth": "Bluetooth (Phone Link)", "cable": "кабель"}
+MODE_WORDS = {
+    "local": "компьютерийн чихэвч (туршилт)",
+    "bluetooth": "Bluetooth (Phone Link)",
+    "cable": "кабель",
+    "pipewire": "Bluetooth (сервер)",
+}
 
 
 async def doctor(config: Config) -> int:
     from . import checks  # noqa: PLC0415
 
+    if config.mode == "pipewire":
+        return await doctor_pipewire(config)
     facts = checks.windows_facts()
     if facts is None:
         print("Windows-ийн шалгалт хийгдсэнгүй (Windows биш эсвэл PowerShell хариулсангүй).")
@@ -248,6 +255,30 @@ async def doctor(config: Config) -> int:
         facts.phone_link,
         facts.vb_cable,
     )
+    return 0 if bad == 0 else 1
+
+
+async def doctor_pipewire(config: Config) -> int:
+    """The server's side of the `pipewire` mode: the programs, Bluetooth, the paired phone."""
+    from . import pipewire  # noqa: PLC0415
+
+    findings: list[tuple[bool, str]] = []
+    missing = pipewire.missing_tools()
+    findings.append((not missing, "PipeWire-ийн программууд" + (f" дутуу: {', '.join(missing)}" if missing else "")))
+    code, out = await pipewire.run(["bluetoothctl", "show"])
+    findings.append((code == 0 and "Powered: yes" in out, "Серверийн Bluetooth асаалттай"))
+    address = config.phone_bt_address or ""
+    if address:
+        code, out = await pipewire.run(["bluetoothctl", "info", address])
+        findings.append((code == 0 and "Connected: yes" in out, "Утас Bluetooth-оор сервертэй холбогдсон"))
+    else:
+        findings.append((False, "Утас Bluetooth-оор хослоогүй (install.sh --pair-phone)"))
+    findings.append((config.phone_token_hash is not None, "Утасны апп сервертэй холбогдсон (6 оронтой код)"))
+    bad = 0
+    for ok, text in findings:
+        print(("  OK   " if ok else "  ДУТУУ ") + text)
+        bad += 0 if ok else 1
+    log.info("doctor pipewire ok=%s", bad == 0)
     return 0 if bad == 0 else 1
 
 
