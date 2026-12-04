@@ -5,7 +5,13 @@
   "_stock": "TEMPORARY since 2026-12-04 (the owner, while staff only try Bto and the stock is not real): prompt.mn.md tells the agent to take orders whatever the stock says and not to call check_availability. Before the company uses Bto for real, restore rule 4 of «Ярих дүрэм», rule 7 of «Бараа хайх» and the check_availability step from git history.",
   "_latency": "2026-12-04 (owner: the answer came too slowly): turn_eagerness normal instead of patient (the caller's turn ends sooner), speculative_turn (the LLM starts during the pause), a short soft-timeout word «За.» after 1.5 s without an answer, and on the stock tools pre_tool_speech force with a typing sound, so the caller hears the agent at once while Bto is asked.",
   "_voice": "tts.voice_id: null lets push.mjs take the voice of _voice_pick (the owner 2026-12-04: a woman's voice, the best for Mongolian): the one already in the account under that name, else the most used female Mongolian voice of the voice library, added to the account. push.mjs --voices lists the candidates; --voice <id> picks one for a push; an id here pins it for good.",
-  "_voice_pick": { "language": "mn", "gender": "female", "name": "Bto line (mn, female)" },
+  "_voice_pick": {
+    "language": "mn",
+    "search": "mongolian",
+    "gender": "female",
+    "name": "Bto line (mn, female)",
+    "defaults": ["Jessica", "Alice", "Sarah"]
+  },
   "name": "Bto phone order line",
   "tags": ["bto", "phone-ai"],
   "conversation_config": {

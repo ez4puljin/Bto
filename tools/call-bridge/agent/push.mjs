@@ -90,15 +90,38 @@ export function rankVoices(voices, language) {
 }
 
 async function sharedCandidates(call, pick) {
-  const query = new URLSearchParams({
-    language: pick.language,
-    gender: pick.gender,
-    page_size: '50',
-    include_custom_rates: 'false',
-    include_live_moderated: 'false',
-  });
-  const page = await call('GET', `/v1/shared-voices?${query}`);
-  return rankVoices(page?.voices ?? [], pick.language);
+  // By the language's code first; the library tags few voices with a small language, so then by
+  // the language's name in the voices' own words.
+  for (const filter of [{ language: pick.language }, { search: pick.search }]) {
+    if (Object.values(filter).some((value) => !value)) continue;
+    const query = new URLSearchParams({
+      ...filter,
+      gender: pick.gender,
+      page_size: '50',
+      include_custom_rates: 'false',
+      include_live_moderated: 'false',
+    });
+    const page = await call('GET', `/v1/shared-voices?${query}`);
+    const voices = rankVoices(page?.voices ?? [], pick.language);
+    if (voices.length > 0) return voices;
+  }
+  return [];
+}
+
+/** The provider's own (default) voice of one of the pick's names, in their order: the voices its
+ *  Mongolian page shows, which speak every language of the TTS model. */
+async function defaultVoice(call, pick) {
+  for (const name of pick.defaults ?? []) {
+    const query = new URLSearchParams({ search: name, voice_type: 'default', page_size: '30' });
+    const page = await call('GET', `/v2/voices?${query}`);
+    const found = (page?.voices ?? []).find(
+      (voice) =>
+        String(voice?.name ?? '').startsWith(name) &&
+        (voice?.labels?.gender ?? pick.gender) === pick.gender,
+    );
+    if (found) return found;
+  }
+  return null;
 }
 
 /** The voice of agent.json's _voice_pick: the one the account already holds under the pick's
@@ -109,7 +132,12 @@ async function pickVoice(call, pick, log) {
   if (held) return held.voice_id;
   const [best] = await sharedCandidates(call, pick);
   if (!best) {
-    log(`voice: no ${pick.gender} ${pick.language} voice in the library, default voice kept`);
+    const own = await defaultVoice(call, pick);
+    if (own) {
+      log(`voice: «${own.name}» (the provider's own ${pick.gender} voice)`);
+      return own.voice_id;
+    }
+    log(`voice: no ${pick.gender} ${pick.language} voice found, the present voice kept`);
     return null;
   }
   const added = await call(
@@ -201,7 +229,12 @@ export async function push({ fetchImpl = fetch, env = process.env, argv = [], lo
 
   if (options.voices) {
     if (!pick) throw new Error('agent.json has no _voice_pick');
-    for (const voice of (await sharedCandidates(call, pick)).slice(0, 15)) {
+    const own = [];
+    for (const name of pick.defaults ?? []) {
+      const voice = await defaultVoice(call, { ...pick, defaults: [name] });
+      if (voice) own.push(voice);
+    }
+    for (const voice of [...(await sharedCandidates(call, pick)), ...own].slice(0, 15)) {
       log(
         `${voice.voice_id}  ${voice.name} (${voice.accent ?? '-'}, ${voice.age ?? '-'}; ` +
           `${voice.usage_character_count_1y ?? 0} chars/year)  ${voice.preview_url ?? ''}`,
