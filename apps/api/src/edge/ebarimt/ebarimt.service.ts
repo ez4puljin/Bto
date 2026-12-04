@@ -43,11 +43,11 @@ type ReceiptRow = typeof edgeReceipts.$inferSelect;
 type SaleRow = typeof edgeSales.$inferSelect;
 
 /**
- * ADR-0284: whether what partner vouchers paid is taken off the receipt like bonus points. Off: a
- * partner pays the store the voucher's face value, so that part is revenue and stays on the
- * receipt as a payment (VOUCHER_PAYMENT_CODE) until the owner and the accountant decide otherwise.
+ * ADR-0284: what partner vouchers paid is taken off the receipt like bonus points (owner
+ * 2026-12-04: «Ваучер ч гэсэн мөн адил»). Off would keep it on the receipt as a payment under
+ * VOUCHER_PAYMENT_CODE.
  */
-export const VOUCHERS_OFF_RECEIPT = false;
+export const VOUCHERS_OFF_RECEIPT: boolean = true;
 
 /** What of a sale the receipt does not cover: bonus points, and partner vouchers when switched. */
 export function offReceipt(voucher: Decimal, points: Decimal): Decimal {
@@ -224,7 +224,12 @@ export class EbarimtService implements OnApplicationBootstrap {
     const first = ops[ops.length - 1];
     if (!latest || !first?.lines) return;
     const returns = await tx
-      .select({ doc: edgeSales.doc })
+      .select({
+        doc: edgeSales.doc,
+        cash: edgeSales.cashAmount,
+        card: edgeSales.cardAmount,
+        transfer: edgeSales.transferAmount,
+      })
       .from(edgeSales)
       .where(and(eq(edgeSales.refundsClientId, sale.clientId), eq(edgeSales.kind, 'RETURN')));
     const back = new Map<number, { qty: Decimal; total: Decimal; vat: Decimal }>();
@@ -262,7 +267,14 @@ export class EbarimtService implements OnApplicationBootstrap {
       customerTin: first.customerTin,
       customerName: first.customerName,
     };
-    if (kept.length === 0) {
+    // ADR-0284: the receipt is for what the customer paid, so the replacement is for what they paid
+    // less what the returns gave back in money (a voucher's or points' part is never paid back).
+    const refunded = returns.reduce(
+      (sum, row) => sum.plus(row.cash).plus(row.card).plus(row.transfer),
+      new Decimal(0),
+    );
+    const target = new Decimal(first.total).minus(refunded);
+    if (kept.length === 0 || target.lte(0)) {
       await tx.insert(edgeReceipts).values({
         ...common,
         op: 'CANCEL',
@@ -271,14 +283,7 @@ export class EbarimtService implements OnApplicationBootstrap {
       });
       return;
     }
-    // ADR-0284: a receipt made for less than the sale (vouchers, points) keeps that share.
-    const full = kept.reduce((sum, line) => sum.plus(line.total), new Decimal(0));
-    const saleTotal = new Decimal(sale.total);
-    const firstTotal = new Decimal(first.total);
-    const shown =
-      firstTotal.lt(saleTotal) && saleTotal.gt(0)
-        ? scaleLines(kept, full.times(firstTotal).div(saleTotal).toDecimalPlaces(2))
-        : kept;
+    const shown = scaleLines(kept, target);
     const total = shown.reduce((sum, line) => sum.plus(line.total), new Decimal(0));
     const vat = shown.reduce((sum, line) => sum.plus(line.vat), new Decimal(0));
     // The card and transfer parts are kept up to the new total, the rest is cash.

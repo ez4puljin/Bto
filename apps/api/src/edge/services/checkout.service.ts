@@ -378,7 +378,7 @@ export class CheckoutService {
         ? await this.taxpayers.lookup(request.buyer.tin)
         : null;
     const receiptType = buyer ? 'B2B' : 'B2C';
-    // ADR-0284: the receipt is for what the customer pays after bonus points (owner 2026-12-04);
+    // ADR-0284: the receipt is for what the customer pays after points and vouchers (owner 2026-12-04);
     // nothing left to pay, no receipt.
     const issues =
       this.ebarimt.enabled && !customer && totals.total.gt(offReceipt(taken.paid, tenders.points));

@@ -1,4 +1,4 @@
-# ADR-0284: A till heals a shift the centre forgot; the e-Barimt is for what the customer pays after bonus points
+# ADR-0284: A till heals a shift the centre forgot; the e-Barimt is for what the customer pays after bonus points and vouchers
 
 |           |                                                                                                   |
 | --------- | ------------------------------------------------------------------------------------------------- |
@@ -32,18 +32,19 @@ first said, partner vouchers) taken off, not sent as cash (ADR-0112 #12).
 3. **Clearing refuses an open till.** `deploy/store/reset-transactions.sh --yes` stops when the
    till server has an open shift or an unsent document.
 4. **Points come off the receipt.** A till sale's receipt is for the total less what bonus points
-   paid: each line and its VAT brought down in proportion (`scaleLines`, money to 2 places, the
+   (and partner vouchers, #5) paid: each line and its VAT brought down in proportion (`scaleLines`, money to 2 places, the
    last line taking the rounding); its payments are cash, card and transfer. A partial return's
    replacement keeps the same share of the sale. A sale paid wholly by points gets no receipt.
-5. **Partner vouchers stay on the receipt** as a payment under `VOUCHER_PAYMENT_CODE` while
-   `VOUCHERS_OFF_RECEIPT` is false: a partner pays the store the voucher's face value, so that part
-   is revenue (TODO-VERIFY with the accountant; the owner was asked on 2026-12-04). Turning the
-   switch on takes them off like points.
+5. **Partner vouchers come off the same way** (owner 2026-12-04, asked whether a partner's later
+   payment of the face value makes that part revenue: «Ваучер ч гэсэн мөн адил»).
+   `VOUCHERS_OFF_RECEIPT` (true) is the one switch; off, a voucher would stay on the receipt as a
+   payment under `VOUCHER_PAYMENT_CODE`. TODO-VERIFY with the accountant how the partner's payment
+   is reported.
 
 ## Consequences
 
 - A shift the centre forgot no longer blocks the till's sales from reaching the centre; the
   2026-12-04 sale refused on live goes in after the edge restarts with this change.
-- The books still credit sales and VAT at the full price for points (ADR-0112); the VAT reported
-  through e-Barimt is lower by the points' share. The accountant reconciles the two.
+- The books still credit sales and VAT at the full price for points and vouchers (ADR-0110,
+  ADR-0112); the VAT reported through e-Barimt is lower by their share. The accountant reconciles the two.
 - Sales the centre applied before it was cleared are not sent again (they were SENT).

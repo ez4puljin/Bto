@@ -270,13 +270,14 @@ describe('pos coupons and partner vouchers', () => {
       ['COUPON', '1300.00'],
       ['PARTNER', '5000.00'],
     ]);
-    // A VAT receipt to the buyer for the whole sale, the voucher's part sent as cash (TODO-VERIFY).
+    // ADR-0284 (owner 2026-12-04): the VAT receipt is for what the buyer paid, the partner
+    // voucher's part taken off the lines.
     const posted = posapi.receiptPosts().at(-1) as {
       totalAmount: number;
       payments: { code: string; paidAmount: number }[];
     };
-    expect(posted.totalAmount).toBe(11700);
-    expect(posted.payments).toEqual([{ code: 'CASH', status: 'PAID', paidAmount: 11700 }]);
+    expect(posted.totalAmount).toBe(6700);
+    expect(posted.payments).toEqual([{ code: 'CASH', status: 'PAID', paidAmount: 6700 }]);
   });
 
   it('never takes a code twice, before the centre has heard of it too', async () => {
@@ -318,6 +319,8 @@ describe('pos coupons and partner vouchers', () => {
       }).expect(200)
     ).body as EdgePrintableReceipt;
     expect(whole.receipt.total).toBe('9100.00');
+    // Nothing paid in money: no VAT receipt (ADR-0284).
+    expect(whole.receipt.ebarimt.status).toBe('NONE');
     expect(whole.receipt.tenders).toEqual([
       { kind: 'VOUCHER', name: null, amount: '5000.00', tendered: null },
       { kind: 'VOUCHER', name: null, amount: '4100.00', tendered: null },
@@ -392,6 +395,10 @@ describe('pos coupons and partner vouchers', () => {
         .expect(200)
     ).body as EdgePrintableReceipt;
     expect(half.receipt.tenders).toEqual([{ kind: 'CASH', amount: '5850.00', tendered: null }]);
+    // The new receipt is for what the buyer paid and kept paid: 6 700 − 5 850 (ADR-0284).
+    const replaced = posapi.receiptPosts().at(-1) as { totalAmount: number; inactiveId: string };
+    expect(replaced.totalAmount).toBe(850);
+    expect(replaced.inactiveId).toBeTruthy();
     const wholeBack = await kiosk
       .post('/returns', {
         clientId: randomUUID(),
