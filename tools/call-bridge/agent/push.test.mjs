@@ -52,7 +52,7 @@ test('creates the tools and the agent the first time and prints the id, never th
   assert.ok(asr.keywords.includes('Түмний'));
   assert.ok(asr.keywords.length > 0 && asr.keywords.length <= KEYWORDS_MAX);
   assert.equal(asr.provider, 'scribe_realtime');
-  assert.equal(created.body.conversation_config.turn.turn_eagerness, 'patient');
+  assert.equal(created.body.conversation_config.turn.turn_eagerness, 'normal');
   assert.equal(created.body._asr, undefined);
   assert.equal(created.body.conversation_config.tts.voice_id, undefined);
   assert.equal(created.body._llm, undefined);

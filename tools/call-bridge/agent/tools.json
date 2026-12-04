@@ -14,7 +14,10 @@
           "description": "The product words only (brand, kind, flavour, size), 1 to 100 characters, in Mongolian as spoken, without «байна уу» and the like. Retry with the brand word alone, then the kind, then a corrected spelling."
         }
       }
-    }
+    },
+    "pre_tool_speech": "force",
+    "tool_call_sound": "typing",
+    "tool_call_sound_behavior": "auto"
   },
   {
     "type": "client",
@@ -26,7 +29,10 @@
       "type": "object",
       "required": ["productId", "unitId", "qty"],
       "properties": {
-        "productId": { "type": "integer", "description": "productId from search_products." },
+        "productId": {
+          "type": "integer",
+          "description": "productId from search_products."
+        },
         "unitId": {
           "type": "integer",
           "description": "unitId of the unit the caller confirmed, from the product's units."
@@ -36,7 +42,10 @@
           "description": "How many of that unit, more than 0, at most three decimals."
         }
       }
-    }
+    },
+    "pre_tool_speech": "auto",
+    "tool_call_sound": "typing",
+    "tool_call_sound_behavior": "auto"
   },
   {
     "type": "client",
@@ -67,7 +76,10 @@
           }
         }
       }
-    }
+    },
+    "pre_tool_speech": "auto",
+    "tool_call_sound": "typing",
+    "tool_call_sound_behavior": "auto"
   },
   {
     "type": "client",
@@ -79,7 +91,10 @@
       "type": "object",
       "required": ["quoteId"],
       "properties": {
-        "quoteId": { "type": "string", "description": "quoteId of the latest quote of this call." },
+        "quoteId": {
+          "type": "string",
+          "description": "quoteId of the latest quote of this call."
+        },
         "fulfilment": {
           "type": "string",
           "enum": ["DELIVERY", "PICKUP"],
@@ -117,7 +132,10 @@
     "parameters": {
       "type": "object",
       "properties": {
-        "limit": { "type": "integer", "description": "How many, 1 to 3; 2 when left out." }
+        "limit": {
+          "type": "integer",
+          "description": "How many, 1 to 3; 2 when left out."
+        }
       }
     }
   },
