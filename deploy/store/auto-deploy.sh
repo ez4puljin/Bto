@@ -82,14 +82,16 @@ plan_update() {
 }
 
 # Prints yes when the till server (deploy/edge) is built from something that changed: its api is
-# the api image and its kiosk the web's pos.html. Only then does an update pause the tills.
+# the api image and its kiosk the web's pos.html. Only then does an update pause the tills. The
+# kiosk shares the web's styles (index.css), components and lib with the office, so only the
+# office's own screens (features, app, main.tsx, index.html) leave the tills alone (2026-12-04:
+# a kiosk fix in index.css went to the office and never reached the tills).
 needs_edge() {
   local file
   for file in "$@"; do
     if outside_system "$file"; then continue; fi
     case "$file" in
-      apps/web/src/pos/* | apps/web/pos.html | apps/web/Dockerfile | apps/web/package.json) echo yes; return 0 ;;
-      apps/web/*) ;;
+      apps/web/src/features/* | apps/web/src/app/* | apps/web/src/main.tsx | apps/web/index.html) ;;
       *) echo yes; return 0 ;;
     esac
   done

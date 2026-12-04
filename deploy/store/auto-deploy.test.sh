@@ -41,6 +41,11 @@ expect "red web pages are not put" "$(plan_update failure apps/web/src/a.tsx)" "
 expect "the office's pages leave the tills alone" "$(needs_edge apps/web/src/features/a.tsx docs/x.md)" "no"
 expect "the kiosk's pages rebuild the till server" "$(needs_edge apps/web/src/pos/sale.tsx)" "yes"
 expect "the api rebuilds the till server" "$(needs_edge apps/api/src/main.ts)" "yes"
+expect "the shared styles rebuild the till server" "$(needs_edge apps/web/src/index.css)" "yes"
+expect "the shared components rebuild the till server" \
+  "$(needs_edge apps/web/src/components/ui/dialog.tsx)" "yes"
+expect "the office's shell leaves the tills alone" \
+  "$(needs_edge apps/web/src/app/top-bar.tsx apps/web/src/main.tsx apps/web/index.html)" "no"
 expect "docs leave the tills alone" "$(needs_edge docs/ui.md)" "no"
 expect "after a rollback the api's code is still to build" \
   "$(left_behind apps/api/src/a.ts apps/web/src/b.tsx docs/c.md | tr '\n' ' ')" "apps/api/src/a.ts "
