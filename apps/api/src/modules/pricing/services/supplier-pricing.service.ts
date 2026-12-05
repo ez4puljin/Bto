@@ -7,6 +7,7 @@ import {
   markedUpPrice,
   markedUpRatioPrice,
   PRICE_ROUNDINGS,
+  supplierRulePrices,
 } from '@tugeel/shared/pricing';
 import { businessDate } from '@tugeel/shared/time';
 import { and, asc, desc, eq, gt, lte, or, sql } from 'drizzle-orm';
@@ -23,7 +24,12 @@ import {
   OrgService,
   ScopeService,
 } from '../../identity';
-import type { SupplierReceiptPricingFacts, SupplierReceiptPrices } from '../../inventory';
+import {
+  ReceiptPriceQueryService,
+  type RegistrationSalePrice,
+  type SupplierReceiptPricingFacts,
+  type SupplierReceiptPrices,
+} from '../../inventory';
 import { SuppliersService } from '../../partners';
 import {
   type BasePriceEventDto,
@@ -33,6 +39,7 @@ import {
   type ManualBasePriceInputDto,
   type SupplierPriceRuleDto,
   type SupplierPriceRuleInputDto,
+  type SupplierRulePreviewDto,
 } from '../dto/supplier-pricing.dto';
 import {
   basePriceEvents,
@@ -46,11 +53,18 @@ import {
 import {
   type BasePriceObserver,
   PRICE_CHANGE_NOTIFIER,
+  SUPPLIER_MARKUP_RULES,
   type PriceChangeNotifier,
   type ReceiptPriceChanges,
 } from './base-price-ports';
+import { REGISTRATION_REASON, RULE_CHANGE_REASON } from './price-changes.service';
 import { PriceProfilesService } from './price-profiles.service';
 import { ProductPricesService } from './product-prices.service';
+import { SaleReadinessService } from './sale-readiness.service';
+import type {
+  ResolvedMarkupRule,
+  SupplierMarkupRulesService,
+} from './supplier-markup-rules.service';
 import { inForceSql } from './support';
 
 type RuleInput = SupplierPriceRuleInputDto;
@@ -63,9 +77,11 @@ const PRICING_GATE = 72_030_003;
 /** Canonical base selling prices, derived from printed receipt facts, independent of stock cost. */
 @Injectable()
 export class SupplierPricingService
-  implements SupplierReceiptPrices, BasePriceObserver, OnModuleInit
+  implements SupplierReceiptPrices, RegistrationSalePrice, BasePriceObserver, OnModuleInit
 {
   private notifier: PriceChangeNotifier | null = null;
+  /** Resolved at start: the rules service takes this one for the gate (a constructor cycle). */
+  private markupRules!: SupplierMarkupRulesService;
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly catalog: CatalogService,
@@ -76,10 +92,15 @@ export class SupplierPricingService
     private readonly audit: AuditService,
     private readonly prices: ProductPricesService,
     private readonly profiles: PriceProfilesService,
+    private readonly readiness: SaleReadinessService,
+    private readonly receiptPrices: ReceiptPriceQueryService,
     private readonly moduleRef: ModuleRef,
   ) {}
 
   onModuleInit(): void {
+    this.markupRules = this.moduleRef.get<SupplierMarkupRulesService>(SUPPLIER_MARKUP_RULES, {
+      strict: false,
+    });
     try {
       this.notifier = this.moduleRef.get<PriceChangeNotifier>(PRICE_CHANGE_NOTIFIER, {
         strict: false,
@@ -454,6 +475,11 @@ export class SupplierPricingService
       ...new Set(facts.lines.filter((l) => l.qtyBase.gt(0)).map((l) => l.productId)),
     ].sort((a, b) => a - b);
     const products = new Map((await this.catalog.getMany(productIds, tx)).map((p) => [p.id, p]));
+    // Each product's own line of the supplier's rules: its own, its category's, or «all» (ADR-0286).
+    const resolved: ReadonlyMap<number, ResolvedMarkupRule | null> = currentRule?.enabled
+      ? await this.markupRules.resolveMany(facts.supplierId, productIds, tx)
+      : new Map();
+    const priced: number[] = [];
     const summary: {
       receiptId: number;
       receiptNumber: string;
@@ -493,10 +519,16 @@ export class SupplierPricingService
           !samePrice(before, previous.postingPrice))
       )
         continue;
+      const line = resolved.get(productId) ?? null;
       const rule =
         facts.phase === 'POST'
-          ? currentRule?.enabled
-            ? currentRule
+          ? currentRule?.enabled && line
+            ? {
+                markupPct: line.markupPct,
+                markupAmount: line.markupAmount,
+                rounding: line.rounding,
+                version: currentRule.version,
+              }
             : null
           : previous &&
               previous.receiptMarkupPct !== null &&
@@ -543,7 +575,12 @@ export class SupplierPricingService
         previous?.source === 'MANUAL' ||
         previous?.manualAfterReceipt === true ||
         (previous !== undefined && !samePrice(before, previous.postingPrice));
-      if (next) await this.writeBaseInTx(tx, actor, productId, next);
+      if (next) {
+        // The supermarket's part of the line reaches the tills through a price profile (ADR-0286).
+        const profileId = line ? await this.markupRules.profileIdForInTx(tx, actor, line) : null;
+        await this.writeBaseInTx(tx, actor, productId, next, profileId);
+        priced.push(productId);
+      }
       const [event] = await tx
         .insert(basePriceEvents)
         .values({
@@ -559,6 +596,8 @@ export class SupplierPricingService
           ruleSnapshot: rule
             ? {
                 supplierId: facts.supplierId,
+                ruleId: line?.ruleId ?? null,
+                scope: line?.scope ?? null,
                 version: rule.version,
                 markupPct: rule.markupPct.toFixed(),
                 markupAmount: rule.markupAmount.toFixed(0),
@@ -622,8 +661,218 @@ export class SupplierPricingService
         after: { eventId: event.id, receiptId: facts.receiptId, phase: facts.phase, reason },
       });
     }
+    // A new product a rule has just priced is ready for sale at once (ADR-0287 #2); a product
+    // that lacks something else (its whole pack) keeps waiting, as with any other price.
+    if (priced.length > 0) await this.readiness.completeManyInTx(tx, actor, priced);
     if (summary.changes.length + summary.warnings.length > 0 && this.notifier)
       await this.notifier.notifyInTx(tx, actor, summary);
+  }
+
+  /**
+   * A product priced as it is registered (ADR-0287 #3): the supplier's line for it turns the
+   * invoice price of one base unit into the warehouse price, its supermarket part chooses the
+   * profile, and the product is completed. One MANUAL event with the reason REGISTRATION and the
+   * rule's snapshot is the change's record. False: no rule, the product waits for its prices.
+   */
+  async priceRegisteredInTx(
+    tx: Tx,
+    actor: Actor,
+    input: { productId: number; supplierId: number; purchasePrice: Decimal },
+  ): Promise<boolean> {
+    await this.lockInTx(tx);
+    const [header] = await tx
+      .select()
+      .from(supplierPriceRules)
+      .where(eq(supplierPriceRules.supplierId, input.supplierId));
+    if (!header?.enabled) return false;
+    const line =
+      (await this.markupRules.resolveMany(input.supplierId, [input.productId], tx)).get(
+        input.productId,
+      ) ?? null;
+    if (!line) return false;
+    const price = markedUpPrice(
+      input.purchasePrice,
+      line.markupPct,
+      line.markupAmount,
+      line.rounding,
+    );
+    if (!price.isFinite() || !price.gt(0) || price.gt(MAX_PRICE))
+      throw invalid('purchasePrice', 'range', 'the selling price is out of range');
+    const profileId = await this.markupRules.profileIdForInTx(tx, actor, line);
+    await this.writeBaseInTx(tx, actor, input.productId, price, profileId);
+    const [event] = await tx
+      .insert(basePriceEvents)
+      .values({
+        productId: input.productId,
+        kind: 'MANUAL',
+        reason: REGISTRATION_REASON,
+        oldBasePrice: null,
+        newBasePrice: price,
+        ruleSnapshot: {
+          supplierId: input.supplierId,
+          ruleId: line.ruleId,
+          scope: line.scope,
+          version: header.version,
+          markupPct: line.markupPct.toFixed(),
+          markupAmount: line.markupAmount.toFixed(0),
+          rounding: line.rounding,
+        },
+        createdBy: actorUserId(actor),
+        validFrom: businessDate(),
+      })
+      .returning();
+    if (!event) throw new Error('base price event insert returned no row');
+    const values = { source: 'MANUAL' as const, lastEventId: event.id, postingPrice: price };
+    await tx
+      .insert(basePriceStates)
+      .values({ productId: input.productId, ...values })
+      .onConflictDoUpdate({ target: basePriceStates.productId, set: values });
+    await this.audit.record(tx, actor, {
+      action: 'UPDATE',
+      entity: 'base_price_events',
+      entityId: input.productId,
+      after: { eventId: event.id, source: 'REGISTRATION', ruleId: line.ruleId },
+    });
+    await this.readiness.completeManyInTx(tx, actor, [input.productId]);
+    return true;
+  }
+
+  /**
+   * What the supplier's lines would make of a price read from its invoice, before a product
+   * exists (ADR-0287 #3): the registration form's preview. A line without a supermarket part
+   * leaves a new product on the neutral profile, so the supermarket's price is the warehouse's.
+   */
+  async previewForRegistration(
+    supplierId: number,
+    categoryId: number,
+    purchasePrice: Decimal,
+  ): Promise<SupplierRulePreviewDto> {
+    const none = {
+      configured: false,
+      scope: null,
+      warehousePrice: null,
+      retailPrice: null,
+      retailBulkPrice: null,
+      retailBulkMinQty: null,
+    };
+    const line = await this.markupRules.resolveForCategory(supplierId, categoryId);
+    if (!line) return none;
+    const prices = supplierRulePrices(purchasePrice, new Decimal(1), line);
+    if (!prices.warehouse.isFinite() || !prices.warehouse.gt(0) || prices.warehouse.gt(MAX_PRICE))
+      return { ...none, configured: true, scope: line.scope };
+    return {
+      configured: true,
+      scope: line.scope,
+      warehousePrice: prices.warehouse.toFixed(0),
+      retailPrice: (prices.retail ?? prices.warehouse).toFixed(0),
+      retailBulkPrice: prices.retailBulk?.toFixed(0) ?? null,
+      retailBulkMinQty: line.retail?.bulkMinQty?.toFixed() ?? null,
+    };
+  }
+
+  /** «Одоо дахин бодох»: `repriceSupplierNowInTx` in its own transaction. */
+  async repriceSupplierNow(
+    ctx: AuthContext,
+    supplierId: number,
+  ): Promise<{ changed: number; unchanged: number }> {
+    await this.suppliers.get(supplierId);
+    return inTransaction(this.db, (tx) => this.repriceSupplierNowInTx(tx, ctx, supplierId));
+  }
+
+  /**
+   * After the supplier's lines changed (ADR-0287 #6): every product whose latest priced receipt
+   * is this supplier's gets today the price its line makes of that receipt's printed price. A
+   * product another supplier's receipt priced since, or that no line covers, is left alone; each
+   * real change is one MANUAL event with the reason RULE_CHANGE.
+   */
+  async repriceSupplierNowInTx(
+    tx: Tx,
+    actor: Actor,
+    supplierId: number,
+  ): Promise<{ changed: number; unchanged: number }> {
+    await this.lockInTx(tx);
+    const last = await this.receiptPrices.lastOfSupplier(supplierId, tx);
+    const productIds = [...last.keys()].sort((a, b) => a - b);
+    const lines = await this.markupRules.resolveMany(supplierId, productIds, tx);
+    const today = businessDate();
+    const terms = await this.prices.inForce(productIds, today, tx);
+    const priced: number[] = [];
+    let changed = 0;
+    let unchanged = 0;
+    for (const productId of productIds) {
+      const line = lines.get(productId) ?? null;
+      const received = last.get(productId);
+      if (!line || !received) continue;
+      const [previous] = await tx
+        .select()
+        .from(basePriceStates)
+        .where(eq(basePriceStates.productId, productId));
+      // Another supplier's later receipt owns the price.
+      if (previous?.lastReceiptId != null && previous.lastReceiptId !== received.receiptId)
+        continue;
+      const next = markedUpRatioPrice(
+        received.amount,
+        received.qtyBase,
+        line.markupPct,
+        line.markupAmount,
+        line.rounding,
+      );
+      if (!next.isFinite() || !next.gt(0) || next.gt(MAX_PRICE)) continue;
+      const current = terms.get(productId);
+      const before = current?.warehousePrice ?? null;
+      const profileId = await this.markupRules.profileIdForInTx(tx, actor, line);
+      if (samePrice(before, next) && (profileId === null || profileId === current?.profileId)) {
+        unchanged += 1;
+        continue;
+      }
+      await this.writeBaseInTx(tx, actor, productId, next, profileId);
+      priced.push(productId);
+      const [event] = await tx
+        .insert(basePriceEvents)
+        .values({
+          productId,
+          kind: 'MANUAL',
+          reason: RULE_CHANGE_REASON,
+          oldBasePrice: before,
+          newBasePrice: next,
+          ruleSnapshot: {
+            supplierId,
+            ruleId: line.ruleId,
+            scope: line.scope,
+            version: line.version,
+            markupPct: line.markupPct.toFixed(),
+            markupAmount: line.markupAmount.toFixed(0),
+            rounding: line.rounding,
+            receiptId: received.receiptId,
+          },
+          createdBy: actorUserId(actor),
+          validFrom: today,
+        })
+        .returning();
+      if (!event) throw new Error('base price event insert returned no row');
+      const values = {
+        source: previous?.lastReceiptId != null ? ('RECEIPT' as const) : ('MANUAL' as const),
+        lastEventId: event.id,
+        postingPrice: next,
+        manualAfterReceipt: false,
+      };
+      await tx
+        .insert(basePriceStates)
+        .values({ productId, ...values })
+        .onConflictDoUpdate({ target: basePriceStates.productId, set: values });
+      if (!samePrice(before, next)) changed += 1;
+      else unchanged += 1;
+    }
+    if (priced.length > 0) {
+      await this.readiness.completeManyInTx(tx, actor, priced);
+      await this.audit.record(tx, actor, {
+        action: 'UPDATE',
+        entity: 'supplier_price_rules',
+        entityId: supplierId,
+        after: { repriced: priced.length, changed },
+      });
+    }
+    return { changed, unchanged };
   }
 
   private async writeBaseInTx(
@@ -631,6 +880,7 @@ export class SupplierPricingService
     actor: Actor,
     productId: number,
     price: Decimal,
+    ruleProfileId: number | null = null,
   ): Promise<void> {
     const today = businessDate();
     const current = (await this.prices.inForce([productId], today, tx)).get(productId);
@@ -645,7 +895,9 @@ export class SupplierPricingService
       )
       .limit(1);
     const profileId =
-      current?.profileId ?? (await this.profiles.ensureNeutralInTx(tx, actor, today));
+      ruleProfileId ??
+      current?.profileId ??
+      (await this.profiles.ensureNeutralInTx(tx, actor, today));
     const units = (await this.units.currentUnits([productId], tx)).get(productId) ?? [];
     const wholeUomId =
       current?.wholeUomId ??

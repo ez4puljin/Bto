@@ -19,6 +19,8 @@ export {
   type ReceiptMoneyAccounts,
   type ReceiptProgress,
   SUPPLIER_RECEIPT_PRICES,
+  REGISTRATION_SALE_PRICE,
+  type RegistrationSalePrice,
   type SupplierReceiptPrices,
   type SupplierReceiptPricingFacts,
   RECEIPT_SALE_PRICES,

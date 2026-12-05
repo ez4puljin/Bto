@@ -69,12 +69,13 @@ export function erkhetIssueAppliable(kind: ErkhetSyncKind, issue: ErkhetSyncIssu
 
 /**
  * What the full sync brings to Erkhet by itself after each night's check, and «Бүгдийг тааруулах»
- * at once (ADR-0277, owner 2026-12-02: «Шөнө бүр, Эрхэт ялна»), in this order: prices, prices of
- * unpriced products, missing customers, missing products. A customer's name stays Bto's; nothing
- * is switched off or deleted; the rest is left for a person.
+ * at once (ADR-0277, owner 2026-12-02: «Шөнө бүр, Эрхэт ялна»), in this order: prices of unpriced
+ * products, missing customers, missing products. Since ADR-0287 #4 (owner 2026-12-05: «Эрхэт үнэ
+ * өөрчлөхгүй») a price that differs is no longer taken: Bto prices its products itself from the
+ * suppliers' rules, and `PRICE_DIFFERS` waits for a person's tick. A customer's name stays Bto's;
+ * nothing is switched off or deleted; the rest is left for a person.
  */
 export const ERKHET_AUTO_ISSUES: readonly (readonly [ErkhetSyncKind, ErkhetSyncIssue])[] = [
-  ['PRODUCT', 'PRICE_DIFFERS'],
   ['PRODUCT', 'NO_BTO_PRICE'],
   ['CUSTOMER', 'MISSING_IN_BTO'],
   ['PRODUCT', 'MISSING_IN_BTO'],

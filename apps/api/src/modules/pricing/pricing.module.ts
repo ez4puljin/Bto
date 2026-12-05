@@ -4,6 +4,7 @@ import { IdentityModule } from '../identity';
 import {
   InventoryModule,
   RECEIPT_SALE_PRICES,
+  REGISTRATION_SALE_PRICE,
   SALE_PRICE_READER,
   SUPPLIER_RECEIPT_PRICES,
 } from '../inventory';
@@ -15,6 +16,7 @@ import {
   ProductPricesController,
 } from './controllers/pricing.controller';
 import { DiscountProgramsService } from './services/discount-programs.service';
+import { PriceChangesService } from './services/price-changes.service';
 import { PriceProfilesService } from './services/price-profiles.service';
 import { PriceQuoteService } from './services/price-quote.service';
 import { PricingUnitsHook } from './services/pricing-units.hook';
@@ -26,7 +28,7 @@ import { ReceiptSalePricesHook } from './services/receipt-sale-prices.hook';
 import { SaleReadinessService } from './services/sale-readiness.service';
 import { SupplierPricingService } from './services/supplier-pricing.service';
 import { SupplierPricingController } from './controllers/supplier-pricing.controller';
-import { BASE_PRICE_OBSERVER } from './services/base-price-ports';
+import { BASE_PRICE_OBSERVER, SUPPLIER_MARKUP_RULES } from './services/base-price-ports';
 import { SupplierMarkupController } from './controllers/supplier-markup.controller';
 import { SupplierMarkupRulesService } from './services/supplier-markup-rules.service';
 
@@ -34,6 +36,7 @@ const CORE_SERVICES = [
   SupplierPricingService,
   SupplierMarkupRulesService,
   DiscountProgramsService,
+  PriceChangesService,
   PriceProfilesService,
   PriceQuoteService,
   ProductDealsService,
@@ -55,6 +58,8 @@ const CORE_SERVICES = [
     ...CORE_SERVICES,
     { provide: BASE_PRICE_OBSERVER, useExisting: SupplierPricingService },
     { provide: SUPPLIER_RECEIPT_PRICES, useExisting: SupplierPricingService },
+    { provide: REGISTRATION_SALE_PRICE, useExisting: SupplierPricingService },
+    { provide: SUPPLIER_MARKUP_RULES, useExisting: SupplierMarkupRulesService },
     PricingUnitsHook,
     { provide: UNIT_SUPERSEDED_HOOK, useExisting: PricingUnitsHook },
     ReceiptSalePricesHook,
