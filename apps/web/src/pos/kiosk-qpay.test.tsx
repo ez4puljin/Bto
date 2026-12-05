@@ -128,7 +128,9 @@ describe('kiosk: QPay at the till (ADR-0290)', () => {
       expect(screen.queryByRole('dialog', { name: q.title })).not.toBeInTheDocument(),
     );
     expect(edge.callsTo(`POST /qpay/invoices/${asked.clientId}/cancel`)).toHaveLength(1);
-    expect(within(pay).getByText(q.notPaid)).toBeInTheDocument();
+    expect(within(pay).getByText(q.unpaidShort)).toBeInTheDocument();
+    // The line above «Баримт хэвлэх» says what is missing: the QR still to be shown.
+    expect(within(pay).getByRole('status')).toHaveTextContent(q.open);
     expect(within(pay).getByRole('button', { name: k.pay.print })).toBeDisabled();
     // Shown again, it is a new invoice.
     await user.click(within(pay).getByRole('button', { name: q.open }));
