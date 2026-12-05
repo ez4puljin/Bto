@@ -35,7 +35,7 @@ import {
 } from '../db/schema';
 import { OutboxService } from '../services/outbox.service';
 import type { LoadedSnapshot } from '../services/snapshot.store';
-import { SnapshotStore } from '../services/snapshot.store';
+import { SnapshotStore, tillSettingsOf } from '../services/snapshot.store';
 import { PosapiClient } from './posapi.client';
 import { PrintableCache } from './printable.cache';
 
@@ -137,9 +137,12 @@ export class EbarimtService implements OnApplicationBootstrap {
 
   // ------------------------------------------------------------- building (inside a sale's tx)
 
-  /** The receipt's lines from the sale's document and the snapshot it was priced from. */
-  linesOf(doc: SaleDocWire, loaded: LoadedSnapshot): EdgeReceiptLine[] {
-    const fallback = loaded.snapshot.settings.ebarimtClassificationCode ?? null;
+  /**
+   * The receipt's lines from the sale's document and the snapshot it was priced from; a product
+   * without its own classification takes the till's (ADR-0289), else the store's.
+   */
+  linesOf(doc: SaleDocWire, loaded: LoadedSnapshot, tillCode: string): EdgeReceiptLine[] {
+    const fallback = tillSettingsOf(loaded, tillCode).ebarimtClassificationCode ?? null;
     return doc.lines.map((line) => {
       const found = loaded.units.get(line.productUnitId);
       const printed = found?.unit.codes?.[0] ?? null;
@@ -388,6 +391,9 @@ export class EbarimtService implements OnApplicationBootstrap {
     let request: ReturnType<typeof buildPosapiReceipt> | null = null;
     if (op.op === 'ISSUE') {
       const merchant = await this.merchantOrNull();
+      // ADR-0289: the district of the till that made the operation (a return's: the return till).
+      const loaded = this.store.peek();
+      const districtCode = loaded ? tillSettingsOf(loaded, op.tillCode).ebarimtDistrictCode : null;
       if (!merchant) {
         await this.retryLater(op, 'PENDING', 'PosAPI did not name its merchant (GET /rest/info)');
         return false;
@@ -396,7 +402,7 @@ export class EbarimtService implements OnApplicationBootstrap {
         request = buildPosapiReceipt({
           type: op.receiptType,
           merchantTin: merchant.tin,
-          districtCode: this.store.peek()?.snapshot.settings.ebarimtDistrictCode ?? '',
+          districtCode: districtCode ?? '',
           branchNo: this.config.get('EBARIMT_BRANCH_NO') ?? null,
           posNo: merchant.posNo,
           customerTin: op.customerTin,

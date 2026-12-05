@@ -176,6 +176,7 @@ import { PosSalesPage } from '@/features/pos/sales-page';
 import { PosSalePrintPage } from '@/features/pos/sale-print-page';
 import { PriceLabelsPage } from '@/features/pricing/price-labels-page';
 import { PosSettingsPage } from '@/features/pos/settings-page';
+import { PosTillSettingsPage } from '@/features/pos/till-settings-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
 import { PosReceivingsPage } from '@/features/pos/receivings-page';
@@ -1131,6 +1132,12 @@ function posRoutes(): RouteObject[] {
       element: read(<ReceiptTemplateEditorPage />),
     },
     { path: 'pos/settings', handle: { width: 'wide' }, element: manage(<PosSettingsPage />) },
+    // ADR-0289: one till's own settings, opened from its card on «Посын тохиргоо».
+    {
+      path: 'pos/settings/tills/:id',
+      handle: { width: 'reading' },
+      element: manage(<PosTillSettingsPage />),
+    },
     ...(import.meta.env.DEV
       ? [{ path: 'pos/test-till', handle: { width: 'wide' }, element: manage(<PosTestTillPage />) }]
       : []),

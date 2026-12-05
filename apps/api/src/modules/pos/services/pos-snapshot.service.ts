@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import type { PosSnapshot, SnapshotProgram } from '@tugeel/shared/pos';
+import { type PosSnapshot, type SnapshotProgram, tillSnapshotOverrides } from '@tugeel/shared/pos';
 import { businessDate } from '@tugeel/shared/time';
 import { asc, eq } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
@@ -126,6 +126,13 @@ export class PosSnapshotService {
         tillRows.map(async (till) => [till.id, await this.tills.accessOf(till.id)] as const),
       ),
     );
+    // ADR-0289: each till's own payment types, active ones in the types' order (one query).
+    const tillTypes = new Map<number, number[]>();
+    for (const row of await this.tills.paymentTypeRows(tillRows.map((till) => till.id))) {
+      if (row.status !== 'ACTIVE') continue;
+      tillTypes.set(row.tillId, [...(tillTypes.get(row.tillId) ?? []), row.paymentTypeId]);
+    }
+    const paymentTypes = await this.paymentTypes.forSnapshot();
     const cashierRows = await this.db.select().from(posCashiers).orderBy(asc(posCashiers.userId));
     const photos = await this.hr.photoUrlsOf(cashierRows.map((row) => row.userId));
     const cashierTills = new Map<number, number[]>();
@@ -178,6 +185,9 @@ export class PosSnapshotService {
           status: till.status,
           pairingCodeHash: till.pairingCodeHash,
           pairingExpiresAt: till.pairingExpiresAt?.toISOString() ?? null,
+          // ADR-0289: only what the till overrides, so a snapshot without them keeps its version.
+          ...tillSnapshotOverrides(till),
+          ...(tillTypes.get(till.id)?.length ? { paymentTypeIds: tillTypes.get(till.id) } : {}),
         })),
       cashiers: cashierRows.flatMap((row) => {
         const user = users.get(row.userId);
@@ -244,7 +254,7 @@ export class PosSnapshotService {
         })),
       programs,
       quickGroups: await this.quickButtons.forSnapshot(),
-      paymentTypes: await this.paymentTypes.forSnapshot(),
+      paymentTypes,
       receiptTemplates: await this.receiptTemplates.forSnapshot(),
       expiryOffers: (await this.expiry().snapshots(this.db, { channel: 'RETAIL' })).filter(
         (offer) =>

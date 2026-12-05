@@ -218,6 +218,48 @@ describe('pos payment types and the till day', () => {
       .expect(422);
   });
 
+  it('offers at the till only the types the till names, and refuses the others (ADR-0289)', async () => {
+    await store.pos
+      .setTillPaymentTypes(store.till.id, [typeOf('TRANSFER').id, typeOf('CASH').id])
+      .expect(200);
+    expect(await sync.pullOnce()).toBe('changed');
+    const session = (await kiosk.get('/session').expect(200)).body as EdgeSession;
+    // The store's order, not the order the admin named them in.
+    expect((session.paymentTypes ?? []).map((type) => type.name)).toEqual(['Бэлэн', 'Шилжүүлэг']);
+    const golomt = types.find((type) => type.name === 'Golomt terminal');
+    const card = (
+      await kiosk
+        .post('/sales', {
+          clientId: randomUUID(),
+          lines: lines('1'),
+          tenders: [{ kind: 'CARD', paymentTypeId: golomt?.id, amount: '1300' }],
+        })
+        .expect(422)
+    ).body as { errors?: { path: string; constraint: string }[] };
+    expect(card.errors).toEqual([
+      expect.objectContaining({ path: 'tenders[0].paymentTypeId', constraint: 'offered' }),
+    ]);
+    // An older kiosk's bare kind the store has but the till does not offer.
+    const bare = (
+      await kiosk
+        .post('/sales', {
+          clientId: randomUUID(),
+          lines: lines('1'),
+          tenders: [{ kind: 'CREDIT', amount: '1300' }],
+          customerId: shop.id,
+        })
+        .expect(422)
+    ).body as { errors?: { path: string; constraint: string }[] };
+    expect(bare.errors).toEqual([
+      expect.objectContaining({ path: 'tenders[0].kind', constraint: 'offered' }),
+    ]);
+    // No list: every type of the store again.
+    await store.pos.setTillPaymentTypes(store.till.id, []).expect(200);
+    expect(await sync.pullOnce()).toBe('changed');
+    const reset = (await kiosk.get('/session').expect(200)).body as EdgeSession;
+    expect((reset.paymentTypes ?? []).map((type) => type.id)).toEqual(types.map((type) => type.id));
+  });
+
   it('puts part on credit and part by transfer: the invoice is open for the credit only', async () => {
     const sold = (
       await kiosk

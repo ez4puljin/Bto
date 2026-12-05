@@ -8,12 +8,13 @@ import type {
   EdgePairResponse,
   EdgePrintableReceipt,
   EdgeReturnSale,
+  EdgeSession,
   EdgeTaxpayer,
 } from '@tugeel/shared/pos';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { EbarimtService } from '../../src/edge/ebarimt/ebarimt.service';
 import { EDGE_DB, type EdgeDb } from '../../src/edge/db/edge-db';
-import { edgeReceipts } from '../../src/edge/db/schema';
+import { edgeReceipts, edgeSales } from '../../src/edge/db/schema';
 import { SyncRunner } from '../../src/edge/services/sync.runner';
 import { DB } from '../../src/common/db/db.tokens';
 import type { Db } from '../../src/common/db/db.types';
@@ -364,6 +365,83 @@ describe('pos e-Barimt on the edge', () => {
     await posapi.start();
     posapi.lastSentDate = '2026-10-26 09:00:00';
     await ebarimt.refreshInfo();
+  });
+
+  it('sells and takes returns by the till’s own settings over the store’s (ADR-0289)', async () => {
+    const find = async (number: string) =>
+      (await kiosk.get(`/returns/sale?number=${encodeURIComponent(number)}`).expect(200))
+        .body as EdgeReturnSale;
+    const old = await sell('2');
+    const storeWindow = (await find(old.receipt.number)).windowDays;
+    await store.pos
+      .updateTill(store.till.id, {
+        receiptTitle: 'Касс 1-ийн баримт',
+        receiptFooter: 'Дахин ирээрэй',
+        ebarimtDistrictCode: '5678',
+        ebarimtClassificationCode: '7654321',
+        supervisorRequired: false,
+        returnWindowDays: 1,
+      })
+      .expect(200);
+    expect(await sync.pullOnce()).toBe('changed');
+    const session = (await kiosk.get('/session').expect(200)).body as EdgeSession;
+    expect(session.approvalRequired).toBe(false);
+
+    const sale = await sell('1');
+    expect(posapi.receiptPosts().at(-1)).toMatchObject({
+      districtCode: '5678',
+      receipts: [{ items: [expect.objectContaining({ classificationCode: '7654321' })] }],
+    });
+    expect(sale.receipt).toMatchObject({ title: 'Касс 1-ийн баримт', footer: 'Дахин ирээрэй' });
+    // No supervisor at this till, and the return prints the till's title.
+    const found = await find(sale.receipt.number);
+    expect(found).toMatchObject({ windowDays: 1, withinWindow: true });
+    const back = (
+      await kiosk
+        .post('/returns', {
+          clientId: randomUUID(),
+          refundsSaleClientId: found.clientId,
+          lines: [{ refundsLineNo: 1, qty: '1', damaged: false }],
+        })
+        .expect(200)
+    ).body as EdgePrintableReceipt;
+    expect(back.receipt).toMatchObject({ title: 'Касс 1-ийн баримт', footer: 'Дахин ирээрэй' });
+
+    // A sale three days old is past this till's day, though within the store's window.
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 3600 * 1000);
+    await edgeDb
+      .update(edgeSales)
+      .set({ soldAt: threeDaysAgo })
+      .where(eq(edgeSales.clientId, old.receipt.clientId));
+    expect(await find(old.receipt.number)).toMatchObject({ windowDays: 1, withinWindow: false });
+    const late = (
+      await kiosk
+        .post('/returns', {
+          clientId: randomUUID(),
+          refundsSaleClientId: old.receipt.clientId,
+          lines: [{ refundsLineNo: 1, qty: '1', damaged: false }],
+        })
+        .expect(422)
+    ).body as { code: string };
+    expect(late.code).toBe('POS_RETURN_WINDOW');
+
+    await store.pos
+      .updateTill(store.till.id, {
+        receiptTitle: null,
+        receiptFooter: null,
+        ebarimtDistrictCode: null,
+        ebarimtClassificationCode: null,
+        supervisorRequired: null,
+        returnWindowDays: null,
+      })
+      .expect(200);
+    expect(await sync.pullOnce()).toBe('changed');
+    expect((await find(old.receipt.number)).windowDays).toBe(storeWindow);
+    expect((await sell('1')).receipt).toMatchObject({
+      title: 'Туршилтын дэлгүүр',
+      footer: 'Баярлалаа!',
+    });
+    expect(posapi.receiptPosts().at(-1)).toMatchObject({ districtCode: '1234' });
   });
 
   it('keeps the lottery and the QR data in neither database', async () => {

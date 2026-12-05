@@ -184,6 +184,7 @@ export class WholesaleRelayService implements OnApplicationBootstrap {
         message: 'PosAPI did not name its merchant (GET /rest/info)',
       });
     }
+    // Store-wide on purpose (ADR-0289): a wholesale relay has no till.
     const settings = this.store.peek()?.snapshot.settings;
     let request: PosapiReceiptRequest;
     try {

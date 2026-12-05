@@ -32,6 +32,15 @@ export interface TillJson {
   printerPort: number;
   status: string;
   lastSaleAt: string | null;
+  /** ADR-0289: the till's own settings; null inherits the store's. */
+  handoverMoneyAccountId: number | null;
+  returnWindowDays: number | null;
+  supervisorRequired: boolean | null;
+  receiptTitle: string | null;
+  receiptFooter: string | null;
+  ebarimtDistrictCode: string | null;
+  ebarimtClassificationCode: string | null;
+  paymentTypeIds: number[];
 }
 
 export interface ShiftJson {
@@ -61,6 +70,7 @@ export interface ShiftJson {
   journalNumber: string | null;
   handoverPaymentId: number | null;
   handoverNumber: string | null;
+  defaultMoneyAccountId: number | null;
 }
 
 export interface SaleJson {
@@ -131,6 +141,9 @@ export function posApi(app: NestExpressApplication, token: string) {
       http().post('/api/v1/pos/tills').set(auth).send(body),
     updateTill: (id: number, body: Record<string, unknown>) =>
       http().put(`/api/v1/pos/tills/${id}`).set(auth).send(body),
+    till: (id: number) => get<TillJson>(`/pos/tills/${id}`),
+    setTillPaymentTypes: (id: number, paymentTypeIds: number[]) =>
+      http().put(`/api/v1/pos/tills/${id}/payment-types`).set(auth).send({ paymentTypeIds }),
     pairingCode: (id: number) => http().post(`/api/v1/pos/tills/${id}/pairing-code`).set(auth),
     cashiers: () => get<Record<string, unknown>[]>('/pos/cashiers'),
     setPin: (userId: number, pin: string) =>

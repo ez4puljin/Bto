@@ -177,6 +177,20 @@ describe('pos card terminal', () => {
     expect(await edgeDb.select().from(edgeSales)).toHaveLength(0);
   });
 
+  it('starts no charge on a terminal type the till does not offer (ADR-0289)', async () => {
+    const cash = types.find((type) => type.kind === 'CASH');
+    if (!cash) throw new Error('no cash type');
+    await store.pos.setTillPaymentTypes(store.till.id, [cash.id]).expect(200);
+    expect(await sync.pullOnce()).toBe('changed');
+    const refused = await begin(totalOf('1')).expect(422);
+    expect(refused.body).toMatchObject({
+      errors: [expect.objectContaining({ path: 'paymentTypeId' })],
+    });
+    expect(await edgeDb.select().from(edgeCardAttempts)).toHaveLength(0);
+    await store.pos.setTillPaymentTypes(store.till.id, []).expect(200);
+    expect(await sync.pullOnce()).toBe('changed');
+  });
+
   it('writes the charge before the terminal is asked and starts no second one meanwhile', async () => {
     const saleClientId = randomUUID();
     const id = randomUUID();

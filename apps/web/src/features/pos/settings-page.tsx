@@ -34,7 +34,7 @@ export function PosSettingsPage() {
       <div className="grid items-start gap-4 xl:grid-cols-2">
         {settings.data ? (
           <DetailCard
-            title={t('pos.settings.section')}
+            title={t('pos.settings.storeDefaults')}
             canEdit
             view={<SettingsView settings={settings.data} />}
             edit={(close) => <SettingsForm settings={settings.data} onClose={close} />}

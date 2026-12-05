@@ -17,7 +17,7 @@ import { PrintableCache } from '../ebarimt/printable.cache';
 import { OutboxService } from './outbox.service';
 import { paymentTotalsOf } from './payment-totals';
 import { nextSequence } from './sequences';
-import { SnapshotStore } from './snapshot.store';
+import { SnapshotStore, storePaymentTypesOf } from './snapshot.store';
 
 type ShiftRow = typeof edgeShifts.$inferSelect;
 
@@ -207,7 +207,8 @@ export class EdgeShiftsService {
           .from(edgeSales)
           .where(eq(edgeSales.shiftClientId, shift.clientId))
           .orderBy(asc(edgeSales.soldAt)),
-        this.store.peek()?.snapshot.paymentTypes ?? [],
+        // Every type of the store, for the order: a type the till no longer offers keeps its row.
+        storePaymentTypesOf(this.store.peek()),
       ),
       expectedCash: expected.toFixed(2),
       closedAt: shift.closedAt?.toISOString() ?? null,

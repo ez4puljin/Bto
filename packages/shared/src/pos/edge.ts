@@ -342,6 +342,21 @@ export interface SnapshotTill {
   /** sha-256 of `${id}:${code}` of the one-time pairing code the admin issued (S1). */
   pairingCodeHash: string | null;
   pairingExpiresAt: string | null;
+  /**
+   * ADR-0289: the till's own settings, present only when the till overrides the store's value
+   * (`settings`); absent: the store's. Resolve with `effectiveTillSettings`.
+   */
+  returnWindowDays?: number;
+  supervisorRequired?: boolean;
+  receiptTitle?: string;
+  receiptFooter?: string;
+  ebarimtDistrictCode?: string;
+  ebarimtClassificationCode?: string;
+  /**
+   * ADR-0289: the payment types (ids of `paymentTypes`, active ones, in their order) the till
+   * offers; absent: every type of the snapshot. Resolve with `tillPaymentTypes`.
+   */
+  paymentTypeIds?: number[];
 }
 
 export interface SnapshotCashier {
@@ -785,7 +800,7 @@ export interface EdgeSession {
   shift: EdgeShiftSummary | null;
   businessDate: string;
   companyName: string | null;
-  /** Whether a void or a return needs a supervisor's PIN (the store's settings, ADR-0104). */
+  /** Whether a void or a return needs a supervisor's PIN (the till's settings over the store's, ADR-0104, ADR-0289). */
   approvalRequired?: boolean;
   /** ADR-0111: the payment types the till offers, in order; absent from an older edge. */
   paymentTypes?: SnapshotPaymentType[];
@@ -1131,7 +1146,7 @@ export interface EdgeVoidRequest {
   reason: VoidReason;
   /** What leaves the cart: the removed line, or the part a lower quantity takes off. */
   lines: EdgeCartLine[];
-  /** Required while the store's settings ask for a supervisor. */
+  /** Required while the till's settings (else the store's, ADR-0289) ask for a supervisor. */
   approval: EdgeApproval | null;
 }
 
@@ -1295,7 +1310,7 @@ export interface EdgeReceipt {
     customerName: string;
     amount: string;
   } | null;
-  /** The store's heading and closing line from its settings (ADR-0065); absent on older receipts. */
+  /** The till's heading and closing line (else the store's; ADR-0065, ADR-0289); absent on older receipts. */
   title?: string | null;
   footer?: string | null;
   /** TEST: the fake provider (ADR-0067), never a tax receipt; REAL: the store PosAPI (ADR-0065). */

@@ -278,6 +278,29 @@ export class TillDto {
   })
   saleTemplateId: number | null;
   @ApiProperty({ type: Number, nullable: true }) returnTemplateId: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "ADR-0289: the till's hand-over cash box; null: the store's",
+  })
+  handoverMoneyAccountId: number | null;
+  @ApiProperty({ type: Number, nullable: true, description: "Null: the store's" })
+  returnWindowDays: number | null;
+  @ApiProperty({ type: Boolean, nullable: true, description: "Null: the store's" })
+  supervisorRequired: boolean | null;
+  @ApiProperty({ type: String, nullable: true, description: "Null: the store's" })
+  receiptTitle: string | null;
+  @ApiProperty({ type: String, nullable: true, description: "Null: the store's" })
+  receiptFooter: string | null;
+  @ApiProperty({ type: String, nullable: true, description: "Null: the store's" })
+  ebarimtDistrictCode: string | null;
+  @ApiProperty({ type: String, nullable: true, description: "Null: the store's" })
+  ebarimtClassificationCode: string | null;
+  @ApiProperty({
+    type: [Number],
+    description: 'ADR-0289: the payment types it offers, in their order; empty: every active type',
+  })
+  paymentTypeIds: number[];
   @ApiProperty({ enum: POS_STATUSES }) status: PosStatus;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastSaleAt: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
@@ -286,8 +309,58 @@ export class TillDto {
   @ApiProperty({ type: String, format: 'date-time' }) updatedAt: string;
 }
 
+/** ADR-0289: a till's own settings; absent keeps the value, null returns to the store's. */
+export class TillSettingsFieldsDto {
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'An active cash box' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  handoverMoneyAccountId?: number | null;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: POS_LIMITS.maxReturnWindowDays,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(POS_LIMITS.maxReturnWindowDays)
+  returnWindowDays?: number | null;
+  @ApiPropertyOptional({ type: Boolean, nullable: true })
+  @IsOptional()
+  @IsBoolean()
+  supervisorRequired?: boolean | null;
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: POS_LIMITS.maxReceiptText })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(POS_LIMITS.maxReceiptText)
+  receiptTitle?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: POS_LIMITS.maxReceiptText })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(POS_LIMITS.maxReceiptText)
+  receiptFooter?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, pattern: DISTRICT_CODE_PATTERN.source })
+  @IsOptional()
+  @Transform(trimmed)
+  @Matches(DISTRICT_CODE_PATTERN)
+  ebarimtDistrictCode?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    pattern: CLASSIFICATION_CODE_PATTERN.source,
+  })
+  @IsOptional()
+  @Transform(trimmed)
+  @Matches(CLASSIFICATION_CODE_PATTERN)
+  ebarimtClassificationCode?: string | null;
+}
+
 @ApiSchema({ name: 'PosTillRequest' })
-export class TillRequestDto {
+export class TillRequestDto extends TillSettingsFieldsDto {
   @ApiProperty() @IsInt() @Min(1) edgeNodeId: number;
   @ApiProperty({
     description: 'ADR-0137: a store or a wholesale warehouse; the till sells from its SALESFLOOR',
@@ -327,7 +400,7 @@ export class TillRequestDto {
 }
 
 @ApiSchema({ name: 'PosTillPatch' })
-export class TillPatchDto {
+export class TillPatchDto extends TillSettingsFieldsDto {
   @ApiPropertyOptional({ description: 'A STORE warehouse of the edge’s branch' })
   @IsOptional()
   @IsInt()
@@ -383,6 +456,18 @@ export class TillAccessDto {
   @ArrayMaxSize(500)
   @IsInt({ each: true })
   categoryIds: number[];
+}
+
+@ApiSchema({ name: 'PosTillPaymentTypes' })
+export class TillPaymentTypesDto {
+  @ApiProperty({
+    type: [Number],
+    description: 'ADR-0289: active payment types, the cash type among them; empty: every type',
+  })
+  @IsArray()
+  @ArrayMaxSize(POS_LIMITS.maxPaymentTypes)
+  @IsInt({ each: true })
+  paymentTypeIds: number[];
 }
 
 @ApiSchema({ name: 'PosTillsQuery' })
@@ -504,6 +589,13 @@ export class ShiftDto {
   @ApiProperty({ type: String, nullable: true }) handoverNumber: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) handedOverAt: string | null;
   @ApiProperty({ type: String, nullable: true }) handedOverByName: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      "ADR-0289: the hand-over's cash box unless one is chosen: the till's, else the store's",
+  })
+  defaultMoneyAccountId: number | null;
 }
 
 @ApiSchema({ name: 'PosShiftListQuery' })
@@ -537,7 +629,11 @@ export class ShiftCloseAtCentreDto {
 
 @ApiSchema({ name: 'PosHandoverRequest' })
 export class HandoverRequestDto {
-  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Default: the settings’ box' })
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: "Default: the till's box, else the store's",
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
