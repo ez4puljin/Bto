@@ -56,7 +56,7 @@ import { Input } from '@/components/ui/input';
 import { formatMnt, formatTugrik } from '@/lib/money';
 import { useDebounced } from '@/lib/use-debounced';
 import { useScanGuard } from '@/lib/scan/use-wedge-scanner';
-import { fieldMoney, moneyOrZero, quickCash, wireMoney } from '../amounts';
+import { fieldMoney, groupedMoney, moneyOrZero, wireMoney } from '../amounts';
 import {
   type ChargeResult,
   chargeOnTerminal,
@@ -947,14 +947,20 @@ function PaymentForm(props: {
                         autoComplete="off"
                         placeholder={t('posKiosk.pay.rows.amountHint')}
                         className="h-12 w-48 text-right font-mono text-xl placeholder:font-sans placeholder:text-base md:text-xl"
-                        value={row.amount}
+                        // Shown with thousands commas (owner 2026-12-05); kept without them.
+                        value={groupedMoney(row.amount)}
                         aria-invalid={amounts[index] === null}
                         disabled={locked(row.key)}
-                        onChange={(event) => updateRow(row.key, { amount: event.target.value })}
+                        onChange={(event) =>
+                          updateRow(row.key, { amount: event.target.value.replace(/,/g, '') })
+                        }
                         onKeyDown={(event) => {
-                          const set = (value: string) => updateRow(row.key, { amount: value });
-                          guard(event, row.amount, set);
-                          if (!event.defaultPrevented) typeDigits(event, row.amount, set);
+                          // The keys edit the text as shown (its caret counts the commas).
+                          const shown = groupedMoney(row.amount);
+                          const set = (value: string) =>
+                            updateRow(row.key, { amount: value.replace(/,/g, '') });
+                          guard(event, shown, set);
+                          if (!event.defaultPrevented) typeDigits(event, shown, set);
                         }}
                       />
                       {charges[row.key] ? (
@@ -997,26 +1003,6 @@ function PaymentForm(props: {
                             ? t('posKiosk.pay.qpay.unpaidShort')
                             : t('posKiosk.pay.qpay.noAmount')}
                         </span>
-                      </div>
-                    ) : null}
-                    {row.type.kind === 'CASH' ? (
-                      <div
-                        role="group"
-                        aria-label={t('posKiosk.pay.quick')}
-                        className="flex flex-wrap gap-2"
-                      >
-                        {quickCash(cashDue).map((amount) => (
-                          <Button
-                            key={amount.toFixed(2)}
-                            type="button"
-                            variant="outline"
-                            onMouseDown={keepFocus}
-                            className="h-11 px-3 font-mono text-[0.9375rem]"
-                            onClick={() => updateRow(row.key, { amount: fieldMoney(amount) })}
-                          >
-                            {formatTugrik(amount.toFixed(2))}
-                          </Button>
-                        ))}
                       </div>
                     ) : null}
                     {row.type.kind === 'CREDIT' ? (
@@ -1363,7 +1349,7 @@ function CustomerSection(props: {
               }}
             />
           </div>
-          {found.data && found.data.length === 0 ? (
+          {found.data && found.data.length === 0 && (props.browse || q.trim() !== '') ? (
             <p className="text-sm text-muted-foreground">{t('posKiosk.pay.credit.none')}</p>
           ) : null}
           {found.data && found.data.length > 0 && (props.browse || q.trim() !== '') ? (

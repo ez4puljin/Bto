@@ -102,11 +102,11 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
     // Cash for it all already: one tap prints.
     expect(within(pay).getByRole('button', { name: k.pay.print })).toBeEnabled();
     const cash = within(pay).getByLabelText(amountOf('Бэлэн'));
-    expect(cash).toHaveValue('7000');
+    expect(cash).toHaveValue('7,000');
     await user.clear(cash);
     await user.type(cash, '5000');
     await user.click(typeButton(pay, 'Шилжүүлэг'));
-    expect(within(pay).getByLabelText(amountOf('Шилжүүлэг'))).toHaveValue('2000');
+    expect(within(pay).getByLabelText(amountOf('Шилжүүлэг'))).toHaveValue('2,000');
     await user.click(within(pay).getByRole('button', { name: k.pay.print }));
     await user.click(within(pay).getByRole('button', { name: k.pay.receiptChoice.B2C }));
     await screen.findByRole('dialog', { name: k.receipt.title });
@@ -139,7 +139,7 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
     // Pressed again, the transfer's own row takes what is left: no second transfer row.
     await user.click(typeButton(pay, 'Шилжүүлэг'));
     expect(within(pay).getAllByLabelText(amountOf('Шилжүүлэг'))).toHaveLength(1);
-    expect(transfer).toHaveValue('4000');
+    expect(transfer).toHaveValue('4,000');
     // Nothing left: credit opens empty, asks no customer and keeps the VAT receipt.
     await user.click(typeButton(pay, 'Зээл'));
     expect(within(pay).getByLabelText(amountOf('Зээл'))).toHaveValue('');
@@ -162,7 +162,7 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
   it('swaps the whole amount to the type pressed with 1–9; a card asks no terminal', async () => {
     const { edge, user, pay } = await openPayment();
     await user.keyboard('2');
-    expect(within(pay).getByLabelText(amountOf('Khaanbank terminal'))).toHaveValue('7000');
+    expect(within(pay).getByLabelText(amountOf('Khaanbank terminal'))).toHaveValue('7,000');
     await user.keyboard('{Enter}');
     await user.keyboard('{Enter}');
     await screen.findByRole('dialog', { name: k.receipt.title });
@@ -190,7 +190,7 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
     expect(within(pay).getByText(k.pay.receiptType.buyerNeeded)).toBeInTheDocument();
     expect(within(pay).getByRole('button', { name: k.pay.print })).toBeDisabled();
     await user.click(within(pay).getByRole('button', { name: k.pay.receiptChoice.back }));
-    expect(within(pay).getByLabelText(amountOf('Бэлэн'))).toHaveValue('7000');
+    expect(within(pay).getByLabelText(amountOf('Бэлэн'))).toHaveValue('7,000');
   });
 
   it('puts the rest on credit to a chosen customer and prints its slip without VAT', async () => {
@@ -204,7 +204,7 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
     await user.clear(cash);
     await user.type(cash, '2000');
     await user.click(typeButton(pay, 'Зээл'));
-    expect(within(pay).getByLabelText(amountOf('Зээл'))).toHaveValue('5000');
+    expect(within(pay).getByLabelText(amountOf('Зээл'))).toHaveValue('5,000');
     expect(typeButton(pay, 'Зээл')).toBeDisabled();
     expect(within(pay).getByText(k.pay.receiptChoice.noVat)).toBeInTheDocument();
     expect(within(pay).getByRole('button', { name: k.pay.print })).toBeDisabled();

@@ -93,7 +93,7 @@ describe('kiosk: the sale screen', () => {
     await user.keyboard('1');
     expect(
       within(pay).getByLabelText(k.pay.rows.amount.replace('{{name}}', mn.pos.tenderKinds.CASH)),
-    ).toHaveValue('3500');
+    ).toHaveValue('3,500');
     await user.keyboard('{Enter}');
     // «Баримт хэвлэх» asks the receipt: «Хувь хүн НӨАТ» has the focus.
     expect(within(pay).getByRole('button', { name: k.pay.receiptChoice.B2C })).toHaveFocus();
@@ -151,7 +151,7 @@ describe('kiosk: the sale screen', () => {
     const cash = within(pay).getByLabelText(
       k.pay.rows.amount.replace('{{name}}', mn.pos.tenderKinds.CASH),
     );
-    expect(cash).toHaveValue('7000');
+    expect(cash).toHaveValue('7,000');
     await user.clear(cash);
     await user.type(cash, '5000');
     await user.click(
@@ -160,8 +160,11 @@ describe('kiosk: the sale screen', () => {
     const card = within(pay).getByLabelText(
       k.pay.rows.amount.replace('{{name}}', mn.pos.tenderKinds.CARD),
     );
-    expect(card).toHaveValue('2000');
-    await user.click(within(pay).getByRole('button', { name: '10,000₮' }));
+    expect(card).toHaveValue('2,000');
+    // A larger note: the cashier types what was handed over (the shown text has commas).
+    await user.clear(cash);
+    await user.type(cash, '10000');
+    expect(cash).toHaveValue('10,000');
     expect(within(pay).getByText(k.pay.change).nextElementSibling).toHaveTextContent('5,000₮');
     await user.click(within(pay).getByRole('button', { name: k.pay.print }));
     await user.click(within(pay).getByRole('button', { name: k.pay.receiptChoice.B2C }));

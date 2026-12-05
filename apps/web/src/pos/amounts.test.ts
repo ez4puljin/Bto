@@ -1,6 +1,6 @@
 import { Decimal } from '@tugeel/shared/money';
 import { describe, expect, it } from 'vitest';
-import { moneyOrZero, parseMoney, parseQty, quickCash } from './amounts';
+import { groupedMoney, moneyOrZero, parseMoney, parseQty, quickCash } from './amounts';
 
 describe('kiosk amounts', () => {
   it('reads typed tugrik without floats', () => {
@@ -32,5 +32,16 @@ describe('kiosk amounts', () => {
       '20000',
     ]);
     expect(quickCash(new Decimal('0'))).toEqual([]);
+  });
+});
+
+describe('groupedMoney', () => {
+  it('shows thousands commas and keeps what is typed after the point', () => {
+    expect(groupedMoney('9570')).toBe('9,570');
+    expect(groupedMoney('1234567.5')).toBe('1,234,567.5');
+    expect(groupedMoney('300')).toBe('300');
+    expect(groupedMoney('12.')).toBe('12.');
+    expect(groupedMoney('')).toBe('');
+    expect(groupedMoney('12a')).toBe('12a');
   });
 });

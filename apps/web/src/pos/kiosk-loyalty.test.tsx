@@ -104,7 +104,7 @@ describe('kiosk: the bonus card (ADR-0112)', () => {
     await user.click(typeButton(pay, mn.pos.tenderKinds.POINTS) as HTMLElement);
     expect(
       within(pay).getByLabelText(k.pay.rows.amount.replace('{{name}}', mn.pos.tenderKinds.POINTS)),
-    ).toHaveValue('1200');
+    ).toHaveValue('1,200');
     // Not ready until the member types the four-digit PIN.
     await user.click(typeButton(pay, 'Бэлэн') as HTMLElement);
     expect(within(pay).getByRole('button', { name: k.pay.print })).toBeDisabled();
