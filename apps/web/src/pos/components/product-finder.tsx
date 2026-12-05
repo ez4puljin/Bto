@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { formatQty, formatTugrik } from '@/lib/money';
 import { WEDGE_DEFAULTS, WedgeDetector } from '@/lib/scan/wedge-detector';
 import { useDebounced } from '@/lib/use-debounced';
+import { typeDigits } from '../keys';
 import { useProblemText } from '../messages';
 import { useProductSearch } from '../queries';
 
@@ -32,8 +33,6 @@ function optionsOf(hits: readonly EdgeProductHit[]): Option[] {
  */
 export function ProductFinder(props: {
   inputRef: RefObject<HTMLInputElement | null>;
-  value: string;
-  onChange: (value: string) => void;
   /** Enter on a barcode, a product code or a voucher code: the cart decides what it is. */
   onScan: (text: string) => void;
   onPick: (product: EdgeProductHit, unitId: number) => void;
@@ -41,15 +40,16 @@ export function ProductFinder(props: {
   isCode: (text: string) => boolean;
   /** The cart's own keys while nothing is typed; true when it took the key. */
   onCartKey: (event: KeyboardEvent<HTMLInputElement>, empty: boolean) => boolean;
-  /** Keys typed in another keyboard layout become digits (the scan box's rule). */
-  onTypeKey: (event: KeyboardEvent<HTMLInputElement>) => void;
 }) {
+  // The typed text lives here, not in the sale screen: a key re-renders this field and its list
+  // only, never the cart and the totals (owner 2026-12-05: typing lagged on the laptop's Chrome).
+  const [value, setValue] = useState('');
   const { t } = useTranslation();
   const problemText = useProblemText();
   const listId = useId();
   const list = useRef<HTMLUListElement>(null);
   const [active, setActive] = useState(-1);
-  const text = props.value.trim();
+  const text = value.trim();
   const expiryScan = useRef(new WedgeDetector({ ...WEDGE_DEFAULTS, letters: true }));
   const q = useDebounced(text, 200);
   const searching = q.length >= 2 && q === text;
@@ -63,7 +63,7 @@ export function ProductFinder(props: {
   }, [index]);
 
   const clear = () => {
-    props.onChange('');
+    setValue('');
     setActive(-1);
   };
   const pick = (option: Option | undefined) => {
@@ -89,7 +89,7 @@ export function ProductFinder(props: {
       setActive(Math.max(index - 1, -1));
       return;
     }
-    if (event.key === 'Escape' && props.value !== '') {
+    if (event.key === 'Escape' && value !== '') {
       event.preventDefault();
       clear();
       return;
@@ -105,8 +105,9 @@ export function ProductFinder(props: {
       } else pick(options.find((option) => option.unit.price !== null));
       return;
     }
-    if (props.onCartKey(event, props.value === '')) return;
-    props.onTypeKey(event);
+    if (props.onCartKey(event, value === '')) return;
+    // Keys typed in another keyboard layout become digits (the scan box's rule).
+    typeDigits(event, value, setValue);
   };
 
   return (
@@ -128,8 +129,8 @@ export function ProductFinder(props: {
         autoComplete="off"
         spellCheck={false}
         className="h-11 w-full rounded-lg border border-input bg-background pr-3 pl-10 font-mono text-base shadow-control outline-none placeholder:font-sans placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
-        value={props.value}
-        onChange={(event) => props.onChange(event.target.value)}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
         onKeyDown={onKeyDown}
         onBlur={() => setActive(-1)}
       />
