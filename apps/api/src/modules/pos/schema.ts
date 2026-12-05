@@ -8,6 +8,7 @@ import {
   SHIFT_STATUSES,
   CARD_TERMINALS,
   PAYMENT_TYPE_KINDS,
+  QPAY_INVOICE_STATUSES,
   TENDER_KINDS,
   VOID_REASONS,
   VOUCHER_BATCH_STATUSES,
@@ -961,7 +962,7 @@ export const posVoidLines = pgTable(
 /**
  * The ways to pay the admin offers at the till (ADR-0111), in the till's order: cash, a bank's card
  * terminal, a bank transfer, credit. Never deleted (tenders name them): a type taken off the till
- * is INACTIVE. At most one active CASH and one active CREDIT type.
+ * is INACTIVE. At most one active CASH, one active CREDIT and one active QPAY type (ADR-0290).
  */
 export const posPaymentTypes = pgTable(
   'pos_payment_types',
@@ -990,7 +991,7 @@ export const posPaymentTypes = pgTable(
     uniqueIndex('pos_payment_types_name').on(t.name),
     uniqueIndex('pos_payment_types_one_cash')
       .on(t.kind)
-      .where(sql`${t.status} = 'ACTIVE' AND ${t.kind} IN ('CASH', 'CREDIT')`),
+      .where(sql`${t.status} = 'ACTIVE' AND ${t.kind} IN ('CASH', 'CREDIT', 'QPAY')`),
     check('pos_payment_types_kind', inList(t.kind, PAYMENT_TYPE_KINDS)),
     check('pos_payment_types_status', inList(t.status, POS_STATUSES)),
     check(
@@ -1397,5 +1398,89 @@ export const posSaleLoyalty = pgTable(
       'pos_sale_loyalty_review',
       sql`(${t.reviewedAt} IS NULL) = (${t.reviewedBy} IS NULL) AND (${t.reviewedAt} IS NULL OR ${t.issue} IS NOT NULL) AND (${textLength(t.reviewNote, POS_LIMITS.maxNote)})`,
     ),
+  ],
+);
+
+// ---------------------------------------------------------------- ADR-0290 (migration 0159)
+
+/**
+ * A QPay invoice the centre made for a till (ADR-0290). The edge has no QPay credentials: the
+ * kiosk asks through its edge, the centre asks QPay between transactions and keeps the answer
+ * here. PAID only from QPay's payment check (after its callback or on the cashier's button),
+ * never from the callback itself; `callback_token` is the secret part of the callback URL. A sale
+ * names the invoice it was paid with once (`used_by_sale_client_id`). Never deleted.
+ */
+export const posQpayInvoices = pgTable(
+  'pos_qpay_invoices',
+  {
+    id: id(),
+    /** The kiosk's id of this payment attempt: a repeated request answers the same invoice. */
+    clientId: uuid('client_id').notNull(),
+    edgeNodeId: ref('edge_node_id')
+      .notNull()
+      .references(() => posEdgeNodes.id),
+    tillId: ref('till_id')
+      .notNull()
+      .references(() => posTills.id),
+    tillCode: text('till_code').notNull(),
+    paymentTypeId: ref('payment_type_id')
+      .notNull()
+      .references((): AnyPgColumn => posPaymentTypes.id),
+    cashierUserId: userRef('cashier_user_id').notNull(),
+    amount: money('amount').notNull(),
+    status: text('status', { enum: QPAY_INVOICE_STATUSES }).notNull().default('PENDING'),
+    /** QPay's id of the invoice; null until QPay made it. */
+    qpayInvoiceId: text('qpay_invoice_id'),
+    senderInvoiceNo: text('sender_invoice_no').notNull(),
+    callbackToken: text('callback_token').notNull(),
+    /** QPay's QR text, drawn by the till (QPay's, not e-Barimt's: the column avoids «qr»). */
+    qpayText: text('qpay_text'),
+    shortUrl: text('short_url'),
+    urls: jsonValue('urls')
+      .$type<{ name: string; link: string; logo: string | null }[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** What QPay's payment check showed paid (Σ of its PAID rows). */
+    paidAmount: money('paid_amount'),
+    qpayPaymentIds: jsonValue('qpay_payment_ids')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** Why QPay did not make the invoice (FAILED), a stable code. */
+    errorCode: text('error_code'),
+    /**
+     * Since when one request is asking QPay to make the invoice: a repeat of the create while
+     * this is fresh answers the row as it stands, so QPay is asked once per row.
+     */
+    makingAt: timestamp('making_at', { withTimezone: true }),
+    /** The last payment check; one at most every few seconds per invoice. */
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    usedBySaleClientId: uuid('used_by_sale_client_id'),
+    usedBySaleId: ref('used_by_sale_id').references((): AnyPgColumn => posSales.id),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('pos_qpay_invoices_client_id').on(t.clientId),
+    uniqueIndex('pos_qpay_invoices_qpay_id').on(t.qpayInvoiceId),
+    uniqueIndex('pos_qpay_invoices_sender_no').on(t.senderInvoiceNo),
+    uniqueIndex('pos_qpay_invoices_callback_token').on(t.callbackToken),
+    uniqueIndex('pos_qpay_invoices_used_by_sale_client').on(t.usedBySaleClientId),
+    uniqueIndex('pos_qpay_invoices_used_by_sale').on(t.usedBySaleId),
+    index('pos_qpay_invoices_till_idx').on(t.edgeNodeId, t.tillId, t.status),
+    check('pos_qpay_invoices_status', inList(t.status, QPAY_INVOICE_STATUSES)),
+    check('pos_qpay_invoices_amount', sql`${t.amount} > 0`),
+    check(
+      'pos_qpay_invoices_paid',
+      sql`${t.status} <> 'PAID' OR (${t.paidAmount} >= ${t.amount} AND ${t.paidAt} IS NOT NULL)`,
+    ),
+    check(
+      'pos_qpay_invoices_used',
+      sql`(${t.usedBySaleClientId} IS NULL OR ${t.status} = 'PAID') AND (${t.usedBySaleClientId} IS NULL) = (${t.usedAt} IS NULL)`,
+    ),
+    check('pos_qpay_invoices_made', sql`${t.status} <> 'PAID' OR ${t.qpayInvoiceId} IS NOT NULL`),
   ],
 );

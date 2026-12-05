@@ -237,6 +237,11 @@ function PaymentTypesForm({ types, onClose }: { types: PaymentType[]; onClose: (
                 ))}
               </fieldset>
             ) : null}
+            {row.kind === 'QPAY' ? (
+              <p className="ml-8 basis-full rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
+                {t('pos.paymentTypes.qpayHint')}
+              </p>
+            ) : null}
           </li>
         ))}
       </ol>

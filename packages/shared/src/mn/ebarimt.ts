@@ -21,7 +21,8 @@ export type EbarimtStatus = (typeof EBARIMT_STATUSES)[number];
 
 /**
  * The PosAPI payment codes the systems use (SPEC §6.11 #6); Σ payments = the receipt's total.
- * PosAPI's `BANK_TRANSFER_QPAY` is not used: the owner dropped QPay (2026-10-18, ADR-0080).
+ * PosAPI's `BANK_TRANSFER_QPAY` is not used: the till's QPay (ADR-0290) goes as BANK_TRANSFER
+ * (TODO-VERIFY with the accountant whether the tax office wants BANK_TRANSFER_QPAY).
  */
 export const EBARIMT_PAYMENT_CODES = ['CASH', 'PAYMENT_CARD', 'BANK_TRANSFER'] as const;
 export type EbarimtPaymentCode = (typeof EBARIMT_PAYMENT_CODES)[number];

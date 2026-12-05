@@ -27,6 +27,7 @@ import type {
   CardAttemptStatus,
   CardTerminal,
   PaymentHandover,
+  QpayInvoiceStatus,
   VoidReason,
 } from './index';
 import type { LoyaltyMemberStatus } from './loyalty';
@@ -73,6 +74,8 @@ export interface TenderWire {
   maskedPan: string | null;
   /** A VOUCHER tender's code (ADR-0110); absent or null otherwise. */
   voucherCode?: string | null;
+  /** ADR-0290: the paid QPay invoice (its client id) a QPay type's TRANSFER tender is. */
+  qpayClientId?: string | null;
 }
 
 /**
@@ -382,6 +385,11 @@ export interface SnapshotPaymentType {
   terminal?: CardTerminal | null;
   /** A TRANSFER type: where the cashier hands its money on (owner 2026-12-04); absent: not set. */
   handover?: PaymentHandover | null;
+  /**
+   * ADR-0290: a QPay type. Its kind is TRANSFER here; the till shows QPay's QR and its tender
+   * names the paid invoice (`qpayClientId`). Absent: not QPay.
+   */
+  qpay?: true;
 }
 
 /** A quick button: a product unit the admin put on the till's F7 panel (ADR-0104). */
@@ -972,7 +980,63 @@ export interface EdgeTenderInput {
    * amount is the tender's, and a charge pays one sale once.
    */
   cardAttemptId?: string | null;
+  /**
+   * ADR-0290: the QPay invoice (the client id the kiosk gave it) that paid this tender; required
+   * for a QPay type, of exactly its amount, and an invoice pays one sale once.
+   */
+  qpayClientId?: string | null;
 }
+
+/** ADR-0290: the kiosk asks for a QPay invoice of `amount` on a QPay payment type. */
+export interface EdgeQpayInvoiceRequest {
+  /** A uuid the kiosk draws once per payment attempt: a repeated request answers the same one. */
+  clientId: string;
+  paymentTypeId: number;
+  amount: string;
+}
+
+/** ADR-0290: what the edge asks the centre for a till's QPay invoice. */
+export interface QpayInvoiceCreateWire {
+  clientId: string;
+  tillCode: string;
+  paymentTypeId: number;
+  cashierUserId: number;
+  amount: string;
+}
+
+/** ADR-0290: one of QPay's links to a bank app for the invoice. */
+export interface QpayInvoiceUrl {
+  name: string;
+  link: string;
+  logo: string | null;
+}
+
+/**
+ * ADR-0290: a till's QPay invoice as the centre keeps it. PAID only from QPay's payment check,
+ * never from its callback alone.
+ */
+export interface QpayInvoiceWire {
+  clientId: string;
+  tillCode: string;
+  paymentTypeId: number;
+  amount: string;
+  status: QpayInvoiceStatus;
+  /** The text the QR code is drawn from; null until QPay made the invoice. */
+  qrText: string | null;
+  shortUrl: string | null;
+  urls: QpayInvoiceUrl[];
+  paidAmount: string | null;
+  paidAt: string | null;
+  checkedAt: string | null;
+  createdAt: string;
+  /** The sale (its client id) the invoice paid; null until a sale used it. */
+  usedBySaleClientId: string | null;
+  /** Why QPay did not make the invoice (FAILED): a stable code. */
+  errorCode: string | null;
+}
+
+/** ADR-0290: the kiosk's view of a QPay invoice (the centre's, through the edge). */
+export type EdgeQpayInvoice = QpayInvoiceWire;
 
 /** ADR-0208: the till is about to ask its card terminal for money; written before it does. */
 export interface EdgeCardAttemptRequest {

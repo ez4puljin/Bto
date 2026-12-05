@@ -550,3 +550,23 @@ export const edgeCardAttempts = pgTable(
     ),
   ],
 );
+
+/**
+ * A paid QPay invoice a sale of this edge used (ADR-0290): claimed in the sale's transaction, so
+ * no two sales of this store name the same invoice; the centre learns of it with the sale and
+ * marks the invoice used there too.
+ */
+export const edgeQpayUses = pgTable(
+  'edge_qpay_uses',
+  {
+    qpayClientId: uuid('qpay_client_id').primaryKey(),
+    saleClientId: uuid('sale_client_id').notNull(),
+    tillCode: text('till_code').notNull(),
+    amount: money('amount').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('edge_qpay_uses_sale_idx').on(t.saleClientId),
+    check('edge_qpay_uses_amount', sql`${t.amount} > 0`),
+  ],
+);

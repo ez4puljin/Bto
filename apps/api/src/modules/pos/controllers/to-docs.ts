@@ -83,6 +83,7 @@ export function toSaleDoc(dto: SaleDocDto): SaleDoc {
       rrn: orNull(tender.rrn),
       maskedPan: orNull(tender.maskedPan),
       voucherCode: orNull(tender.voucherCode),
+      qpayClientId: orNull(tender.qpayClientId),
     })),
     vouchers: (dto.vouchers ?? []).map((voucher) => ({
       voucherId: voucher.voucherId,

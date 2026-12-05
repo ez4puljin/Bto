@@ -10,6 +10,7 @@ import { SupplierPricingModule } from './supplier-pricing.module';
 import { HealthModule } from './health/health.module';
 import { EbarimtIntegrationModule } from './integrations/ebarimt';
 import { ElevenLabsIntegrationModule } from './integrations/elevenlabs';
+import { QpayIntegrationModule } from './integrations/qpay';
 import { ErkhetIntegrationModule } from './integrations/erkhet';
 import { SmsIntegrationModule } from './integrations/sms';
 import { LlmModule } from './integrations/llm';
@@ -62,6 +63,7 @@ import { StockProblemsHttpModule } from './modules/stock-problems';
     EbarimtIntegrationModule,
     SmsIntegrationModule,
     ElevenLabsIntegrationModule,
+    QpayIntegrationModule,
     FinanceCoreModule,
     ExpiryCommerceModule,
     SupplierPricingModule,

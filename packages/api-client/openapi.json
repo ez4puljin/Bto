@@ -41484,6 +41484,269 @@
         ]
       }
     },
+    "/api/v1/pos/sync/qpay/invoices": {
+      "post": {
+        "operationId": "PosQpaySync_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosQpayInvoiceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "A new invoice at QPay for the till; the same `clientId` answers the same invoice.",
+        "tags": [
+          "pos-sync"
+        ]
+      }
+    },
+    "/api/v1/pos/sync/qpay/unused": {
+      "get": {
+        "operationId": "PosQpaySync_unused",
+        "parameters": [
+          {
+            "name": "tillCode",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "The till's PAID invoices no sale has used (the kiosk offers them to the next payment, like an\nunused card charge): no QPay call.",
+        "tags": [
+          "pos-sync"
+        ]
+      }
+    },
+    "/api/v1/pos/sync/qpay/invoices/{clientId}": {
+      "get": {
+        "operationId": "PosQpaySync_status",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tillCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "The invoice as the centre keeps it (the kiosk polls this through its edge): no QPay call.",
+        "tags": [
+          "pos-sync"
+        ]
+      }
+    },
+    "/api/v1/pos/sync/qpay/invoices/{clientId}/check": {
+      "post": {
+        "operationId": "PosQpaySync_check",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tillCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "The cashier's «Шалгах»: one payment check at QPay, at most every few seconds.",
+        "tags": [
+          "pos-sync"
+        ]
+      }
+    },
+    "/api/v1/pos/sync/qpay/invoices/{clientId}/cancel": {
+      "post": {
+        "operationId": "PosQpaySync_cancel",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tillCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "The cashier's «Цуцлах»: an unpaid invoice is cancelled at QPay; a paid one is refused.",
+        "tags": [
+          "pos-sync"
+        ]
+      }
+    },
     "/api/v1/pos/dev/shifts/open": {
       "post": {
         "operationId": "PosDev_openShift",
@@ -102244,7 +102507,8 @@
               "CASH",
               "CARD",
               "TRANSFER",
-              "CREDIT"
+              "CREDIT",
+              "QPAY"
             ],
             "type": "string"
           },
@@ -102306,7 +102570,8 @@
               "CASH",
               "CARD",
               "TRANSFER",
-              "CREDIT"
+              "CREDIT",
+              "QPAY"
             ],
             "type": "string"
           },
@@ -102887,6 +103152,12 @@
             "type": "string",
             "nullable": true,
             "description": "ADR-0110: a VOUCHER tender"
+          },
+          "qpayClientId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "ADR-0290: the paid QPay invoice of a QPay type"
           }
         },
         "required": [
@@ -103700,6 +103971,38 @@
           "code",
           "serverTime",
           "settings"
+        ]
+      },
+      "PosQpayInvoiceCreate": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tillCode": {
+            "type": "string",
+            "maxLength": 8
+          },
+          "paymentTypeId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "cashierUserId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "amount": {
+            "type": "string",
+            "example": "12000.00"
+          }
+        },
+        "required": [
+          "clientId",
+          "tillCode",
+          "paymentTypeId",
+          "cashierUserId",
+          "amount"
         ]
       },
       "PosDevOpenShiftRequest": {
@@ -127321,6 +127624,15 @@
           "POS_CARD_PENDING",
           "POS_CARD_NOT_CHARGED",
           "POS_CARD_ATTEMPT_STATE",
+          "QPAY_DISABLED",
+          "QPAY_UNAVAILABLE",
+          "QPAY_REJECTED",
+          "POS_QPAY_OFFLINE",
+          "POS_QPAY_NOT_PAID",
+          "POS_QPAY_INVOICE_USED",
+          "POS_QPAY_AMOUNT_MISMATCH",
+          "POS_QPAY_ALREADY_PAID",
+          "POS_QPAY_STATE",
           "POS_MEMBER_NOT_FOUND",
           "POS_MEMBER_BLOCKED",
           "POS_MEMBER_PHONE_TAKEN",

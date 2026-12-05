@@ -56,6 +56,7 @@ import { edgeOutbox, edgeSales, edgeVoucherUses } from '../db/schema';
 import { EbarimtService, offReceipt } from '../ebarimt/ebarimt.service';
 import { TaxpayerClient } from '../ebarimt/taxpayer.client';
 import { CardAttemptsService } from './card-attempts.service';
+import { QpayRelayService } from './qpay-relay.service';
 import { CreditGate } from './credit-gate.service';
 import { CustomerStore } from './customer.store';
 import { KioskAuthService } from './kiosk-auth.service';
@@ -103,6 +104,7 @@ export class CheckoutService {
     private readonly auth: KioskAuthService,
     private readonly loyalty: LoyaltyStore,
     private readonly cards: CardAttemptsService,
+    private readonly qpay: QpayRelayService,
   ) {}
 
   /**
@@ -394,6 +396,16 @@ export class CheckoutService {
     // nothing left to pay, no receipt.
     const issues =
       this.ebarimt.enabled && !customer && totals.total.gt(offReceipt(taken.paid, tenders.points));
+    // ADR-0290: each QPay part is an invoice the centre says is paid, of its amount, unused —
+    // asked before the transaction (online only).
+    for (const [tender, qpayClientId] of tenders.qpays) {
+      await this.qpay.assertUsable(
+        tillCode,
+        request.clientId,
+        qpayClientId,
+        new Decimal(tender.amount),
+      );
+    }
     // ADR-0289: the till's own receipt title and footer over the store's.
     const settings = tillSettingsOf(loaded, tillCode);
     const offered = tillPaymentTypesOf(loaded, tillCode);
@@ -430,6 +442,16 @@ export class CheckoutService {
         tender.terminalId = charge.terminalId ?? tender.terminalId;
         tender.rrn = charge.rrn ?? tender.rrn;
         tender.maskedPan = charge.maskedPan;
+      }
+      // ADR-0290: a QPay invoice pays one sale of this edge once.
+      for (const [tender, qpayClientId] of tenders.qpays) {
+        await this.qpay.claimInTx(
+          tx,
+          tillCode,
+          request.clientId,
+          qpayClientId,
+          new Decimal(tender.amount),
+        );
       }
       const doc: SaleDocWire = {
         clientId: request.clientId,
@@ -873,6 +895,8 @@ export class CheckoutService {
     change: Decimal;
     /** ADR-0208: the card charge a tender names. */
     charges: Map<TenderWire, string>;
+    /** ADR-0290: the QPay invoice (its client id) a QPay type's tender names. */
+    qpays: Map<TenderWire, string>;
   } {
     // ADR-0110: nothing to tender when partner vouchers pay the whole sale.
     const none = request.tenders.length === 0 && total.isZero() && vouchers.length > 0;
@@ -894,11 +918,12 @@ export class CheckoutService {
     };
     let tendered = new Decimal(0);
     const charges = new Map<TenderWire, string>();
+    const qpays = new Map<TenderWire, string>();
     const wire = request.tenders.map((tender, index): TenderWire => {
       const type =
         tender.paymentTypeId !== undefined && tender.paymentTypeId !== null
           ? types.find((entry) => entry.id === tender.paymentTypeId)
-          : types.find((entry) => entry.kind === tender.kind);
+          : types.find((entry) => entry.kind === tender.kind && !entry.qpay);
       if (tender.paymentTypeId && !type) {
         if (storeTypes.some((entry) => entry.id === tender.paymentTypeId)) {
           throw invalid(
@@ -956,10 +981,30 @@ export class CheckoutService {
         maskedPan: null,
       };
       if (kind === 'CARD' && tender.cardAttemptId) charges.set(made, tender.cardAttemptId);
+      // ADR-0290: a QPay type is paid only by a paid invoice; nothing else names one.
+      if (type?.qpay) {
+        if (tender.qpayClientId) {
+          made.qpayClientId = tender.qpayClientId;
+          if (amount.gt(0)) qpays.set(made, tender.qpayClientId);
+        } else if (amount.gt(0)) {
+          throw new AppError('POS_QPAY_NOT_PAID', 'the QPay part has no paid invoice', {
+            amount: amount.toFixed(2),
+          });
+        }
+      } else if (tender.qpayClientId) {
+        throw invalid(
+          `tenders[${index}].qpayClientId`,
+          'kind',
+          'only a QPay part names an invoice',
+        );
+      }
       return made;
     });
     if (new Set(charges.values()).size !== charges.size) {
       throw new AppError('VALIDATION_FAILED', 'a card charge pays one tender');
+    }
+    if (qpays.size > 1) {
+      throw new AppError('VALIDATION_FAILED', 'a sale has at most one QPay part');
     }
     if (wire.filter((tender) => tender.kind === 'CREDIT').length > 1) {
       throw new AppError('VALIDATION_FAILED', 'a sale has at most one credit part');
@@ -984,6 +1029,7 @@ export class CheckoutService {
       points: sums.POINTS,
       change: tendered.minus(sums.CASH),
       charges,
+      qpays,
     };
   }
 

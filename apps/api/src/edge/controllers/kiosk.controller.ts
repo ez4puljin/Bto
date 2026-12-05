@@ -32,6 +32,7 @@ import type {
   EdgeParkedBasket,
   EdgePrintableReceipt,
   EdgeProductHit,
+  EdgeQpayInvoice,
   EdgeQuickGroup,
   EdgeQuoteResponse,
   EdgeReceipt,
@@ -66,6 +67,7 @@ import {
   OpenDto,
   PairDto,
   ParkDto,
+  QpayInvoiceDto,
   QuoteDto,
   ReturnDto,
   ReturnSaleQueryDto,
@@ -92,6 +94,7 @@ import {
   KioskGuard,
 } from '../guards/kiosk.guard';
 import { CardAttemptsService } from '../services/card-attempts.service';
+import { QpayRelayService } from '../services/qpay-relay.service';
 import { CheckoutService } from '../services/checkout.service';
 import { CustomerStore } from '../services/customer.store';
 import { LoyaltyStore } from '../services/loyalty.store';
@@ -141,6 +144,7 @@ export class KioskController {
     private readonly sync: SyncRunner,
     private readonly photos: CashierPhotosService,
     private readonly cards: CardAttemptsService,
+    private readonly qpay: QpayRelayService,
   ) {}
 
   /** ADR-0136: whether this edge knows its centre (the kiosk's first screen asks). */
@@ -360,6 +364,50 @@ export class KioskController {
   async sell(@Kiosk() kiosk: KioskContext, @Body() body: SaleDto): Promise<EdgePrintableReceipt> {
     const receipt = await this.checkout.sell(kiosk.device.tillCode, cashierOf(kiosk), body);
     return this.ebarimt.afterCommit(kiosk.device.tillCode, receipt.clientId);
+  }
+
+  // ADR-0290: QPay. The centre makes and checks the invoice; the kiosk polls this edge only.
+
+  /** A QPay invoice of the amount on the till's QPay type; online only. */
+  @Post('qpay/invoices')
+  @HttpCode(200)
+  createQpay(@Kiosk() kiosk: KioskContext, @Body() body: QpayInvoiceDto): Promise<EdgeQpayInvoice> {
+    return this.qpay.create(kiosk.device.tillCode, cashierOf(kiosk), body);
+  }
+
+  /** The till's PAID invoices no sale has used: the payment dialog offers them again. */
+  @Get('qpay/unused')
+  qpayUnused(@Kiosk() kiosk: KioskContext): Promise<EdgeQpayInvoice[]> {
+    return this.qpay.unused(kiosk.device.tillCode);
+  }
+
+  /** The invoice as the centre keeps it (polled every 2 s; QPay is not asked). */
+  @Get('qpay/invoices/:clientId')
+  qpayInvoice(
+    @Kiosk() kiosk: KioskContext,
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+  ): Promise<EdgeQpayInvoice> {
+    return this.qpay.status(kiosk.device.tillCode, clientId);
+  }
+
+  /** «Шалгах»: one payment check at QPay now (at most every 5 s). */
+  @Post('qpay/invoices/:clientId/check')
+  @HttpCode(200)
+  checkQpay(
+    @Kiosk() kiosk: KioskContext,
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+  ): Promise<EdgeQpayInvoice> {
+    return this.qpay.check(kiosk.device.tillCode, clientId);
+  }
+
+  /** «Цуцлах»: an unpaid invoice is cancelled; a paid one is refused. */
+  @Post('qpay/invoices/:clientId/cancel')
+  @HttpCode(200)
+  cancelQpay(
+    @Kiosk() kiosk: KioskContext,
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+  ): Promise<EdgeQpayInvoice> {
+    return this.qpay.cancel(kiosk.device.tillCode, clientId);
   }
 
   // ADR-0208: the bank card terminal. The browser asks the terminal; the edge keeps the record.

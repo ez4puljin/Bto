@@ -7,6 +7,8 @@ import type {
   CreditCheckResponseWire,
   CustomerFeedResponseWire,
   HeartbeatWire,
+  QpayInvoiceCreateWire,
+  QpayInvoiceWire,
   SnapshotResponseWire,
   SyncEventWire,
   SyncResponseWire,
@@ -22,6 +24,8 @@ export class CentralError extends Error {
     message: string,
     readonly status: number | null,
     readonly code: string | null,
+    /** The problem's `params`, when the centre sent any. */
+    readonly params: Record<string, unknown> | null = null,
   ) {
     super(message);
     this.name = 'CentralError';
@@ -29,6 +33,12 @@ export class CentralError extends Error {
 }
 
 const TIMEOUT_MS = 30_000;
+/**
+ * ADR-0290: the centre asks QPay inside these calls; the kiosk waits. Longer than the centre's
+ * slowest create (refresh 10 s + token 10 s + invoice 15 s, again after a 401: about 70 s), so a
+ * slow create is not taken for an offline centre.
+ */
+const QPAY_TIMEOUT_MS = 75_000;
 /** The centre's public files (StorageService.publicUrl): the only paths `publicFile` fetches. */
 const PUBLIC_FILES_PREFIX = '/api/v1/files/public/';
 const PHOTO_TIMEOUT_MS = 10_000;
@@ -102,6 +112,48 @@ export class CentralClient {
     return this.call<RelayResultResponse>('POST', '/ebarimt/result', result);
   }
 
+  /** ADR-0290: a QPay invoice for a till; the same client id answers the same invoice. */
+  qpayCreate(body: QpayInvoiceCreateWire): Promise<QpayInvoiceWire> {
+    return this.call<QpayInvoiceWire>('POST', '/qpay/invoices', body, QPAY_TIMEOUT_MS);
+  }
+
+  /** ADR-0290: the invoice as the centre keeps it (no QPay call there). */
+  qpayStatus(clientId: string, tillCode: string): Promise<QpayInvoiceWire> {
+    return this.call<QpayInvoiceWire>('GET', this.qpayPath(clientId, '', tillCode));
+  }
+
+  /** ADR-0290: the till's PAID invoices no sale has used (no QPay call there). */
+  qpayUnused(tillCode: string): Promise<QpayInvoiceWire[]> {
+    return this.call<QpayInvoiceWire[]>(
+      'GET',
+      `/qpay/unused?tillCode=${encodeURIComponent(tillCode)}`,
+    );
+  }
+
+  /** ADR-0290: the cashier's «Шалгах»: one payment check at QPay. */
+  qpayCheck(clientId: string, tillCode: string): Promise<QpayInvoiceWire> {
+    return this.call<QpayInvoiceWire>(
+      'POST',
+      this.qpayPath(clientId, '/check', tillCode),
+      {},
+      QPAY_TIMEOUT_MS,
+    );
+  }
+
+  /** ADR-0290: the cashier's «Цуцлах». */
+  qpayCancel(clientId: string, tillCode: string): Promise<QpayInvoiceWire> {
+    return this.call<QpayInvoiceWire>(
+      'POST',
+      this.qpayPath(clientId, '/cancel', tillCode),
+      {},
+      QPAY_TIMEOUT_MS,
+    );
+  }
+
+  private qpayPath(clientId: string, action: string, tillCode: string): string {
+    return `/qpay/invoices/${encodeURIComponent(clientId)}${action}?tillCode=${encodeURIComponent(tillCode)}`;
+  }
+
   snapshot(since: string | null): Promise<SnapshotResponseWire> {
     const query = since ? `?since=${encodeURIComponent(since)}` : '';
     return this.call<SnapshotResponseWire>('GET', `/snapshot${query}`);
@@ -171,11 +223,15 @@ export class CentralClient {
     if (response.status === 401) this.link.markRejected();
     else if (response.ok) this.link.markAccepted();
     if (!response.ok) {
-      const problem = (await response.json().catch(() => null)) as { code?: string } | null;
+      const problem = (await response.json().catch(() => null)) as {
+        code?: string;
+        params?: Record<string, unknown> | null;
+      } | null;
       throw new CentralError(
         `centre answered ${response.status}${problem?.code ? ` ${problem.code}` : ''}`,
         response.status,
         problem?.code ?? null,
+        problem?.params && typeof problem.params === 'object' ? problem.params : null,
       );
     }
     return (await response.json()) as T;

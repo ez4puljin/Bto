@@ -50,6 +50,8 @@ export interface SaleDocTender {
   maskedPan: string | null;
   /** A VOUCHER tender's code (ADR-0110). */
   voucherCode: string | null;
+  /** ADR-0290: the paid QPay invoice (its client id) a QPay type's TRANSFER tender is. */
+  qpayClientId: string | null;
 }
 
 /** A code the till took (ADR-0110): a coupon's discount or a partner voucher's payment. */

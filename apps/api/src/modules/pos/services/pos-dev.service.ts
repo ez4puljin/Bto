@@ -127,6 +127,7 @@ export class PosDevService {
           rrn: null,
           maskedPan: null,
           voucherCode: null,
+          qpayClientId: null,
         })),
         subtotal: totals.subtotal,
         discountTotal: totals.discountTotal,

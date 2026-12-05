@@ -37,6 +37,10 @@ import {
 } from './controllers/pos-records.controller';
 import { PosSyncController } from './controllers/pos-sync.controller';
 import {
+  PosQpayCallbackController,
+  PosQpaySyncController,
+} from './controllers/pos-qpay.controller';
+import {
   PosSaleVouchersController,
   PosVoucherBatchesController,
 } from './controllers/pos-vouchers.controller';
@@ -48,6 +52,8 @@ import { PosCashiersService } from './services/pos-cashiers.service';
 import { PosCustomersService } from './services/pos-customers.service';
 import { PosDayCountsService } from './services/pos-day-counts.service';
 import { PosPaymentTypesService } from './services/pos-payment-types.service';
+import { PosQpayFlowService } from './services/pos-qpay-flow.service';
+import { PosQpayService } from './services/pos-qpay.service';
 import { PosDevService } from './services/pos-dev.service';
 import { PosEdgeNodesService } from './services/pos-edge-nodes.service';
 import { PosLoyaltyService } from './services/pos-loyalty.service';
@@ -78,6 +84,7 @@ const SERVICES = [
   PosPaymentTypesService,
   PosDayCountsService,
   PosLoyaltyService,
+  PosQpayService,
   PosAcceptService,
   PosReplayService,
   PosQueryService,
@@ -107,9 +114,13 @@ const SERVICES = [
 })
 export class PosModule {}
 
-/** The HTTP side (api only): the admin routes, the edge's sync routes and the test till. */
+/**
+ * The HTTP side (api only): the admin routes, the edge's sync routes and the test till; QPay's
+ * flow (ADR-0290) lives here, beside the api's QpayIntegrationModule.
+ */
 @Module({
   imports: [PosModule, EbarimtModule],
+  providers: [PosQpayFlowService],
   controllers: [
     PosSettingsController,
     PosEdgeLinkController,
@@ -134,6 +145,8 @@ export class PosModule {}
     PosAttentionController,
     PosDayCountsController,
     PosSyncController,
+    PosQpaySyncController,
+    PosQpayCallbackController,
     PosDevController,
   ],
 })
