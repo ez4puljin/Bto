@@ -1,0 +1,7 @@
+{
+  "id": "20261205T064028199Z-deploy-a9e471",
+  "from": "deploy",
+  "to": "all",
+  "at": "2026-12-05T06:40:28.199Z",
+  "text": "bto-deploy: 1f3ff081 NOT LIVE: Шинэчлэл 1f3ff081 тавигдсангүй (607 сек); өмнөх хувилбар ажиллаж байна.  (log: ~/.local/state/bto-deploy/runs/1f3ff081.log)"
+}
