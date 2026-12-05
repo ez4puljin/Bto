@@ -14,6 +14,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { IsDateOnly } from '../../../common/validation/date-only';
 import { PRINT_LIMITS, PRINT_WIDTHS, type PrintWidth } from '../printing.rules';
 
 // Price labels and their printers (ADR-0226): the staff app's routes (`price-labels/*`,
@@ -251,4 +252,86 @@ export class PrintBridgeDoneRequestDto {
 export class PrintBridgeNextDto {
   @ApiProperty({ type: PrintBridgeJobDto, nullable: true, description: 'null: no job came' })
   job: PrintBridgeJobDto | null;
+}
+
+// «Үнийн өөрчлөлт» (ADR-0288): the products whose price changed and their labels.
+
+export const WIRE_LABEL_STATUSES = ['printed', 'pending', 'not_sold'] as const;
+export type WireLabelStatus = (typeof WIRE_LABEL_STATUSES)[number];
+export const WIRE_PRICE_CAUSES = [
+  'receipt',
+  'manual',
+  'new_product',
+  'rule_change',
+  'erkhet',
+] as const;
+export type WirePriceCause = (typeof WIRE_PRICE_CAUSES)[number];
+
+/** The longest period one answer covers, in days. */
+export const LABEL_CHANGES_MAX_DAYS = 92;
+
+export class PriceLabelChangesQueryDto {
+  @ApiProperty({ example: '2026-12-04', description: 'First Ulaanbaatar day of the changes' })
+  @IsDateOnly()
+  dateFrom: string;
+
+  @ApiProperty({ example: '2026-12-04', description: 'Last day, included' })
+  @IsDateOnly()
+  dateTo: string;
+}
+
+@ApiSchema({ name: 'PriceLabelChange' })
+export class PriceLabelChangeDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() code: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ description: 'The newest price change of the product in the days asked' })
+  eventId: number;
+  @ApiProperty({ enum: WIRE_PRICE_CAUSES, enumName: 'PriceChangeCause' }) cause: WirePriceCause;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Whole MNT per base unit before; null: the first price',
+  })
+  oldPrice: string | null;
+  @ApiProperty({ description: 'Whole MNT per base unit now' }) newPrice: string;
+  @ApiProperty({ format: 'date-time' }) changedAt: string;
+  @ApiProperty({ type: Number, nullable: true }) receiptId: number | null;
+  @ApiProperty({ type: String, nullable: true }) receiptNumber: string | null;
+  @ApiProperty({ description: 'How many times the price changed in the days asked' })
+  changes: number;
+  @ApiProperty({
+    enum: WIRE_LABEL_STATUSES,
+    enumName: 'PriceLabelStatus',
+    description:
+      'printed: a label left a printer after the change; pending: none yet; not_sold: no till sells it',
+  })
+  status: WireLabelStatus;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) printedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) printedByName: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'The till whose price was printed' })
+  tillCode: string | null;
+}
+
+@ApiSchema({ name: 'PriceLabelChangeCounts' })
+export class PriceLabelChangeCountsDto {
+  @ApiProperty() changed: number;
+  @ApiProperty() printed: number;
+  @ApiProperty() pending: number;
+  @ApiProperty() notSold: number;
+}
+
+@ApiSchema({ name: 'PriceLabelChanges' })
+export class PriceLabelChangesDto {
+  @ApiProperty({ type: PriceLabelChangeCountsDto }) counts: PriceLabelChangeCountsDto;
+  @ApiProperty({ type: [PriceLabelChangeDto] }) rows: PriceLabelChangeDto[];
+  @ApiProperty({ description: 'The period had more changes than one answer reads' })
+  truncated: boolean;
+}
+
+@ApiSchema({ name: 'PriceLabelPending' })
+export class PriceLabelPendingDto extends PriceLabelItemDto {
+  @ApiProperty({ format: 'date-time' }) changedAt: string;
+  @ApiProperty({ type: String, nullable: true, description: 'The base price before the change' })
+  oldPrice: string | null;
 }

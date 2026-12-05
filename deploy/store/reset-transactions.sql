@@ -71,7 +71,7 @@ SELECT to_regclass(t) FROM unnest(ARRAY[
   'public.payroll_advances', 'public.payroll_runs', 'public.payroll_lines',
   'public.payroll_line_items', 'public.payroll_line_adjustments', 'public.payroll_source_settlements',
   -- numbers, queues and replays
-  'public.number_sequences', 'public.idempotency_keys', 'public.print_jobs',
+  'public.number_sequences', 'public.idempotency_keys', 'public.print_jobs', 'public.price_label_prints',
   'public.erkhet_sync_runs', 'public.erkhet_sync_items',
   -- the books
   'fin.documents', 'fin.journal_entries', 'fin.journal_lines', 'fin.open_items', 'fin.allocations',

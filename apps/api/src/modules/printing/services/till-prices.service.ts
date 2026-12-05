@@ -146,6 +146,24 @@ export class TillPricesService {
     });
   }
 
+  /** Which of these products at least one of the tills sells and prices today. */
+  async soldAt(
+    tills: readonly { categoryIds: readonly number[] }[],
+    productIds: readonly number[],
+  ): Promise<Set<number>> {
+    const book = await this.current();
+    const sold = new Set<number>();
+    for (const id of productIds) {
+      const entry = book.byId.get(id);
+      if (!entry || !book.products.get(id)?.terms) continue;
+      const { categoryId } = entry.product;
+      if (tills.some((t) => t.categoryIds.length === 0 || t.categoryIds.includes(categoryId))) {
+        sold.add(id);
+      }
+    }
+    return sold;
+  }
+
   /** Forgets the reading (tests, and after an office change that must show at once). */
   reset(): void {
     this.book = null;

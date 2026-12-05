@@ -223,6 +223,15 @@ export class ReceivingPriceSummaryDto {
   @ApiProperty({ type: [ReceivingPriceChangeDto] }) changes: ReceivingPriceChangeDto[];
 }
 
+@ApiSchema({ name: 'PriceLabelsSummary' })
+export class PriceLabelsSummaryDto {
+  @ApiProperty({ example: '2026-12-04', description: 'The Ulaanbaatar day of the changes' })
+  date: string;
+  @ApiProperty({ description: 'Products whose price changed that day' }) changed: number;
+  @ApiProperty({ description: 'Of those, products whose label nobody printed since' })
+  pending: number;
+}
+
 @ApiSchema({ name: 'PriceChangeSummary' })
 export class PriceChangeSummaryDto {
   @ApiProperty() receiptId: number;
@@ -242,13 +251,15 @@ export class MyNotificationDto {
   @ApiProperty({
     enum: USER_NOTIFICATION_KINDS,
     description:
-      'ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272)',
+      'ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272); PRICE_LABELS: yesterday’s price changes whose labels nobody printed (ADR-0288)',
   })
   kind: UserNotificationKind;
   @ApiPropertyOptional({ type: PriceChangeSummaryDto, nullable: true })
   priceChange?: PriceChangeSummaryDto | null;
   @ApiPropertyOptional({ type: ReceivingPriceSummaryDto, nullable: true })
   receivingPrice?: ReceivingPriceSummaryDto | null;
+  @ApiPropertyOptional({ type: PriceLabelsSummaryDto, nullable: true })
+  priceLabels?: PriceLabelsSummaryDto | null;
   @ApiProperty({ type: Number, nullable: true }) orderId: number | null;
   @ApiProperty({ description: 'Empty for a PHONE_CALLBACK' }) orderNumber: string;
   @ApiProperty() customerName: string;

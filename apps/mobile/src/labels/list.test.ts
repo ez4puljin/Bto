@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addMany,
   addProduct,
   itemsOf,
   type LabelLine,
@@ -25,6 +26,19 @@ const product = (productId: number): LabelProduct => ({
 });
 
 describe('the label list', () => {
+  it('adds the waiting products once each and stops at the 100 labels (ADR-0288)', () => {
+    const have = addProduct([], product(1), 3).list;
+    const some = addMany(have, [product(1), product(2), product(3)]);
+    expect(some).toMatchObject({ added: 2, capped: false });
+    expect(some.list.map((line) => line.copies)).toEqual([3, 1, 1]);
+    const many = addMany(
+      [],
+      Array.from({ length: MAX_LABELS + 5 }, (_, index) => product(index + 1)),
+    );
+    expect(many).toMatchObject({ added: MAX_LABELS, capped: true });
+    expect(totalLabels(many.list)).toBe(MAX_LABELS);
+  });
+
   it('adds a product with its copies and merges a second add into the same line', () => {
     const one = addProduct([], product(1), 2).list;
     expect(one).toHaveLength(1);

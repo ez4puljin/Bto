@@ -55,6 +55,19 @@ export async function productByBarcode(
   return productOf(unwrap(answer));
 }
 
+/** A product whose price changed and whose label nobody printed since (ADR-0288). */
+export interface PendingLabel extends LabelProduct {
+  changedAt: string;
+}
+
+/** The till's products that wait for a new label, the oldest change first. */
+export async function fetchPending(client: ApiClient, tillId: number): Promise<PendingLabel[]> {
+  const items = unwrap(
+    await client.GET('/api/v1/price-labels/pending', { params: { query: { tillId } } }),
+  );
+  return items.map((item) => ({ ...productOf(item), changedAt: item.changedAt }));
+}
+
 /** The labels drawn as ESC/POS bytes (base64) for a phone's own Bluetooth printer. */
 export async function escposOf(
   client: ApiClient,

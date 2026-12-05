@@ -60,6 +60,11 @@ export default function NotificationsScreen() {
       return;
     }
     if (!item.notification.read) markRead({ notificationIds: [item.notification.id] });
+    // The unprinted labels are printed on «Үнийн шошго» (ADR-0288).
+    if (item.notification.kind === 'PRICE_LABELS') {
+      router.push('/labels');
+      return;
+    }
     if (item.notification.orderId !== null) router.push(`/order/${item.notification.orderId}`);
   };
 
@@ -156,7 +161,9 @@ function FeedRow({ item, onPress }: { item: Item; onPress: () => void }) {
       ? item.notice.title
       : item.notification.kind === 'PRICE_CHANGED'
         ? t('notifications.staffKinds.PRICE_CHANGED')
-        : t('mobile.notifications.sold', { number: item.notification.orderNumber });
+        : item.notification.kind === 'PRICE_LABELS'
+          ? t('notifications.staffKinds.PRICE_LABELS')
+          : t('mobile.notifications.sold', { number: item.notification.orderNumber });
   const text =
     item.type === 'notice'
       ? item.notice.body
@@ -168,14 +175,22 @@ function FeedRow({ item, onPress }: { item: Item; onPress: () => void }) {
               warnings: item.notification.priceChange.warningCount,
             })
           : t('pricing.settings.receiptChanges')
-        : [
-            item.notification.customerName,
-            item.notification.orderTotal
-              ? t('pricing.money', { amount: formatMnt(item.notification.orderTotal) })
-              : null,
-          ]
-            .filter((part) => part !== null)
-            .join(' · ');
+        : item.notification.kind === 'PRICE_LABELS'
+          ? item.notification.priceLabels
+            ? t('notifications.priceLabelsLine', {
+                date: item.notification.priceLabels.date,
+                changed: item.notification.priceLabels.changed,
+                pending: item.notification.priceLabels.pending,
+              })
+            : ''
+          : [
+              item.notification.customerName,
+              item.notification.orderTotal
+                ? t('pricing.money', { amount: formatMnt(item.notification.orderTotal) })
+                : null,
+            ]
+              .filter((part) => part !== null)
+              .join(' · ');
   const caption =
     item.type === 'notice'
       ? eyebrow(item.notice)

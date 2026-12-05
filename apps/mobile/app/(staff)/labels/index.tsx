@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Bluetooth, Monitor, ScanLine, Trash2, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,10 +6,16 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { problemFrom } from '../../../src/api/problem';
 import { formatMnt } from '../../../src/format/format';
-import { fetchTills, productByBarcode, searchProducts } from '../../../src/labels/api';
+import {
+  fetchPending,
+  fetchTills,
+  productByBarcode,
+  searchProducts,
+} from '../../../src/labels/api';
 import { BluetoothError } from '../../../src/labels/bluetooth';
 import { CopiesStepper } from '../../../src/labels/copies-stepper';
 import {
+  addMany,
   addProduct,
   itemsOf,
   type LabelLine,
@@ -40,6 +46,9 @@ import { FooterBar } from '../../../src/ui/staff-kit';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { Text } from '../../../src/ui/text';
 import { useToast } from '../../../src/ui/toast';
+
+/** Rows of «Үнэ өөрчлөгдсөн» shown at once; «Бүгдийг нэмэх» takes them all. */
+const PENDING_SHOWN = 15;
 
 /** What went wrong in words: the printer's or the server's, with the printer's own words. */
 interface Failure {
@@ -94,6 +103,15 @@ export default function LabelsScreen() {
     enabled: tillId !== null && q.length > 0,
   });
 
+  // The products whose price changed and whose label nobody printed since (ADR-0288).
+  const queryClient = useQueryClient();
+  const pending = useQuery({
+    queryKey: ['labels', 'pending', tillId],
+    queryFn: () => fetchPending(client, tillId ?? 0),
+    enabled: tillId !== null,
+  });
+  const waiting = pending.data ?? [];
+
   const [picked, setPicked] = useState<LabelProduct | null>(null);
   const [printerOpen, setPrinterOpen] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -145,6 +163,7 @@ export default function LabelsScreen() {
     setPrinting(mode);
     try {
       done(await printLabels(client, tillId, printer, itemsOf(lines)));
+      void queryClient.invalidateQueries({ queryKey: ['labels', 'pending'] });
     } catch (error) {
       if (error instanceof BluetoothError) {
         setFailure({ text: t(`mobile.labels.errors.${error.failure}`) });
@@ -162,6 +181,13 @@ export default function LabelsScreen() {
     } finally {
       setPrinting(null);
     }
+  };
+
+  const addWaiting = () => {
+    const changed = addMany(latest.current, waiting);
+    saveList(changed.list);
+    if (changed.capped) tellLimit();
+    else toast.show({ message: t('mobile.labels.pendingAdded', { count: changed.added }) });
   };
 
   const printOne = (product: LabelProduct, copies: number) =>
@@ -251,6 +277,45 @@ export default function LabelsScreen() {
                 onPress={() => setPrinterOpen(true)}
               />
             </Group>
+
+            {waiting.length > 0 ? (
+              <View>
+                <SectionHeader
+                  right={
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={addWaiting}
+                      hitSlop={8}
+                      style={styles.clear}
+                    >
+                      <Text style={[type.bodyStrong, { color: colors.primary }]}>
+                        {t('mobile.labels.pendingAddAll')}
+                      </Text>
+                    </Pressable>
+                  }
+                >
+                  {t('mobile.labels.pendingTitle', { count: waiting.length })}
+                </SectionHeader>
+                <Group>
+                  {waiting.slice(0, PENDING_SHOWN).map((product) => (
+                    <Row
+                      key={product.productId}
+                      title={product.name}
+                      subtitle={product.code}
+                      value={`${formatMnt(product.price)}₮`}
+                      chevron={false}
+                      checked={picked?.productId === product.productId}
+                      onPress={() => setPicked(product)}
+                    />
+                  ))}
+                </Group>
+                {waiting.length > PENDING_SHOWN ? (
+                  <Text style={[type.caption, styles.limit]}>
+                    {t('mobile.labels.pendingMore', { count: waiting.length - PENDING_SHOWN })}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
 
             <View style={styles.searchRow}>
               <SearchField

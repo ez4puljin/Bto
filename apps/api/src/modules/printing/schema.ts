@@ -11,6 +11,8 @@ import {
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
+import { products } from '../catalog/schema';
+import { money } from '../../common/db/types';
 import { users } from '../identity/schema';
 import { posTills } from '../pos/schema';
 import {
@@ -122,5 +124,39 @@ export const printJobs = pgTable(
     index('print_jobs_queued_idx')
       .on(t.stationId, t.id)
       .where(sql`${t.status} = 'QUEUED'`),
+  ],
+);
+
+/**
+ * One product's label handed to a printer (ADR-0288): who printed it, at which till's price and
+ * when. Written with the bytes for a phone's Bluetooth printer (`job_id` null: the phone prints
+ * them itself) and with a station's job; a station's print counts once its job is DONE. The
+ * price-change list reads «printed» from here: a print of the product after the change's moment.
+ * Append-only: migration 0157 revokes UPDATE, DELETE and TRUNCATE from app.
+ */
+export const priceLabelPrints = pgTable(
+  'price_label_prints',
+  {
+    id: id(),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    tillId: ref('till_id')
+      .notNull()
+      .references(() => posTills.id),
+    jobId: ref('job_id').references(() => printJobs.id),
+    /** One base unit at the till when printed, whole MNT: what the label says. */
+    price: money('price').notNull(),
+    copies: integer('copies').notNull(),
+    printedBy: userRef('printed_by').notNull(),
+    printedAt: timestamp('printed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'price_label_prints_copies',
+      sql`${t.copies} BETWEEN 1 AND ${lim(PRINT_LIMITS.maxCopies)}`,
+    ),
+    check('price_label_prints_price', sql`${t.price} >= 0 AND ${t.price} < 'Infinity'::numeric`),
+    index('price_label_prints_product_idx').on(t.productId, t.printedAt),
   ],
 );

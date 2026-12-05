@@ -1,12 +1,16 @@
+import type { LabelChange } from '../services/label-follow-up.service';
 import type { PrintJobView } from '../services/print-jobs.service';
 import type { PrintStation } from '../services/print-stations.service';
 import type { LabelItem } from '../services/till-prices.service';
 import type {
+  PriceLabelChangeDto,
   PriceLabelItemDto,
   PrintJobDto,
   PrintStationChoiceDto,
   PrintStationDto,
   WireJobStatus,
+  WireLabelStatus,
+  WirePriceCause,
 } from './printing.dto';
 
 // Whole tugriks and whole quantities as JSON numbers: the staff app's contract (ADR-0226 #1).
@@ -53,5 +57,25 @@ export function jobDto(job: PrintJobView): PrintJobDto {
     error: job.error,
     detail: job.detail,
     labels: job.labels,
+  };
+}
+
+export function changeDto(row: LabelChange): PriceLabelChangeDto {
+  return {
+    productId: row.productId,
+    code: row.code,
+    name: row.name,
+    eventId: row.eventId,
+    cause: row.cause.toLowerCase() as WirePriceCause,
+    oldPrice: row.oldPrice,
+    newPrice: row.newPrice,
+    changedAt: row.changedAt,
+    receiptId: row.receiptId,
+    receiptNumber: row.receiptNumber,
+    changes: row.changes,
+    status: row.status.toLowerCase() as WireLabelStatus,
+    printedAt: row.printedAt?.toISOString() ?? null,
+    printedByName: row.printedByName,
+    tillCode: row.tillCode,
   };
 }

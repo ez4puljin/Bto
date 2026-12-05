@@ -74,6 +74,30 @@ export function setCopies(list: readonly LabelLine[], productId: number, copies:
   };
 }
 
+/**
+ * Every product added with one copy, skipping those already in the list; `added` says how many
+ * went in and `capped` that the 100 labels left some out.
+ */
+export function addMany(
+  list: readonly LabelLine[],
+  products: readonly LabelProduct[],
+): Changed & { added: number } {
+  let next = [...list];
+  let added = 0;
+  let capped = false;
+  for (const product of products) {
+    if (next.some((line) => line.productId === product.productId)) continue;
+    const changed = addProduct(next, product, 1);
+    if (changed.capped) {
+      capped = true;
+      break;
+    }
+    next = changed.list;
+    added += 1;
+  }
+  return { list: next, capped, added };
+}
+
 export const removeLine = (list: readonly LabelLine[], productId: number): LabelLine[] =>
   list.filter((line) => line.productId !== productId);
 

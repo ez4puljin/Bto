@@ -8,6 +8,7 @@ import {
   PrintBridgeController,
   PrintStationsController,
 } from './controllers/printing.controller';
+import { LabelFollowUpService } from './services/label-follow-up.service';
 import { PriceLabelsService } from './services/price-labels.service';
 import { PrintJobsService } from './services/print-jobs.service';
 import { PrintStationsService } from './services/print-stations.service';
@@ -20,8 +21,20 @@ import { TillPricesService } from './services/till-prices.service';
  */
 @Module({
   imports: [IdentityModule, CatalogModule, PricingModule, PosModule],
-  providers: [TillPricesService, PrintStationsService, PrintJobsService, PriceLabelsService],
-  exports: [TillPricesService, PrintStationsService, PrintJobsService, PriceLabelsService],
+  providers: [
+    TillPricesService,
+    PrintStationsService,
+    PrintJobsService,
+    PriceLabelsService,
+    LabelFollowUpService,
+  ],
+  exports: [
+    TillPricesService,
+    PrintStationsService,
+    PrintJobsService,
+    PriceLabelsService,
+    LabelFollowUpService,
+  ],
 })
 export class PrintingModule {}
 

@@ -280,7 +280,8 @@ Dependency graph (acyclic; build order follows it). Each module owns its tables,
    reps' weekly rounds (sales), its balance (finance), its credit terms (partners); nobody imports it.
  printing -> identity, catalog, pricing, pos (ADR-0226), reads only: the store's catalogue (catalog),
    the terms, profiles and RETAIL plans in force (pricing), a till's lists and its cashiers (pos);
-   it writes only its own stations and jobs; nobody imports it.
+   it writes only its own stations, jobs and label prints; notifications reads its label follow-up
+   counts for the morning notice (ADR-0288).
  expiry -> identity, catalog, partners, inventory (ADR-0172), reads only; nobody imports it.
  phone-agent -> identity, catalog, partners, pricing, sales (ADR-0232): reads the shop «Bto300»
    lists (sales), prices a cart (pricing) and finds a store by a phone number (partners); it writes

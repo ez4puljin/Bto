@@ -1,12 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
+import { DB } from '../../../common/db/db.tokens';
+import type { Db } from '../../../common/db/db.types';
 import type { AuthContext } from '../../identity';
 import { PosCashiersService, PosTillsService, type Till } from '../../pos';
 import { labelEscPos } from '../label/escpos';
 import { type LabelFace, renderLabel } from '../label/label-render';
 import { PrintError } from '../printing.errors';
 import { PRINT_LIMITS, type PrintWidth } from '../printing.rules';
+import { priceLabelPrints } from '../schema';
 import { type PrintJobView, PrintJobsService } from './print-jobs.service';
 import { type PrintStation, PrintStationsService } from './print-stations.service';
 import { type LabelItem, TillPricesService } from './till-prices.service';
@@ -36,7 +39,10 @@ export interface LabelOrder {
  */
 @Injectable()
 export class PriceLabelsService {
+  private readonly logger = new Logger(PriceLabelsService.name);
+
   constructor(
+    @Inject(DB) private readonly db: Db,
     private readonly tills: PosTillsService,
     private readonly cashiers: PosCashiersService,
     private readonly prices: TillPricesService,
@@ -103,7 +109,10 @@ export class PriceLabelsService {
     widthDots: PrintWidth = 576,
   ): Promise<{ data: Buffer; labels: number }> {
     const till = await this.till(ctx, order.tillId);
-    return this.bytes(till, order, widthDots);
+    const { data, labels, printed } = await this.bytes(till, order, widthDots);
+    // The phone prints these itself: handing them over is the print (ADR-0288 #2).
+    await this.record(ctx, till, printed, null);
+    return { data, labels };
   }
 
   /** Printers a staff member with a till (or `pos.manage`) may send labels to: every active one. */
@@ -119,8 +128,9 @@ export class PriceLabelsService {
   ): Promise<{ job: PrintJobView; labels: number }> {
     const till = await this.till(ctx, order.tillId);
     const station = await this.stations.active(order.stationId);
-    const { data, labels } = await this.bytes(till, order, station.widthDots);
+    const { data, labels, printed } = await this.bytes(till, order, station.widthDots);
     const job = await this.jobs.create(ctx, { station, tillId: till.id, payload: data, labels });
+    await this.record(ctx, till, printed, job.id);
     return { job, labels };
   }
 
@@ -139,11 +149,38 @@ export class PriceLabelsService {
     return this.jobs.create(ctx, { station, tillId: null, payload, labels: 1 });
   }
 
+  /**
+   * Notes which products' labels went to a printer (ADR-0288 #2); a station's rows count once
+   * their job is DONE. A failure here never stops the print: it is logged.
+   */
+  private async record(
+    ctx: AuthContext,
+    till: LabelTill,
+    printed: readonly PrintedLabel[],
+    jobId: number | null,
+  ): Promise<void> {
+    if (printed.length === 0) return;
+    try {
+      await this.db.insert(priceLabelPrints).values(
+        printed.map((label) => ({
+          productId: label.productId,
+          tillId: till.id,
+          jobId,
+          price: label.price,
+          copies: label.copies,
+          printedBy: ctx.userId,
+        })),
+      );
+    } catch (error) {
+      this.logger.error({ err: error, tillId: till.id, jobId }, 'label prints not recorded');
+    }
+  }
+
   private async bytes(
     till: LabelTill,
     order: LabelOrder,
     widthDots: PrintWidth,
-  ): Promise<{ data: Buffer; labels: number }> {
+  ): Promise<{ data: Buffer; labels: number; printed: PrintedLabel[] }> {
     const labels = order.items.reduce((sum, item) => sum + item.copies, 0);
     if (labels > PRINT_LIMITS.maxLabels) {
       throw new PrintError('PRINT_TOO_MANY_LABELS', `${labels} labels asked`, {
@@ -157,15 +194,23 @@ export class PriceLabelsService {
     );
     const date = businessDate();
     const parts: Buffer[] = [];
+    const printed: PrintedLabel[] = [];
     for (const [index, item] of items.entries()) {
       const asked = order.items[index];
       if (!asked) continue;
       if (!item) throw notFound(String(asked.productId), asked.productId);
       const one = labelEscPos(await renderLabel(faceOf(item, date), widthDots));
       for (let copy = 0; copy < asked.copies; copy += 1) parts.push(one);
+      printed.push({ productId: item.productId, price: item.price, copies: asked.copies });
     }
-    return { data: Buffer.concat(parts), labels };
+    return { data: Buffer.concat(parts), labels, printed };
   }
+}
+
+interface PrintedLabel {
+  productId: number;
+  price: Decimal;
+  copies: number;
 }
 
 function labelTill(till: Till): LabelTill {

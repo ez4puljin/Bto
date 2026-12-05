@@ -8,7 +8,7 @@ Status: the api side, the print bridge and the office's page, built 2026-11-20. 
 - **Decisions:** ADR-0226 (everything here), ADR-0207 and ADR-0159 #5 (how a till prices), ADR-0124 (a till's lists), ADR-0069 #7 (the module's own error catalog).
 - **Tests:** `src/modules/printing/label/label-render.spec.ts` (the label and its ESC/POS; writes `tmp/labels/sample-label.png`), `test/integration/printing.int-spec.ts`.
 
-printing depends on these modules, always through their `index.ts`; nobody imports printing:
+printing depends on these modules, always through their `index.ts`; only notifications imports printing, for the label follow-up's counts (ADR-0288):
 
 - `identity`: the route decorators, `AuditService` (the stations), the foreign key to `users`.
 - `catalog`: `CatalogService.posCatalogue` (what the store's snapshot sells), `CategoriesService.subtreeIds`.
@@ -69,3 +69,13 @@ The app's role may not DELETE or TRUNCATE either. The store seed leaves both emp
 ## 6. Audit
 
 `print_stations` CREATE, UPDATE (before and after, never the key's hash) and TOKEN_ISSUED (a new key). Jobs are not audited: the row is the record.
+
+## 7. Price changes and their labels (ADR-0288)
+
+- **Table** `price_label_prints` (migration `0157_price_label_prints`): `product_id`, `till_id`, `job_id` (null: a phone's Bluetooth print), `price` (what the label says), `copies` 1–20, `printed_by`, `printed_at`; index `(product_id, printed_at)`. App may only INSERT and SELECT.
+- **Recording.** `PriceLabelsService.escPos` and `.print` write one row per product after the bytes are made; a station's rows count once their job is DONE; a failed insert is logged and never stops the print.
+- **`LabelFollowUpService`** (exported): `changes({ dateFrom, dateTo })` reads pricing's `PriceChangesService.list` (500 a page, at most 5,000 events, then `truncated`), keeps each product's newest change and answers `PRINTED` (a counted print after the change's moment), `PENDING` or `NOT_SOLD` (no active till sells and prices it today, `TillPricesService.soldAt`), with who printed and at which till; `countsOn(day)`; `pendingFor(ctx, tillId)`: the till's waiting products of the last 14 days (≤ 200) at the till's prices.
+- **Routes.** `GET /price-labels/changes?dateFrom&dateTo` (`pricing.labels.followup`; ≤ 92 days, 422 otherwise) → `{ counts: { changed, printed, pending, notSold }, rows, truncated }`; `GET /price-labels/pending?tillId` (authenticated + that till) → `PriceLabelItem` + `changedAt`, `oldPrice`.
+- **Screens.** Web «Үнэ → Үнийн өөрчлөлт» (`/pricing/changes?from&to&view`); the staff app's «Үнийн шошго» shows «Үнэ өөрчлөгдсөн, шошго хэвлээгүй» with «Бүгдийг нэмэх».
+- **Notice.** notifications' job `notifications.labelFollowUp` (08:30) tells the holders yesterday's counts when a label waits (`docs/modules/notifications.md`).
+- **Tests.** `test/integration/label-follow-up.int-spec.ts`.
