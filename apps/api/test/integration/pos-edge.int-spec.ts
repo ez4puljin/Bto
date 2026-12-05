@@ -120,6 +120,73 @@ describe('pos edge', () => {
     await store.pos.http().get('/api/v1/pos/sync/snapshot').expect(401);
   });
 
+  it('carries a till’s own settings and payment types only when it has them (ADR-0289)', async () => {
+    const pull = async (): Promise<PosSnapshot> =>
+      (
+        (
+          await store.pos
+            .http()
+            .get('/api/v1/pos/sync/snapshot')
+            .set('Authorization', `Bearer ${store.edgeToken}`)
+            .expect(200)
+        ).body as { snapshot: PosSnapshot }
+      ).snapshot;
+    const plain = await pull();
+    const plainTill = plain.tills.find((till) => till.id === store.till.id);
+    for (const key of [
+      'returnWindowDays',
+      'supervisorRequired',
+      'receiptTitle',
+      'receiptFooter',
+      'ebarimtDistrictCode',
+      'ebarimtClassificationCode',
+      'paymentTypeIds',
+      'handoverMoneyAccountId',
+    ]) {
+      expect(plainTill).not.toHaveProperty(key);
+    }
+    const types = plain.paymentTypes ?? [];
+    const cash = types.find((type) => type.kind === 'CASH');
+    const card = types.find((type) => type.kind === 'CARD');
+    if (!cash || !card) throw new Error('the seeded cash and card types are missing');
+
+    await store.pos
+      .updateTill(store.till.id, {
+        returnWindowDays: 0,
+        supervisorRequired: false,
+        receiptFooter: 'Касс 1-ийн мөр',
+        ebarimtDistrictCode: '0412',
+      })
+      .expect(200);
+    await store.pos.setTillPaymentTypes(store.till.id, [card.id, cash.id]).expect(200);
+    const own = await pull();
+    expect(own.version).not.toBe(plain.version);
+    // The store's values stay the store's; the till carries what it overrides.
+    expect(own.settings).toEqual(plain.settings);
+    expect(own.paymentTypes).toEqual(plain.paymentTypes);
+    const ownTill = own.tills.find((till) => till.id === store.till.id);
+    expect(ownTill).toMatchObject({
+      returnWindowDays: 0,
+      supervisorRequired: false,
+      receiptFooter: 'Касс 1-ийн мөр',
+      ebarimtDistrictCode: '0412',
+      paymentTypeIds: types.map((type) => type.id).filter((id) => id === cash.id || id === card.id),
+    });
+    expect(ownTill).not.toHaveProperty('receiptTitle');
+
+    // Back to the store's: the snapshot is the one it was.
+    await store.pos
+      .updateTill(store.till.id, {
+        returnWindowDays: null,
+        supervisorRequired: null,
+        receiptFooter: null,
+        ebarimtDistrictCode: null,
+      })
+      .expect(200);
+    await store.pos.setTillPaymentTypes(store.till.id, []).expect(200);
+    expect((await pull()).version).toBe(plain.version);
+  });
+
   it('pulls the snapshot and reports it in its health', async () => {
     const before = (await kiosk.get('/health').expect(200)).body as EdgeHealth;
     expect(before.node).toBeNull();

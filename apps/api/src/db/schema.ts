@@ -192,6 +192,7 @@ export {
   posTenders,
   posTillDevices,
   posTillCategories,
+  posTillPaymentTypes,
   posTills,
   posTillUsers,
   posVoidLines,

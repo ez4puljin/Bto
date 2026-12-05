@@ -18,7 +18,7 @@ import { EdgeLinkService } from './edge-link.service';
 import { EDGE_DB, type EdgeDb } from '../db/edge-db';
 import { edgePinAttempts } from '../db/schema';
 import type { BoundDevice } from './devices.service';
-import { SnapshotStore } from './snapshot.store';
+import { SnapshotStore, tillSettingsOf } from './snapshot.store';
 
 /** A kiosk session: one cashier at one till for twelve hours. */
 export interface KioskClaims {
@@ -107,7 +107,8 @@ export class KioskAuthService {
     codePurpose?: VoidReason,
   ): Promise<EdgeApprover | null> {
     if (!approval) {
-      if (this.store.get().snapshot.settings.supervisorRequired) {
+      // ADR-0289: the till's own rule over the store's.
+      if (tillSettingsOf(this.store.get(), tillCode).supervisorRequired) {
         throw new AppError('POS_SUPERVISOR_REQUIRED', 'a supervisor must approve this');
       }
       return null;

@@ -253,6 +253,84 @@ describe('pos shifts', () => {
     expect(codes).toEqual(['100102', '311004', '510102']);
   });
 
+  it('hands a shift without a chosen box into the till’s own box, else the store’s (ADR-0289)', async () => {
+    const finance = financeApi(app, actors.admin);
+    const tillBox = await finance.cashBox('PS-TILL');
+    const storeBox = await finance.cashBox('PS-STORE');
+    const before = (await store.pos.settings()).handoverMoneyAccountId ?? null;
+    await store.pos.setSettings({ handoverMoneyAccountId: storeBox.id }).expect(200);
+    try {
+      const pcs = cola.units.find((unit) => unit.uomCode === 'PCS');
+      /** A closed shift of a new till: 3 900 sold in cash on a float of 10 000. */
+      const closedShift = async (code: string, own: number | null): Promise<ShiftJson> => {
+        const till = (
+          await store.pos
+            .createTill({
+              edgeNodeId: store.node.id,
+              warehouseId: store.store.id,
+              code,
+              name: `Касс ${code}`,
+              printerHost: null,
+              ...(own === null ? {} : { handoverMoneyAccountId: own }),
+            })
+            .expect(201)
+        ).body as TillJson;
+        const opened = (
+          await store.pos
+            .devOpenShift({
+              tillId: till.id,
+              cashierUserId: store.cashierId,
+              openingFloat: '10000',
+            })
+            .expect(201)
+        ).body as ShiftJson;
+        await store.pos
+          .devSale({
+            shiftId: opened.id,
+            cashierUserId: store.cashierId,
+            lines: [{ productUnitId: pcs?.id, qty: '3' }],
+            tenders: [{ kind: 'CASH', amount: '3900', tendered: '5000' }],
+          })
+          .expect(201);
+        return (
+          await store.pos
+            .devCloseShift(opened.id, { countedCash: '13900', floatKept: '10000' })
+            .expect(200)
+        ).body as ShiftJson;
+      };
+      const accountant = posApi(app, actors.accountant);
+
+      // The till's own box: shown as the default, booked there.
+      const own = await closedShift('К8', tillBox.id);
+      expect((await store.pos.shift(own.id)).defaultMoneyAccountId).toBe(tillBox.id);
+      const ownHanded = (await accountant.handover(own.id).expect(200)).body as ShiftJson;
+      expect(
+        (await financeApi(app, actors.accountant).paymentGet(ownHanded.handoverPaymentId ?? 0))
+          .moneyAccountId,
+      ).toBe(tillBox.id);
+      expect((await finance.book(tillBox.id)).data[0]?.balanceAfter).toBe('3900.00');
+
+      // A till without one: the store's box.
+      const inherited = await closedShift('К9', null);
+      expect((await store.pos.shift(inherited.id)).defaultMoneyAccountId).toBe(storeBox.id);
+      const storeHanded = (await accountant.handover(inherited.id).expect(200)).body as ShiftJson;
+      expect(
+        (await financeApi(app, actors.accountant).paymentGet(storeHanded.handoverPaymentId ?? 0))
+          .moneyAccountId,
+      ).toBe(storeBox.id);
+
+      // The till's box closed since: refused, never booked into the store's box instead.
+      const closedBox = await finance.cashBox('PS-SHUT');
+      const third = await closedShift('К7', closedBox.id);
+      await finance.patchMoneyAccount(closedBox.id, { status: 'INACTIVE' }).expect(200);
+      await accountant.handover(third.id).expect(422);
+      expect((await store.pos.shift(third.id)).status).toBe('CLOSED');
+      expect((await finance.book(storeBox.id)).data).toHaveLength(1);
+    } finally {
+      await store.pos.setSettings({ handoverMoneyAccountId: before }).expect(200);
+    }
+  });
+
   it('closes from the centre a shift its edge left open, then replays what it blocked (ADR-0140)', async () => {
     // An edge opened К1's shift and sold, then was replaced before closing it.
     const { clientId: lostClientId, shift: lost } = await store.openShift('20000', 7);

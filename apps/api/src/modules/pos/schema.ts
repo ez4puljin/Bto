@@ -73,7 +73,10 @@ const lim = (value: number): SQL => sql.raw(String(value));
 const textLength = (column: AnyPgColumn, max: number): SQL =>
   sql`${column} IS NULL OR length(${column}) BETWEEN 1 AND ${lim(max)}`;
 
-/** The store's settings (ADR-0063 #2): one row; absent until the admin saves it. */
+/**
+ * The store's settings (ADR-0063 #2): one row; absent until the admin saves it. Every till inherits
+ * them unless it overrides a value on its own row (ADR-0289).
+ */
 export const posSettings = pgTable(
   'pos_settings',
   {
@@ -202,6 +205,18 @@ export const posTills = pgTable(
     /** ADR-0141: the receipt templates this POS prints with; null: the default of the kind. */
     saleTemplateId: ref('sale_template_id').references(() => posReceiptTemplates.id),
     returnTemplateId: ref('return_template_id').references(() => posReceiptTemplates.id),
+    /**
+     * ADR-0289: the till's own settings; null inherits the store's (`pos_settings`). The cash box
+     * is a `fin.money_accounts` id without a foreign key (another schema, as on `pos_settings`):
+     * the service checks it is an active cash box.
+     */
+    handoverMoneyAccountId: ref('handover_money_account_id'),
+    returnWindowDays: smallint('return_window_days'),
+    supervisorRequired: boolean('supervisor_required'),
+    receiptTitle: text('receipt_title'),
+    receiptFooter: text('receipt_footer'),
+    ebarimtDistrictCode: text('ebarimt_district_code'),
+    ebarimtClassificationCode: text('ebarimt_classification_code'),
     /** sha-256 of the one-time code a manager types to bind a browser to this till (S2). */
     pairingCodeHash: text('pairing_code_hash'),
     pairingExpiresAt: timestamp('pairing_expires_at', { withTimezone: true }),
@@ -224,6 +239,20 @@ export const posTills = pgTable(
     check(
       'pos_tills_pairing',
       sql`(${t.pairingCodeHash} IS NULL) = (${t.pairingExpiresAt} IS NULL)`,
+    ),
+    check(
+      'pos_tills_return_window',
+      sql`${t.returnWindowDays} IS NULL OR ${t.returnWindowDays} BETWEEN 0 AND ${lim(POS_LIMITS.maxReturnWindowDays)}`,
+    ),
+    check('pos_tills_receipt_title', textLength(t.receiptTitle, POS_LIMITS.maxReceiptText)),
+    check('pos_tills_receipt_footer', textLength(t.receiptFooter, POS_LIMITS.maxReceiptText)),
+    check(
+      'pos_tills_district_code',
+      sql`${t.ebarimtDistrictCode} IS NULL OR ${t.ebarimtDistrictCode} ~ '^[0-9]{4}$'`,
+    ),
+    check(
+      'pos_tills_classification_code',
+      sql`${t.ebarimtClassificationCode} IS NULL OR ${t.ebarimtClassificationCode} ~ '^[0-9]{7}$'`,
     ),
   ],
 );
@@ -270,6 +299,27 @@ export const posTillCategories = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.tillId, t.categoryId] })],
+);
+
+/**
+ * The ways to pay a till offers (ADR-0289), chosen from the store's payment types. A till with no
+ * rows offers every active type; a list always holds the active cash type (returns pay back cash).
+ */
+export const posTillPaymentTypes = pgTable(
+  'pos_till_payment_types',
+  {
+    tillId: ref('till_id')
+      .notNull()
+      .references(() => posTills.id),
+    paymentTypeId: ref('payment_type_id')
+      .notNull()
+      .references((): AnyPgColumn => posPaymentTypes.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tillId, t.paymentTypeId] }),
+    index('pos_till_payment_types_type_idx').on(t.paymentTypeId),
+  ],
 );
 
 /** A browser the edge bound to a till (S2); listed so the admin sees which screens are tills. */

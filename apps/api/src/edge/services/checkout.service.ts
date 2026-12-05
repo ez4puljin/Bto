@@ -63,7 +63,13 @@ import { LoyaltyStore } from './loyalty.store';
 import { OutboxService } from './outbox.service';
 import { nextSequence, peekSequence } from './sequences';
 import { EdgeShiftsService } from './shifts.service';
-import { type LoadedSnapshot, SnapshotStore } from './snapshot.store';
+import {
+  type LoadedSnapshot,
+  SnapshotStore,
+  storePaymentTypesOf,
+  tillPaymentTypesOf,
+  tillSettingsOf,
+} from './snapshot.store';
 import { refused, VoucherStore, viewOf } from './voucher.store';
 
 const SEARCH_LIMIT = 30;
@@ -300,7 +306,7 @@ export class CheckoutService {
     }
     const codes = request.codes ?? [];
     // ADR-0110: a supervisor's PIN once for the sale's codes (owner 2026-10-27), always.
-    const approver = codes.length > 0 ? await this.voucherApprover(request) : null;
+    const approver = codes.length > 0 ? await this.voucherApprover(request, tillCode) : null;
     const facts = await this.vouchers.resolve(codes);
     const { inputs, result, programs, products } = this.price(
       loaded,
@@ -348,7 +354,13 @@ export class CheckoutService {
     if (request.lines.some((line) => line.expiryBarcode) && totals.total.lte(0)) {
       throw invalid('lines', 'amount', 'clearance quantity must produce a positive payable total');
     }
-    const tenders = this.tenders(loaded, request, totals.total.minus(taken.paid), taken.wire);
+    const tenders = this.tenders(
+      loaded,
+      tillCode,
+      request,
+      totals.total.minus(taken.paid),
+      taken.wire,
+    );
     if (tenders.credit.gt(0) && taken.paid.gt(0)) {
       throw new AppError('POS_VOUCHER_WITH_CREDIT', 'a partner voucher and credit together', {});
     }
@@ -382,7 +394,9 @@ export class CheckoutService {
     // nothing left to pay, no receipt.
     const issues =
       this.ebarimt.enabled && !customer && totals.total.gt(offReceipt(taken.paid, tenders.points));
-    const settings = loaded.snapshot.settings;
+    // ADR-0289: the till's own receipt title and footer over the store's.
+    const settings = tillSettingsOf(loaded, tillCode);
+    const offered = tillPaymentTypesOf(loaded, tillCode);
     return inEdgeTransaction(this.db, async (tx) => {
       await this.assertExpiryCapacity(tx, loaded, request.lines, tillCode);
       const shift = await this.shifts.current(tillCode, tx);
@@ -399,9 +413,7 @@ export class CheckoutService {
       // of exactly its amount, and a charge pays one sale once.
       for (const tender of tenders.wire) {
         const attemptId = tenders.charges.get(tender);
-        const terminal = (loaded.snapshot.paymentTypes ?? []).find(
-          (type) => type.id === tender.paymentTypeId,
-        )?.terminal;
+        const terminal = offered.find((type) => type.id === tender.paymentTypeId)?.terminal;
         if (tender.kind !== 'CARD' || (!attemptId && !terminal)) continue;
         if (!attemptId) {
           throw new AppError('POS_CARD_NOT_CHARGED', 'the card part was not charged', {
@@ -544,7 +556,7 @@ export class CheckoutService {
           receiptType,
           customerTin: buyer?.tin ?? null,
           customerName: buyer?.name ?? null,
-          lines: this.ebarimt.linesOf(doc, loaded),
+          lines: this.ebarimt.linesOf(doc, loaded, tillCode),
           cash: tenders.cash,
           card: tenders.card,
           voucher: taken.paid,
@@ -786,11 +798,11 @@ export class CheckoutService {
   }
 
   /** The supervisor who approved the sale's codes: required for every sale with one. */
-  private async voucherApprover(request: EdgeSaleRequest) {
+  private async voucherApprover(request: EdgeSaleRequest, tillCode: string) {
     if (!request.voucherApproval) {
       throw new AppError('POS_SUPERVISOR_REQUIRED', 'a supervisor approves the codes', {});
     }
-    return this.auth.approve(request.voucherApproval);
+    return this.auth.approve(request.voucherApproval, tillCode);
   }
 
   /**
@@ -841,10 +853,13 @@ export class CheckoutService {
   /**
    * The payment rows as entered (ADR-0111): each names the admin's payment type, whose kind it
    * takes (an older kiosk sends the kind alone: the first active type of it, if any); their
-   * amounts must make the total; cash may exceed it (the change); at most one CREDIT part.
+   * amounts must make the total; cash may exceed it (the change); at most one CREDIT part. Only
+   * the types the till offers are taken (ADR-0289): another of the store's types is refused, and so
+   * is a bare kind the store has types of but the till does not.
    */
   private tenders(
     loaded: LoadedSnapshot,
+    tillCode: string,
     request: EdgeSaleRequest,
     total: Decimal,
     vouchers: readonly TenderWire[] = [],
@@ -867,7 +882,8 @@ export class CheckoutService {
     if (request.tenders.some((tender) => tender.kind === 'VOUCHER')) {
       throw new AppError('VALIDATION_FAILED', 'the edge makes the voucher tenders from the codes');
     }
-    const types = loaded.snapshot.paymentTypes ?? [];
+    const storeTypes = storePaymentTypesOf(loaded);
+    const types = tillPaymentTypesOf(loaded, tillCode);
     const sums = {
       CASH: new Decimal(0),
       CARD: new Decimal(0),
@@ -884,7 +900,25 @@ export class CheckoutService {
           ? types.find((entry) => entry.id === tender.paymentTypeId)
           : types.find((entry) => entry.kind === tender.kind);
       if (tender.paymentTypeId && !type) {
+        if (storeTypes.some((entry) => entry.id === tender.paymentTypeId)) {
+          throw invalid(
+            `tenders[${index}].paymentTypeId`,
+            'offered',
+            'a payment type this till does not offer',
+          );
+        }
         throw invalid(`tenders[${index}].paymentTypeId`, 'exists', 'a payment type of the till');
+      }
+      if (
+        !type &&
+        (tender.paymentTypeId === undefined || tender.paymentTypeId === null) &&
+        storeTypes.some((entry) => entry.kind === tender.kind)
+      ) {
+        throw invalid(
+          `tenders[${index}].kind`,
+          'offered',
+          'a payment kind this till does not offer',
+        );
       }
       const kind = type?.kind ?? tender.kind;
       const amount = new Decimal(tender.amount);

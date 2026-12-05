@@ -15,7 +15,7 @@ import { EDGE_DB, type EdgeDb, type EdgeTx, inEdgeTransaction } from '../db/edge
 import { edgeCardAttempts, edgeSales } from '../db/schema';
 import { nextSequence } from './sequences';
 import { EdgeShiftsService } from './shifts.service';
-import { SnapshotStore } from './snapshot.store';
+import { SnapshotStore, tillPaymentTypesOf } from './snapshot.store';
 
 type AttemptRow = typeof edgeCardAttempts.$inferSelect;
 
@@ -57,7 +57,8 @@ export class CardAttemptsService {
   ): Promise<EdgeCardAttempt> {
     const again = await this.find(request.id);
     if (again) return view(this.ofTill(again, tillCode));
-    const type = (this.store.get().snapshot.paymentTypes ?? []).find(
+    // ADR-0289: only a card type this till offers.
+    const type = tillPaymentTypesOf(this.store.get(), tillCode).find(
       (entry) => entry.id === request.paymentTypeId,
     );
     if (!type || type.kind !== 'CARD' || !type.terminal) {

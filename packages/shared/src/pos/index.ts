@@ -417,3 +417,6 @@ export * from './edge';
 
 // The receipt templates: blocks, layouts and their check (ADR-0141).
 export * from './receipt-template';
+
+// A till's own settings over the store's (ADR-0289).
+export * from './till-settings';

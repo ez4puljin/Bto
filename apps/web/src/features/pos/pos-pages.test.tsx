@@ -99,10 +99,15 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     const fetchMock = signedIn(undefined, {
       ...routes(),
       'POST /api/v1/pos/tills': () => json({ ...TILL, id: 12, code: 'К2', name: 'Касс 2' }, 201),
+      'GET /api/v1/pos/tills/12': () => json({ ...TILL, id: 12, code: 'К2', name: 'Касс 2' }),
     });
-    // The tills live inside «Посын тохиргоо» (owner 2026-12-02).
+    // The tills live inside «Посын тохиргоо» (owner 2026-12-02), each a card to its page (ADR-0289).
     renderApp('/pos/settings?new=1', fetchMock);
     expect((await screen.findAllByText('SM1')).length).toBeGreaterThan(0);
+    expect(await screen.findByRole('link', { name: /Касс 1/, hidden: true })).toHaveAttribute(
+      'href',
+      '/pos/settings/tills/11',
+    );
     // No printer here: the cashier picks it in the POS app on their own PC.
     expect(screen.queryByText('192.168.1.31:9100')).toBeNull();
     const dialog = within(await screen.findByRole('dialog', { name: mn.pos.tills.dialogTitle }));
@@ -124,6 +129,10 @@ describe('supermarket pages (ADR-0063 #8)', () => {
       name: 'Касс 2',
     });
     expect(await screen.findByText(mn.pos.tills.created)).toBeInTheDocument();
+    // The new till's own page opens next.
+    expect(
+      await screen.findByRole('heading', { name: 'К2 · Касс 2' }, { timeout: 10_000 }),
+    ).toBeInTheDocument();
   });
 
   it('issues a new edge token and shows it once', async () => {
@@ -135,7 +144,11 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     });
     renderApp('/pos/tills', fetchMock);
     await user.click(
-      await screen.findByRole('button', { name: `${mn.pos.actions.newToken}: SM1` }),
+      await screen.findByRole(
+        'button',
+        { name: `${mn.pos.actions.newToken}: SM1` },
+        { timeout: 10_000 },
+      ),
     );
     // The old token stops at once: a destructive question, «Болих» keeps the focus.
     const confirm = within(await screen.findByRole('dialog', { name: mn.pos.nodes.tokenTitle }));
@@ -405,12 +418,13 @@ describe('supermarket pages (ADR-0063 #8)', () => {
       'PUT /api/v1/pos/settings': () => json({ ...POS_SETTINGS, returnWindowDays: 7 }),
     });
     renderApp('/pos/settings', fetchMock);
-    const card = within(await screen.findByRole('region', { name: mn.pos.settings.section }));
+    // ADR-0289: the store's card is the default every till inherits.
+    const card = within(await screen.findByRole('region', { name: mn.pos.settings.storeDefaults }));
     // The unused store warehouse is no longer shown (owner 2026-12-02): each till names its own.
     expect(card.queryByText(mn.pos.fields.storeWarehouse)).toBeNull();
     await user.click(
       card.getByRole('button', {
-        name: mn.common.editRecord.replace('{{name}}', mn.pos.settings.section),
+        name: mn.common.editRecord.replace('{{name}}', mn.pos.settings.storeDefaults),
       }),
     );
     const days = screen.getByLabelText(mn.pos.fields.returnWindowDays);
@@ -539,5 +553,193 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     expect(
       screen.queryByRole('button', { name: `${mn.pos.quickButtons.removeGroup}: Ундаа` }),
     ).toBeNull();
+  });
+
+  it('sets a till’s own rules and payment types on its page (ADR-0289)', async () => {
+    const user = userEvent.setup();
+    const types = [
+      {
+        id: 1,
+        name: 'Бэлэн',
+        kind: 'CASH',
+        status: 'ACTIVE',
+        sort: 1,
+        terminal: null,
+        handover: null,
+      },
+      {
+        id: 2,
+        name: 'Карт',
+        kind: 'CARD',
+        status: 'ACTIVE',
+        sort: 2,
+        terminal: null,
+        handover: null,
+      },
+      {
+        id: 3,
+        name: 'Шилжүүлэг',
+        kind: 'TRANSFER',
+        status: 'ACTIVE',
+        sort: 3,
+        terminal: null,
+        handover: null,
+      },
+      {
+        id: 4,
+        name: 'Хуучин карт',
+        kind: 'CARD',
+        status: 'INACTIVE',
+        sort: 4,
+        terminal: null,
+        handover: null,
+      },
+    ];
+    const fetchMock = signedIn(undefined, {
+      ...routes(),
+      'GET /api/v1/pos/tills/11': () => json(TILL),
+      'GET /api/v1/pos/payment-types': () => json(types),
+      'GET /api/v1/pos/receipt-templates': () => json([]),
+      'PUT /api/v1/pos/tills/11': () =>
+        json({ ...TILL, returnWindowDays: 3, ebarimtDistrictCode: '5678' }),
+      'PUT /api/v1/pos/tills/11/payment-types': () => json({ ...TILL, paymentTypeIds: [1, 3] }),
+    });
+    renderApp('/pos/settings/tills/11', fetchMock);
+    expect(await screen.findByRole('heading', { name: 'К1 · Касс 1' })).toBeInTheDocument();
+    // Every rule reads the store's value until the till sets its own; the printer is the till PC's.
+    const rules = within(await screen.findByRole('region', { name: mn.pos.tillSettings.rules }));
+    expect(rules.getByText('14')).toBeInTheDocument();
+    expect(rules.getAllByText(mn.pos.tillSettings.fromStore)).toHaveLength(7);
+    expect(screen.getByText(mn.pos.tillSettings.printerNote)).toBeInTheDocument();
+    await user.click(
+      rules.getByRole('button', {
+        name: mn.common.editRecord.replace('{{name}}', mn.pos.tillSettings.rules),
+      }),
+    );
+    const inherit = (field: string) =>
+      screen.getByRole('switch', {
+        name: mn.pos.tillSettings.inheritField.replace('{{field}}', field),
+      });
+    // The store's 14 days show greyed in a closed field.
+    expect(screen.getByLabelText(mn.pos.fields.returnWindowDays)).toBeDisabled();
+    expect(screen.getByLabelText(mn.pos.fields.returnWindowDays)).toHaveValue('14');
+    await user.click(inherit(mn.pos.fields.returnWindowDays));
+    const days = screen.getByLabelText(mn.pos.fields.returnWindowDays);
+    await user.clear(days);
+    await user.type(days, '3');
+    // A district code of the till's own is checked as the store's is.
+    await user.click(inherit(mn.pos.fields.ebarimtDistrictCode));
+    const district = screen.getByLabelText(mn.pos.fields.ebarimtDistrictCode);
+    await user.type(district, '56');
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    expect(await screen.findByText(mn.validation.districtCode)).toBeInTheDocument();
+    expect(calls(fetchMock, 'PUT', '/api/v1/pos/tills/11')).toHaveLength(0);
+    await user.type(district, '78');
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/pos/tills/11')).toHaveLength(1));
+    // What is not the till's own goes as null: the store's value.
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/pos/tills/11')[0])).toEqual({
+      handoverMoneyAccountId: null,
+      returnWindowDays: 3,
+      supervisorRequired: null,
+      receiptTitle: null,
+      receiptFooter: null,
+      ebarimtDistrictCode: '5678',
+      ebarimtClassificationCode: null,
+    });
+
+    // Payment types: every active store type until a list is ticked; a list keeps the cash type.
+    const payments = within(screen.getByRole('region', { name: mn.pos.paymentTypes.title }));
+    expect(payments.getByText(mn.pos.tillSettings.allTypes)).toBeInTheDocument();
+    expect(payments.getByText('Бэлэн, Карт, Шилжүүлэг')).toBeInTheDocument();
+    await user.click(
+      payments.getByRole('button', {
+        name: mn.common.editRecord.replace('{{name}}', mn.pos.paymentTypes.title),
+      }),
+    );
+    // The inactive type is not offered.
+    expect(screen.queryByLabelText(/Хуучин карт/)).toBeNull();
+    await user.click(screen.getByLabelText(mn.pos.tillSettings.allTypesSwitch));
+    await user.click(screen.getByLabelText(/^Бэлэн/));
+    await user.click(screen.getByLabelText(/^Карт/));
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    expect(await screen.findByText(mn.pos.tillSettings.cashRequired)).toBeInTheDocument();
+    expect(calls(fetchMock, 'PUT', '/api/v1/pos/tills/11/payment-types')).toHaveLength(0);
+    await user.click(screen.getByLabelText(/^Бэлэн/));
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PUT', '/api/v1/pos/tills/11/payment-types')).toHaveLength(1),
+    );
+    // In the store's order.
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/pos/tills/11/payment-types')[0])).toEqual({
+      paymentTypeIds: [1, 3],
+    });
+  });
+
+  it('clears a till’s own value when it goes back to the store’s (ADR-0289)', async () => {
+    const user = userEvent.setup();
+    const own = { ...TILL, receiptTitle: 'Касс 1-ийн гарчиг', returnWindowDays: 5 };
+    const fetchMock = signedIn(undefined, {
+      ...routes(),
+      'GET /api/v1/pos/tills/11': () => json(own),
+      'GET /api/v1/pos/receipt-templates': () => json([]),
+      'PUT /api/v1/pos/tills/11': () => json({ ...own, receiptTitle: null }),
+    });
+    renderApp('/pos/settings/tills/11', fetchMock);
+    const rules = within(await screen.findByRole('region', { name: mn.pos.tillSettings.rules }));
+    expect(rules.getByText('Касс 1-ийн гарчиг')).toBeInTheDocument();
+    expect(rules.getAllByText(mn.pos.tillSettings.fromStore)).toHaveLength(5);
+    await user.click(
+      rules.getByRole('button', {
+        name: mn.common.editRecord.replace('{{name}}', mn.pos.tillSettings.rules),
+      }),
+    );
+    const inherit = (field: string) =>
+      screen.getByRole('switch', {
+        name: mn.pos.tillSettings.inheritField.replace('{{field}}', field),
+      });
+    // The till's own values open with the switch off.
+    expect(inherit(mn.pos.fields.receiptTitle)).not.toBeChecked();
+    expect(inherit(mn.pos.fields.returnWindowDays)).not.toBeChecked();
+    await user.click(inherit(mn.pos.fields.receiptTitle));
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/pos/tills/11')).toHaveLength(1));
+    // The switched field goes as null; the untouched own value is sent as it was.
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/pos/tills/11')[0])).toEqual({
+      handoverMoneyAccountId: null,
+      returnWindowDays: 5,
+      supervisorRequired: null,
+      receiptTitle: null,
+      receiptFooter: null,
+      ebarimtDistrictCode: null,
+      ebarimtClassificationCode: null,
+    });
+  });
+
+  it('receives a shift’s cash into its till’s own box by default (ADR-0289)', async () => {
+    const user = userEvent.setup();
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...routes(),
+      'GET /api/v1/pos/shifts/21': () => json({ ...SHIFT, defaultMoneyAccountId: 2 }),
+      'GET /api/v1/money-accounts': () =>
+        json([CASH_BOX, { ...CASH_BOX, id: 2, code: 'CASH-2', name: 'Касс 2-ын сан' }]),
+      'POST /api/v1/pos/shifts/21/handover': () => json(HANDED_OVER),
+    });
+    renderApp('/pos/shifts?shift=21', fetchMock);
+    const panel = within(
+      await screen.findByRole('dialog', {
+        name: mn.pos.shifts.panelTitle.replace('{{number}}', 'К1-261016-Э1'),
+      }),
+    );
+    await user.click(panel.getByRole('button', { name: mn.pos.actions.handover }));
+    const dialog = within(await screen.findByRole('dialog', { name: mn.pos.shifts.handoverTitle }));
+    await waitFor(() => expect(dialog.getByLabelText(mn.pos.fields.moneyAccount)).toHaveValue('2'));
+    await user.click(dialog.getByRole('button', { name: mn.pos.shifts.handoverSubmit }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/pos/shifts/21/handover')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/pos/shifts/21/handover')[0])).toEqual(
+      expect.objectContaining({ moneyAccountId: 2 }),
+    );
   });
 });

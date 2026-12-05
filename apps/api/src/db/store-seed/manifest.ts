@@ -230,6 +230,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   }),
   'public.pos_till_users': copy(),
   'public.pos_till_categories': copy(),
+  'public.pos_till_payment_types': copy(),
   'public.pos_payment_types': copy(undefined, { seeded: true }),
   'public.pos_quick_groups': copy(),
   'public.pos_quick_buttons': copy(),

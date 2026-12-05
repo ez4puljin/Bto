@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -37,7 +37,7 @@ type Dialogs =
       preset?: { kind: 'WHOLESALE' | 'STORE'; branchId: number };
     }
   | { kind: 'node'; node: EdgeNode | null }
-  | { kind: 'till'; till: Till | null; node: EdgeNode }
+  | { kind: 'till'; node: EdgeNode }
   | { kind: 'tillAccess'; till: Till }
   | { kind: 'board'; board: SalesBoard | null; branchId?: number }
   | null;
@@ -54,6 +54,7 @@ type Dialogs =
 export function StructurePage() {
   const { t } = useTranslation();
   const canOrg = useHasPermission('identity.org.manage');
+  const navigate = useNavigate();
   const canPos = useHasPermission('pos.manage');
   const canReadPos = useHasPermission('pos.read');
   const canBoards = useHasPermission('sales.boards.manage');
@@ -202,7 +203,12 @@ export function StructurePage() {
       ) : null}
       {dialog?.kind === 'node' ? <NodeDialog open node={dialog.node} onClose={close} /> : null}
       {dialog?.kind === 'till' ? (
-        <TillDialog open till={dialog.till} nodes={[dialog.node]} onClose={close} />
+        <TillDialog
+          open
+          nodes={[dialog.node]}
+          onClose={close}
+          onCreated={(till) => void navigate(`/pos/settings/tills/${till.id}`)}
+        />
       ) : null}
       {dialog?.kind === 'tillAccess' ? (
         <TillAccessDialog till={dialog.till} onClose={close} />
@@ -440,17 +446,17 @@ function StoreNodes(props: {
                         asChild={props.canPos}
                       >
                         {props.canPos ? (
-                          <button
-                            type="button"
+                          // ADR-0289: a till is changed on its own page.
+                          <Link
+                            to={`/pos/settings/tills/${till.id}`}
                             aria-label={t('org.structure.editTill', { name: till.name })}
-                            onClick={() => props.onOpen({ kind: 'till', till, node })}
                           >
                             <span className="font-mono">{till.code}</span>
                             {till.name}
                             {till.warehouseId !== props.store.id && till.warehouseName ? (
                               <span className="text-muted-foreground">· {till.warehouseName}</span>
                             ) : null}
-                          </button>
+                          </Link>
                         ) : (
                           <>
                             <span className="font-mono">{till.code}</span>
@@ -480,7 +486,7 @@ function StoreNodes(props: {
                       variant="ghost"
                       size="xs"
                       className="text-link"
-                      onClick={() => props.onOpen({ kind: 'till', till: null, node })}
+                      onClick={() => props.onOpen({ kind: 'till', node })}
                     >
                       <Plus aria-hidden />
                       {t('org.structure.addTill')}

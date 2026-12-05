@@ -7,13 +7,13 @@ import {
   type CardTerminal,
   type PaymentHandover,
 } from '@tugeel/shared/pos';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { invalid, notFound } from '../../../common/errors/app-error';
 import { AuditService, type AuthContext } from '../../identity';
-import { posPaymentTypes } from '../schema';
+import { posPaymentTypes, posTillPaymentTypes } from '../schema';
 
 export interface PaymentType {
   id: number;
@@ -207,6 +207,17 @@ export class PosPaymentTypesService implements OnApplicationBootstrap {
           .update(posPaymentTypes)
           .set({ name, status: 'INACTIVE', sort: sort++ })
           .where(eq(posPaymentTypes.id, type.id));
+      }
+      // ADR-0289: a till that chose its types keeps cash when the cash type is a new one.
+      const [cash] = await tx
+        .select({ id: posPaymentTypes.id })
+        .from(posPaymentTypes)
+        .where(and(eq(posPaymentTypes.kind, 'CASH'), eq(posPaymentTypes.status, 'ACTIVE')));
+      if (cash) {
+        await tx.execute(sql`
+          INSERT INTO ${posTillPaymentTypes} (till_id, payment_type_id)
+          SELECT DISTINCT till_id, ${cash.id}::bigint FROM ${posTillPaymentTypes}
+          ON CONFLICT DO NOTHING`);
       }
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',

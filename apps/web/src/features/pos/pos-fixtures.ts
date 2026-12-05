@@ -44,6 +44,14 @@ export const TILL: Schemas['PosTill'] = {
   drawerKick: true,
   saleTemplateId: null,
   returnTemplateId: null,
+  handoverMoneyAccountId: null,
+  returnWindowDays: null,
+  supervisorRequired: null,
+  receiptTitle: null,
+  receiptFooter: null,
+  ebarimtDistrictCode: null,
+  ebarimtClassificationCode: null,
+  paymentTypeIds: [],
   status: 'ACTIVE',
   lastSaleAt: STAMP,
   pairingExpiresAt: null,
@@ -106,6 +114,7 @@ export const SHIFT: Schemas['PosShift'] = {
   handoverNumber: null,
   handedOverAt: null,
   handedOverByName: null,
+  defaultMoneyAccountId: null,
 };
 
 export const HANDED_OVER: Schemas['PosShift'] = {

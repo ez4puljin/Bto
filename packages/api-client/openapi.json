@@ -37532,6 +37532,49 @@
       }
     },
     "/api/v1/pos/tills/{id}": {
+      "get": {
+        "operationId": "PosTills_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTill"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      },
       "put": {
         "operationId": "PosTills_update",
         "parameters": [
@@ -37637,6 +37680,62 @@
           }
         ],
         "summary": "Who works the till and what it sells (ADR-0124); the lists replace the old ones.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/tills/{id}/payment-types": {
+      "put": {
+        "operationId": "PosTills_setPaymentTypes",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosTillPaymentTypes"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosTill"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The payment types the till offers (ADR-0289): the list replaces the old one; empty offers\nevery active type; a list holds the cash type.",
         "tags": [
           "pos"
         ]
@@ -98885,6 +98984,48 @@
             "type": "number",
             "nullable": true
           },
+          "handoverMoneyAccountId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0289: the till's hand-over cash box; null: the store's"
+          },
+          "returnWindowDays": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: the store's"
+          },
+          "supervisorRequired": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Null: the store's"
+          },
+          "receiptTitle": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null: the store's"
+          },
+          "receiptFooter": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null: the store's"
+          },
+          "ebarimtDistrictCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null: the store's"
+          },
+          "ebarimtClassificationCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null: the store's"
+          },
+          "paymentTypeIds": {
+            "description": "ADR-0289: the payment types it offers, in their order; empty: every active type",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -98927,6 +99068,14 @@
           "drawerKick",
           "saleTemplateId",
           "returnTemplateId",
+          "handoverMoneyAccountId",
+          "returnWindowDays",
+          "supervisorRequired",
+          "receiptTitle",
+          "receiptFooter",
+          "ebarimtDistrictCode",
+          "ebarimtClassificationCode",
+          "paymentTypeIds",
           "status",
           "lastSaleAt",
           "pairingExpiresAt",
@@ -98937,6 +99086,42 @@
       "PosTillRequest": {
         "type": "object",
         "properties": {
+          "handoverMoneyAccountId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "An active cash box"
+          },
+          "returnWindowDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "supervisorRequired": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "receiptTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "receiptFooter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "ebarimtDistrictCode": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{4}$"
+          },
+          "ebarimtClassificationCode": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{7}$"
+          },
           "edgeNodeId": {
             "type": "number",
             "minimum": 1
@@ -98988,6 +99173,42 @@
       "PosTillPatch": {
         "type": "object",
         "properties": {
+          "handoverMoneyAccountId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "An active cash box"
+          },
+          "returnWindowDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "supervisorRequired": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "receiptTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "receiptFooter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          },
+          "ebarimtDistrictCode": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{4}$"
+          },
+          "ebarimtClassificationCode": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{7}$"
+          },
           "warehouseId": {
             "type": "number",
             "minimum": 1,
@@ -99064,6 +99285,21 @@
           "cashierUserIds",
           "supervisorUserIds",
           "categoryIds"
+        ]
+      },
+      "PosTillPaymentTypes": {
+        "type": "object",
+        "properties": {
+          "paymentTypeIds": {
+            "description": "ADR-0289: active payment types, the cash type among them; empty: every type",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "paymentTypeIds"
         ]
       },
       "PosPairingCode": {
@@ -99417,6 +99653,11 @@
           "handedOverByName": {
             "type": "string",
             "nullable": true
+          },
+          "defaultMoneyAccountId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0289: the hand-over's cash box unless one is chosen: the till's, else the store's"
           }
         },
         "required": [
@@ -99458,7 +99699,8 @@
           "handoverPaymentId",
           "handoverNumber",
           "handedOverAt",
-          "handedOverByName"
+          "handedOverByName",
+          "defaultMoneyAccountId"
         ]
       },
       "PosShiftPage": {
@@ -99497,7 +99739,7 @@
             "type": "number",
             "nullable": true,
             "minimum": 1,
-            "description": "Default: the settings’ box"
+            "description": "Default: the till's box, else the store's"
           },
           "amount": {
             "type": "string",

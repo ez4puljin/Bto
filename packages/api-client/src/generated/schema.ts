@@ -9359,7 +9359,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["PosTills_get"];
         put: operations["PosTills_update"];
         post?: never;
         delete?: never;
@@ -9378,6 +9378,26 @@ export interface paths {
         get?: never;
         /** Who works the till and what it sells (ADR-0124); the lists replace the old ones. */
         put: operations["PosTills_setAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/tills/{id}/payment-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * The payment types the till offers (ADR-0289): the list replaces the old one; empty offers
+         *     every active type; a list holds the cash type.
+         */
+        put: operations["PosTills_setPaymentTypes"];
         post?: never;
         delete?: never;
         options?: never;
@@ -26483,6 +26503,22 @@ export interface components {
             /** @description ADR-0141: null prints with the default */
             saleTemplateId: number | null;
             returnTemplateId: number | null;
+            /** @description ADR-0289: the till's hand-over cash box; null: the store's */
+            handoverMoneyAccountId: number | null;
+            /** @description Null: the store's */
+            returnWindowDays: number | null;
+            /** @description Null: the store's */
+            supervisorRequired: boolean | null;
+            /** @description Null: the store's */
+            receiptTitle: string | null;
+            /** @description Null: the store's */
+            receiptFooter: string | null;
+            /** @description Null: the store's */
+            ebarimtDistrictCode: string | null;
+            /** @description Null: the store's */
+            ebarimtClassificationCode: string | null;
+            /** @description ADR-0289: the payment types it offers, in their order; empty: every active type */
+            paymentTypeIds: number[];
             /** @enum {string} */
             status: "ACTIVE" | "INACTIVE";
             /** Format: date-time */
@@ -26495,6 +26531,14 @@ export interface components {
             updatedAt: string;
         };
         PosTillRequest: {
+            /** @description An active cash box */
+            handoverMoneyAccountId?: number | null;
+            returnWindowDays?: number | null;
+            supervisorRequired?: boolean | null;
+            receiptTitle?: string | null;
+            receiptFooter?: string | null;
+            ebarimtDistrictCode?: string | null;
+            ebarimtClassificationCode?: string | null;
             edgeNodeId: number;
             /** @description ADR-0137: a store or a wholesale warehouse; the till sells from its SALESFLOOR */
             warehouseId: number;
@@ -26513,6 +26557,14 @@ export interface components {
             drawerKick?: boolean;
         };
         PosTillPatch: {
+            /** @description An active cash box */
+            handoverMoneyAccountId?: number | null;
+            returnWindowDays?: number | null;
+            supervisorRequired?: boolean | null;
+            receiptTitle?: string | null;
+            receiptFooter?: string | null;
+            ebarimtDistrictCode?: string | null;
+            ebarimtClassificationCode?: string | null;
             /** @description A STORE warehouse of the edge’s branch */
             warehouseId?: number;
             name?: string;
@@ -26530,6 +26582,10 @@ export interface components {
             cashierUserIds: number[];
             supervisorUserIds: number[];
             categoryIds: number[];
+        };
+        PosTillPaymentTypes: {
+            /** @description ADR-0289: active payment types, the cash type among them; empty: every type */
+            paymentTypeIds: number[];
         };
         PosPairingCode: {
             /**
@@ -26662,6 +26718,8 @@ export interface components {
             /** Format: date-time */
             handedOverAt: string | null;
             handedOverByName: string | null;
+            /** @description ADR-0289: the hand-over's cash box unless one is chosen: the till's, else the store's */
+            defaultMoneyAccountId: number | null;
         };
         PosShiftPage: {
             data: components["schemas"]["PosShift"][];
@@ -26671,7 +26729,7 @@ export interface components {
             note?: string | null;
         };
         PosHandoverRequest: {
-            /** @description Default: the settings’ box */
+            /** @description Default: the till's box, else the store's */
             moneyAccountId?: number | null;
             /**
              * @description Default: counted − float kept
@@ -56809,6 +56867,36 @@ export interface operations {
             };
         };
     };
+    PosTills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosTill"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     PosTills_update: {
         parameters: {
             query?: never;
@@ -56855,6 +56943,40 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PosTillAccess"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosTill"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosTills_setPaymentTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosTillPaymentTypes"];
             };
         };
         responses: {

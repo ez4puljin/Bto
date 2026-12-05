@@ -40,6 +40,7 @@ import {
   TillAccessDto,
   TillDto,
   TillPatchDto,
+  TillPaymentTypesDto,
   TillRequestDto,
   TillsQueryDto,
 } from '../dto/pos.dto';
@@ -186,8 +187,22 @@ export class PosTillsController {
         printerHost: body.printerHost ?? null,
         printerPort: body.printerPort,
         drawerKick: body.drawerKick,
+        handoverMoneyAccountId: body.handoverMoneyAccountId,
+        returnWindowDays: body.returnWindowDays,
+        supervisorRequired: body.supervisorRequired,
+        receiptTitle: body.receiptTitle,
+        receiptFooter: body.receiptFooter,
+        ebarimtDistrictCode: body.ebarimtDistrictCode,
+        ebarimtClassificationCode: body.ebarimtClassificationCode,
       }),
     );
+  }
+
+  @Get(':id')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: TillDto })
+  async get(@Param('id', ParseIntPipe) id: number): Promise<TillDto> {
+    return tillDto(await this.tills.get(id));
   }
 
   @Put(':id')
@@ -211,6 +226,21 @@ export class PosTillsController {
     @Body() body: TillAccessDto,
   ): Promise<TillDto> {
     return tillDto(await this.tills.setAccess(ctx, id, body));
+  }
+
+  /**
+   * The payment types the till offers (ADR-0289): the list replaces the old one; empty offers
+   * every active type; a list holds the cash type.
+   */
+  @Put(':id/payment-types')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: TillDto })
+  async setPaymentTypes(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: TillPaymentTypesDto,
+  ): Promise<TillDto> {
+    return tillDto(await this.tills.setPaymentTypes(ctx, id, body.paymentTypeIds));
   }
 
   @Post(':id/pairing-code')

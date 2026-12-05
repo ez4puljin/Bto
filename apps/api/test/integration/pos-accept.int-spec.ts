@@ -324,6 +324,37 @@ describe('pos accept', () => {
     });
     const [lateOutcome] = await store.replay([saleEvent(late)]);
     expect(lateOutcome).toMatchObject({ status: 'REJECTED', code: 'POS_RETURN_WINDOW' });
+
+    // ADR-0289: the till's own rules over the store's. Without a supervisor at a till that needs
+    // none, and 20 days late at a till that takes returns for 30 days: accepted.
+    await store.pos
+      .updateTill(store.till.id, { returnWindowDays: 30, supervisorRequired: false })
+      .expect(200);
+    try {
+      const [ownOutcome] = await store.replay([
+        saleEvent(
+          returnOf([{ product: cola, qty: '1', refundsLineNo: 1 }], {
+            approvedByUserId: null,
+            soldAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000),
+          }),
+        ),
+      ]);
+      expect(ownOutcome).toMatchObject({ status: 'APPLIED' });
+      // A till with a shorter window than the store's refuses what the store would take.
+      await store.pos.updateTill(store.till.id, { returnWindowDays: 1 }).expect(200);
+      const [shortOutcome] = await store.replay([
+        saleEvent(
+          returnOf([{ product: cola, qty: '1', refundsLineNo: 1 }], {
+            soldAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+          }),
+        ),
+      ]);
+      expect(shortOutcome).toMatchObject({ status: 'REJECTED', code: 'POS_RETURN_WINDOW' });
+    } finally {
+      await store.pos
+        .updateTill(store.till.id, { returnWindowDays: null, supervisorRequired: null })
+        .expect(200);
+    }
   });
 
   it('answers 401 to a wrong edge token and to a staff token', async () => {

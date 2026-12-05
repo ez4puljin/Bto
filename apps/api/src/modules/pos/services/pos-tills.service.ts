@@ -1,17 +1,35 @@
 import { createHash, randomInt } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { TILL_WAREHOUSE_KINDS } from '@tugeel/shared/inventory';
-import { isTillCode, normalizeTillCode, POS_LIMITS, type PosStatus } from '@tugeel/shared/pos';
+import { CLASSIFICATION_CODE_PATTERN, DISTRICT_CODE_PATTERN } from '@tugeel/shared/mn';
+import {
+  isTillCode,
+  normalizeTillCode,
+  POS_LIMITS,
+  type PosStatus,
+  TILL_SETTING_KEYS,
+  type TillSettingOverrides,
+  type TillSettingValues,
+} from '@tugeel/shared/pos';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { CategoriesService } from '../../catalog';
+import { MoneyAccountsService } from '../../finance';
 import { AuditService, type AuthContext, OrgService } from '../../identity';
 import { SystemBinsService } from '../../inventory';
-import { posCashiers, posTillCategories, posTills, posTillUsers } from '../schema';
+import {
+  posCashiers,
+  posPaymentTypes,
+  posTillCategories,
+  posTillPaymentTypes,
+  posTills,
+  posTillUsers,
+} from '../schema';
 import { PosEdgeNodesService } from './pos-edge-nodes.service';
+import { PosPaymentTypesService } from './pos-payment-types.service';
 import { PosReceiptTemplatesService } from './pos-receipt-templates.service';
 
 export interface Till {
@@ -35,6 +53,19 @@ export interface Till {
   /** ADR-0141: the receipt templates it prints with; null: the default of the kind. */
   saleTemplateId: number | null;
   returnTemplateId: number | null;
+  /** ADR-0289: the till's own settings; null inherits the store's (`pos_settings`). */
+  handoverMoneyAccountId: number | null;
+  returnWindowDays: number | null;
+  supervisorRequired: boolean | null;
+  receiptTitle: string | null;
+  receiptFooter: string | null;
+  ebarimtDistrictCode: string | null;
+  ebarimtClassificationCode: string | null;
+  /**
+   * ADR-0289: the payment types the till offers, as the admin chose them (in the store's order);
+   * empty: every active type. A type made inactive since stays here and is not offered.
+   */
+  paymentTypeIds: number[];
   status: PosStatus;
   lastSaleAt: Date | null;
   pairingExpiresAt: Date | null;
@@ -42,7 +73,13 @@ export interface Till {
   updatedAt: Date;
 }
 
-export interface TillInput {
+/**
+ * A till's own settings as the admin sends them (ADR-0289): absent keeps the value, null returns
+ * to the store's.
+ */
+export type TillSettingsPatch = TillSettingOverrides;
+
+export interface TillInput extends TillSettingsPatch {
   edgeNodeId: number;
   /** ADR-0137: a store's floor or a wholesale warehouse; its SALESFLOOR is what the till sells from. */
   warehouseId: number;
@@ -54,7 +91,7 @@ export interface TillInput {
   drawerKick?: boolean;
 }
 
-export interface TillPatch {
+export interface TillPatch extends TillSettingsPatch {
   name?: string;
   warehouseId?: number;
   printerHost?: string | null;
@@ -93,6 +130,8 @@ export class PosTillsService {
     private readonly categories: CategoriesService,
     private readonly systemBins: SystemBinsService,
     private readonly templates: PosReceiptTemplatesService,
+    private readonly moneyAccounts: MoneyAccountsService,
+    private readonly paymentTypes: PosPaymentTypesService,
   ) {}
 
   /** Trusted application context reader; no credentials or staff lists leave POS. */
@@ -141,10 +180,12 @@ export class PosTillsService {
     if (!isTillCode(code)) throw invalid('code', 'pattern', 'capitals, digits and dashes, 1–8');
     const name = cleanName(input.name);
     const printerHost = cleanHost(input.printerHost);
+    const overrides = cleanOverrides(input);
     const id = await inTransaction(this.db, async (tx) => {
       await this.nodes.get(input.edgeNodeId, tx);
       const warehouseId = input.warehouseId;
       await this.assertLocation(warehouseId, tx);
+      await this.assertCashBox(overrides.handoverMoneyAccountId, tx);
       const [row] = await tx
         .insert(posTills)
         .values({
@@ -156,6 +197,7 @@ export class PosTillsService {
           printerPort: input.printerPort ?? 9100,
           printerName: input.printerName?.trim() || null,
           drawerKick: input.drawerKick ?? true,
+          ...overrides,
         })
         .onConflictDoNothing({ target: [posTills.edgeNodeId, posTills.code] })
         .returning({ id: posTills.id });
@@ -164,7 +206,7 @@ export class PosTillsService {
         action: 'CREATE',
         entity: 'pos_tills',
         entityId: row.id,
-        after: { edgeNodeId: input.edgeNodeId, warehouseId, code, name, printerHost },
+        after: { edgeNodeId: input.edgeNodeId, warehouseId, code, name, printerHost, ...overrides },
       });
       return row.id;
     });
@@ -172,6 +214,7 @@ export class PosTillsService {
   }
 
   async update(ctx: AuthContext, id: number, patch: TillPatch): Promise<Till> {
+    const overrides = cleanOverrides(patch);
     await inTransaction(this.db, async (tx) => {
       const before = await this.get(id, tx);
       if (patch.warehouseId !== undefined && patch.warehouseId !== before.warehouseId) {
@@ -179,6 +222,7 @@ export class PosTillsService {
       }
       await this.templates.assertKind(tx, patch.saleTemplateId, 'SALE', 'saleTemplateId');
       await this.templates.assertKind(tx, patch.returnTemplateId, 'RETURN', 'returnTemplateId');
+      await this.assertCashBox(overrides.handoverMoneyAccountId, tx);
       const set = {
         ...(patch.name !== undefined ? { name: cleanName(patch.name) } : {}),
         ...(patch.warehouseId !== undefined ? { warehouseId: patch.warehouseId } : {}),
@@ -193,6 +237,7 @@ export class PosTillsService {
           ? { returnTemplateId: patch.returnTemplateId }
           : {}),
         ...(patch.status !== undefined ? { status: patch.status } : {}),
+        ...overrides,
       };
       await tx
         .update(posTills)
@@ -212,6 +257,7 @@ export class PosTillsService {
           saleTemplateId: before.saleTemplateId,
           returnTemplateId: before.returnTemplateId,
           status: before.status,
+          ...pickOverrides(before),
         },
         after: set,
       });
@@ -258,6 +304,7 @@ export class PosTillsService {
           .from(posTillCategories)
           .where(inArray(posTillCategories.tillId, ids))
       : [];
+    const types = await this.paymentTypeRows(ids, executor);
     return rows.map((row) =>
       view(row, names.get(row.warehouseId) ?? null, {
         cashierUserIds: users
@@ -267,8 +314,77 @@ export class PosTillsService {
           .filter((u) => u.tillId === row.id && u.role === 'SUPERVISOR')
           .map((u) => u.userId),
         categoryIds: cats.filter((c) => c.tillId === row.id).map((c) => c.categoryId),
+        paymentTypeIds: types.filter((t) => t.tillId === row.id).map((t) => t.paymentTypeId),
       }),
     );
+  }
+
+  /** The tills' chosen payment types (ADR-0289), in the types' order; one query for all. */
+  async paymentTypeRows(
+    tillIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<{ tillId: number; paymentTypeId: number; status: PosStatus }[]> {
+    if (tillIds.length === 0) return [];
+    return executor
+      .select({
+        tillId: posTillPaymentTypes.tillId,
+        paymentTypeId: posTillPaymentTypes.paymentTypeId,
+        status: posPaymentTypes.status,
+      })
+      .from(posTillPaymentTypes)
+      .innerJoin(posPaymentTypes, eq(posPaymentTypes.id, posTillPaymentTypes.paymentTypeId))
+      .where(inArray(posTillPaymentTypes.tillId, [...tillIds]))
+      .orderBy(asc(posPaymentTypes.sort), asc(posPaymentTypes.id));
+  }
+
+  /**
+   * The payment types the till offers (ADR-0289): the list replaces the old one; empty offers
+   * every active type. Each must be an active type, and a list holds the active cash type
+   * (returns pay back in cash).
+   */
+  async setPaymentTypes(
+    ctx: AuthContext,
+    id: number,
+    paymentTypeIds: readonly number[],
+  ): Promise<Till> {
+    const wanted = [...new Set(paymentTypeIds)];
+    if (wanted.length > POS_LIMITS.maxPaymentTypes) {
+      throw invalid('paymentTypeIds', 'count', `at most ${POS_LIMITS.maxPaymentTypes}`);
+    }
+    await inTransaction(this.db, async (tx) => {
+      const before = await this.get(id, tx);
+      if (wanted.length > 0) {
+        const known = await this.paymentTypes.byIds(wanted, tx);
+        for (const typeId of wanted) {
+          const type = known.get(typeId);
+          if (!type) throw invalid('paymentTypeIds', 'exists', `no payment type ${typeId}`);
+          if (type.status !== 'ACTIVE') {
+            throw invalid('paymentTypeIds', 'active', `«${type.name}» is not offered`);
+          }
+        }
+        if (![...known.values()].some((type) => type.kind === 'CASH')) {
+          throw invalid('paymentTypeIds', 'cash', 'a till offers the cash type');
+        }
+      }
+      await tx.delete(posTillPaymentTypes).where(eq(posTillPaymentTypes.tillId, id));
+      if (wanted.length > 0) {
+        await tx
+          .insert(posTillPaymentTypes)
+          .values(wanted.map((paymentTypeId) => ({ tillId: id, paymentTypeId })));
+      }
+      await tx
+        .update(posTills)
+        .set({ updatedAt: sql`now()` })
+        .where(eq(posTills.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'PAYMENT_TYPES',
+        entity: 'pos_tills',
+        entityId: id,
+        before: { paymentTypeIds: before.paymentTypeIds },
+        after: { paymentTypeIds: wanted },
+      });
+    });
+    return this.get(id);
   }
 
   /**
@@ -350,6 +466,15 @@ export class PosTillsService {
     return till;
   }
 
+  /** ADR-0289: a till's own hand-over box is an active cash box, as the store's is. */
+  private async assertCashBox(accountId: number | null | undefined, tx: Tx): Promise<void> {
+    if (accountId === null || accountId === undefined) return;
+    const account = await this.moneyAccounts.get(accountId, tx);
+    if (account.kind !== 'CASH' || account.status !== 'ACTIVE') {
+      throw invalid('handoverMoneyAccountId', 'cash', 'an active cash box');
+    }
+  }
+
   /**
    * ADR-0137: a till sells from a store's floor or a wholesale warehouse, anywhere in the company;
    * a wholesale warehouse gets its SALESFLOOR the first time a till is set to it.
@@ -390,10 +515,11 @@ function cleanHost(value: string | null | undefined): string | null {
 function view(
   row: TillRow,
   warehouseName: string | null = null,
-  access: Pick<Till, 'cashierUserIds' | 'supervisorUserIds' | 'categoryIds'> = {
+  access: Pick<Till, 'cashierUserIds' | 'supervisorUserIds' | 'categoryIds' | 'paymentTypeIds'> = {
     cashierUserIds: [],
     supervisorUserIds: [],
     categoryIds: [],
+    paymentTypeIds: [],
   },
 ): Till {
   return {
@@ -410,10 +536,81 @@ function view(
     drawerKick: row.drawerKick,
     saleTemplateId: row.saleTemplateId,
     returnTemplateId: row.returnTemplateId,
+    ...pickOverrides(row),
     status: row.status,
     lastSaleAt: row.lastSaleAt,
     pairingExpiresAt: row.pairingExpiresAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+/** The till's own settings of a row or a view (ADR-0289), every key present. */
+function pickOverrides(source: { [K in keyof TillSettingValues]: TillSettingValues[K] | null }): {
+  [K in keyof TillSettingValues]: TillSettingValues[K] | null;
+} {
+  return {
+    handoverMoneyAccountId: source.handoverMoneyAccountId,
+    returnWindowDays: source.returnWindowDays,
+    supervisorRequired: source.supervisorRequired,
+    receiptTitle: source.receiptTitle,
+    receiptFooter: source.receiptFooter,
+    ebarimtDistrictCode: source.ebarimtDistrictCode,
+    ebarimtClassificationCode: source.ebarimtClassificationCode,
+  };
+}
+
+/**
+ * The till's own settings of a patch, checked (ADR-0289): only the keys present; null returns to
+ * the store's value, a blank text too. The cash box is checked against finance in the transaction.
+ */
+function cleanOverrides(patch: TillSettingsPatch): TillSettingOverrides {
+  const out: Record<string, unknown> = {};
+  for (const key of TILL_SETTING_KEYS) {
+    const value = patch[key];
+    if (value === undefined) continue;
+    out[key] = value === null ? null : cleanOverride(key, value);
+  }
+  return out;
+}
+
+function cleanOverride(key: (typeof TILL_SETTING_KEYS)[number], value: unknown): unknown {
+  switch (key) {
+    case 'handoverMoneyAccountId':
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+        throw invalid(key, 'id', 'a money account id');
+      }
+      return value;
+    case 'returnWindowDays':
+      if (
+        typeof value !== 'number' ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value > POS_LIMITS.maxReturnWindowDays
+      ) {
+        throw invalid(key, 'range', `0 to ${POS_LIMITS.maxReturnWindowDays} days`);
+      }
+      return value;
+    case 'supervisorRequired':
+      if (typeof value !== 'boolean') throw invalid(key, 'boolean', 'true or false');
+      return value;
+    case 'receiptTitle':
+    case 'receiptFooter': {
+      const text = String(value).trim();
+      if (text.length === 0) return null;
+      if (text.length > POS_LIMITS.maxReceiptText) {
+        throw invalid(key, 'length', `at most ${POS_LIMITS.maxReceiptText} characters`);
+      }
+      return text;
+    }
+    case 'ebarimtDistrictCode':
+    case 'ebarimtClassificationCode': {
+      const code = String(value).trim();
+      if (code.length === 0) return null;
+      const pattern =
+        key === 'ebarimtDistrictCode' ? DISTRICT_CODE_PATTERN : CLASSIFICATION_CODE_PATTERN;
+      if (!pattern.test(code)) throw invalid(key, 'pattern', pattern.source);
+      return code;
+    }
+  }
 }

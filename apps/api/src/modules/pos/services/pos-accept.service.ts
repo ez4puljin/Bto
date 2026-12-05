@@ -4,6 +4,7 @@ import { Decimal } from '@tugeel/shared/money';
 import {
   CONSUMER_NO_PATTERN,
   creditPart,
+  effectiveTillSettings,
   lineMoney,
   lineVat,
   POS_LIMITS,
@@ -244,7 +245,8 @@ export class PosAcceptService {
         { userId: doc.approvedByUserId, tillCode: till.code },
       );
     }
-    const settings = await this.settings.get(tx);
+    // ADR-0289: the rules of the till that took the document, over the store's.
+    const settings = effectiveTillSettings(await this.settings.get(tx), till);
     if (doc.kind === 'RETURN' && settings.supervisorRequired && doc.approvedByUserId === null) {
       throw invalid('approvedByUserId', 'required', 'a return needs a supervisor');
     }

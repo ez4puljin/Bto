@@ -360,6 +360,13 @@ export class PosShiftsService {
     });
   }
 
+  /** The box a till's shift is handed into by default (ADR-0289): the till's own, else the store's. */
+  async defaultHandoverBox(tillId: number, executor: Db | Tx = this.db): Promise<number | null> {
+    const till = await this.tills.get(tillId, executor);
+    if (till.handoverMoneyAccountId !== null) return till.handoverMoneyAccountId;
+    return (await this.settings.get(executor)).handoverMoneyAccountId;
+  }
+
   /**
    * The accountant received the shift's cash (ADR-0064 #3): an OTHER_IN voucher on the chosen cash
    * box against the POS_CASH account, in the same transaction as the shift's new status.
@@ -378,13 +385,17 @@ export class PosShiftsService {
           number: row.number,
         });
       }
-      const settings = await this.settings.get(tx);
-      const moneyAccountId = input.moneyAccountId ?? settings.handoverMoneyAccountId;
+      // ADR-0289: the chosen box, else the till's own, else the store's; a closed one is refused
+      // (never the store's box in its place).
+      const moneyAccountId =
+        input.moneyAccountId ?? (await this.defaultHandoverBox(row.tillId, tx));
       if (moneyAccountId === null) {
         throw invalid('moneyAccountId', 'required', 'choose the cash box');
       }
       const account = await this.moneyAccounts.get(moneyAccountId, tx);
-      if (account.kind !== 'CASH') throw invalid('moneyAccountId', 'cash', 'a cash box');
+      if (account.kind !== 'CASH' || account.status !== 'ACTIVE') {
+        throw invalid('moneyAccountId', 'cash', 'an active cash box');
+      }
       const amount = input.amount ?? handoverAmount(row.countedCash, row.floatKept);
       if (!amount.gt(0) || amount.decimalPlaces() > MONEY_SCALE) {
         throw invalid('amount', 'money', 'a positive amount with 2 decimals');

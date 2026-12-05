@@ -294,9 +294,13 @@ function HandoverDialog({
   const cashBoxes = (accounts.data ?? []).filter(
     (account) => account.kind === 'CASH' && account.status === 'ACTIVE',
   );
+  // ADR-0289: the till's own cash box first, else the store's (the shift says which), else the first.
   useEffect(() => {
-    if (moneyAccountId === null && cashBoxes[0]) setMoneyAccountId(cashBoxes[0].id);
-  }, [cashBoxes, moneyAccountId]);
+    if (moneyAccountId !== null) return;
+    const preferred =
+      cashBoxes.find((account) => account.id === shift.defaultMoneyAccountId) ?? cashBoxes[0];
+    if (preferred) setMoneyAccountId(preferred.id);
+  }, [cashBoxes, moneyAccountId, shift.defaultMoneyAccountId]);
   const amountValue = MONEY.test(amount) ? new Decimal(amount) : null;
 
   const submit = (event: FormEvent) => {

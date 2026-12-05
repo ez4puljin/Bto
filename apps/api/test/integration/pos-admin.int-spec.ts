@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { connectAs, createHttpApp } from '../harness/apps';
+import { financeApi } from '../harness/finance';
 import { seedUser } from '../harness/identity';
 import { inventoryApi } from '../harness/inventory';
 import { type EdgeNodeJson, posActors, posApi, type TillJson } from '../harness/pos';
@@ -261,5 +262,169 @@ describe('pos admin', () => {
     // A new PIN without a list leaves the list as it is.
     await admin.setPin(cashier.id, '135790').expect(200);
     expect(await tillsOf()).toEqual([first, second]);
+  });
+
+  it('keeps a till’s own settings over the store’s: saved, checked, cleared with null, audited', async () => {
+    const admin = posApi(app, actors.admin);
+    const finance = financeApi(app, actors.admin);
+    const node = (await admin.createNode({ code: 'OWN1', name: 'Өөрийн тохиргоо' }).expect(201))
+      .body as EdgeNodeJson;
+    const box = await finance.cashBox('POS-OWN1');
+    const closed = await finance.cashBox('POS-OWN2');
+    await finance.patchMoneyAccount(closed.id, { status: 'INACTIVE' }).expect(200);
+
+    // Given at creation, kept; a new till inherits everything else.
+    const till = (
+      await admin
+        .createTill({
+          edgeNodeId: node.id,
+          warehouseId: storeId,
+          code: 'Ө1',
+          name: 'Өөрийн касс',
+          printerHost: null,
+          returnWindowDays: 3,
+          receiptTitle: '  Касс Ө1  ',
+        })
+        .expect(201)
+    ).body as TillJson;
+    expect(till).toMatchObject({
+      returnWindowDays: 3,
+      receiptTitle: 'Касс Ө1',
+      handoverMoneyAccountId: null,
+      supervisorRequired: null,
+      receiptFooter: null,
+      ebarimtDistrictCode: null,
+      ebarimtClassificationCode: null,
+      paymentTypeIds: [],
+    });
+
+    // Every override at once.
+    const saved = (
+      await admin
+        .updateTill(till.id, {
+          handoverMoneyAccountId: box.id,
+          supervisorRequired: false,
+          receiptFooter: 'Баярлалаа',
+          ebarimtDistrictCode: '0412',
+          ebarimtClassificationCode: '1234567',
+        })
+        .expect(200)
+    ).body as TillJson;
+    expect(saved).toMatchObject({
+      handoverMoneyAccountId: box.id,
+      returnWindowDays: 3,
+      supervisorRequired: false,
+      receiptTitle: 'Касс Ө1',
+      receiptFooter: 'Баярлалаа',
+      ebarimtDistrictCode: '0412',
+      ebarimtClassificationCode: '1234567',
+    });
+    expect(await admin.till(till.id)).toMatchObject({ handoverMoneyAccountId: box.id });
+
+    // Checked: a closed box, an unknown box, codes of the wrong shape, a window past the limit.
+    await admin.updateTill(till.id, { handoverMoneyAccountId: closed.id }).expect(422);
+    await admin.updateTill(till.id, { handoverMoneyAccountId: 999_999_999 }).expect(404);
+    await admin.updateTill(till.id, { ebarimtDistrictCode: '41' }).expect(422);
+    await admin.updateTill(till.id, { ebarimtClassificationCode: '12345' }).expect(422);
+    await admin.updateTill(till.id, { returnWindowDays: 400 }).expect(422);
+    await admin.updateTill(till.id, { returnWindowDays: -1 }).expect(422);
+    await admin.updateTill(till.id, { receiptTitle: 'x'.repeat(201) }).expect(422);
+    expect(await admin.till(till.id)).toMatchObject({
+      handoverMoneyAccountId: box.id,
+      returnWindowDays: 3,
+      ebarimtDistrictCode: '0412',
+    });
+
+    // Null (or a blank text) returns to the store's value; an absent key keeps the till's.
+    const cleared = (
+      await admin
+        .updateTill(till.id, {
+          handoverMoneyAccountId: null,
+          returnWindowDays: null,
+          receiptTitle: '   ',
+          ebarimtDistrictCode: null,
+        })
+        .expect(200)
+    ).body as TillJson;
+    expect(cleared).toMatchObject({
+      handoverMoneyAccountId: null,
+      returnWindowDays: null,
+      receiptTitle: null,
+      ebarimtDistrictCode: null,
+      supervisorRequired: false,
+      receiptFooter: 'Баярлалаа',
+      ebarimtClassificationCode: '1234567',
+    });
+
+    // The office reads and does not change.
+    await posApi(app, actors.office).updateTill(till.id, { returnWindowDays: 1 }).expect(403);
+    expect((await posApi(app, actors.office).till(till.id)).returnWindowDays).toBeNull();
+
+    // The audit has the values before and after.
+    const db = await connectAs('admin');
+    try {
+      const rows = (
+        await db.query<{ before: Record<string, unknown>; after: Record<string, unknown> }>(
+          `SELECT before, after FROM audit_log
+            WHERE entity = 'pos_tills' AND action = 'UPDATE' AND entity_id = $1 ORDER BY id`,
+          [String(till.id)],
+        )
+      ).rows;
+      expect(rows.at(-1)?.before).toMatchObject({
+        returnWindowDays: 3,
+        receiptTitle: 'Касс Ө1',
+        handoverMoneyAccountId: box.id,
+      });
+      expect(rows.at(-1)?.after).toEqual({
+        handoverMoneyAccountId: null,
+        returnWindowDays: null,
+        receiptTitle: null,
+        ebarimtDistrictCode: null,
+      });
+    } finally {
+      await db.end();
+    }
+  });
+
+  it('lets a till offer some of the store’s payment types, always with cash', async () => {
+    const admin = posApi(app, actors.admin);
+    const node = (await admin.createNode({ code: 'OWN2', name: 'Төлбөрийн хэлбэр' }).expect(201))
+      .body as EdgeNodeJson;
+    const till = (
+      await admin
+        .createTill({
+          edgeNodeId: node.id,
+          warehouseId: storeId,
+          code: 'Ө2',
+          name: 'Бэлэн ба карт',
+          printerHost: null,
+        })
+        .expect(201)
+    ).body as TillJson;
+    const types = (await admin.http().get('/api/v1/pos/payment-types').set(admin.auth).expect(200))
+      .body as { id: number; kind: string; status: string }[];
+    const active = types.filter((type) => type.status === 'ACTIVE');
+    const cash = active.find((type) => type.kind === 'CASH');
+    const card = active.find((type) => type.kind === 'CARD');
+    if (!cash || !card) throw new Error('the seeded cash and card types are missing');
+
+    // Without cash, an unknown type, or by the office: refused, nothing changes.
+    await admin.setTillPaymentTypes(till.id, [card.id]).expect(422);
+    await admin.setTillPaymentTypes(till.id, [cash.id, 999_999_999]).expect(422);
+    await posApi(app, actors.office).setTillPaymentTypes(till.id, [cash.id]).expect(403);
+    expect((await admin.till(till.id)).paymentTypeIds).toEqual([]);
+
+    // In the store's order, whatever order they were sent in, each once.
+    const saved = (
+      await admin.setTillPaymentTypes(till.id, [card.id, cash.id, card.id]).expect(200)
+    ).body as TillJson;
+    const order = active.map((type) => type.id).filter((id) => id === cash.id || id === card.id);
+    expect(saved.paymentTypeIds).toEqual(order);
+    expect((await admin.tills({ edgeNodeId: node.id }))[0]?.paymentTypeIds).toEqual(order);
+
+    // An empty list offers every type again.
+    expect(
+      ((await admin.setTillPaymentTypes(till.id, []).expect(200)).body as TillJson).paymentTypeIds,
+    ).toEqual([]);
   });
 });

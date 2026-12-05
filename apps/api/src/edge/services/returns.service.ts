@@ -32,7 +32,7 @@ import { EbarimtService } from '../ebarimt/ebarimt.service';
 import { OutboxService } from './outbox.service';
 import { nextSequence } from './sequences';
 import { EdgeShiftsService } from './shifts.service';
-import { SnapshotStore } from './snapshot.store';
+import { SnapshotStore, tillSettingsOf } from './snapshot.store';
 
 type SaleRow = typeof edgeSales.$inferSelect;
 
@@ -62,9 +62,10 @@ export class EdgeReturnsService {
 
   /**
    * A sale by its receipt number, «K1-…» typed on a Latin keyboard included, or by the receipt's
-   * scanned barcode (ADR-0142: the till's id, the day and the number of the day).
+   * scanned barcode (ADR-0142: the till's id, the day and the number of the day). The window is
+   * that of the till taking the return (`tillCode`, ADR-0289), as at the refund and the centre.
    */
-  async findSale(number: string): Promise<EdgeReturnSale> {
+  async findSale(number: string, tillCode?: string): Promise<EdgeReturnSale> {
     const typed = this.fromBarcode(number) ?? number.trim().toUpperCase();
     const [sale] = await this.db
       .select()
@@ -77,7 +78,7 @@ export class EdgeReturnsService {
       );
     if (!sale) throw new AppError('NOT_FOUND', `sale ${typed} not found`, { number: typed });
     const taken = await this.taken(this.db, sale.clientId);
-    const windowDays = this.store.get().snapshot.settings.returnWindowDays;
+    const windowDays = tillSettingsOf(this.store.get(), tillCode).returnWindowDays;
     const soldDay = businessDate(sale.soldAt);
     return {
       clientId: sale.clientId,
@@ -138,8 +139,10 @@ export class EdgeReturnsService {
       .where(eq(edgeSales.clientId, request.clientId));
     if (existing) return existing.receipt;
     if (request.lines.length === 0) throw invalid('lines', 'required', 'at least one line');
-    const approver = await this.auth.approve(request.approval);
+    const approver = await this.auth.approve(request.approval, tillCode);
     const loaded = this.store.get();
+    // ADR-0289: the return till's own window, receipt title and footer over the store's.
+    const settings = tillSettingsOf(loaded, tillCode);
     return inEdgeTransaction(this.db, async (tx) => {
       const shift = await this.shifts.current(tillCode, tx);
       if (!shift) {
@@ -157,7 +160,7 @@ export class EdgeReturnsService {
         throw new AppError('NOT_FOUND', `sale ${request.refundsSaleClientId} not found`, {
           clientId: request.refundsSaleClientId,
         });
-      const windowDays = loaded.snapshot.settings.returnWindowDays;
+      const windowDays = settings.returnWindowDays;
       const today = businessDate();
       if (!withinReturnWindow(businessDate(sale.soldAt), today, windowDays)) {
         throw new AppError('POS_RETURN_WINDOW', `sale ${sale.number} is past the window`, {
@@ -346,8 +349,8 @@ export class EdgeReturnsService {
             ? { ...sale.receipt.credit, amount: split.credit.toFixed(2) }
             : null,
         loyalty: card?.receipt ?? null,
-        title: loaded.snapshot.settings.receiptTitle ?? null,
-        footer: loaded.snapshot.settings.receiptFooter ?? null,
+        title: settings.receiptTitle ?? null,
+        footer: settings.receiptFooter ?? null,
         ebarimt:
           issues && saleFacts.mode === 'REAL'
             ? {

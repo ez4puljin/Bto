@@ -18,7 +18,7 @@ import { EDGE_DB, type EdgeDb, inEdgeTransaction } from '../db/edge-db';
 import { edgeDayCounts, edgeSales, edgeShifts } from '../db/schema';
 import { OutboxService } from './outbox.service';
 import { paymentTotalsOf } from './payment-totals';
-import { SnapshotStore } from './snapshot.store';
+import { SnapshotStore, storePaymentTypesOf } from './snapshot.store';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HISTORY_LIMIT = 500;
@@ -83,7 +83,7 @@ export class TillRecordsService {
       .limit(1);
     const salesCount = rows.filter((row) => row.kind === 'SALE').length;
     const returnsCount = rows.length - salesCount;
-    const payments = paymentTotalsOf(rows, this.store.peek()?.snapshot.paymentTypes ?? []);
+    const payments = paymentTotalsOf(rows, storePaymentTypesOf(this.store.peek()));
     const cash = payments.filter((payment) => payment.kind === 'CASH');
     const sum = (pick: (payment: EdgePaymentTotal) => string) =>
       cash.reduce((total, payment) => total.plus(pick(payment)), new Decimal(0));

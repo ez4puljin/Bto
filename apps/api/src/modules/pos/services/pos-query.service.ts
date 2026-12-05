@@ -27,6 +27,7 @@ import {
   posSales,
   posShifts,
   posShortfalls,
+  posSettings,
   posSyncRejections,
   posTenders,
   posTills,
@@ -58,6 +59,8 @@ export interface ShiftSummary extends ShiftTotals {
   handoverNumber: string | null;
   handedOverAt: Date | null;
   handedOverByName: string | null;
+  /** ADR-0289: the cash box the hand-over books into unless one is chosen: the till's, else the store's. */
+  defaultMoneyAccountId: number | null;
   /** ADR-0111: the money by payment type; on one shift's read only. */
   payments?: ShiftPayment[];
 }
@@ -681,12 +684,17 @@ export class PosQueryService {
             code: posTills.code,
             name: posTills.name,
             edgeNodeCode: posEdgeNodes.code,
+            handoverMoneyAccountId: posTills.handoverMoneyAccountId,
           })
           .from(posTills)
           .innerJoin(posEdgeNodes, eq(posEdgeNodes.id, posTills.edgeNodeId))
           .where(idIn(posTills.id, [...new Set(rows.map((row) => row.tillId))]))
       ).map((till) => [till.id, till]),
     );
+    const [store] = await this.db
+      .select({ handoverMoneyAccountId: posSettings.handoverMoneyAccountId })
+      .from(posSettings);
+    const storeBox = store?.handoverMoneyAccountId ?? null;
     const names = await this.names.namesOf(
       rows.flatMap((row) => [
         row.cashierUserId,
@@ -746,6 +754,7 @@ export class PosQueryService {
         handoverNumber: row.handoverNumber,
         handedOverAt: row.handedOverAt,
         handedOverByName: row.handedOverBy === null ? null : (names.get(row.handedOverBy) ?? null),
+        defaultMoneyAccountId: till?.handoverMoneyAccountId ?? storeBox,
       });
     }
     return result;

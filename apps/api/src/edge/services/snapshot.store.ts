@@ -1,12 +1,15 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import {
+  effectiveTillSettings,
   type PosSnapshot,
   quoteContextOf,
   type SnapshotCashier,
+  type SnapshotPaymentType,
   type SnapshotProduct,
   type SnapshotTill,
   type SnapshotUnit,
+  tillPaymentTypes,
 } from '@tugeel/shared/pos';
 import type { QuoteProduct, QuoteProgram } from '@tugeel/shared/pricing';
 import { type SearchKeys, searchKeys } from '@tugeel/shared/text';
@@ -29,6 +32,41 @@ export interface LoadedSnapshot {
   tills: ReadonlyMap<string, SnapshotTill>;
   cashiers: ReadonlyMap<number, SnapshotCashier>;
   vatRates: ReadonlyMap<number, Decimal>;
+}
+
+/** The store's settings as the snapshot carries them, before a till's own values. */
+export type SnapshotSettings = PosSnapshot['settings'];
+
+/**
+ * The settings in force at a till (ADR-0289): the till's own values over the store's. An unknown
+ * till, a till without overrides or a snapshot taken before ADR-0289 gives the store's settings.
+ * The interval between pulls is the edge's and passes through unchanged. Every edge read of a
+ * till's rules (return window, supervisor, receipt title and footer, e-Barimt codes) goes through
+ * here; only the wholesale relay and the sync interval read the store's row directly.
+ */
+export function tillSettingsOf(
+  loaded: LoadedSnapshot,
+  tillCode: string | null | undefined,
+): SnapshotSettings {
+  const till = tillCode ? loaded.tills.get(tillCode) : undefined;
+  return effectiveTillSettings(loaded.snapshot.settings, till);
+}
+
+/**
+ * The payment types a till offers, in the store's order (ADR-0289): the till's chosen types, or
+ * every active type when the till names none, is unknown or the snapshot predates the list.
+ */
+export function tillPaymentTypesOf(
+  loaded: LoadedSnapshot,
+  tillCode: string | null | undefined,
+): SnapshotPaymentType[] {
+  const till = tillCode ? loaded.tills.get(tillCode) : undefined;
+  return tillPaymentTypes(loaded.snapshot.paymentTypes ?? [], till?.paymentTypeIds);
+}
+
+/** Every active payment type of the store, for ordering totals by type (not for offering them). */
+export function storePaymentTypesOf(loaded: LoadedSnapshot | null): SnapshotPaymentType[] {
+  return loaded?.snapshot.paymentTypes ?? [];
 }
 
 function index(snapshot: PosSnapshot): LoadedSnapshot {

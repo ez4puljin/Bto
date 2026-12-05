@@ -1,7 +1,7 @@
-import { KeyRound, Link2, Monitor, Pencil, Plus, QrCode, ShieldCheck } from 'lucide-react';
+import { KeyRound, Link2, Monitor, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { tillCodeUrlSegment } from '@tugeel/shared/pos';
+import { Link, useNavigate } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DialogFormFooter, FormField } from '@/components/form';
@@ -30,10 +30,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { TillAccessDialog } from './till-access-dialog';
 import { useWarehouses } from '@/features/identity/api';
 import type { ColumnSpec } from '@/lib/column-layout';
-import { formatUbDateTime, formatUbMinute } from '@/lib/dayjs';
+import { formatUbMinute } from '@/lib/dayjs';
 import { formatCount } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
@@ -42,32 +41,7 @@ import { useCreateParam } from '@/lib/use-create-param';
 import { type EdgeNode, type Till, useEdgeNodes, usePosMutations, useTills } from './api';
 import { ActiveBadge } from './badges';
 import { OneTimeCodeDialog } from './one-time-code-dialog';
-import { useReceiptTemplates } from './receipt-templates-api';
-
-/** ADR-0138: the path that opens a POS on its edge's kiosk port without a code. */
-const tillPath = (code: string) => `/${tillCodeUrlSegment(code)}`;
-
-/**
- * The tills' columns (ADR-0119): 69.75rem in all, the last sale to the minute. The row's actions
- * are the page's work (a pairing code, the access, the edit), so they never leave the card: a
- * till PC's 56rem lets the address (the code after a «/», said in the edit dialog) and the
- * server's code go (54.75), a tablet's 41rem the access summary and the last sale too (36.75)
- * (ADR-0201).
- */
-const TILL_COLUMNS: readonly ColumnSpec[] = [
-  { key: 'code', kind: 'code', width: 6 },
-  { key: 'name', kind: 'text', weight: 3, min: 10.5 },
-  { key: 'address', kind: 'code', width: 8, drop: 1 },
-  { key: 'node', kind: 'code', drop: 1 },
-  { key: 'warehouse', kind: 'text', weight: 2 },
-  // «Кассчид / бараа» is 7.5rem with its padding.
-  { key: 'access', kind: 'text', weight: 2, min: 8, drop: 2 },
-  // «2026-11-15 14:05» is 141px: 10rem with its padding.
-  { key: 'lastSale', kind: 'datetime', width: 10, drop: 2 },
-  { key: 'status', kind: 'status', width: 6.5 },
-  { key: 'spacer', kind: 'spacer' },
-  { key: 'actions', kind: 'actions', actions: 3 },
-];
+import { accessSummary, ownSettingsCount } from './till-helpers';
 
 /**
  * The edge servers' columns: 61.75rem in all, the last contact to the minute; the PosAPI facts
@@ -89,24 +63,20 @@ const NODE_COLUMNS: readonly ColumnSpec[] = [
 ];
 
 /**
- * «Касс» (ADR-0063 #8): the tills with their printers first (the page's main object), then the
- * store's edge servers with their tokens. A token or a pairing code is shown once; a new token stops
- * the old one at once, so it is asked as a destructive step (ADR-0066).
- */
-/**
  * The tills and the store edges with their dialogs, shown inside «Посын тохиргоо» since the owner
- * folded the «Касс» page into it (2026-12-02).
+ * folded the «Касс» page into it (2026-12-02): the tills as cards that open their own page
+ * (ADR-0289), then the store's edge servers with their tokens. A token is shown once; a new token
+ * stops the old one at once, so it is asked as a destructive step (ADR-0066).
  */
 export function PosTillsPanel() {
   const { t } = useTranslation();
   const canManage = useHasPermission('pos.manage');
+  const navigate = useNavigate();
   const nodes = useEdgeNodes();
   const tills = useTills();
   const [newTill, setNewTill] = useCreateParam();
   const [newNode, setNewNode] = useCreateParam('node');
   const [editingNode, setEditingNode] = useState<EdgeNode | null>(null);
-  const [editingTill, setEditingTill] = useState<Till | null>(null);
-  const [accessTill, setAccessTill] = useState<Till | null>(null);
   const [tokenFor, setTokenFor] = useState<EdgeNode | null>(null);
   const [shown, setShown] = useState<{ title: string; description: string; code: string } | null>(
     null,
@@ -114,7 +84,8 @@ export function PosTillsPanel() {
   const mutations = usePosMutations();
   const action = useAction();
   const nodeName = (id: number) => nodes.data?.find((node) => node.id === id)?.code ?? '';
-  const none = <span className="text-muted-foreground">{t('pos.fields.none')}</span>;
+  const active = (tills.data ?? []).filter((till) => till.status === 'ACTIVE');
+  const inactive = (tills.data ?? []).filter((till) => till.status !== 'ACTIVE');
 
   const issueToken = (node: EdgeNode) => {
     void action
@@ -146,37 +117,11 @@ export function PosTillsPanel() {
       });
     });
   };
-  // «3 кассчин · 1 хянагч · 2 ангилал», or «бүгд» for a till without lists (ADR-0124).
-  const accessSummary = (till: Till): string => {
-    const parts: string[] = [];
-    if (till.cashierUserIds.length) {
-      parts.push(t('pos.tills.access.cashierCount', { count: till.cashierUserIds.length }));
-    }
-    if (till.supervisorUserIds.length) {
-      parts.push(t('pos.tills.access.supervisorCount', { count: till.supervisorUserIds.length }));
-    }
-    if (till.categoryIds.length) {
-      parts.push(t('pos.tills.access.categoryCount', { count: till.categoryIds.length }));
-    }
-    return parts.length ? parts.join(' · ') : t('pos.tills.access.everything');
-  };
-  const pairingCode = (till: Till) => {
-    void action.run(async () => {
-      const issued = await mutations.pairingCode.mutateAsync(till.id);
-      setShown({
-        title: t('pos.tills.pairingTitle'),
-        description: t('pos.tills.pairingDescription', {
-          code: till.code,
-          time: formatUbDateTime(Date.parse(issued.expiresAt)),
-        }),
-        code: issued.code,
-      });
-    });
-  };
 
   return (
     <div>
       <ProblemAlert problem={problemFromError(nodes.error ?? tills.error) ?? action.problem} />
+      {/* ADR-0289: each till is a card that opens its own settings page. */}
       <section aria-labelledby="pos-tills-heading" className="mb-6">
         <SectionHeading
           id="pos-tills-heading"
@@ -191,78 +136,28 @@ export function PosTillsPanel() {
             ) : null
           }
         />
-        <ListCard scroll>
-          <ListTable columns={TILL_COLUMNS}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('pos.fields.code')}</TableHead>
-                <TableHead>{t('pos.fields.name')}</TableHead>
-                <TableHead>{t('pos.tills.address')}</TableHead>
-                <TableHead>{t('pos.fields.node')}</TableHead>
-                <TableHead>{t('pos.tills.locationColumn')}</TableHead>
-                <TableHead>{t('pos.tills.access.column')}</TableHead>
-                <TableHead>{t('pos.tills.lastSale')}</TableHead>
-                <TableHead>{t('pos.fields.status')}</TableHead>
-                <SpacerHead />
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {tills.isPending ? <SkeletonRows columns={10} rows={2} /> : null}
-              {(tills.data ?? []).map((till) => (
-                <TableRow key={till.id}>
-                  <TableCell className="font-mono font-medium">{till.code}</TableCell>
-                  <TruncateCell text={till.name} />
-                  <TableCell
-                    className="font-mono"
-                    title={t('pos.tills.addressHint', { path: tillPath(till.code) })}
-                  >
-                    {tillPath(till.code)}
-                  </TableCell>
-                  <TableCell className="font-mono">{nodeName(till.edgeNodeId)}</TableCell>
-                  <TruncateCell text={till.warehouseName ?? t('pos.fields.none')}>
-                    {till.warehouseName ?? none}
-                  </TruncateCell>
-                  <TruncateCell
-                    text={accessSummary(till)}
-                    className="text-[0.8125rem] text-muted-foreground"
-                  />
-                  <TableCell className="font-mono">
-                    {till.lastSaleAt ? formatUbMinute(till.lastSaleAt) : none}
-                  </TableCell>
-                  <TableCell>
-                    <ActiveBadge status={till.status} />
-                  </TableCell>
-                  <SpacerCell />
-                  <RowActions>
-                    {canManage ? (
-                      <>
-                        <RowAction
-                          label={`${t('pos.actions.pairingCode')}: ${till.code}`}
-                          icon={QrCode}
-                          onClick={() => pairingCode(till)}
-                        />
-                        <RowAction
-                          label={`${t('pos.tills.access.action')}: ${till.code}`}
-                          icon={ShieldCheck}
-                          onClick={() => setAccessTill(till)}
-                        />
-                        <RowAction
-                          label={`${t('pos.actions.edit')}: ${till.code}`}
-                          icon={Pencil}
-                          onClick={() => setEditingTill(till)}
-                        />
-                      </>
-                    ) : null}
-                  </RowActions>
-                </TableRow>
-              ))}
-            </TableBody>
-          </ListTable>
-          {!tills.isPending && (tills.data ?? []).length === 0 ? (
+        <p className="mb-2 px-1 text-[0.8125rem] text-muted-foreground">
+          {t('pos.tillSettings.listHint')}
+        </p>
+        {tills.isPending ? (
+          <div className="h-32 animate-pulse rounded-xl bg-muted" aria-hidden />
+        ) : null}
+        <TillCards tills={active} nodeName={nodeName} />
+        {inactive.length ? (
+          <details className="mt-3">
+            <summary className="flex min-h-9 cursor-pointer items-center px-1 text-[0.8125rem] text-muted-foreground touch:min-h-11">
+              {t('pos.tillSettings.inactive', { count: inactive.length })}
+            </summary>
+            <div className="mt-2 opacity-75">
+              <TillCards tills={inactive} nodeName={nodeName} />
+            </div>
+          </details>
+        ) : null}
+        {!tills.isPending && (tills.data ?? []).length === 0 ? (
+          <ListCard>
             <EmptyState icon={Monitor} title={t('pos.tills.empty')} />
-          ) : null}
-        </ListCard>
+          </ListCard>
+        ) : null}
       </section>
       <section aria-labelledby="pos-nodes-heading">
         <SectionHeading
@@ -360,22 +255,11 @@ export function PosTillsPanel() {
           else setNewNode(false);
         }}
       />
-      {accessTill ? (
-        <TillAccessDialog till={accessTill} onClose={() => setAccessTill(null)} />
-      ) : null}
       <TillDialog
-        open={newTill || editingTill !== null}
-        till={editingTill}
+        open={newTill}
         nodes={nodes.data ?? []}
-        onClose={() => {
-          if (editingTill) setEditingTill(null);
-          else setNewTill(false);
-        }}
-        onCashiers={(till) => {
-          setEditingTill(null);
-          setNewTill(false);
-          setAccessTill(till);
-        }}
+        onClose={() => setNewTill(false)}
+        onCreated={(till) => void navigate(`/pos/settings/tills/${till.id}`)}
       />
       <ConfirmDialog
         open={tokenFor !== null}
@@ -557,23 +441,21 @@ function NodeForm({ node, onClose }: { node: EdgeNode | null; onClose: () => voi
 
 export function TillDialog({
   open,
-  till,
   nodes,
   onClose,
-  onCashiers,
+  onCreated,
 }: {
   open: boolean;
-  till: Till | null;
   nodes: EdgeNode[];
   onClose: () => void;
-  /** The POS's cashiers next: after a new one is saved, or from the edit dialog. */
-  onCashiers?: (till: Till) => void;
+  /** ADR-0289: the new till's own page next, where its cashiers and settings are set. */
+  onCreated: (till: Till) => void;
 }) {
   const { t } = useTranslation();
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       {open ? (
-        <TillForm till={till} nodes={nodes} onClose={onClose} onCashiers={onCashiers} />
+        <TillForm nodes={nodes} onClose={onClose} onCreated={onCreated} />
       ) : (
         <DialogContent closeLabel={t('common.close')} />
       )}
@@ -582,41 +464,26 @@ export function TillDialog({
 }
 
 /**
- * A POS: its edge server, the place its sales leave stock (ADR-0137), its code and name. The receipt
- * printer is chosen on the cashier's own PC in the POS app's settings, never here.
+ * A new POS: its edge server, the place its sales leave stock (ADR-0137), its code and name. The
+ * rest (templates, cashiers, its own rules) is set on its page (ADR-0289). The receipt printer is
+ * chosen on the cashier's own PC in the POS app's settings, never here.
  */
 function TillForm({
-  till,
   nodes,
   onClose,
-  onCashiers,
+  onCreated,
 }: {
-  till: Till | null;
   nodes: EdgeNode[];
   onClose: () => void;
-  onCashiers?: ((till: Till) => void) | undefined;
+  onCreated: (till: Till) => void;
 }) {
   const { t } = useTranslation();
   const mutations = usePosMutations();
   const action = useAction();
-  const [edgeNodeId, setEdgeNodeId] = useState<number | null>(
-    till?.edgeNodeId ?? nodes[0]?.id ?? null,
-  );
-  // ADR-0137: where the till's sales leave stock — a store's floor or a wholesale warehouse.
-  const warehouses = useWarehouses();
-  const active = (warehouses.data ?? []).filter((warehouse) => warehouse.status === 'ACTIVE');
-  const stores = active.filter((warehouse) => warehouse.kind === 'STORE');
-  const depots = active.filter((warehouse) => warehouse.kind === 'WHOLESALE');
-  const [warehouseId, setWarehouseId] = useState<number | null>(till?.warehouseId ?? null);
-  const [code, setCode] = useState(till?.code ?? '');
-  const [name, setName] = useState(till?.name ?? '');
-  const [status, setStatus] = useState<Till['status']>(till?.status ?? 'ACTIVE');
-  // ADR-0141: the receipt templates this POS prints with; empty: the default of the kind.
-  const templates = useReceiptTemplates();
-  const [saleTemplateId, setSaleTemplateId] = useState<number | null>(till?.saleTemplateId ?? null);
-  const [returnTemplateId, setReturnTemplateId] = useState<number | null>(
-    till?.returnTemplateId ?? null,
-  );
+  const [edgeNodeId, setEdgeNodeId] = useState<number | null>(nodes[0]?.id ?? null);
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
   const [checked, setChecked] = useState(false);
   // The dialog may open before the nodes arrive (?new=1): take the first one then.
   useEffect(() => {
@@ -626,192 +493,175 @@ function TillForm({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setChecked(true);
-    if (!name.trim() || warehouseId === null || (!till && (!code.trim() || edgeNodeId === null))) {
-      return;
-    }
-    void action
-      .run(async () => {
-        if (till) {
-          await mutations.updateTill.mutateAsync({
-            id: till.id,
-            name: name.trim(),
-            warehouseId,
-            status,
-            saleTemplateId,
-            returnTemplateId,
-          });
-          toast.success(t('pos.tills.saved'));
-        } else {
-          const created = await mutations.createTill.mutateAsync({
-            edgeNodeId: edgeNodeId ?? 0,
-            warehouseId,
-            code: code.trim(),
-            name: name.trim(),
-          });
-          toast.success(t('pos.tills.created'));
-          // Next: who works at it.
-          if (onCashiers) {
-            onCashiers(created);
-            return;
-          }
-        }
-      })
-      .then((ok) => {
-        if (ok) onClose();
+    if (!name.trim() || warehouseId === null || !code.trim() || edgeNodeId === null) return;
+    void action.run(async () => {
+      const created = await mutations.createTill.mutateAsync({
+        edgeNodeId,
+        warehouseId,
+        code: code.trim(),
+        name: name.trim(),
       });
+      toast.success(t('pos.tills.created'));
+      onCreated(created);
+    });
   };
-  const pending = mutations.createTill.isPending || mutations.updateTill.isPending;
 
   return (
     <DialogContent closeLabel={t('common.close')} size="md">
       <DialogHeader>
-        <DialogTitle>
-          {till ? t('pos.tills.editTitle', { code: till.code }) : t('pos.tills.dialogTitle')}
-        </DialogTitle>
+        <DialogTitle>{t('pos.tills.dialogTitle')}</DialogTitle>
         <DialogDescription>{t('pos.tills.dialogDescription')}</DialogDescription>
       </DialogHeader>
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
-        {till ? null : (
-          <FormField
-            label={t('pos.fields.node')}
-            htmlFor="till-node"
-            error={checked && edgeNodeId === null ? 'validation.required' : undefined}
+        <FormField
+          label={t('pos.fields.node')}
+          htmlFor="till-node"
+          error={checked && edgeNodeId === null ? 'validation.required' : undefined}
+        >
+          <NativeSelect
+            id="till-node"
+            value={edgeNodeId ?? ''}
+            onChange={(event) => setEdgeNodeId(Number.parseInt(event.target.value, 10) || null)}
           >
-            <NativeSelect
-              id="till-node"
-              value={edgeNodeId ?? ''}
-              onChange={(event) => setEdgeNodeId(Number.parseInt(event.target.value, 10) || null)}
-            >
-              <option value="">{t('pos.tills.chooseNode')}</option>
-              {nodes.map((node) => (
-                <option key={node.id} value={node.id}>
-                  {node.code} · {node.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
-        )}
+            <option value="">{t('pos.tills.chooseNode')}</option>
+            {nodes.map((node) => (
+              <option key={node.id} value={node.id}>
+                {node.code} · {node.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
         <FormField
           label={t('pos.tills.location')}
           htmlFor="till-warehouse"
           hint={t('pos.tills.warehouseHint')}
           error={checked && warehouseId === null ? 'validation.required' : undefined}
         >
-          <NativeSelect
-            id="till-warehouse"
-            value={warehouseId ?? ''}
-            onChange={(event) => setWarehouseId(Number.parseInt(event.target.value, 10) || null)}
-          >
-            <option value="">{t('pos.tills.chooseLocation')}</option>
-            <optgroup label={t('pos.tills.locationStores')}>
-              {stores.map((warehouse) => (
-                <option key={warehouse.id} value={warehouse.id}>
-                  {warehouse.code} · {warehouse.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label={t('pos.tills.locationDepots')}>
-              {depots.map((warehouse) => (
-                <option key={warehouse.id} value={warehouse.id}>
-                  {warehouse.code} · {warehouse.name}
-                </option>
-              ))}
-            </optgroup>
-          </NativeSelect>
+          <TillLocationSelect id="till-warehouse" value={warehouseId} onChange={setWarehouseId} />
         </FormField>
-        <div className="grid gap-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
-          <FormField
-            label={t('pos.fields.code')}
-            htmlFor="till-code"
-            error={checked && !till && !code.trim() ? 'validation.required' : undefined}
-          >
-            <Input
-              id="till-code"
-              className="font-mono"
-              value={code}
-              disabled={till !== null}
-              maxLength={8}
-              onChange={(event) => setCode(event.target.value.toUpperCase())}
-            />
-          </FormField>
-          <FormField
-            label={t('pos.fields.name')}
-            htmlFor="till-name"
-            error={checked && !name.trim() ? 'validation.required' : undefined}
-          >
-            <Input
-              id="till-name"
-              value={name}
-              maxLength={120}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </FormField>
+        <div className="@container">
+          <div className="grid gap-4 @md:grid-cols-[8rem_minmax(0,1fr)]">
+            <FormField
+              label={t('pos.fields.code')}
+              htmlFor="till-code"
+              error={checked && !code.trim() ? 'validation.required' : undefined}
+            >
+              <Input
+                id="till-code"
+                className="font-mono"
+                value={code}
+                maxLength={8}
+                onChange={(event) => setCode(event.target.value.toUpperCase())}
+              />
+            </FormField>
+            <FormField
+              label={t('pos.fields.name')}
+              htmlFor="till-name"
+              error={checked && !name.trim() ? 'validation.required' : undefined}
+            >
+              <Input
+                id="till-name"
+                value={name}
+                maxLength={120}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </FormField>
+          </div>
         </div>
-        {till ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {(['SALE', 'RETURN'] as const).map((kind) => {
-              const value = kind === 'SALE' ? saleTemplateId : returnTemplateId;
-              const set = kind === 'SALE' ? setSaleTemplateId : setReturnTemplateId;
-              const options = (templates.data ?? []).filter((entry) => entry.kind === kind);
-              const fallback = options.find((entry) => entry.isDefault);
-              return (
-                <FormField
-                  key={kind}
-                  label={t(`pos.tills.template.${kind}`)}
-                  htmlFor={`till-template-${kind}`}
-                >
-                  <NativeSelect
-                    id={`till-template-${kind}`}
-                    value={value ?? ''}
-                    onChange={(event) => set(Number.parseInt(event.target.value, 10) || null)}
-                  >
-                    <option value="">
-                      {t('pos.tills.template.default', { name: fallback?.name ?? '' })}
-                    </option>
-                    {options
-                      .filter((entry) => !entry.isDefault || entry.id === value)
-                      .map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {entry.name}
-                        </option>
-                      ))}
-                  </NativeSelect>
-                </FormField>
-              );
-            })}
-          </div>
-        ) : null}
-        {till ? (
-          <div className="divide-y divide-border/80 overflow-hidden rounded-xl border border-border/90">
-            <SwitchRow
-              id="till-status"
-              label={t('pos.fields.status')}
-              checked={status === 'ACTIVE'}
-              state={t(`pos.statuses.${status}`)}
-              onChange={(on) => setStatus(on ? 'ACTIVE' : 'INACTIVE')}
-            />
-          </div>
-        ) : null}
-        {till ? (
-          <p className="text-[0.8125rem] text-muted-foreground">
-            {t('pos.tills.addressHint', { path: tillPath(till.code) })}
-          </p>
-        ) : null}
-        {till && onCashiers ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="self-start"
-            onClick={() => onCashiers(till)}
-          >
-            <ShieldCheck />
-            {t('pos.tills.cashiersButton')}
-          </Button>
-        ) : null}
         <ProblemAlert problem={action.problem} />
-        <DialogFormFooter pending={pending} onCancel={onClose} />
+        <DialogFormFooter pending={mutations.createTill.isPending} onCancel={onClose} />
       </form>
     </DialogContent>
+  );
+}
+
+/**
+ * ADR-0137: where a till's sales leave stock — a store's floor or a wholesale warehouse; the new
+ * till's dialog and the till's own page choose it alike.
+ */
+export function TillLocationSelect({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: number | null;
+  onChange: (warehouseId: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  const warehouses = useWarehouses();
+  const active = (warehouses.data ?? []).filter((warehouse) => warehouse.status === 'ACTIVE');
+  const stores = active.filter((warehouse) => warehouse.kind === 'STORE');
+  const depots = active.filter((warehouse) => warehouse.kind === 'WHOLESALE');
+  return (
+    <NativeSelect
+      id={id}
+      value={value ?? ''}
+      onChange={(event) => onChange(Number.parseInt(event.target.value, 10) || null)}
+    >
+      <option value="">{t('pos.tills.chooseLocation')}</option>
+      <optgroup label={t('pos.tills.locationStores')}>
+        {stores.map((warehouse) => (
+          <option key={warehouse.id} value={warehouse.id}>
+            {warehouse.code} · {warehouse.name}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label={t('pos.tills.locationDepots')}>
+        {depots.map((warehouse) => (
+          <option key={warehouse.id} value={warehouse.id}>
+            {warehouse.code} · {warehouse.name}
+          </option>
+        ))}
+      </optgroup>
+    </NativeSelect>
+  );
+}
+
+/** The tills as cards; each opens its own page (ADR-0289). */
+function TillCards({ tills, nodeName }: { tills: Till[]; nodeName: (id: number) => string }) {
+  const { t } = useTranslation();
+  if (!tills.length) return null;
+  const none = <span className="text-muted-foreground">{t('pos.fields.none')}</span>;
+  return (
+    <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))]">
+      {tills.map((till) => {
+        const own = ownSettingsCount(till);
+        return (
+          <li key={till.id}>
+            <Link
+              to={`/pos/settings/tills/${till.id}`}
+              className="flex h-full flex-col gap-3 rounded-xl bg-card p-4 text-sm shadow-card ring-1 ring-black/[0.06] transition-shadow outline-none hover:ring-primary/40 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-mono font-semibold">{till.code}</p>
+                  <p className="truncate font-medium">{till.name}</p>
+                </div>
+                <ActiveBadge status={till.status} />
+              </div>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[0.8125rem]">
+                <dt className="text-muted-foreground">{t('pos.fields.node')}</dt>
+                <dd className="font-mono">{nodeName(till.edgeNodeId)}</dd>
+                <dt className="text-muted-foreground">{t('pos.tills.locationColumn')}</dt>
+                <dd className="truncate">{till.warehouseName ?? none}</dd>
+                <dt className="text-muted-foreground">{t('pos.tills.access.column')}</dt>
+                <dd className="truncate">{accessSummary(till, t)}</dd>
+                <dt className="text-muted-foreground">{t('pos.tills.lastSale')}</dt>
+                <dd className="font-mono">
+                  {till.lastSaleAt ? formatUbMinute(till.lastSaleAt) : none}
+                </dd>
+              </dl>
+              <p className="mt-auto text-xs text-muted-foreground">
+                {own
+                  ? t('pos.tillSettings.ownCount', { count: own })
+                  : t('pos.tillSettings.inheritsAll')}
+              </p>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

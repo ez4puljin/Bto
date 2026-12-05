@@ -81,6 +81,17 @@ export function useEdgeNodes(enabled = true) {
   });
 }
 
+/** ADR-0289: one till with its own settings, for its «Посын тохиргоо» page. */
+export function useTill(id: number) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...POS_KEYS.tills, 'detail', id],
+    enabled: Number.isInteger(id) && id > 0,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/pos/tills/{id}', { params: { path: { id } }, signal })),
+  });
+}
+
 export function useTills(edgeNodeId?: number, enabled = true) {
   const api = useApiClient();
   return useQuery({
@@ -383,6 +394,17 @@ export function usePosMutations() {
         unwrap(await api.PUT('/api/v1/pos/tills/{id}', { params: { path: { id } }, body })),
       onSuccess: () => refresh(POS_KEYS.tills),
     }),
+    /** ADR-0289: the payment types the till offers; an empty list offers every active type. */
+    setTillPaymentTypes: useMutation({
+      mutationFn: async ({ id, paymentTypeIds }: { id: number; paymentTypeIds: number[] }) =>
+        unwrap(
+          await api.PUT('/api/v1/pos/tills/{id}/payment-types', {
+            params: { path: { id } },
+            body: { paymentTypeIds },
+          }),
+        ),
+      onSuccess: () => refresh(POS_KEYS.tills),
+    }),
     pairingCode: useMutation({
       mutationFn: async (id: number) =>
         unwrap(await api.POST('/api/v1/pos/tills/{id}/pairing-code', { params: { path: { id } } })),
@@ -487,7 +509,11 @@ export function usePosMutations() {
     savePaymentTypes: useMutation({
       mutationFn: async (body: PaymentTypesRequest) =>
         unwrap(await api.PUT('/api/v1/pos/payment-types', { body })),
-      onSuccess: (types) => queryClient.setQueryData(POS_KEYS.paymentTypes, types),
+      // ADR-0289: a new cash type joins the lists of the tills that have one.
+      onSuccess: (types) => {
+        queryClient.setQueryData(POS_KEYS.paymentTypes, types);
+        return refresh(POS_KEYS.tills);
+      },
     }),
     saveQuickButtons: useMutation({
       mutationFn: async (body: QuickButtonsRequest) =>

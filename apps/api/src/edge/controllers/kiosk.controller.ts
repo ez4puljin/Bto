@@ -105,7 +105,7 @@ import { OutboxService } from '../services/outbox.service';
 import { EdgeParkedService } from '../services/parked.service';
 import { EdgeReturnsService } from '../services/returns.service';
 import { EdgeShiftsService } from '../services/shifts.service';
-import { SnapshotStore } from '../services/snapshot.store';
+import { SnapshotStore, tillPaymentTypesOf, tillSettingsOf } from '../services/snapshot.store';
 import { EdgeVoidsService } from '../services/voids.service';
 
 /** The centre counts as reachable when the last call to it worked within this long. */
@@ -299,8 +299,9 @@ export class KioskController {
       shift: shift ? await this.shifts.summary(shift) : null,
       businessDate: businessDate(),
       companyName: loaded.snapshot.company.name,
-      approvalRequired: loaded.snapshot.settings.supervisorRequired,
-      paymentTypes: loaded.snapshot.paymentTypes ?? [],
+      // ADR-0289: the till's own rule and payment types over the store's.
+      approvalRequired: tillSettingsOf(loaded, kiosk.device.tillCode).supervisorRequired,
+      paymentTypes: tillPaymentTypesOf(loaded, kiosk.device.tillCode),
       receiptLayouts: {
         SALE: receiptLayoutFor(loaded.snapshot.receiptTemplates, 'SALE', till?.saleTemplateId),
         RETURN: receiptLayoutFor(
@@ -507,8 +508,11 @@ export class KioskController {
    */
   @Post('approvals/check')
   @HttpCode(200)
-  async checkApproval(@Body() body: ApprovalDto): Promise<{ approvedByName: string }> {
-    const approver = await this.auth.approve(body);
+  async checkApproval(
+    @Kiosk() kiosk: KioskContext,
+    @Body() body: ApprovalDto,
+  ): Promise<{ approvedByName: string }> {
+    const approver = await this.auth.approve(body, kiosk.device.tillCode);
     if (!approver) throw new AppError('POS_SUPERVISOR_REQUIRED', 'a supervisor approves this', {});
     return { approvedByName: approver.fullName };
   }
@@ -550,8 +554,11 @@ export class KioskController {
   }
 
   @Get('returns/sale')
-  returnSale(@Query() query: ReturnSaleQueryDto): Promise<EdgeReturnSale> {
-    return this.returns.findSale(query.number);
+  returnSale(
+    @Kiosk() kiosk: KioskContext,
+    @Query() query: ReturnSaleQueryDto,
+  ): Promise<EdgeReturnSale> {
+    return this.returns.findSale(query.number, kiosk.device.tillCode);
   }
 
   @Post('returns')
@@ -588,10 +595,11 @@ export class KioskController {
   @Post('ebarimt/:id/resolve')
   @HttpCode(204)
   async resolve(
+    @Kiosk() kiosk: KioskContext,
     @Param('id', ParseIntPipe) id: number,
     @Body() body: EbarimtResolveDto,
   ): Promise<void> {
-    const approver = await this.auth.approve(body.approval);
+    const approver = await this.auth.approve(body.approval, kiosk.device.tillCode);
     await this.ebarimt.resolve(
       id,
       body.outcome,
@@ -602,8 +610,11 @@ export class KioskController {
 
   @Post('ebarimt/send-data')
   @HttpCode(200)
-  async sendData(@Body() body: EbarimtSendDataDto): Promise<PosapiInfoWire> {
-    await this.auth.approve(body.approval);
+  async sendData(
+    @Kiosk() kiosk: KioskContext,
+    @Body() body: EbarimtSendDataDto,
+  ): Promise<PosapiInfoWire> {
+    await this.auth.approve(body.approval, kiosk.device.tillCode);
     return this.ebarimt.sendData();
   }
 }
