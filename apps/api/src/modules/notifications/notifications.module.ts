@@ -114,7 +114,7 @@ export class NotificationsJobsBootstrap implements OnApplicationBootstrap {
  */
 @Module({
   // PrintingModule: the label follow-up's counts for the morning notice (ADR-0288).
-  imports: [NotificationsModule, JobsWorkerModule, PrintingModule],
+  imports: [NotificationsModule, JobsWorkerModule, IdentityModule, PrintingModule],
   providers: [
     InvoiceRemindersJob,
     SmsSendFlowService,
