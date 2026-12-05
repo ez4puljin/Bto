@@ -167,7 +167,7 @@ export function PaymentDialog(props: {
       >
         <DialogHeader>
           <DialogTitle>{t('posKiosk.pay.title')}</DialogTitle>
-          <DialogDescription>{t('posKiosk.pay.description')}</DialogDescription>
+          <DialogDescription>{t('posKiosk.pay.splitHint')}</DialogDescription>
         </DialogHeader>
         {attempt ? (
           <PaymentForm
@@ -323,12 +323,17 @@ function PaymentForm(props: {
   const cashDue = Decimal.max(total.minus(nonCash), 0);
   const change = !nonCashOver && cashGiven.gt(cashDue) ? cashGiven.minus(cashDue) : new Decimal(0);
   const covered = valid && !nonCashOver && paid.gte(total) && (total.gt(0) || nothingDue);
-  const creditReady = creditRow === null || (customer !== null && creditAmount.gt(0));
+  // A row left without an amount pays nothing and asks nothing: credit only with an amount needs
+  // its customer and drops the VAT receipt, points only with an amount need the PIN.
+  const creditOn = creditRow !== null && creditAmount.gt(0);
+  const creditReady = !creditOn || customer !== null;
   const pointsRow = rows.find((row) => row.type.kind === 'POINTS') ?? null;
   const pointsAmount = sumOf((row) => row.type.kind === 'POINTS');
   // Whole points, at most the card's balance, with the member's four-digit PIN.
   const pointsBad = pointsRow !== null && (!pointsAmount.isInteger() || pointsAmount.gt(balance));
-  const pointsReady = pointsRow === null || (!pointsBad && /^[0-9]{4}$/.test(pin));
+  const pointsOn = pointsRow !== null && pointsAmount.gt(0);
+  const pinOk = /^[0-9]{4}$/.test(pin);
+  const pointsReady = !pointsOn || (!pointsBad && pinOk);
   const earnPercent = member?.tier ? new Decimal(member.tier.percent) : new Decimal(0);
   const earnBase = Decimal.min(
     Decimal.max(cashDue, 0).plus(
@@ -346,6 +351,8 @@ function PaymentForm(props: {
   const qpayUnpaid = rows.some(
     (row, index) => qpayType(row.type) && !qpays[row.key] && Boolean(amounts[index]?.gt(0)),
   );
+  // What QPay rows still wait for: entered, not paid yet (not money the store has).
+  const qpayWaiting = sumOf((row) => qpayType(row.type) && !qpays[row.key]);
   const qpayPaidTotal = sumOf((row) => Boolean(qpays[row.key]));
   const qpayHeld = Object.keys(qpays).length > 0;
   const { onHold } = props;
@@ -362,11 +369,66 @@ function PaymentForm(props: {
     !qpayUnpaid &&
     card.phase !== 'unrecorded';
 
+  /**
+   * One line above «Баримт хэвлэх» that says what is still missing, in the order the cashier
+   * fixes it, or what Enter will do; the over-total alert and the card panels speak for
+   * themselves.
+   */
+  const status: { tone: 'todo' | 'ready'; text: string } | null = (() => {
+    if (nothingDue || nonCashOver || card.phase === 'unrecorded') return null;
+    if (rows.length === 0) return null;
+    if (!valid) return { tone: 'todo', text: t('posKiosk.pay.status.badAmount') };
+    if (remaining.gt(0)) {
+      return {
+        tone: 'todo',
+        text: t('posKiosk.pay.status.short', { amount: formatTugrik(remaining.toFixed(2)) }),
+      };
+    }
+    if (creditOn && customer === null)
+      return { tone: 'todo', text: t('posKiosk.pay.status.customer') };
+    if (pointsOn && pointsBad) return { tone: 'todo', text: t('posKiosk.pay.status.points') };
+    if (pointsOn && !pinOk) return { tone: 'todo', text: t('posKiosk.pay.status.pin') };
+    if (toCharge && !canCharge) return { tone: 'todo', text: t('posKiosk.pay.status.terminal') };
+    if (qpayUnpaid) {
+      return {
+        tone: 'todo',
+        text: t('posKiosk.pay.status.qpay', { amount: formatTugrik(qpayWaiting.toFixed(2)) }),
+      };
+    }
+    if (!ready) return null;
+    if (creditOn) return { tone: 'ready', text: t('posKiosk.pay.status.readyCredit') };
+    if (toCharge) {
+      const toSend = sumOf((row) => driven(row.type) && !charges[row.key]);
+      return {
+        tone: 'ready',
+        text: t('posKiosk.pay.status.readyCard', { amount: formatTugrik(toSend.toFixed(2)) }),
+      };
+    }
+    return { tone: 'ready', text: t('posKiosk.pay.status.ready') };
+  })();
+
   /** Adds a row of the type (or swaps the lone row); answers the row that now pays it, if any. */
   const addRow = (type: PayType): PayRow | null => {
     if (type.kind === 'CREDIT' && creditRow) return null;
     if (type.kind === 'POINTS' && pointsRow) return null;
     if (driven(type) && !canCharge) return null;
+    // A type already in the payment is not added twice: its row takes what is left.
+    const same = rows.find(
+      (row) => row.type.id === type.id && row.type.kind === type.kind && !locked(row.key),
+    );
+    if (same) {
+      const index = rows.indexOf(same);
+      if (remaining.gt(0) && type.kind !== 'POINTS') {
+        const amount = (amounts[index] ?? new Decimal(0)).plus(remaining);
+        setRows((current) =>
+          current.map((row) =>
+            row.key === same.key ? { ...row, amount: fieldMoney(amount) } : row,
+          ),
+        );
+        return { ...same, amount: fieldMoney(amount) };
+      }
+      return same;
+    }
     // One row paying it all: another type takes its place (cash ↔ card in one tap) — never a
     // card row the terminal has already charged.
     const only = rows.length === 1 ? rows[0] : undefined;
@@ -573,7 +635,7 @@ function PaymentForm(props: {
     let charged: Record<number, EdgeCardAttempt> | null;
     try {
       setOverLimit(null);
-      charged = await chargeRows(creditRow ? 'B2C' : type);
+      charged = await chargeRows(creditOn ? 'B2C' : type);
     } finally {
       working.current = false;
     }
@@ -582,11 +644,11 @@ function PaymentForm(props: {
       clientId: props.attempt.clientId,
       lines: [...props.attempt.lines],
       tenders: tenders(charged),
-      receiptType: creditRow ? 'B2C' : type,
-      buyer: !creditRow && type === 'B2B' && buyer ? { tin: buyer.tin } : null,
-      customerId: creditRow ? (customer?.id ?? null) : null,
+      receiptType: creditOn ? 'B2C' : type,
+      buyer: !creditOn && type === 'B2B' && buyer ? { tin: buyer.tin } : null,
+      customerId: creditOn ? (customer?.id ?? null) : null,
       ...(acceptOverLimit ? { acceptOverLimit: true } : {}),
-      ...(member ? { member: { id: member.id, pin: pointsRow ? pin : null } } : {}),
+      ...(member ? { member: { id: member.id, pin: pointsOn ? pin : null } } : {}),
       ...(props.attempt.codes?.length
         ? {
             codes: [...props.attempt.codes],
@@ -598,7 +660,7 @@ function PaymentForm(props: {
   // «Баримт хэвлэх»: with credit the slip prints at once; otherwise the receipt is chosen first.
   const printReceipt = () => {
     if (!ready || busy) return;
-    if (creditRow) void pay('B2C');
+    if (creditOn) void pay('B2C');
     else setStep('receipt');
   };
   const submit = (event: FormEvent) => {
@@ -768,11 +830,27 @@ function PaymentForm(props: {
             value={formatTugrik(props.attempt.total)}
             strong
           />
-          <Figure label={t('posKiosk.pay.rows.paid')} value={formatTugrik(paid.toFixed(2))} />
+          <Figure label={t('posKiosk.pay.rows.entered')} value={formatTugrik(paid.toFixed(2))} />
+          {/* The third figure says what still stands between the cashier and the receipt: the
+            change to hand back, what is left to split, or the QPay money not paid yet. */}
           <Figure
-            label={change.gt(0) ? t('posKiosk.pay.change') : t('posKiosk.pay.rows.remaining')}
-            value={formatTugrik((change.gt(0) ? change : remaining).toFixed(2))}
-            tone={change.gt(0) ? 'success' : remaining.gt(0) ? 'warning' : 'success'}
+            label={
+              change.gt(0)
+                ? t('posKiosk.pay.change')
+                : remaining.gt(0) || !qpayWaiting.gt(0)
+                  ? t('posKiosk.pay.rows.remaining')
+                  : t('posKiosk.pay.rows.qpayWaiting')
+            }
+            value={formatTugrik(
+              (change.gt(0) ? change : remaining.gt(0) ? remaining : qpayWaiting).toFixed(2),
+            )}
+            tone={
+              change.gt(0)
+                ? 'success'
+                : remaining.gt(0) || qpayWaiting.gt(0)
+                  ? 'warning'
+                  : 'success'
+            }
             emphasis={change.gt(0)}
           />
         </dl>
@@ -785,129 +863,6 @@ function PaymentForm(props: {
           </p>
         ) : step === 'rows' ? (
           <>
-            {rows.length === 0 ? (
-              <p className="rounded-xl bg-canvas px-4 py-3 text-[0.9375rem] text-muted-foreground">
-                {t('posKiosk.pay.rows.empty')}
-              </p>
-            ) : (
-              <ul className="space-y-2" aria-label={t('posKiosk.pay.rows.add')}>
-                {rows.map((row, index) => (
-                  <li key={row.key} className="space-y-2 rounded-xl bg-canvas p-3">
-                    <div className="flex items-center gap-2">
-                      <span className="flex min-w-0 flex-1 items-center gap-2 text-[0.9375rem] font-semibold">
-                        {iconOf(row.type)}
-                        <span className="truncate">{row.type.name}</span>
-                      </span>
-                      <Input
-                        autoFocus={index === rows.length - 1 && row.key > 1}
-                        aria-label={t('posKiosk.pay.rows.amount', { name: row.type.name })}
-                        inputMode="decimal"
-                        autoComplete="off"
-                        className="h-12 w-48 text-right font-mono text-xl md:text-xl"
-                        value={row.amount}
-                        aria-invalid={amounts[index] === null}
-                        disabled={locked(row.key)}
-                        onChange={(event) => updateRow(row.key, { amount: event.target.value })}
-                        onKeyDown={(event) => {
-                          const set = (value: string) => updateRow(row.key, { amount: value });
-                          guard(event, row.amount, set);
-                          if (!event.defaultPrevented) typeDigits(event, row.amount, set);
-                        }}
-                      />
-                      {charges[row.key] ? (
-                        <span className="rounded-lg bg-success-soft px-2 py-1 text-[0.8125rem] font-semibold text-success">
-                          {t('posKiosk.pay.card.charged')}
-                        </span>
-                      ) : null}
-                      {qpays[row.key] ? (
-                        <span className="rounded-lg bg-success-soft px-2 py-1 text-[0.8125rem] font-semibold text-success">
-                          {t('posKiosk.pay.qpay.paidBadge')}
-                        </span>
-                      ) : null}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-11"
-                        aria-label={t('posKiosk.pay.rows.remove', { name: row.type.name })}
-                        disabled={Boolean(qpays[row.key])}
-                        onClick={() => removeRow(row.key)}
-                      >
-                        <X />
-                      </Button>
-                    </div>
-                    {qpayType(row.type) && !qpays[row.key] ? (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-11 gap-2"
-                          disabled={!amounts[index]?.gt(0)}
-                          onMouseDown={keepFocus}
-                          onClick={() => openQpay(row)}
-                        >
-                          <QrIcon aria-hidden className="size-5" />
-                          {t('posKiosk.pay.qpay.open')}
-                        </Button>
-                        <span className="text-[0.8125rem] text-warning">
-                          {amounts[index]?.gt(0)
-                            ? t('posKiosk.pay.qpay.notPaid')
-                            : t('posKiosk.pay.qpay.noAmount')}
-                        </span>
-                      </div>
-                    ) : null}
-                    {row.type.kind === 'CASH' ? (
-                      <div
-                        role="group"
-                        aria-label={t('posKiosk.pay.quick')}
-                        className="flex flex-wrap gap-2"
-                      >
-                        {quickCash(cashDue).map((amount) => (
-                          <Button
-                            key={amount.toFixed(2)}
-                            type="button"
-                            variant="outline"
-                            onMouseDown={keepFocus}
-                            className="h-11 px-3 font-mono text-[0.9375rem]"
-                            onClick={() => updateRow(row.key, { amount: fieldMoney(amount) })}
-                          >
-                            {formatTugrik(amount.toFixed(2))}
-                          </Button>
-                        ))}
-                      </div>
-                    ) : null}
-                    {row.type.kind === 'CREDIT' ? (
-                      <CustomerSection customer={customer} onChange={setCustomer} />
-                    ) : null}
-                    {row.type.kind === 'POINTS' ? (
-                      <div className="flex items-center gap-3">
-                        <Input
-                          aria-label={t('posKiosk.loyalty.pin')}
-                          placeholder={t('posKiosk.loyalty.pin')}
-                          type="password"
-                          inputMode="numeric"
-                          autoComplete="off"
-                          maxLength={4}
-                          className="h-11 w-40 text-center font-mono text-lg tracking-[0.5em] placeholder:font-sans placeholder:tracking-normal md:text-lg"
-                          value={pin}
-                          onChange={(event) =>
-                            setPin(event.target.value.replace(/[^0-9]/g, '').slice(0, 4))
-                          }
-                        />
-                        <span className="text-[0.8125rem] text-muted-foreground">
-                          {pointsBad
-                            ? t('posKiosk.loyalty.pointsBad', {
-                                balance: formatMnt(balance.toFixed(2)),
-                              })
-                            : t('posKiosk.loyalty.pinHint')}
-                        </span>
-                      </div>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-
             {types.length === 0 ? (
               <KioskAlert>{t('posKiosk.pay.rows.noTypes')}</KioskAlert>
             ) : (
@@ -957,7 +912,154 @@ function PaymentForm(props: {
                     </Button>
                   ))}
                 </div>
+                {/* A finger has no hover: why a card type is greyed out is written, not a title. */}
+                {types.some((type) => driven(type) && !canCharge) ? (
+                  <p className="text-[0.8125rem] text-muted-foreground">
+                    {`${types
+                      .filter((type) => driven(type) && !canCharge)
+                      .map((type) => type.name)
+                      .join(', ')}: ${t(
+                      unanswered
+                        ? 'posKiosk.pay.card.pendingBlocks'
+                        : 'posKiosk.pay.card.offlineShort',
+                    )}`}
+                  </p>
+                ) : null}
               </div>
+            )}
+            {rows.length === 0 ? (
+              <p className="rounded-xl bg-canvas px-4 py-3 text-[0.9375rem] text-muted-foreground">
+                {t('posKiosk.pay.rows.emptyAbove')}
+              </p>
+            ) : (
+              <ul className="space-y-2" aria-label={t('posKiosk.pay.rows.add')}>
+                {rows.map((row, index) => (
+                  <li key={row.key} className="space-y-2 rounded-xl bg-canvas px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex min-w-0 flex-1 items-center gap-2 text-[0.9375rem] font-semibold">
+                        {iconOf(row.type)}
+                        <span className="truncate">{row.type.name}</span>
+                      </span>
+                      <Input
+                        autoFocus={index === rows.length - 1 && row.key > 1}
+                        aria-label={t('posKiosk.pay.rows.amount', { name: row.type.name })}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder={t('posKiosk.pay.rows.amountHint')}
+                        className="h-12 w-48 text-right font-mono text-xl placeholder:font-sans placeholder:text-base md:text-xl"
+                        value={row.amount}
+                        aria-invalid={amounts[index] === null}
+                        disabled={locked(row.key)}
+                        onChange={(event) => updateRow(row.key, { amount: event.target.value })}
+                        onKeyDown={(event) => {
+                          const set = (value: string) => updateRow(row.key, { amount: value });
+                          guard(event, row.amount, set);
+                          if (!event.defaultPrevented) typeDigits(event, row.amount, set);
+                        }}
+                      />
+                      {charges[row.key] ? (
+                        <span className="rounded-lg bg-success-soft px-2 py-1 text-[0.8125rem] font-semibold text-success">
+                          {t('posKiosk.pay.card.charged')}
+                        </span>
+                      ) : null}
+                      {qpays[row.key] ? (
+                        <span className="rounded-lg bg-success-soft px-2 py-1 text-[0.8125rem] font-semibold text-success">
+                          {t('posKiosk.pay.qpay.paidBadge')}
+                        </span>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-11"
+                        aria-label={t('posKiosk.pay.rows.remove', { name: row.type.name })}
+                        disabled={Boolean(qpays[row.key])}
+                        onClick={() => removeRow(row.key)}
+                      >
+                        <X />
+                      </Button>
+                    </div>
+                    {qpayType(row.type) && !qpays[row.key] ? (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-11 gap-2"
+                          disabled={!amounts[index]?.gt(0)}
+                          onMouseDown={keepFocus}
+                          onClick={() => openQpay(row)}
+                        >
+                          <QrIcon aria-hidden className="size-5" />
+                          {t('posKiosk.pay.qpay.open')}
+                        </Button>
+                        <span className="text-[0.8125rem] font-medium text-warning">
+                          {amounts[index]?.gt(0)
+                            ? t('posKiosk.pay.qpay.unpaidShort')
+                            : t('posKiosk.pay.qpay.noAmount')}
+                        </span>
+                      </div>
+                    ) : null}
+                    {row.type.kind === 'CASH' ? (
+                      <div
+                        role="group"
+                        aria-label={t('posKiosk.pay.quick')}
+                        className="flex flex-wrap gap-2"
+                      >
+                        {quickCash(cashDue).map((amount) => (
+                          <Button
+                            key={amount.toFixed(2)}
+                            type="button"
+                            variant="outline"
+                            onMouseDown={keepFocus}
+                            className="h-11 px-3 font-mono text-[0.9375rem]"
+                            onClick={() => updateRow(row.key, { amount: fieldMoney(amount) })}
+                          >
+                            {formatTugrik(amount.toFixed(2))}
+                          </Button>
+                        ))}
+                      </div>
+                    ) : null}
+                    {row.type.kind === 'CREDIT' ? (
+                      <>
+                        <CustomerSection
+                          customer={customer}
+                          onChange={setCustomer}
+                          browse={creditOn}
+                        />
+                        {creditOn ? (
+                          <p className="text-[0.8125rem] font-medium text-warning">
+                            {t('posKiosk.pay.receiptChoice.noVat')}
+                          </p>
+                        ) : null}
+                      </>
+                    ) : null}
+                    {row.type.kind === 'POINTS' ? (
+                      <div className="flex items-center gap-3">
+                        <Input
+                          aria-label={t('posKiosk.loyalty.pin')}
+                          placeholder={t('posKiosk.loyalty.pin')}
+                          type="password"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          maxLength={4}
+                          className="h-11 w-40 text-center font-mono text-lg tracking-[0.5em] placeholder:font-sans placeholder:tracking-normal md:text-lg"
+                          value={pin}
+                          onChange={(event) =>
+                            setPin(event.target.value.replace(/[^0-9]/g, '').slice(0, 4))
+                          }
+                        />
+                        <span className="text-[0.8125rem] text-muted-foreground">
+                          {pointsBad
+                            ? t('posKiosk.loyalty.pointsBad', {
+                                balance: formatMnt(balance.toFixed(2)),
+                              })
+                            : t('posKiosk.loyalty.pinHint')}
+                        </span>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             )}
             {nonCashOver ? <KioskAlert>{t('posKiosk.pay.rows.over')}</KioskAlert> : null}
           </>
@@ -1073,12 +1175,6 @@ function PaymentForm(props: {
           </>
         )}
 
-        {creditRow && step === 'rows' ? (
-          <p className="rounded-xl bg-warning-soft px-4 py-3 text-[0.9375rem] text-warning">
-            {t('posKiosk.pay.receiptChoice.noVat')}
-          </p>
-        ) : null}
-
         {overLimit !== null ? (
           <div role="alert" className="space-y-2 rounded-xl bg-warning-soft p-3 text-warning">
             <p className="flex items-center gap-2 text-[0.9375rem] font-semibold">
@@ -1105,6 +1201,20 @@ function PaymentForm(props: {
         {confirmCancel && qpayHeld ? (
           <p role="alert" className="rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning">
             {t('posKiosk.pay.qpay.cancelWarn')}
+          </p>
+        ) : null}
+
+        {step === 'rows' && !waiting && status ? (
+          <p
+            role="status"
+            className={cn(
+              'rounded-xl px-4 py-2.5 text-[0.9375rem] font-medium',
+              status.tone === 'ready'
+                ? 'bg-success-soft text-success'
+                : 'bg-warning-soft text-warning',
+            )}
+          >
+            {status.text}
           </p>
         ) : null}
 
@@ -1185,6 +1295,11 @@ function Figure(props: {
 function CustomerSection(props: {
   customer: EdgeCustomer | null;
   onChange: (customer: EdgeCustomer | null) => void;
+  /**
+   * The row has a credit amount: the customers show before anything is typed (owner
+   * 2026-11-04). A credit row with no amount yet keeps only the search, so the payment stays short.
+   */
+  browse: boolean;
 }) {
   const { t } = useTranslation();
   const { client } = useKiosk();
@@ -1202,12 +1317,12 @@ function CustomerSection(props: {
       ? t('posKiosk.pay.credit.unlimited')
       : t('posKiosk.pay.credit.available', { amount: formatTugrik(customer.available) });
   return (
-    <section aria-labelledby="pay-customer-title" className="space-y-2 rounded-xl bg-canvas p-3">
+    <section aria-labelledby="pay-customer-title" className="space-y-2">
       <h3
         id="pay-customer-title"
-        className="flex items-center gap-2 text-[0.9375rem] font-semibold"
+        className="flex items-center gap-2 text-[0.8125rem] font-semibold text-muted-foreground"
       >
-        <User aria-hidden className="size-5 text-primary" />
+        <User aria-hidden className="size-4 text-primary" />
         {t('posKiosk.pay.credit.title')}
       </h3>
       {props.customer ? (
@@ -1251,10 +1366,11 @@ function CustomerSection(props: {
           {found.data && found.data.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('posKiosk.pay.credit.none')}</p>
           ) : null}
-          {found.data && found.data.length > 0 ? (
+          {found.data && found.data.length > 0 && (props.browse || q.trim() !== '') ? (
             <ul
               aria-label={t('posKiosk.pay.credit.title')}
-              className="max-h-64 space-y-1 overflow-y-auto"
+              // Four customers in sight; the search narrows the rest (the dialog stays short).
+              className="max-h-44 space-y-1 overflow-y-auto"
             >
               {found.data.map((customer) => (
                 <li key={customer.id}>
@@ -1262,11 +1378,11 @@ function CustomerSection(props: {
                     type="button"
                     disabled={customer.creditHold}
                     onClick={() => props.onChange(customer)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-input bg-background px-3 py-2 text-left hover:bg-muted disabled:opacity-60"
+                    className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-input bg-background px-3 py-1.5 text-left hover:bg-muted disabled:opacity-60"
                   >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{customer.name}</span>
-                      <span className="block font-mono text-xs text-muted-foreground">
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-medium">{customer.name}</span>
+                      <span className="ml-2 font-mono text-xs text-muted-foreground">
                         {customer.code}
                         {customer.phone ? ` · ${customer.phone}` : ''}
                       </span>

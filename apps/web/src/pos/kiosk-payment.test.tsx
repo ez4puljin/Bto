@@ -122,6 +122,43 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
     });
   });
 
+  it('says what is missing, tops up a type pressed again, and an empty credit row asks nothing', async () => {
+    const { edge, user, pay } = await openPayment();
+    const status = () => within(pay).getByRole('status');
+    expect(status()).toHaveTextContent(k.pay.status.ready);
+    const cash = within(pay).getByLabelText(amountOf('Бэлэн'));
+    await user.clear(cash);
+    await user.type(cash, '3000');
+    expect(status()).toHaveTextContent('4,000₮');
+    expect(within(pay).getByRole('button', { name: k.pay.print })).toBeDisabled();
+    await user.click(typeButton(pay, 'Шилжүүлэг'));
+    const transfer = within(pay).getByLabelText(amountOf('Шилжүүлэг'));
+    await user.clear(transfer);
+    await user.type(transfer, '1000');
+    expect(status()).toHaveTextContent('3,000₮');
+    // Pressed again, the transfer's own row takes what is left: no second transfer row.
+    await user.click(typeButton(pay, 'Шилжүүлэг'));
+    expect(within(pay).getAllByLabelText(amountOf('Шилжүүлэг'))).toHaveLength(1);
+    expect(transfer).toHaveValue('4000');
+    // Nothing left: credit opens empty, asks no customer and keeps the VAT receipt.
+    await user.click(typeButton(pay, 'Зээл'));
+    expect(within(pay).getByLabelText(amountOf('Зээл'))).toHaveValue('');
+    expect(within(pay).queryByText(k.pay.receiptChoice.noVat)).toBeNull();
+    expect(status()).toHaveTextContent(k.pay.status.ready);
+    await user.click(within(pay).getByRole('button', { name: k.pay.print }));
+    await user.click(within(pay).getByRole('button', { name: k.pay.receiptChoice.B2C }));
+    await screen.findByRole('dialog', { name: k.receipt.title });
+    const sale = edge.callsTo('POST /sales')[0]?.body as EdgeSaleRequest;
+    expect(sale).toMatchObject({
+      receiptType: 'B2C',
+      customerId: null,
+      tenders: [
+        { kind: 'CASH', paymentTypeId: 1, amount: '3000.00', tendered: '3000.00' },
+        { kind: 'TRANSFER', paymentTypeId: 3, amount: '4000.00' },
+      ],
+    });
+  });
+
   it('swaps the whole amount to the type pressed with 1–9; a card asks no terminal', async () => {
     const { edge, user, pay } = await openPayment();
     await user.keyboard('2');
@@ -171,6 +208,7 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
     expect(typeButton(pay, 'Зээл')).toBeDisabled();
     expect(within(pay).getByText(k.pay.receiptChoice.noVat)).toBeInTheDocument();
     expect(within(pay).getByRole('button', { name: k.pay.print })).toBeDisabled();
+    expect(within(pay).getByRole('status')).toHaveTextContent(k.pay.status.customer);
     // The customers show before anything is typed (owner 2026-11-04), then narrow as it is.
     expect(
       await within(pay).findByRole('button', { name: /Туршилтын дэлгүүр/ }),
