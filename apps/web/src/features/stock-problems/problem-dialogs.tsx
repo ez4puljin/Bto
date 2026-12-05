@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useIssueExpenseTypes } from '@/features/inventory/api';
@@ -175,40 +176,15 @@ export function ZeroOutDialog(props: { row: StockProblem; onDone: () => void }) 
   );
 }
 
-/** «Тохиргоо»: a warehouse's fixed customer and expense type, for what leaves its list as a shortage. */
-export function SettingsDialog(props: { warehouseId: number | undefined; onDone: () => void }) {
-  const { t } = useTranslation();
-  const settings = useStockProblemSettings();
-  const rows = settings.data ?? [];
-  const [chosen, setChosen] = useState<number | undefined>(props.warehouseId);
-  const current = rows.find((row) => row.warehouseId === chosen) ?? rows[0];
-  return (
-    <DialogContent closeLabel={t('common.close')} size="lg">
-      <DialogHeader>
-        <DialogTitle>{t('stockProblems.page.settingsDialog.title')}</DialogTitle>
-        <DialogDescription>{t('stockProblems.page.settingsDialog.text')}</DialogDescription>
-      </DialogHeader>
-      <FormField label={t('stockProblems.page.settingsDialog.warehouse')} htmlFor="sp-warehouse">
-        <NativeSelect
-          id="sp-warehouse"
-          value={current?.warehouseId ?? ''}
-          onChange={(event) => setChosen(Number.parseInt(event.target.value, 10))}
-        >
-          {rows.map((row) => (
-            <option key={row.warehouseId} value={row.warehouseId}>
-              {row.warehouseName}
-            </option>
-          ))}
-        </NativeSelect>
-      </FormField>
-      {current ? (
-        <SettingsForm key={current.warehouseId} setting={current} onDone={props.onDone} />
-      ) : null}
-    </DialogContent>
-  );
-}
-
-function SettingsForm(props: { setting: StockProblemSettings; onDone: () => void }) {
+/**
+ * «Тохиргоо» of one warehouse: the customer and the account its shortages are written to; the
+ * box copies the same pair to every other warehouse at once.
+ */
+export function SettingsDialog(props: {
+  setting: StockProblemSettings;
+  others: readonly StockProblemSettings[];
+  onDone: () => void;
+}) {
   const { t } = useTranslation();
   const { setting } = props;
   const mutations = useStockProblemMutations();
@@ -220,48 +196,66 @@ function SettingsForm(props: { setting: StockProblemSettings; onDone: () => void
       : null,
   );
   const [typeId, setTypeId] = useState<number | null>(setting.expenseTypeId);
+  const [toAll, setToAll] = useState(false);
   const choices = (types.data ?? []).filter((type) => type.active || type.id === typeId);
   const submit = () =>
     void action.run(async () => {
-      await mutations.saveSettings.mutateAsync({
-        warehouseId: setting.warehouseId,
-        customerId: customer?.id ?? null,
-        expenseTypeId: typeId,
-      });
+      const targets = [setting, ...(toAll ? props.others : [])];
+      for (const target of targets) {
+        await mutations.saveSettings.mutateAsync({
+          warehouseId: target.warehouseId,
+          customerId: customer?.id ?? null,
+          expenseTypeId: typeId,
+        });
+      }
       toast.success(t('stockProblems.page.settingsDialog.saved'));
       props.onDone();
     });
   return (
-    <form
-      className="space-y-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!mutations.saveSettings.isPending) submit();
-      }}
-    >
-      <ProblemAlert problem={action.problem} />
-      <FormField label={t('stockProblems.page.settingsDialog.customer')} htmlFor="sp-customer">
-        <CustomerPicker id="sp-customer" value={customer} onChange={setCustomer} />
-      </FormField>
-      <FormField label={t('stockProblems.page.settingsDialog.expenseType')} htmlFor="sp-type">
-        <NativeSelect
-          id="sp-type"
-          value={typeId ?? ''}
-          onChange={(event) =>
-            setTypeId(event.target.value === '' ? null : Number.parseInt(event.target.value, 10))
-          }
-        >
-          <option value="">{t('stockProblems.page.settingsDialog.pickType')}</option>
-          {choices.map((type) => (
-            <option key={type.id} value={type.id}>
-              {type.active
-                ? type.name
-                : t('stockProblems.page.settingsDialog.retired', { name: type.name })}
-            </option>
-          ))}
-        </NativeSelect>
-      </FormField>
-      <DialogFormFooter pending={mutations.saveSettings.isPending} onCancel={props.onDone} />
-    </form>
+    <DialogContent closeLabel={t('common.close')} size="lg">
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!mutations.saveSettings.isPending) submit();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {t('stockProblems.page.settingsDialog.editTitle', { name: setting.warehouseName })}
+          </DialogTitle>
+          <DialogDescription>{t('stockProblems.page.settingsDialog.text')}</DialogDescription>
+        </DialogHeader>
+        <ProblemAlert problem={action.problem} />
+        <FormField label={t('stockProblems.page.settingsDialog.customer')} htmlFor="sp-customer">
+          <CustomerPicker id="sp-customer" value={customer} onChange={setCustomer} searchFirst />
+        </FormField>
+        <FormField label={t('stockProblems.page.settingsDialog.expenseType')} htmlFor="sp-type">
+          <NativeSelect
+            id="sp-type"
+            value={typeId ?? ''}
+            onChange={(event) =>
+              setTypeId(event.target.value === '' ? null : Number.parseInt(event.target.value, 10))
+            }
+          >
+            <option value="">{t('stockProblems.page.settingsDialog.pickType')}</option>
+            {choices.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.active
+                  ? type.name
+                  : t('stockProblems.page.settingsDialog.retired', { name: type.name })}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
+        {props.others.length > 0 ? (
+          <label className="flex items-center gap-2.5 text-sm touch:min-h-11">
+            <Checkbox checked={toAll} onCheckedChange={(checked) => setToAll(checked === true)} />
+            {t('stockProblems.page.settingsDialog.toAll', { count: props.others.length })}
+          </label>
+        ) : null}
+        <DialogFormFooter pending={mutations.saveSettings.isPending} onCancel={props.onDone} />
+      </form>
+    </DialogContent>
   );
 }
