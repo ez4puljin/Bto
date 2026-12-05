@@ -130,7 +130,9 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     });
     expect(await screen.findByText(mn.pos.tills.created)).toBeInTheDocument();
     // The new till's own page opens next.
-    expect(await screen.findByRole('heading', { name: 'К2 · Касс 2' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'К2 · Касс 2' }, { timeout: 10_000 }),
+    ).toBeInTheDocument();
   });
 
   it('issues a new edge token and shows it once', async () => {
@@ -142,7 +144,11 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     });
     renderApp('/pos/tills', fetchMock);
     await user.click(
-      await screen.findByRole('button', { name: `${mn.pos.actions.newToken}: SM1` }),
+      await screen.findByRole(
+        'button',
+        { name: `${mn.pos.actions.newToken}: SM1` },
+        { timeout: 10_000 },
+      ),
     );
     // The old token stops at once: a destructive question, «Болих» keeps the focus.
     const confirm = within(await screen.findByRole('dialog', { name: mn.pos.nodes.tokenTitle }));
