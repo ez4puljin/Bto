@@ -52,6 +52,7 @@ import {
   type MarkupRuleInput,
   type SupplierSettings,
   type SupplierState,
+  useRepriceSupplier,
   useSaveSupplierSettings,
   useSupplierDashboard,
   useSupplierSettings,
@@ -386,6 +387,7 @@ function SettingsEditor(props: {
   const { saved, onDirty } = props;
   const canSave = useHasPermission('pricing.manage');
   const mutation = useSaveSupplierSettings(saved.supplierId);
+  const reprice = useRepriceSupplier(saved.supplierId);
   const action = useAction();
   const [enabled, setEnabled] = useState(saved.version === 0 ? true : saved.enabled);
   const [rules, setRules] = useState<DraftRule[]>(() => saved.rules.map(draftOf));
@@ -509,6 +511,27 @@ function SettingsEditor(props: {
             />
             {t('pricing.supplierSettings.enabled')}
           </label>
+          {canSave && saved.version > 0 ? (
+            <Button
+              variant="outline"
+              pending={reprice.isPending}
+              disabled={dirty || pending || !saved.enabled}
+              title={t('pricing.supplierSettings.repriceHint')}
+              onClick={() => {
+                reprice.mutate(undefined, {
+                  onSuccess: (result) =>
+                    toast.success(
+                      t('pricing.supplierSettings.repriced', {
+                        changed: formatCount(result.changed),
+                      }),
+                    ),
+                  onError: () => toast.warning(t('pricing.supplierSettings.repriceFailed')),
+                });
+              }}
+            >
+              {t('pricing.supplierSettings.reprice')}
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={props.onBack}>
             {t('pricing.supplierSettings.toDashboard')}
           </Button>
