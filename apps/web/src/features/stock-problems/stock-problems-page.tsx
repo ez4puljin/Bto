@@ -1,4 +1,3 @@
-import { Settings } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
@@ -6,7 +5,6 @@ import { useHasPermission } from '@/app/auth-context';
 import { EmptyState, SegmentedControl } from '@/components/list';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
-import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
@@ -14,28 +12,30 @@ import { cn } from '@/lib/utils';
 import {
   type StockProblem,
   type StockProblemWarehouse,
+  useStockProblemSettings,
   useStockProblemWarehouses,
   useStockProblems,
 } from './api';
-import { LegitDialog, SettingsDialog, ZeroOutDialog } from './problem-dialogs';
+import { LegitDialog, ZeroOutDialog } from './problem-dialogs';
 import { ProblemList, type RowAction } from './problem-list';
+import { SettingsTab } from './settings-tab';
 import { SheetsTab } from './sheets-tab';
 
-const TABS = ['list', 'sheets'] as const;
+const TABS = ['list', 'sheets', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
- * «Агуулах → Асуудалтай бараа» (ADR-0230): per warehouse the products whose stock the system got
- * wrong, and the morning sheets that settle them.
+ * «Агуулах → Үлдэгдлийн хяналт» (ADR-0230): per warehouse the products whose stock the system got
+ * wrong, the morning sheets that settle them, and every warehouse's customer and account.
  */
 export function StockProblemsPage() {
   const { t } = useTranslation();
   const canManage = useHasPermission('problems.manage');
   const [params] = useSearchParams();
   const setParam = useSetParam();
-  const tab: Tab = params.get('tab') === 'sheets' ? 'sheets' : 'list';
+  const asked = params.get('tab');
+  const tab: Tab = TABS.find((value) => value === asked) ?? 'list';
   const warehouses = useStockProblemWarehouses();
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const wanted = Number.parseInt(params.get('w') ?? '', 10);
   const all = warehouses.data ?? [];
   const current = all.find((entry) => entry.warehouseId === wanted) ?? all[0];
@@ -45,25 +45,7 @@ export function StockProblemsPage() {
       <PageHeader
         title={t('stockProblems.title')}
         description={t('stockProblems.page.description')}
-        actions={
-          canManage ? (
-            <Button variant="outline" onClick={() => setSettingsOpen(true)}>
-              <Settings />
-              {t('stockProblems.page.settings')}
-            </Button>
-          ) : null
-        }
       />
-      {canManage ? (
-        <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-          {settingsOpen ? (
-            <SettingsDialog
-              warehouseId={current?.warehouseId}
-              onDone={() => setSettingsOpen(false)}
-            />
-          ) : null}
-        </Dialog>
-      ) : null}
       <SegmentedControl
         name={t('stockProblems.page.tabsName')}
         options={TABS}
@@ -83,8 +65,10 @@ export function StockProblemsPage() {
           canManage={canManage}
           onPick={(id) => setParam('w', String(id))}
         />
-      ) : (
+      ) : tab === 'sheets' ? (
         <SheetsTab warehouses={all} canManage={canManage} />
+      ) : (
+        <SettingsTab canManage={canManage} />
       )}
     </div>
   );
@@ -99,6 +83,8 @@ function ListTab(props: {
   const { t } = useTranslation();
   const { current } = props;
   const list = useStockProblems(current?.warehouseId);
+  const settings = useStockProblemSettings();
+  const settingOf = (id: number) => settings.data?.find((row) => row.warehouseId === id);
   const [dialog, setDialog] = useState<{ row: StockProblem; action: RowAction } | null>(null);
   return (
     <>
@@ -131,7 +117,14 @@ function ListTab(props: {
                   {t('stockProblems.group.CUT')}: <b className="font-mono">{warehouse.cutCount}</b>
                 </span>
               </span>
-              {warehouse.settingsReady ? null : (
+              {warehouse.settingsReady ? (
+                <span className="truncate text-xs text-muted-foreground">
+                  {t('stockProblems.page.writtenTo', {
+                    customer: settingOf(warehouse.warehouseId)?.customerName ?? '',
+                    account: settingOf(warehouse.warehouseId)?.expenseTypeName ?? '',
+                  })}
+                </span>
+              ) : (
                 <span className="text-xs text-warning">
                   {t('stockProblems.page.settingsNotReady')}
                 </span>
