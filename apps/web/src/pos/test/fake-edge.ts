@@ -7,6 +7,8 @@ import {
   type EdgeHealth,
   type EdgePrintableReceipt,
   type EdgeProductHit,
+  type EdgeQpayInvoice,
+  type EdgeQpayInvoiceRequest,
   type EdgeQuoteRequest,
   type EdgeQuoteResponse,
   type EdgeReceipt,
@@ -357,3 +359,72 @@ export function fakeEdge(routes: Record<string, EdgeHandler>) {
 }
 
 export type FakeEdge = ReturnType<typeof fakeEdge>;
+
+/**
+ * ADR-0290: the edge's QPay routes over a fake centre (no QPay anywhere): an invoice is PENDING
+ * until the test calls `pay`; `cancel` of a paid one answers 409 `POS_QPAY_ALREADY_PAID`.
+ */
+export function qpayRoutes() {
+  const invoices = new Map<string, EdgeQpayInvoice>();
+  const idOf = (call: EdgeCall) => call.path.split('/')[3] ?? '';
+  const found = (call: EdgeCall, change?: (invoice: EdgeQpayInvoice) => Response | null) => {
+    const invoice = invoices.get(idOf(call));
+    if (!invoice) return problem('NOT_FOUND', 404);
+    return change?.(invoice) ?? json(invoice);
+  };
+  const routes: Record<string, EdgeHandler> = {
+    'POST /qpay/invoices': (call) => {
+      const body = call.body as EdgeQpayInvoiceRequest;
+      const known = invoices.get(body.clientId);
+      if (known) return json(known);
+      const invoice: EdgeQpayInvoice = {
+        clientId: body.clientId,
+        tillCode: TILL.code,
+        paymentTypeId: body.paymentTypeId,
+        amount: body.amount,
+        status: 'PENDING',
+        qrText: `0002010102121531279404962794049600022310027138152${invoices.size}`,
+        shortUrl: `https://s.qpay.mn/test${invoices.size}`,
+        urls: [],
+        paidAmount: null,
+        paidAt: null,
+        checkedAt: null,
+        createdAt: '2026-12-05T03:00:00.000Z',
+        usedBySaleClientId: null,
+        errorCode: null,
+      };
+      invoices.set(body.clientId, invoice);
+      return json(invoice);
+    },
+    'GET /qpay/unused': () =>
+      json(
+        [...invoices.values()].filter(
+          (invoice) => invoice.status === 'PAID' && invoice.usedBySaleClientId === null,
+        ),
+      ),
+    'GET /qpay/invoices/:id': (call) => found(call),
+    'POST /qpay/invoices/:id/check': (call) => found(call),
+    'POST /qpay/invoices/:id/cancel': (call) =>
+      found(call, (invoice) => {
+        if (invoice.status === 'PAID') return problem('POS_QPAY_ALREADY_PAID', 409);
+        const cancelled: EdgeQpayInvoice = { ...invoice, status: 'CANCELLED' };
+        invoices.set(invoice.clientId, cancelled);
+        return json(cancelled);
+      }),
+  };
+  return {
+    routes,
+    invoices,
+    /** The customer paid the invoice: the centre's payment check now shows it PAID. */
+    pay(clientId: string) {
+      const invoice = invoices.get(clientId);
+      if (!invoice) throw new Error(`no QPay invoice ${clientId}`);
+      invoices.set(clientId, {
+        ...invoice,
+        status: 'PAID',
+        paidAmount: invoice.amount,
+        paidAt: '2026-12-05T03:01:00.000Z',
+      });
+    },
+  };
+}

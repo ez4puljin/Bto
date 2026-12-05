@@ -21,6 +21,9 @@ const HIDDEN_PUBLIC_ROUTES = [
   'POST /api/v1/facebook/webhook',
   // The newest APK by its own name, cached by Cloudflare (PR 111): a download, not an API operation.
   'GET /api/v1/app-releases/:variant/apk/:fileName',
+  // QPay's callback (ADR-0290): a secret token in the path, it only starts a payment check.
+  'GET /api/v1/pos/qpay/callback/:token',
+  'POST /api/v1/pos/qpay/callback/:token',
 ];
 
 interface Operation {

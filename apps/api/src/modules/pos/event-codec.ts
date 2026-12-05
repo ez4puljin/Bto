@@ -285,6 +285,7 @@ function decodeSale(json: Json): SaleDoc {
         rrn: optStr(tender.rrn),
         maskedPan: optStr(tender.maskedPan),
         voucherCode: optStr(tender.voucherCode),
+        qpayClientId: optStr(tender.qpayClientId),
       };
     }),
     vouchers: (Array.isArray(json.vouchers) ? json.vouchers : []).map((raw) => {

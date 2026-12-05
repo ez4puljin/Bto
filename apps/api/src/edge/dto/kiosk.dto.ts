@@ -96,6 +96,15 @@ export class TenderDto {
   @IsOptional() @IsString() @MaxLength(32) rrn?: string | null;
   /** ADR-0208: the approved card charge this tender is. */
   @IsOptional() @IsUUID() cardAttemptId?: string | null;
+  /** ADR-0290: the paid QPay invoice this tender is. */
+  @IsOptional() @IsUUID() qpayClientId?: string | null;
+}
+
+/** ADR-0290: a QPay invoice for the till; the same client id answers the same invoice. */
+export class QpayInvoiceDto {
+  @IsUUID() clientId: string;
+  @IsInt() @Min(1) paymentTypeId: number;
+  @Matches(MONEY) amount: string;
 }
 
 /** ADR-0208: a card charge about to be asked of the till's terminal. */

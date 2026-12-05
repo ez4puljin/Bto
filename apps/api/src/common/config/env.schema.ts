@@ -102,6 +102,17 @@ export const EnvSchema = z.object({
   ELEVENLABS_API_KEY: unsetWhenEmpty(z.string().trim().min(1)),
   ELEVENLABS_AGENT_ID: unsetWhenEmpty(z.string().trim().min(1)),
   /**
+   * QPay Merchant v2 at the supermarket till (ADR-0290), api only: the base URL
+   * (https://merchant.qpay.mn, or the sandbox), the merchant's client id and secret (a secret like
+   * JWT_SECRET: never logged, sent only to QPay), the invoice code QPay gave, and the public https
+   * base QPay calls back on (e.g. https://app.puljika.site). Without all five QPay is off.
+   */
+  QPAY_BASE_URL: unsetWhenEmpty(z.url({ protocol: /^https?$/ })),
+  QPAY_CLIENT_ID: unsetWhenEmpty(z.string().trim().min(1)),
+  QPAY_CLIENT_SECRET: unsetWhenEmpty(z.string().trim().min(1)),
+  QPAY_INVOICE_CODE: unsetWhenEmpty(z.string().trim().min(1)),
+  QPAY_CALLBACK_BASE_URL: unsetWhenEmpty(z.url({ protocol: /^https?$/ })),
+  /**
    * Seals the provider key saved on the settings screen (ADR-0162): 32 random bytes in base64, a
    * secret like JWT_SECRET, api only. Without it a key can only come from LLM_API_KEY.
    */

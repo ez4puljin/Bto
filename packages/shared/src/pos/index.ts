@@ -8,7 +8,7 @@ import { Decimal, type DecimalInput, toMoney } from '../money';
  */
 
 /**
- * How a sale is paid at the till; no QPay (ADR-0080, SPEC §6.6 #4). CREDIT (ADR-0109) is the part a
+ * How a sale is paid at the till (SPEC §6.6 #4); QPay is paid as a TRANSFER (ADR-0290). CREDIT (ADR-0109) is the part a
  * registered customer owes: the centre invoices it, and the sale carries no e-Barimt. TRANSFER
  * (ADR-0111) is a bank transfer the cashier saw arrive in the store's account. VOUCHER (ADR-0110)
  * is a partner voucher's part: the centre bills the partner its face value. POINTS (ADR-0112) is
@@ -19,10 +19,23 @@ export type TenderKind = (typeof TENDER_KINDS)[number];
 
 /**
  * The kinds an admin's payment type may have (ADR-0111); VOUCHER comes only from a scanned code and
- * POINTS only from a member's card (ADR-0112).
+ * POINTS only from a member's card (ADR-0112). QPAY (ADR-0290) is QPay at the supermarket till
+ * only: the till shows its QR, and its tender is a TRANSFER confirmed by QPay's payment check.
  */
-export const PAYMENT_TYPE_KINDS = ['CASH', 'CARD', 'TRANSFER', 'CREDIT'] as const;
+export const PAYMENT_TYPE_KINDS = ['CASH', 'CARD', 'TRANSFER', 'CREDIT', 'QPAY'] as const;
 export type PaymentTypeKind = (typeof PAYMENT_TYPE_KINDS)[number];
+
+/** The tender kind a payment type's tenders carry (ADR-0290: a QPay tender is a TRANSFER). */
+export function tenderKindOfPaymentType(kind: PaymentTypeKind): TenderKind {
+  return kind === 'QPAY' ? 'TRANSFER' : kind;
+}
+
+/**
+ * A QPay invoice the centre made for a till (ADR-0290): PENDING until QPay's payment check shows it
+ * paid (PAID), cancelled by the cashier (CANCELLED), or never made at QPay (FAILED).
+ */
+export const QPAY_INVOICE_STATUSES = ['PENDING', 'PAID', 'CANCELLED', 'FAILED'] as const;
+export type QpayInvoiceStatus = (typeof QPAY_INVOICE_STATUSES)[number];
 
 /**
  * The bank card terminal a CARD payment type drives from the till (ADR-0208): KHAN is Khan Bank's
@@ -182,6 +195,8 @@ export const POS_LIMITS = {
   defaultSnapshotIntervalSec: 60,
   minSnapshotIntervalSec: 10,
   maxSnapshotIntervalSec: 3_600,
+  /** ADR-0290: one QPay payment check per invoice at most this often (the cashier's button). */
+  qpayCheckThrottleMs: 5_000,
 } as const;
 
 /** A till's code as it is printed: capitals (Latin or Cyrillic), digits and dashes, 1–8 long. */

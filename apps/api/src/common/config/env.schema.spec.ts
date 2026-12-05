@@ -147,4 +147,28 @@ describe('parseEnv', () => {
       expect(parseEnv({ ...base, LLM_PROVIDER: 'openai' }, 'worker').LLM_PROVIDER).toBe('openai');
     });
   });
+
+  it('reads QPay (ADR-0290) as optional, empty values unset, URLs checked', () => {
+    const blank = parseEnv(
+      { ...base, QPAY_BASE_URL: '', QPAY_CLIENT_SECRET: '', QPAY_CALLBACK_BASE_URL: '' },
+      'api',
+    );
+    expect(blank).toMatchObject({ QPAY_BASE_URL: undefined, QPAY_CLIENT_SECRET: undefined });
+    expect(
+      parseEnv(
+        {
+          ...base,
+          QPAY_BASE_URL: 'https://merchant-sandbox.qpay.mn',
+          QPAY_CLIENT_ID: 'TEST_MERCHANT',
+          QPAY_CLIENT_SECRET: 'not-a-real-secret',
+          QPAY_INVOICE_CODE: 'TEST_INVOICE',
+          QPAY_CALLBACK_BASE_URL: 'https://bto.test',
+        },
+        'api',
+      ),
+    ).toMatchObject({ QPAY_CLIENT_ID: 'TEST_MERCHANT', QPAY_INVOICE_CODE: 'TEST_INVOICE' });
+    expect(() => parseEnv({ ...base, QPAY_BASE_URL: 'merchant.qpay.mn' }, 'api')).toThrow(
+      'QPAY_BASE_URL',
+    );
+  });
 });

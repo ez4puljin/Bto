@@ -6,6 +6,7 @@ import {
   type PaymentTypeKind,
   type CardTerminal,
   type PaymentHandover,
+  tenderKindOfPaymentType,
 } from '@tugeel/shared/pos';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
@@ -45,8 +46,8 @@ export interface PaymentTypesInput {
  * The ways to pay the admin offers at the till (ADR-0111): cash, a bank's card terminal, a bank
  * transfer, credit — named by the admin and listed in its order, carried to the edge in the
  * snapshot. Saved as a whole list; a type is never deleted (tenders name it) but made INACTIVE,
- * and a type keeps its kind once made. At most one active CASH and one active CREDIT type; one
- * active CASH type is needed (returns pay back in cash).
+ * and a type keeps its kind once made. At most one active CASH, one active CREDIT and one active
+ * QPAY type (ADR-0290); one active CASH type is needed (returns pay back in cash).
  */
 /** The owner's first types (2026-10-27), as migration 0050 seeds them for an existing database. */
 const FIRST_TYPES: readonly { name: string; kind: PaymentTypeKind }[] = [
@@ -108,7 +109,9 @@ export class PosPaymentTypesService implements OnApplicationBootstrap {
       .map((type) => ({
         id: type.id,
         name: type.name,
-        kind: type.kind,
+        // ADR-0290: a QPay type reaches the till as a TRANSFER type marked `qpay`.
+        kind: tenderKindOfPaymentType(type.kind),
+        ...(type.kind === 'QPAY' ? { qpay: true as const } : {}),
         // Only when set: a snapshot without terminals keeps its version.
         ...(type.terminal ? { terminal: type.terminal } : {}),
         ...(type.handover ? { handover: type.handover } : {}),
@@ -165,6 +168,7 @@ export class PosPaymentTypesService implements OnApplicationBootstrap {
     });
     if (activeOf('CASH') !== 1) throw invalid('types', 'cash', 'exactly one active cash type');
     if (activeOf('CREDIT') > 1) throw invalid('types', 'credit', 'at most one active credit type');
+    if (activeOf('QPAY') > 1) throw invalid('types', 'qpay', 'at most one active QPay type');
     await inTransaction(this.db, async (tx) => {
       const before = await this.list(tx);
       const known = new Map(before.map((type) => [type.id, type]));

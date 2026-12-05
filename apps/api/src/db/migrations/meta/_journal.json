@@ -1072,6 +1072,13 @@
       "when": 1796449720883,
       "tag": "0158_pos_till_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1796450090554,
+      "tag": "0159_pos_qpay",
+      "breakpoints": true
     }
   ]
 }

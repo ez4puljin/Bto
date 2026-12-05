@@ -10,6 +10,7 @@ import {
   POS_LIMITS,
   refundSplit,
   saleTotals,
+  tenderKindOfPaymentType,
   tendersTotal,
   voucherSaleRefundable,
   withinReturnWindow,
@@ -62,6 +63,7 @@ import { PosCustomersService } from './pos-customers.service';
 import { PosDayCountsService } from './pos-day-counts.service';
 import { PosLoyaltyService } from './pos-loyalty.service';
 import { PosPaymentTypesService } from './pos-payment-types.service';
+import { PosQpayService } from './pos-qpay.service';
 import type { EdgeNode } from './pos-edge-nodes.service';
 import { PosSettingsService } from './pos-settings.service';
 import { PosShiftsService } from './pos-shifts.service';
@@ -110,6 +112,7 @@ export class PosAcceptService {
     private readonly paymentTypes: PosPaymentTypesService,
     private readonly dayCounts: PosDayCountsService,
     private readonly loyalty: PosLoyaltyService,
+    private readonly qpay: PosQpayService,
     private readonly moduleRef: ModuleRef,
   ) {}
 
@@ -286,6 +289,8 @@ export class PosAcceptService {
     if (original) await this.checkVoucherRefund(tx, doc, original.sale);
     // ADR-0112: the bonus card member, locked after the codes, before the shelf.
     const member = await this.loyalty.lockForSaleInTx(tx, doc, original?.sale ?? null);
+    // ADR-0290: the QPay invoices that paid it, locked after the member, before the shelf.
+    const qpayInvoices = await this.qpay.lockForSaleInTx(tx, node.id, doc);
     const voucherTotal = doc.tenders
       .filter((tender) => tender.kind === 'VOUCHER')
       .reduce((sum, tender) => sum.plus(tender.amount), new Decimal(0));
@@ -444,6 +449,7 @@ export class PosAcceptService {
           tender.kind === 'VOUCHER' ? (voucherIds.get(tender.voucherCode ?? '') ?? null) : null,
       })),
     );
+    await this.qpay.markUsedInTx(tx, qpayInvoices, doc.clientId, sale.id);
     if (original) await this.takeBack(tx, original.lines, doc.lines);
 
     // ADR-0123: the goods leave (and come back onto) the till's own sales floor.
@@ -696,8 +702,21 @@ export class PosAcceptService {
       if (!type) {
         throw invalid(`tenders[${index}].paymentTypeId`, 'exists', 'a payment type of the store');
       }
-      if (type.kind !== tender.kind) {
+      if (tenderKindOfPaymentType(type.kind) !== tender.kind) {
         throw invalid(`tenders[${index}].paymentTypeId`, 'kind', `a ${tender.kind} payment type`);
+      }
+      // ADR-0290: a sale's QPay part is the paid invoice it names; nothing else names one.
+      if (type.kind === 'QPAY' && doc.kind === 'SALE' && tender.qpayClientId === null) {
+        throw new AppError('POS_QPAY_NOT_PAID', 'a QPay part names its paid invoice', {
+          amount: tender.amount.toFixed(2),
+        });
+      }
+      if (type.kind !== 'QPAY' && tender.qpayClientId !== null) {
+        throw invalid(
+          `tenders[${index}].qpayClientId`,
+          'kind',
+          'only a QPay part names an invoice',
+        );
       }
       const named = tender.paymentTypeName?.trim();
       names.set(type.id, named ? named.slice(0, POS_LIMITS.maxPaymentTypeName) : type.name);
@@ -866,6 +885,16 @@ export class PosAcceptService {
     });
     this.vouchers.checkShape(doc);
     this.loyalty.checkShape(doc);
+    // ADR-0290: a QPay invoice pays one TRANSFER part of a sale.
+    const qpays = doc.tenders.filter((tender) => tender.qpayClientId !== null);
+    qpays.forEach((tender) => {
+      if (doc.kind !== 'SALE' || tender.kind !== 'TRANSFER' || tender.paymentTypeId === null) {
+        throw invalid('tenders.qpayClientId', 'kind', 'a QPay invoice pays a sale’s transfer part');
+      }
+    });
+    if (new Set(qpays.map((tender) => tender.qpayClientId)).size !== qpays.length) {
+      throw invalid('tenders.qpayClientId', 'unique', 'a QPay invoice pays one part');
+    }
     const credits = doc.tenders.filter((tender) => tender.kind === 'CREDIT').length;
     if (credits > 1) throw invalid('tenders', 'credit', 'at most one CREDIT tender');
     if (credits > 0 !== (doc.customerId !== null)) {

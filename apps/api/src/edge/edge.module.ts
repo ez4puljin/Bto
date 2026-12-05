@@ -17,6 +17,7 @@ import { CashierPhotosService } from './services/cashier-photos.service';
 import { CentralClient } from './services/central.client';
 import { EdgeLinkService } from './services/edge-link.service';
 import { CardAttemptsService } from './services/card-attempts.service';
+import { QpayRelayService } from './services/qpay-relay.service';
 import { CheckoutService } from './services/checkout.service';
 import { CreditGate } from './services/credit-gate.service';
 import { CustomerStore } from './services/customer.store';
@@ -93,6 +94,7 @@ export class EdgeModule {
         CashierPhotosService,
         EdgeShiftsService,
         CardAttemptsService,
+        QpayRelayService,
         CheckoutService,
         EdgeVoidsService,
         EdgeParkedService,

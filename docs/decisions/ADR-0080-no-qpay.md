@@ -6,6 +6,7 @@
 | Date | 2026-10-18 |
 | Deciders | Owner, Claude (Claude Code session) |
 | Supersedes | ADR-0018 #1–#5, #7 and #8 (the QPay provider, payment intents, callback-then-check, the sweep, QR for large invoices, QR at the door, second QR providers); ADR-0018 #6 (bank statement import and matching in delivery 10, the Khan Bank gateway puller later) stands |
+| Superseded in part | by ADR-0290 (2026-12-05): #1 and #8 for the supermarket till only — QPay as a till payment type; everything else here stands |
 | Amends | ADR-0017 (the e-Barimt fallback is the certified relay vendor only; QPay `ebarimt_v3` is no longer an option), ADR-0060 (QPay is no longer "deferred"), ADR-0079 (the customer app has no payment screen) |
 
 ## Context

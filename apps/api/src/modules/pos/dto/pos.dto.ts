@@ -1149,6 +1149,15 @@ export class SaleDocTenderDto {
   @IsString()
   @Matches(VOUCHER_CODE_PATTERN)
   voucherCode?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'ADR-0290: the paid QPay invoice of a QPay type',
+  })
+  @IsOptional()
+  @IsUUID()
+  qpayClientId?: string | null;
 }
 
 @ApiSchema({ name: 'PosSaleDocVoucher' })
@@ -1447,6 +1456,19 @@ export class CreditCheckDto {
   pendingOnEdge: string;
 }
 
+/** ADR-0290: the edge asks a QPay invoice for a till (the shape of QpayInvoiceCreateWire). */
+@ApiSchema({ name: 'PosQpayInvoiceCreate' })
+export class QpayInvoiceCreateDto {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() clientId: string;
+  @ApiProperty()
+  @IsString()
+  @MaxLength(POS_LIMITS.maxTillCode)
+  tillCode: string;
+  @ApiProperty() @IsInt() @Min(1) paymentTypeId: number;
+  @ApiProperty() @IsInt() @Min(1) cashierUserId: number;
+  @ApiProperty({ example: '12000.00' }) @Matches(MONEY) amount: string;
+}
+
 @ApiSchema({ name: 'PosSyncBatch' })
 export class SyncBatchDto {
   @ApiProperty({ type: [SyncEventDto], description: 'In the order they happened' })
@@ -1547,9 +1569,14 @@ export class DevSaleLineDto {
   @ApiProperty({ example: '2' }) @IsString() @Matches(QTY) qty: string;
 }
 
+/** The test till pays without QPay (ADR-0290: a QPay part needs a paid invoice). */
+const DEV_TENDER_KINDS = ['CASH', 'CARD', 'TRANSFER', 'CREDIT'] as const;
+
 @ApiSchema({ name: 'PosDevTender' })
 export class DevTenderDto {
-  @ApiProperty({ enum: PAYMENT_TYPE_KINDS }) @IsIn(PAYMENT_TYPE_KINDS) kind: PaymentTypeKind;
+  @ApiProperty({ enum: DEV_TENDER_KINDS })
+  @IsIn(DEV_TENDER_KINDS)
+  kind: (typeof DEV_TENDER_KINDS)[number];
   @ApiProperty({ example: '12000' }) @IsString() @Matches(MONEY) amount: string;
   @ApiPropertyOptional({ type: String, nullable: true, example: '20000' })
   @IsOptional()

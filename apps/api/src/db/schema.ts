@@ -177,6 +177,7 @@ export {
   posLoyaltyMembers,
   posLoyaltyTiers,
   posPaymentTypes,
+  posQpayInvoices,
   posQuickButtons,
   posQuickGroups,
   posReceiptTemplates,

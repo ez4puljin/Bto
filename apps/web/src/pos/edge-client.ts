@@ -28,6 +28,8 @@ import {
   type EdgeParkRequest,
   type EdgePrintableReceipt,
   type EdgeProductHit,
+  type EdgeQpayInvoice,
+  type EdgeQpayInvoiceRequest,
   type EdgeQuickGroup,
   type EdgeQuoteRequest,
   type EdgeQuoteResponse,
@@ -333,6 +335,33 @@ export class EdgeClient {
 
   sale(body: EdgeSaleRequest) {
     return this.request<EdgePrintableReceipt>('POST', '/sales', { body });
+  }
+
+  // ADR-0290: QPay at the till. The centre makes and checks the invoice; the kiosk asks this edge.
+
+  /** A QPay invoice of the amount; a repeated `clientId` answers the same invoice. */
+  createQpayInvoice(body: EdgeQpayInvoiceRequest) {
+    return this.request<EdgeQpayInvoice>('POST', '/qpay/invoices', { body });
+  }
+
+  /** The invoice as the centre keeps it (QPay itself is not asked). */
+  qpayInvoice(clientId: string, signal?: AbortSignal) {
+    return this.request<EdgeQpayInvoice>('GET', `/qpay/invoices/${clientId}`, { signal });
+  }
+
+  /** The till's PAID QPay invoices no sale has used (offered to the next payment). */
+  unusedQpayInvoices(signal?: AbortSignal) {
+    return this.request<EdgeQpayInvoice[]>('GET', '/qpay/unused', { signal });
+  }
+
+  /** «Шалгах»: one payment check at QPay now. */
+  checkQpayInvoice(clientId: string) {
+    return this.request<EdgeQpayInvoice>('POST', `/qpay/invoices/${clientId}/check`);
+  }
+
+  /** «Цуцлах»: 409 `POS_QPAY_ALREADY_PAID` when the customer has paid it. */
+  cancelQpayInvoice(clientId: string) {
+    return this.request<EdgeQpayInvoice>('POST', `/qpay/invoices/${clientId}/cancel`);
   }
 
   // ADR-0208: the record around a charge on the till's card terminal.
