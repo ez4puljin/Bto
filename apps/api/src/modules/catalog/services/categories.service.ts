@@ -78,6 +78,16 @@ export class CategoriesService {
     }));
   }
 
+  /** Every category's name and parent, nothing else (walking the tree in memory). */
+  async tree(
+    executor: Db | Tx = this.db,
+  ): Promise<{ id: number; name: string; parentId: number | null }[]> {
+    return executor
+      .select({ id: categories.id, name: categories.name, parentId: categories.parentId })
+      .from(categories)
+      .orderBy(asc(categories.name), asc(categories.id));
+  }
+
   /**
    * Gives a top category its picture in «Bto300» (ADR-0092 #6), replacing an earlier one (marked
    * deleted). The upload is checked before the transaction, attached inside it.

@@ -1,0 +1,94 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Decimal } from '@tugeel/shared/money';
+import { sql } from 'drizzle-orm';
+import { DB } from '../../../common/db/db.tokens';
+import type { Db, Tx } from '../../../common/db/db.types';
+
+/** The delivery-note price a supplier's latest posted receipt carried for a product. */
+export interface LastReceivedPrice {
+  productId: number;
+  /** The printed amount and the base quantity it is for (ADR-0246 #3): amount / qtyBase a piece. */
+  amount: Decimal;
+  qtyBase: Decimal;
+  receiptId: number;
+  receiptNumber: string | null;
+  postedAt: Date;
+}
+
+/**
+ * Reads of posted receipts' printed prices for the supplier price settings (ADR-0286). The basis
+ * is the one a posting gives pricing: the printed pair, else the typed unit price for the line's
+ * unit, else the line amount for its base quantity; a free line without a printed pair has none.
+ */
+@Injectable()
+export class ReceiptPriceQueryService {
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  /** Each product's newest priced line among the supplier's posted receipts. */
+  async lastOfSupplier(
+    supplierId: number,
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, LastReceivedPrice>> {
+    const { rows } = await executor.execute<{
+      product_id: string;
+      amount: string;
+      qty_base: string;
+      receipt_id: string;
+      number: string | null;
+      posted_at: Date | string;
+    }>(sql`
+      SELECT DISTINCT ON (b.product_id)
+             b.product_id, b.amount, b.qty_base, b.receipt_id, b.number, b.posted_at
+      FROM (
+        SELECT l.id, l.product_id, r.id AS receipt_id, r.number, r.posted_at,
+               CASE WHEN l.printed_unit_price IS NOT NULL THEN l.printed_unit_price
+                    WHEN l.free_goods THEN NULL
+                    WHEN l.doc_unit_price IS NOT NULL THEN l.doc_unit_price
+                    WHEN l.doc_amount IS NOT NULL THEN l.doc_amount END AS amount,
+               CASE WHEN l.printed_unit_price IS NOT NULL THEN l.printed_price_factor
+                    WHEN l.free_goods THEN NULL
+                    WHEN l.doc_unit_price IS NOT NULL THEN l.factor_snapshot
+                    WHEN l.doc_amount IS NOT NULL THEN l.qty_base END AS qty_base
+        FROM goods_receipt_lines l
+        JOIN goods_receipts r ON r.id = l.receipt_id
+        WHERE r.supplier_id = ${supplierId} AND r.status = 'POSTED' AND l.qty_base > 0
+      ) b
+      WHERE b.amount IS NOT NULL AND b.qty_base > 0
+      ORDER BY b.product_id, b.posted_at DESC, b.id DESC
+    `);
+    return new Map(
+      rows.map((row) => {
+        const productId = Number.parseInt(row.product_id, 10);
+        return [
+          productId,
+          {
+            productId,
+            amount: new Decimal(row.amount),
+            qtyBase: new Decimal(row.qty_base),
+            receiptId: Number.parseInt(row.receipt_id, 10),
+            receiptNumber: row.number,
+            postedAt: new Date(row.posted_at),
+          },
+        ];
+      }),
+    );
+  }
+
+  /** Every (supplier, product) a posted receipt holds, each once. */
+  async receivedPairs(
+    supplierId: number | null = null,
+    executor: Db | Tx = this.db,
+  ): Promise<{ supplierId: number; productId: number }[]> {
+    const { rows } = await executor.execute<{ supplier_id: string; product_id: string }>(sql`
+      SELECT DISTINCT r.supplier_id, l.product_id
+      FROM goods_receipt_lines l
+      JOIN goods_receipts r ON r.id = l.receipt_id
+      WHERE r.status = 'POSTED' AND l.qty_base > 0
+        AND (${supplierId}::bigint IS NULL OR r.supplier_id = ${supplierId}::bigint)
+    `);
+    return rows.map((row) => ({
+      supplierId: Number.parseInt(row.supplier_id, 10),
+      productId: Number.parseInt(row.product_id, 10),
+    }));
+  }
+}

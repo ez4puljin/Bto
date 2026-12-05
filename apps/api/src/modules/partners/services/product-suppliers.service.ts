@@ -148,6 +148,17 @@ export class ProductSuppliersService {
     return rows;
   }
 
+  /** Every (supplier, product) link, or one supplier's (the supplier price settings, ADR-0286). */
+  async pairs(
+    supplierId: number | null = null,
+    executor: Db | Tx = this.db,
+  ): Promise<{ supplierId: number; productId: number }[]> {
+    return executor
+      .select({ supplierId: productSuppliers.supplierId, productId: productSuppliers.productId })
+      .from(productSuppliers)
+      .where(supplierId === null ? undefined : eq(productSuppliers.supplierId, supplierId));
+  }
+
   /** Main supplier per product, for receiving (inventory, week 3). */
   async mainSupplierOf(
     productIds: readonly number[],

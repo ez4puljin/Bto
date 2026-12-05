@@ -15,11 +15,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useWarehouses } from '@/features/identity/api';
 import { ProductSearch } from '@/features/inventory/shared';
-import { type PickedSupplier, SupplierPicker } from '@/features/partners/supplier-picker';
 import { problemFromError } from '@/lib/problem';
 import { ProductBasePrice, ReceiptPriceChanges } from './base-price-view';
 import { PriceProfilesPage } from './profile-pages';
-import { useLocationPriceRules, useSupplierPriceRules } from './supplier-pricing-api';
+import { useLocationPriceRules } from './supplier-pricing-api';
+import type { SupplierState } from './supplier-settings-api';
+import { SupplierDashboardView, SupplierSettingsView } from './supplier-settings-view';
 import { SupplierPriceRuleForm } from './supplier-price-rule-form';
 
 const TABS = ['suppliers', 'locations', 'products', 'profiles'] as const;
@@ -144,100 +145,30 @@ function Empty({ children }: { children: ReactNode }) {
   );
 }
 
+const SUPPLIER_STATES = ['FULL', 'PARTIAL', 'NONE'] as const;
+
+/** The dashboard, or the supplier the address names (`supplierId`); `state` narrows the list. */
 function SupplierRules({ onDirty }: { onDirty: (dirty: boolean) => void }) {
-  const { t } = useTranslation();
-  const canSave = useHasPermission('pricing.manage');
-  const query = useSupplierPriceRules();
-  const [chosen, setChosen] = useState<PickedSupplier | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const [next, setNext] = useState<PickedSupplier | null | undefined>(undefined);
-  const reportDirty = useCallback(
-    (value: boolean) => {
-      setDirty(value);
-      onDirty(value);
-    },
-    [onDirty],
-  );
-  const choose = (value: PickedSupplier | null) => {
-    if (dirty) setNext(value);
-    else setChosen(value);
-  };
-  const saved = query.data?.find((rule) => rule.supplierId === chosen?.id) ?? null;
-  return (
-    <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(18rem,0.85fr)_minmax(0,1.15fr)]">
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('pricing.settings.tabs.suppliers')}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <FormField label={t('inventory.receipts.supplier')} htmlFor="pricing-supplier">
-            {chosen ? (
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm">{chosen.name}</span>
-                <Button size="sm" variant="outline" onClick={() => choose(null)}>
-                  {t('pricing.settings.changeSupplier')}
-                </Button>
-              </div>
-            ) : (
-              <SupplierPicker id="pricing-supplier" value={null} onChange={choose} />
-            )}
-          </FormField>
-          <ProblemAlert problem={problemFromError(query.error)} onRetry={query.refetch} />
-          {query.isPending ? <p>{t('common.loading')}</p> : null}
-          {(query.data ?? []).map((rule) => (
-            <button
-              key={rule.supplierId}
-              type="button"
-              className="flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm hover:bg-accent"
-              onClick={() => {
-                if (chosen?.id !== rule.supplierId)
-                  choose({ id: rule.supplierId, name: rule.supplierName, code: '' });
-              }}
-            >
-              <span className="min-w-0 truncate">{rule.supplierName}</span>
-              <span className="shrink-0">
-                <Badge variant={rule.enabled ? 'success' : 'secondary'}>
-                  {t(rule.enabled ? 'pricing.settings.active' : 'pricing.settings.disabled')}
-                </Badge>
-              </span>
-            </button>
-          ))}
-          {query.data?.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t('pricing.settings.noSupplierRules')}</p>
-          ) : null}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="pt-4">
-          {chosen && query.isSuccess ? (
-            <SupplierPriceRuleForm
-              key={chosen.id}
-              kind="supplier"
-              targetId={chosen.id}
-              name={chosen.name}
-              saved={saved}
-              canSave={canSave}
-              onDirty={reportDirty}
-              reload={query.refetch}
-            />
-          ) : (
-            <Empty>{t('pricing.settings.pickSupplierHint')}</Empty>
-          )}
-        </CardContent>
-      </Card>
-      <ConfirmDialog
-        open={next !== undefined}
-        title={t('pricing.settings.unsavedTitle')}
-        description={t('pricing.settings.unsavedHint')}
-        confirmLabel={t('common.discard.confirm')}
-        onClose={() => setNext(undefined)}
-        onConfirm={() => {
-          setChosen(next ?? null);
-          setNext(undefined);
-          reportDirty(false);
-        }}
-      />
-    </div>
+  const [params, setParams] = useSearchParams();
+  const supplierId = positiveId(params.get('supplierId'));
+  const state = SUPPLIER_STATES.find((value) => value === params.get('state')) ?? null;
+  const list = (next: SupplierState | null) =>
+    setParams(next ? { tab: 'suppliers', state: next } : { tab: 'suppliers' });
+  return supplierId !== null ? (
+    <SupplierSettingsView
+      key={supplierId}
+      supplierId={supplierId}
+      onBack={() => list(state)}
+      onDirty={onDirty}
+    />
+  ) : (
+    <SupplierDashboardView
+      state={state}
+      onState={list}
+      onOpen={(id) =>
+        setParams({ tab: 'suppliers', supplierId: String(id), ...(state ? { state } : {}) })
+      }
+    />
   );
 }
 

@@ -221,6 +221,62 @@ export class PriceProfilesService {
     return this.get(id);
   }
 
+  /**
+   * The profile that carries exactly these values on `date`, made when none does (ADR-0286): a
+   * supplier line's supermarket part reaches tills, quotes and labels as an ordinary profile. Its
+   * name says its values; a live profile of that name whose values were changed by hand is passed
+   * over for the next free name.
+   */
+  async ensureForValuesInTx(
+    tx: Tx,
+    actor: Actor,
+    values: PriceProfileValues,
+    date: string,
+  ): Promise<number> {
+    checkValues(values);
+    const wanted = JSON.stringify(auditValues(values));
+    const bulk =
+      values.retailBulkMinQty !== null && values.retailBulkMarkupPct != null
+        ? ` / ${values.retailBulkMinQty.toFixed()}+ ${values.retailBulkMarkupPct.toFixed()}%`
+        : '';
+    const amount = (values.retailMarkupAmount ?? new Decimal(0)).isZero()
+      ? ''
+      : ` +${(values.retailMarkupAmount ?? new Decimal(0)).toFixed(0)}`;
+    const stem = `AUTO ${values.retailMarkupPct.toFixed()}%${amount}${bulk} ${values.rounding}`;
+    for (let suffix = 0; suffix < 1000; suffix += 1) {
+      const name = suffix === 0 ? stem : `${stem} (${suffix})`;
+      const [existing] = await tx
+        .select()
+        .from(priceProfiles)
+        .where(and(eq(priceProfiles.nameKey, nameKey(name)), isNull(priceProfiles.archivedAt)));
+      if (existing) {
+        const value = (await this.versionsInForce([existing.id], date, tx)).get(existing.id);
+        if (value && JSON.stringify(auditValues(value)) === wanted) return existing.id;
+        continue;
+      }
+      const [created] = await tx
+        .insert(priceProfiles)
+        .values({ name, nameKey: nameKey(name), createdBy: actorUserId(actor) })
+        .onConflictDoNothing()
+        .returning();
+      if (!created) continue;
+      await tx.insert(priceProfileVersions).values({
+        profileId: created.id,
+        ...columnsOf(values),
+        validFrom: date,
+        createdBy: actorUserId(actor),
+      });
+      await this.audit.record(tx, actor, {
+        action: 'CREATE',
+        entity: 'price_profiles',
+        entityId: created.id,
+        after: { name, validFrom: date, values: auditValues(values), source: 'SUPPLIER_RULE' },
+      });
+      return created.id;
+    }
+    throw invalid('profile', 'unavailable', 'no free name for a supplier rule profile');
+  }
+
   /** A neutral profile lets a receipt establish a new product's base without inventing uplifts. */
   async ensureNeutralInTx(tx: Tx, actor: Actor, date: string): Promise<number> {
     for (let suffix = 0; suffix < 1000; suffix += 1) {

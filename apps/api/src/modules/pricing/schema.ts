@@ -4,6 +4,7 @@ import {
   DISCOUNT_SCOPES,
   PRICE_ADJUSTS,
   PRICE_ROUNDINGS,
+  SUPPLIER_RULE_SCOPES,
   PROGRAM_LISTS,
   PROGRAM_STATES,
   PROGRAM_TARGETS,
@@ -338,6 +339,67 @@ export const supplierPriceRules = pgTable(
       sql`${t.markupPct} >= 0 AND ${t.markupPct} < 'Infinity'::numeric AND ${t.markupAmount} >= 0 AND ${t.markupAmount} < 'Infinity'::numeric AND ${t.markupAmount} = trunc(${t.markupAmount}) AND ${t.version} > 0`,
     ),
     check('supplier_price_rules_rounding', inList(t.rounding, PRICE_ROUNDINGS)),
+  ],
+);
+
+/**
+ * A supplier's markup lines (ADR-0286): what is added to the last received price for every product
+ * (ALL), a category's subtree (CATEGORY) or one product (PRODUCT). A product takes its own line,
+ * else its nearest category's, else ALL; a zero markup is the explicit «нэмэгдэлгүй». The
+ * supermarket columns are one group: all NULL keeps the product's price profile as it is.
+ * `supplier_price_rules` stays the supplier's header (enabled, the version of the whole set).
+ */
+export const supplierMarkupRules = pgTable(
+  'supplier_markup_rules',
+  {
+    id: id(),
+    supplierId: ref('supplier_id')
+      .notNull()
+      .references(() => suppliers.id),
+    scope: text('scope', { enum: SUPPLIER_RULE_SCOPES }).notNull(),
+    categoryId: ref('category_id').references(() => categories.id),
+    productId: ref('product_id').references(() => products.id),
+    /** The warehouse price: the received price × (100 + %) / 100 + whole ₮, rounded. */
+    markupPct: percent('markup_pct').notNull(),
+    markupAmount: money('markup_amount').notNull(),
+    rounding: text('rounding', { enum: PRICE_ROUNDINGS }).notNull(),
+    /** The supermarket price on the warehouse price; NULL with its group: keep the profile. */
+    retailMarkupPct: percent('retail_markup_pct'),
+    retailMarkupAmount: money('retail_markup_amount'),
+    retailRounding: text('retail_rounding', { enum: PRICE_ROUNDINGS }),
+    /** Base units in a till's cart from which the bulk markup applies; NULL: no bulk price. */
+    retailBulkMinQty: qty('retail_bulk_min_qty'),
+    retailBulkMarkupPct: percent('retail_bulk_markup_pct'),
+    /** The tills the supermarket part is for; NULL: every till. Stored, not yet read by tills. */
+    retailTillIds: bigint('retail_till_ids', { mode: 'number' }).array(),
+    updatedBy: userRef('updated_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('supplier_markup_rules_all')
+      .on(t.supplierId)
+      .where(sql`${t.scope} = 'ALL'`),
+    uniqueIndex('supplier_markup_rules_category')
+      .on(t.supplierId, t.categoryId)
+      .where(sql`${t.scope} = 'CATEGORY'`),
+    uniqueIndex('supplier_markup_rules_product')
+      .on(t.supplierId, t.productId)
+      .where(sql`${t.scope} = 'PRODUCT'`),
+    index('supplier_markup_rules_product_idx').on(t.productId),
+    check(
+      'supplier_markup_rules_scope',
+      sql`(${t.scope} = 'ALL' AND ${t.categoryId} IS NULL AND ${t.productId} IS NULL) OR (${t.scope} = 'CATEGORY' AND ${t.categoryId} IS NOT NULL AND ${t.productId} IS NULL) OR (${t.scope} = 'PRODUCT' AND ${t.categoryId} IS NULL AND ${t.productId} IS NOT NULL)`,
+    ),
+    check(
+      'supplier_markup_rules_values',
+      sql`${t.markupPct} >= 0 AND ${t.markupPct} <= 999.99 AND ${t.markupAmount} >= 0 AND ${t.markupAmount} < 'Infinity'::numeric AND ${t.markupAmount} = trunc(${t.markupAmount})`,
+    ),
+    check('supplier_markup_rules_rounding', inList(t.rounding, PRICE_ROUNDINGS)),
+    check(
+      'supplier_markup_rules_retail',
+      sql`(${t.retailMarkupPct} IS NULL AND ${t.retailMarkupAmount} IS NULL AND ${t.retailRounding} IS NULL AND ${t.retailBulkMinQty} IS NULL AND ${t.retailBulkMarkupPct} IS NULL AND ${t.retailTillIds} IS NULL) OR (${t.retailMarkupPct} IS NOT NULL AND ${t.retailMarkupPct} >= 0 AND ${t.retailMarkupPct} <= 999.99 AND ${t.retailMarkupAmount} IS NOT NULL AND ${t.retailMarkupAmount} >= 0 AND ${t.retailMarkupAmount} < 'Infinity'::numeric AND ${t.retailMarkupAmount} = trunc(${t.retailMarkupAmount}) AND ${t.retailRounding} IS NOT NULL AND ${inList(t.retailRounding, PRICE_ROUNDINGS)} AND (${t.retailBulkMinQty} IS NULL) = (${t.retailBulkMarkupPct} IS NULL) AND (${t.retailBulkMinQty} IS NULL OR (${t.retailBulkMinQty} > 0 AND ${t.retailBulkMinQty} < 'Infinity'::numeric AND ${t.retailBulkMarkupPct} >= 0 AND ${t.retailBulkMarkupPct} < ${t.retailMarkupPct})) AND (${t.retailTillIds} IS NULL OR cardinality(${t.retailTillIds}) > 0))`,
+    ),
   ],
 );
 

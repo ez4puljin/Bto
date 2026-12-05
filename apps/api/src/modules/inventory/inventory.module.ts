@@ -39,6 +39,7 @@ import { SimilarProductsService } from './services/similar-products.service';
 import { StockPostingService } from './services/stock-posting.service';
 import { GoodsIssuesService } from './services/goods-issues.service';
 import { IssueExpenseTypesService } from './services/issue-expense-types.service';
+import { ReceiptPriceQueryService } from './services/receipt-price-query.service';
 import { StockQueryService } from './services/stock-query.service';
 import { StockCountsService } from './services/stock-counts.service';
 import { StocktakesService } from './services/stocktakes.service';
@@ -60,6 +61,7 @@ const CORE_SERVICES = [
   PurchaseBooksService,
   ReservationService,
   ReceiptsService,
+  ReceiptPriceQueryService,
   SimilarProductsService,
   StockPostingService,
   StockQueryService,

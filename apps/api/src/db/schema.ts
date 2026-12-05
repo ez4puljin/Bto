@@ -106,6 +106,7 @@ export {
   discountSteps,
   priceProfiles,
   supplierPriceRules,
+  supplierMarkupRules,
   locationPriceRules,
   locationPriceRuleVersions,
   basePriceEvents,

@@ -40,6 +40,7 @@ import {
   locationPriceRules,
   locationPriceRuleVersions,
   productPrices,
+  supplierMarkupRules,
   supplierPriceRules,
 } from '../schema';
 import {
@@ -146,6 +147,24 @@ export class SupplierPricingService
           .set(values)
           .where(eq(supplierPriceRules.supplierId, supplierId));
       else await tx.insert(supplierPriceRules).values({ supplierId, ...values });
+      // ADR-0286: receipts price from the supplier's lines; this markup is its «бүх бараа» line.
+      const line = {
+        markupPct: values.markupPct,
+        markupAmount: values.markupAmount,
+        rounding: values.rounding,
+        updatedBy: ctx.userId,
+        updatedAt: sql`clock_timestamp()`,
+      };
+      const allLine = and(
+        eq(supplierMarkupRules.supplierId, supplierId),
+        eq(supplierMarkupRules.scope, 'ALL'),
+      );
+      const [existing] = await tx
+        .select({ id: supplierMarkupRules.id })
+        .from(supplierMarkupRules)
+        .where(allLine);
+      if (existing) await tx.update(supplierMarkupRules).set(line).where(allLine);
+      else await tx.insert(supplierMarkupRules).values({ supplierId, scope: 'ALL', ...line });
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
         entity: 'supplier_price_rules',

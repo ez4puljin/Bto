@@ -1051,6 +1051,13 @@
       "when": 1796378325307,
       "tag": "0155_pos_payment_handover",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796441077293,
+      "tag": "0156_supplier_markup_rules",
+      "breakpoints": true
     }
   ]
 }

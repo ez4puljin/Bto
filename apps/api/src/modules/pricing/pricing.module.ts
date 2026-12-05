@@ -1,7 +1,12 @@
 import { Module } from '@nestjs/common';
 import { CatalogModule, UNIT_SUPERSEDED_HOOK } from '../catalog';
 import { IdentityModule } from '../identity';
-import { RECEIPT_SALE_PRICES, SALE_PRICE_READER, SUPPLIER_RECEIPT_PRICES } from '../inventory';
+import {
+  InventoryModule,
+  RECEIPT_SALE_PRICES,
+  SALE_PRICE_READER,
+  SUPPLIER_RECEIPT_PRICES,
+} from '../inventory';
 import { PartnersModule } from '../partners';
 import {
   DiscountProgramsController,
@@ -22,9 +27,12 @@ import { SaleReadinessService } from './services/sale-readiness.service';
 import { SupplierPricingService } from './services/supplier-pricing.service';
 import { SupplierPricingController } from './controllers/supplier-pricing.controller';
 import { BASE_PRICE_OBSERVER } from './services/base-price-ports';
+import { SupplierMarkupController } from './controllers/supplier-markup.controller';
+import { SupplierMarkupRulesService } from './services/supplier-markup-rules.service';
 
 const CORE_SERVICES = [
   SupplierPricingService,
+  SupplierMarkupRulesService,
   DiscountProgramsService,
   PriceProfilesService,
   PriceQuoteService,
@@ -42,7 +50,7 @@ const CORE_SERVICES = [
  * transaction (ADR-0099 #5).
  */
 @Module({
-  imports: [IdentityModule, CatalogModule, PartnersModule],
+  imports: [IdentityModule, CatalogModule, PartnersModule, InventoryModule],
   providers: [
     ...CORE_SERVICES,
     { provide: BASE_PRICE_OBSERVER, useExisting: SupplierPricingService },
@@ -64,6 +72,7 @@ export class PricingModule {}
   imports: [PricingModule],
   controllers: [
     SupplierPricingController,
+    SupplierMarkupController,
     ProductPricesController,
     PriceProfilesController,
     DiscountProgramsController,

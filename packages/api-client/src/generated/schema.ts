@@ -4202,6 +4202,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pricing/supplier-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierMarkup_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/supplier-settings/{supplierId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupplierMarkup_settings"];
+        put: operations["SupplierMarkup_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product-prices": {
         parameters: {
             query?: never;
@@ -19958,6 +19990,103 @@ export interface components {
             expectedEventId: number | null;
             price: string;
             reason: string;
+        };
+        SupplierMarkupSummary: {
+            supplierId: number;
+            supplierName: string;
+            supplierCode: string;
+            enabled: boolean;
+            productCount: number;
+            missingCount: number;
+            /** @enum {string} */
+            state: "FULL" | "PARTIAL" | "NONE";
+        };
+        SupplierMarkupDashboard: {
+            full: number;
+            partial: number;
+            none: number;
+            productsMissing: number;
+            suppliers: components["schemas"]["SupplierMarkupSummary"][];
+        };
+        SupplierMarkupRetail: {
+            markupPct: string;
+            markupAmount: string;
+            /** @enum {string} */
+            rounding: "WHOLE" | "UP_10" | "UP_50" | "UP_100" | "DOWN_10" | "DOWN_50" | "DOWN_100";
+            bulkMinQty: string | null;
+            bulkMarkupPct: string | null;
+            tillIds: number[] | null;
+        };
+        SupplierMarkupRule: {
+            id: number;
+            /** @enum {string} */
+            scope: "ALL" | "CATEGORY" | "PRODUCT";
+            categoryId: number | null;
+            categoryName: string | null;
+            productId: number | null;
+            productName: string | null;
+            markupPct: string;
+            markupAmount: string;
+            /** @enum {string} */
+            rounding: "WHOLE" | "UP_10" | "UP_50" | "UP_100" | "DOWN_10" | "DOWN_50" | "DOWN_100";
+            retail: components["schemas"]["SupplierMarkupRetail"] | null;
+            /** @description How many of the supplier's products take this line. */
+            productCount: number;
+        };
+        SupplierMarkupProduct: {
+            productId: number;
+            sku: string;
+            name: string;
+            categoryId: number;
+            baseUomName: string;
+            /** @description The line the product takes; null: nothing covers it. */
+            ruleId: number | null;
+            /** @enum {string|null} */
+            ruleScope: "ALL" | "CATEGORY" | "PRODUCT" | null;
+            /** @description The last received price of one base unit; left out without `inventory.costs.manage`. */
+            lastPrice?: string | null;
+            /** @description The same price exactly: an amount for a base quantity (previews keep the ratio). */
+            lastPriceAmount?: string | null;
+            lastPriceQtyBase?: string | null;
+            lastReceiptNumber: string | null;
+            lastReceivedAt: string | null;
+            /** @description What the line makes of the last received price, whole MNT a base unit; null: cannot say. */
+            ruleWarehousePrice: string | null;
+            ruleRetailPrice: string | null;
+            ruleRetailBulkPrice: string | null;
+            /** @description The warehouse price in force today. */
+            currentWarehousePrice: string | null;
+        };
+        SupplierMarkupCategory: {
+            id: number;
+            name: string;
+            parentId: number | null;
+        };
+        SupplierMarkupSettings: {
+            supplierId: number;
+            supplierName: string;
+            enabled: boolean;
+            version: number;
+            rules: components["schemas"]["SupplierMarkupRule"][];
+            products: components["schemas"]["SupplierMarkupProduct"][];
+            /** @description The products' categories with their ancestors. */
+            categories: components["schemas"]["SupplierMarkupCategory"][];
+        };
+        SupplierMarkupRuleInput: {
+            /** @enum {string} */
+            scope: "ALL" | "CATEGORY" | "PRODUCT";
+            categoryId?: number | null;
+            productId?: number | null;
+            markupPct: string;
+            markupAmount: string;
+            /** @enum {string} */
+            rounding: "WHOLE" | "UP_10" | "UP_50" | "UP_100" | "DOWN_10" | "DOWN_50" | "DOWN_100";
+            retail: components["schemas"]["SupplierMarkupRetail"] | null;
+        };
+        SupplierMarkupSettingsInput: {
+            expectedVersion: number;
+            enabled: boolean;
+            rules: components["schemas"]["SupplierMarkupRuleInput"][];
         };
         PricedUnit: {
             productUnitId: number;
@@ -44037,6 +44166,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BasePriceEvent"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierMarkup_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierMarkupDashboard"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierMarkup_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierMarkupSettings"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierMarkup_save: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierMarkupSettingsInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierMarkupSettings"];
                 };
             };
             /** @description RFC 9457 problem details */

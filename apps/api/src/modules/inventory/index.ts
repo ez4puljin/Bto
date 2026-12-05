@@ -179,3 +179,7 @@ export {
   TransferRequestsService,
   type TransferRequestSummary,
 } from './services/transfer-requests.service';
+export {
+  type LastReceivedPrice,
+  ReceiptPriceQueryService,
+} from './services/receipt-price-query.service';
