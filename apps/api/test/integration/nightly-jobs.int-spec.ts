@@ -532,6 +532,13 @@ describe('nightly jobs', () => {
           timezone: 'Asia/Ulaanbaatar',
           missed: 'once',
         },
+        // The morning notice of the price labels nobody printed (ADR-0288).
+        {
+          name: 'notifications.labelFollowUp',
+          cron: '30 8 * * *',
+          timezone: 'Asia/Ulaanbaatar',
+          missed: 'once',
+        },
         // The phone AI order line (ADR-0232 #3): closes the calls a dead bridge left open.
         {
           name: 'phoneagent.sweep',

@@ -96,7 +96,8 @@ const MODULE_DEPS = {
   // (finance) and credit terms (partners), read only; nobody imports it.
   chat: ['identity', 'partners', 'sales', 'finance'],
   // Price labels (ADR-0226): a till's prices (catalog, pricing) for the staff a till names (pos);
-  // it writes only its own stations and jobs; nobody imports it.
+  // it writes only its own stations, jobs and label prints; notifications reads its label
+  // follow-up counts (ADR-0288).
   printing: ['identity', 'catalog', 'pricing', 'pos'],
   // «Асуудалтай бараа» (ADR-0230): the tills' shortfalls (pos), goods issues, adjustments and
   // on-hand (inventory), the warehouses' fixed customers (partners), product names (catalog); it
@@ -125,6 +126,8 @@ const MODULE_DEPS = {
     'finance',
     'phone-agent',
     'inventory',
+    // ADR-0288: printing only for the label follow-up's counts the morning notice tells.
+    'printing',
   ],
   // The phone AI order line (ADR-0232): the shop and the draft path of sales, a cart's prices
   // (pricing), units (catalog), who is calling and the default address (partners); it writes only

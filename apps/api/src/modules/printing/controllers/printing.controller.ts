@@ -14,6 +14,7 @@ import {
 import { ApiCreatedResponse, ApiHeader, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { Public } from '../../../common/auth/public.decorator';
+import { invalid } from '../../../common/errors/app-error';
 import {
   Authenticated,
   type AuthContext,
@@ -21,7 +22,12 @@ import {
   Idempotent,
   RequirePermission,
 } from '../../identity';
+import { addDays } from '@tugeel/shared/time';
 import {
+  LABEL_CHANGES_MAX_DAYS,
+  PriceLabelChangesDto,
+  PriceLabelChangesQueryDto,
+  PriceLabelPendingDto,
   PriceLabelEscPosDto,
   PriceLabelEscPosRequestDto,
   PriceLabelItemDto,
@@ -39,7 +45,8 @@ import {
   PrintStationDto,
   PrintStationUpdateRequestDto,
 } from '../dto/printing.dto';
-import { itemDto, jobDto, stationChoiceDto, stationDto } from '../dto/printing.mappers';
+import { changeDto, itemDto, jobDto, stationChoiceDto, stationDto } from '../dto/printing.mappers';
+import { LabelFollowUpService } from '../services/label-follow-up.service';
 import { PriceLabelsService } from '../services/price-labels.service';
 import { PrintJobsService } from '../services/print-jobs.service';
 import { PrintStationsService } from '../services/print-stations.service';
@@ -54,7 +61,41 @@ export class PriceLabelsController {
   constructor(
     private readonly labels: PriceLabelsService,
     private readonly jobs: PrintJobsService,
+    private readonly followUp: LabelFollowUpService,
   ) {}
+
+  /**
+   * «Үнийн өөрчлөлт» (ADR-0288): the products whose price changed in the days asked (at most
+   * 92), each with its newest change and whether its label was printed since.
+   */
+  @Get('price-labels/changes')
+  @RequirePermission('pricing.labels.followup')
+  @ApiOkResponse({ type: PriceLabelChangesDto })
+  async changes(@Query() query: PriceLabelChangesQueryDto): Promise<PriceLabelChangesDto> {
+    if (query.dateTo < query.dateFrom) {
+      throw invalid('dateTo', 'range', 'dateTo is before dateFrom');
+    }
+    if (addDays(query.dateFrom, LABEL_CHANGES_MAX_DAYS) < query.dateTo) {
+      throw invalid('dateTo', 'range', `at most ${LABEL_CHANGES_MAX_DAYS} days`);
+    }
+    const { counts, rows, truncated } = await this.followUp.changes(query);
+    return { counts, rows: rows.map(changeDto), truncated };
+  }
+
+  /** The till's products whose price changed lately and whose label nobody printed since. */
+  @Get('price-labels/pending')
+  @Authenticated()
+  @ApiOkResponse({ type: [PriceLabelPendingDto] })
+  async pending(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: PriceLabelTillQueryDto,
+  ): Promise<PriceLabelPendingDto[]> {
+    return (await this.followUp.pendingFor(ctx, query.tillId)).map((one) => ({
+      ...itemDto(one.item),
+      changedAt: one.changedAt,
+      oldPrice: one.oldPrice,
+    }));
+  }
 
   /** The caller's tills; PRINT_NO_TILL (403) without one. */
   @Get('price-labels/tills')

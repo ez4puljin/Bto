@@ -7,6 +7,7 @@ import { IdentityModule } from '../identity';
 import { STORE_RECEIVING_LISTENER } from '../inventory';
 import { PartnersModule } from '../partners';
 import { PHONE_AGENT_LISTENER } from '../phone-agent';
+import { PrintingModule } from '../printing';
 import { ORDER_LISTENER, SALE_LISTENER } from '../sales';
 import {
   AppNoticesController,
@@ -17,10 +18,12 @@ import {
   SmsSettingsController,
 } from './controllers/settlement-sms.controller';
 import { InvoiceRemindersJob } from './jobs/invoice-reminders.job';
+import { LabelFollowUpJob } from './jobs/label-follow-up.job';
 import { SmsSendJob } from './jobs/sms-send.job';
 import { CustomerInboxService } from './services/customer-inbox.service';
 import { CustomerNotifier } from './services/customer-notifier';
 import { InboxService } from './services/inbox.service';
+import { LabelFollowUpNotifier } from './services/label-follow-up-notifier';
 import { NoticesService } from './services/notices.service';
 import { PhoneNotifier } from './services/phone-notifier';
 import { SaleNotifier } from './services/sale-notifier';
@@ -95,20 +98,30 @@ export class NotificationsJobsBootstrap implements OnApplicationBootstrap {
     private readonly worker: JobWorkerService,
     private readonly reminders: InvoiceRemindersJob,
     private readonly sms: SmsSendJob,
+    private readonly labels: LabelFollowUpJob,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
     await this.worker.register(this.reminders);
     await this.worker.register(this.sms);
+    await this.worker.register(this.labels);
   }
 }
 
 /**
  * The worker side of notifications: the customer app's invoice reminders (ADR-0079 #8) and the
- * settlement SMS batches (ADR-0216).
+ * settlement SMS batches (ADR-0216), the morning notice of the unprinted price labels (ADR-0288).
  */
 @Module({
-  imports: [NotificationsModule, JobsWorkerModule],
-  providers: [InvoiceRemindersJob, SmsSendFlowService, SmsSendJob, NotificationsJobsBootstrap],
+  // PrintingModule: the label follow-up's counts for the morning notice (ADR-0288).
+  imports: [NotificationsModule, JobsWorkerModule, IdentityModule, PrintingModule],
+  providers: [
+    InvoiceRemindersJob,
+    SmsSendFlowService,
+    SmsSendJob,
+    LabelFollowUpNotifier,
+    LabelFollowUpJob,
+    NotificationsJobsBootstrap,
+  ],
 })
 export class NotificationsWorkerModule {}

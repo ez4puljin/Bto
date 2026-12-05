@@ -39,6 +39,8 @@ declare module './job-catalog' {
     'finance.reconcile': ScheduledPayload;
     /** Mornings: the customer app's «due soon» and «overdue» invoice reminders (ADR-0079 #8). */
     'notifications.invoiceReminders': ScheduledPayload;
+    /** The morning notice of the price labels nobody printed (ADR-0288). */
+    'notifications.labelFollowUp': ScheduledPayload;
     /** Every 15 minutes: the daily sales totals of the management reports (ADR-0108 #6). */
     'reporting.refresh': ScheduledPayload;
     /** One check of Erkhet's customers and items against Bto's (ADR-0203 #5). */
@@ -92,6 +94,7 @@ const BTO_JOB_QUEUES = {
   'imports.housekeeping': scheduledQueue(),
   'finance.reconcile': scheduledQueue(),
   'notifications.invoiceReminders': scheduledQueue(),
+  'notifications.labelFollowUp': scheduledQueue(),
   'reporting.refresh': scheduledQueue(),
   // One job per check (singletonKey = the run id). No retry: a failed check says why on its row
   // and the person, or the next night, starts another.

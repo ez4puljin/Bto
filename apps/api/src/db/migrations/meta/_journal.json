@@ -1058,6 +1058,13 @@
       "when": 1796441077293,
       "tag": "0156_supplier_markup_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796442178493,
+      "tag": "0157_price_label_prints",
+      "breakpoints": true
     }
   ]
 }

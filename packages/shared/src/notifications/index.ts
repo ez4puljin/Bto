@@ -28,6 +28,8 @@ export const USER_NOTIFICATION_KINDS = [
   'PRICE_CHANGED',
   // A store receiving approved at another price than the product's last receipt (ADR-0272).
   'RECEIVING_PRICE',
+  // The morning count of yesterday's price changes and the labels nobody printed (ADR-0288).
+  'PRICE_LABELS',
 ] as const;
 export type UserNotificationKind = (typeof USER_NOTIFICATION_KINDS)[number];
 
@@ -270,4 +272,30 @@ export function receivingPriceSummaryOf(value: unknown): ReceivingPriceSummary |
       ];
     }),
   };
+}
+
+/** What a PRICE_LABELS notification shows (ADR-0288): one Ulaanbaatar day's price changes. */
+export interface PriceLabelsSummary {
+  /** The day of the changes, `YYYY-MM-DD`. */
+  date: string;
+  /** Products whose price changed that day. */
+  changed: number;
+  /** Of those, the products a till sells whose label nobody printed since. */
+  pending: number;
+}
+
+/** The key such a row is stored under (`user_price_notifications.price_change_key`). */
+export const PRICE_LABELS_KEY_PREFIX = 'labels:';
+
+/** A stored PRICE_LABELS payload read back defensively; null when it is not one. */
+export function priceLabelsSummaryOf(value: unknown): PriceLabelsSummary | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const count = (field: unknown) =>
+    typeof field === 'number' && Number.isSafeInteger(field) && field >= 0 ? field : null;
+  const changed = count(record.changed);
+  const pending = count(record.pending);
+  if (typeof record.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(record.date)) return null;
+  if (changed === null || pending === null) return null;
+  return { date: record.date, changed, pending };
 }

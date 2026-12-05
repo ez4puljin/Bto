@@ -68,6 +68,9 @@ export const PERMISSIONS = [
   'imports.manage',
   'pricing.manage',
   'pricing.prices.manage',
+  // «Үнийн өөрчлөлт» (ADR-0288): the products whose price changed with their labels' state, and
+  // the morning notice of the labels nobody printed.
+  'pricing.labels.followup',
   // The AI assistant (ADR-0045): asking, within the data groups the holder's roles open (ADR-0162).
   'ai.ask',
   'ai.reports.manage',
@@ -377,6 +380,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'pos.read',
     // What happens to goods near their date on the shelves (ADR-0172 #4).
     'expiry.items.manage',
+    // The labels of the products whose price changed (ADR-0288).
+    'pricing.labels.followup',
   ],
   // «Заалны зохион байгуулагч» (ADR-0270): the one-minute code for the tills' voids, in the staff
   // app; what happens to goods near their date on the shelves (ADR-0172 #4); the facility's day
@@ -386,6 +391,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'expiry.items.manage',
     'facility.checks.record',
     'inventory.store_receivings.approve',
+    // The labels of the products whose price changed (ADR-0288).
+    'pricing.labels.followup',
   ],
   // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
   CCTV_OPERATOR: ['pos.voids.review'],

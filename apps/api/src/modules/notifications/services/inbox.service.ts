@@ -1,8 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   NOTICE_LIMITS,
+  PRICE_LABELS_KEY_PREFIX,
   priceChangeSummaryOf,
   type PriceChangeSummary,
+  priceLabelsSummaryOf,
+  type PriceLabelsSummary,
   receivingPriceSummaryOf,
   type ReceivingPriceSummary,
   type NoticeAudience,
@@ -40,6 +43,8 @@ export interface MyNotification {
   priceChange?: PriceChangeSummary | null;
   /** A RECEIVING_PRICE's store receiving and its changed prices (ADR-0272). */
   receivingPrice?: ReceivingPriceSummary | null;
+  /** A PRICE_LABELS' day and counts (ADR-0288). */
+  priceLabels?: PriceLabelsSummary | null;
   orderId: number | null;
   /** Empty for a PHONE_CALLBACK. */
   orderNumber: string;
@@ -155,7 +160,10 @@ export class InboxService {
         this.db
           .select({
             id: userPriceNotifications.id,
-            kind: sql<UserNotificationKind>`'PRICE_CHANGED'`.as('kind'),
+            // The morning label notice shares the table under its own key prefix (ADR-0288).
+            kind: sql<UserNotificationKind>`CASE WHEN ${userPriceNotifications.priceChangeKey} LIKE ${PRICE_LABELS_KEY_PREFIX + '%'} THEN 'PRICE_LABELS' ELSE 'PRICE_CHANGED' END`.as(
+              'kind',
+            ),
             orderId: sql<number | null>`NULL::bigint`.as('order_id'),
             callbackId: sql<number | null>`NULL::bigint`.as('callback_id'),
             payload: userPriceNotifications.payload,
@@ -194,6 +202,9 @@ export class InboxService {
             : {}),
           ...(row.kind === 'RECEIVING_PRICE'
             ? { receivingPrice: receivingPriceSummaryOf(row.payload) }
+            : {}),
+          ...(row.kind === 'PRICE_LABELS'
+            ? { priceLabels: priceLabelsSummaryOf(row.payload) }
             : {}),
           orderId: row.orderId,
           orderNumber: payload.orderNumber,

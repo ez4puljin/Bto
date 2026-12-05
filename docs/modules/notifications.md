@@ -129,3 +129,7 @@ By hand: app may neither update nor delete any of these tables, nor truncate the
 ### Receipt-price inbox storage (ADR-0246)
 
 Price changes use `user_price_notifications`; legacy order/phone notifications and their kind constraint remain unchanged. Both allocate IDs from `user_notifications_id_seq`, preserving positive unique IDs and existing numeric cursors. Inbox pages merge the streams before cursor/limit; unread counts and idempotent reads are scoped to the current user across both tables. Only the sidecar read marker can be updated by the app; payloads and event-key/recipient pairs are durable. Receipt notifications are inserted in the same transaction as the price event, with duplicate event/recipient writes ignored.
+
+### The morning notice of unprinted price labels (ADR-0288)
+
+The worker's `notifications.labelFollowUp` (08:30 Ulaanbaatar; `LabelFollowUpNotifier.remind`) reads printing's `LabelFollowUpService.countsOn(yesterday)` and, when a label waits, writes one `user_price_notifications` row per active holder of `pricing.labels.followup` under the key `labels:<day>` with `{ date, changed, pending }`; the unique (key, user) makes a second run change nothing. The inbox reads a key with that prefix as kind `PRICE_LABELS` (`priceLabels` on `MyNotification`); the web opens `/pricing/changes?from=<day>&to=<day>&view=pending`, the staff app «Үнийн шошго». notifications depends on printing only for those counts.

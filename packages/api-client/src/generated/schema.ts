@@ -14322,6 +14322,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/price-labels/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * «Үнийн өөрчлөлт» (ADR-0288): the products whose price changed in the days asked (at most
+         *     92), each with its newest change and whether its label was printed since.
+         */
+        get: operations["PriceLabels_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/price-labels/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The till's products whose price changed lately and whose label nobody printed since. */
+        get: operations["PriceLabels_pending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/price-labels/tills": {
         parameters: {
             query?: never;
@@ -15719,7 +15756,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
+        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
         RoleRef: {
             id: number;
             /** @description System roles only */
@@ -27977,15 +28014,27 @@ export interface components {
             changeCount: number;
             changes: components["schemas"]["ReceivingPriceChange"][];
         };
+        PriceLabelsSummary: {
+            /**
+             * @description The Ulaanbaatar day of the changes
+             * @example 2026-12-04
+             */
+            date: string;
+            /** @description Products whose price changed that day */
+            changed: number;
+            /** @description Of those, products whose label nobody printed since */
+            pending: number;
+        };
         MyNotification: {
             id: number;
             /**
-             * @description ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272)
+             * @description ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272); PRICE_LABELS: yesterday’s price changes whose labels nobody printed (ADR-0288)
              * @enum {string}
              */
-            kind: "ORDER_SOLD" | "PHONE_ORDER" | "PHONE_CALLBACK" | "PRICE_CHANGED" | "RECEIVING_PRICE";
+            kind: "ORDER_SOLD" | "PHONE_ORDER" | "PHONE_CALLBACK" | "PRICE_CHANGED" | "RECEIVING_PRICE" | "PRICE_LABELS";
             priceChange?: components["schemas"]["PriceChangeSummary"] | null;
             receivingPrice?: components["schemas"]["ReceivingPriceSummary"] | null;
+            priceLabels?: components["schemas"]["PriceLabelsSummary"] | null;
             orderId: number | null;
             /** @description Empty for a PHONE_CALLBACK */
             orderNumber: string;
@@ -33054,6 +33103,70 @@ export interface components {
         };
         FacebookCommentCreated: {
             id: string;
+        };
+        PriceLabelChangeCounts: {
+            changed: number;
+            printed: number;
+            pending: number;
+            notSold: number;
+        };
+        /** @enum {string} */
+        PriceChangeCause: "receipt" | "manual" | "new_product" | "rule_change" | "erkhet";
+        /**
+         * @description printed: a label left a printer after the change; pending: none yet; not_sold: no till sells it
+         * @enum {string}
+         */
+        PriceLabelStatus: "printed" | "pending" | "not_sold";
+        PriceLabelChange: {
+            productId: number;
+            code: string;
+            name: string;
+            /** @description The newest price change of the product in the days asked */
+            eventId: number;
+            cause: components["schemas"]["PriceChangeCause"];
+            /** @description Whole MNT per base unit before; null: the first price */
+            oldPrice: string | null;
+            /** @description Whole MNT per base unit now */
+            newPrice: string;
+            /** Format: date-time */
+            changedAt: string;
+            receiptId: number | null;
+            receiptNumber: string | null;
+            /** @description How many times the price changed in the days asked */
+            changes: number;
+            /** @description printed: a label left a printer after the change; pending: none yet; not_sold: no till sells it */
+            status: components["schemas"]["PriceLabelStatus"];
+            /** Format: date-time */
+            printedAt: string | null;
+            printedByName: string | null;
+            /** @description The till whose price was printed */
+            tillCode: string | null;
+        };
+        PriceLabelChanges: {
+            counts: components["schemas"]["PriceLabelChangeCounts"];
+            rows: components["schemas"]["PriceLabelChange"][];
+            /** @description The period had more changes than one answer reads */
+            truncated: boolean;
+        };
+        PriceLabelPending: {
+            productId: number;
+            name: string;
+            /** @description The product code (SKU) the label prints */
+            code: string;
+            /** @description Every barcode of every current unit */
+            barcodes: string[];
+            /** @description The base unit’s name */
+            unit: string;
+            /** @description One base unit at the till today, whole MNT */
+            price: number;
+            /** @description From how many base units the till charges the bulk price; null = none */
+            bulkQty: number | null;
+            /** @description One base unit at the bulk price */
+            bulkPrice: number | null;
+            /** Format: date-time */
+            changedAt: string;
+            /** @description The base price before the change */
+            oldPrice: string | null;
         };
         PriceLabelTill: {
             id: number;
@@ -67544,6 +67657,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FacebookCommentCreated"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PriceLabels_changes: {
+        parameters: {
+            query: {
+                /** @description First Ulaanbaatar day of the changes */
+                dateFrom: string;
+                /** @description Last day, included */
+                dateTo: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceLabelChanges"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PriceLabels_pending: {
+        parameters: {
+            query: {
+                /** @description One of the caller’s tills (GET /price-labels/tills) */
+                tillId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceLabelPending"][];
                 };
             };
             /** @description RFC 9457 problem details */

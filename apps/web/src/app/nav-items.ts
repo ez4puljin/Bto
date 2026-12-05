@@ -347,6 +347,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Hourglass,
         permission: 'pricing.prices.manage',
       },
+      {
+        // The products whose price changed and their labels (ADR-0288).
+        to: '/pricing/changes',
+        label: 'nav.priceChanges',
+        icon: History,
+        permission: 'pricing.labels.followup',
+      },
       { to: '/pricing/discounts', label: 'nav.discounts', icon: BadgePercent },
       { to: '/pricing/quote', label: 'nav.priceQuote', icon: Calculator },
     ],

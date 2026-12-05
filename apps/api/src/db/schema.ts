@@ -339,7 +339,7 @@ export {
   expirySaleExceptions,
   expiryPosExceptions,
 } from '../modules/expiry/schema';
-export { printJobs, printStations } from '../modules/printing/schema';
+export { priceLabelPrints, printJobs, printStations } from '../modules/printing/schema';
 export {
   stockProblemResolutions,
   stockProblemSettings,

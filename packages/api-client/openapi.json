@@ -56698,6 +56698,115 @@
         ]
       }
     },
+    "/api/v1/price-labels/changes": {
+      "get": {
+        "operationId": "PriceLabels_changes",
+        "parameters": [
+          {
+            "name": "dateFrom",
+            "required": true,
+            "in": "query",
+            "description": "First Ulaanbaatar day of the changes",
+            "schema": {
+              "example": "2026-12-04",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateTo",
+            "required": true,
+            "in": "query",
+            "description": "Last day, included",
+            "schema": {
+              "example": "2026-12-04",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceLabelChanges"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Үнийн өөрчлөлт» (ADR-0288): the products whose price changed in the days asked (at most\n92), each with its newest change and whether its label was printed since.",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/api/v1/price-labels/pending": {
+      "get": {
+        "operationId": "PriceLabels_pending",
+        "parameters": [
+          {
+            "name": "tillId",
+            "required": true,
+            "in": "query",
+            "description": "One of the caller’s tills (GET /price-labels/tills)",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PriceLabelPending"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The till's products whose price changed lately and whose label nobody printed since.",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
     "/api/v1/price-labels/tills": {
       "get": {
         "operationId": "PriceLabels_tills",
@@ -61471,6 +61580,7 @@
           "imports.manage",
           "pricing.manage",
           "pricing.prices.manage",
+          "pricing.labels.followup",
           "ai.ask",
           "ai.reports.manage",
           "ai.settings.manage",
@@ -103991,6 +104101,29 @@
           "changes"
         ]
       },
+      "PriceLabelsSummary": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-12-04",
+            "description": "The Ulaanbaatar day of the changes"
+          },
+          "changed": {
+            "type": "number",
+            "description": "Products whose price changed that day"
+          },
+          "pending": {
+            "type": "number",
+            "description": "Of those, products whose label nobody printed since"
+          }
+        },
+        "required": [
+          "date",
+          "changed",
+          "pending"
+        ]
+      },
       "MyNotification": {
         "type": "object",
         "properties": {
@@ -104003,10 +104136,11 @@
               "PHONE_ORDER",
               "PHONE_CALLBACK",
               "PRICE_CHANGED",
-              "RECEIVING_PRICE"
+              "RECEIVING_PRICE",
+              "PRICE_LABELS"
             ],
             "type": "string",
-            "description": "ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272)"
+            "description": "ORDER_SOLD: the rep’s order was sold; PHONE_ORDER, PHONE_CALLBACK: the phone AI line took an order or left a callback task (ADR-0232); RECEIVING_PRICE: a store receiving was approved at a changed price (ADR-0272); PRICE_LABELS: yesterday’s price changes whose labels nobody printed (ADR-0288)"
           },
           "priceChange": {
             "nullable": true,
@@ -104023,6 +104157,15 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReceivingPriceSummary"
+              }
+            ]
+          },
+          "priceLabels": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PriceLabelsSummary"
               }
             ]
           },
@@ -122593,6 +122736,221 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "PriceLabelChangeCounts": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "number"
+          },
+          "printed": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "notSold": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "changed",
+          "printed",
+          "pending",
+          "notSold"
+        ]
+      },
+      "PriceChangeCause": {
+        "type": "string",
+        "enum": [
+          "receipt",
+          "manual",
+          "new_product",
+          "rule_change",
+          "erkhet"
+        ]
+      },
+      "PriceLabelStatus": {
+        "type": "string",
+        "enum": [
+          "printed",
+          "pending",
+          "not_sold"
+        ],
+        "description": "printed: a label left a printer after the change; pending: none yet; not_sold: no till sells it"
+      },
+      "PriceLabelChange": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "number",
+            "description": "The newest price change of the product in the days asked"
+          },
+          "cause": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PriceChangeCause"
+              }
+            ]
+          },
+          "oldPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Whole MNT per base unit before; null: the first price"
+          },
+          "newPrice": {
+            "type": "string",
+            "description": "Whole MNT per base unit now"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receiptId": {
+            "type": "number",
+            "nullable": true
+          },
+          "receiptNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "changes": {
+            "type": "number",
+            "description": "How many times the price changed in the days asked"
+          },
+          "status": {
+            "description": "printed: a label left a printer after the change; pending: none yet; not_sold: no till sells it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PriceLabelStatus"
+              }
+            ]
+          },
+          "printedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "printedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "tillCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "The till whose price was printed"
+          }
+        },
+        "required": [
+          "productId",
+          "code",
+          "name",
+          "eventId",
+          "cause",
+          "oldPrice",
+          "newPrice",
+          "changedAt",
+          "receiptId",
+          "receiptNumber",
+          "changes",
+          "status",
+          "printedAt",
+          "printedByName",
+          "tillCode"
+        ]
+      },
+      "PriceLabelChanges": {
+        "type": "object",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/PriceLabelChangeCounts"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceLabelChange"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The period had more changes than one answer reads"
+          }
+        },
+        "required": [
+          "counts",
+          "rows",
+          "truncated"
+        ]
+      },
+      "PriceLabelPending": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "The product code (SKU) the label prints"
+          },
+          "barcodes": {
+            "description": "Every barcode of every current unit",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unit": {
+            "type": "string",
+            "description": "The base unit’s name"
+          },
+          "price": {
+            "type": "number",
+            "description": "One base unit at the till today, whole MNT"
+          },
+          "bulkQty": {
+            "type": "number",
+            "nullable": true,
+            "description": "From how many base units the till charges the bulk price; null = none"
+          },
+          "bulkPrice": {
+            "type": "number",
+            "nullable": true,
+            "description": "One base unit at the bulk price"
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "oldPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The base price before the change"
+          }
+        },
+        "required": [
+          "productId",
+          "name",
+          "code",
+          "barcodes",
+          "unit",
+          "price",
+          "bulkQty",
+          "bulkPrice",
+          "changedAt",
+          "oldPrice"
         ]
       },
       "PriceLabelTill": {
