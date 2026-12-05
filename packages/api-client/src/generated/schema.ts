@@ -20045,6 +20045,9 @@ export interface components {
             ruleScope: "ALL" | "CATEGORY" | "PRODUCT" | null;
             /** @description The last received price of one base unit; left out without `inventory.costs.manage`. */
             lastPrice?: string | null;
+            /** @description The same price exactly: an amount for a base quantity (previews keep the ratio). */
+            lastPriceAmount?: string | null;
+            lastPriceQtyBase?: string | null;
             lastReceiptNumber: string | null;
             lastReceivedAt: string | null;
             /** @description What the line makes of the last received price, whole MNT a base unit; null: cannot say. */

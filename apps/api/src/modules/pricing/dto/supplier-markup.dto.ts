@@ -114,6 +114,9 @@ export class SupplierMarkupProductDto {
   @ApiProperty({ enum: SUPPLIER_RULE_SCOPES, nullable: true }) ruleScope: SupplierRuleScope | null;
   /** The last received price of one base unit; left out without `inventory.costs.manage`. */
   @ApiPropertyOptional({ type: String, nullable: true }) lastPrice?: string | null;
+  /** The same price exactly: an amount for a base quantity (previews keep the ratio). */
+  @ApiPropertyOptional({ type: String, nullable: true }) lastPriceAmount?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) lastPriceQtyBase?: string | null;
   @ApiProperty({ type: String, nullable: true }) lastReceiptNumber: string | null;
   @ApiProperty({ type: String, nullable: true }) lastReceivedAt: string | null;
   /** What the line makes of the last received price, whole MNT a base unit; null: cannot say. */

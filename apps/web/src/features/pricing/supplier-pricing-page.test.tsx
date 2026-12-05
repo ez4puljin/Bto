@@ -11,6 +11,7 @@ import type {
   LocationPriceRule,
   SupplierPriceRule,
 } from './supplier-pricing-api';
+import type { SupplierDashboard, SupplierSettings } from './supplier-settings-api';
 
 const text = mn.pricing.settings;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -81,7 +82,107 @@ const warehouses = [
     updatedAt: STAMP,
   },
 ];
+const own = mn.pricing.supplierSettings;
+const dashboard: SupplierDashboard = {
+  full: 1,
+  partial: 1,
+  none: 0,
+  productsMissing: 1,
+  suppliers: [
+    {
+      supplierId: 3,
+      supplierName: 'Нийлүүлэгч А',
+      supplierCode: 'S-0003',
+      enabled: true,
+      productCount: 2,
+      missingCount: 1,
+      state: 'PARTIAL',
+    },
+    {
+      supplierId: 4,
+      supplierName: 'Нийлүүлэгч Б',
+      supplierCode: 'S-0004',
+      enabled: true,
+      productCount: 5,
+      missingCount: 0,
+      state: 'FULL',
+    },
+  ],
+};
+const settings: SupplierSettings = {
+  supplierId: 3,
+  supplierName: 'Нийлүүлэгч А',
+  enabled: true,
+  version: 7,
+  rules: [
+    {
+      id: 1,
+      scope: 'CATEGORY',
+      categoryId: 11,
+      categoryName: 'Гурил, будаа',
+      productId: null,
+      productName: null,
+      markupPct: '10',
+      markupAmount: '0',
+      rounding: 'WHOLE',
+      retail: {
+        markupPct: '20',
+        markupAmount: '0',
+        rounding: 'UP_50',
+        bulkMinQty: '5',
+        bulkMarkupPct: '15',
+        tillIds: null,
+      },
+      productCount: 1,
+    },
+  ],
+  products: [
+    {
+      productId: 7,
+      sku: '10007',
+      name: 'Гурил',
+      categoryId: 11,
+      baseUomName: 'ш',
+      ruleId: 1,
+      ruleScope: 'CATEGORY',
+      lastPrice: '10000',
+      lastPriceAmount: '10000',
+      lastPriceQtyBase: '1',
+      lastReceiptNumber: 'IN-0005',
+      lastReceivedAt: STAMP,
+      ruleWarehousePrice: '11000',
+      ruleRetailPrice: '13200',
+      ruleRetailBulkPrice: '12650',
+      currentWarehousePrice: '11000',
+    },
+    {
+      productId: 8,
+      sku: '10008',
+      name: 'Элсэн чихэр',
+      categoryId: 12,
+      baseUomName: 'ш',
+      ruleId: null,
+      ruleScope: null,
+      lastPrice: '1000',
+      lastPriceAmount: '24000',
+      lastPriceQtyBase: '24',
+      lastReceiptNumber: 'IN-0005',
+      lastReceivedAt: STAMP,
+      ruleWarehousePrice: null,
+      ruleRetailPrice: null,
+      ruleRetailBulkPrice: null,
+      currentWarehousePrice: null,
+    },
+  ],
+  categories: [
+    { id: 10, name: 'Хүнс', parentId: null },
+    { id: 11, name: 'Гурил, будаа', parentId: 10 },
+    { id: 12, name: 'Чихэр', parentId: 10 },
+  ],
+};
 const common = {
+  'GET /api/v1/pricing/supplier-settings': () => json(dashboard),
+
   'GET /api/v1/me/notifications/summary': () => json({ unread: 0, notices: [] }),
   'GET /api/v1/me/notifications': () => json({ data: [], nextCursor: null }),
   'GET /api/v1/pricing/supplier-rules': () => json([supplier]),
@@ -119,40 +220,78 @@ describe('supplier receipt and location pricing settings', () => {
     expect(screen.getByLabelText(text.manualPrice)).toHaveValue('11,000');
     expect(screen.getByText(formatTugrik('14000'))).toBeInTheDocument();
   });
-  it('saves a supplier percentage and amount using the displayed rule version', async () => {
+  it('opens on the supplier numbers, narrows the list by one and saves a supplier’s lines', async () => {
     const user = userEvent.setup();
-    let current = supplier;
     const writes: unknown[] = [];
+    let current = settings;
     renderApp(
       '/pricing/settings',
       signedIn(ADMIN_ME, {
         ...common,
-        'GET /api/v1/pricing/supplier-rules': () => json([current]),
-        'PUT /api/v1/pricing/supplier-rules/3': async (request) => {
+        'GET /api/v1/pricing/supplier-settings/3': () => json(current),
+        'PUT /api/v1/pricing/supplier-settings/3': async (request) => {
           requestKey(request);
-          const body = await request.json();
-          writes.push(body);
-          current = { ...current, ...body, version: 8 };
+          writes.push(await request.json());
+          current = { ...current, version: 8 };
           return json(current);
         },
       }),
     );
-    await user.click(await screen.findByRole('button', { name: /Нийлүүлэгч А/ }));
-    const pct = await screen.findByLabelText(text.markupPct);
+    const partial = await screen.findByRole('button', { name: new RegExp(own.states.PARTIAL) });
+    expect(await within(partial).findByText('1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Нийлүүлэгч Б' })).toBeInTheDocument();
+    await user.click(partial);
+    expect(screen.queryByRole('button', { name: 'Нийлүүлэгч Б' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Нийлүүлэгч А' }));
+
+    // Гурил has the category's line; Элсэн чихэр has none and is called out.
+    expect(await screen.findByRole('status')).toHaveTextContent('1 бараанд');
+    await user.click(screen.getByRole('button', { name: own.addAll }));
+    const all = screen.getByRole('region', { name: own.scopes.ALL });
+    expect(within(all).getByText(own.plain)).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+    const pct = within(all).getAllByLabelText(own.pct)[0];
+    if (!pct) throw new Error('no percentage field');
     await user.clear(pct);
     await user.type(pct, '12.5');
-    const amount = screen.getByLabelText(text.markupAmount);
-    await user.clear(amount);
-    await user.type(amount, '300');
+    await user.click(screen.getByRole('tab', { name: /Бараанууд/ }));
+    // 24,000₮ for 24 pieces at +12.5 %: 1,125₮ a piece.
+    const sugar = screen.getByText('Элсэн чихэр').closest('tr');
+    if (!sugar) throw new Error('no product row');
+    expect(within(sugar).getByText(formatTugrik('1125'))).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: mn.common.save }));
     await waitFor(() =>
       expect(writes).toEqual([
         {
           expectedVersion: 7,
           enabled: true,
-          markupPct: '12.5',
-          markupAmount: '300',
-          rounding: 'WHOLE',
+          rules: [
+            {
+              scope: 'CATEGORY',
+              categoryId: 11,
+              productId: null,
+              markupPct: '10',
+              markupAmount: '0',
+              rounding: 'WHOLE',
+              retail: {
+                markupPct: '20',
+                markupAmount: '0',
+                rounding: 'UP_50',
+                bulkMinQty: '5',
+                bulkMarkupPct: '15',
+                tillIds: null,
+              },
+            },
+            {
+              scope: 'ALL',
+              categoryId: null,
+              productId: null,
+              markupPct: '12.5',
+              markupAmount: '0',
+              rounding: 'WHOLE',
+              retail: null,
+            },
+          ],
         },
       ]),
     );
@@ -247,22 +386,22 @@ describe('supplier receipt and location pricing settings', () => {
   it('reuses a request key for the same failed intent and replaces it when the edited body changes', async () => {
     const user = userEvent.setup();
     const keys: string[] = [];
-    let current = supplier;
+    let current = settings;
     renderApp(
-      '/pricing/settings',
+      '/pricing/settings?tab=suppliers&supplierId=3',
       signedIn(ADMIN_ME, {
         ...common,
-        'GET /api/v1/pricing/supplier-rules': () => json([current]),
-        'PUT /api/v1/pricing/supplier-rules/3': async (request) => {
+        'GET /api/v1/pricing/supplier-settings/3': () => json(current),
+        'PUT /api/v1/pricing/supplier-settings/3': (request) => {
           keys.push(requestKey(request));
           if (keys.length < 3) throw new TypeError('response lost');
-          current = { ...current, ...(await request.json()), version: 8 };
+          current = { ...current, version: 8 };
           return json(current);
         },
       }),
     );
-    await user.click(await screen.findByRole('button', { name: /Нийлүүлэгч А/ }));
-    const pct = await screen.findByLabelText(text.markupPct);
+    const pct = (await screen.findAllByLabelText(own.pct))[0];
+    if (!pct) throw new Error('no percentage field');
     await user.clear(pct);
     await user.type(pct, '12.5');
     const save = screen.getByRole('button', { name: mn.common.save });

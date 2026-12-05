@@ -185,6 +185,8 @@ export class SupplierMarkupRulesService {
                 lastPrice: received
                   ? received.amount.dividedBy(received.qtyBase).toDecimalPlaces(2).toFixed()
                   : null,
+                lastPriceAmount: received?.amount.toFixed() ?? null,
+                lastPriceQtyBase: received?.qtyBase.toFixed() ?? null,
               }
             : {}),
           lastReceiptNumber: received?.receiptNumber ?? null,

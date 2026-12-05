@@ -76251,6 +76251,15 @@
             "nullable": true,
             "description": "The last received price of one base unit; left out without `inventory.costs.manage`."
           },
+          "lastPriceAmount": {
+            "type": "string",
+            "nullable": true,
+            "description": "The same price exactly: an amount for a base quantity (previews keep the ratio)."
+          },
+          "lastPriceQtyBase": {
+            "type": "string",
+            "nullable": true
+          },
           "lastReceiptNumber": {
             "type": "string",
             "nullable": true

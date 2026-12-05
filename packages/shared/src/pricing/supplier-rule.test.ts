@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Decimal } from '../money';
-import { pickSupplierRule, supplierRulePrices } from './supplier-rule';
+import { pickSupplierRule, supplierRulePrices, type SupplierRuleScope } from './supplier-rule';
 
 const d = (v: string | number) => new Decimal(v);
 
@@ -37,9 +37,10 @@ describe('supplierRulePrices', () => {
 });
 
 describe('pickSupplierRule', () => {
-  const all = { scope: 'ALL' as const, id: 1 };
-  const drinks = { scope: 'CATEGORY' as const, id: 2 };
-  const cola = { scope: 'PRODUCT' as const, id: 3 };
+  type Line = { scope: SupplierRuleScope; id: number };
+  const all: Line = { scope: 'ALL', id: 1 };
+  const drinks: Line = { scope: 'CATEGORY', id: 2 };
+  const cola: Line = { scope: 'PRODUCT', id: 3 };
   const parentOf = new Map<number, number | null>([
     [10, null],
     [11, 10],
