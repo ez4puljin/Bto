@@ -4,6 +4,7 @@ import {
   DISCOUNT_SCOPES,
   PRICE_ADJUSTS,
   PRICE_ROUNDINGS,
+  SUPPLIER_RULE_SCOPES,
   PROGRAM_LISTS,
   PROGRAM_STATES,
   PROGRAM_TARGETS,
@@ -340,8 +341,6 @@ export const supplierPriceRules = pgTable(
     check('supplier_price_rules_rounding', inList(t.rounding, PRICE_ROUNDINGS)),
   ],
 );
-
-export const SUPPLIER_RULE_SCOPES = ['ALL', 'CATEGORY', 'PRODUCT'] as const;
 
 /**
  * A supplier's markup lines (ADR-0286): what is added to the last received price for every product

@@ -76,6 +76,21 @@ export class CatalogService {
   }
 
   /**
+   * Each product's category and status without the summaries' units and pictures (the supplier
+   * price settings, ADR-0286); `ids` null reads every product.
+   */
+  async categoryRefs(
+    ids: readonly number[] | null,
+    executor: Db | Tx = this.db,
+  ): Promise<{ id: number; categoryId: number; status: 'ACTIVE' | 'INACTIVE' }[]> {
+    if (ids?.length === 0) return [];
+    return executor
+      .select({ id: products.id, categoryId: products.categoryId, status: products.status })
+      .from(products)
+      .where(ids === null ? undefined : inArray(products.id, [...ids]));
+  }
+
+  /**
    * The products' status held FOR SHARE in id order until the caller's transaction ends (a goods
    * receipt's posting, ADR-0258 #5): a status change (FOR UPDATE, `ProductBulkService`) waits for
    * it, or it for the change and then reads the new status; another posting's FOR SHARE or

@@ -16514,6 +16514,149 @@
         ]
       }
     },
+    "/api/v1/pricing/supplier-settings": {
+      "get": {
+        "operationId": "SupplierMarkup_dashboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierMarkupDashboard"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/supplier-settings/{supplierId}": {
+      "get": {
+        "operationId": "SupplierMarkup_settings",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierMarkupSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pricing"
+        ]
+      },
+      "put": {
+        "operationId": "SupplierMarkup_save",
+        "parameters": [
+          {
+            "name": "supplierId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierMarkupSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierMarkupSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
     "/api/v1/product-prices": {
       "get": {
         "operationId": "ProductPrices_view",
@@ -75874,6 +76017,427 @@
           "expectedEventId",
           "price",
           "reason"
+        ]
+      },
+      "SupplierMarkupSummary": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "supplierCode": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "productCount": {
+            "type": "number"
+          },
+          "missingCount": {
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "FULL",
+              "PARTIAL",
+              "NONE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplierId",
+          "supplierName",
+          "supplierCode",
+          "enabled",
+          "productCount",
+          "missingCount",
+          "state"
+        ]
+      },
+      "SupplierMarkupDashboard": {
+        "type": "object",
+        "properties": {
+          "full": {
+            "type": "number"
+          },
+          "partial": {
+            "type": "number"
+          },
+          "none": {
+            "type": "number"
+          },
+          "productsMissing": {
+            "type": "number"
+          },
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierMarkupSummary"
+            }
+          }
+        },
+        "required": [
+          "full",
+          "partial",
+          "none",
+          "productsMissing",
+          "suppliers"
+        ]
+      },
+      "SupplierMarkupRetail": {
+        "type": "object",
+        "properties": {
+          "markupPct": {
+            "type": "string"
+          },
+          "markupAmount": {
+            "type": "string"
+          },
+          "rounding": {
+            "enum": [
+              "WHOLE",
+              "UP_10",
+              "UP_50",
+              "UP_100",
+              "DOWN_10",
+              "DOWN_50",
+              "DOWN_100"
+            ],
+            "type": "string"
+          },
+          "bulkMinQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "bulkMarkupPct": {
+            "type": "string",
+            "nullable": true
+          },
+          "tillIds": {
+            "nullable": true,
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "markupPct",
+          "markupAmount",
+          "rounding",
+          "bulkMinQty",
+          "bulkMarkupPct",
+          "tillIds"
+        ]
+      },
+      "SupplierMarkupRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "scope": {
+            "enum": [
+              "ALL",
+              "CATEGORY",
+              "PRODUCT"
+            ],
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "number",
+            "nullable": true
+          },
+          "categoryName": {
+            "type": "string",
+            "nullable": true
+          },
+          "productId": {
+            "type": "number",
+            "nullable": true
+          },
+          "productName": {
+            "type": "string",
+            "nullable": true
+          },
+          "markupPct": {
+            "type": "string"
+          },
+          "markupAmount": {
+            "type": "string"
+          },
+          "rounding": {
+            "enum": [
+              "WHOLE",
+              "UP_10",
+              "UP_50",
+              "UP_100",
+              "DOWN_10",
+              "DOWN_50",
+              "DOWN_100"
+            ],
+            "type": "string"
+          },
+          "retail": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierMarkupRetail"
+              }
+            ]
+          },
+          "productCount": {
+            "type": "number",
+            "description": "How many of the supplier's products take this line."
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "categoryId",
+          "categoryName",
+          "productId",
+          "productName",
+          "markupPct",
+          "markupAmount",
+          "rounding",
+          "retail",
+          "productCount"
+        ]
+      },
+      "SupplierMarkupProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "number"
+          },
+          "baseUomName": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The line the product takes; null: nothing covers it."
+          },
+          "ruleScope": {
+            "nullable": true,
+            "enum": [
+              "ALL",
+              "CATEGORY",
+              "PRODUCT"
+            ],
+            "type": "string"
+          },
+          "lastPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The last received price of one base unit; left out without `inventory.costs.manage`."
+          },
+          "lastReceiptNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastReceivedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "ruleWarehousePrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the line makes of the last received price, whole MNT a base unit; null: cannot say."
+          },
+          "ruleRetailPrice": {
+            "type": "string",
+            "nullable": true
+          },
+          "ruleRetailBulkPrice": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentWarehousePrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The warehouse price in force today."
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "categoryId",
+          "baseUomName",
+          "ruleId",
+          "ruleScope",
+          "lastReceiptNumber",
+          "lastReceivedAt",
+          "ruleWarehousePrice",
+          "ruleRetailPrice",
+          "ruleRetailBulkPrice",
+          "currentWarehousePrice"
+        ]
+      },
+      "SupplierMarkupCategory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "parentId"
+        ]
+      },
+      "SupplierMarkupSettings": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierMarkupRule"
+            }
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierMarkupProduct"
+            }
+          },
+          "categories": {
+            "description": "The products' categories with their ancestors.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierMarkupCategory"
+            }
+          }
+        },
+        "required": [
+          "supplierId",
+          "supplierName",
+          "enabled",
+          "version",
+          "rules",
+          "products",
+          "categories"
+        ]
+      },
+      "SupplierMarkupRuleInput": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "enum": [
+              "ALL",
+              "CATEGORY",
+              "PRODUCT"
+            ],
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "productId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "markupPct": {
+            "type": "string"
+          },
+          "markupAmount": {
+            "type": "string"
+          },
+          "rounding": {
+            "enum": [
+              "WHOLE",
+              "UP_10",
+              "UP_50",
+              "UP_100",
+              "DOWN_10",
+              "DOWN_50",
+              "DOWN_100"
+            ],
+            "type": "string"
+          },
+          "retail": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierMarkupRetail"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "markupPct",
+          "markupAmount",
+          "rounding",
+          "retail"
+        ]
+      },
+      "SupplierMarkupSettingsInput": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "rules": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierMarkupRuleInput"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "enabled",
+          "rules"
         ]
       },
       "PricedUnit": {

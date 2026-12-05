@@ -61,3 +61,7 @@ export {
   PRICE_CONTEXT_WAREHOUSE,
   type PriceContextWarehouse,
 } from './services/base-price-ports';
+export {
+  type ResolvedMarkupRule,
+  SupplierMarkupRulesService,
+} from './services/supplier-markup-rules.service';

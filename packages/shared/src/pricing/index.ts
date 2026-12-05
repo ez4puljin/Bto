@@ -9,6 +9,7 @@ export * from './profile';
 export * from './cart';
 export * from './deals';
 export * from './bonus';
+export * from './supplier-rule';
 export {
   LOCATION_PRICE_TYPES,
   type LocationPriceType,
