@@ -89,7 +89,7 @@ import { MemberDialog } from '../components/member-dialog';
 import { VoucherDialog } from '../components/voucher-dialog';
 import { edgeProblemOf } from '../edge-client';
 import { useCredentials, useKiosk } from '../kiosk-context';
-import { isMinusKey, isPlusKey, keepFocus, typeDigits } from '../keys';
+import { isMinusKey, isPlusKey, keepFocus } from '../keys';
 import { useProblemText } from '../messages';
 import { kioskKeys, useHealth, useParked, useQuote, useNextSaleNumber } from '../queries';
 import { useVoucherAdd } from '../vouchers';
@@ -140,7 +140,6 @@ export function SaleScreen(props: {
   const root = useRef<HTMLDivElement>(null);
   const scanInput = useRef<HTMLInputElement>(null);
   const receiptContent = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState('');
   const [scanError, setScanError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialogs>(null);
   /** ADR-0142: the scanned receipt the returns dialog opens with. */
@@ -632,8 +631,6 @@ export function SaleScreen(props: {
           <div className="w-full max-w-xl">
             <ProductFinder
               inputRef={scanInput}
-              value={draft}
-              onChange={setDraft}
               onScan={onScan}
               onPick={(product, unitId) => {
                 addProduct(product, unitId);
@@ -645,7 +642,6 @@ export function SaleScreen(props: {
                 parseVoucherCode(text) !== null
               }
               onCartKey={(event, empty) => cartKey(event, empty)}
-              onTypeKey={(event) => typeDigits(event, draft, setDraft)}
             />
           </div>
         }
