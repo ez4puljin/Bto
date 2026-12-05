@@ -98,6 +98,7 @@ describe('registration form schema', () => {
       supplierId: 9,
       homeWarehouseId: 2,
       fixedBinCode: 'A-01-03',
+      purchasePrice: null,
       images: [
         { imageFileId: 11, thumbFileId: 12 },
         { imageFileId: 13, thumbFileId: 14 },
@@ -146,6 +147,7 @@ describe('registration form schema', () => {
       boxBarcodes: [],
       units: [],
       fixedBinCode: '',
+      purchasePrice: '',
     });
   });
 

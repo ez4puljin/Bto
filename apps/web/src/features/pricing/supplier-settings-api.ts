@@ -135,3 +135,27 @@ export function useSaveSupplierSettings(supplierId: number) {
     },
   });
 }
+
+/**
+ * «Одоо дахин бодох» (ADR-0287 #6): today's prices follow the supplier's saved lines, each
+ * product from its last receipt. One key per click, kept for a retry of the same click.
+ */
+export function useRepriceSupplier(supplierId: number) {
+  const api = useApiClient();
+  const cache = useQueryClient();
+  const key = useRef<string | null>(null);
+  return useMutation({
+    mutationFn: async () => {
+      key.current ??= randomUuid();
+      return unwrap<{ changed: number; unchanged: number }>(
+        await api.POST('/api/v1/pricing/supplier-rules/{supplierId}/reprice', {
+          params: { path: { supplierId }, header: idempotencyKey(key.current) },
+        }),
+      );
+    },
+    onSuccess: async () => {
+      key.current = null;
+      await cache.invalidateQueries({ queryKey: KEY });
+    },
+  });
+}

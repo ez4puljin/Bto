@@ -215,6 +215,37 @@ export function useNextSku(categoryId: number | undefined) {
   });
 }
 
+/**
+ * What the supplier's price rule makes of an invoice price for a product of the category
+ * (ADR-0287 #3): the registration form's preview. Asked only with all three filled in.
+ */
+export function useSupplierPricePreview(
+  supplierId: number | undefined,
+  categoryId: number | undefined,
+  purchasePrice: string,
+) {
+  const api = useApiClient();
+  const ready =
+    supplierId !== undefined &&
+    categoryId !== undefined &&
+    /^\d{1,10}(\.\d{1,2})?$/.test(purchasePrice);
+  return useQuery({
+    queryKey: ['pricing', 'supplier-preview', supplierId, categoryId, purchasePrice],
+    enabled: ready,
+    retry: false,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/pricing/supplier-rules/{supplierId}/preview', {
+          params: {
+            path: { supplierId: supplierId ?? 0 },
+            query: { categoryId: categoryId ?? 0, purchasePrice },
+          },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function useReadiness() {
   const api = useApiClient();
   return useQuery({

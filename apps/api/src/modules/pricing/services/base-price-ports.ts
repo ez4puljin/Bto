@@ -53,3 +53,9 @@ export interface ReceiptPriceChanges {
 export interface PriceChangeNotifier {
   notifyInTx(tx: Tx, actor: Actor, facts: ReceiptPriceChanges): Promise<void>;
 }
+
+/**
+ * The suppliers' rule lines as `SupplierPricingService` reads them (ADR-0287): a token, because
+ * the rules service takes that service for its gate and the two files cannot import each other.
+ */
+export const SUPPLIER_MARKUP_RULES = Symbol('SUPPLIER_MARKUP_RULES');

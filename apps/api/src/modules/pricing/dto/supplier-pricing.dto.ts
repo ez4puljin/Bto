@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -102,4 +103,30 @@ export class ManualBasePriceInputDto {
   expectedEventId: number | null;
   @ApiProperty() @Matches(/^[1-9]\d{0,11}$/) price: string;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(500) reason: string;
+}
+
+/** What a supplier's lines make of an invoice price, before a product exists (ADR-0287 #3). */
+export class SupplierRulePreviewDto {
+  @ApiProperty({ description: 'A line of the supplier covers the category' })
+  configured: boolean;
+  @ApiProperty({ type: String, nullable: true, enum: ['ALL', 'CATEGORY', 'PRODUCT'] })
+  scope: 'ALL' | 'CATEGORY' | 'PRODUCT' | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Whole MNT per base unit' })
+  warehousePrice: string | null;
+  @ApiProperty({ type: String, nullable: true }) retailPrice: string | null;
+  @ApiProperty({ type: String, nullable: true }) retailBulkPrice: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Base units' })
+  retailBulkMinQty: string | null;
+}
+
+export class SupplierRulePreviewQueryDto {
+  @ApiProperty() @Type(() => Number) @IsInt() @Min(1) categoryId: number;
+  @ApiProperty({ description: "The supplier's invoice price of one base unit" })
+  @Matches(/^\d{1,10}(\.\d{1,2})?$/)
+  purchasePrice: string;
+}
+
+export class SupplierRepriceResultDto {
+  @ApiProperty() changed: number;
+  @ApiProperty() unchanged: number;
 }

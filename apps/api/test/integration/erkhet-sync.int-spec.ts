@@ -1146,10 +1146,12 @@ describe('Erkhet sync check', () => {
       .set(bearer(admin))
       .expect(200);
     expect(result.body).toMatchObject({ failed: false, left: 1 });
-    expect((result.body as { applied: number }).applied).toBeGreaterThanOrEqual(3);
+    expect((result.body as { applied: number }).applied).toBeGreaterThanOrEqual(2);
 
-    expect(await priceOf(bare.id)).toBe('600.00');
-    expect(await priceOf(cola.id)).toBe('1700.00');
+    // A price that differs is Bto's own since ADR-0287 #4: the full sync leaves it for a person.
+    expect(await priceOf(bare.id)).toBe('500.00');
+    const differing = (await items({ kind: 'PRODUCT', issue: 'PRICE_DIFFERS', open: 'true' })).data;
+    expect(differing.map((one) => one.erkhetCode)).toContain('410001');
     const added = await sql.query<{ id: string; category_id: string }>(
       `SELECT id, category_id FROM products WHERE name = 'Шинэ шоколад'`,
     );

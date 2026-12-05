@@ -1,5 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { USER_BIN_TYPES } from '@tugeel/shared/inventory';
+import type { Decimal } from '@tugeel/shared/money';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -11,6 +13,7 @@ import {
 } from '../../catalog';
 import { type AuthContext, OrgService, ScopeService } from '../../identity';
 import { ProductSuppliersService, SuppliersService } from '../../partners';
+import { REGISTRATION_SALE_PRICE, type RegistrationSalePrice } from '../hooks';
 import { type Bin, BinsService } from './bins.service';
 import { ProductLocationsService } from './product-locations.service';
 
@@ -21,6 +24,16 @@ export interface RegistrationInput extends CatalogRegistration {
   homeWarehouseId: number;
   /** The label code of a storage or picking shelf of the home warehouse; null: none. */
   fixedBinCode: string | null;
+  /**
+   * The supplier's invoice price of one base unit, when the registrar has it (ADR-0287 #3): the
+   * supplier's price rule makes the selling prices of it at once. Null: the product waits.
+   */
+  purchasePrice?: Decimal | null;
+}
+
+export interface RegistrationResult extends RegisteredProduct {
+  /** The supplier's rule priced the product and it is ready for sale. */
+  priced: boolean;
 }
 
 /**
@@ -31,7 +44,9 @@ export interface RegistrationInput extends CatalogRegistration {
  * revert, so that none of them deadlocks with another (architecture §5.3).
  */
 @Injectable()
-export class ProductRegistrationService {
+export class ProductRegistrationService implements OnModuleInit {
+  private salePrice: RegistrationSalePrice | null = null;
+
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly catalog: CatalogRegistrationService,
@@ -41,13 +56,30 @@ export class ProductRegistrationService {
     private readonly links: ProductSuppliersService,
     private readonly org: OrgService,
     private readonly scope: ScopeService,
+    private readonly moduleRef: ModuleRef,
   ) {}
 
-  async register(ctx: AuthContext, input: RegistrationInput): Promise<RegisteredProduct> {
+  onModuleInit(): void {
+    try {
+      this.salePrice = this.moduleRef.get<RegistrationSalePrice>(REGISTRATION_SALE_PRICE, {
+        strict: false,
+      });
+    } catch {
+      this.salePrice = null;
+    }
+  }
+
+  async register(ctx: AuthContext, input: RegistrationInput): Promise<RegistrationResult> {
     this.scope.assertCanWriteWarehouse(ctx, input.homeWarehouseId);
     // Outside the transaction: with the Spaces driver this is an HTTP HEAD (CLAUDE.md NEVER list).
     await this.catalog.verifyImages(input.images);
+    const purchasePrice = input.purchasePrice ?? null;
+    if (purchasePrice !== null && (!purchasePrice.isFinite() || !purchasePrice.gt(0))) {
+      throw invalid('purchasePrice', 'positive', 'a positive price of one base unit');
+    }
     return inTransaction(this.db, async (tx) => {
+      // The pricing gate comes before every price lock (ADR-0246 #11).
+      if (purchasePrice !== null) await this.salePrice?.lockInTx(tx);
       // Read-only checks first, so that a refused registration has taken no lock.
       await this.suppliers.assertActive(tx, input.supplierId);
       const warehouse = await this.org.getWarehouse(input.homeWarehouseId, tx);
@@ -71,7 +103,15 @@ export class ProductRegistrationService {
         });
       }
       await this.links.linkInTx(tx, ctx, product.id, input.supplierId);
-      return product;
+      const priced =
+        purchasePrice !== null && this.salePrice
+          ? await this.salePrice.priceRegisteredInTx(tx, ctx, {
+              productId: product.id,
+              supplierId: input.supplierId,
+              purchasePrice,
+            })
+          : false;
+      return { ...product, priced };
     });
   }
 

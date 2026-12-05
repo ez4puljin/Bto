@@ -9,6 +9,14 @@ export {
   type ProgramStatus,
 } from './services/discount-programs.service';
 export {
+  MAX_PRICE_CHANGES_PAGE,
+  PRICE_CHANGE_CAUSES,
+  type PriceChange,
+  type PriceChangeCause,
+  type PriceChangesQuery,
+  PriceChangesService,
+} from './services/price-changes.service';
+export {
   type ImportProfile,
   type NewPriceProfile,
   type PriceProfile,

@@ -5,6 +5,8 @@ import { z } from 'zod';
 import type { RegistrationRequest, Uom } from './api';
 import type { PendingPhoto } from './photo-uploads';
 
+const PURCHASE_PRICE = /^\d{1,10}(\.\d{1,2})?$/;
+
 const unitSchema = z.object({
   uomId: z.string().min(1, 'validation.required'),
   factorToBase: z.string().trim().regex(FACTOR_PATTERN, 'validation.factor'),
@@ -35,6 +37,14 @@ const baseSchema = z.object({
     .refine((value) => Boolean(value), 'validation.required'),
   homeWarehouseId: z.string().min(1, 'validation.required'),
   fixedBinCode: z.string().trim().max(40, 'validation.tooLong'),
+  /** The supplier's invoice price of one base unit; empty: the product waits for its prices. */
+  purchasePrice: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === '' || (PURCHASE_PRICE.test(value) && new Decimal(value).gt(0)),
+      'validation.money',
+    ),
 });
 export type RegistrationValues = z.infer<typeof baseSchema>;
 
@@ -90,6 +100,7 @@ export function emptyRegistration(sticky: StickyValues): RegistrationValues {
     boxBarcodes: [],
     units: [],
     fixedBinCode: '',
+    purchasePrice: '',
   };
 }
 
@@ -117,6 +128,7 @@ export function registrationBody(
     supplierId: values.supplier.id,
     homeWarehouseId: id(values.homeWarehouseId),
     fixedBinCode: values.fixedBinCode || null,
+    purchasePrice: values.purchasePrice || null,
     images: photos.flatMap((photo) =>
       photo.status === 'ready' && photo.files ? [photo.files] : [],
     ),

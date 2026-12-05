@@ -53,6 +53,8 @@ export class RegistrationImageDto {
   thumbFileId: number;
 }
 
+const PURCHASE_PRICE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
+
 /** A new product with its supplier, home warehouse and photos (ADR-0044 #5). */
 @ApiSchema({ name: 'ProductRegistrationRequest' })
 export class ProductRegistrationDto {
@@ -148,6 +150,17 @@ export class ProductRegistrationDto {
   @ValidateNested({ each: true })
   @Type(() => RegistrationImageDto)
   images: RegistrationImageDto[];
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    pattern: PURCHASE_PRICE_PATTERN.source,
+    description:
+      "The supplier's invoice price of one base unit (MNT); with the supplier's price rule the product is priced and completed at once (ADR-0287)",
+  })
+  @IsOptional()
+  @Matches(PURCHASE_PRICE_PATTERN)
+  purchasePrice?: string | null;
 }
 
 @ApiSchema({ name: 'RegisteredProduct' })
@@ -155,4 +168,6 @@ export class RegisteredProductDto {
   @ApiProperty() productId: number;
   @ApiProperty() sku: string;
   @ApiProperty() name: string;
+  @ApiProperty({ description: "The supplier's price rule priced and completed the product" })
+  priced: boolean;
 }

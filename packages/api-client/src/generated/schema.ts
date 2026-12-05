@@ -4202,6 +4202,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pricing/supplier-rules/{supplierId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The registration form's preview (ADR-0287 #3): selling prices only, no stored cost. */
+        get: operations["SupplierPricing_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/supplier-rules/{supplierId}/reprice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Today's prices follow the supplier's lines as they are now (ADR-0287 #6). */
+        post: operations["SupplierPricing_reprice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pricing/supplier-settings": {
         parameters: {
             query?: never;
@@ -17602,11 +17636,15 @@ export interface components {
             fixedBinCode?: string | null;
             /** @description The first becomes the primary photo */
             images: components["schemas"]["RegistrationImageRequest"][];
+            /** @description The supplier's invoice price of one base unit (MNT); with the supplier's price rule the product is priced and completed at once (ADR-0287) */
+            purchasePrice?: string | null;
         };
         RegisteredProduct: {
             productId: number;
             sku: string;
             name: string;
+            /** @description The supplier's price rule priced and completed the product */
+            priced: boolean;
         };
         ReceiptSummary: {
             id: number;
@@ -19990,6 +20028,22 @@ export interface components {
             expectedEventId: number | null;
             price: string;
             reason: string;
+        };
+        SupplierRulePreviewDto: {
+            /** @description A line of the supplier covers the category */
+            configured: boolean;
+            /** @enum {string|null} */
+            scope: "ALL" | "CATEGORY" | "PRODUCT" | null;
+            /** @description Whole MNT per base unit */
+            warehousePrice: string | null;
+            retailPrice: string | null;
+            retailBulkPrice: string | null;
+            /** @description Base units */
+            retailBulkMinQty: string | null;
+        };
+        SupplierRepriceResultDto: {
+            changed: number;
+            unchanged: number;
         };
         SupplierMarkupSummary: {
             supplierId: number;
@@ -44166,6 +44220,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BasePriceEvent"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierPricing_preview: {
+        parameters: {
+            query: {
+                categoryId: number;
+                /** @description The supplier's invoice price of one base unit */
+                purchasePrice: string;
+            };
+            header?: never;
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierRulePreviewDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierPricing_reprice: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                supplierId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierRepriceResultDto"];
                 };
             };
             /** @description RFC 9457 problem details */
