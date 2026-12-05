@@ -256,7 +256,7 @@ async function openPayment(
 async function payByCard(user: ReturnType<typeof userEvent.setup>, pay: HTMLElement) {
   await waitFor(() => expect(typeButton(pay, 'Khaanbank terminal')).toBeEnabled());
   await user.click(typeButton(pay, 'Khaanbank terminal'));
-  expect(within(pay).getByLabelText(amountOf('Khaanbank terminal'))).toHaveValue('7000');
+  expect(within(pay).getByLabelText(amountOf('Khaanbank terminal'))).toHaveValue('7,000');
   await user.click(within(pay).getByRole('button', { name: k.pay.print }));
   await user.click(within(pay).getByRole('button', { name: k.pay.receiptChoice.B2C }));
 }
@@ -552,7 +552,7 @@ describe('kiosk: a card type that drives the bank terminal (ADR-0208)', () => {
     await user.clear(cash);
     await user.type(cash, '2000');
     await user.click(typeButton(pay, 'Khaanbank terminal'));
-    expect(within(pay).getByLabelText(amountOf('Khaanbank terminal'))).toHaveValue('5000');
+    expect(within(pay).getByLabelText(amountOf('Khaanbank terminal'))).toHaveValue('5,000');
     await user.click(within(pay).getByRole('button', { name: k.pay.print }));
     await user.click(within(pay).getByRole('button', { name: k.pay.receiptChoice.B2C }));
     await screen.findByRole('dialog', { name: k.receipt.title });

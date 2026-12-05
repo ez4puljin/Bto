@@ -49,6 +49,16 @@ export function wireMoney(value: Decimal): string {
   return value.toFixed(2);
 }
 
+/**
+ * A money field's text as the till shows it: thousands commas in the whole part ("12345.5" →
+ * "12,345.5"); text that is not a plain number is shown as typed.
+ */
+export function groupedMoney(text: string): string {
+  const match = /^(\d+)(\.\d*)?$/.exec(text);
+  if (!match) return text;
+  return `${(match[1] ?? '').replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${match[2] ?? ''}`;
+}
+
 /** A Decimal as a field's text: no trailing zeros ("12000"). */
 export function fieldMoney(value: Decimal | string): string {
   return new Decimal(value).toFixed();
