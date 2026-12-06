@@ -120,6 +120,19 @@ api_version() {
     sed -n 's/.*"version":"\([0-9a-f]\{7,40\}\)".*/\1/p' || true
 }
 
+# True when the centre answers «ok» within a minute (an api just started needs a few seconds).
+centre_answers() {
+  local tries=0
+  while [ "$tries" -lt 12 ]; do
+    if curl -fsS --max-time 5 http://127.0.0.1/health 2>/dev/null | grep -q '"status":"ok"'; then
+      return 0
+    fi
+    tries=$((tries + 1))
+    sleep 5
+  done
+  return 1
+}
+
 if [ "${1:-}" = "--source-only" ]; then return 0 2>/dev/null || exit 0; fi
 
 # The round moves this checkout, this file included, while it runs: bash reads a script as it goes,
@@ -293,6 +306,21 @@ if [ "$PLAN" = web ]; then SETUP+=(--only-web); fi
 if ! "${SETUP[@]}" 2>&1 | stamp >"$RUN"; then
   # A build that stopped half-way left its cache too.
   failed_after=$(($(date +%s) - started))
+  # An update that stopped after the primary api was replaced may leave the centre without an
+  # answer (ADR-0298): then the version before is put back at once, without waiting for anyone.
+  # rollback.sh refuses when a migration stands between them; then the alarm says the centre is down.
+  if ! centre_answers; then
+    if bash deploy/store/rollback.sh >>"$RUN" 2>&1 && centre_answers; then
+      say "$SHORT: төв систем ТАВИГДСАНГҮЙ ($failed_after сек); өмнөх хувилбар руу автоматаар буцаалаа ($(deployed_version))"
+      tidy
+      alarm "Шинэчлэл $SHORT тавигдсангүй; төв зогсох шахсан тул өмнөх хувилбар руу автоматаар буцаалаа"
+      exit 0
+    fi
+    tidy
+    say "$SHORT: төв систем ТАВИГДСАНГҮЙ, ТӨВ ХАРИУЛАХГҮЙ БАЙНА ($failed_after сек): runs/$SHORT.log"
+    alarm "Шинэчлэл $SHORT тавигдсангүй, ТӨВ ХАРИУЛАХГҮЙ БАЙНА, буцааж чадсангүй (migration). Засвар push хийнэ үү"
+    exit 0
+  fi
   tidy
   say "$SHORT: төв систем ТАВИГДСАНГҮЙ ($failed_after сек): runs/$SHORT.log"
   alarm "Шинэчлэл $SHORT тавигдсангүй ($failed_after сек); өмнөх хувилбар ажиллаж байна"

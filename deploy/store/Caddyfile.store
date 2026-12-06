@@ -99,10 +99,15 @@
 		}
 	}
 
+	# The primary api is one process: an update replaces it, and for 8-12 s nothing listens
+	# (measured 2026-12-07). A request that cannot reach it waits here and is sent as soon as the new
+	# one listens, instead of failing (ADR-0298). Only a request no process received is sent again,
+	# so a sale or a payment is never sent twice.
 	@backend path /api/* /health /health/*
 	handle @backend {
 		reverse_proxy api:3000 {
-			lb_try_duration 10s
+			lb_try_duration 30s
+			lb_try_interval 250ms
 		}
 	}
 

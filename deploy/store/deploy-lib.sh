@@ -15,6 +15,9 @@ API_IMAGE=bto-api:store-local
 WEB_IMAGE=bto-web:store-local
 API_PREVIOUS=bto-api:store-previous
 WEB_PREVIOUS=bto-web:store-previous
+# The door that is left alone when its pages did not change (ADR-0298).
+# shellcheck source=deploy/swap-lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../swap-lib.sh"
 
 # The version of the last update that finished, and the one before it («» when there is none).
 deployed_version() { cat "$DEPLOY_STATE/current" 2>/dev/null || true; }
@@ -91,6 +94,22 @@ start_stack() {
     return
   fi
   "${COMPOSE[@]}" up -d --wait "$@" "${others[@]}"
+  open_door "$@"
+}
+
+# Replaces the door only when what it serves changed (ADR-0298): an update of the api alone
+# rebuilt the web image with the same pages and closed the door for everyone for a second or two.
+# "$@": more flags for `up`; --force-recreate (rollback.sh) always replaces it.
+open_door() {
+  case " $* " in
+    *" --force-recreate "*) ;;
+    *)
+      if door_unchanged web "$WEB_IMAGE" deploy/store/Caddyfile.store; then
+        echo "   вэбийн хаалга өөрчлөгдөөгүй тул солиогүй (зогсолтгүй)"
+        return 0
+      fi
+      ;;
+  esac
   # --timeout: the Caddy that is running may be one started before `grace_period` was in its file
   # (a mounted file changing does not restart a container), and would hold the door for 10 s.
   "${COMPOSE[@]}" up -d --no-deps --wait --timeout 2 "$@" web
