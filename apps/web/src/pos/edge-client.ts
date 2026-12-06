@@ -4,6 +4,7 @@ import {
   type EdgeBarcodeHit,
   type EdgeCartLine,
   type EdgeApproval,
+  type EdgeApprovalCode,
   type EdgeCardAttempt,
   type EdgeCardAttemptRequest,
   type EdgeCardAttemptResult,
@@ -452,6 +453,11 @@ export class EdgeClient {
 
   quickButtons(signal?: AbortSignal) {
     return this.request<EdgeQuickGroup[]>('GET', '/quick-buttons', { signal });
+  }
+
+  /** ADR-0294: the senior cashier's one-minute void code, issued by the centre. */
+  approvalCode(signal?: AbortSignal) {
+    return this.request<EdgeApprovalCode>('GET', '/approval-code', { signal });
   }
 
   supervisors(signal?: AbortSignal) {

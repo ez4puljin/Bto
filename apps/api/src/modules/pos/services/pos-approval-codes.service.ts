@@ -7,7 +7,7 @@ import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError } from '../../../common/errors/app-error';
 import { type AuthContext, UserNamesService } from '../../identity';
-import { posApprovalCodes } from '../schema';
+import { posApprovalCodes, posCashiers } from '../schema';
 import type { EdgeNode } from './pos-edge-nodes.service';
 
 /** The code a head cashier or a floor organizer is shown now, and until when it holds. */
@@ -38,6 +38,27 @@ export class PosApprovalCodesService {
 
   /** The person's code in force, or a new one when the last ran out or was used. */
   async current(ctx: AuthContext): Promise<ApprovalCodeView> {
+    return this.currentFor(ctx.userId);
+  }
+
+  /**
+   * ADR-0294: a senior cashier's code for the till's own menu, asked by the store's edge. Only an
+   * active cashier of an active account who holds `pos.approval.codes` now; else `FORBIDDEN`.
+   */
+  async currentForTill(userId: number): Promise<ApprovalCodeView> {
+    const [cashier] = await this.db
+      .select({ status: posCashiers.status })
+      .from(posCashiers)
+      .where(eq(posCashiers.userId, userId));
+    const user = (await this.names.summariesOf([userId])).get(userId);
+    const holds = (await this.names.holdersOf('pos.approval.codes', [userId])).has(userId);
+    if (cashier?.status !== 'ACTIVE' || user?.status !== 'ACTIVE' || !holds) {
+      throw new AppError('FORBIDDEN', `user ${userId} is not shown approval codes`, { userId });
+    }
+    return this.currentFor(userId);
+  }
+
+  private async currentFor(userId: number): Promise<ApprovalCodeView> {
     return inTransaction(this.db, async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(${ISSUE_LOCK})`);
       const now = new Date();
@@ -46,7 +67,7 @@ export class PosApprovalCodesService {
         .from(posApprovalCodes)
         .where(
           and(
-            eq(posApprovalCodes.userId, ctx.userId),
+            eq(posApprovalCodes.userId, userId),
             isNull(posApprovalCodes.usedAt),
             gt(posApprovalCodes.expiresAt, now),
           ),
@@ -79,7 +100,7 @@ export class PosApprovalCodesService {
       const expiresAt = new Date(now.getTime() + POS_LIMITS.approvalCodeSeconds * 1000);
       const [row] = await tx
         .insert(posApprovalCodes)
-        .values({ userId: ctx.userId, code, issuedAt: now, expiresAt })
+        .values({ userId, code, issuedAt: now, expiresAt })
         .returning();
       if (!row) throw new Error('no approval code row');
       return { code: row.code, issuedAt: row.issuedAt, expiresAt: row.expiresAt, serverTime: now };

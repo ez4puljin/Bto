@@ -438,6 +438,17 @@ export function usePosMutations() {
         ),
       onSuccess: () => refresh(POS_KEYS.cashiers),
     }),
+    // ADR-0294: «Ахлах касс», the cashier's own right to the one-minute void code.
+    setCashierSenior: useMutation({
+      mutationFn: async ({ userId, senior }: { userId: number; senior: boolean }) =>
+        unwrap(
+          await api.PUT('/api/v1/pos/cashiers/{userId}/senior', {
+            params: { path: { userId } },
+            body: { senior },
+          }),
+        ),
+      onSuccess: () => refresh(POS_KEYS.cashiers),
+    }),
     setCashierStatus: useMutation({
       mutationFn: async ({ userId, status }: { userId: number; status: Cashier['status'] }) =>
         unwrap(

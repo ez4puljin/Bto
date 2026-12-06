@@ -19,6 +19,7 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { SearchSelect } from '@/components/search-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -130,6 +131,7 @@ export function PosCashiersPage() {
                   <TableCell>
                     <span className="flex flex-wrap gap-1">
                       <ActiveBadge status={cashier.status} />
+                      {cashier.senior ? <Badge>{t('pos.cashiers.seniorBadge')}</Badge> : null}
                       {cashier.tillIds.length > 0 ? (
                         <Badge variant="outline">
                           {t('pos.cashiers.tillsBadge', {
@@ -258,6 +260,9 @@ function PinForm({
   const [pin, setPin] = useState('');
   const [again, setAgain] = useState('');
   const [checked, setChecked] = useState(false);
+  // ADR-0294: «Ахлах касс»; a position's right shows ticked and stays.
+  const byPosition = cashier?.seniorByPosition ?? false;
+  const [senior, setSenior] = useState(cashier?.senior ?? false);
   const keepPin = cashier !== null && pin === '' && again === '';
   const pinOk = keepPin || /^[0-9]{6}$/.test(pin);
   const same = pin === again;
@@ -283,11 +288,13 @@ function PinForm({
       .run(async () => {
         if (keepPin) {
           await mutations.setCashierTills.mutateAsync({ userId, tillIds: chosen });
-          toast.success(t('pos.cashiers.saved'));
         } else {
           await mutations.setPin.mutateAsync({ userId, pin, tillIds: chosen });
-          toast.success(t('pos.cashiers.pinSet'));
         }
+        if (!byPosition && senior !== (cashier?.senior ?? false)) {
+          await mutations.setCashierSenior.mutateAsync({ userId, senior });
+        }
+        toast.success(t(keepPin ? 'pos.cashiers.saved' : 'pos.cashiers.pinSet'));
       })
       .then((ok) => {
         if (ok) onClose();
@@ -342,6 +349,23 @@ function PinForm({
           )}
           <p className="text-xs text-muted-foreground">{t('pos.cashiers.tillsHint')}</p>
         </fieldset>
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="cashier-senior"
+            className="flex min-h-10 items-center gap-2 text-sm font-medium touch:min-h-11"
+          >
+            <Checkbox
+              id="cashier-senior"
+              checked={byPosition || senior}
+              disabled={byPosition}
+              onCheckedChange={(on) => setSenior(on === true)}
+            />
+            {t('pos.cashiers.senior')}
+          </label>
+          <p className="text-xs text-muted-foreground">
+            {byPosition ? t('pos.cashiers.seniorByPosition') : t('pos.cashiers.seniorHint')}
+          </p>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             label={t('pos.fields.pin')}
@@ -379,7 +403,11 @@ function PinForm({
         </div>
         <ProblemAlert problem={action.problem} />
         <DialogFormFooter
-          pending={mutations.setPin.isPending || mutations.setCashierTills.isPending}
+          pending={
+            mutations.setPin.isPending ||
+            mutations.setCashierTills.isPending ||
+            mutations.setCashierSenior.isPending
+          }
           onCancel={onClose}
         />
       </form>

@@ -22,6 +22,7 @@ import type {
   EdgeHealth,
   EdgeLinkState,
   EdgeTillChoice,
+  EdgeApprovalCode,
   EdgeLoginResponse,
   EdgeCartLine,
   EdgeCustomer,
@@ -315,6 +316,12 @@ export class KioskController {
         ),
       },
     };
+  }
+
+  /** ADR-0294: the senior cashier's one-minute void code, on the till's own menu. */
+  @Get('approval-code')
+  approvalCode(@Kiosk() kiosk: KioskContext): Promise<EdgeApprovalCode> {
+    return this.auth.approvalCode(cashierOf(kiosk));
   }
 
   @Post('shifts/open')

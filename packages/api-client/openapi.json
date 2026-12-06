@@ -37870,6 +37870,61 @@
         ]
       }
     },
+    "/api/v1/pos/cashiers/{userId}/senior": {
+      "put": {
+        "operationId": "PosCashiers_setSenior",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosCashierSeniorRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosCashier"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/cashiers/{userId}/status": {
       "put": {
         "operationId": "PosCashiers_setStatus",
@@ -40998,6 +41053,54 @@
           }
         ],
         "summary": "ADR-0270: a code typed at a till for a void, taken once; answers whose it was, or\n`POS_APPROVAL_CODE_INVALID`. `ApprovalCodeConsumedWire` of @tugeel/shared/pos.",
+        "tags": [
+          "pos-sync"
+        ]
+      }
+    },
+    "/api/v1/pos/sync/approval-codes/issue": {
+      "post": {
+        "operationId": "PosSync_issueApprovalCode",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCodeIssueDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "ADR-0294: a senior cashier's one-minute code in force, for the till's own menu; `FORBIDDEN`\nfor anyone not shown codes. `ApprovalCodeIssuedWire` of @tugeel/shared/pos.",
         "tags": [
           "pos-sync"
         ]
@@ -99524,6 +99627,14 @@
             "type": "boolean",
             "description": "Holds pos.till.supervise: may approve at a till"
           },
+          "senior": {
+            "type": "boolean",
+            "description": "Holds pos.approval.codes: «Ахлах касс», shown the void code"
+          },
+          "seniorByPosition": {
+            "type": "boolean",
+            "description": "The position gives pos.approval.codes (the tick cannot take it)"
+          },
           "tillIds": {
             "description": "The tills the cashier works; empty: every till",
             "type": "array",
@@ -99544,6 +99655,8 @@
           "failedCount",
           "lockedUntil",
           "supervisor",
+          "senior",
+          "seniorByPosition",
           "tillIds"
         ]
       },
@@ -99583,6 +99696,18 @@
         },
         "required": [
           "tillIds"
+        ]
+      },
+      "PosCashierSeniorRequest": {
+        "type": "object",
+        "properties": {
+          "senior": {
+            "type": "boolean",
+            "description": "«Ахлах касс»: the cashier's own pos.approval.codes (ADR-0294)"
+          }
+        },
+        "required": [
+          "senior"
         ]
       },
       "PosCashierStatusRequest": {
@@ -102868,6 +102993,18 @@
           "code",
           "tillCode",
           "purpose"
+        ]
+      },
+      "ApprovalCodeIssueDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "userId"
         ]
       },
       "PosCreditCheckRequest": {
