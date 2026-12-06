@@ -1122,7 +1122,17 @@ describe('Erkhet sync check', () => {
     erkhet.customers = await customerSheet([
       ['50002', 'Эрхэтийн нэр', '501', '1-р хороо', ''],
       ['50010', 'Арав дэлгүүр', '501', '1-р хороо', '99112244'],
+      // ADR-0296: a group Bto has no category of comes in under the held-back category.
+      ['83039', 'Хархорин нэг', '83', 'Бн Хархорин', ''],
     ]);
+    const heldBack = (
+      await http()
+        .post('/api/v1/customer-categories')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({ name: 'Bto-д оруулахгүй харилцагчид' })
+        .expect(201)
+    ).body as { id: number };
     expect(await check()).toMatchObject({ status: 'DONE' });
     const found = await sql.query<{
       erkhet_code: string | null;
@@ -1170,11 +1180,16 @@ describe('Erkhet sync check', () => {
     const left = (await items({ kind: 'PRODUCT', issue: 'MISSING_IN_BTO', open: 'true' })).data;
     expect(left.map((one) => one.erkhetCode)).toEqual(['100001']);
     expect((await sql.query(`SELECT 1 FROM customers WHERE code = '50010'`)).rows).toHaveLength(1);
-    // A customer's name stays Bto's.
+    const held = await sql.query<{ category_id: string }>(
+      `SELECT category_id FROM customers WHERE code = '83039'`,
+    );
+    expect(held.rows.map((row) => Number(row.category_id))).toEqual([heldBack.id]);
+    // Since ADR-0296 a customer takes Erkhet's name.
+    expect(named.rows[0]?.name).not.toBe('Эрхэтийн нэр');
     expect(
       (await sql.query<{ name: string }>('SELECT name FROM customers WHERE id = $1', [renamed.id]))
         .rows[0]?.name,
-    ).toBe(named.rows[0]?.name);
+    ).toBe('Эрхэтийн нэр');
     // Changes are the person's: audited, and the rows marked as theirs.
     const marks = await sql.query<{ resolved_by: string | null }>(
       `SELECT DISTINCT resolved_by FROM erkhet_sync_items

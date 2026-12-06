@@ -116,6 +116,16 @@ describe('Erkhet customers against Bto (ADR-0203 #3)', () => {
     });
   });
 
+  it('files a group Bto has no category of under the held-back category (ADR-0296)', () => {
+    const erkhet = [
+      erkhetCustomer('80001', { groupCode: '82', groupName: 'Хархорин' }),
+      erkhetCustomer('60001', { groupName: 'Хуучин' }),
+    ];
+    const { items } = compareCustomers(erkhet, [], categories, { id: 9, active: true });
+    expect(issuesOf(items)).toEqual(['MISSING_IN_BTO:60001', 'MISSING_IN_BTO:80001']);
+    expect(items.map((one) => (one.plan as { categoryId: number }).categoryId)).toEqual([9, 9]);
+  });
+
   it('shows a code Bto cannot hold without a plan to add it', () => {
     const { items } = compareCustomers([erkhetCustomer('5000A')], [], categories);
     expect(items).toHaveLength(1);
@@ -286,6 +296,24 @@ describe('Erkhet items against Bto products (ADR-0203 #4)', () => {
     ]);
     expect(issuesOf(items)).toContain('NO_BARCODE:26Q002');
     expect(issuesOf(items)).not.toContain('MISSING_IN_ERKHET:905001');
+  });
+
+  it('finds an item by its old code kept as a Bto barcode (ADR-0296)', () => {
+    const bare = [...bto, product({ id: 7, sku: '914068', name: '1299 барби' })];
+    const erkhet = [
+      { ...item('25Q4002', [], '100'), name: 'Барби 212-03' },
+      { ...item('25Q4003', ['5000000000009'], '100'), name: 'Өөр' },
+    ];
+    const ownersWithCode = new Map([...owners, ['25Q4002', 7]]);
+    const { items, pairs } = compareProducts(
+      erkhet,
+      bare,
+      ownersWithCode,
+      new Map([...prices, [7, new Decimal('100')]]),
+    );
+    expect(pairs.map((pair) => [pair.row.code, pair.productId])).toEqual([['25Q4002', 7]]);
+    expect(issuesOf(items)).not.toContain('MISSING_IN_ERKHET:914068');
+    expect(itemLookupKeys([item('25Q4002', [], null)])).toContain('25Q4002');
   });
 
   it('leaves a price alone when Erkhet has none, and reads a small difference as none', () => {

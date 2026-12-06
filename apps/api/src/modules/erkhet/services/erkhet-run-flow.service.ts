@@ -1,5 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { ERKHET_LIMITS, ERKHET_LIST_PATHS, type ErkhetFailure } from '@tugeel/shared/erkhet';
+import {
+  ERKHET_HELD_BACK_CATEGORY,
+  ERKHET_LIMITS,
+  ERKHET_LIST_PATHS,
+  type ErkhetFailure,
+} from '@tugeel/shared/erkhet';
 import { nameKey } from '@tugeel/shared/text';
 import { businessDate } from '@tugeel/shared/time';
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
@@ -127,14 +132,21 @@ export class ErkhetRunFlowService {
     }
 
     const btoCustomers = await this.customers.directory();
-    const categories = await this.categories.findByNames(
-      erkhetCustomers.map((row) => row.groupName).filter(Boolean),
-    );
+    const categories = await this.categories.findByNames([
+      ...erkhetCustomers.map((row) => row.groupName).filter(Boolean),
+      ERKHET_HELD_BACK_CATEGORY,
+    ]);
     const categoryByKey = new Map(categories.map((category) => [category.nameKey, category]));
-    const customers = compareCustomers(erkhetCustomers, btoCustomers, (groupName) => {
-      const category = categoryByKey.get(nameKey(groupName));
-      return category ? { id: category.id, active: category.active } : null;
-    });
+    const heldBack = categoryByKey.get(nameKey(ERKHET_HELD_BACK_CATEGORY));
+    const customers = compareCustomers(
+      erkhetCustomers,
+      btoCustomers,
+      (groupName) => {
+        const category = categoryByKey.get(nameKey(groupName));
+        return category ? { id: category.id, active: category.active } : null;
+      },
+      heldBack ? { id: heldBack.id, active: heldBack.active } : null,
+    );
 
     const btoProducts = await this.catalog.directory();
     const owners = await this.catalog.barcodeOwners(itemLookupKeys(erkhetItems));

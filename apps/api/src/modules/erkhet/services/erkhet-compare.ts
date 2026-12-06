@@ -121,6 +121,8 @@ export function compareCustomers(
   erkhet: readonly ErkhetCustomerRow[],
   bto: readonly BtoCustomer[],
   categoryOf: (groupName: string) => { id: number; active: boolean } | null,
+  /** The category of ADR-0296 for a group Bto has no category of; null: such customers stay out. */
+  heldBack: { id: number; active: boolean } | null = null,
 ): Compared {
   const items: FoundItem[] = [];
   const byCode = new Map(bto.map((customer) => [customer.code, customer]));
@@ -155,8 +157,9 @@ export function compareCustomers(
       }
       continue;
     }
-    const category = row.groupName ? categoryOf(row.groupName) : null;
-    if (!category?.active || !row.name) {
+    const own = row.groupName ? categoryOf(row.groupName) : null;
+    const category = own?.active ? own : heldBack?.active ? heldBack : null;
+    if (!category || !row.name) {
       items.push({ kind: 'CUSTOMER', issue: 'GROUP_NOT_TAKEN', ...side });
       continue;
     }
@@ -196,15 +199,42 @@ export function compareCustomers(
   return { items, summary: summaryOf(seen.size, active, agreed, items) };
 }
 
-/** Every lookup key the barcodes of Erkhet's items may be stored under in Bto. */
+/**
+ * Every lookup key the barcodes of Erkhet's items may be stored under in Bto, and their codes too:
+ * an old Erkhet code («26Q3285») sits on the Bto product as a barcode (ADR-0296).
+ */
 export function itemLookupKeys(erkhet: readonly ErkhetItemRow[]): string[] {
   const keys = new Set<string>();
   for (const row of erkhet) {
-    for (const code of row.barcodes) {
+    const codes = erkhetCodeAsBarcode(row.code) ? [...row.barcodes, row.code] : row.barcodes;
+    for (const code of codes) {
       for (const key of lookupCandidates(code)) keys.add(key);
     }
   }
   return [...keys];
+}
+
+/** Erkhet's code is not all digits (`26Q3285`, `25Q4002`): a code Bto keeps as a barcode. */
+export function erkhetCodeAsBarcode(code: string): boolean {
+  return code !== '' && !/^[0-9]+$/.test(code);
+}
+
+/**
+ * The Bto product that carries the item's own code as a barcode (ADR-0296): when Bto gave an Erkhet
+ * item a new code (ADR-0098), the old one, letters and all, was kept as its barcode.
+ */
+function byCodeBarcode(
+  row: ErkhetItemRow,
+  ownerOf: ReadonlyMap<string, number>,
+  byId: ReadonlyMap<number, BtoProduct>,
+): BtoProduct | undefined {
+  if (!erkhetCodeAsBarcode(row.code)) return undefined;
+  const owners = new Set<number>();
+  for (const key of lookupCandidates(row.code)) {
+    const owner = ownerOf.get(key);
+    if (owner !== undefined && byId.has(owner)) owners.add(owner);
+  }
+  return owners.size === 1 ? byId.get([...owners][0] ?? 0) : undefined;
 }
 
 /** Erkhet's side of a product row. */
@@ -299,7 +329,7 @@ export function compareProducts(
       }
       // Barcodes that no Bto product carries: the item's code settles it when it can (ADR-0277),
       // else the item is missing in Bto.
-      if (owners.size === 0) product = byCode(row, bySku);
+      if (owners.size === 0) product = byCodeBarcode(row, ownerOf, byId) ?? byCode(row, bySku);
       if (owners.size === 0 && !product) {
         // What «Bto-д нэмэх» needs of Erkhet's list beyond the row's columns (ADR-0222).
         const plan = {
@@ -325,7 +355,7 @@ export function compareProducts(
       }
       if (owners.size === 1) product = byId.get([...owners][0] ?? 0);
     } else {
-      product = byCode(row, bySku);
+      product = byCodeBarcode(row, ownerOf, byId) ?? byCode(row, bySku);
       if (!product) {
         unsettled.push({ row, side });
         continue;
