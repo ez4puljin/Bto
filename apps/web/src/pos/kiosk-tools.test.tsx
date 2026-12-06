@@ -9,7 +9,7 @@ import type {
   EdgeReturnSale,
 } from '@tugeel/shared/pos';
 import { posReceiptBarcode } from '@tugeel/shared/pos';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { wedgeScan } from '@/test/scan';
 import {
   APPROVAL_CODE,
@@ -196,14 +196,53 @@ describe('kiosk: the till tools (ADR-0104)', () => {
     const check = await screen.findByRole('dialog', { name: k.priceCheck.title });
     await user.type(within(check).getByLabelText(k.search.label), `${MILK_BARCODE}{Enter}`);
     const prices = await within(check).findByRole('region', { name: MILK.name });
-    expect(within(prices).getByText('3,500₮')).toBeInTheDocument();
-    expect(within(prices).getByText('40,000₮')).toBeInTheDocument();
-    expect(within(prices).getByText(MILK_BARCODE)).toBeInTheDocument();
+    expect(within(prices).getAllByText('3,500₮').length).toBeGreaterThan(0);
+    // Only the piece: the box is not asked (owner 2026-12-06).
+    expect(within(prices).queryByText('40,000₮')).toBeNull();
+    expect(within(prices).getByText(new RegExp(MILK_BARCODE))).toBeInTheDocument();
     await user.keyboard('{Escape}');
     // A lookup has nothing to lose: Esc closes it at once, without asking to discard what was typed.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText(k.sale.empty)).toBeInTheDocument();
     expect(edge.callsTo('POST /quote')).toHaveLength(0);
+  });
+
+  it('shows the wholesale price, works out what a number costs and prints the label', async () => {
+    const bulky = {
+      ...MILK,
+      units: MILK.units.map((unit) =>
+        unit.isBase
+          ? { ...unit, bulkOffer: { fromQtyBase: '6', baseUom: 'ш', bulkPrice: '3000.00' } }
+          : unit,
+      ),
+    };
+    await openSale({
+      [`GET /products/barcode/${MILK_BARCODE}`]: () => json({ product: bulky, unitId: 11 }),
+    });
+    const printed: string[] = [];
+    vi.spyOn(window, 'print').mockImplementation(() => {
+      printed.push(screen.getByTestId('receipt-print').textContent ?? '');
+    });
+    const user = userEvent.setup();
+    await user.keyboard('{F8}');
+    const check = await screen.findByRole('dialog', { name: k.priceCheck.title });
+    await user.type(within(check).getByLabelText(k.search.label), `${MILK_BARCODE}{Enter}`);
+    const prices = await within(check).findByRole('region', { name: MILK.name });
+    expect(within(prices).getByText('3,000₮')).toBeInTheDocument();
+    const qty = within(prices).getByLabelText(k.priceCheck.qty.replace('{{uom}}', 'ш'));
+    await user.clear(qty);
+    await user.type(qty, '4');
+    expect(within(prices).getByTestId('price-check-total')).toHaveTextContent('14,000₮');
+    expect(within(prices).getByText(/Дахиад 2 ш/)).toBeInTheDocument();
+    await user.clear(qty);
+    await user.type(qty, '6');
+    // From six the whole quantity is at the wholesale price.
+    expect(within(prices).getByTestId('price-check-total')).toHaveTextContent('18,000₮');
+    await user.click(within(prices).getByRole('button', { name: k.priceCheck.printLabel }));
+    await waitFor(() => expect(printed).toHaveLength(1));
+    expect(printed[0]).toContain(MILK.name);
+    expect(printed[0]).toContain('3,500₮');
+    expect(printed[0]).toContain('3,000₮');
   });
 
   it('parks the cart with F9 and resumes it from F10', async () => {

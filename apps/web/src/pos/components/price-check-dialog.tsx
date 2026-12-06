@@ -1,7 +1,8 @@
 import { cleanBarcode } from '@tugeel/shared/gtin';
+import { Decimal } from '@tugeel/shared/money';
 import type { EdgeProductHit } from '@tugeel/shared/pos';
 import { cn } from 'cn';
-import { ScanBarcode } from 'lucide-react';
+import { Printer, ScanBarcode } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -15,18 +16,22 @@ import {
 import { Input } from '@/components/ui/input';
 import { formatQty, formatTugrik } from '@/lib/money';
 import { useDebounced } from '@/lib/use-debounced';
+import { parseQty } from '../amounts';
 import { edgeProblemOf } from '../edge-client';
+import { typeDigits } from '../keys';
 import { useKiosk } from '../kiosk-context';
 import { useProblemText } from '../messages';
 import { useProductSearch } from '../queries';
 import { KioskAlert } from './layout';
+import { usePrint } from './print-context';
 
 /** A barcode scanned into the field: digits only, at least an EAN-8. */
 const BARCODE_LIKE = /^\d{8,14}$/;
 
 /**
  * «Үнэ шалгах (F8)» (ADR-0104): a customer asks what something costs — scan it or find it by name
- * and see every unit's price, code and barcodes. Nothing goes into the cart.
+ * and see the piece and wholesale prices, what a number of them costs, and print its label.
+ * Nothing goes into the cart.
  */
 export function PriceCheckDialog(props: {
   open: boolean;
@@ -161,63 +166,149 @@ function PriceCheckPanel() {
   );
 }
 
+/**
+ * One product's price as a shopper asks it (owner 2026-12-06): the piece price, from how many the
+ * wholesale price applies, and what a number of them costs; only the base unit (the box is not
+ * asked). «Шошго хэвлэх» prints its price label on the till's printer.
+ */
 function ProductPrices({ product }: { product: EdgeProductHit }) {
   const { t } = useTranslation();
+  const { printPriceLabel } = usePrint();
+  const unit = product.units.find((entry) => entry.isBase) ?? product.units[0];
+  const [qtyText, setQtyText] = useState('1');
+  if (!unit) return null;
+  const offer = unit.bulkOffer ?? null;
+  const price = unit.price === null ? null : new Decimal(unit.price);
+  // The bulk threshold counts base units, and this is the base unit: its quantity is the count.
+  const from = offer ? new Decimal(offer.fromQtyBase) : null;
+  const qty = parseQty(qtyText);
+  const count = qty === null ? null : new Decimal(qty);
+  const atBulk = Boolean(count && from && offer && count.gte(from));
+  const each = atBulk && offer ? new Decimal(offer.bulkPrice) : price;
+  const total = count && each ? count.times(each) : null;
+  const saved = atBulk && count && price && each ? count.times(price.minus(each)) : null;
+  const toBulk = !atBulk && count && from ? from.minus(count) : null;
+  const uom = unit.uomName;
   return (
     <section
       aria-label={product.name}
       className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-border"
     >
-      <header>
-        <h2 className="text-lg leading-snug font-semibold">{product.name}</h2>
-        <p className="text-sm text-muted-foreground">
-          {t('posKiosk.priceCheck.sku', { sku: product.sku })}
-        </p>
+      <header className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg leading-snug font-semibold">{product.name}</h2>
+          <p className="text-sm text-muted-foreground">
+            {t('posKiosk.priceCheck.sku', { sku: product.sku })}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 shrink-0 gap-2"
+          disabled={price === null}
+          onClick={() =>
+            printPriceLabel(
+              {
+                name: product.name,
+                sku: product.sku,
+                unit: uom,
+                price: unit.price ?? '0',
+                bulk: offer ? { qty: offer.fromQtyBase, price: offer.bulkPrice } : null,
+              },
+              new Date().toISOString(),
+            )
+          }
+        >
+          <Printer aria-hidden className="size-5" />
+          {t('posKiosk.priceCheck.printLabel')}
+        </Button>
       </header>
-      <table className="w-full text-[0.9375rem]">
-        <thead>
-          <tr className="text-left text-xs text-muted-foreground">
-            <th className="py-1 font-medium">{t('posKiosk.priceCheck.unit')}</th>
-            <th className="py-1 font-medium">{t('posKiosk.priceCheck.barcodes')}</th>
-            <th className="py-1 text-right font-medium">{t('posKiosk.priceCheck.price')}</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {product.units.map((unit) => (
-            <tr key={unit.unitId}>
-              <td className="py-2 pr-3 align-top">
-                {unit.isBase
-                  ? unit.uomName
-                  : t('posKiosk.search.unitFactor', {
-                      uom: unit.uomName,
-                      factor: formatQty(unit.factor),
-                    })}
-              </td>
-              <td className="py-2 pr-3 align-top font-mono text-sm">
-                {unit.barcodes.length ? (
-                  unit.barcodes.map((code) => (
-                    <span key={code} className="block">
-                      {code}
-                    </span>
-                  ))
-                ) : (
-                  <span className="font-sans text-muted-foreground">
-                    {t('posKiosk.priceCheck.noBarcode')}
-                  </span>
-                )}
-              </td>
-              <td
-                className={cn(
-                  'py-2 text-right align-top font-mono text-xl font-semibold',
-                  unit.price === null ? 'font-sans text-base text-warning' : null,
-                )}
-              >
-                {unit.price === null ? t('posKiosk.sale.unpriced') : formatTugrik(unit.price)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+
+      <dl className="grid grid-cols-2 gap-2">
+        <div className="rounded-xl bg-canvas px-3 py-2">
+          <dt className="text-[0.8125rem] font-medium text-muted-foreground">
+            {t('posKiosk.priceCheck.retail', { uom })}
+          </dt>
+          <dd
+            className={cn(
+              'font-mono text-2xl font-semibold',
+              price === null ? 'font-sans text-base text-warning' : null,
+            )}
+          >
+            {unit.price === null ? t('posKiosk.sale.unpriced') : formatTugrik(unit.price)}
+          </dd>
+        </div>
+        <div
+          className={cn(
+            'rounded-xl px-3 py-2',
+            offer ? 'bg-success-soft text-success' : 'bg-canvas',
+          )}
+        >
+          <dt className="text-[0.8125rem] font-medium">
+            {offer
+              ? t('posKiosk.priceCheck.bulkFrom', { qty: formatQty(offer.fromQtyBase), uom })
+              : t('posKiosk.priceCheck.bulk')}
+          </dt>
+          <dd className={cn('font-mono font-semibold', offer ? 'text-2xl' : 'text-base')}>
+            {offer ? formatTugrik(offer.bulkPrice) : t('posKiosk.priceCheck.noBulk')}
+          </dd>
+        </div>
+      </dl>
+
+      {price !== null ? (
+        <div className="space-y-1.5 rounded-xl bg-canvas p-3">
+          <div className="flex items-center gap-3">
+            <label htmlFor="price-check-qty" className="text-[0.9375rem] font-medium">
+              {t('posKiosk.priceCheck.qty', { uom })}
+            </label>
+            <Input
+              id="price-check-qty"
+              inputMode="decimal"
+              autoComplete="off"
+              className="h-11 w-28 text-right font-mono text-lg md:text-lg"
+              value={qtyText}
+              aria-invalid={qty === null}
+              onChange={(event) => setQtyText(event.target.value.slice(0, 9))}
+              onKeyDown={(event) => typeDigits(event, qtyText, setQtyText)}
+            />
+            <span className="ml-auto text-right">
+              <span className="block text-[0.8125rem] text-muted-foreground">
+                {t('posKiosk.priceCheck.total')}
+              </span>
+              <span data-testid="price-check-total" className="font-mono text-2xl font-semibold">
+                {total ? formatTugrik(total.toFixed(2)) : '—'}
+              </span>
+            </span>
+          </div>
+          {count && each ? (
+            <p className="text-[0.8125rem] text-muted-foreground">
+              {t(atBulk ? 'posKiosk.priceCheck.atBulk' : 'posKiosk.priceCheck.atRetail', {
+                qty: formatQty(count.toFixed()),
+                uom,
+                price: formatTugrik(each.toFixed(2)),
+              })}
+              {saved && saved.gt(0)
+                ? ` ${t('posKiosk.priceCheck.saved', { amount: formatTugrik(saved.toFixed(2)) })}`
+                : ''}
+            </p>
+          ) : null}
+          {toBulk && toBulk.gt(0) && offer ? (
+            <p className="text-[0.8125rem] font-medium text-success">
+              {t('posKiosk.priceCheck.toBulk', {
+                qty: formatQty(toBulk.toFixed()),
+                uom,
+                price: formatTugrik(offer.bulkPrice),
+              })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {unit.barcodes.length ? (
+        <p className="font-mono text-xs text-muted-foreground">
+          {`${t('posKiosk.priceCheck.barcodes')}: ${unit.barcodes.join(' · ')}`}
+        </p>
+      ) : null}
     </section>
   );
 }
