@@ -140,8 +140,10 @@ export class OpeningStockImporter implements Importer<OpeningPlan> {
       if (sku && !product) check.error('sku', 'NOT_FOUND', { value: sku });
       if (product && warehouse?.kind === 'WHOLESALE') {
         const home = homeOf.get(product.id);
+        // ADR-0293: the opening takes stock wherever Erkhet holds it; sales and reservations still
+        // come only from the home warehouse, so a line outside it is only a warning.
         if (home !== undefined && home !== warehouse.id) {
-          check.error('warehouse', 'NOT_ALLOWED', {
+          check.warn('warehouse', 'NOT_HOME', {
             value: warehouses.find((w) => w.id === home)?.name ?? String(home),
           });
         }
