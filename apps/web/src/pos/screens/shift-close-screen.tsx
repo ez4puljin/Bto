@@ -91,8 +91,13 @@ function ShiftFigures({ shift }: { shift: EdgeShiftSummary }) {
   const credit = shift.creditSales && shift.creditSales !== '0.00' ? shift.creditSales : null;
   return (
     <dl className="divide-y divide-border">
-      <Figure label={t('pos.fields.openingFloat')} value={formatTugrik(shift.openingFloat)} />
-      <Figure label={t('pos.fields.salesCount')} value={formatCount(shift.salesCount)} />
+      {/* The three the owner checks first (2026-12-06): how many sales, for how much, on credit. */}
+      <Figure label={t('posKiosk.shiftClose.totalCount')} value={formatCount(shift.salesCount)} />
+      <Figure
+        strong
+        label={t('posKiosk.shiftClose.totalAmount')}
+        value={formatTugrik(shift.total)}
+      />
       <Figure
         label={t('posKiosk.shiftClose.creditCount')}
         value={t('posKiosk.shiftClose.creditCountValue', {
@@ -100,6 +105,7 @@ function ShiftFigures({ shift }: { shift: EdgeShiftSummary }) {
           amount: formatTugrik(credit ?? '0'),
         })}
       />
+      <Figure label={t('pos.fields.openingFloat')} value={formatTugrik(shift.openingFloat)} />
       {payments.length ? (
         payments.map((payment) => (
           <Figure
@@ -114,7 +120,6 @@ function ShiftFigures({ shift }: { shift: EdgeShiftSummary }) {
           <Figure label={t('pos.fields.cardSales')} value={formatTugrik(shift.cardSales)} />
         </>
       )}
-      <Figure label={t('pos.fields.salesTotal')} value={formatTugrik(shift.total)} />
       {shift.returnsCount ? (
         <Figure
           label={t('posKiosk.z.returns', { count: shift.returnsCount })}
