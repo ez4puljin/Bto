@@ -14,6 +14,7 @@ import { ErkhetLedgerJob, ErkhetLedgerNightlyJob } from './jobs/erkhet-ledger.jo
 import { ErkhetNightlyJob } from './jobs/erkhet-nightly.job';
 import { ErkhetSyncJob } from './jobs/erkhet-sync.job';
 import { ErkhetApplyService } from './services/erkhet-apply.service';
+import { ErkhetDetailsService } from './services/erkhet-details.service';
 import { ErkhetLedgerFlowService } from './services/erkhet-ledger-flow.service';
 import { ErkhetInventoryFlowService } from './services/erkhet-inventory-flow.service';
 import { ErkhetLedgerService } from './services/erkhet-ledger.service';
@@ -78,6 +79,7 @@ export class ErkhetJobsBootstrap implements OnApplicationBootstrap {
     ErkhetSettingsFlowService,
     ErkhetSyncService,
     ErkhetApplyService,
+    ErkhetDetailsService,
     ErkhetRunFlowService,
     ErkhetLedgerService,
     ErkhetLedgerFlowService,

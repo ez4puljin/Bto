@@ -28,6 +28,8 @@ export interface ImportProduct {
   categoryId: number;
   vatType: VatType;
   weightKg: Decimal | null;
+  /** The e-Barimt classification; null when not set. */
+  classificationCode: string | null;
   status: Product['status'];
   units: {
     id: number;
@@ -434,6 +436,7 @@ export class CatalogImportService {
       categoryId: row.categoryId,
       vatType: row.vatType,
       weightKg: row.weightKg,
+      classificationCode: row.classificationCode,
       status: row.status,
       units: unitsOf.get(row.id) ?? [],
     }));

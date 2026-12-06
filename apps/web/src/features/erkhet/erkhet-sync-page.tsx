@@ -239,6 +239,7 @@ export function ErkhetSyncPage() {
     if (done) setConfirmingAll(false);
   };
   const auto = latest?.summary?.auto;
+  const details = latest?.summary?.details;
 
   return (
     <div>
@@ -338,6 +339,13 @@ export function ErkhetSyncPage() {
                 {auto.failed
                   ? t('erkhet.applyAll.autoFailed')
                   : t('erkhet.applyAll.auto', { applied: auto.applied, left: auto.left })}
+              </p>
+            ) : null}
+            {details ? (
+              <p className="text-sm text-muted-foreground">
+                {details.failed
+                  ? t('erkhet.applyAll.detailsFailed')
+                  : t('erkhet.applyAll.details', { ...details })}
               </p>
             ) : null}
           </div>

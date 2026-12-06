@@ -32155,11 +32155,35 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        ErkhetDetailsSummary: {
+            /** @description Products that took something */
+            products: number;
+            /** @description Barcodes added */
+            barcodes: number;
+            /** @description Products filed under Erkhet's category */
+            categories: number;
+            /** @description Weights filled */
+            weights: number;
+            /** @description e-Barimt classifications filled */
+            classifications: number;
+            /** @description Boxes added */
+            boxes: number;
+            /** @description Products given their supplier */
+            suppliers: number;
+            /** @description Products a rule of Bto refused */
+            refused: number;
+            /** @description The fill stopped on an error */
+            failed: boolean;
+            /** Format: date-time */
+            at: string;
+        };
         ErkhetRunSummary: {
             customers: components["schemas"]["ErkhetListSummary"];
             products: components["schemas"]["ErkhetListSummary"];
             /** @description What the full sync did after the night's check (ADR-0277) */
             auto?: components["schemas"]["ErkhetAutoSummary"];
+            /** @description What the details fill did after the full sync (ADR-0291) */
+            details?: components["schemas"]["ErkhetDetailsSummary"];
         };
         ErkhetRun: {
             id: number;

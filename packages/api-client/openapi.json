@@ -119292,6 +119292,63 @@
           "at"
         ]
       },
+      "ErkhetDetailsSummary": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "number",
+            "description": "Products that took something"
+          },
+          "barcodes": {
+            "type": "number",
+            "description": "Barcodes added"
+          },
+          "categories": {
+            "type": "number",
+            "description": "Products filed under Erkhet's category"
+          },
+          "weights": {
+            "type": "number",
+            "description": "Weights filled"
+          },
+          "classifications": {
+            "type": "number",
+            "description": "e-Barimt classifications filled"
+          },
+          "boxes": {
+            "type": "number",
+            "description": "Boxes added"
+          },
+          "suppliers": {
+            "type": "number",
+            "description": "Products given their supplier"
+          },
+          "refused": {
+            "type": "number",
+            "description": "Products a rule of Bto refused"
+          },
+          "failed": {
+            "type": "boolean",
+            "description": "The fill stopped on an error"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "products",
+          "barcodes",
+          "categories",
+          "weights",
+          "classifications",
+          "boxes",
+          "suppliers",
+          "refused",
+          "failed",
+          "at"
+        ]
+      },
       "ErkhetRunSummary": {
         "type": "object",
         "properties": {
@@ -119306,6 +119363,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ErkhetAutoSummary"
+              }
+            ]
+          },
+          "details": {
+            "description": "What the details fill did after the full sync (ADR-0291)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetDetailsSummary"
               }
             ]
           }

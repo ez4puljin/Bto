@@ -203,6 +203,21 @@ export class ErkhetAutoSummaryDto {
   @ApiProperty({ type: String, format: 'date-time' }) at: string;
 }
 
+/** The details' fill after the full sync (ADR-0291). */
+@ApiSchema({ name: 'ErkhetDetailsSummary' })
+export class ErkhetDetailsSummaryDto {
+  @ApiProperty({ description: 'Products that took something' }) products: number;
+  @ApiProperty({ description: 'Barcodes added' }) barcodes: number;
+  @ApiProperty({ description: "Products filed under Erkhet's category" }) categories: number;
+  @ApiProperty({ description: 'Weights filled' }) weights: number;
+  @ApiProperty({ description: 'e-Barimt classifications filled' }) classifications: number;
+  @ApiProperty({ description: 'Boxes added' }) boxes: number;
+  @ApiProperty({ description: 'Products given their supplier' }) suppliers: number;
+  @ApiProperty({ description: 'Products a rule of Bto refused' }) refused: number;
+  @ApiProperty({ description: 'The fill stopped on an error' }) failed: boolean;
+  @ApiProperty({ type: String, format: 'date-time' }) at: string;
+}
+
 @ApiSchema({ name: 'ErkhetRunSummary' })
 export class ErkhetRunSummaryDto {
   @ApiProperty({ type: ErkhetListSummaryDto }) customers: ErkhetListSummaryDto;
@@ -212,6 +227,11 @@ export class ErkhetRunSummaryDto {
     description: "What the full sync did after the night's check (ADR-0277)",
   })
   auto?: ErkhetAutoSummaryDto;
+  @ApiPropertyOptional({
+    type: ErkhetDetailsSummaryDto,
+    description: 'What the details fill did after the full sync (ADR-0291)',
+  })
+  details?: ErkhetDetailsSummaryDto;
 }
 
 @ApiSchema({ name: 'ErkhetRun' })
