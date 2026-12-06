@@ -267,6 +267,8 @@ export const ROW_WARNING_CODES = [
   'PRICE_IGNORED',
   // ADR-0102 #6: an opening inventory line goes to the opening offset the stock import credited.
   'TO_OPENING_STOCK',
+  // ADR-0293: opening stock outside the product's home warehouse (kept, never sold from there).
+  'NOT_HOME',
 ] as const;
 export type RowWarningCode = (typeof ROW_WARNING_CODES)[number];
 

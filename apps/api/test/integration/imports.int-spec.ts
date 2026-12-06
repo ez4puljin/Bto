@@ -414,7 +414,7 @@ describe('imports', () => {
     await stocktakes.cancel(ctx, count.id);
   });
 
-  it('imports opening stock once per warehouse, onto fixed shelves, the sales floor or «Тавиургүй»', async () => {
+  it('imports opening stock once per warehouse, onto fixed shelves, the sales floor or «Тавиургүй», outside the home with a warning', async () => {
     const job = await imports.check('OPENING_STOCK', [
       { warehouse: 'WH1', sku: '1001', unit: 'хайрцаг', qty: 2, unitCost: 24000 },
       { warehouse: 'Агуулах WH1', sku: '1002', qty: 5 },
@@ -422,7 +422,13 @@ describe('imports', () => {
       { warehouse: 'STORE1', sku: '1001', qty: 1 },
       { warehouse: 'WH2', sku: '1001', qty: 1 },
     ]);
-    expect(codes(await imports.rows(job.id, 'ERRORS'))).toEqual(['warehouse:NOT_ALLOWED']);
+    // ADR-0293: a wholesale warehouse other than the home takes the line with a warning.
+    expect(job.status).toBe('VALIDATED');
+    expect((await imports.rows(job.id)).at(-1)?.warnings.map((issue) => issue.code)).toEqual([
+      'NOT_HOME',
+      'NO_SHELF',
+      'NO_COST',
+    ]);
     const ok = await imports.check('OPENING_STOCK', [
       { warehouse: 'WH1', sku: '1001', unit: 'хайрцаг', qty: 2, unitCost: 24000 },
       { warehouse: 'Агуулах WH1', sku: '1002', qty: 5 },
