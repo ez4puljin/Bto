@@ -122,6 +122,20 @@ FIRST="OK $(date '+%Y-%m-%d %H:%M') — $STAMP"
 if bash "$REPO/deploy/store/offsite.sh" configured; then
   if bash "$REPO/deploy/store/offsite.sh" push "$OUT"; then
     DRIVE_NOTE="Google Drive: sent (encrypted)"
+    # The weekly physical base the WAL files are replayed onto (ADR-0293): Sundays, or when none.
+    if [ -z "${BTO_CENTRE_PG:-}" ]; then
+      if [ ! -f /etc/systemd/system/bto-wal-push.timer ] && [ "$(id -u)" = "0" ]; then
+        bash "$REPO/deploy/store/install-backup-timer.sh" >/dev/null 2>&1 || true
+      fi
+      if [ "$(date +%u)" = "7" ] || ! bash "$REPO/deploy/store/offsite.sh" has-base; then
+        if bash "$REPO/deploy/store/offsite.sh" base; then
+          DRIVE_NOTE="$DRIVE_NOTE; weekly base: sent"
+        else
+          DRIVE_NOTE="$DRIVE_NOTE; weekly base FAILED"
+          FIRST="FAILED $(date '+%Y-%m-%d %H:%M') — Google Drive руу долоо хоногийн суурь хуулбар илгээж чадсангүй ($STAMP)"
+        fi
+      fi
+    fi
     # The first night of each month: fetch it back from the Drive and restore it in a scratch database.
     if [ "$(date +%d)" = "01" ] && [ -z "${BTO_CENTRE_PG:-}" ]; then
       if bash "$REPO/deploy/store/offsite.sh" verify >"$BACKUP_DIR/offsite-verify.log" 2>&1; then

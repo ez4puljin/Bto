@@ -11,6 +11,12 @@
 #   sudo bash deploy/store/offsite.sh verify     fetch the newest night back and run the drill on it
 #   sudo bash deploy/store/offsite.sh fetch <to folder>   the newest night and the files, decrypted
 #   sudo bash deploy/store/offsite.sh connect    a new PC: sign in again, password from paper
+#   sudo bash deploy/store/offsite.sh wal        send the finished WAL files (the bto-wal-push timer, every minute)
+#   sudo bash deploy/store/offsite.sh base       a physical base backup to the Drive (backup.sh, weekly)
+#   sudo bash deploy/store/offsite.sh fetch-pitr <to folder>   the newest base and every WAL file after it
+#
+# ADR-0293: with the base (weekly, the newest two kept) and the WAL files (every change, sent within
+# minutes), a lost server is rebuilt to its last few minutes, not to last night.
 #
 # The Google sign-in needs a browser. From the owner's PC, one command signs in through the box:
 #   ssh -t -L 53682:127.0.0.1:53682 nvme-server@192.168.1.250 "sudo bash ~/bto/deploy/store/offsite.sh setup"
@@ -206,16 +212,102 @@ cmd_verify() {
   bash "$REPO/deploy/store/restore-drill.sh" "$night"
 }
 
+# Where PostgreSQL gzips each finished WAL file (docker-compose.store.yml, archive_command).
+wal_archive_dir() {
+  if [ -n "${BTO_WAL_ARCHIVE:-}" ]; then printf '%s' "$BTO_WAL_ARCHIVE"; return; fi
+  local mp
+  mp=$(docker volume inspect bto-store_pg -f '{{.Mountpoint}}' 2>/dev/null || true)
+  [ -n "$mp" ] && printf '%s/wal-archive' "$mp"
+}
+WAL_STATUS=${BTO_WAL_STATUS:-/var/lib/bto/wal-push.txt}
+
+# wal: every finished WAL file goes to the Drive and leaves the box. Quiet when there is nothing.
+cmd_wal() {
+  local dir n
+  dir=$(wal_archive_dir)
+  [ -n "$dir" ] && [ -d "$dir" ] || return 0
+  if ! configured; then
+    # No Drive: the files are of no use without a base there; a week is kept, the disk is not filled.
+    find "$dir" -maxdepth 1 -name '*.gz' -mtime +7 -delete
+    return 0
+  fi
+  n=$(find "$dir" -maxdepth 1 -name '*.gz' | wc -l)
+  mkdir -p "$(dirname "$WAL_STATUS")"
+  if [ "$n" -gt 0 ]; then
+    if ! rc move "$dir" "${REMOTE}wal" --include '*.gz' --transfers 2 --retries 3 --low-level-retries 10 -q; then
+      echo "FAILED $(date '+%Y-%m-%d %H:%M') — $n WAL files waiting" >"$WAL_STATUS.tmp"
+      chmod 644 "$WAL_STATUS.tmp"
+      mv "$WAL_STATUS.tmp" "$WAL_STATUS"
+      return 1
+    fi
+  fi
+  # The first line is the time of the last successful round; the watchman reads its age.
+  { echo "OK $(date '+%Y-%m-%d %H:%M') — $n sent"; } >"$WAL_STATUS.tmp"
+  chmod 644 "$WAL_STATUS.tmp"
+  mv "$WAL_STATUS.tmp" "$WAL_STATUS"
+}
+
+has_base() { rc lsf --dirs-only "${REMOTE}base" 2>/dev/null | grep -qE '^20'; }
+
+# base: a physical copy of the whole centre database, the start the WAL files are replayed onto.
+cmd_base() {
+  configured || { echo "Google Drive тохируулаагүй" >&2; return 3; }
+  local stamp tmp keep all n oldest days
+  stamp=$(date +%Y-%m-%d_%H%M)
+  tmp="$BACKUP_DIR/base-tmp"
+  rm -rf "$tmp"
+  mkdir -p "$tmp"
+  log "base: pg_basebackup"
+  centre_pg pg_basebackup -U "$CENTRE_USER" -D - -Ft -z -X none -c fast >"$tmp/base.tar.gz"
+  gzip -t "$tmp/base.tar.gz"
+  (cd "$tmp" && sha256sum base.tar.gz >SHA256SUMS)
+  # The segment the backup ended in is finished at once, so the base is whole on the Drive soon.
+  centre_pg psql -U "$CENTRE_USER" -d postgres -Atqc 'SELECT pg_switch_wal()' >/dev/null || true
+  rc copy "$tmp" "${REMOTE}base/$stamp" --retries 5 --low-level-retries 20
+  rc check -q "$tmp" "${REMOTE}base/$stamp" --size-only --one-way >/dev/null
+  rm -rf "$tmp"
+  log "base: $stamp sent"
+  keep=${OFFSITE_BASE_KEEP:-$(store_setting OFFSITE_BASE_KEEP 2)}
+  all=$(rc lsf --dirs-only "${REMOTE}base" | tr -d '/' | grep -E '^20' | sort)
+  n=$(printf '%s\n' "$all" | grep -c . || true)
+  for old in $(printf '%s\n' "$all" | head -n "$((n > keep ? n - keep : 0))"); do
+    log "base: removing $old"
+    rc purge "${REMOTE}base/$old"
+  done
+  # WAL older than the oldest kept base (with a day to spare) is never replayed again.
+  oldest=$(rc lsf --dirs-only "${REMOTE}base" | tr -d '/' | grep -E '^20' | sort | head -n 1)
+  days=$((($(date +%s) - $(date -d "${oldest:0:10}" +%s)) / 86400 + 1))
+  rc delete --min-age "${days}d" "${REMOTE}wal" -q 2>/dev/null || true
+}
+
+# fetch-pitr <to>: the newest base and every WAL file into <to>/base.tar.gz and <to>/wal.
+cmd_fetch_pitr() {
+  local to=$1 base
+  configured || { echo "Google Drive тохируулаагүй." >&2; return 3; }
+  base=$(rc lsf --dirs-only "${REMOTE}base" 2>/dev/null | tr -d '/' | grep -E '^20' | sort | tail -n 1)
+  [ -n "$base" ] || return 1
+  mkdir -p "$to/wal"
+  log "Drive: fetching base $base and the WAL files" >&2
+  rc copy "${REMOTE}base/$base" "$to" --retries 5 >&2
+  (cd "$to" && sha256sum --quiet -c SHA256SUMS) >&2
+  rc copy "${REMOTE}wal" "$to/wal" --transfers 8 --retries 5 >&2
+  printf '%s\n' "$base"
+}
+
 case "${1:-}" in
   setup) cmd_setup ;;
   connect) cmd_connect ;;
+  wal) cmd_wal ;;
+  base) cmd_base ;;
+  has-base) configured && has_base ;;
+  fetch-pitr) cmd_fetch_pitr "${2:?target folder}" ;;
   push) cmd_push "${2:?night folder}" ;;
   status) cmd_status ;;
   fetch) cmd_fetch "${2:?target folder}" "${3:-}" ;;
   verify) cmd_verify ;;
   configured) configured ;;
   *)
-    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
     exit 64
     ;;
 esac

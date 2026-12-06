@@ -41,7 +41,31 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
+# Every change leaves the box within minutes (ADR-0293): the finished WAL files go to the Drive.
+# Does nothing until the Drive is set up (offsite.sh setup).
+cat >/etc/systemd/system/bto-wal-push.service <<EOF
+[Unit]
+Description=Bto: send the centre's finished WAL files to Google Drive (deploy/store/offsite.sh wal)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash $REPO/deploy/store/offsite.sh wal
+Nice=10
+EOF
+
+cat >/etc/systemd/system/bto-wal-push.timer <<EOF
+[Unit]
+Description=Bto: WAL files to Google Drive every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target
+EOF
+
 systemctl daemon-reload
-systemctl enable --now bto-backup.timer
+systemctl enable --now bto-backup.timer bto-wal-push.timer
 echo "Нөөцлөлт шөнө бүр 02:30-д ажиллана. Одоо нэг удаа турших:  sudo systemctl start bto-backup.service"
 systemctl list-timers bto-backup.timer --no-pager || true

@@ -124,6 +124,7 @@ A night's folder `/var/backups/bto/daily/<date>_<time>` holds `centre.dump`, `ed
   ```
 
   Open the `http://127.0.0.1:53682/...` address it prints and allow it. The backup password is then shown ONCE: it goes on paper, kept safe; without it nobody can open the Drive's copies. `sudo bash deploy/store/offsite.sh status` shows what the Drive holds. A night that could not be sent is FAILED in `last-run.txt`, and the watchman tells Telegram. On the 1st of each month the newest night is fetched back from the Drive and restored into the scratch database.
+  Every change of the database also reaches the Drive within 5 minutes (ADR-0293, timer `bto-wal-push`, a weekly base); a lost server loses at most its last 5 minutes.
 
 **The restore drill** (after the install, then every quarter and after any change to the backup): restores the newest night into a scratch database beside the live one, compares every table with the counts written at backup time, and removes the scratch database.
 
