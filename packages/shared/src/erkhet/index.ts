@@ -78,8 +78,17 @@ export function erkhetIssueAppliable(kind: ErkhetSyncKind, issue: ErkhetSyncIssu
 export const ERKHET_AUTO_ISSUES: readonly (readonly [ErkhetSyncKind, ErkhetSyncIssue])[] = [
   ['PRODUCT', 'NO_BTO_PRICE'],
   ['CUSTOMER', 'MISSING_IN_BTO'],
+  // ADR-0296 (owner 2026-12-07 «Нэр зөрсөн бол Эрхэтийн нэрээр шинэчлэгддэг бай»).
+  ['CUSTOMER', 'NAME_DIFFERS'],
   ['PRODUCT', 'MISSING_IN_BTO'],
 ];
+
+/**
+ * The customer category an Erkhet customer takes when its group has no category in Bto (ADR-0296,
+ * owner 2026-12-07 «Авахгүй бүлэг гэснийг … Bto-д оруулахгүй харилцагчид гэсэн бүлэг үүсгэж
+ * оруулах»): Kharkhorin's groups and the suppliers come in under it instead of staying out.
+ */
+export const ERKHET_HELD_BACK_CATEGORY = 'Bto-д оруулахгүй харилцагчид';
 
 /** The price profile the full sync gives a product erxes does not settle (ADR-0277). */
 export const ERKHET_AUTO_PROFILE_NAME = 'Үндсэн';

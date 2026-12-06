@@ -19,7 +19,7 @@ import {
 import type { Actor } from '../../identity';
 import { ProductSuppliersService, SuppliersService } from '../../partners';
 import type { ErkhetDetailsSummary } from '../schema';
-import type { ErkhetPair } from './erkhet-compare';
+import { type ErkhetPair, erkhetCodeAsBarcode } from './erkhet-compare';
 import { packQtyOf, uomOf, weightOf } from './erkhet-new-product';
 import type { ErkhetItemRow } from './erkhet-sheets';
 
@@ -104,7 +104,7 @@ export class ErkhetDetailsService {
       ]),
     );
     const owners = await this.catalog.barcodeOwners(
-      pairs.flatMap((pair) => pair.row.barcodes.flatMap((code) => lookupCandidates(code))),
+      pairs.flatMap((pair) => codesOf(pair.row).flatMap((code) => lookupCandidates(code))),
     );
     const wanting = pairs.filter((pair) => {
       const product = current.get(pair.productId);
@@ -146,7 +146,7 @@ export class ErkhetDetailsService {
     }
     const holders = new Map<string, Set<string>>();
     for (const row of erkhet) {
-      for (const code of row.barcodes) {
+      for (const code of [...row.barcodes, row.code]) {
         for (const key of lookupCandidates(code)) {
           const items = holders.get(key) ?? new Set<string>();
           items.add(row.code);
@@ -163,7 +163,7 @@ export class ErkhetDetailsService {
     const [product] = await this.catalog.productsByIds([pair.productId], tx);
     if (!product || product.status !== 'ACTIVE') return null;
     const owners = await this.catalog.barcodeOwners(
-      pair.row.barcodes.flatMap((code) => lookupCandidates(code)),
+      codesOf(pair.row).flatMap((code) => lookupCandidates(code)),
       tx,
     );
     const fill = planOf(product, pair.row, context, owners);
@@ -246,7 +246,7 @@ function planOf(
   const base = product.units.find((unit) => unit.isBase) ?? null;
   // A barcode is copied only when no Bto product holds it and no other Erkhet item repeats it.
   const wanted = new Map<string, string>();
-  for (const code of row.barcodes) {
+  for (const code of codesOf(row)) {
     const classified = classifyBarcode(code);
     if (!classified.ok) continue;
     const keys = lookupCandidates(code);
@@ -269,6 +269,14 @@ function planOf(
     box = pack;
   }
   return { patch, baseUnitId: base?.id ?? null, barcodes, box };
+}
+
+/**
+ * The codes a product takes as barcodes: the item's barcodes, and its own code when that is an old
+ * Erkhet code with letters (ADR-0296, owner 2026-12-07: «26Q3285» belongs in the barcode field).
+ */
+function codesOf(row: ErkhetItemRow): string[] {
+  return erkhetCodeAsBarcode(row.code) ? [...row.barcodes, row.code] : [...row.barcodes];
 }
 
 function emptyFill(fill: Fill): boolean {
