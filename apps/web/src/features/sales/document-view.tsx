@@ -487,7 +487,12 @@ function Lines({
             ) : null}
             <ol>
               {group.lines.map((line, index) => (
-                <li key={line.id} className="border-b border-dashed border-foreground py-1">
+                // A pick list's lines carry no rule between them (owner 2026-12-07); a delivery
+                // note keeps its dashed rules.
+                <li
+                  key={line.id}
+                  className={cn('py-1', priced && 'border-b border-dashed border-foreground')}
+                >
                   <p className="font-semibold">
                     {columns.includes('NO') ? `${index + 1}. ` : ''}
                     {line.productName}
