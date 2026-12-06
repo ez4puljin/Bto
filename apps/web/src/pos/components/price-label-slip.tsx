@@ -20,7 +20,8 @@ export function PriceLabelSlip({
   return (
     <article
       aria-label={t('posKiosk.priceCheck.printLabel')}
-      className="w-full space-y-1 bg-background px-1 py-2 text-foreground"
+      // A solid frame (owner 2026-12-06) so the label is cut and read as one card on the shelf.
+      className="w-full space-y-1 rounded-md border-2 border-foreground bg-background px-3 py-2.5 text-foreground"
     >
       <p className="line-clamp-2 text-[0.9375rem] leading-tight font-semibold">{label.name}</p>
       <p className="font-mono text-[2rem] leading-none font-bold">{formatTugrik(label.price)}</p>
@@ -33,7 +34,7 @@ export function PriceLabelSlip({
           })}
         </p>
       ) : null}
-      <p className="flex justify-between gap-2 font-mono text-[0.6875rem]">
+      <p className="flex justify-between gap-2 border-t border-foreground pt-1 font-mono text-[0.6875rem]">
         <span>{t('pricing.labels.code', { sku: label.sku, unit: label.unit })}</span>
         <span>{dayjs(printedAt).tz(BUSINESS_TZ).format('YYYY-MM-DD')}</span>
       </p>
