@@ -117,6 +117,14 @@ A night's folder `/var/backups/bto/daily/<date>_<time>` holds `centre.dump`, `ed
 
   It shows the box's last run, fetches the newest night into `Documents\Bto-backups\store` and checks every file against its checksum. Keep that folder out of cloud-synced folders.
 
+- **Google Drive, encrypted** (ADR-0292). After the night's backup the box itself sends it to the owner's Google Drive, folder `Bto-backup` (30 nights, and the files). Set up once, from the owner's PC (the Google sign-in uses that PC's browser):
+
+  ```powershell
+  ssh -t -L 53682:127.0.0.1:53682 nvme-server@192.168.1.250 "sudo bash ~/bto/deploy/store/offsite.sh setup"
+  ```
+
+  Open the `http://127.0.0.1:53682/...` address it prints and allow it. The backup password is then shown ONCE: it goes on paper, kept safe; without it nobody can open the Drive's copies. `sudo bash deploy/store/offsite.sh status` shows what the Drive holds. A night that could not be sent is FAILED in `last-run.txt`, and the watchman tells Telegram. On the 1st of each month the newest night is fetched back from the Drive and restored into the scratch database.
+
 **The restore drill** (after the install, then every quarter and after any change to the backup): restores the newest night into a scratch database beside the live one, compares every table with the counts written at backup time, and removes the scratch database.
 
 ```bash
@@ -242,6 +250,8 @@ bash deploy/store/reset-transactions.sh --yes    # backup.sh, pauses auto-deploy
 It stops before changing anything if the backup fails, a shift is open, or a kept row would point at a cleared one. Stock is zero afterwards, so enter the opening stock again by a stocktake or receipts. The way back is the backup it took (§9).
 
 ## 9. When the box dies
+
+**The short way — from Google Drive (ADR-0292):** on a new Ubuntu PC (address 192.168.1.250) `sudo apt-get install -y git && git clone https://github.com/ez4puljin/Bto.git ~/bto && cd ~/bto && bash deploy/store/restore-from-drive.sh`. It asks for the Google sign-in and the backup password from paper and does the rest (one to three hours). The steps below are the same by hand.
 
 What is lost: everything since the last backup that left the box. The store's PosAPI PC still holds the receipts it issued; the tills go back to the old till software meanwhile.
 

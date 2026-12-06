@@ -54,7 +54,17 @@ fi
 # What a rebuilt box needs besides the data: the PIN key, the key that seals the AI key, the edge's link.
 if [ -f "$STORE_ENV" ]; then cp "$STORE_ENV" "$OUT/store.env"; fi
 if [ -f "$EDGE_ENV" ]; then cp "$EDGE_ENV" "$OUT/edge.env"; fi
-git -C "$REPO" rev-parse HEAD >"$OUT/commit.txt" 2>/dev/null || true
+# The Cloudflare tunnel's settings and token (ADR-0188): a new PC answers app.puljika.site with them.
+OWNER_HOME=$(getent passwd "$(stat -c %U "$REPO")" | cut -d: -f6 || true)
+if [ -n "$OWNER_HOME" ]; then
+  CF_FILES=()
+  for f in .cloudflared .config/systemd/user/cloudflared.service; do
+    if [ -e "$OWNER_HOME/$f" ]; then CF_FILES+=("$f"); fi
+  done
+  if [ "${#CF_FILES[@]}" -gt 0 ]; then tar -C "$OWNER_HOME" -czf "$OUT/cloudflared.tgz" "${CF_FILES[@]}"; fi
+fi
+# root reading a checkout another user owns: git refuses without safe.directory (commit.txt was empty).
+git -c safe.directory="$REPO" -C "$REPO" rev-parse HEAD >"$OUT/commit.txt" 2>/dev/null || true
 (cd "$OUT" && sha256sum -- * >SHA256SUMS)
 
 # Uploaded files are written once under a random name and never changed: a mirror is enough.
@@ -105,13 +115,36 @@ FREE_GB=$(df -BG --output=avail "$BACKUP_DIR" | tail -n 1 | tr -dc '0-9')
 DISK_NOTE="disk: ${FREE_GB} GB free"
 if [ "${FREE_GB:-0}" -lt 20 ]; then DISK_NOTE="$DISK_NOTE — LOW, see what fills it: bash deploy/store/housekeeping.sh"; fi
 
+# The copy off the box: the owner's Google Drive, encrypted (ADR-0291). A failure here marks the
+# night FAILED so the watchman tells the owner, though the copy on the box is whole.
 trap - ERR
+FIRST="OK $(date '+%Y-%m-%d %H:%M') — $STAMP"
+if bash "$REPO/deploy/store/offsite.sh" configured; then
+  if bash "$REPO/deploy/store/offsite.sh" push "$OUT"; then
+    DRIVE_NOTE="Google Drive: sent (encrypted)"
+    # The first night of each month: fetch it back from the Drive and restore it in a scratch database.
+    if [ "$(date +%d)" = "01" ] && [ -z "${BTO_CENTRE_PG:-}" ]; then
+      if bash "$REPO/deploy/store/offsite.sh" verify >"$BACKUP_DIR/offsite-verify.log" 2>&1; then
+        DRIVE_NOTE="$DRIVE_NOTE; monthly restore from the Drive: OK"
+      else
+        DRIVE_NOTE="$DRIVE_NOTE; monthly restore from the Drive FAILED, see $BACKUP_DIR/offsite-verify.log"
+        FIRST="FAILED $(date '+%Y-%m-%d %H:%M') — Google Drive-аас буцааж сэргээх шалгалт бүтэлгүйтэв ($STAMP)"
+      fi
+    fi
+  else
+    DRIVE_NOTE="Google Drive: NOT sent"
+    FIRST="FAILED $(date '+%Y-%m-%d %H:%M') — сервер дээр хадгалсан, гэхдээ Google Drive руу илгээж чадсангүй ($STAMP)"
+  fi
+else
+  DRIVE_NOTE="Google Drive: not set up (sudo bash deploy/store/offsite.sh setup)"
+fi
 {
-  echo "OK $(date '+%Y-%m-%d %H:%M') — $STAMP"
+  echo "$FIRST"
   echo "centre: $(du -h "$OUT/centre.dump" | cut -f1), $(wc -l <"$OUT/counts-centre.tsv") tables"
   echo "$EDGE_NOTE"
   echo "$STORAGE_NOTE"
   echo "$USB_NOTE"
+  echo "$DRIVE_NOTE"
   echo "$DISK_NOTE"
 } >"$STATUS"
 
