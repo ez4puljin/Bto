@@ -7,8 +7,16 @@
 
 :7400 {
 	encode zstd gzip
+	# The till server is one process: an update replaces it, and for 4-7 s nothing listens
+	# (measured 2026-12-07). A till's request that cannot reach it waits here and is sent as soon
+	# as the new one listens: the cashier sees a click answered a few seconds late, never «Пос
+	# сервер холбогдохгүй байна» (ADR-0298). Only a request no process received is sent again, so
+	# a sale is never recorded twice (and a sale's client id makes a repeat harmless anyway).
 	handle /edge/* {
-		reverse_proxy edge:3400
+		reverse_proxy edge:3400 {
+			lb_try_duration 30s
+			lb_try_interval 250ms
+		}
 	}
 	# The admin's page is not served here: the tills see the kiosk only.
 	redir /index.html / 302

@@ -119,7 +119,7 @@ if [ "$ONLY_WEB" = "yes" ]; then
   echo "== Зөвхөн вэб хуудсыг бүтээж байна — хувилбар $APP_VERSION"
   "${COMPOSE[@]}" build web
   echo "== Вэбийн хаалгыг солиж байна (1 секунд орчим)"
-  "${COMPOSE[@]}" up -d --no-deps --wait --timeout 2 web
+  open_door
   record_deployed "$APP_VERSION"
   echo "Бэлэн: вэб хуудас $APP_VERSION. Api өмнөх хувилбараараа ажиллаж байна."
   exit 0
