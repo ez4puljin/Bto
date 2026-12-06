@@ -103,7 +103,8 @@ export class ErkhetOpeningService {
       configured: saved.account !== null,
       openingDate: settings?.openingDate ?? null,
       defaultDate: ERKHET_OPENING_DEFAULT_DATE,
-      correct: settings?.openingCorrect ?? true,
+      // Corrections need someone to post them as: until «Шалгаад засах» named one, the night only looks.
+      correct: (settings?.openingCorrect ?? true) && poster !== null,
       poster: poster === null ? null : (names.get(poster) ?? null),
       nightly: settings?.nightly ?? true,
       active: newest && ACTIVE.includes(newest.status) && !stale ? view(newest) : null,
@@ -233,7 +234,7 @@ export class ErkhetOpeningService {
             businessDay: businessDate(),
             activeSlot: 1,
             openingDate,
-            correct: settings.openingCorrect,
+            correct: settings.openingCorrect && settings.openingPoster !== null,
             startedBy: settings.openingPoster,
           })
           .returning();
