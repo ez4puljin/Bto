@@ -5,7 +5,12 @@ import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
-import { AuditService, type AuthContext, UserNamesService } from '../../identity';
+import {
+  AuditService,
+  type AuthContext,
+  StaffAppMenusService,
+  UserNamesService,
+} from '../../identity';
 import { PinHasher } from '../pin-hasher';
 import { posCashiers, posCashierTills, posTills } from '../schema';
 
@@ -22,6 +27,13 @@ export interface Cashier {
   lockedUntil: Date | null;
   /** Holds `pos.till.supervise` (ADR-0124: the admin's supervisor picker). */
   supervisor: boolean;
+  /**
+   * «Ахлах касс» (ADR-0294): holds `pos.approval.codes`, so the till's menu, the web and the staff
+   * app show them the one-minute void code (ADR-0270).
+   */
+  senior: boolean;
+  /** The position gives the code right, so the cashiers page's tick cannot take it away. */
+  seniorByPosition: boolean;
   /** The tills the cashier works (owner 2026-11-17); empty: every till. */
   tillIds: number[];
 }
@@ -41,6 +53,7 @@ export class PosCashiersService {
     private readonly audit: AuditService,
     private readonly names: UserNamesService,
     private readonly hasher: PinHasher,
+    private readonly menus: StaffAppMenusService,
   ) {}
 
   async list(): Promise<Cashier[]> {
@@ -53,6 +66,9 @@ export class PosCashiersService {
       'pos.till.supervise',
       rows.map((row) => row.userId),
     );
+    const ids = rows.map((row) => row.userId);
+    const seniors = await this.names.holdersOf('pos.approval.codes', ids);
+    const seniorsByPosition = await this.names.positionHoldersOf('pos.approval.codes', ids);
     const tills = await this.tillsByCashier();
     const cashiers: Cashier[] = [];
     for (const row of rows) {
@@ -70,6 +86,8 @@ export class PosCashiersService {
         failedCount: row.failedCount,
         lockedUntil: row.lockedUntil,
         supervisor: supervisors.has(row.userId),
+        senior: seniors.has(row.userId),
+        seniorByPosition: seniorsByPosition.has(row.userId),
         tillIds: tills.get(row.userId) ?? [],
       });
     }
@@ -137,6 +155,23 @@ export class PosCashiersService {
         .for('update');
       if (!row) throw notFound('pos_cashier', userId);
       await this.replaceTills(tx, ctx, userId, tillIds);
+    });
+    return this.get(userId);
+  }
+
+  /**
+   * «Ахлах касс» (ADR-0294): gives or takes the cashier's own `pos.approval.codes`, the right the
+   * one-minute void code is shown by (ADR-0270). A position's right stays whatever the tick says.
+   */
+  async setSenior(ctx: AuthContext, userId: number, senior: boolean): Promise<Cashier> {
+    await inTransaction(this.db, async (tx) => {
+      const [row] = await tx
+        .select({ userId: posCashiers.userId })
+        .from(posCashiers)
+        .where(eq(posCashiers.userId, userId))
+        .for('update');
+      if (!row) throw notFound('pos_cashier', userId);
+      await this.menus.setOwnRight(tx, ctx, userId, 'pos.approval.codes', senior);
     });
     return this.get(userId);
   }

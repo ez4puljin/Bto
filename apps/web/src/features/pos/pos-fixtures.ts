@@ -62,6 +62,8 @@ export const TILL: Schemas['PosTill'] = {
 export const CASHIER: Schemas['PosCashier'] = {
   userId: 7,
   supervisor: false,
+  senior: false,
+  seniorByPosition: false,
   username: 'p99110007',
   phone: '+97699110007',
   fullName: 'Кассчин Болор',

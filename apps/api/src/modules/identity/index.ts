@@ -51,5 +51,6 @@ export { RolesService, type RoleView } from './services/roles.service';
 export { ScopeService } from './services/scope.service';
 export { SettingsService } from './services/settings.service';
 export { type PositionRole, StaffAccountsService } from './services/staff-accounts.service';
+export { StaffAppMenusService } from './services/staff-app-menus.service';
 export { StorageService, type StoredFile } from './services/storage.service';
 export { type RoleBrief, UserNamesService, type UserSummary } from './services/user-names.service';

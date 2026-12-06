@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type {
   EdgeApproval,
+  EdgeApprovalCode,
   EdgeApprover,
   EdgeCashier,
   EdgeLoginResponse,
@@ -211,7 +212,12 @@ export class KioskAuthService {
     return {
       token,
       expiresAt: new Date(Date.now() + SESSION_HOURS * 3_600_000).toISOString(),
-      cashier: { userId, fullName: cashier.fullName, supervisor: cashier.supervisor },
+      cashier: {
+        userId,
+        fullName: cashier.fullName,
+        supervisor: cashier.supervisor,
+        approvalCodes: cashier.approvalCodes === true,
+      },
     };
   }
 
@@ -282,7 +288,31 @@ export class KioskAuthService {
     if (!cashier || cashier.status !== 'ACTIVE') {
       throw new AppError('POS_SESSION_EXPIRED', 'cashier no longer active');
     }
-    return { userId: claims.sub, fullName: cashier.fullName, supervisor: cashier.supervisor };
+    return {
+      userId: claims.sub,
+      fullName: cashier.fullName,
+      supervisor: cashier.supervisor,
+      approvalCodes: cashier.approvalCodes === true,
+    };
+  }
+
+  /**
+   * ADR-0294: the signed-in senior cashier's one-minute void code (ADR-0270), from the centre,
+   * which issues it; `FORBIDDEN` for a cashier not shown codes, `POS_APPROVAL_CODE_OFFLINE` while
+   * the centre does not answer.
+   */
+  async approvalCode(cashier: EdgeCashier): Promise<EdgeApprovalCode> {
+    if (!this.store.get().cashiers.get(cashier.userId)?.approvalCodes) {
+      throw new AppError('FORBIDDEN', 'this cashier is not shown approval codes');
+    }
+    try {
+      return await this.central.issueApprovalCode({ userId: cashier.userId }, CODE_TIMEOUT_MS);
+    } catch (error: unknown) {
+      if (error instanceof CentralError && error.code === 'FORBIDDEN') {
+        throw new AppError('FORBIDDEN', 'the centre does not show this cashier codes');
+      }
+      throw new AppError('POS_APPROVAL_CODE_OFFLINE', 'the centre did not issue a code');
+    }
   }
 }
 

@@ -16,6 +16,7 @@ import { Public } from '../../../common/auth/public.decorator';
 import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
   CashierDto,
+  CashierSeniorDto,
   CashierStatusDto,
   CashierTillsDto,
   EdgeLinkCodeDto,
@@ -289,6 +290,17 @@ export class PosCashiersController {
     @Body() body: CashierTillsDto,
   ): Promise<CashierDto> {
     return cashierDto(await this.cashiers.setTills(ctx, userId, body.tillIds));
+  }
+
+  @Put(':userId/senior')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: CashierDto })
+  async setSenior(
+    @CurrentUser() ctx: AuthContext,
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body() body: CashierSeniorDto,
+  ): Promise<CashierDto> {
+    return cashierDto(await this.cashiers.setSenior(ctx, userId, body.senior));
   }
 
   @Put(':userId/status')
