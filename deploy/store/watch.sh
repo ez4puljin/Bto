@@ -190,6 +190,18 @@ check_backup() {
   esac
 }
 
+# The changes' trip to the Drive (ADR-0295): the last good round of offsite.sh wal is minutes old.
+check_wal() {
+  local status=/var/lib/bto/wal-push.txt age first
+  [ -r "$status" ] || return 0
+  first=$(head -n 1 "$status")
+  age=$((($(now) - $(stat -c %Y "$status")) / 60))
+  case "$first" in
+    FAILED*) found wal 1 "🟠 Өгөгдлийн өөрчлөлт Google Drive руу явахгүй байна: $first" ;;
+    *) if [ "$age" -ge 30 ]; then found wal 1 "🟠 Өгөгдлийн өөрчлөлт $age минут Google Drive руу илгээгдээгүй."; fi ;;
+  esac
+}
+
 # The `"time"` (milliseconds) of the last timestamped line of a read, or 0.
 newest_time() {
   printf '%s\n' "$1" | grep -oE '"time":[0-9]+' | tail -n 1 | cut -d: -f2 | grep -E '^[0-9]+$' || echo 0
@@ -309,6 +321,7 @@ look() {
   check_disk
   check_memory
   check_backup
+  check_wal
   check_logs
 }
 

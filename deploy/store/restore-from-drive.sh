@@ -57,6 +57,14 @@ sudo bash deploy/store/offsite.sh connect
 step "3/9 Хамгийн сүүлийн нөөцийг Drive-аас татаж байна"
 WORK="$HOME/bto-restore"
 NIGHT=$(sudo bash deploy/store/offsite.sh fetch "$WORK" | tail -n 1)
+# The last minutes too (ADR-0295): the newest weekly base and every WAL file after it.
+PITR=""
+if BASE=$(sudo bash deploy/store/offsite.sh fetch-pitr "$WORK/pitr" | tail -n 1) && [ -n "$BASE" ]; then
+  PITR="$WORK/pitr"
+  echo "Суурь хуулбар: $BASE, өөрчлөлтийн файл: $(find "$PITR/wal" -name '*.gz' | wc -l)"
+else
+  echo "Drive дээр суурь хуулбар алга: шөнийн нөөцөөр сэргээнэ."
+fi
 sudo chown -R "$(id -u):$(id -g)" "$WORK"
 chmod 700 "$WORK"
 echo "Нөөц: $(basename "$NIGHT")"
@@ -67,6 +75,9 @@ cp "$NIGHT/store.env" deploy/store/.env
 if [ -f "$NIGHT/edge.env" ]; then cp "$NIGHT/edge.env" deploy/edge/.env; fi
 chmod 600 deploy/store/.env deploy/edge/.env 2>/dev/null || true
 COMMIT=$(tr -dc '0-9a-f' <"$NIGHT/commit.txt" 2>/dev/null || true)
+# The base and WAL bring the database to its last minutes, so the current main fits it; the night's
+# dump fits the night's version.
+if [ -n "$PITR" ]; then COMMIT=""; fi
 if [ -n "$COMMIT" ]; then
   git fetch -q origin
   git checkout -q --detach "$COMMIT"
@@ -81,9 +92,28 @@ bash deploy/store/setup.sh --no-ci-check
 
 step "6/9 Төв системийн өгөгдлийг сэргээж байна"
 "${STORE_COMPOSE[@]}" stop api api-apps api-reports worker web >/dev/null 2>&1 || true
-"${STORE_COMPOSE[@]}" exec -T postgres dropdb -U postgres --if-exists bto
-"${STORE_COMPOSE[@]}" exec -T postgres createdb -U postgres -T template0 -E UTF8 --locale-provider=icu --icu-locale=und bto
-"${STORE_COMPOSE[@]}" exec -T postgres pg_restore -U postgres -d bto --exit-on-error <"$NIGHT/centre.dump"
+if [ -n "$PITR" ]; then
+  echo "Суурь хуулбар дээр өөрчлөлтүүдийг дараалан тавьж байна"
+  "${STORE_COMPOSE[@]}" stop postgres
+  docker run --rm -v bto-store_pg:/var/lib/postgresql -v "$PITR":/pitr:ro \
+    -v "$REPO/deploy/store/pitr-prepare.sh":/pitr-prepare.sh:ro postgres:18 bash /pitr-prepare.sh
+  "${STORE_COMPOSE[@]}" up -d postgres
+  for _ in $(seq 1 360); do
+    state=$("${STORE_COMPOSE[@]}" exec -T postgres psql -U postgres -d postgres -Atc 'SELECT pg_is_in_recovery()' 2>/dev/null || true)
+    [ "$state" = "f" ] && break
+    sleep 5
+  done
+  if [ "$state" != "f" ]; then
+    echo "Өөрчлөлтүүдийг тавьж дуусгасангүй (30 минут). docker logs bto-store-postgres-1 -ийг Claude-д илгээнэ үү." >&2
+    exit 1
+  fi
+  "${STORE_COMPOSE[@]}" exec -T postgres psql -U postgres -d postgres -qc 'ALTER SYSTEM RESET restore_command' -c 'ALTER SYSTEM RESET recovery_target_action' -c 'SELECT pg_reload_conf()' >/dev/null
+  "${STORE_COMPOSE[@]}" exec -T postgres psql -U postgres -d bto -Atc "SELECT 'Сүүлийн гүйлгээний цаг: ' || coalesce(max(created_at)::text, '-') FROM audit_log" 2>/dev/null || true
+else
+  "${STORE_COMPOSE[@]}" exec -T postgres dropdb -U postgres --if-exists bto
+  "${STORE_COMPOSE[@]}" exec -T postgres createdb -U postgres -T template0 -E UTF8 --locale-provider=icu --icu-locale=und bto
+  "${STORE_COMPOSE[@]}" exec -T postgres pg_restore -U postgres -d bto --exit-on-error <"$NIGHT/centre.dump"
+fi
 "${STORE_COMPOSE[@]}" run --rm provision
 echo "Зураг, файлуудыг буцааж хуулж байна"
 docker run --rm -v bto-store_storage:/data/storage -v "$WORK/storage":/from:ro bto-api:store-local cp -a /from/. /data/storage/
