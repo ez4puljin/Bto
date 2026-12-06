@@ -60,7 +60,7 @@ connect() {
   echo "   Доор гарах http://127.0.0.1:53682/... хаягийг энэ компьютерийн Chrome дээр нээгээд,"
   echo "   Google бүртгэлээ сонгож «Continue / Зөвшөөрөх» дарна. Дуусахаар энд өөрөө үргэлжилнэ."
   echo
-  rc config create gdrive drive scope=drive.file --auth-no-open-browser
+  rc config create gdrive drive scope=drive.file
   rc lsd gdrive: >/dev/null
   rc config create "${REMOTE%:}" crypt remote="gdrive:$DRIVE_FOLDER" \
     password="$(rclone obscure "$password")" filename_encryption=standard \
