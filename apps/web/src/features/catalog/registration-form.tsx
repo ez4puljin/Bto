@@ -18,7 +18,6 @@ import { useWarehouseOptions } from '@/features/inventory/helpers';
 import { ComingSoonBadge } from '@/components/coming-soon';
 import { SupplierPicker } from '@/features/partners/supplier-picker';
 import { BINS_SOON } from '@/lib/features';
-import { formatMnt } from '@/lib/money';
 import type { ValidationMessage } from '@/lib/forms';
 import { problemFromError } from '@/lib/problem';
 import { cn } from '@/lib/utils';
@@ -29,7 +28,6 @@ import {
   type Uom,
   useCatalogMutations,
   useNextSku,
-  useSupplierPricePreview,
 } from './api';
 import { BarcodeList } from './barcode-entry';
 import { barcodeKey } from './barcodes';
@@ -106,14 +104,6 @@ export function RegistrationForm(props: { uoms: readonly Uom[]; categories: read
   const categoryId = form.watch('categoryId');
   const baseUomId = form.watch('baseUomId');
   const nextSku = useNextSku(categoryId ? Number.parseInt(categoryId, 10) : undefined);
-  // The supplier's price rule shows the selling prices as the invoice price is typed (ADR-0287).
-  const purchasePrice = form.watch('purchasePrice').trim();
-  const pricedSupplier = form.watch('supplier');
-  const preview = useSupplierPricePreview(
-    pricedSupplier?.id,
-    categoryId ? Number.parseInt(categoryId, 10) : undefined,
-    purchasePrice,
-  );
   const owner = categoryId ? rangeOwner(categories, Number.parseInt(categoryId, 10)) : null;
   const box = uoms.find((uom) => uom.code === 'BOX');
   const baseOptions = uoms.filter((uom) => uom.id !== box?.id);
@@ -244,12 +234,10 @@ export function RegistrationForm(props: { uoms: readonly Uom[]; categories: read
         <Alert className="border-transparent bg-success-soft">
           <CircleCheck aria-hidden className="text-success" />
           <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
-            {t(
-              registered.priced
-                ? 'catalog.registration.registeredPriced'
-                : 'catalog.registration.registered',
-              { sku: registered.sku, name: registered.name },
-            )}
+            {t('catalog.registration.registered', {
+              sku: registered.sku,
+              name: registered.name,
+            })}
             <Link
               to={`/catalog/products/${registered.productId}`}
               className="font-medium text-link hover:underline"
@@ -534,43 +522,6 @@ export function RegistrationForm(props: { uoms: readonly Uom[]; categories: read
                           invalid={Boolean(errors.supplier)}
                         />
                       )}
-                    />
-                  </FormField>
-                  <FormField
-                    label={t('catalog.registration.purchasePrice')}
-                    htmlFor="registration-purchase-price"
-                    hint={
-                      purchasePrice && preview.data ? (
-                        preview.data.warehousePrice && preview.data.retailPrice ? (
-                          <span className="font-medium text-foreground">
-                            {t('catalog.registration.purchasePricePreview', {
-                              warehouse: formatMnt(preview.data.warehousePrice),
-                              retail: formatMnt(preview.data.retailPrice),
-                            })}
-                            {preview.data.retailBulkPrice && preview.data.retailBulkMinQty
-                              ? ` · ${t('catalog.registration.purchasePricePreviewBulk', {
-                                  qty: preview.data.retailBulkMinQty,
-                                  price: formatMnt(preview.data.retailBulkPrice),
-                                })}`
-                              : null}
-                          </span>
-                        ) : (
-                          <span className="text-warning">
-                            {t('catalog.registration.purchasePriceNoRule')}
-                          </span>
-                        )
-                      ) : (
-                        t('catalog.registration.purchasePriceHint')
-                      )
-                    }
-                    error={errors.purchasePrice?.message}
-                  >
-                    <Input
-                      id="registration-purchase-price"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      aria-invalid={Boolean(errors.purchasePrice)}
-                      {...form.register('purchasePrice')}
                     />
                   </FormField>
                   <FormField
