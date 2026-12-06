@@ -15,7 +15,7 @@
 #   sudo bash deploy/store/offsite.sh base       a physical base backup to the Drive (backup.sh, weekly)
 #   sudo bash deploy/store/offsite.sh fetch-pitr <to folder>   the newest base and every WAL file after it
 #
-# ADR-0293: with the base (weekly, the newest two kept) and the WAL files (every change, sent within
+# ADR-0295: with the base (weekly, the newest two kept) and the WAL files (every change, sent within
 # minutes), a lost server is rebuilt to its last few minutes, not to last night.
 #
 # The Google sign-in needs a browser. From the owner's PC, one command signs in through the box:

@@ -57,7 +57,7 @@ sudo bash deploy/store/offsite.sh connect
 step "3/9 Хамгийн сүүлийн нөөцийг Drive-аас татаж байна"
 WORK="$HOME/bto-restore"
 NIGHT=$(sudo bash deploy/store/offsite.sh fetch "$WORK" | tail -n 1)
-# The last minutes too (ADR-0293): the newest weekly base and every WAL file after it.
+# The last minutes too (ADR-0295): the newest weekly base and every WAL file after it.
 PITR=""
 if BASE=$(sudo bash deploy/store/offsite.sh fetch-pitr "$WORK/pitr" | tail -n 1) && [ -n "$BASE" ]; then
   PITR="$WORK/pitr"

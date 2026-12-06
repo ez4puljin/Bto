@@ -190,7 +190,7 @@ check_backup() {
   esac
 }
 
-# The changes' trip to the Drive (ADR-0293): the last good round of offsite.sh wal is minutes old.
+# The changes' trip to the Drive (ADR-0295): the last good round of offsite.sh wal is minutes old.
 check_wal() {
   local status=/var/lib/bto/wal-push.txt age first
   [ -r "$status" ] || return 0

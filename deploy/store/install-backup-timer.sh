@@ -41,7 +41,7 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
-# Every change leaves the box within minutes (ADR-0293): the finished WAL files go to the Drive.
+# Every change leaves the box within minutes (ADR-0295): the finished WAL files go to the Drive.
 # Does nothing until the Drive is set up (offsite.sh setup).
 cat >/etc/systemd/system/bto-wal-push.service <<EOF
 [Unit]

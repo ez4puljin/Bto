@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run by restore-from-drive.sh inside a throwaway postgres:18 container (ADR-0293), with the centre's
+# Run by restore-from-drive.sh inside a throwaway postgres:18 container (ADR-0295), with the centre's
 # data volume at /var/lib/postgresql and the fetched base and WAL files at /pitr (read-only).
 # Replaces the new PC's empty cluster with the base, and tells PostgreSQL to replay every WAL file
 # at its next start and then open for work. Never run on a box whose data is to be kept.

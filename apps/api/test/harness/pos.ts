@@ -146,6 +146,8 @@ export function posApi(app: NestExpressApplication, token: string) {
       http().put(`/api/v1/pos/tills/${id}/payment-types`).set(auth).send({ paymentTypeIds }),
     pairingCode: (id: number) => http().post(`/api/v1/pos/tills/${id}/pairing-code`).set(auth),
     cashiers: () => get<Record<string, unknown>[]>('/pos/cashiers'),
+    setSenior: (userId: number, senior: boolean) =>
+      http().put(`/api/v1/pos/cashiers/${userId}/senior`).set(auth).send({ senior }),
     setPin: (userId: number, pin: string) =>
       http().put(`/api/v1/pos/cashiers/${userId}/pin`).set(auth).send({ pin }),
     setCashierTills: (userId: number, tillIds: number[]) =>

@@ -122,7 +122,7 @@ FIRST="OK $(date '+%Y-%m-%d %H:%M') — $STAMP"
 if bash "$REPO/deploy/store/offsite.sh" configured; then
   if bash "$REPO/deploy/store/offsite.sh" push "$OUT"; then
     DRIVE_NOTE="Google Drive: sent (encrypted)"
-    # The weekly physical base the WAL files are replayed onto (ADR-0293): Sundays, or when none.
+    # The weekly physical base the WAL files are replayed onto (ADR-0295): Sundays, or when none.
     if [ -z "${BTO_CENTRE_PG:-}" ]; then
       if [ ! -f /etc/systemd/system/bto-wal-push.timer ] && [ "$(id -u)" = "0" ]; then
         bash "$REPO/deploy/store/install-backup-timer.sh" >/dev/null 2>&1 || true

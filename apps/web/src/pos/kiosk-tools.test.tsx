@@ -22,6 +22,7 @@ import {
   MILK_BARCODE,
   printable,
   storeRoutes,
+  SESSION,
   SUPERVISOR,
   TILL,
 } from './test/fake-edge';
@@ -151,6 +152,31 @@ describe('kiosk: the till tools (ADR-0104)', () => {
         approval: { supervisorUserId: SUPERVISOR.userId, pin: '654321' },
       }),
     );
+  });
+
+  it('keeps the void code off the menu of a cashier who is not senior (ADR-0294)', async () => {
+    const user = userEvent.setup();
+    await openSale();
+    await user.click(screen.getByRole('button', { name: k.menu.label }));
+    expect(await screen.findByRole('menuitem', { name: k.menu.daySummary })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: k.menu.approvalCode })).not.toBeInTheDocument();
+  });
+
+  it('opens the senior cashier’s void code from the menu (ADR-0294)', async () => {
+    const user = userEvent.setup();
+    await openSale({
+      'GET /session': () => json({ ...SESSION, cashier: { ...CASHIER, approvalCodes: true } }),
+      'GET /approval-code': () =>
+        json({
+          code: '482915',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          serverTime: new Date().toISOString(),
+        }),
+    });
+    await user.click(screen.getByRole('button', { name: k.menu.label }));
+    await user.click(await screen.findByRole('menuitem', { name: k.menu.approvalCode }));
+    const dialog = await screen.findByRole('dialog', { name: k.approvalCode.title });
+    expect(await within(dialog).findByText('482 915')).toBeInTheDocument();
   });
 
   it('cancels the whole cart only with an approval', async () => {

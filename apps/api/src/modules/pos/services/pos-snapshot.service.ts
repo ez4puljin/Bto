@@ -145,6 +145,8 @@ export class PosSnapshotService {
     const userIds = cashierRows.map((row) => row.userId);
     const users = await this.names.summariesOf(userIds);
     const supervisors = await this.names.holdersOf('pos.till.supervise', userIds);
+    // ADR-0294: who is shown the void code on the till's own menu.
+    const codeHolders = await this.names.holdersOf('pos.approval.codes', userIds);
     const body: Omit<PosSnapshot, 'version' | 'generatedAt'> = {
       businessDate: today,
       node: {
@@ -199,6 +201,7 @@ export class PosSnapshotService {
             status: row.status === 'ACTIVE' && user.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
             pinHash: row.pinHash,
             supervisor: supervisors.has(row.userId),
+            ...(codeHolders.has(row.userId) ? { approvalCodes: true } : {}),
             tillIds: cashierTills.get(row.userId) ?? [],
             photoUrl: photos.get(row.userId) ?? null,
           } as const,

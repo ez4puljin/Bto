@@ -101,7 +101,7 @@ services:
       - max_wal_size=2GB
       - -c
       - checkpoint_timeout=15min
-      # Every change leaves the box within minutes (ADR-0293): each finished WAL segment, and at
+      # Every change leaves the box within minutes (ADR-0295): each finished WAL segment, and at
       # least one every 5 minutes, is gzipped into wal-archive inside the data volume, and
       # wal-push.sh sends it to the owner's Google Drive (encrypted) and removes it here.
       - -c

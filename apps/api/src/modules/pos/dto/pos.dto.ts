@@ -497,6 +497,10 @@ export class CashierDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) lockedUntil: string | null;
   @ApiProperty({ description: 'Holds pos.till.supervise: may approve at a till' })
   supervisor: boolean;
+  @ApiProperty({ description: 'Holds pos.approval.codes: «Ахлах касс», shown the void code' })
+  senior: boolean;
+  @ApiProperty({ description: 'The position gives pos.approval.codes (the tick cannot take it)' })
+  seniorByPosition: boolean;
   @ApiProperty({ type: [Number], description: 'The tills the cashier works; empty: every till' })
   tillIds: number[];
 }
@@ -525,6 +529,13 @@ export class CashierTillsDto {
   @ArrayMaxSize(200)
   @IsInt({ each: true })
   tillIds: number[];
+}
+
+@ApiSchema({ name: 'PosCashierSeniorRequest' })
+export class CashierSeniorDto {
+  @ApiProperty({ description: "«Ахлах касс»: the cashier's own pos.approval.codes (ADR-0294)" })
+  @IsBoolean()
+  senior: boolean;
 }
 
 @ApiSchema({ name: 'PosCashierStatusRequest' })
@@ -1785,6 +1796,10 @@ export class ApprovalCodeConsumeDto {
   @IsString() @Matches(/^[0-9]{6}$/) code: string;
   @IsString() @MaxLength(16) tillCode: string;
   @IsString() @MaxLength(40) purpose: string;
+}
+
+export class ApprovalCodeIssueDto {
+  @IsInt() @Min(1) userId: number;
 }
 
 @ApiSchema({ name: 'PosVoidPage' })

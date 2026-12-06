@@ -1,8 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isStaffAppMenuPermission, STAFF_APP_MENU_PERMISSIONS } from '@tugeel/shared/auth';
+import {
+  isStaffAppMenuPermission,
+  type Permission,
+  STAFF_APP_MENU_PERMISSIONS,
+} from '@tugeel/shared/auth';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
-import type { Db } from '../../../common/db/db.types';
+import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError } from '../../../common/errors/app-error';
 import type { AuthContext } from '../auth-context';
@@ -79,6 +83,57 @@ export class StaffAppMenusService {
       positionPermissions: row.position_permissions,
       extraPermissions: row.extra_permissions,
     }));
+  }
+
+  /**
+   * Gives or takes one of a person's own menu rights inside the caller's transaction (ADR-0294: the
+   * till's «Ахлах касс» tick gives `pos.approval.codes`); true when it changed. Never one's own.
+   */
+  async setOwnRight(
+    tx: Tx,
+    actor: AuthContext,
+    userId: number,
+    permission: Permission,
+    granted: boolean,
+  ): Promise<boolean> {
+    if (!STAFF_APP_MENU_PERMISSIONS.includes(permission))
+      throw invalid('permission', 'staffAppMenu', 'not a staff app menu right');
+    if (userId === actor.userId)
+      throw new AppError('SELF_EDIT_FORBIDDEN', 'users cannot change their own access', {
+        id: userId,
+      });
+    const [user] = await tx
+      .select({ id: users.id, status: users.status })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for('update');
+    if (!user) throw new AppError('NOT_FOUND', `user ${userId} not found`, { id: userId });
+    const where = and(
+      eq(userExtraPermissions.userId, userId),
+      eq(userExtraPermissions.permissionCode, permission),
+    );
+    const [held] = await tx
+      .select({ code: userExtraPermissions.permissionCode })
+      .from(userExtraPermissions)
+      .where(where);
+    if (Boolean(held) === granted) return false;
+    if (granted) {
+      if (user.status !== 'ACTIVE')
+        throw new AppError('CONFLICT', 'the account is disabled', { id: userId });
+      await tx
+        .insert(userExtraPermissions)
+        .values({ userId, permissionCode: permission, grantedBy: actor.userId });
+    } else {
+      await tx.delete(userExtraPermissions).where(where);
+    }
+    await this.audit.record(tx, actor, {
+      action: 'UPDATE',
+      entity: 'users',
+      entityId: userId,
+      before: { extraPermission: permission, granted: !granted },
+      after: { extraPermission: permission, granted },
+    });
+    return true;
   }
 
   /** Replaces the person's own menu rights; ADMIN only (the route's right), never their own. */
