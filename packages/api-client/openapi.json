@@ -16514,71 +16514,6 @@
         ]
       }
     },
-    "/api/v1/pricing/supplier-rules/{supplierId}/preview": {
-      "get": {
-        "operationId": "SupplierPricing_preview",
-        "parameters": [
-          {
-            "name": "supplierId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "categoryId",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "purchasePrice",
-            "required": true,
-            "in": "query",
-            "description": "The supplier's invoice price of one base unit",
-            "schema": {
-              "pattern": "^\\d{1,10}(\\.\\d{1,2})?$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SupplierRulePreviewDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "RFC 9457 problem details",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "The registration form's preview (ADR-0287 #3): selling prices only, no stored cost.",
-        "tags": [
-          "pricing"
-        ]
-      }
-    },
     "/api/v1/pricing/supplier-rules/{supplierId}/reprice": {
       "post": {
         "operationId": "SupplierPricing_reprice",
@@ -68773,12 +68708,6 @@
             "items": {
               "$ref": "#/components/schemas/RegistrationImageRequest"
             }
-          },
-          "purchasePrice": {
-            "type": "string",
-            "nullable": true,
-            "pattern": "^\\d{1,10}(\\.\\d{1,2})?$",
-            "description": "The supplier's invoice price of one base unit (MNT); with the supplier's price rule the product is priced and completed at once (ADR-0287)"
           }
         },
         "required": [
@@ -68803,17 +68732,12 @@
           },
           "name": {
             "type": "string"
-          },
-          "priced": {
-            "type": "boolean",
-            "description": "The supplier's price rule priced and completed the product"
           }
         },
         "required": [
           "productId",
           "sku",
-          "name",
-          "priced"
+          "name"
         ]
       },
       "ReceiptSummary": {
@@ -76620,50 +76544,6 @@
           "expectedEventId",
           "price",
           "reason"
-        ]
-      },
-      "SupplierRulePreviewDto": {
-        "type": "object",
-        "properties": {
-          "configured": {
-            "type": "boolean",
-            "description": "A line of the supplier covers the category"
-          },
-          "scope": {
-            "nullable": true,
-            "enum": [
-              "ALL",
-              "CATEGORY",
-              "PRODUCT"
-            ],
-            "type": "string"
-          },
-          "warehousePrice": {
-            "type": "string",
-            "nullable": true,
-            "description": "Whole MNT per base unit"
-          },
-          "retailPrice": {
-            "type": "string",
-            "nullable": true
-          },
-          "retailBulkPrice": {
-            "type": "string",
-            "nullable": true
-          },
-          "retailBulkMinQty": {
-            "type": "string",
-            "nullable": true,
-            "description": "Base units"
-          }
-        },
-        "required": [
-          "configured",
-          "scope",
-          "warehousePrice",
-          "retailPrice",
-          "retailBulkPrice",
-          "retailBulkMinQty"
         ]
       },
       "SupplierRepriceResultDto": {

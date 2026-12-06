@@ -97,7 +97,7 @@ export class PriceChangesService {
   }
 }
 
-/** The reason a registration's first price carries (ADR-0287 #3). */
+/** The reason of a price written at registration while ADR-0287 #3 stood (withdrawn 2026-12-06); old events keep it. */
 export const REGISTRATION_REASON = 'REGISTRATION';
 /** The reason of a price worked out again after the supplier's lines changed (ADR-0287 #6). */
 export const RULE_CHANGE_REASON = 'RULE_CHANGE';

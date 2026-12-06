@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Client } from 'pg';
 import request from 'supertest';
@@ -13,15 +12,9 @@ interface SettingsJson {
   version: number;
 }
 
-const jpeg = (size: number) => {
-  const body = Buffer.alloc(size, 7);
-  body.set([0xff, 0xd8, 0xff]);
-  return body;
-};
-
 /**
  * Prices set by themselves (ADR-0287): a receipt prices each product from its own supplier line
- * and completes it, registration prices from the invoice price typed, a changed line reprices on
+ * and completes it, a changed line reprices on
  * request, and every change is on the one list with its cause.
  */
 describe('automatic prices from supplier rules', () => {
@@ -184,67 +177,5 @@ describe('automatic prices from supplier rules', () => {
       .expect(200);
     expect((again.body as { changed: number }).changed).toBe(0);
     await settings('20');
-  });
-
-  it('previews and writes the prices of a product registered with its invoice price', async () => {
-    const preview = await http()
-      .get(`/api/v1/pricing/supplier-rules/${supplierId}/preview`)
-      .query({ categoryId: special, purchasePrice: '1000' })
-      .set(auth())
-      .expect(200);
-    expect(preview.body).toEqual({
-      configured: true,
-      scope: 'CATEGORY',
-      warehousePrice: '1200',
-      retailPrice: '1560',
-      retailBulkPrice: null,
-      retailBulkMinQty: null,
-    });
-    const other = (await partnersApi(app, admin).supplier({ name: 'Synthetic no rules' })).id;
-    const none = await http()
-      .get(`/api/v1/pricing/supplier-rules/${other}/preview`)
-      .query({ categoryId: special, purchasePrice: '1000' })
-      .set(auth())
-      .expect(200);
-    expect(none.body).toMatchObject({ configured: false, warehousePrice: null });
-
-    const ids: number[] = [];
-    for (const [kind, size] of [
-      ['catalog.product_image', 2048],
-      ['catalog.product_thumb', 512],
-    ] as const) {
-      const content = jpeg(size);
-      const issued = await http()
-        .post('/api/v1/files/presign')
-        .set(auth())
-        .send({ kind, contentType: 'image/jpeg', sizeBytes: content.length })
-        .expect(201);
-      const file = issued.body as { uploadUrl: string; fileId: number };
-      await http().put(file.uploadUrl).set('Content-Type', 'image/jpeg').send(content).expect(204);
-      ids.push(file.fileId);
-    }
-    const body = (sku: string, supplier: number, purchasePrice: string | null) => ({
-      sku,
-      name: 'Synthetic registered ' + sku,
-      categoryId: special,
-      baseUomId: pcs,
-      boxFactor: '12',
-      supplierId: supplier,
-      homeWarehouseId: warehouseId,
-      images: [{ imageFileId: ids[0], thumbFileId: ids[1] }],
-      purchasePrice,
-    });
-    const priced = await http()
-      .post('/api/v1/product-registrations')
-      .set(auth())
-      .set('Idempotency-Key', randomUUID())
-      .send(body('9977801', supplierId, '1000'))
-      .expect(201);
-    const made = priced.body as { productId: number; priced: boolean };
-    expect(made.priced).toBe(true);
-    expect(await state(made.productId)).toEqual({ price: '1200.00', retail: '30.00', ready: true });
-    expect(await causes(made.productId)).toMatchObject([
-      { cause: 'NEW_PRODUCT', oldBasePrice: null, newBasePrice: '1200', receiptId: null },
-    ]);
   });
 });

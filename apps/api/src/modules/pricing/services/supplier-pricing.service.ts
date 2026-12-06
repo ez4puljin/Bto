@@ -7,7 +7,6 @@ import {
   markedUpPrice,
   markedUpRatioPrice,
   PRICE_ROUNDINGS,
-  supplierRulePrices,
 } from '@tugeel/shared/pricing';
 import { businessDate } from '@tugeel/shared/time';
 import { and, asc, desc, eq, gt, lte, or, sql } from 'drizzle-orm';
@@ -26,7 +25,6 @@ import {
 } from '../../identity';
 import {
   ReceiptPriceQueryService,
-  type RegistrationSalePrice,
   type SupplierReceiptPricingFacts,
   type SupplierReceiptPrices,
 } from '../../inventory';
@@ -39,7 +37,6 @@ import {
   type ManualBasePriceInputDto,
   type SupplierPriceRuleDto,
   type SupplierPriceRuleInputDto,
-  type SupplierRulePreviewDto,
 } from '../dto/supplier-pricing.dto';
 import {
   basePriceEvents,
@@ -57,7 +54,7 @@ import {
   type PriceChangeNotifier,
   type ReceiptPriceChanges,
 } from './base-price-ports';
-import { REGISTRATION_REASON, RULE_CHANGE_REASON } from './price-changes.service';
+import { RULE_CHANGE_REASON } from './price-changes.service';
 import { PriceProfilesService } from './price-profiles.service';
 import { ProductPricesService } from './product-prices.service';
 import { SaleReadinessService } from './sale-readiness.service';
@@ -77,7 +74,7 @@ const PRICING_GATE = 72_030_003;
 /** Canonical base selling prices, derived from printed receipt facts, independent of stock cost. */
 @Injectable()
 export class SupplierPricingService
-  implements SupplierReceiptPrices, RegistrationSalePrice, BasePriceObserver, OnModuleInit
+  implements SupplierReceiptPrices, BasePriceObserver, OnModuleInit
 {
   private notifier: PriceChangeNotifier | null = null;
   /** Resolved at start: the rules service takes this one for the gate (a constructor cycle). */
@@ -666,108 +663,6 @@ export class SupplierPricingService
     if (priced.length > 0) await this.readiness.completeManyInTx(tx, actor, priced);
     if (summary.changes.length + summary.warnings.length > 0 && this.notifier)
       await this.notifier.notifyInTx(tx, actor, summary);
-  }
-
-  /**
-   * A product priced as it is registered (ADR-0287 #3): the supplier's line for it turns the
-   * invoice price of one base unit into the warehouse price, its supermarket part chooses the
-   * profile, and the product is completed. One MANUAL event with the reason REGISTRATION and the
-   * rule's snapshot is the change's record. False: no rule, the product waits for its prices.
-   */
-  async priceRegisteredInTx(
-    tx: Tx,
-    actor: Actor,
-    input: { productId: number; supplierId: number; purchasePrice: Decimal },
-  ): Promise<boolean> {
-    await this.lockInTx(tx);
-    const [header] = await tx
-      .select()
-      .from(supplierPriceRules)
-      .where(eq(supplierPriceRules.supplierId, input.supplierId));
-    if (!header?.enabled) return false;
-    const line =
-      (await this.markupRules.resolveMany(input.supplierId, [input.productId], tx)).get(
-        input.productId,
-      ) ?? null;
-    if (!line) return false;
-    const price = markedUpPrice(
-      input.purchasePrice,
-      line.markupPct,
-      line.markupAmount,
-      line.rounding,
-    );
-    if (!price.isFinite() || !price.gt(0) || price.gt(MAX_PRICE))
-      throw invalid('purchasePrice', 'range', 'the selling price is out of range');
-    const profileId = await this.markupRules.profileIdForInTx(tx, actor, line);
-    await this.writeBaseInTx(tx, actor, input.productId, price, profileId);
-    const [event] = await tx
-      .insert(basePriceEvents)
-      .values({
-        productId: input.productId,
-        kind: 'MANUAL',
-        reason: REGISTRATION_REASON,
-        oldBasePrice: null,
-        newBasePrice: price,
-        ruleSnapshot: {
-          supplierId: input.supplierId,
-          ruleId: line.ruleId,
-          scope: line.scope,
-          version: header.version,
-          markupPct: line.markupPct.toFixed(),
-          markupAmount: line.markupAmount.toFixed(0),
-          rounding: line.rounding,
-        },
-        createdBy: actorUserId(actor),
-        validFrom: businessDate(),
-      })
-      .returning();
-    if (!event) throw new Error('base price event insert returned no row');
-    const values = { source: 'MANUAL' as const, lastEventId: event.id, postingPrice: price };
-    await tx
-      .insert(basePriceStates)
-      .values({ productId: input.productId, ...values })
-      .onConflictDoUpdate({ target: basePriceStates.productId, set: values });
-    await this.audit.record(tx, actor, {
-      action: 'UPDATE',
-      entity: 'base_price_events',
-      entityId: input.productId,
-      after: { eventId: event.id, source: 'REGISTRATION', ruleId: line.ruleId },
-    });
-    await this.readiness.completeManyInTx(tx, actor, [input.productId]);
-    return true;
-  }
-
-  /**
-   * What the supplier's lines would make of a price read from its invoice, before a product
-   * exists (ADR-0287 #3): the registration form's preview. A line without a supermarket part
-   * leaves a new product on the neutral profile, so the supermarket's price is the warehouse's.
-   */
-  async previewForRegistration(
-    supplierId: number,
-    categoryId: number,
-    purchasePrice: Decimal,
-  ): Promise<SupplierRulePreviewDto> {
-    const none = {
-      configured: false,
-      scope: null,
-      warehousePrice: null,
-      retailPrice: null,
-      retailBulkPrice: null,
-      retailBulkMinQty: null,
-    };
-    const line = await this.markupRules.resolveForCategory(supplierId, categoryId);
-    if (!line) return none;
-    const prices = supplierRulePrices(purchasePrice, new Decimal(1), line);
-    if (!prices.warehouse.isFinite() || !prices.warehouse.gt(0) || prices.warehouse.gt(MAX_PRICE))
-      return { ...none, configured: true, scope: line.scope };
-    return {
-      configured: true,
-      scope: line.scope,
-      warehousePrice: prices.warehouse.toFixed(0),
-      retailPrice: (prices.retail ?? prices.warehouse).toFixed(0),
-      retailBulkPrice: prices.retailBulk?.toFixed(0) ?? null,
-      retailBulkMinQty: line.retail?.bulkMinQty?.toFixed() ?? null,
-    };
   }
 
   /** «Одоо дахин бодох»: `repriceSupplierNowInTx` in its own transaction. */

@@ -259,7 +259,6 @@ describe('product registration', () => {
       supplierId: 9,
       homeWarehouseId: 4,
       fixedBinCode: 'a-01',
-      purchasePrice: null,
       images: [{ imageFileId: 501, thumbFileId: 502 }],
     });
 
@@ -424,7 +423,6 @@ describe('product registration', () => {
         supplierId: 9,
         homeWarehouseId: 4,
         fixedBinCode: null,
-        purchasePrice: null,
         images: [{ imageFileId: 503, thumbFileId: 504 }],
       });
     }, 20_000);
