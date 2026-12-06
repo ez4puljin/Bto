@@ -203,6 +203,15 @@ export class ErkhetAutoSummaryDto {
   @ApiProperty({ type: String, format: 'date-time' }) at: string;
 }
 
+/** `POST sync/runs`: a plain check, or with `full` the night's whole sync now (ADR-0291 #5). */
+@ApiSchema({ name: 'ErkhetStartRun' })
+export class ErkhetStartRunDto {
+  @ApiPropertyOptional({ description: "Bring Bto to Erkhet after the check, as the night's does" })
+  @IsOptional()
+  @IsBoolean()
+  full?: boolean;
+}
+
 /** The details' fill after the full sync (ADR-0291). */
 @ApiSchema({ name: 'ErkhetDetailsSummary' })
 export class ErkhetDetailsSummaryDto {

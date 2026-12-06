@@ -44,7 +44,8 @@ declare module './job-catalog' {
     /** Every 15 minutes: the daily sales totals of the management reports (ADR-0108 #6). */
     'reporting.refresh': ScheduledPayload;
     /** One check of Erkhet's customers and items against Bto's (ADR-0203 #5). */
-    'erkhet.sync': { runId: number };
+    /** `full`: a check started by «Бүгдийг тааруулах» brings Bto to Erkhet as the night's does. */
+    'erkhet.sync': { runId: number; full?: boolean };
     /** Nights: starts the day's Erkhet check when its sign-in is saved (ADR-0203 #5). */
     'erkhet.nightly': ScheduledPayload;
     /** One run of the copy of Erkhet's receivable and payable transactions (ADR-0219). */

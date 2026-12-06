@@ -95,7 +95,22 @@ export class ErkhetDetailsService {
     const summary = emptySummary();
     if (pairs.length === 0) return summary;
     const context = await this.context(erkhet);
-    for (const pair of pairs) {
+    // A first look outside any transaction keeps the transactions to the products that lack
+    // something; each is looked at again under its lock.
+    const current = new Map(
+      (await this.catalog.productsByIds(pairs.map((pair) => pair.productId))).map((product) => [
+        product.id,
+        product,
+      ]),
+    );
+    const owners = await this.catalog.barcodeOwners(
+      pairs.flatMap((pair) => pair.row.barcodes.flatMap((code) => lookupCandidates(code))),
+    );
+    const wanting = pairs.filter((pair) => {
+      const product = current.get(pair.productId);
+      return product?.status === 'ACTIVE' && !emptyFill(planOf(product, pair.row, context, owners));
+    });
+    for (const pair of wanting) {
       try {
         const done = await inTransaction(this.db, (tx) => this.fillOne(tx, actor, pair, context));
         if (done === null) continue;
@@ -147,9 +162,13 @@ export class ErkhetDetailsService {
   private async fillOne(tx: Tx, actor: Actor, pair: ErkhetPair, context: Context) {
     const [product] = await this.catalog.productsByIds([pair.productId], tx);
     if (!product || product.status !== 'ACTIVE') return null;
-    const fill = await this.planOf(tx, product, pair.row, context);
+    const owners = await this.catalog.barcodeOwners(
+      pair.row.barcodes.flatMap((code) => lookupCandidates(code)),
+      tx,
+    );
+    const fill = planOf(product, pair.row, context, owners);
+    if (emptyFill(fill)) return null;
     const changed = Object.keys(fill.patch).length > 0;
-    if (!changed && fill.barcodes.length === 0 && fill.box === null) return null;
     if (changed) await this.products.updateInTx(tx, actor, product.id, fill.patch);
     if (fill.baseUnitId !== null) {
       for (const code of fill.barcodes) {
@@ -169,64 +188,6 @@ export class ErkhetDetailsService {
       classification: fill.patch.classificationCode !== undefined,
       box: fill.box !== null,
     };
-  }
-
-  private async planOf(
-    tx: Tx,
-    product: ImportProduct,
-    row: ErkhetItemRow,
-    context: Context,
-  ): Promise<Fill> {
-    const patch: ProductPatch = {};
-    if (context.unfiled.has(product.categoryId) && row.category) {
-      const categoryId = context.categoryByName.get(nameKey(row.category));
-      if (categoryId !== undefined) patch.categoryId = categoryId;
-    }
-    if (product.weightKg === null) {
-      const weight = weightOf(row.weight);
-      if (weight !== null) patch.weightKg = weight;
-    }
-    if (product.classificationCode === null && CLASSIFICATION.test(row.classification)) {
-      patch.classificationCode = row.classification;
-    }
-
-    const base = product.units.find((unit) => unit.isBase) ?? null;
-    // A barcode is copied only when no Bto product holds it and no other Erkhet item repeats it.
-    const wanted = new Map<string, string>();
-    for (const code of row.barcodes) {
-      const classified = classifyBarcode(code);
-      if (!classified.ok) continue;
-      const keys = lookupCandidates(code);
-      if (keys.some((key) => context.repeated.has(key))) continue;
-      if (!wanted.has(classified.value.lookupKey)) wanted.set(classified.value.lookupKey, code);
-    }
-    const barcodes: string[] = [];
-    if (base !== null && wanted.size > 0) {
-      const codes = [...wanted.values()];
-      const owners = await this.catalog.barcodeOwners(
-        codes.flatMap((code) => lookupCandidates(code)),
-        tx,
-      );
-      for (const code of codes) {
-        if (lookupCandidates(code).every((key) => !owners.has(key))) barcodes.push(code);
-      }
-    }
-
-    // A box only where Bto has no unit beside the base one and Erkhet's base unit is Bto's.
-    let box: Decimal | null = null;
-    const pack = packQtyOf(row.packRatio);
-    const erkhetBase =
-      uomOf(context.uoms, row.unitCode || null, row.unitName || null) ?? context.pcs;
-    if (
-      pack !== null &&
-      base !== null &&
-      product.units.length === 1 &&
-      base.uomId === erkhetBase.id &&
-      base.uomId !== context.box.id
-    ) {
-      box = pack;
-    }
-    return { patch, baseUnitId: base?.id ?? null, barcodes, box };
   }
 
   /**
@@ -260,6 +221,58 @@ export class ErkhetDetailsService {
     const added = await inTransaction(this.db, (tx) => this.links.linkManyInTx(tx, actor, wanted));
     return added.size;
   }
+}
+
+/** What a product takes from its Erkhet item, given who holds the item's barcodes in Bto. */
+function planOf(
+  product: ImportProduct,
+  row: ErkhetItemRow,
+  context: Context,
+  owners: ReadonlyMap<string, unknown>,
+): Fill {
+  const patch: ProductPatch = {};
+  if (context.unfiled.has(product.categoryId) && row.category) {
+    const categoryId = context.categoryByName.get(nameKey(row.category));
+    if (categoryId !== undefined) patch.categoryId = categoryId;
+  }
+  if (product.weightKg === null) {
+    const weight = weightOf(row.weight);
+    if (weight !== null) patch.weightKg = weight;
+  }
+  if (product.classificationCode === null && CLASSIFICATION.test(row.classification)) {
+    patch.classificationCode = row.classification;
+  }
+
+  const base = product.units.find((unit) => unit.isBase) ?? null;
+  // A barcode is copied only when no Bto product holds it and no other Erkhet item repeats it.
+  const wanted = new Map<string, string>();
+  for (const code of row.barcodes) {
+    const classified = classifyBarcode(code);
+    if (!classified.ok) continue;
+    const keys = lookupCandidates(code);
+    if (keys.some((key) => context.repeated.has(key) || owners.has(key))) continue;
+    if (!wanted.has(classified.value.lookupKey)) wanted.set(classified.value.lookupKey, code);
+  }
+  const barcodes = base === null ? [] : [...wanted.values()];
+
+  // A box only where Bto has no unit beside the base one and Erkhet's base unit is Bto's.
+  let box: Decimal | null = null;
+  const pack = packQtyOf(row.packRatio);
+  const erkhetBase = uomOf(context.uoms, row.unitCode || null, row.unitName || null) ?? context.pcs;
+  if (
+    pack !== null &&
+    base !== null &&
+    product.units.length === 1 &&
+    base.uomId === erkhetBase.id &&
+    base.uomId !== context.box.id
+  ) {
+    box = pack;
+  }
+  return { patch, baseUnitId: base?.id ?? null, barcodes, box };
+}
+
+function emptyFill(fill: Fill): boolean {
+  return Object.keys(fill.patch).length === 0 && fill.barcodes.length === 0 && fill.box === null;
 }
 
 /** A unique or CHECK constraint refused the change: Bto's rule, not a fault. */

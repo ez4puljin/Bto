@@ -32213,6 +32213,10 @@ export interface components {
             /** @description A later check that failed */
             failed: components["schemas"]["ErkhetRun"] | null;
         };
+        ErkhetStartRun: {
+            /** @description Bring Bto to Erkhet after the check, as the night's does */
+            full?: boolean;
+        };
         ErkhetCustomerPlan: {
             categoryId: number;
             /** @enum {string} */
@@ -65970,7 +65974,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErkhetStartRun"];
+            };
+        };
         responses: {
             202: {
                 headers: {

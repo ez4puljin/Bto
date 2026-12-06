@@ -248,7 +248,7 @@ describe('Erkhet sync check', () => {
         summary: Record<
           'customers' | 'products',
           { erkhet: number; bto: number; agreed: number; issues: Record<string, number> }
-        > & { auto?: { applied: number; failed: boolean } };
+        > & { auto?: { applied: number; failed: boolean }; details?: Record<string, unknown> };
       } | null;
       failed: { id: number; failure: string } | null;
     };
@@ -1185,6 +1185,45 @@ describe('Erkhet sync check', () => {
     const again = await http().post('/api/v1/erkhet/sync/apply-all').set(bearer(admin)).expect(200);
     expect(again.body).toMatchObject({ applied: 0, left: 1 });
     erxes.down = false;
+  });
+
+  it('runs the whole sync now from «Бүгдийг тааруулах» (ADR-0291 #5)', async () => {
+    erkhet.items = await fullItemSheet([
+      {
+        code: '900001',
+        name: 'Кола 0.5л',
+        category: 'Ундаа',
+        barcodes: EAN_A,
+        price: 1500,
+        classification: '2400001',
+      },
+    ]);
+    await http()
+      .post('/api/v1/erkhet/sync/runs')
+      .set(bearer(reader))
+      .send({ full: true })
+      .expect(403);
+    const run = (
+      await http()
+        .post('/api/v1/erkhet/sync/runs')
+        .set(bearer(admin))
+        .send({ full: true })
+        .expect(202)
+    ).body as { id: number };
+    const job = await sql.query<{ data: { runId: number; full?: boolean } }>(
+      `SELECT data FROM pgboss.job WHERE name = 'erkhet.sync' AND data->>'runId' = $1`,
+      [String(run.id)],
+    );
+    expect(job.rows[0]?.data).toEqual({ runId: run.id, full: true });
+    expect(await flow.execute(run.id, true)).toEqual({ status: 'DONE' });
+    const latest = (await overview()).latest;
+    expect(latest).toMatchObject({ id: run.id, trigger: 'MANUAL' });
+    expect(latest?.summary.auto).toMatchObject({ failed: false });
+    expect(latest?.summary.details).toMatchObject({ failed: false, classifications: 1 });
+    // A plain check started by hand still changes nothing.
+    const plain = await check();
+    expect((await overview()).latest?.summary.details).toBeUndefined();
+    expect(plain.status).toBe('DONE');
   });
 
   it('says why a check failed and keeps the last good one on the page', async () => {

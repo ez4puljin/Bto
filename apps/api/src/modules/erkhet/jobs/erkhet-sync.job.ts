@@ -13,6 +13,9 @@ export class ErkhetSyncJob implements JobHandler<'erkhet.sync'> {
   constructor(private readonly flow: ErkhetRunFlowService) {}
 
   async handle(job: Job<JobPayloads['erkhet.sync']>) {
-    return { runId: job.data.runId, ...(await this.flow.execute(job.data.runId)) };
+    return {
+      runId: job.data.runId,
+      ...(await this.flow.execute(job.data.runId, job.data.full === true)),
+    };
   }
 }

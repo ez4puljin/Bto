@@ -62,7 +62,11 @@ export class ErkhetRunFlowService {
     private readonly details: ErkhetDetailsService,
   ) {}
 
-  async execute(runId: number): Promise<{ status: string; failure?: ErkhetFailure }> {
+  /**
+   * `full`: a check started by «Бүгдийг тааруулах» (ADR-0291 #5) brings Bto to Erkhet afterwards as
+   * the night's check does; any other check started by hand changes nothing.
+   */
+  async execute(runId: number, full = false): Promise<{ status: string; failure?: ErkhetFailure }> {
     const [claimed] = await this.db
       .update(erkhetSyncRuns)
       .set({ status: 'RUNNING', startedAt: sql`now()` })
@@ -75,7 +79,7 @@ export class ErkhetRunFlowService {
       const found = await this.compare();
       if ('failure' in found) return await this.fail(runId, found.failure);
       await this.finish(runId, found.items, found.summary);
-      if (claimed.trigger === 'NIGHTLY') {
+      if (claimed.trigger === 'NIGHTLY' || full) {
         const summary = await this.syncAll(runId, found.summary);
         await this.fillDetails(runId, summary, found.pairs, found.erkhetItems);
       }
