@@ -158,6 +158,10 @@ export const ERKHET_ITEM_COLUMNS = {
   packRatio: 'Задрах харьцаа',
   /** Kilograms per base unit. */
   weight: 'Жин',
+  /** The e-Barimt product classification, seven digits (the full sync's details, ADR-0291). */
+  classification: 'Бүт.Үйл код',
+  /** The supplier's code: Bto's suppliers came from Erkhet's brands with these codes. */
+  brandCode: 'Брэнд код',
 } as const;
 
 export const ERKHET_CUSTOMER_COLUMNS = {

@@ -62,6 +62,24 @@ export interface ErkhetRunSummary {
   products: ErkhetListSummary;
   /** What the full sync did after the night's check (ADR-0277); absent before it ran. */
   auto?: ErkhetAutoSummary;
+  /** What the details' fill did after it (ADR-0291); absent before it ran. */
+  details?: ErkhetDetailsSummary;
+}
+
+/** The details' fill (ADR-0291): products touched and what each kind of detail came to. */
+export interface ErkhetDetailsSummary {
+  products: number;
+  barcodes: number;
+  categories: number;
+  weights: number;
+  classifications: number;
+  boxes: number;
+  /** Products given their supplier. */
+  suppliers: number;
+  /** Products a rule of Bto refused. */
+  refused: number;
+  failed: boolean;
+  at: string;
 }
 
 /** The full sync's outcome (ADR-0277): the counts of `ErkhetApplyResult`, or that it failed. */

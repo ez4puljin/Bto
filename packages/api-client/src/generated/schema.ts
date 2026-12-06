@@ -32122,11 +32122,35 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        ErkhetDetailsSummary: {
+            /** @description Products that took something */
+            products: number;
+            /** @description Barcodes added */
+            barcodes: number;
+            /** @description Products filed under Erkhet's category */
+            categories: number;
+            /** @description Weights filled */
+            weights: number;
+            /** @description e-Barimt classifications filled */
+            classifications: number;
+            /** @description Boxes added */
+            boxes: number;
+            /** @description Products given their supplier */
+            suppliers: number;
+            /** @description Products a rule of Bto refused */
+            refused: number;
+            /** @description The fill stopped on an error */
+            failed: boolean;
+            /** Format: date-time */
+            at: string;
+        };
         ErkhetRunSummary: {
             customers: components["schemas"]["ErkhetListSummary"];
             products: components["schemas"]["ErkhetListSummary"];
             /** @description What the full sync did after the night's check (ADR-0277) */
             auto?: components["schemas"]["ErkhetAutoSummary"];
+            /** @description What the details fill did after the full sync (ADR-0291) */
+            details?: components["schemas"]["ErkhetDetailsSummary"];
         };
         ErkhetRun: {
             id: number;
@@ -32155,6 +32179,10 @@ export interface components {
             latest: components["schemas"]["ErkhetRun"] | null;
             /** @description A later check that failed */
             failed: components["schemas"]["ErkhetRun"] | null;
+        };
+        ErkhetStartRun: {
+            /** @description Bring Bto to Erkhet after the check, as the night's does */
+            full?: boolean;
         };
         ErkhetCustomerPlan: {
             categoryId: number;
@@ -65879,7 +65907,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErkhetStartRun"];
+            };
+        };
         responses: {
             202: {
                 headers: {

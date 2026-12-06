@@ -105,7 +105,16 @@ export function useErkhetActions() {
   const queryClient = useQueryClient();
   return {
     start: useMutation({
-      mutationFn: async () => unwrap(await api.POST('/api/v1/erkhet/sync/runs')),
+      mutationFn: async () => unwrap(await api.POST('/api/v1/erkhet/sync/runs', { body: {} })),
+      onSettled: () => queryClient.invalidateQueries({ queryKey: KEYS.overview }),
+    }),
+    /**
+     * «Бүгдийг тааруулах» (ADR-0291 #5): a fresh check from Erkhet, then the night's full sync and
+     * the details' fill on it.
+     */
+    startFull: useMutation({
+      mutationFn: async () =>
+        unwrap(await api.POST('/api/v1/erkhet/sync/runs', { body: { full: true } })),
       onSettled: () => queryClient.invalidateQueries({ queryKey: KEYS.overview }),
     }),
     /**

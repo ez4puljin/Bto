@@ -13,6 +13,7 @@ import { CustomerCategoriesService, CustomersService } from '../../partners';
 import { ProductPricesService } from '../../pricing';
 import {
   type ErkhetAutoSummary,
+  type ErkhetDetailsSummary,
   type ErkhetRunSummary,
   erkhetSyncItems,
   erkhetSyncRuns,
@@ -21,11 +22,18 @@ import { ErkhetApplyService } from './erkhet-apply.service';
 import {
   compareCustomers,
   compareProducts,
+  type ErkhetPair,
   type FoundItem,
   itemLookupKeys,
 } from './erkhet-compare';
+import { ErkhetDetailsService } from './erkhet-details.service';
 import { ErkhetSettingsFlowService } from './erkhet-settings-flow.service';
-import { ErkhetFileError, readErkhetCustomers, readErkhetItems } from './erkhet-sheets';
+import {
+  ErkhetFileError,
+  type ErkhetItemRow,
+  readErkhetCustomers,
+  readErkhetItems,
+} from './erkhet-sheets';
 
 const INSERT_CHUNK = 500;
 
@@ -51,9 +59,14 @@ export class ErkhetRunFlowService {
     private readonly catalog: CatalogImportService,
     private readonly prices: ProductPricesService,
     private readonly applier: ErkhetApplyService,
+    private readonly details: ErkhetDetailsService,
   ) {}
 
-  async execute(runId: number): Promise<{ status: string; failure?: ErkhetFailure }> {
+  /**
+   * `full`: a check started by «Бүгдийг тааруулах» (ADR-0291 #5) brings Bto to Erkhet afterwards as
+   * the night's check does; any other check started by hand changes nothing.
+   */
+  async execute(runId: number, full = false): Promise<{ status: string; failure?: ErkhetFailure }> {
     const [claimed] = await this.db
       .update(erkhetSyncRuns)
       .set({ status: 'RUNNING', startedAt: sql`now()` })
@@ -66,7 +79,10 @@ export class ErkhetRunFlowService {
       const found = await this.compare();
       if ('failure' in found) return await this.fail(runId, found.failure);
       await this.finish(runId, found.items, found.summary);
-      if (claimed.trigger === 'NIGHTLY') await this.syncAll(runId, found.summary);
+      if (claimed.trigger === 'NIGHTLY' || full) {
+        const summary = await this.syncAll(runId, found.summary);
+        await this.fillDetails(runId, summary, found.pairs, found.erkhetItems);
+      }
       return { status: 'DONE' };
     } catch (error: unknown) {
       this.logger.error({ runId, err: error }, 'the Erkhet check failed');
@@ -75,7 +91,13 @@ export class ErkhetRunFlowService {
   }
 
   private async compare(): Promise<
-    { items: FoundItem[]; summary: ErkhetRunSummary } | { failure: ErkhetFailure }
+    | {
+        items: FoundItem[];
+        summary: ErkhetRunSummary;
+        pairs: ErkhetPair[];
+        erkhetItems: ErkhetItemRow[];
+      }
+    | { failure: ErkhetFailure }
   > {
     const saved = await this.settings.saved();
     if (saved.account === null) return { failure: saved.failure };
@@ -130,6 +152,8 @@ export class ErkhetRunFlowService {
     return {
       items: [...customers.items, ...products.items],
       summary: { customers: customers.summary, products: products.summary },
+      pairs: products.pairs,
+      erkhetItems,
     };
   }
 
@@ -175,7 +199,7 @@ export class ErkhetRunFlowService {
    * failure is logged and counted, and the rows it did not reach stay open for the next night or
    * a person. Changes are audited as the job's.
    */
-  private async syncAll(runId: number, summary: ErkhetRunSummary): Promise<void> {
+  private async syncAll(runId: number, summary: ErkhetRunSummary): Promise<ErkhetRunSummary> {
     let auto: ErkhetAutoSummary | null;
     try {
       auto = await this.applier.applyAll(systemActor('job:erkhet.sync'));
@@ -190,10 +214,44 @@ export class ErkhetRunFlowService {
         at: new Date().toISOString(),
       };
     }
-    if (!auto) return;
+    if (!auto) return summary;
+    const next = { ...summary, auto };
+    await this.db.update(erkhetSyncRuns).set({ summary: next }).where(eq(erkhetSyncRuns.id, runId));
+    return next;
+  }
+
+  /**
+   * The details' fill after the full sync (ADR-0291): what Bto lacks of the paired products'
+   * barcodes, category, weight, classification, box and supplier. Like the full sync, a failure here
+   * is logged and counted and the check stands.
+   */
+  private async fillDetails(
+    runId: number,
+    summary: ErkhetRunSummary,
+    pairs: readonly ErkhetPair[],
+    erkhetItems: readonly ErkhetItemRow[],
+  ): Promise<void> {
+    let details: ErkhetDetailsSummary;
+    try {
+      details = await this.details.fill(systemActor('job:erkhet.sync'), pairs, erkhetItems);
+    } catch (error: unknown) {
+      this.logger.error({ runId, err: error }, 'the Erkhet details fill failed');
+      details = {
+        products: 0,
+        barcodes: 0,
+        categories: 0,
+        weights: 0,
+        classifications: 0,
+        boxes: 0,
+        suppliers: 0,
+        refused: 0,
+        failed: true,
+        at: new Date().toISOString(),
+      };
+    }
     await this.db
       .update(erkhetSyncRuns)
-      .set({ summary: { ...summary, auto } })
+      .set({ summary: { ...summary, details } })
       .where(eq(erkhetSyncRuns.id, runId));
   }
 

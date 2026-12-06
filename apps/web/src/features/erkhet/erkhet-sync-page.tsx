@@ -198,7 +198,7 @@ export function ErkhetSyncPage() {
         );
   const baseColumns = kind === 'CUSTOMER' ? CUSTOMER_COLUMNS : PRODUCT_COLUMNS;
   const columns = applying ? [CHECK_COLUMN, ...baseColumns] : baseColumns;
-  const running = Boolean(state?.active) || actions.start.isPending;
+  const running = Boolean(state?.active) || actions.start.isPending || actions.startFull.isPending;
 
   const start = () =>
     void action.run(async () => {
@@ -224,21 +224,13 @@ export function ErkhetSyncPage() {
 
   const applyAll = async () => {
     const done = await action.run(async () => {
-      const result = await actions.applyAll.mutateAsync();
-      toast.success(t('erkhet.applyAll.done', { count: result.applied }));
-      if (result.left + result.stale + result.refused > 0) {
-        toast.warning(
-          t('erkhet.applyAll.left', {
-            left: result.left,
-            stale: result.stale,
-            refused: result.refused,
-          }),
-        );
-      }
+      await actions.startFull.mutateAsync();
+      toast.success(t('erkhet.applyAll.startedFull'));
     });
     if (done) setConfirmingAll(false);
   };
   const auto = latest?.summary?.auto;
+  const details = latest?.summary?.details;
 
   return (
     <div>
@@ -254,11 +246,7 @@ export function ErkhetSyncPage() {
               </Button>
             ) : null}
             {canManage && part === 'check' && latest ? (
-              <Button
-                variant="outline"
-                disabled={running || actions.applyAll.isPending}
-                onClick={() => setConfirmingAll(true)}
-              >
+              <Button variant="outline" disabled={running} onClick={() => setConfirmingAll(true)}>
                 <CheckCheck />
                 {t('erkhet.applyAll.button')}
               </Button>
@@ -338,6 +326,13 @@ export function ErkhetSyncPage() {
                 {auto.failed
                   ? t('erkhet.applyAll.autoFailed')
                   : t('erkhet.applyAll.auto', { applied: auto.applied, left: auto.left })}
+              </p>
+            ) : null}
+            {details ? (
+              <p className="text-sm text-muted-foreground">
+                {details.failed
+                  ? t('erkhet.applyAll.detailsFailed')
+                  : t('erkhet.applyAll.details', { ...details })}
               </p>
             ) : null}
           </div>
@@ -485,9 +480,9 @@ export function ErkhetSyncPage() {
           <ConfirmDialog
             open={confirmingAll}
             title={t('erkhet.applyAll.button')}
-            description={t('erkhet.applyAll.confirm')}
+            description={t('erkhet.applyAll.confirmFull')}
             confirmLabel={t('erkhet.apply.confirmLabel')}
-            pending={actions.applyAll.isPending}
+            pending={actions.startFull.isPending}
             problem={action.problem}
             onConfirm={() => void applyAll()}
             onClose={() => setConfirmingAll(false)}

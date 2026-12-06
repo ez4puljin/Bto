@@ -39,6 +39,7 @@ export {
   type SaleReadyCandidate,
 } from './services/product-lifecycle.service';
 export { type ProductListQuery, ProductQueryService } from './services/product-query.service';
+export { ProductsService } from './services/products.service';
 export type {
   NewUnitInput,
   ProductDetail,
