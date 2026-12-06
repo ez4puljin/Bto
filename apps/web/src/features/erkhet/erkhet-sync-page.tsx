@@ -49,6 +49,7 @@ import {
 } from './api';
 import { ErkhetApplyDialog, type ErkhetApplyChosen } from './erkhet-apply-dialog';
 import { ErkhetLedgerPanel } from './erkhet-ledger-panel';
+import { ErkhetOpeningPanel } from './erkhet-opening-panel';
 import { ErkhetSettingsDialog } from './erkhet-settings-dialog';
 
 const CUSTOMER_COLUMNS: readonly ColumnSpec[] = [
@@ -78,7 +79,7 @@ const PRODUCT_COLUMNS: readonly ColumnSpec[] = [
 const CHECK_COLUMN: ColumnSpec = { key: 'check', kind: 'check' };
 
 /** The page's two parts: the check of customers and items, and the copy of the ledgers (ADR-0219). */
-const PARTS = ['check', 'ledger'] as const;
+const PARTS = ['check', 'ledger', 'opening'] as const;
 
 const isKind = (value: string | null): value is ErkhetSyncKind =>
   (ERKHET_SYNC_KINDS as readonly string[]).includes(value ?? '');
@@ -143,7 +144,8 @@ export function ErkhetSyncPage() {
   const [confirming, setConfirming] = useState(false);
   const [confirmingAll, setConfirmingAll] = useState(false);
   const settingsOpen = params.get('settings') === '1' && canSet;
-  const part = params.get('part') === 'ledger' ? 'ledger' : 'check';
+  const asked = params.get('part');
+  const part = asked === 'ledger' || asked === 'opening' ? asked : 'check';
 
   const kindParam = params.get('kind');
   const kind: ErkhetSyncKind = isKind(kindParam) ? kindParam : 'CUSTOMER';
@@ -266,7 +268,7 @@ export function ErkhetSyncPage() {
           options={PARTS}
           value={part}
           label={(value) => t(`erkhet.part.${value}`)}
-          onChange={(value) => patch({ part: value === 'ledger' ? value : null })}
+          onChange={(value) => patch({ part: value === 'check' ? null : value })}
         />
       </div>
       {part === 'check' ? (
@@ -283,6 +285,7 @@ export function ErkhetSyncPage() {
         </Alert>
       ) : null}
       {part === 'ledger' ? <ErkhetLedgerPanel /> : null}
+      {part === 'opening' ? <ErkhetOpeningPanel /> : null}
       {part === 'check' ? (
         <>
           {state?.failed ? (

@@ -345,3 +345,57 @@ export const isErkhetSourceDocType = (docType: string | null): boolean =>
  */
 export const ERKHET_OWN_DOCUMENT_BLOCKERS = ['KIND', 'BANK_STATEMENT'] as const;
 export type ErkhetOwnDocumentBlocker = (typeof ERKHET_OWN_DOCUMENT_BLOCKERS)[number];
+
+/**
+ * The opening tie-out (ADR-0297): Bto's books on the day of its opening held against Erkhet's
+ * closing balances of that day, per account and, on a customer or supplier account, per party.
+ * Erkhet's two reports are asked by the forms of their own «Тайлан авах» buttons: read-only.
+ */
+export const ERKHET_REPORT_PATHS = {
+  trialBalance: 'main-journal/report/generate',
+  debt: 'debt/report/generate',
+} as const;
+
+/** The day whose closing balances Bto's opening holds (owner 2026-12-07: «2026/12/06 эцсийн үлдэгдэл»). */
+export const ERKHET_OPENING_DEFAULT_DATE = '2026-12-06';
+
+/**
+ * Why a tie-out failed, besides the reasons of a check (`ERKHET_FAILURES`).
+ * - `UNEXPECTED_REPORT`: a report did not come in the table Bto reads, or its parties do not add
+ *   up to its accounts.
+ * - `NO_POSTER`: nobody is named to post the corrections (the person who turned them on left).
+ * - `POSTING_REFUSED`: the books refused the correction (its code is kept; a closed month too).
+ */
+export const ERKHET_OPENING_FAILURES = [
+  ...ERKHET_FAILURES,
+  'UNEXPECTED_REPORT',
+  'NO_POSTER',
+  'POSTING_REFUSED',
+] as const;
+export type ErkhetOpeningFailure = (typeof ERKHET_OPENING_FAILURES)[number];
+
+/** Why «Шалгах» did not start. */
+export const ERKHET_OPENING_REFUSALS = ['NOT_CONFIGURED', 'RUNNING'] as const;
+export type ErkhetOpeningRefusal = (typeof ERKHET_OPENING_REFUSALS)[number];
+
+/**
+ * A difference of one balance and what the tie-out did with it.
+ * - `CORRECTED`: the correction brought Bto to Erkhet.
+ * - `FOUND`: found; corrections are off, or the run only looked.
+ * - `NO_PARTY`: the party code is not a customer (receivables) or supplier (payables) in Bto.
+ * - `NO_ACCOUNT`: Erkhet's account is not in Bto's chart (the owner: «Bto-д байхгүй дансны үлдэгдэл
+ *   оруулах шаардлагагүй»); counted, never posted.
+ */
+export const ERKHET_OPENING_DIFF_STATES = ['CORRECTED', 'FOUND', 'NO_PARTY', 'NO_ACCOUNT'] as const;
+export type ErkhetOpeningDiffState = (typeof ERKHET_OPENING_DIFF_STATES)[number];
+
+export const ERKHET_OPENING_LIMITS = {
+  /** A run still under way after this many minutes was interrupted. */
+  staleMinutes: 30,
+  /** Erkhet writes a report of a whole history for minutes. */
+  reportTimeoutMs: 600_000,
+  /** Differences kept on a run for the page. */
+  maxListed: 1_000,
+  /** Lines of one correction document. */
+  linesPerDocument: 499,
+} as const;

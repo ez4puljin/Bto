@@ -152,6 +152,20 @@ The clearing account is «Эрхэтээс хуулсан гүйлгээний �
 
 ---
 
+# The opening tie-out («Эхний үлдэгдлийн тулгалт», ADR-0297)
+
+Bto's books on the opening day (`erkhet_settings.opening_date`, default `2026-12-06`) held against Erkhet's closing balances of that day, per account and per customer and supplier; what differs is posted dated that day.
+
+- **Table** `erkhet_opening_runs` (migration `0160_erkhet_opening_tieout`): one run, `correct` or only looking, its summary (counts by state, the correction's document numbers and amount, Erkhet's own imbalance, the first 1,000 differences). One waits or runs at a time; the night's is once a day. `erkhet_settings` gains `opening_date`, `opening_correct`, `opening_poster`.
+- **The integration**: `ErkhetClient.balanceReport('trialBalance' | 'debt', date)` POSTs the read-only «Тайлан авах» forms; `erkhet.reports.ts` reads the tables (`readTrialBalance`, `readDebtReport`, `partySums`).
+- **The rules**: `services/erkhet-opening-plan.ts` (pure). 150101, 390101 and the clearing account are not compared; customer and supplier accounts per party; an account Bto lacks is `NO_ACCOUNT`, a party Bto lacks `NO_PARTY`, neither posted.
+- **Books**: `FinanceImportsService.tieOutFacts` (balances by account × party code) and `postTieOutInTx` (FIN.OPENING documents, source FIN, key `erkhet-tieout:<run>:<n>`, offset 390101, as the run's staff member).
+- **Jobs**: `erkhet.opening` (one run, no retry) and `erkhet.openingNightly` at 05:20 (after the 04:40 check), only once `opening_date` is set and the night's switch is on.
+- **API** `/api/v1/erkhet/opening`: `GET` (`erkhet.sync.read`), `PATCH settings` `{ correct?, openingDate? }` and `POST runs` `{ correct }` (`erkhet.settings.manage`; a correcting start names the person as the night's poster).
+- **Tests**: `integrations/erkhet/erkhet.reports.spec.ts`, `services/erkhet-opening-plan.spec.ts`.
+
+---
+
 # The October replay's reader (`tools/erkhet-replay`)
 
 `GET /api/v1/erkhet/inventory-lines?date&page&pages` (`erkhet.sync.manage`): Erkhet's inventory transactions («Бараа материал», `/{company}/inventory/trs/?date1&date2&page`, 100 lines a page in `var items`) of one day, up to 20 pages a request, through the saved sign-in (`ErkhetInventoryFlowService`, `ErkhetClient.inventoryPage`, `readInventoryPage`); `{ lines, nextPage }`, `nextPage` null once a page came empty. GET only, nothing stored. The tool `tools/erkhet-replay` makes the lines again in Bto through the staff API (its README); `erkhet.inventory.spec.ts` checks the reading.
