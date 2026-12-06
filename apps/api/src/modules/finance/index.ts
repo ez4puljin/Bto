@@ -31,6 +31,8 @@ export {
   type OpeningFacts,
   type OpeningLine,
   SUPPLIER_CONTROLS,
+  type TieOutBalance,
+  type TieOutFacts,
 } from './services/finance-imports.service';
 export { type FinanceNumbering, FinanceSettingsService } from './services/finance-settings.service';
 export {

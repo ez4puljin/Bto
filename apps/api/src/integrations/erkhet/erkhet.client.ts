@@ -1,4 +1,8 @@
-import { ERKHET_LEDGER_PATHS } from '@tugeel/shared/erkhet';
+import {
+  ERKHET_LEDGER_PATHS,
+  ERKHET_OPENING_LIMITS,
+  ERKHET_REPORT_PATHS,
+} from '@tugeel/shared/erkhet';
 import { ErkhetPageError, readAccountOptions, readUpdateUrl } from './erkhet.journal';
 import {
   type ErkhetAccount,
@@ -14,6 +18,8 @@ export const ERKHET_LIST_TIMEOUT_MS = 300_000;
 const MAX_LIST_BYTES = 30 * 1024 * 1024;
 /** A page of the journal holds 100 lines; one far larger is not that page. */
 const MAX_PAGE_BYTES = 8 * 1024 * 1024;
+/** The receivables report of every party of every account is under 1 MiB (2026-12-07). */
+const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 const MAX_REDIRECTS = 6;
 /** What Erkhet's own pages send with a background request; its JSON answers need it. */
 const XHR = { 'X-Requested-With': 'XMLHttpRequest' } as const;
@@ -34,8 +40,9 @@ interface Answer {
  * cookie, and its lists come from the address its own «Excel» button opens. So this client signs
  * in as a browser would, keeps the cookies itself and follows the redirects by hand to see them.
  *
- * After the sign-in it sends GET requests only: nothing here can change Erkhet's books. One
- * client serves one check and is thrown away, so no session outlives it.
+ * After the sign-in it sends GET requests only, and the forms of two reports' «Тайлан авах» buttons
+ * (ADR-0297), which only read: nothing here can change Erkhet's books. One client serves one check
+ * and is thrown away, so no session outlives it.
  */
 export class ErkhetClient {
   private readonly origin: string;
@@ -183,6 +190,53 @@ export class ErkhetClient {
       `${this.companyUrl(ERKHET_LEDGER_PATHS.actions)}?${params.toString()}`,
     );
     return readUpdateUrl(answer, this.account.companyId);
+  }
+
+  /**
+   * A balance report of one day as its «Тайлан авах» button asks for it (ADR-0297): the trial
+   * balance by account, or the receivables and payables by account and party. The page's HTML
+   * (`readTrialBalance`, `readDebtReport`). Erkhet sums the whole history, so this takes minutes.
+   */
+  async balanceReport(kind: keyof typeof ERKHET_REPORT_PATHS, date: string): Promise<string> {
+    if (!this.signedIn) await this.signIn();
+    const fields: Record<string, string> =
+      kind === 'trialBalance'
+        ? { fraction: '2', report_kind: 'tb', group_kind: '0' }
+        : { fraction: '2', get_kind: 'account_customer' };
+    const form = new URLSearchParams({
+      csrfmiddlewaretoken: this.cookies.get('csrftoken') ?? '',
+      ...fields,
+      begin_date: date,
+      end_date: date,
+    });
+    const timeout = ERKHET_OPENING_LIMITS.reportTimeoutMs;
+    const answer = await this.request(
+      'POST',
+      this.companyUrl(ERKHET_REPORT_PATHS[kind]),
+      timeout,
+      form,
+      XHR,
+    );
+    if (isLoginPage(answer.url)) {
+      throw new ErkhetError('LOGIN_FAILED', 'the session ended before the report came');
+    }
+    if (!answer.response.ok) {
+      throw new ErkhetError(
+        'UNEXPECTED_ANSWER',
+        `the report answered HTTP ${answer.response.status}`,
+        answer.response.status,
+      );
+    }
+    let body: string;
+    try {
+      body = await answer.response.text();
+    } catch (error: unknown) {
+      throw transportError(error, timeout);
+    }
+    if (body.length > MAX_REPORT_BYTES) {
+      throw new ErkhetError('UNEXPECTED_ANSWER', 'the report is larger than a report of ours');
+    }
+    return body;
   }
 
   /** Erkhet's address, for the links the screens show. */

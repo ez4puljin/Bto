@@ -54336,6 +54336,134 @@
         ]
       }
     },
+    "/api/v1/erkhet/opening": {
+      "get": {
+        "operationId": "ErkhetOpening_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetOpeningOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
+    "/api/v1/erkhet/opening/settings": {
+      "patch": {
+        "operationId": "ErkhetOpening_updateSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErkhetOpeningSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetOpeningOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
+    "/api/v1/erkhet/opening/runs": {
+      "post": {
+        "operationId": "ErkhetOpening_start",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErkhetOpeningStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetOpeningStart"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
     "/api/v1/erxes/settings": {
       "get": {
         "operationId": "Erxes_viewSettings",
@@ -120576,6 +120704,319 @@
           "key",
           "url",
           "exact"
+        ]
+      },
+      "ErkhetOpeningDiff": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "erkhet": {
+            "type": "string",
+            "description": "Erkhet's balance, debit − credit"
+          },
+          "bto": {
+            "type": "string",
+            "description": "Bto's balance before the run, debit − credit"
+          },
+          "state": {
+            "enum": [
+              "CORRECTED",
+              "FOUND",
+              "NO_PARTY",
+              "NO_ACCOUNT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "accountName",
+          "partyCode",
+          "partyName",
+          "erkhet",
+          "bto",
+          "state"
+        ]
+      },
+      "ErkhetOpeningSummary": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "compared": {
+            "type": "number"
+          },
+          "agreed": {
+            "type": "number"
+          },
+          "states": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "corrected": {
+            "type": "string"
+          },
+          "erkhetImbalance": {
+            "type": "string"
+          },
+          "diffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErkhetOpeningDiff"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "compared",
+          "agreed",
+          "states",
+          "documents",
+          "corrected",
+          "erkhetImbalance",
+          "diffs",
+          "truncated"
+        ]
+      },
+      "ErkhetOpeningRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "DONE",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "MANUAL",
+              "NIGHTLY"
+            ],
+            "type": "string"
+          },
+          "openingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "startedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "failure": {
+            "nullable": true,
+            "enum": [
+              "NOT_CONFIGURED",
+              "KEY_UNREADABLE",
+              "LOGIN_FAILED",
+              "COMPANY_UNREACHABLE",
+              "UNREACHABLE",
+              "TIMEOUT",
+              "UNEXPECTED_ANSWER",
+              "UNEXPECTED_FILE",
+              "INTERRUPTED",
+              "INTERNAL",
+              "UNEXPECTED_REPORT",
+              "NO_POSTER",
+              "POSTING_REFUSED"
+            ],
+            "type": "string"
+          },
+          "failureDetail": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "summary": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "trigger",
+          "openingDate",
+          "correct",
+          "startedBy",
+          "createdAt",
+          "finishedAt",
+          "failure",
+          "failureDetail",
+          "summary"
+        ]
+      },
+      "ErkhetOpeningOverview": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "openingDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "defaultDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "correct": {
+            "type": "boolean",
+            "description": "The night's run posts what differs"
+          },
+          "poster": {
+            "type": "string",
+            "nullable": true
+          },
+          "nightly": {
+            "type": "boolean"
+          },
+          "active": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningRun"
+              }
+            ]
+          },
+          "latest": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningRun"
+              }
+            ]
+          },
+          "failed": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningRun"
+              }
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "openingDate",
+          "defaultDate",
+          "correct",
+          "poster",
+          "nightly",
+          "active",
+          "latest",
+          "failed"
+        ]
+      },
+      "ErkhetOpeningSettingsUpdate": {
+        "type": "object",
+        "properties": {
+          "correct": {
+            "type": "boolean",
+            "description": "The night's run posts what differs"
+          },
+          "openingDate": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 10,
+            "format": "date"
+          }
+        }
+      },
+      "ErkhetOpeningStartRequest": {
+        "type": "object",
+        "properties": {
+          "correct": {
+            "type": "boolean",
+            "description": "Post what differs; false: only look"
+          }
+        },
+        "required": [
+          "correct"
+        ]
+      },
+      "ErkhetOpeningStart": {
+        "type": "object",
+        "properties": {
+          "started": {
+            "type": "boolean"
+          },
+          "refusal": {
+            "nullable": true,
+            "enum": [
+              "NOT_CONFIGURED",
+              "RUNNING"
+            ],
+            "type": "string"
+          },
+          "run": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningRun"
+              }
+            ]
+          }
+        },
+        "required": [
+          "started",
+          "refusal",
+          "run"
         ]
       },
       "ErxesSettings": {

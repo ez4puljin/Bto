@@ -18,6 +18,7 @@ import {
   type FinGroupTreeRow,
   FinJournalReader,
   FinReader,
+  FinReports,
   type FinSide,
 } from '../../../finance-core';
 import {
@@ -29,6 +30,7 @@ import {
   POSTING_KEY_OF_ROLE,
 } from '../../fin-bridge';
 import { type Actor, PermissionHoldersService } from '../../identity';
+import { CustomersService, SuppliersService } from '../../partners';
 import { FinBooks } from './fin-books';
 import { FinPosting } from './fin-posting';
 import { ensureReceiptCounterKeysInTx } from './receipt-counter-key';
@@ -104,6 +106,23 @@ export const SUPPLIER_CONTROLS: ReadonlySet<FinAccountControl> = new Set([
 /** The opening's source document type and the id of an import's n-th document (ADR-0102 #5). */
 const OPENING_DOC_TYPE = FIN_DOC_TYPES.OPENING.docType;
 export const openingDocId = (importId: number, n: number): string => `import:${importId}:${n}`;
+/** A correction of the opening tie-out with Erkhet (ADR-0297): its run and its n-th document. */
+export const tieOutDocId = (runId: number, n: number): string => `erkhet-tieout:${runId}:${n}`;
+
+/** One balance of the books at a day, the party as Bto knows it (ADR-0297). */
+export interface TieOutBalance {
+  accountCode: string;
+  /** null: lines without a party, or with a party that is neither a customer nor a supplier. */
+  partyKind: 'CUSTOMER' | 'SUPPLIER' | null;
+  partyCode: string | null;
+  /** Debit − credit of the lines dated up to the day. */
+  balance: Decimal;
+}
+
+/** What the opening tie-out holds Erkhet against (ADR-0297). */
+export interface TieOutFacts extends OpeningFacts {
+  balances: TieOutBalance[];
+}
 
 /** Rows per opening document: the contract's 500 lines less the offset line (ADR-0102 #5). */
 export const OPENING_ROWS_PER_DOCUMENT = 499;
@@ -157,6 +176,9 @@ export class FinanceImportsService {
     private readonly posting: FinPosting,
     private readonly parties: FinPartiesBridge,
     private readonly holders: PermissionHoldersService,
+    private readonly reports: FinReports,
+    private readonly customers: CustomersService,
+    private readonly suppliers: SuppliersService,
   ) {}
 
   /** A kind written as its code or its label («Хөрөнгө», «Өр төлбөр», …). */
@@ -403,6 +425,95 @@ export class FinanceImportsService {
       lines: readonly OpeningLine[];
     },
   ): Promise<{ documents: number; numbers: string[] }> {
+    return this.postOpeningDocumentsInTx(tx, actor, {
+      docIdOf: (n) => openingDocId(input.importId, n),
+      date: input.date,
+      offsetAccountCode: input.offsetAccountCode,
+      lines: input.lines,
+      description: mn.finance.chartImport.openingDescription,
+    });
+  }
+
+  /**
+   * The books of `date` as the opening tie-out holds them against Erkhet's (ADR-0297): the chart,
+   * the money accounts, the inventory and opening offset accounts, and every account × party
+   * balance of the lines dated up to that day, the party by its customer or supplier code.
+   */
+  async tieOutFacts(date: string, executor: Db | Tx = this.db): Promise<TieOutFacts> {
+    const facts = await this.openingFacts(executor);
+    const company = await this.books.company();
+    const rows = await this.reports.accountPartyBalances(
+      this.books.source(),
+      { company, date },
+      this.books.executor(executor),
+    );
+    const partyIds = [
+      ...new Set(rows.flatMap((row) => (row.partyId === null ? [] : [row.partyId]))),
+    ];
+    const [customerOf, supplierOf] = await Promise.all([
+      this.parties.customersOfParties(partyIds),
+      this.parties.suppliersOfParties(partyIds),
+    ]);
+    const [customers, suppliers] = await Promise.all([
+      this.customers.getMany([...new Set(customerOf.values())]),
+      this.suppliers.getMany([...new Set(supplierOf.values())]),
+    ]);
+    const customerCode = new Map(customers.map((row) => [row.id, row.code]));
+    const supplierCode = new Map(suppliers.map((row) => [row.id, row.code]));
+    const balances = rows.map((row): TieOutBalance => {
+      const base = { accountCode: row.code, balance: row.balance };
+      if (row.partyId === null) return { ...base, partyKind: null, partyCode: null };
+      const customerId = customerOf.get(row.partyId);
+      const customer = customerId === undefined ? undefined : customerCode.get(customerId);
+      if (customer !== undefined) return { ...base, partyKind: 'CUSTOMER', partyCode: customer };
+      const supplierId = supplierOf.get(row.partyId);
+      const supplier = supplierId === undefined ? undefined : supplierCode.get(supplierId);
+      if (supplier !== undefined) return { ...base, partyKind: 'SUPPLIER', partyCode: supplier };
+      return { ...base, partyKind: null, partyCode: null };
+    });
+    return { ...facts, balances };
+  }
+
+  /**
+   * The opening tie-out's correction (ADR-0297): what differs from Erkhet as FIN.OPENING documents
+   * dated `date`, posted by the staff member the settings name, keyed
+   * `FIN/OPENING/erkhet-tieout:<run>:<n>`; each document balances on the opening offset account.
+   */
+  async postTieOutInTx(
+    tx: Tx,
+    actor: Actor,
+    input: {
+      runId: number;
+      date: string;
+      offsetAccountCode: string;
+      lines: readonly OpeningLine[];
+    },
+  ): Promise<{ documents: number; numbers: string[] }> {
+    return this.postOpeningDocumentsInTx(tx, actor, {
+      docIdOf: (n) => tieOutDocId(input.runId, n),
+      date: input.date,
+      offsetAccountCode: input.offsetAccountCode,
+      lines: input.lines,
+      description: mn.finance.chartImport.tieOutDescription,
+    });
+  }
+
+  /**
+   * Opening lines as FIN.OPENING documents dated `date` (ADR-0102 #5), each of at most
+   * {@link OPENING_ROWS_PER_DOCUMENT} lines plus, when its lines do not balance on their own, one
+   * line on the offset account that does.
+   */
+  private async postOpeningDocumentsInTx(
+    tx: Tx,
+    actor: Actor,
+    input: {
+      docIdOf: (n: number) => string;
+      date: string;
+      offsetAccountCode: string;
+      lines: readonly OpeningLine[];
+      description: string;
+    },
+  ): Promise<{ documents: number; numbers: string[] }> {
     const ctx = await this.staff(tx, actor);
     const numbers: string[] = [];
     let documents = 0;
@@ -458,14 +569,14 @@ export class FinanceImportsService {
         source: {
           system: FIN_SOURCE,
           docType: OPENING_DOC_TYPE,
-          docId: openingDocId(input.importId, documents),
+          docId: input.docIdOf(documents),
         },
         body: {
           action: 'POST',
           documentType: FIN_DOC_TYPES.OPENING.code,
           documentDate: input.date,
           currency: 'MNT',
-          description: mn.finance.chartImport.openingDescription,
+          description: input.description,
           controlTotal: Decimal.max(debit, credit).toFixed(MONEY_SCALE),
           lines,
         },

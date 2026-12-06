@@ -13612,6 +13612,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/erkhet/opening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ErkhetOpening_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erkhet/opening/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ErkhetOpening_updateSettings"];
+        trace?: never;
+    };
+    "/api/v1/erkhet/opening/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ErkhetOpening_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/erxes/settings": {
         parameters: {
             query?: never;
@@ -32518,6 +32566,83 @@ export interface components {
             url: string;
             /** @description false: the journal list of that day, not the transaction itself */
             exact: boolean;
+        };
+        ErkhetOpeningDiff: {
+            account: string;
+            accountName: string;
+            partyCode: string | null;
+            partyName: string | null;
+            /** @description Erkhet's balance, debit − credit */
+            erkhet: string;
+            /** @description Bto's balance before the run, debit − credit */
+            bto: string;
+            /** @enum {string} */
+            state: "CORRECTED" | "FOUND" | "NO_PARTY" | "NO_ACCOUNT";
+        };
+        ErkhetOpeningSummary: {
+            /** Format: date */
+            date: string;
+            compared: number;
+            agreed: number;
+            states: {
+                [key: string]: number;
+            };
+            documents: string[];
+            corrected: string;
+            erkhetImbalance: string;
+            diffs: components["schemas"]["ErkhetOpeningDiff"][];
+            truncated: boolean;
+        };
+        ErkhetOpeningRun: {
+            id: number;
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+            /** @enum {string} */
+            trigger: "MANUAL" | "NIGHTLY";
+            /** Format: date */
+            openingDate: string;
+            correct: boolean;
+            startedBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @enum {string|null} */
+            failure: "NOT_CONFIGURED" | "KEY_UNREADABLE" | "LOGIN_FAILED" | "COMPANY_UNREACHABLE" | "UNREACHABLE" | "TIMEOUT" | "UNEXPECTED_ANSWER" | "UNEXPECTED_FILE" | "INTERRUPTED" | "INTERNAL" | "UNEXPECTED_REPORT" | "NO_POSTER" | "POSTING_REFUSED" | null;
+            failureDetail: {
+                [key: string]: string;
+            } | null;
+            summary: components["schemas"]["ErkhetOpeningSummary"] | null;
+        };
+        ErkhetOpeningOverview: {
+            configured: boolean;
+            /** Format: date */
+            openingDate: string | null;
+            /** Format: date */
+            defaultDate: string;
+            /** @description The night's run posts what differs */
+            correct: boolean;
+            poster: string | null;
+            nightly: boolean;
+            active: components["schemas"]["ErkhetOpeningRun"] | null;
+            latest: components["schemas"]["ErkhetOpeningRun"] | null;
+            failed: components["schemas"]["ErkhetOpeningRun"] | null;
+        };
+        ErkhetOpeningSettingsUpdate: {
+            /** @description The night's run posts what differs */
+            correct?: boolean;
+            /** Format: date */
+            openingDate?: string;
+        };
+        ErkhetOpeningStartRequest: {
+            /** @description Post what differs; false: only look */
+            correct: boolean;
+        };
+        ErkhetOpeningStart: {
+            started: boolean;
+            /** @enum {string|null} */
+            refusal: "NOT_CONFIGURED" | "RUNNING" | null;
+            run: components["schemas"]["ErkhetOpeningRun"] | null;
         };
         ErxesSettings: {
             baseUrl: string;
@@ -66355,6 +66480,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErkhetLedgerLink"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetOpening_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetOpeningOverview"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetOpening_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErkhetOpeningSettingsUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetOpeningOverview"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetOpening_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErkhetOpeningStartRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetOpeningStart"];
                 };
             };
             /** @description RFC 9457 problem details */
