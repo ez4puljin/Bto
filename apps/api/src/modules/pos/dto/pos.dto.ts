@@ -84,6 +84,14 @@ export class PosSettingsDto {
   @ApiProperty({ type: String, nullable: true }) storeWarehouseName: string | null;
   @ApiProperty({ type: Number, nullable: true }) handoverMoneyAccountId: number | null;
   @ApiProperty({ type: String, nullable: true }) handoverMoneyAccountName: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "ADR-0300: the customer the till's cash and card takings stand on",
+  })
+  tillPartyCustomerId: number | null;
+  @ApiProperty({ type: String, nullable: true }) tillPartyCustomerCode: string | null;
+  @ApiProperty({ type: String, nullable: true }) tillPartyCustomerName: string | null;
   @ApiProperty({ example: 14 }) returnWindowDays: number;
   @ApiProperty({ example: 60 }) snapshotIntervalSec: number;
   @ApiProperty() supervisorRequired: boolean;
@@ -108,6 +116,11 @@ export class PosSettingsPatchDto {
   @IsInt()
   @Min(1)
   handoverMoneyAccountId?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  tillPartyCustomerId?: number | null;
   @ApiPropertyOptional({ minimum: 0, maximum: POS_LIMITS.maxReturnWindowDays })
   @IsOptional()
   @IsInt()

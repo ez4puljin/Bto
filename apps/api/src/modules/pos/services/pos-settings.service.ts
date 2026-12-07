@@ -7,6 +7,7 @@ import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid } from '../../../common/errors/app-error';
 import { MoneyAccountsService } from '../../finance';
 import { AuditService, type AuthContext, OrgService } from '../../identity';
+import { CustomersService } from '../../partners';
 import { posSettings } from '../schema';
 
 export interface PosSettings {
@@ -14,6 +15,10 @@ export interface PosSettings {
   storeWarehouseName: string | null;
   handoverMoneyAccountId: number | null;
   handoverMoneyAccountName: string | null;
+  /** ADR-0300: the customer the till's cash and card takings stand on (120104 / 120105). */
+  tillPartyCustomerId: number | null;
+  tillPartyCustomerCode: string | null;
+  tillPartyCustomerName: string | null;
   returnWindowDays: number;
   snapshotIntervalSec: number;
   supervisorRequired: boolean;
@@ -27,6 +32,7 @@ export interface PosSettings {
 export interface PosSettingsPatch {
   storeWarehouseId?: number | null;
   handoverMoneyAccountId?: number | null;
+  tillPartyCustomerId?: number | null;
   returnWindowDays?: number;
   snapshotIntervalSec?: number;
   supervisorRequired?: boolean;
@@ -39,6 +45,7 @@ export interface PosSettingsPatch {
 const DEFAULTS = {
   storeWarehouseId: null,
   handoverMoneyAccountId: null,
+  tillPartyCustomerId: null,
   returnWindowDays: POS_LIMITS.defaultReturnWindowDays,
   snapshotIntervalSec: POS_LIMITS.defaultSnapshotIntervalSec,
   supervisorRequired: true,
@@ -56,6 +63,7 @@ export class PosSettingsService {
     private readonly audit: AuditService,
     private readonly org: OrgService,
     private readonly moneyAccounts: MoneyAccountsService,
+    private readonly customers: CustomersService,
   ) {}
 
   async get(executor: Db | Tx = this.db): Promise<PosSettings> {
@@ -69,11 +77,18 @@ export class PosSettingsService {
       values.handoverMoneyAccountId === null
         ? null
         : await this.moneyAccounts.get(values.handoverMoneyAccountId, executor);
+    const party =
+      values.tillPartyCustomerId === null
+        ? undefined
+        : (await this.customers.getMany([values.tillPartyCustomerId], executor))[0];
     return {
       storeWarehouseId: values.storeWarehouseId,
       storeWarehouseName: warehouse?.name ?? null,
       handoverMoneyAccountId: values.handoverMoneyAccountId,
       handoverMoneyAccountName: account?.name ?? null,
+      tillPartyCustomerId: values.tillPartyCustomerId,
+      tillPartyCustomerCode: party?.code ?? null,
+      tillPartyCustomerName: party?.name ?? null,
       returnWindowDays: values.returnWindowDays,
       snapshotIntervalSec: values.snapshotIntervalSec,
       supervisorRequired: values.supervisorRequired,
@@ -95,6 +110,10 @@ export class PosSettingsService {
           patch.handoverMoneyAccountId === undefined
             ? before.handoverMoneyAccountId
             : patch.handoverMoneyAccountId,
+        tillPartyCustomerId:
+          patch.tillPartyCustomerId === undefined
+            ? before.tillPartyCustomerId
+            : patch.tillPartyCustomerId,
         returnWindowDays: patch.returnWindowDays ?? before.returnWindowDays,
         snapshotIntervalSec: patch.snapshotIntervalSec ?? before.snapshotIntervalSec,
         supervisorRequired: patch.supervisorRequired ?? before.supervisorRequired,
@@ -120,6 +139,12 @@ export class PosSettingsService {
           throw invalid('handoverMoneyAccountId', 'cash', 'an active cash box');
         }
       }
+      if (
+        next.tillPartyCustomerId !== null &&
+        (await this.customers.getMany([next.tillPartyCustomerId], tx)).length === 0
+      ) {
+        throw invalid('tillPartyCustomerId', 'exists', 'an existing customer');
+      }
       await tx
         .insert(posSettings)
         .values({ id: 1, ...next, updatedBy: ctx.userId, updatedAt: sql`now()` })
@@ -134,6 +159,7 @@ export class PosSettingsService {
         before: {
           storeWarehouseId: before.storeWarehouseId,
           handoverMoneyAccountId: before.handoverMoneyAccountId,
+          tillPartyCustomerId: before.tillPartyCustomerId,
           returnWindowDays: before.returnWindowDays,
           snapshotIntervalSec: before.snapshotIntervalSec,
           supervisorRequired: before.supervisorRequired,

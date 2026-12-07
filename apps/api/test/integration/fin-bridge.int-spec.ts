@@ -316,7 +316,7 @@ describe('fin-bridge', () => {
         `DELETE FROM fin.document_types WHERE code IN ('BTO.SUPPLIER_BILL',
            'BTO.SUPPLIER_BILL_CREDIT', 'BTO.RECEIPT_RECOST', 'BTO.SUPPLIER_RETURN',
            'BTO.STOCK_VALUE', 'FIN.OPENING', 'FIN.YEAR_CLOSE', 'BTO.DAMAGE_CHARGE',
-           'ERKHET.TR', 'ERKHET.OPENING', 'ERKHET.ALLOCATION', 'BTO.VAT_WAIVER')`,
+           'ERKHET.TR', 'ERKHET.OPENING', 'ERKHET.ALLOCATION', 'BTO.VAT_WAIVER', 'BTO.POS_SHIFT')`,
       );
       await admin.query('SET LOCAL session_replication_role = origin');
       for (const statement of statements) await admin.query(statement);
@@ -368,7 +368,7 @@ describe('fin-bridge', () => {
       );
       await admin.query(
         `DELETE FROM fin.document_types WHERE code IN ('BTO.STOCK_VALUE', 'FIN.OPENING', 'FIN.YEAR_CLOSE',
-           'BTO.DAMAGE_CHARGE', 'ERKHET.TR', 'ERKHET.OPENING', 'ERKHET.ALLOCATION', 'BTO.VAT_WAIVER')`,
+           'BTO.DAMAGE_CHARGE', 'ERKHET.TR', 'ERKHET.OPENING', 'ERKHET.ALLOCATION', 'BTO.VAT_WAIVER', 'BTO.POS_SHIFT')`,
       );
       await admin.query(`DELETE FROM fin.number_series WHERE code IN ('STOCK', 'VAT_WAIVER')`);
       await admin.query('SET LOCAL session_replication_role = origin');
@@ -398,7 +398,7 @@ describe('fin-bridge', () => {
       // A database of before F5: no opening (nor year close) document type.
       await admin.query(
         `DELETE FROM fin.document_types WHERE code IN ('FIN.OPENING', 'FIN.YEAR_CLOSE',
-           'ERKHET.TR', 'ERKHET.OPENING', 'ERKHET.ALLOCATION', 'BTO.VAT_WAIVER')`,
+           'ERKHET.TR', 'ERKHET.OPENING', 'ERKHET.ALLOCATION', 'BTO.VAT_WAIVER', 'BTO.POS_SHIFT')`,
       );
       expect(await count('fin.document_types')).toBe(14);
       for (const statement of statements) await admin.query(statement);

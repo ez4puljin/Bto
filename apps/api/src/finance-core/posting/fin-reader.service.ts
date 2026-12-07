@@ -142,6 +142,8 @@ export interface FinItemSource {
   sourceDocType: string;
   sourceDocId: string;
   openAmount: Decimal;
+  /** ADR-0300: the item stands on the document's own party (not another party's line). */
+  ownParty: boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -611,7 +613,8 @@ export class FinReader {
     if (query.ids.length === 0) return [];
     const scope = await this.scope(tx, ctx, query.company);
     const result = await tx.execute<Row>(sql`
-      SELECT i.id, i.document_id, s.code AS system, d.source_doc_type, d.source_doc_id, i.open_amount
+      SELECT i.id, i.document_id, s.code AS system, d.source_doc_type, d.source_doc_id, i.open_amount,
+             (d.party_id IS NULL OR i.party_id = d.party_id) AS own_party
         FROM fin.open_items i
         JOIN fin.documents d ON d.company_id = i.company_id AND d.id = i.document_id
         JOIN fin.source_systems s ON s.id = d.source_system_id
@@ -627,6 +630,7 @@ export class FinReader {
       sourceDocType: str(row.source_doc_type),
       sourceDocId: str(row.source_doc_id),
       openAmount: dec(row.open_amount),
+      ownParty: row.own_party === true || row.own_party === 't',
     }));
   }
 
@@ -861,7 +865,9 @@ export class FinReader {
              e.id AS entry_id, e.number AS journal_no,
              (SELECT l.account_id FROM fin.journal_lines l
                WHERE l.company_id = e.company_id AND l.entry_id = e.id
-                 AND l.money_account_id IS NULL AND l.party_id IS NULL
+                 AND l.money_account_id IS NULL
+                 -- A line on another party than the document's (ADR-0300) is still its counter.
+                 AND (l.party_id IS NULL OR d.party_id IS NULL OR l.party_id <> d.party_id)
                ORDER BY l.line_no LIMIT 1) AS counter_account_id,
              (SELECT coalesce(sum(al.amount), 0) FROM fin.allocations al
                 JOIN fin.open_items i ON i.company_id = al.company_id

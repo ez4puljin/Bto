@@ -739,6 +739,8 @@ export class PosAcceptService {
       doc.tenders
         .filter((tender) => tender.kind === kind)
         .reduce((sum, tender) => sum.plus(tender.amount), new Decimal(0));
+    // ADR-0300: the party the till's cash and card stand on when they are on party accounts.
+    const tillPartyCustomerId = (await this.settings.get(tx)).tillPartyCustomerId;
     if (doc.kind === 'RETURN') {
       if (!original?.sale.invoiceId) throw invalid('refundsSaleClientId', 'credit', 'no invoice');
       const note = await this.books.creditReturnInTx(tx, actor, {
@@ -752,6 +754,7 @@ export class PosAcceptService {
         })),
         credit,
         cash: paid('CASH'),
+        tillPartyCustomerId,
       });
       await tx
         .update(posSales)
@@ -792,6 +795,7 @@ export class PosAcceptService {
       cash: paid('CASH'),
       card: paid('CARD'),
       transfer: paid('TRANSFER'),
+      tillPartyCustomerId,
     });
     await tx
       .update(posSales)

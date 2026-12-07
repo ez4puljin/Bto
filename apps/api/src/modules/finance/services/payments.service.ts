@@ -60,6 +60,11 @@ export interface PaymentInput {
   /** What a customer payment settles; omitted = the open invoices, oldest due first. */
   allocations?: readonly AllocationInput[] | null;
   /**
+   * ADR-0300: the customer whose party the other account's line stands on (another income or
+   * expense on a receivable account: a till shift's cash handed over from the owner's 120104).
+   */
+  otherCustomerId?: number | null;
+  /**
    * The voucher's identity in the Finance Core (its source key, ADR-0071 #10): the request's
    * Idempotency-Key, so a resend of the same voucher is the same document; a new one when absent.
    */
@@ -267,6 +272,13 @@ export class PaymentsService implements OnModuleInit {
       // The customer's party exists before the core's screens name it (a USER never creates one).
       await this.parties.customerPartyInTx(tx, ctx, customerId);
     }
+    const otherCustomerId = customerKind ? null : (input.otherCustomerId ?? null);
+    let otherParty: Awaited<ReturnType<FinPartiesBridge['customerPartyIn']>> | null = null;
+    if (otherCustomerId !== null) {
+      // The party exists before the core's screens name it (a USER never creates one).
+      await this.parties.customerPartyInTx(tx, ctx, otherCustomerId);
+      otherParty = await this.parties.customerPartyIn(tx, otherCustomerId);
+    }
     let settled: SettledInvoice[] = [];
     if (input.kind === 'CUSTOMER_PAYMENT' && customerId !== null) {
       settled = await this.chooseInvoices(tx, customerId, input);
@@ -323,6 +335,7 @@ export class PaymentsService implements OnModuleInit {
             side: 'CREDIT',
             amount,
             accountCode: other?.code ?? '',
+            ...(otherParty ? { party: otherParty } : {}),
           },
         ];
         break;
@@ -334,6 +347,7 @@ export class PaymentsService implements OnModuleInit {
             side: 'DEBIT',
             amount,
             accountCode: other?.code ?? '',
+            ...(otherParty ? { party: otherParty } : {}),
           },
           { ...money, side: 'CREDIT' },
         ];
