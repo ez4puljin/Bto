@@ -16,12 +16,13 @@ On the first day of real use the live chart (Erkhet's) had no account for POS_SA
 1. **A till party.** `pos_settings.till_party_customer_id` (migration 0161, «Пос → Тохиргоо → Кассын мөнгөний харилцагч») names the customer whose party the till's cash and card stand on. The owner chose one general party, «Хаалт хийх харилцагч» (customer code 30000), not one per cashier.
 2. **The close through the intake.** When a till party is named, the close's POS_CASH and CARD_CLEARING lines carry it and the entry is posted through the intake as a JOURNAL document `BTO.POS_SHIFT` (source BTO / POS_SHIFT / the shift's id, numbered by the core in the JOURNAL series); the other lines are as before (ADR-0064 #2). It still reads as `AUTO_POS_SHIFT`. Without a till party the close stays a façade entry.
 3. **The hand-over** (ADR-0064 #3): the OTHER_IN voucher's line on the POS_CASH account carries the till party too, so the cash leaves the same party's account.
-4. **Refused, never jammed.** A close whose POS_CASH or CARD_CLEARING account is kept by party while no till party is named is refused `POS_TILL_PARTY_MISSING` (it waits in «Татгалзсан баримт» for a replay) instead of failing the till's whole batch with the core's error. A credit sale or credit return with a cash or card part, while that part's account is kept by party, is refused `POS_CREDIT_SPLIT_ON_PARTY`: an invoice and a credit note have one receivable line (ADR-0072 #1). Wholly credit sales post as before.
+4. **Credit sales with a cash or card part** (ADR-0109): the invoice's (credit note's) POS_CASH / CARD_CLEARING line carries the till party too. The intake's class rules of ADR-0072 #1 count only the document's own party: a control line of another party (named on the line) is its own open item beside the customer's receivable and never settles. The invoice's open amount follows only its customer's item.
+5. **Refused, never jammed.** A close, sale or return whose POS_CASH or CARD_CLEARING account is kept by party while no till party is named is refused `POS_TILL_PARTY_MISSING` (it waits in «Татгалзсан баримт» for a replay) instead of failing the till's whole batch with the core's error.
 
 ## Consequences
 
 - On the live system: set the till party first, then give 120104 the role POS_CASH and 120105 CARD_CLEARING; then replay the refused closes.
-- A credit sale paid partly in cash or by card is refused while the till's money is on party accounts; supporting it (the cash part as its own document) is later work.
+- Amends ADR-0072 #1: AR_INVOICE / AP_BILL / AR_CREDIT / AP_CREDIT count the document's own party's control lines; another party's control lines are allowed when they do not settle.
 - The till party's open items on 120104 / 120105 are not allocated against each other (a close's debit, a hand-over's credit); the account and the party balance are right, the items stay open.
 
 ## Related

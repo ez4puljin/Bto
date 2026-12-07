@@ -142,6 +142,8 @@ export interface FinItemSource {
   sourceDocType: string;
   sourceDocId: string;
   openAmount: Decimal;
+  /** ADR-0300: the item stands on the document's own party (not another party's line). */
+  ownParty: boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -611,7 +613,8 @@ export class FinReader {
     if (query.ids.length === 0) return [];
     const scope = await this.scope(tx, ctx, query.company);
     const result = await tx.execute<Row>(sql`
-      SELECT i.id, i.document_id, s.code AS system, d.source_doc_type, d.source_doc_id, i.open_amount
+      SELECT i.id, i.document_id, s.code AS system, d.source_doc_type, d.source_doc_id, i.open_amount,
+             (d.party_id IS NULL OR i.party_id = d.party_id) AS own_party
         FROM fin.open_items i
         JOIN fin.documents d ON d.company_id = i.company_id AND d.id = i.document_id
         JOIN fin.source_systems s ON s.id = d.source_system_id
@@ -627,6 +630,7 @@ export class FinReader {
       sourceDocType: str(row.source_doc_type),
       sourceDocId: str(row.source_doc_id),
       openAmount: dec(row.open_amount),
+      ownParty: row.own_party === true || row.own_party === 't',
     }));
   }
 

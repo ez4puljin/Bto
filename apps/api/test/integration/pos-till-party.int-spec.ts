@@ -161,4 +161,39 @@ describe('pos till party (ADR-0300)', () => {
     expect(voucher).toMatchObject({ kind: 'OTHER_IN', amount: '2600.00', glAccountCode: cashCode });
     expect((await admin.account(cashCode)).balance).toBe('0.00');
   });
+  it('a credit sale with a cash part: the cash on the till party, the rest on the customer', async () => {
+    const { clientId } = await store.openShift('0', 2);
+    const customer = await partnersApi(app, actors.admin).customer({ name: 'Зээлтэй дэлгүүр TP' });
+    const number = store.nextNumber();
+    const doc = {
+      ...saleDoc(
+        [{ product: cola, qty: '2' }],
+        {
+          tillCode: store.till.code,
+          shiftClientId: clientId,
+          cashierUserId: store.cashierId,
+          number,
+        },
+        store.retailPrice,
+      ),
+      tenders: [
+        { kind: 'CASH', amount: '1000.00', tendered: '1000' },
+        { kind: 'CREDIT', amount: '1600.00', tendered: null },
+      ],
+      customerId: customer.id,
+    };
+    const [applied] = await store.replay([saleEvent(doc)]);
+    expect(applied?.status).toBe('APPLIED');
+    const row = (await store.pos.sales({ tillId: store.till.id })).data.find(
+      (sale) => sale.number === number,
+    );
+    const sale = (await store.pos.sale(row?.id ?? 0)) as unknown as { invoiceId: number | null };
+    const finance = financeApi(app, actors.admin);
+    expect(await finance.invoice(sale.invoiceId ?? 0)).toMatchObject({
+      total: '2600.00',
+      openAmount: '1600.00',
+    });
+    expect((await finance.balance(customer.id)).balance).toBe('1600.00');
+    expect((await finance.account(cashCode)).balance).toBe('1000.00');
+  });
 });

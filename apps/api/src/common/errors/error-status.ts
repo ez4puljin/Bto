@@ -231,7 +231,6 @@ export const ERROR_HTTP_STATUS = {
   ACCOUNT_ROLE_TAKEN: 409,
   ACCOUNT_ROLE_MISSING: 409,
   POS_TILL_PARTY_MISSING: 409,
-  POS_CREDIT_SPLIT_ON_PARTY: 409,
   // pos (ADR-0063, ADR-0064): the store is not set up; a replayed document whose arithmetic or
   // taxes differ; a shift, till or cashier in the wrong state; a return outside its sale; a
   // number a till already used; the test till outside development

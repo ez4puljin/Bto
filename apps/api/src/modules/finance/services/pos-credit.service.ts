@@ -57,6 +57,8 @@ export interface PosCreditSale {
   card: Decimal;
   /** ADR-0111: a bank transfer the till took. */
   transfer: Decimal;
+  /** ADR-0300: the party the cash and card stand on when their accounts are kept by party. */
+  tillPartyCustomerId?: number | null;
 }
 
 /** A till's return of a credit sale: off the customer's debt first, the rest paid back in cash. */
@@ -67,6 +69,8 @@ export interface PosCreditReturn {
   lines: { soldLineNo: number; qty: Decimal; total: Decimal; vatAmount: Decimal }[];
   credit: Decimal;
   cash: Decimal;
+  /** ADR-0300: as on the sale. */
+  tillPartyCustomerId?: number | null;
 }
 
 /**
@@ -90,22 +94,38 @@ export class PosCreditService {
   ) {}
 
   /**
-   * ADR-0300: an invoice or credit note has one receivable line, so the till's cash or card of a
-   * credit sale cannot stand on a party's account beside it; refused (the till's document waits in
-   * the rejections for a replay) instead of failing the till's whole batch.
+   * ADR-0300: the till party on the cash and card lines whose accounts are kept by party (the
+   * owner's 120104 / 120105): their own open items beside the customer's receivable. A role on such
+   * an account without a till party is refused (the till's document waits for a replay) instead of
+   * failing the till's whole batch with the core's error.
    */
-  private async assertSplitPostable(tx: Tx, cash: Decimal, card: Decimal): Promise<void> {
-    for (const [role, amount] of [
-      ['POS_CASH', cash],
-      ['CARD_CLEARING', card],
-    ] as const) {
-      if (amount.isZero() || !(await this.accounts.roleIsByParty(role, tx))) continue;
-      throw new AppError(
-        'POS_CREDIT_SPLIT_ON_PARTY',
-        `the ${role} part of a credit sale cannot post on a party's account`,
-        { role },
-      );
+  private async tillPartyLines(
+    tx: Tx,
+    actor: Actor,
+    lines: RoleLine[],
+    tillPartyCustomerId: number | null,
+  ): Promise<RoleLine[]> {
+    const result: RoleLine[] = [];
+    for (const line of lines) {
+      if (
+        (line.role !== 'POS_CASH' && line.role !== 'CARD_CLEARING') ||
+        !(await this.accounts.roleIsByParty(line.role, tx))
+      ) {
+        result.push(line);
+        continue;
+      }
+      if (tillPartyCustomerId === null) {
+        throw new AppError(
+          'POS_TILL_PARTY_MISSING',
+          `the ${line.role} account is kept by party and the store names no till party`,
+          { role: line.role },
+        );
+      }
+      await this.parties.customerPartyInTx(tx, actor, tillPartyCustomerId);
+      const party = await this.parties.customerPartyIn(tx, tillPartyCustomerId);
+      result.push({ ...line, extra: { ...line.extra, party } });
     }
+    return result;
   }
 
   async invoiceSaleInTx(
@@ -121,7 +141,6 @@ export class PosCreditService {
         got: sale.credit.plus(sale.cash).plus(sale.card).plus(sale.transfer).toFixed(2),
       });
     }
-    await this.assertSplitPostable(tx, sale.cash, sale.card);
     const today = businessDate();
     const customer = await this.customers.lockForUpdate(tx, sale.customerId);
     const dueDate = settlementDueDate(customer.settlementGroup, today);
@@ -176,7 +195,12 @@ export class PosCreditService {
       })),
     );
     const party = await this.parties.customerPartyIn(tx, customer.id);
-    const lines = posSaleEntryLines({ ...sale, dueDate });
+    const lines = await this.tillPartyLines(
+      tx,
+      actor,
+      posSaleEntryLines({ ...sale, dueDate }),
+      sale.tillPartyCustomerId ?? null,
+    );
     const result = await this.posting.submitInTx(
       tx,
       this.books.source(actor),
@@ -229,7 +253,6 @@ export class PosCreditService {
     input: PosCreditReturn,
   ): Promise<{ creditNoteId: number; number: string }> {
     if (!input.credit.gt(0)) throw new Error('a credit return takes something off the debt');
-    await this.assertSplitPostable(tx, input.cash, new Decimal(0));
     const [head] = await tx
       .select({ customerId: invoices.customerId })
       .from(invoices)
@@ -331,14 +354,19 @@ export class PosCreditService {
     }
     const settles = Decimal.min(input.credit, invoice.openAmount);
     const party = await this.parties.customerPartyIn(tx, invoice.customerId);
-    const entry = posReturnEntryLines({
-      invoiceId: invoice.id,
-      total,
-      vatTotal,
-      credit: input.credit,
-      cash: input.cash,
-      settles,
-    });
+    const entry = await this.tillPartyLines(
+      tx,
+      actor,
+      posReturnEntryLines({
+        invoiceId: invoice.id,
+        total,
+        vatTotal,
+        credit: input.credit,
+        cash: input.cash,
+        settles,
+      }),
+      input.tillPartyCustomerId ?? null,
+    );
     const result = await this.posting.submitInTx(
       tx,
       this.books.source(actor),

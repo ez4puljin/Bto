@@ -1382,7 +1382,14 @@ export class FinIntakeInTx {
     headerParty: number | null,
     lines: readonly ResolvedLine[],
   ): void {
-    const controlled = lines.filter((line) => PARTY_CONTROLS.has(line.control));
+    // ADR-0300: a party-control line of ANOTHER party than the document's (a till's cash on the
+    // till party's 120104 beside a credit sale's receivable) is its own open item and outside
+    // the class's count of what the document's party owes; it never settles.
+    const controlled = lines.filter(
+      (line) =>
+        PARTY_CONTROLS.has(line.control) &&
+        (headerParty === null || line.partyId === null || line.partyId === headerParty),
+    );
     const onControl = (control: Control, side: Side) =>
       controlled.filter((line) => line.control === control && line.input.side === side);
     const settling = lines.filter((line) => line.input.settles !== undefined);
