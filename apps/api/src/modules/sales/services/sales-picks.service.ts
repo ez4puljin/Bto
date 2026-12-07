@@ -455,8 +455,10 @@ export class SalesPicksService {
       if (!line) throw invalid(`lines.${index}.lineId`, 'ofPart', "a line of the warehouse's part");
       if (seen.has(entry.lineId)) throw invalid(`lines.${index}.lineId`, 'unique', 'once');
       seen.add(entry.lineId);
-      if (entry.qty.isNegative() || entry.qty.gt(line.qtyBase)) {
-        throw invalid(`lines.${index}.qty`, 'range', 'between 0 and the ordered quantity');
+      // More than ordered is allowed (owner 2026-12-07: a box of 20 sent as 24 pieces); the sale
+      // bills the excess in base units at the line's own price (invoicePartsFor).
+      if (entry.qty.isNegative()) {
+        throw invalid(`lines.${index}.qty`, 'range', 'not negative');
       }
     }
     if (seen.size !== lines.length) throw invalid('lines', 'complete', 'every line once');
