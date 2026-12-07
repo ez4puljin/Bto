@@ -406,6 +406,8 @@ export class PosShiftsService {
         kind: 'OTHER_IN',
         moneyAccountId,
         customerId: null,
+        // ADR-0300: the cash leaves the till party's account when the shift's close put it there.
+        otherCustomerId: (await this.settings.get(tx)).tillPartyCustomerId,
         glAccountId: posCash.id,
         amount,
         paidOn: input.paidOn ?? businessDate(),
@@ -627,14 +629,34 @@ export class PosShiftsService {
     closeDay: string,
     booked: ShiftBooked,
   ): Promise<{ id: number; number: string } | null> {
+    // ADR-0300: the cash and card stand on the store's till party when the admin named one (the
+    // chart puts them on receivable accounts, the owner's 120104 / 120105).
+    const tillParty = (await this.settings.get(tx)).tillPartyCustomerId;
     const lines = shiftCloseLines({
       openingFloat: shift.openingFloat,
       countedCash,
       variance,
       totals,
       booked,
-    });
+    }).map((line) =>
+      tillParty !== null && (line.role === 'POS_CASH' || line.role === 'CARD_CLEARING')
+        ? { ...line, customerId: tillParty }
+        : line,
+    );
     if (lines.length === 0) return null;
+    if (tillParty === null) {
+      // Refused (the close waits in the rejections) rather than failing the till's whole batch.
+      for (const role of ['POS_CASH', 'CARD_CLEARING'] as const) {
+        if (!lines.some((line) => line.role === role)) continue;
+        if (await this.accounts.roleIsByParty(role, tx)) {
+          throw new AppError(
+            'POS_TILL_PARTY_MISSING',
+            `the ${role} account is kept by party and the store names no till party`,
+            { role },
+          );
+        }
+      }
+    }
     const till = await this.tills.get(shift.tillId, tx);
     const cashierName = (await this.names.namesOf([shift.cashierUserId])).get(shift.cashierUserId);
     const entry = await this.journal.post(tx, actor, {

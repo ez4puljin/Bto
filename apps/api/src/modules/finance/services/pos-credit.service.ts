@@ -13,6 +13,7 @@ import { creditNoteLines, creditNotes, invoiceLines, invoices } from '../schema'
 import { FinBooks } from './fin-books';
 import { FinPosting } from './fin-posting';
 import { FinanceSettingsService } from './finance-settings.service';
+import { GlAccountsService } from './gl-accounts.service';
 import { controlTotal, intakeLines, type RoleLine } from './intake-lines';
 import { documentLabel, entryIdOf } from './invoicing.service';
 
@@ -85,7 +86,27 @@ export class PosCreditService {
     private readonly posting: FinPosting,
     private readonly books: FinBooks,
     private readonly parties: FinPartiesBridge,
+    private readonly accounts: GlAccountsService,
   ) {}
+
+  /**
+   * ADR-0300: an invoice or credit note has one receivable line, so the till's cash or card of a
+   * credit sale cannot stand on a party's account beside it; refused (the till's document waits in
+   * the rejections for a replay) instead of failing the till's whole batch.
+   */
+  private async assertSplitPostable(tx: Tx, cash: Decimal, card: Decimal): Promise<void> {
+    for (const [role, amount] of [
+      ['POS_CASH', cash],
+      ['CARD_CLEARING', card],
+    ] as const) {
+      if (amount.isZero() || !(await this.accounts.roleIsByParty(role, tx))) continue;
+      throw new AppError(
+        'POS_CREDIT_SPLIT_ON_PARTY',
+        `the ${role} part of a credit sale cannot post on a party's account`,
+        { role },
+      );
+    }
+  }
 
   async invoiceSaleInTx(
     tx: Tx,
@@ -100,6 +121,7 @@ export class PosCreditService {
         got: sale.credit.plus(sale.cash).plus(sale.card).plus(sale.transfer).toFixed(2),
       });
     }
+    await this.assertSplitPostable(tx, sale.cash, sale.card);
     const today = businessDate();
     const customer = await this.customers.lockForUpdate(tx, sale.customerId);
     const dueDate = settlementDueDate(customer.settlementGroup, today);
@@ -207,6 +229,7 @@ export class PosCreditService {
     input: PosCreditReturn,
   ): Promise<{ creditNoteId: number; number: string }> {
     if (!input.credit.gt(0)) throw new Error('a credit return takes something off the debt');
+    await this.assertSplitPostable(tx, input.cash, new Decimal(0));
     const [head] = await tx
       .select({ customerId: invoices.customerId })
       .from(invoices)

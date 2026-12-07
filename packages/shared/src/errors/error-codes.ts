@@ -230,6 +230,10 @@ export const ErrorCode = {
   JOURNAL_UNBALANCED: 'JOURNAL_UNBALANCED',
   ACCOUNT_ROLE_TAKEN: 'ACCOUNT_ROLE_TAKEN',
   ACCOUNT_ROLE_MISSING: 'ACCOUNT_ROLE_MISSING',
+  // ADR-0300: the till's cash or card is on a party's account and the store names no till party
+  POS_TILL_PARTY_MISSING: 'POS_TILL_PARTY_MISSING',
+  // ADR-0300: a credit sale or return with cash or card while those are on a party's account
+  POS_CREDIT_SPLIT_ON_PARTY: 'POS_CREDIT_SPLIT_ON_PARTY',
   // bank statements, «Банкны хуулга хаах» (ADR-0169)
   BANK_STATEMENT_UNREADABLE: 'BANK_STATEMENT_UNREADABLE',
   BANK_STATEMENT_NO_ACCOUNT: 'BANK_STATEMENT_NO_ACCOUNT',

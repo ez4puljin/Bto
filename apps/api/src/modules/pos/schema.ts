@@ -86,6 +86,12 @@ export const posSettings = pgTable(
     storeWarehouseId: ref('store_warehouse_id').references(() => warehouses.id),
     /** The cash box the accountant books a shift's cash into by default (`fin.money_accounts`). */
     handoverMoneyAccountId: ref('handover_money_account_id'),
+    /**
+     * ADR-0300: the customer whose party the till's cash and card takings stand on when the chart
+     * puts POS_CASH / CARD_CLEARING on a receivable account (the owner's 120104 / 120105); null =
+     * no party (the accounts are plain ones).
+     */
+    tillPartyCustomerId: ref('till_party_customer_id').references(() => customers.id),
     returnWindowDays: smallint('return_window_days')
       .notNull()
       .default(POS_LIMITS.defaultReturnWindowDays),
