@@ -23360,7 +23360,7 @@ export interface components {
              * @example 24
              */
             qty: string;
-            /** @description The shelf picked from */
+            /** @description The shelf picked from; 0 when nothing was picked (no stock, no shelf) */
             binId: number;
         };
         SalesOrderPickRequest: {

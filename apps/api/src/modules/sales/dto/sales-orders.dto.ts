@@ -382,7 +382,12 @@ export class SalesOrderPickLineRequestDto {
   @IsString()
   @Matches(QTY)
   qty: string;
-  @ApiProperty({ description: 'The shelf picked from' }) @IsInt() @Min(1) binId: number;
+  @ApiProperty({
+    description: 'The shelf picked from; 0 when nothing was picked (no stock, no shelf)',
+  })
+  @IsInt()
+  @Min(0)
+  binId: number;
 }
 
 @ApiSchema({ name: 'SalesOrderPickRequest' })

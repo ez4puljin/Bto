@@ -1,3 +1,4 @@
+import { Decimal } from '@tugeel/shared/money';
 import { PackageX } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -94,7 +95,22 @@ export function PartGroupHeader({
       await work();
       toast.success(done);
     });
-  const confirm = () =>
+  const confirm = () => {
+    // More than ordered is refused by the server; say it in words before sending (owner 2026-12-07).
+    const over = lines.filter((line) => {
+      const typed = drafts?.drafts[line.id]?.qty.trim() ?? '';
+      try {
+        return typed !== '' && new Decimal(typed).gt(line.qtyBase);
+      } catch {
+        return false;
+      }
+    });
+    if (over.length > 0) {
+      toast.warning(
+        t('sales.pick.overOrdered', { names: over.map((line) => line.productName).join(', ') }),
+      );
+      return;
+    }
     run(async () => {
       await mutations.pickPart.mutateAsync({
         orderId: order.id,
@@ -103,12 +119,14 @@ export function PartGroupHeader({
         lines: lines.map((line) => ({
           lineId: line.id,
           qty: drafts?.drafts[line.id]?.qty.trim() || '0',
-          binId: Number.parseInt(drafts?.drafts[line.id]?.binId ?? '', 10),
+          // 0: no shelf (a product with no stock has none); the server needs one only for a count.
+          binId: Number.parseInt(drafts?.drafts[line.id]?.binId ?? '', 10) || 0,
         })),
       });
       // The next confirmation (after a reopen) is a new request.
       setKey(randomUuid());
     }, t('sales.pick.done'));
+  };
   return (
     <div className={cn('border-b border-border px-4 py-2', tone.row)} data-part={part.status}>
       <div className="flex flex-wrap items-center justify-between gap-2">
