@@ -21,8 +21,11 @@ export type AnsweredOutcome = Exclude<TerminalOutcome, { outcome: 'UNKNOWN' }>;
 export type ChargeResult =
   /** The terminal took the money and the edge knows. */
   | { kind: 'APPROVED'; attempt: EdgeCardAttempt }
-  /** The terminal (or its service) said no; recorded. The cashier may try again. */
-  | { kind: 'REFUSED'; message: string | null }
+  /**
+   * The terminal (or its service) said no; recorded. The cashier may try again. `code` is the
+   * terminal's own `response_code` (e.g. «366» cancelled on the terminal), shown beside the text.
+   */
+  | { kind: 'REFUSED'; message: string | null; code: string | null }
   /** The terminal is not ready: nothing was sent, nothing written. */
   | { kind: 'OFFLINE' }
   /** The edge would not begin: an earlier charge of this till has no answer (or another refusal). */
@@ -31,6 +34,15 @@ export type ChargeResult =
   | { kind: 'UNKNOWN'; attempt: EdgeCardAttempt }
   /** The terminal answered but the edge could not be told; `retry` tells it again. */
   | { kind: 'UNRECORDED'; attempt: EdgeCardAttempt; outcome: AnsweredOutcome };
+
+/** The terminal's `response.response_code` as text, when it sent one. */
+export function responseCodeOf(response: unknown): string | null {
+  if (typeof response !== 'object' || response === null) return null;
+  const inner = (response as { response?: unknown }).response;
+  if (typeof inner !== 'object' || inner === null) return null;
+  const code = (inner as { response_code?: unknown }).response_code;
+  return typeof code === 'string' && code.trim() ? code.trim() : null;
+}
 
 const RECORD_TRIES = 3;
 const RECORD_WAIT_MS = 800;
@@ -58,7 +70,7 @@ export async function recordOutcome(
       const kept = await client.finishCardAttempt(attempt.id, resultOf(outcome));
       return outcome.outcome === 'APPROVED'
         ? { kind: 'APPROVED', attempt: kept }
-        : { kind: 'REFUSED', message: outcome.message };
+        : { kind: 'REFUSED', message: outcome.message, code: responseCodeOf(outcome.response) };
     } catch (error) {
       // A refusal is an answer; only an edge that did not answer is asked again.
       if (edgeProblemOf(error).code !== 'NETWORK' || attemptNo >= RECORD_TRIES) {

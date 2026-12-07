@@ -28,6 +28,7 @@ import {
   Landmark,
   QrCode as QrIcon,
   Search,
+  Send,
   Ticket,
   TriangleAlert,
   User,
@@ -112,7 +113,7 @@ const driven = (type: PayType): boolean =>
 type CardPhase =
   | { phase: 'idle' }
   | { phase: 'waiting'; name: string; amount: string }
-  | { phase: 'refused'; message: string | null }
+  | { phase: 'refused'; message: string | null; code: string | null }
   | { phase: 'offline' }
   | { phase: 'blocked'; error: unknown }
   | { phase: 'unrecorded'; rowKey: number; held: Extract<ChargeResult, { kind: 'UNRECORDED' }> };
@@ -568,7 +569,7 @@ function PaymentForm(props: {
         setCharges((current) => ({ ...current, [rowKey]: result.attempt }));
         return result.attempt;
       case 'REFUSED':
-        setCard({ phase: 'refused', message: result.message });
+        setCard({ phase: 'refused', message: result.message, code: result.code });
         return null;
       case 'OFFLINE':
         setCard({ phase: 'offline' });
@@ -595,10 +596,12 @@ function PaymentForm(props: {
    */
   const chargeRows = async (
     receipt: ReceiptType,
+    onlyKey?: number,
   ): Promise<Record<number, EdgeCardAttempt> | null> => {
     let done = charges;
     for (const [index, row] of rows.entries()) {
       const amount = amounts[index];
+      if (onlyKey !== undefined && row.key !== onlyKey) continue;
       if (!driven(row.type) || row.type.id === null || done[row.key] || !amount?.gt(0)) continue;
       if (!terminal) {
         setCard({ phase: 'offline' });
@@ -656,6 +659,22 @@ function PaymentForm(props: {
           }
         : {}),
     });
+  };
+  /**
+   * The row's own «Терминал руу илгээх» (owner 2026-12-07): the amount goes to the terminal now,
+   * before the receipt is chosen, and the till waits for the terminal's whole answer. An approved
+   * row is fixed; «Баримт хэвлэх» then sends nothing more for it. The receipt is not chosen yet, so
+   * the terminal is told a citizen's bill (`1`); Bto's own e-Barimt follows the cashier's choice.
+   * While it waits the dialog cannot be closed and nothing else is sent to the terminal.
+   */
+  const sendRow = async (rowKey: number) => {
+    if (busy || working.current) return;
+    working.current = true;
+    try {
+      await chargeRows('B2C', rowKey);
+    } finally {
+      working.current = false;
+    }
   };
   // «Баримт хэвлэх»: with credit the slip prints at once; otherwise the receipt is chosen first.
   const printReceipt = () => {
@@ -985,6 +1004,24 @@ function PaymentForm(props: {
                         <X />
                       </Button>
                     </div>
+                    {driven(row.type) && !charges[row.key] ? (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-11 gap-2"
+                          disabled={!amounts[index]?.gt(0) || !canCharge || busy}
+                          onMouseDown={keepFocus}
+                          onClick={() => void sendRow(row.key)}
+                        >
+                          <Send aria-hidden className="size-5" />
+                          {t('posKiosk.pay.card.send')}
+                        </Button>
+                        <span className="text-[0.8125rem] text-muted-foreground">
+                          {t('posKiosk.pay.card.sendHint')}
+                        </span>
+                      </div>
+                    ) : null}
                     {qpayType(row.type) && !qpays[row.key] ? (
                       <div className="flex flex-wrap items-center gap-3">
                         <Button
@@ -1122,6 +1159,7 @@ function PaymentForm(props: {
                 {card.message
                   ? t('posKiosk.pay.card.refused', { message: card.message })
                   : t('posKiosk.pay.card.refusedPlain')}
+                {card.code ? ` ${t('posKiosk.pay.card.refusedCode', { code: card.code })}` : null}
               </KioskAlert>
             ) : card.phase === 'offline' ? (
               <KioskAlert>{t('posKiosk.pay.card.offline')}</KioskAlert>

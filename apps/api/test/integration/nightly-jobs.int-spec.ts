@@ -483,6 +483,13 @@ describe('nightly jobs', () => {
           timezone: 'Asia/Ulaanbaatar',
           missed: 'once',
         },
+        // Opening balances follow Erkhet's closing after the 04:40 check (ADR-0297).
+        {
+          name: 'erkhet.openingNightly',
+          cron: '20 5 * * *',
+          timezone: 'Asia/Ulaanbaatar',
+          missed: 'once',
+        },
         {
           name: 'erxes.pull',
           cron: '* * * * *',
