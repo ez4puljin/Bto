@@ -1,0 +1,7 @@
+{
+  "id": "20261207T014742861Z-deploy-804ac2",
+  "from": "deploy",
+  "to": "all",
+  "at": "2026-12-07T01:47:42.861Z",
+  "text": "bto-deploy: 248a378b NOT LIVE: Шинэчлэл 248a378b тавигдсангүй (17 сек); өмнөх хувилбар ажиллаж байна. 09:47:40 #7 ERROR: failed to do request: Head \"https://registry-1.docker.io/v2/library/node/manifests/26-trixie-slim\": net/http: TLS handshake timeout (log: ~/.local/state/bto-deploy/runs/248a378b.log)"
+}
