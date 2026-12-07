@@ -154,7 +154,7 @@ describe('sales line edits from the board', () => {
     return stages.flatMap((entry) => entry.cards).find((entry) => entry.id === orderId);
   };
   /** A reserved order of cola (warehouse A) and beer (warehouse B), priced a day ago. */
-  const reservedOrder = async (colaQty = '5', beerQty = '3') => {
+  const reservedOrder = async (colaQty = '5', beerQty = '3', picking = true) => {
     const draft = await salesApi(app, admin).draft(
       orderBody(
         shop.id,
@@ -167,7 +167,7 @@ describe('sales line edits from the board', () => {
     );
     await move(admin, draft.id, 'Нөөцлөх').expect(200);
     // Owner 2026-12-07: a keeper changes lines only on the picking stage.
-    await move(admin, draft.id, 'Бэлдэх').expect(200);
+    if (picking) await move(admin, draft.id, 'Бэлдэх').expect(200);
     return detail(admin, draft.id);
   };
 
@@ -538,7 +538,7 @@ describe('sales line edits from the board', () => {
         .set(bearer(token))
         .send({ expectedUpdatedAt: order.updatedAt, ...body });
 
-    let order = await reservedOrder('2', '1');
+    let order = await reservedOrder('2', '1', false);
     expect(order.status).toBe('CONFIRMED');
     const total = order.total;
     await party(keeperA, order, { customerId: other.id, paymentMethod: 'CASH' }).expect(403);
