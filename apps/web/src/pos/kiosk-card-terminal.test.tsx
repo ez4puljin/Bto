@@ -544,6 +544,55 @@ describe('kiosk: a card type that drives the bank terminal (ADR-0208)', () => {
     expect(terminal.checkStatus).not.toHaveBeenCalled();
   });
 
+  it('the row’s «Терминал руу илгээх» charges now and waits; the receipt then sends nothing more', async () => {
+    let answer: (outcome: TerminalOutcome) => void = () => undefined;
+    const held = () => new Promise<TerminalOutcome>((resolve) => (answer = resolve));
+    const { terminal, sales } = fakeTerminal([held]);
+    const { edge, user, pay, cards } = await openPayment(terminal);
+    await waitFor(() => expect(typeButton(pay, 'Khaanbank terminal')).toBeEnabled());
+    await user.click(typeButton(pay, 'Khaanbank terminal'));
+    await user.click(within(pay).getByRole('button', { name: c.send }));
+
+    // The amount is on the terminal before any receipt is chosen; the dialog waits for it.
+    const waiting = await within(pay).findByRole('status');
+    expect(waiting).toHaveTextContent(c.waitingTitle);
+    expect(sales).toEqual([{ refNo: '20261117900001', amount: '7000.00', billType: '1' }]);
+    await user.keyboard('{Enter}');
+    expect(terminal.sale).toHaveBeenCalledTimes(1);
+    expect(salesOf(edge)).toHaveLength(0);
+
+    answer(APPROVED);
+    expect(await within(pay).findByText(c.charged)).toBeInTheDocument();
+    expect(within(pay).queryByRole('button', { name: c.send })).toBeNull();
+    expect(salesOf(edge)).toHaveLength(0);
+
+    await user.click(within(pay).getByRole('button', { name: k.pay.print }));
+    await user.click(within(pay).getByRole('button', { name: k.pay.receiptChoice.B2C }));
+    await screen.findByRole('dialog', { name: k.receipt.title });
+    expect(terminal.sale).toHaveBeenCalledTimes(1);
+    expect(salesOf(edge)[0]?.tenders).toMatchObject([
+      { kind: 'CARD', amount: '7000.00', cardAttemptId: cards.attempts[0]?.id },
+    ]);
+  });
+
+  it('cancelled on the terminal: the terminal’s words and its code are shown', async () => {
+    const { terminal } = fakeTerminal([
+      {
+        outcome: 'DECLINED',
+        response: {
+          status: true,
+          response: { response_code: '366', response_msg: 'Хэрэглэгч цуцалсан.' },
+        },
+        message: 'Хэрэглэгч цуцалсан.',
+      },
+    ]);
+    const { user, pay } = await openPayment(terminal);
+    await payByCard(user, pay);
+    expect(await within(pay).findByText(/Хэрэглэгч цуцалсан/)).toHaveTextContent(
+      c.refusedCode.replace('{{code}}', '366'),
+    );
+  });
+
   it('a split payment sends only the card part', async () => {
     const { terminal, sales } = fakeTerminal([APPROVED]);
     const { edge, user, pay, cards } = await openPayment(terminal);
