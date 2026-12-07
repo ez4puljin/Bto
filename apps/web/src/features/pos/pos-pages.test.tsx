@@ -441,6 +441,7 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/pos/settings')).toHaveLength(1));
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/pos/settings')[0])).toEqual({
       handoverMoneyAccountId: 1,
+      tillPartyCustomerId: null,
       returnWindowDays: 7,
       snapshotIntervalSec: 60,
       supervisorRequired: true,
