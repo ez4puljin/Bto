@@ -164,14 +164,14 @@ describe('pos e-Barimt on the edge', () => {
       posapiDate: '2026-10-26 10:00:01',
     });
 
-    // The till's last receipt reprints with its lottery; after the next sale it is a copy.
+    // A receipt of the open shift reprints with its lottery, after the next sale too (ADR-0299).
     const again = (await kiosk.get(`/receipts/${sale.receipt.clientId}/print`).expect(200))
       .body as EdgePrintableReceipt;
     expect(again).toMatchObject({ print: { lottery: 'TEST-LOT-1' }, copy: false });
     await sell('1');
-    const copy = (await kiosk.get(`/receipts/${sale.receipt.clientId}/print`).expect(200))
+    const later = (await kiosk.get(`/receipts/${sale.receipt.clientId}/print`).expect(200))
       .body as EdgePrintableReceipt;
-    expect(copy).toMatchObject({ print: null, copy: true });
+    expect(later).toMatchObject({ print: { lottery: 'TEST-LOT-1' }, copy: false });
   });
 
   it('sells while PosAPI is away and issues the receipt once when it is back', async () => {
@@ -194,14 +194,16 @@ describe('pos e-Barimt on the edge', () => {
     ]);
     const health = (await kiosk.get('/health').expect(200)).body as EdgeHealth;
     expect(health.ebarimt).toEqual({ provider: 'posapi', ready: 1, attention: 0 });
-    // A late receipt prints once with its lottery, then as a copy.
+    // A late receipt is offered once, then reprints with its lottery in its shift (ADR-0299).
     const first = (await kiosk.get(`/receipts/${sale.receipt.clientId}/print`).expect(200))
       .body as EdgePrintableReceipt;
     expect(first.print?.lottery).toMatch(/^TEST-LOT-/);
     expect(first.receipt.ebarimt.status).toBe('CONFIRMED');
     const second = (await kiosk.get(`/receipts/${sale.receipt.clientId}/print`).expect(200))
       .body as EdgePrintableReceipt;
-    expect(second).toMatchObject({ print: null, copy: true });
+    expect(second.print?.lottery).toBe(first.print?.lottery);
+    const after = (await kiosk.get('/ebarimt/queue').expect(200)).body as EdgeEbarimtQueue;
+    expect(after.items).toEqual([]);
     expect(await centreSale(sale.receipt.number)).toMatchObject({ ebarimtStatus: 'CONFIRMED' });
   });
 
