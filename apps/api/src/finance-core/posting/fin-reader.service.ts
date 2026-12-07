@@ -865,7 +865,9 @@ export class FinReader {
              e.id AS entry_id, e.number AS journal_no,
              (SELECT l.account_id FROM fin.journal_lines l
                WHERE l.company_id = e.company_id AND l.entry_id = e.id
-                 AND l.money_account_id IS NULL AND l.party_id IS NULL
+                 AND l.money_account_id IS NULL
+                 -- A line on another party than the document's (ADR-0300) is still its counter.
+                 AND (l.party_id IS NULL OR d.party_id IS NULL OR l.party_id <> d.party_id)
                ORDER BY l.line_no LIMIT 1) AS counter_account_id,
              (SELECT coalesce(sum(al.amount), 0) FROM fin.allocations al
                 JOIN fin.open_items i ON i.company_id = al.company_id
