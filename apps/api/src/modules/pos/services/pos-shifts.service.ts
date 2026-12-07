@@ -744,12 +744,16 @@ export function shiftCloseLines(input: {
     { role: 'POS_SALES', amount: salesTotal.minus(salesVat).negated() },
     { role: 'VAT_PAYABLE', amount: returnsVat.minus(salesVat) },
   ];
+  // The VAT line's taxable base: the net of VAT the sales less the returns, as a till credit
+  // sale's own invoice carries it (the intake needs a base on a tax line, ADR-0300).
+  const vatBase = salesTotal.minus(salesVat).minus(returnsTotal.minus(returnsVat)).abs();
   return signed
     .filter((entry) => !entry.amount.isZero())
     .map((entry) => ({
       role: entry.role,
       debit: entry.amount.gt(0) ? entry.amount : ZERO,
       credit: entry.amount.lt(0) ? entry.amount.negated() : ZERO,
+      ...(entry.role === 'VAT_PAYABLE' ? { taxBase: vatBase } : {}),
     }));
 }
 

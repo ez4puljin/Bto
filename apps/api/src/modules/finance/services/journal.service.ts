@@ -39,6 +39,7 @@ import { creditNotes, invoices } from '../schema';
 import { FinBooks, staffContext } from './fin-books';
 import { FinPosting, translated } from './fin-posting';
 import { GlAccountsService } from './gl-accounts.service';
+import { TAX_CODE_OF_ROLE } from './intake-lines';
 import { MoneyAccountsService } from './money-accounts.service';
 
 /**
@@ -55,6 +56,8 @@ export interface JournalLineInput {
   supplierId?: number | null;
   moneyAccountId?: number | null;
   description?: string | null;
+  /** The taxable base of a tax line (VAT_PAYABLE), as the intake's line carries it (ADR-0300). */
+  taxBase?: Decimal | null;
 }
 
 export interface JournalEntryInput {
@@ -270,11 +273,15 @@ export class JournalService {
         throw new Error('an automatic entry with a party posts by role only');
       }
       const debit = line.debit.gt(0);
+      const taxCode = TAX_CODE_OF_ROLE[line.role];
       lines.push({
         lineNo: index + 1,
         key: POSTING_KEY_OF_ROLE[line.role].code,
         side: debit ? 'DEBIT' : 'CREDIT',
         amount: (debit ? line.debit : line.credit).toFixed(MONEY_SCALE),
+        ...(taxCode && line.taxBase
+          ? { tax: { code: taxCode, base: line.taxBase.toFixed(MONEY_SCALE), lineCount: 1 } }
+          : {}),
         ...(line.customerId != null
           ? { party: await this.partyOfCustomer(tx, actor, line.customerId) }
           : {}),
