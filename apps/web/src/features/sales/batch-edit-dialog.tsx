@@ -282,10 +282,7 @@ function WarehouseEditor({
         <Button variant="outline" onClick={onClose}>
           {t('common.cancel')}
         </Button>
-        <Button
-          disabled={openCount === 0 || !valid || mutations.pick.isPending}
-          onClick={confirm}
-        >
+        <Button disabled={openCount === 0 || !valid || mutations.pick.isPending} onClick={confirm}>
           {t('sales.batch.edit.confirm')}
         </Button>
       </DialogFooter>
