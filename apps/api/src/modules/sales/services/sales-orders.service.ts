@@ -503,6 +503,19 @@ export class SalesOrdersService implements OnModuleInit {
           permission: 'sales.orders.pick',
         });
       }
+      // Owner 2026-12-07: only the warehouse lead (sales.orders.pickLead, the admin too) changes an
+      // order's lines on any stage; everyone else only while it stands on a picking (PICK) stage.
+      if (!ctx.permissions.has('sales.orders.pickLead')) {
+        const action =
+          order.stageId === null
+            ? null
+            : (await this.pipelines.stageFor(ctx, tx, order.stageId)).stage.action;
+        if (action !== 'PICK') {
+          throw new AppError('LINE_EDIT_STAGE', 'lines are changed on a picking stage', {
+            permission: 'sales.orders.pickLead',
+          });
+        }
+      }
       const touches =
         input.lines.length + input.exclude.length + input.restore.length + input.add.length;
       if (touches === 0) throw invalid('lines', 'min', 'nothing to change');

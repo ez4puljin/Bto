@@ -166,6 +166,8 @@ describe('sales line edits from the board', () => {
       ),
     );
     await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    // Owner 2026-12-07: a keeper changes lines only on the picking stage.
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
     return detail(admin, draft.id);
   };
 
@@ -397,6 +399,26 @@ describe('sales line edits from the board', () => {
     expect(await reserved(order.id, cola.id)).toBe('2.000');
   });
 
+  it('lets a keeper change lines only on the picking stage, the lead on any (owner 2026-12-07)', async () => {
+    const draft = await salesApi(app, admin).draft(
+      orderBody(shop.id, [{ productUnitId: pcs(cola), qty: '3' }], { pipelineId: pipeline.id }),
+    );
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    const seen = await detail(keeperA, draft.id);
+    const refused = await edit(keeperA, seen, {
+      lines: [{ lineId: lineOf(seen, cola).id, qty: '4' }],
+    }).expect(409);
+    expect((refused.body as ProblemJson).code).toBe('LINE_EDIT_STAGE');
+    await edit(lead, await detail(lead, draft.id), {
+      lines: [{ lineId: lineOf(seen, cola).id, qty: '4' }],
+    }).expect(200);
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
+    const picking = await detail(keeperA, draft.id);
+    await edit(keeperA, picking, {
+      lines: [{ lineId: lineOf(picking, cola).id, qty: '5' }],
+    }).expect(200);
+  });
+
   it('keeps every line’s first ordered quantity across edits, a take-off and a rewrite (ADR-0178)', async () => {
     const sales = salesApi(app, admin);
     const draft = await sales.draft(
@@ -424,6 +446,7 @@ describe('sales line edits from the board', () => {
       )
       .expect(200);
     await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
     let order = await detail(keeperA, draft.id);
     expect(lineOf(order, cola).originalQty).toBe('4');
 
