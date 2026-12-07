@@ -128100,6 +128100,7 @@
           "COUNT_VIDEO_REQUIRED",
           "PICK_TAKEN",
           "LINE_EDIT_PART_DONE",
+          "LINE_EDIT_STAGE",
           "PICK_STATE_INVALID",
           "PICKER_INVALID",
           "PIPELINE_KIND_STAGE",

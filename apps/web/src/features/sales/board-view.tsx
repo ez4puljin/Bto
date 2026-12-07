@@ -131,6 +131,8 @@ export function BoardView({
   const picks = useHasPermission('sales.orders.pick');
   const manages = useHasPermission('sales.orders.manage');
   const canEditLines = picks || manages;
+  // Owner 2026-12-07: the warehouse lead edits on any stage, everyone else on a picking stage.
+  const editsAnywhere = useHasPermission('sales.orders.pickLead');
   const [editing, setEditing] = useState<number | null>(null);
   const mover = useMover();
   const stages = pipeline.stages.filter((stage) => stage.archivedAt === null && stage.canView);
@@ -385,7 +387,9 @@ export function BoardView({
                       elsewhere={elsewhere}
                       onOpen={() => onOpen(card.id)}
                       onEdit={
-                        canEditLines && LINE_EDIT_STATUSES.includes(card.status)
+                        canEditLines &&
+                        LINE_EDIT_STATUSES.includes(card.status) &&
+                        (editsAnywhere || stage.action === 'PICK')
                           ? () => setEditing(card.id)
                           : null
                       }
