@@ -27,9 +27,11 @@ import {
 import { PICK_TONES } from './pick-tones';
 
 /**
- * «Бараа засах» on a batch (owner 2026-12-07): each warehouse's combined product list, every
- * product with each order's share under it; the picked count is typed per share and one «Батлах»
- * confirms the warehouse's part of every order in the batch (the same request the staff app sends).
+ * «Бараа засах» on a batch (owner 2026-12-07): each warehouse's combined product list. One picked
+ * total is typed per product (the owner's choice «Нийт тоогоор»): it fills the orders' shares in
+ * the batch's order, so a shortage comes off the last orders first and any extra goes to the last
+ * one; each share's part shows under the product. One «Батлах» confirms the warehouse's part of
+ * every order in the batch (the same request the staff app sends).
  */
 export function BatchEditDialog({ id, onClose }: { id: number | null; onClose: () => void }) {
   return (
@@ -87,6 +89,29 @@ function BatchEditBody({ id, onClose }: { id: number; onClose: () => void }) {
   );
 }
 
+/** The picked total spread over the shares in order: each up to its ordered quantity, the rest to the last. */
+function splitTotal(total: Decimal, caps: readonly Decimal[]): Decimal[] {
+  let left = total;
+  const result = caps.map((cap) => {
+    const part = Decimal.max(new Decimal(0), Decimal.min(cap, left));
+    left = left.minus(part);
+    return part;
+  });
+  if (left.gt(0) && result.length > 0) {
+    result[result.length - 1] = (result.at(-1) ?? new Decimal(0)).plus(left);
+  }
+  return result;
+}
+
+function parse(value: string | undefined): Decimal | null {
+  try {
+    const parsed = new Decimal((value ?? '').replace(',', '.').trim());
+    return parsed.isNeg() ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
 function WarehouseEditor({
   batch,
   warehouse,
@@ -102,37 +127,58 @@ function WarehouseEditor({
   const [key, setKey] = useState(randomUuid);
   const shelves = useBatchShelves(batch.id, [warehouse.warehouseId]);
   const orders = new Map(batch.orders.map((order, index) => [order.id, { order, index }]));
-  const open = warehouse.products.flatMap((product) =>
-    product.shares.filter((share) => share.qtyPicked === null),
-  );
-  const [counts, setCounts] = useState<Record<number, string>>(() =>
-    Object.fromEntries(open.map((share) => [share.lineId, formatQty(share.qtyApproved)])),
+  const rank = (orderId: number) => orders.get(orderId)?.index ?? 0;
+  const products = warehouse.products.map((product) => ({
+    product,
+    open: product.shares
+      .filter((share) => share.qtyPicked === null)
+      .sort((a, b) => rank(a.orderId) - rank(b.orderId)),
+  }));
+  const [totals, setTotals] = useState<Record<number, string>>(() =>
+    Object.fromEntries(
+      products
+        .filter(({ open }) => open.length > 0)
+        .map(({ product, open }) => [
+          product.productId,
+          formatQty(
+            open.reduce((sum, share) => sum.plus(share.qtyApproved), new Decimal(0)).toFixed(),
+          ),
+        ]),
+    ),
   );
   const binOf = (productId: number) =>
     shelves.data?.get(warehouse.warehouseId)?.find((info) => info.productId === productId)
       ?.proposedBinId ?? 0;
-  const valid = open.every((share) => {
-    try {
-      return !new Decimal((counts[share.lineId] ?? '').replace(',', '.').trim() || 'x').isNeg();
-    } catch {
-      return false;
-    }
-  });
+  const splits = new Map(
+    products.map(({ product, open }) => {
+      const total = parse(totals[product.productId]);
+      const parts = total
+        ? splitTotal(
+            total,
+            open.map((share) => new Decimal(share.qtyBase)),
+          )
+        : null;
+      return [product.productId, parts] as const;
+    }),
+  );
+  const openCount = products.reduce((sum, { open }) => sum + open.length, 0);
+  const valid = products.every(
+    ({ product, open }) => open.length === 0 || splits.get(product.productId) !== null,
+  );
   const confirm = () =>
     void action.run(async () => {
       await mutations.pick.mutateAsync({
         id: batch.id,
         warehouseId: warehouse.warehouseId,
         key,
-        lines: warehouse.products.flatMap((product) =>
-          product.shares
-            .filter((share) => share.qtyPicked === null)
-            .map((share) => ({
-              lineId: share.lineId,
-              qty: new Decimal((counts[share.lineId] ?? '0').replace(',', '.').trim()).toFixed(),
-              binId: binOf(product.productId),
-            })),
-        ),
+        lines: products.flatMap(({ product, open }) => {
+          const parts = splits.get(product.productId) ?? [];
+          return open.map((share, index) => ({
+            lineId: share.lineId,
+            qty: (parts[index] ?? new Decimal(0)).toFixed(),
+            binId: binOf(product.productId),
+          }));
+        }),
       });
       setKey(randomUuid());
       toast.success(t('sales.batch.edit.done', { warehouse: warehouse.warehouseName }));
@@ -154,60 +200,82 @@ function WarehouseEditor({
               </th>
             </tr>
           </thead>
-          {warehouse.products.map((product) => (
-            <tbody key={product.productId} className="border-t border-border">
-              <tr className="bg-muted/40">
-                <td className="px-2 py-1.5">
-                  <span className="mr-1.5 font-mono text-xs text-muted-foreground">
-                    {product.productSku}
-                  </span>
-                  <span className="font-medium">{product.productName}</span>
-                </td>
-                <td className="px-2 py-1.5 text-right font-mono font-semibold whitespace-nowrap">
-                  {`${formatQty(product.qtyBase)} ${product.baseUnitName}`}
-                </td>
-                <td />
-              </tr>
-              {product.shares.map((share) => {
-                const entry = orders.get(share.orderId);
-                const done = share.qtyPicked !== null;
-                return (
-                  <tr key={share.lineId}>
-                    <td className="py-1 pr-2 pl-6 text-xs">
-                      {t('sales.batch.edit.share', {
-                        index: (entry?.index ?? 0) + 1,
-                        name: entry?.order.customerName ?? '',
-                        number: entry?.order.number ?? share.orderId,
-                      })}
-                    </td>
-                    <td className="px-2 py-1 text-right font-mono text-xs whitespace-nowrap">
-                      {`${formatQty(share.qtyBase)} ${product.baseUnitName}`}
-                    </td>
-                    <td className="px-2 py-1 text-right">
-                      {done ? (
-                        <span className="font-mono text-xs">{formatQty(share.qtyPicked ?? '0')}</span>
-                      ) : (
-                        <Input
-                          aria-label={`${t('sales.batch.edit.picked')}: ${product.productName}`}
-                          inputMode="decimal"
-                          className="ml-auto h-8 w-24 text-right font-mono"
-                          value={counts[share.lineId] ?? ''}
-                          onChange={(event) =>
-                            setCounts((all) => ({ ...all, [share.lineId]: event.target.value }))
-                          }
-                        />
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          ))}
+          {products.map(({ product, open }) => {
+            const parts = splits.get(product.productId);
+            return (
+              <tbody key={product.productId} className="border-t border-border">
+                <tr className="bg-muted/40">
+                  <td className="px-2 py-1.5">
+                    <span className="mr-1.5 font-mono text-xs text-muted-foreground">
+                      {product.productSku}
+                    </span>
+                    <span className="font-medium">{product.productName}</span>
+                  </td>
+                  <td className="px-2 py-1.5 text-right font-mono font-semibold whitespace-nowrap">
+                    {`${formatQty(product.qtyBase)} ${product.baseUnitName}`}
+                  </td>
+                  <td className="px-2 py-1.5 text-right">
+                    {open.length > 0 ? (
+                      <Input
+                        aria-label={`${t('sales.batch.edit.picked')}: ${product.productName}`}
+                        inputMode="decimal"
+                        className={cn(
+                          'ml-auto h-8 w-24 text-right font-mono',
+                          parts === null && 'border-destructive',
+                        )}
+                        value={totals[product.productId] ?? ''}
+                        onChange={(event) =>
+                          setTotals((all) => ({ ...all, [product.productId]: event.target.value }))
+                        }
+                      />
+                    ) : (
+                      <span className="font-mono text-xs">
+                        {formatQty(product.qtyPicked ?? '0')}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+                {product.shares.map((share) => {
+                  const entry = orders.get(share.orderId);
+                  const at = open.findIndex((item) => item.lineId === share.lineId);
+                  const part =
+                    share.qtyPicked !== null
+                      ? share.qtyPicked
+                      : at >= 0 && parts
+                        ? (parts[at]?.toFixed() ?? '0')
+                        : null;
+                  const short = part !== null && new Decimal(part).lt(share.qtyBase);
+                  return (
+                    <tr key={share.lineId} className="text-xs">
+                      <td className="py-1 pr-2 pl-6">
+                        {t('sales.batch.edit.share', {
+                          index: (entry?.index ?? 0) + 1,
+                          name: entry?.order.customerName ?? '',
+                          number: entry?.order.number ?? share.orderId,
+                        })}
+                      </td>
+                      <td className="px-2 py-1 text-right font-mono whitespace-nowrap">
+                        {`${formatQty(share.qtyBase)} ${product.baseUnitName}`}
+                      </td>
+                      <td
+                        className={cn(
+                          'px-2 py-1 text-right font-mono',
+                          short && 'font-semibold text-destructive',
+                        )}
+                      >
+                        {part === null ? '' : formatQty(part)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            );
+          })}
         </table>
       </div>
       <DialogFooter className="items-center">
         <span className="mr-auto text-xs text-muted-foreground">
-          {open.length === 0
+          {openCount === 0
             ? t('sales.batch.edit.allDone')
             : t('sales.batch.edit.hint', { warehouse: warehouse.warehouseName })}
         </span>
@@ -215,7 +283,7 @@ function WarehouseEditor({
           {t('common.cancel')}
         </Button>
         <Button
-          disabled={open.length === 0 || !valid || mutations.pick.isPending}
+          disabled={openCount === 0 || !valid || mutations.pick.isPending}
           onClick={confirm}
         >
           {t('sales.batch.edit.confirm')}
