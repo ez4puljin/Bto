@@ -211,13 +211,13 @@ export function buildPosapiReceipt(input: EbarimtReceiptInput): PosapiReceiptReq
         totalAmount: total,
       };
     });
-    if (taxType === 'VAT_ABLE') settleVat(items);
+    const itemsVat = sum(items.map((item) => item.totalVAT));
     receipts.push({
       totalAmount: sum(items.map((item) => item.totalAmount)),
       taxType,
       merchantTin: input.merchantTin,
       customerTin,
-      totalVAT: sum(items.map((item) => item.totalVAT)),
+      totalVAT: taxType === 'VAT_ABLE' ? subReceiptVat(items, itemsVat) : itemsVat,
       totalCityTax: sum(items.map((item) => item.totalCityTax)),
       items,
     });
@@ -255,26 +255,21 @@ export function buildPosapiReceipt(input: EbarimtReceiptInput): PosapiReceiptReq
 /**
  * PosAPI checks a VAT_ABLE sub-receipt's VAT against its own figure from the sub-receipt's total
  * (2026-12-07 on the real PosAPI 3.2: «дэд баримтын НӨАТ-г 10%-р тооцоолоогүй байна. Шалгуур дүн:
- * 18314.55» for lines whose rounded VATs summed to 18314.54) and refuses a cent apart. The lines'
- * VATs are each rounded, so their sum may drift a cent per few lines: the sub-receipt takes the
- * VAT of its total, at the rate its own lines carry (never a rate written here), and the cents of
- * difference go onto the line with the most VAT. A difference larger than rounding is left alone.
+ * 18314.55» for lines whose rounded VATs summed to 18314.54) and refuses a cent apart; it checks
+ * each item's VAT against the item's own total as well, so the items keep theirs. The sub-receipt
+ * says the VAT of its total, at the rate its own lines carry (never a rate written here); a
+ * difference larger than rounding (a cent a line) leaves the lines' sum as it was.
  */
-function settleVat(items: PosapiItem[]): void {
+function subReceiptVat(items: readonly PosapiItem[], vat: Decimal): Decimal {
   const total = sum(items.map((item) => item.totalAmount));
-  const vat = sum(items.map((item) => item.totalVAT));
   const cityTax = sum(items.map((item) => item.totalCityTax));
   const net = total.minus(vat).minus(cityTax);
-  if (!vat.gt(0) || !net.gt(0)) return;
+  if (!vat.gt(0) || !net.gt(0)) return vat;
   const vatRate = vat.times(100).div(net).toDecimalPlaces(0);
   const cityRate = cityTax.times(100).div(net).toDecimalPlaces(0);
-  const divisor = new Decimal(100).plus(vatRate).plus(cityRate);
-  const expected = toMoney(total.times(vatRate).div(divisor));
-  const difference = expected.minus(vat);
-  if (difference.isZero() || difference.abs().gt(new Decimal('0.01').times(items.length))) return;
-  const largest = items.reduce((best, item) => (item.totalVAT.gt(best.totalVAT) ? item : best));
-  if (largest.totalVAT.plus(difference).lt(0)) return;
-  largest.totalVAT = largest.totalVAT.plus(difference);
+  const expected = toMoney(total.times(vatRate).div(new Decimal(100).plus(vatRate).plus(cityRate)));
+  const difference = expected.minus(vat).abs();
+  return difference.gt(new Decimal('0.01').times(items.length)) ? vat : expected;
 }
 
 function sum(values: readonly Decimal[]): Decimal {
