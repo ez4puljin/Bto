@@ -211,6 +211,7 @@ export function buildPosapiReceipt(input: EbarimtReceiptInput): PosapiReceiptReq
         totalAmount: total,
       };
     });
+    if (taxType === 'VAT_ABLE') settleVat(items);
     receipts.push({
       totalAmount: sum(items.map((item) => item.totalAmount)),
       taxType,
@@ -249,6 +250,31 @@ export function buildPosapiReceipt(input: EbarimtReceiptInput): PosapiReceiptReq
     receipts,
     payments,
   };
+}
+
+/**
+ * PosAPI checks a VAT_ABLE sub-receipt's VAT against its own figure from the sub-receipt's total
+ * (2026-12-07 on the real PosAPI 3.2: «дэд баримтын НӨАТ-г 10%-р тооцоолоогүй байна. Шалгуур дүн:
+ * 18314.55» for lines whose rounded VATs summed to 18314.54) and refuses a cent apart. The lines'
+ * VATs are each rounded, so their sum may drift a cent per few lines: the sub-receipt takes the
+ * VAT of its total, at the rate its own lines carry (never a rate written here), and the cents of
+ * difference go onto the line with the most VAT. A difference larger than rounding is left alone.
+ */
+function settleVat(items: PosapiItem[]): void {
+  const total = sum(items.map((item) => item.totalAmount));
+  const vat = sum(items.map((item) => item.totalVAT));
+  const cityTax = sum(items.map((item) => item.totalCityTax));
+  const net = total.minus(vat).minus(cityTax);
+  if (!vat.gt(0) || !net.gt(0)) return;
+  const vatRate = vat.times(100).div(net).toDecimalPlaces(0);
+  const cityRate = cityTax.times(100).div(net).toDecimalPlaces(0);
+  const divisor = new Decimal(100).plus(vatRate).plus(cityRate);
+  const expected = toMoney(total.times(vatRate).div(divisor));
+  const difference = expected.minus(vat);
+  if (difference.isZero() || difference.abs().gt(new Decimal('0.01').times(items.length))) return;
+  const largest = items.reduce((best, item) => (item.totalVAT.gt(best.totalVAT) ? item : best));
+  if (largest.totalVAT.plus(difference).lt(0)) return;
+  largest.totalVAT = largest.totalVAT.plus(difference);
 }
 
 function sum(values: readonly Decimal[]): Decimal {
