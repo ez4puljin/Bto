@@ -59,7 +59,8 @@ describe('pos card terminal', () => {
   let types: SnapshotPaymentType[];
   let khan: SnapshotPaymentType;
   let unit: string;
-  const day = businessDate().replaceAll('-', '');
+  // The reference's day is YYMMDD (12 digits in all, as Erxes sent the terminals).
+  const day = businessDate().replaceAll('-', '').slice(2);
 
   const centre = () => request(central.getHttpServer());
   const lines = (qty: string) => [{ productUnitId: unitOf(cola, 'PCS').id, qty }];
@@ -205,7 +206,7 @@ describe('pos card terminal', () => {
       usedAt: null,
       source: null,
     });
-    // Digits only, 14 of them: the day, a 9 and a number of this edge — never Erxes' twelve.
+    // Digits only, 12 of them: YYMMDD, a 9 and a number of this edge — never one of Erxes' (YYYYMMDD and four).
     expect(begun.refNo).toBe(`${day}900001`);
     // The same request again (a lost reply) is the same charge, not a second one.
     expect(
@@ -339,7 +340,7 @@ describe('pos card terminal', () => {
     const saleClientId = randomUUID();
     const begun = (await begin(totalOf('1'), saleClientId).expect(200)).body as EdgeCardAttempt;
     // An answer about another reference (Erxes' order 87) says nothing of this charge.
-    await lookup(begun.id, foundOf(`${day}0087`, '300')).expect(422);
+    await lookup(begun.id, foundOf(`${businessDate().replaceAll('-', '')}0087`, '300')).expect(422);
     await lookup(begun.id, null).expect(422);
     const asked = (await lookup(begun.id, foundOf(begun.refNo, '1300')).expect(200))
       .body as EdgeCardAttempt;

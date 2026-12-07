@@ -504,8 +504,9 @@ export const edgeCardAttempts = pgTable(
     saleClientId: uuid('sale_client_id'),
     paymentTypeId: bigint('payment_type_id', { mode: 'number' }),
     /**
-     * What the terminal is given as `db_ref_no`: the day, a 9 and a five-digit number of this edge —
-     * 14 digits, so it never equals a reference Erxes sends the same terminal (the day and four).
+     * What the terminal is given as `db_ref_no`: the day (YYMMDD), a 9 and a five-digit number of
+     * this edge — 12 digits like Erxes's, never equal to one (YYYYMMDD and four). Before
+     * 2026-12-07 noon: 14 digits (YYYYMMDD…), which no terminal approved.
      */
     refNo: text('ref_no').notNull(),
     amount: money('amount').notNull(),

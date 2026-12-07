@@ -314,10 +314,12 @@ export class CardAttemptsService {
         });
       }
       const day = businessDate();
-      // Digits only, 14 of them (the terminal took 14–15 and refused 19): the day, a 9 and a
-      // number of this edge. Erxes sends the same terminal the day and four digits, and the
-      // terminal answers a lookup by this reference alone — the two must never be equal.
-      const refNo = `${day.replaceAll('-', '')}9${String(await nextSequence(tx, 'CARD-REF', day)).padStart(5, '0')}`;
+      // Digits only, 12 of them, the length Erxes sent these terminals for every sale that went
+      // through (2026-12-07: no sale with 14 digits was ever approved; the terminals answered
+      // E00 or «Хэрэглэгч цуцалсан»): the day as YYMMDD, a 9 and a number of this edge. Erxes's
+      // are YYYYMMDD and four digits, always starting «20»; the terminal answers a lookup by the
+      // reference alone, so the two must never be equal, and ours start with the year's «26».
+      const refNo = `${day.replaceAll('-', '').slice(2)}9${String(await nextSequence(tx, 'CARD-REF', day)).padStart(5, '0')}`;
       const [row] = await tx
         .insert(edgeCardAttempts)
         .values({
