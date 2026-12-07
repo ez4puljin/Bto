@@ -6,6 +6,7 @@ import type { RelayClaimResponse } from '@tugeel/shared/mn';
 import { Decimal } from '@tugeel/shared/money';
 import type {
   ApprovalCodeConsumedWire,
+  ApprovalCodeIssuedWire,
   CreditCheckResponseWire,
   CustomerFeedResponseWire,
   LoyaltyFeedResponseWire,
@@ -14,6 +15,7 @@ import type {
 } from '@tugeel/shared/pos';
 import {
   ApprovalCodeConsumeDto,
+  ApprovalCodeIssueDto,
   CreditCheckDto,
   HeartbeatDto,
   HeartbeatResponseDto,
@@ -74,6 +76,22 @@ export class PosSyncController {
     @Body() body: ApprovalCodeConsumeDto,
   ): Promise<ApprovalCodeConsumedWire> {
     return this.approvalCodes.consume(node, body);
+  }
+
+  /**
+   * ADR-0294: a senior cashier's one-minute code in force, for the till's own menu; `FORBIDDEN`
+   * for anyone not shown codes. `ApprovalCodeIssuedWire` of @tugeel/shared/pos.
+   */
+  @Post('approval-codes/issue')
+  @HttpCode(200)
+  @ApiOkResponse({ schema: { type: 'object', additionalProperties: true } })
+  async issueApprovalCode(@Body() body: ApprovalCodeIssueDto): Promise<ApprovalCodeIssuedWire> {
+    const view = await this.approvalCodes.currentForTill(body.userId);
+    return {
+      code: view.code,
+      expiresAt: view.expiresAt.toISOString(),
+      serverTime: view.serverTime.toISOString(),
+    };
   }
 
   /**

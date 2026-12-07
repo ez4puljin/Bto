@@ -1,16 +1,5 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Param,
-  ParseIntPipe,
-  Post,
-  Put,
-  Query,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { Decimal } from '@tugeel/shared/money';
 import {
   Authenticated,
   type AuthContext,
@@ -26,8 +15,6 @@ import {
   ManualBasePriceInputDto,
   SupplierPriceRuleDto,
   SupplierPriceRuleInputDto,
-  SupplierRulePreviewDto,
-  SupplierRulePreviewQueryDto,
   SupplierRepriceResultDto,
 } from '../dto/supplier-pricing.dto';
 import { SupplierPricingService } from '../services/supplier-pricing.service';
@@ -99,21 +86,6 @@ export class SupplierPricingController {
   @ApiOkResponse({ type: [BasePriceEventDto] })
   receipt(@CurrentUser() ctx: AuthContext, @Param('receiptId', ParseIntPipe) id: number) {
     return this.pricing.receiptChanges(ctx, id);
-  }
-
-  /** The registration form's preview (ADR-0287 #3): selling prices only, no stored cost. */
-  @Get('supplier-rules/:supplierId/preview')
-  @Authenticated()
-  @ApiOkResponse({ type: SupplierRulePreviewDto })
-  preview(
-    @Param('supplierId', ParseIntPipe) id: number,
-    @Query() query: SupplierRulePreviewQueryDto,
-  ): Promise<SupplierRulePreviewDto> {
-    return this.pricing.previewForRegistration(
-      id,
-      query.categoryId,
-      new Decimal(query.purchasePrice),
-    );
   }
 
   /** Today's prices follow the supplier's lines as they are now (ADR-0287 #6). */

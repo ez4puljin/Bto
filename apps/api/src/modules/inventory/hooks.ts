@@ -113,23 +113,6 @@ export interface SupplierReceiptPrices {
 export const SUPPLIER_RECEIPT_PRICES = Symbol('SUPPLIER_RECEIPT_PRICES');
 
 /**
- * A new product priced as it is registered (ADR-0287 #3): the supplier's rule turns the price the
- * registrar read from the supplier's invoice into the product's selling prices in the
- * registration's transaction. Optional: without pricing the product waits for its prices.
- */
-export interface RegistrationSalePrice {
-  lockInTx(tx: Tx): Promise<void>;
-  /** False: the supplier has no rule for the product, which then waits for its prices. */
-  priceRegisteredInTx(
-    tx: Tx,
-    actor: Actor,
-    input: { productId: number; supplierId: number; purchasePrice: Decimal },
-  ): Promise<boolean>;
-}
-
-export const REGISTRATION_SALE_PRICE = Symbol('REGISTRATION_SALE_PRICE');
-
-/**
  * A receipt's figures for the books at one costing version (ADR-0078 #4, F3 ADR-0091): the payable
  * is Σ `doc_amount` less each line's share of the note's discount (VAT included, ADR-0099 #4), the
  * stock Σ `amount` (ex-VAT cost), the input VAT their difference, its base the stock of the lines

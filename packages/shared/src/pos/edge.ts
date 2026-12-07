@@ -370,6 +370,8 @@ export interface SnapshotCashier {
   pinHash: string | null;
   /** May approve returns and no-sale drawer openings (`pos.till.supervise`). */
   supervisor: boolean;
+  /** «Ахлах касс» (ADR-0294): holds `pos.approval.codes`, so the till's menu shows the void code. */
+  approvalCodes?: boolean;
   /** The tills (ids) the cashier works (owner 2026-11-17); empty or absent: every till. */
   tillIds?: number[];
   /** The card photo's public path on the centre (ADR-0144); null or absent: none. */
@@ -757,6 +759,15 @@ export interface EdgeCashier {
   userId: number;
   fullName: string;
   supervisor: boolean;
+  /** ADR-0294: the till's menu shows this cashier their one-minute void code. */
+  approvalCodes?: boolean;
+}
+
+/** ADR-0294: a senior cashier's one-minute void code (ADR-0270), shown on the till's menu. */
+export interface EdgeApprovalCode {
+  code: string;
+  expiresAt: string;
+  serverTime: string;
 }
 
 export interface EdgeLoginResponse {
@@ -1199,6 +1210,13 @@ export interface ApprovalCodeConsumedWire {
   userId: number;
   fullName: string;
 }
+
+/** ADR-0294: the edge asks the centre for a senior cashier's code in force, for the till's menu. */
+export interface ApprovalCodeIssueWire {
+  userId: number;
+}
+
+export type ApprovalCodeIssuedWire = EdgeApprovalCode;
 
 export interface EdgeSupervisor {
   userId: number;

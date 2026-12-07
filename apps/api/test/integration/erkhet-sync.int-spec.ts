@@ -58,6 +58,9 @@ interface FullItem {
   unit?: [string, string];
   ratio?: number | null;
   weight?: number | null;
+  /** «Бүт.Үйл код», «Брэнд код» (ADR-0291). */
+  classification?: string;
+  brand?: string;
 }
 
 const fullItemSheet = (rows: FullItem[]) =>
@@ -74,6 +77,8 @@ const fullItemSheet = (rows: FullItem[]) =>
       'Задрах нэгж нэр',
       'Задрах харьцаа',
       'Жин',
+      'Бүт.Үйл код',
+      'Брэнд код',
     ],
     ...rows.map((row) => [
       row.code,
@@ -87,6 +92,8 @@ const fullItemSheet = (rows: FullItem[]) =>
       'Хайрцаг',
       row.ratio ?? null,
       row.weight ?? null,
+      row.classification ?? '',
+      row.brand ?? '',
     ]),
   ]);
 
@@ -241,7 +248,7 @@ describe('Erkhet sync check', () => {
         summary: Record<
           'customers' | 'products',
           { erkhet: number; bto: number; agreed: number; issues: Record<string, number> }
-        > & { auto?: { applied: number; failed: boolean } };
+        > & { auto?: { applied: number; failed: boolean }; details?: Record<string, unknown> };
       } | null;
       failed: { id: number; failure: string } | null;
     };
@@ -1115,7 +1122,17 @@ describe('Erkhet sync check', () => {
     erkhet.customers = await customerSheet([
       ['50002', 'Эрхэтийн нэр', '501', '1-р хороо', ''],
       ['50010', 'Арав дэлгүүр', '501', '1-р хороо', '99112244'],
+      // ADR-0296: a group Bto has no category of comes in under the held-back category.
+      ['83039', 'Хархорин нэг', '83', 'Бн Хархорин', ''],
     ]);
+    const heldBack = (
+      await http()
+        .post('/api/v1/customer-categories')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({ name: 'Bto-д оруулахгүй харилцагчид' })
+        .expect(201)
+    ).body as { id: number };
     expect(await check()).toMatchObject({ status: 'DONE' });
     const found = await sql.query<{
       erkhet_code: string | null;
@@ -1163,11 +1180,16 @@ describe('Erkhet sync check', () => {
     const left = (await items({ kind: 'PRODUCT', issue: 'MISSING_IN_BTO', open: 'true' })).data;
     expect(left.map((one) => one.erkhetCode)).toEqual(['100001']);
     expect((await sql.query(`SELECT 1 FROM customers WHERE code = '50010'`)).rows).toHaveLength(1);
-    // A customer's name stays Bto's.
+    const held = await sql.query<{ category_id: string }>(
+      `SELECT category_id FROM customers WHERE code = '83039'`,
+    );
+    expect(held.rows.map((row) => Number(row.category_id))).toEqual([heldBack.id]);
+    // Since ADR-0296 a customer takes Erkhet's name.
+    expect(named.rows[0]?.name).not.toBe('Эрхэтийн нэр');
     expect(
       (await sql.query<{ name: string }>('SELECT name FROM customers WHERE id = $1', [renamed.id]))
         .rows[0]?.name,
-    ).toBe(named.rows[0]?.name);
+    ).toBe('Эрхэтийн нэр');
     // Changes are the person's: audited, and the rows marked as theirs.
     const marks = await sql.query<{ resolved_by: string | null }>(
       `SELECT DISTINCT resolved_by FROM erkhet_sync_items
@@ -1178,6 +1200,45 @@ describe('Erkhet sync check', () => {
     const again = await http().post('/api/v1/erkhet/sync/apply-all').set(bearer(admin)).expect(200);
     expect(again.body).toMatchObject({ applied: 0, left: 1 });
     erxes.down = false;
+  });
+
+  it('runs the whole sync now from «Бүгдийг тааруулах» (ADR-0291 #5)', async () => {
+    erkhet.items = await fullItemSheet([
+      {
+        code: '900001',
+        name: 'Кола 0.5л',
+        category: 'Ундаа',
+        barcodes: EAN_A,
+        price: 1500,
+        classification: '2400001',
+      },
+    ]);
+    await http()
+      .post('/api/v1/erkhet/sync/runs')
+      .set(bearer(reader))
+      .send({ full: true })
+      .expect(403);
+    const run = (
+      await http()
+        .post('/api/v1/erkhet/sync/runs')
+        .set(bearer(admin))
+        .send({ full: true })
+        .expect(202)
+    ).body as { id: number };
+    const job = await sql.query<{ data: { runId: number; full?: boolean } }>(
+      `SELECT data FROM pgboss.job WHERE name = 'erkhet.sync' AND data->>'runId' = $1`,
+      [String(run.id)],
+    );
+    expect(job.rows[0]?.data).toEqual({ runId: run.id, full: true });
+    expect(await flow.execute(run.id, true)).toEqual({ status: 'DONE' });
+    const latest = (await overview()).latest;
+    expect(latest).toMatchObject({ id: run.id, trigger: 'MANUAL' });
+    expect(latest?.summary.auto).toMatchObject({ failed: false });
+    expect(latest?.summary.details).toMatchObject({ failed: false, classifications: 1 });
+    // A plain check started by hand still changes nothing.
+    const plain = await check();
+    expect((await overview()).latest?.summary.details).toBeUndefined();
+    expect(plain.status).toBe('DONE');
   });
 
   it('says why a check failed and keeps the last good one on the page', async () => {
@@ -1202,6 +1263,45 @@ describe('Erkhet sync check', () => {
     // The same service the worker's schedule calls; the api's copy has pg-boss started.
     const sync = app.get(ErkhetSyncService, { strict: false });
     const actor = systemActor('job:erkhet.nightly');
+    // ADR-0291: what Bto lacks of a paired product is filled in after the night's full sync. A
+    // product filed under «Ангилаагүй», without a barcode, weight, classification, box or supplier,
+    // that Erkhet holds under a code Bto does not have and the same name.
+    const catalog = catalogApi(app, admin);
+    const unfiled = await catalog.category('Ангилаагүй');
+    const drinks = Number(
+      (await sql.query<{ id: string }>(`SELECT id FROM categories WHERE name = 'Ундаа'`)).rows[0]
+        ?.id,
+    );
+    const bare = await catalog.product({
+      sku: '420001',
+      name: 'Нэрээр олдох бараа',
+      categoryId: unfiled,
+      baseUomId: await catalog.uomId('PCS'),
+      baseBarcodes: [],
+    });
+    await pricingApi(app, admin).terms(bare.id, '800', profile, null);
+    const brand = await partnersApi(app, admin).supplier({ name: 'Брэнд ХХК' });
+    erkhet.items = await fullItemSheet([
+      {
+        code: '26Q001',
+        name: 'Нэрээр олдох бараа',
+        category: 'Ундаа',
+        barcodes: '',
+        price: 800,
+        ratio: 0.0833333333333,
+        weight: 0.33,
+        classification: '2400000',
+        brand: brand.code,
+      },
+      // A barcode Erkhet has and no Bto product carries joins the product's base unit.
+      {
+        code: '900001',
+        name: 'Кола 0.5л',
+        category: 'Ундаа',
+        barcodes: `${EAN_A}, 8690002770043`,
+        price: 1500,
+      },
+    ]);
     const night = await sync.startNightly(actor);
     expect(night.started).toBe(true);
     expect(await sync.startNightly(actor)).toEqual({
@@ -1218,6 +1318,36 @@ describe('Erkhet sync check', () => {
       [night.runId],
     );
     expect(marks.rows.every((row) => row.resolved_by === null)).toBe(true);
+    expect((await overview()).latest?.summary).toMatchObject({
+      details: { failed: false, categories: 1, weights: 1, classifications: 1, boxes: 1 },
+    });
+    const filled = await sql.query<{
+      category_id: string;
+      weight_kg: string;
+      classification_code: string;
+    }>('SELECT category_id, weight_kg, classification_code FROM products WHERE id = $1', [bare.id]);
+    expect(filled.rows[0]).toEqual({
+      category_id: String(drinks),
+      weight_kg: '0.3300',
+      classification_code: '2400000',
+    });
+    const box = await sql.query<{ factor: string }>(
+      `SELECT pu.factor_to_base::text AS factor FROM product_units pu
+       JOIN uoms u ON u.id = pu.uom_id
+       WHERE pu.product_id = $1 AND u.code = 'BOX' AND pu.superseded_at IS NULL`,
+      [bare.id],
+    );
+    expect(box.rows.map((row) => Number(row.factor))).toEqual([12]);
+    const main = await sql.query<{ supplier_id: string }>(
+      'SELECT supplier_id FROM product_suppliers WHERE product_id = $1 AND is_main',
+      [bare.id],
+    );
+    expect(main.rows.map((row) => Number(row.supplier_id))).toEqual([brand.id]);
+    const added = await sql.query<{ product_id: string }>(
+      `SELECT pu.product_id FROM product_barcodes pb
+       JOIN product_units pu ON pu.id = pb.product_unit_id WHERE pb.code = '8690002770043'`,
+    );
+    expect(added.rows.map((row) => Number(row.product_id))).toEqual([cola.id]);
     expect(await sync.startNightly(actor)).toEqual({ started: false, reason: 'ALREADY_TODAY' });
 
     await http()

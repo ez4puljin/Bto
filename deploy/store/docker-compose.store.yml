@@ -101,6 +101,15 @@ services:
       - max_wal_size=2GB
       - -c
       - checkpoint_timeout=15min
+      # Every change leaves the box within minutes (ADR-0295): each finished WAL segment, and at
+      # least one every 5 minutes, is gzipped into wal-archive inside the data volume, and
+      # wal-push.sh sends it to the owner's Google Drive (encrypted) and removes it here.
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=300
+      - -c
+      - archive_command=mkdir -p /var/lib/postgresql/wal-archive && test ! -f /var/lib/postgresql/wal-archive/%f.gz && gzip -c %p > /var/lib/postgresql/wal-archive/%f.gz.part && mv /var/lib/postgresql/wal-archive/%f.gz.part /var/lib/postgresql/wal-archive/%f.gz
     # postgres 18+ images keep PGDATA under /var/lib/postgresql/18/docker; mount the parent.
     volumes: ['pg:/var/lib/postgresql']
     # Loopback only: the seed over an SSH tunnel and psql on the box. Never the LAN.

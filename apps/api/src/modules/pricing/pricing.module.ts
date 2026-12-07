@@ -4,7 +4,6 @@ import { IdentityModule } from '../identity';
 import {
   InventoryModule,
   RECEIPT_SALE_PRICES,
-  REGISTRATION_SALE_PRICE,
   SALE_PRICE_READER,
   SUPPLIER_RECEIPT_PRICES,
 } from '../inventory';
@@ -58,7 +57,6 @@ const CORE_SERVICES = [
     ...CORE_SERVICES,
     { provide: BASE_PRICE_OBSERVER, useExisting: SupplierPricingService },
     { provide: SUPPLIER_RECEIPT_PRICES, useExisting: SupplierPricingService },
-    { provide: REGISTRATION_SALE_PRICE, useExisting: SupplierPricingService },
     { provide: SUPPLIER_MARKUP_RULES, useExisting: SupplierMarkupRulesService },
     PricingUnitsHook,
     { provide: UNIT_SUPERSEDED_HOOK, useExisting: PricingUnitsHook },

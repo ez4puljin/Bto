@@ -5,11 +5,13 @@ import {
   ERKHET_LEDGER_RUN_KINDS,
   ERKHET_LEDGER_SIDES,
   ERKHET_LEDGER_STATES,
+  ERKHET_OPENING_FAILURES,
   ERKHET_OWN_DOCUMENT_CHOICES,
   ERKHET_RESOLUTIONS,
   ERKHET_RUN_STATUSES,
   ERKHET_SYNC_ISSUES,
   ERKHET_SYNC_KINDS,
+  type ErkhetOpeningDiffState,
   type ErkhetSyncIssue,
 } from '@tugeel/shared/erkhet';
 import type { SettlementGroup } from '@tugeel/shared/finance';
@@ -62,6 +64,24 @@ export interface ErkhetRunSummary {
   products: ErkhetListSummary;
   /** What the full sync did after the night's check (ADR-0277); absent before it ran. */
   auto?: ErkhetAutoSummary;
+  /** What the details' fill did after it (ADR-0291); absent before it ran. */
+  details?: ErkhetDetailsSummary;
+}
+
+/** The details' fill (ADR-0291): products touched and what each kind of detail came to. */
+export interface ErkhetDetailsSummary {
+  products: number;
+  barcodes: number;
+  categories: number;
+  weights: number;
+  classifications: number;
+  boxes: number;
+  /** Products given their supplier. */
+  suppliers: number;
+  /** Products a rule of Bto refused. */
+  refused: number;
+  failed: boolean;
+  at: string;
 }
 
 /** The full sync's outcome (ADR-0277): the counts of `ErkhetApplyResult`, or that it failed. */
@@ -130,6 +150,14 @@ export const erkhetSettings = pgTable(
     passwordSealed: text('password_sealed'),
     /** A check every night, when the sign-in is complete. */
     nightly: boolean('nightly').notNull().default(true),
+    /**
+     * The opening tie-out (ADR-0297): the day whose closing balances in Erkhet Bto's books must
+     * hold; null: no tie-out. `opening_correct` posts what differs, in the name of `opening_poster`
+     * (the person who last saved these, who must hold the right to post a journal).
+     */
+    openingDate: date('opening_date'),
+    openingCorrect: boolean('opening_correct').notNull().default(true),
+    openingPoster: userRef('opening_poster'),
     updatedBy: userRef('updated_by'),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
@@ -512,4 +540,81 @@ export const erkhetLedgerAllocations = pgTable(
     createdAt: at('created_at').notNull().defaultNow(),
   },
   (t) => [index('erkhet_ledger_allocations_party').on(t.partyRowId, t.live)],
+);
+
+/** One balance of the opening tie-out that differs (ADR-0297): signed debit − credit, scale 2. */
+export interface ErkhetOpeningDiff {
+  account: string;
+  accountName: string;
+  /** Null: the account as a whole. */
+  partyCode: string | null;
+  partyName: string | null;
+  erkhet: string;
+  bto: string;
+  state: ErkhetOpeningDiffState;
+}
+
+/** What one tie-out came to. */
+export interface ErkhetOpeningSummary {
+  date: string;
+  /** Accounts and party balances held against Erkhet's, and how many agreed. */
+  compared: number;
+  agreed: number;
+  /** Differences by what the run did with them. */
+  states: Partial<Record<ErkhetOpeningDiffState, number>>;
+  /** The correction's documents, their numbers and the amount moved (debits). */
+  documents: string[];
+  corrected: string;
+  /** Erkhet's own trial balance does not balance by this much (debit − credit). */
+  erkhetImbalance: string;
+  /** The first differences, largest first; `truncated` when there were more. */
+  diffs: ErkhetOpeningDiff[];
+  truncated: boolean;
+}
+
+/**
+ * One run of the opening tie-out (ADR-0297): reads Erkhet's balances of the day, holds Bto's books
+ * of the same day against them and posts what differs, dated that day. One waits or runs at a time;
+ * the night's is once a day.
+ */
+export const erkhetOpeningRuns = pgTable(
+  'erkhet_opening_runs',
+  {
+    id: id(),
+    status: text('status', { enum: ERKHET_RUN_STATUSES }).notNull().default('QUEUED'),
+    trigger: text('trigger', { enum: ERKHET_RUN_TRIGGERS }).notNull(),
+    businessDay: date('business_day').notNull(),
+    activeSlot: smallint('active_slot'),
+    /** The day held, as the settings named it when the run was asked for. */
+    openingDate: date('opening_date').notNull(),
+    /** Post the corrections; false: only look. */
+    correct: boolean('correct').notNull(),
+    startedBy: userRef('started_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    startedAt: at('started_at'),
+    finishedAt: at('finished_at'),
+    failure: text('failure', { enum: ERKHET_OPENING_FAILURES }),
+    failureDetail: jsonb('failure_detail').$type<Record<string, string>>(),
+    summary: jsonb('summary').$type<ErkhetOpeningSummary>(),
+  },
+  (t) => [
+    check('erkhet_opening_runs_status', sql`${t.status} IN (${inList(ERKHET_RUN_STATUSES)})`),
+    check('erkhet_opening_runs_trigger', sql`${t.trigger} IN (${inList(ERKHET_RUN_TRIGGERS)})`),
+    check(
+      'erkhet_opening_runs_failure',
+      sql`(${t.failure} IS NOT NULL) = (${t.status} = 'FAILED') AND (${t.failure} IS NULL OR ${t.failure} IN (${inList(ERKHET_OPENING_FAILURES)}))`,
+    ),
+    check(
+      'erkhet_opening_runs_slot',
+      sql`(${t.activeSlot} IS NOT NULL) = (${t.status} IN ('QUEUED', 'RUNNING')) AND coalesce(${t.activeSlot}, 1) = 1`,
+    ),
+    check(
+      'erkhet_opening_runs_done',
+      sql`${t.status} <> 'DONE' OR (${t.summary} IS NOT NULL AND ${t.finishedAt} IS NOT NULL)`,
+    ),
+    uniqueIndex('erkhet_opening_runs_one_active').on(t.activeSlot),
+    uniqueIndex('erkhet_opening_runs_nightly_day')
+      .on(t.businessDay)
+      .where(sql`${t.trigger} = 'NIGHTLY'`),
+  ],
 );

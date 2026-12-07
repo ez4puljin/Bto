@@ -16514,71 +16514,6 @@
         ]
       }
     },
-    "/api/v1/pricing/supplier-rules/{supplierId}/preview": {
-      "get": {
-        "operationId": "SupplierPricing_preview",
-        "parameters": [
-          {
-            "name": "supplierId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "categoryId",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "purchasePrice",
-            "required": true,
-            "in": "query",
-            "description": "The supplier's invoice price of one base unit",
-            "schema": {
-              "pattern": "^\\d{1,10}(\\.\\d{1,2})?$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SupplierRulePreviewDto"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "RFC 9457 problem details",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "The registration form's preview (ADR-0287 #3): selling prices only, no stored cost.",
-        "tags": [
-          "pricing"
-        ]
-      }
-    },
     "/api/v1/pricing/supplier-rules/{supplierId}/reprice": {
       "post": {
         "operationId": "SupplierPricing_reprice",
@@ -37935,6 +37870,61 @@
         ]
       }
     },
+    "/api/v1/pos/cashiers/{userId}/senior": {
+      "put": {
+        "operationId": "PosCashiers_setSenior",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosCashierSeniorRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosCashier"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/cashiers/{userId}/status": {
       "put": {
         "operationId": "PosCashiers_setStatus",
@@ -41063,6 +41053,54 @@
           }
         ],
         "summary": "ADR-0270: a code typed at a till for a void, taken once; answers whose it was, or\n`POS_APPROVAL_CODE_INVALID`. `ApprovalCodeConsumedWire` of @tugeel/shared/pos.",
+        "tags": [
+          "pos-sync"
+        ]
+      }
+    },
+    "/api/v1/pos/sync/approval-codes/issue": {
+      "post": {
+        "operationId": "PosSync_issueApprovalCode",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCodeIssueDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "ADR-0294: a senior cashier's one-minute code in force, for the till's own menu; `FORBIDDEN`\nfor anyone not shown codes. `ApprovalCodeIssuedWire` of @tugeel/shared/pos.",
         "tags": [
           "pos-sync"
         ]
@@ -53687,6 +53725,16 @@
       "post": {
         "operationId": "Erkhet_start",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErkhetStartRun"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "",
@@ -54283,6 +54331,134 @@
           }
         ],
         "summary": "Where copied transactions open in Erkhet: an address, nothing of Erkhet's. The customer and\nsupplier ledgers show it, so it asks their right.",
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
+    "/api/v1/erkhet/opening": {
+      "get": {
+        "operationId": "ErkhetOpening_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetOpeningOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
+    "/api/v1/erkhet/opening/settings": {
+      "patch": {
+        "operationId": "ErkhetOpening_updateSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErkhetOpeningSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetOpeningOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
+    "/api/v1/erkhet/opening/runs": {
+      "post": {
+        "operationId": "ErkhetOpening_start",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErkhetOpeningStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetOpeningStart"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "erkhet"
         ]
@@ -68773,12 +68949,6 @@
             "items": {
               "$ref": "#/components/schemas/RegistrationImageRequest"
             }
-          },
-          "purchasePrice": {
-            "type": "string",
-            "nullable": true,
-            "pattern": "^\\d{1,10}(\\.\\d{1,2})?$",
-            "description": "The supplier's invoice price of one base unit (MNT); with the supplier's price rule the product is priced and completed at once (ADR-0287)"
           }
         },
         "required": [
@@ -68803,17 +68973,12 @@
           },
           "name": {
             "type": "string"
-          },
-          "priced": {
-            "type": "boolean",
-            "description": "The supplier's price rule priced and completed the product"
           }
         },
         "required": [
           "productId",
           "sku",
-          "name",
-          "priced"
+          "name"
         ]
       },
       "ReceiptSummary": {
@@ -76620,50 +76785,6 @@
           "expectedEventId",
           "price",
           "reason"
-        ]
-      },
-      "SupplierRulePreviewDto": {
-        "type": "object",
-        "properties": {
-          "configured": {
-            "type": "boolean",
-            "description": "A line of the supplier covers the category"
-          },
-          "scope": {
-            "nullable": true,
-            "enum": [
-              "ALL",
-              "CATEGORY",
-              "PRODUCT"
-            ],
-            "type": "string"
-          },
-          "warehousePrice": {
-            "type": "string",
-            "nullable": true,
-            "description": "Whole MNT per base unit"
-          },
-          "retailPrice": {
-            "type": "string",
-            "nullable": true
-          },
-          "retailBulkPrice": {
-            "type": "string",
-            "nullable": true
-          },
-          "retailBulkMinQty": {
-            "type": "string",
-            "nullable": true,
-            "description": "Base units"
-          }
-        },
-        "required": [
-          "configured",
-          "scope",
-          "warehousePrice",
-          "retailPrice",
-          "retailBulkPrice",
-          "retailBulkMinQty"
         ]
       },
       "SupplierRepriceResultDto": {
@@ -99634,6 +99755,14 @@
             "type": "boolean",
             "description": "Holds pos.till.supervise: may approve at a till"
           },
+          "senior": {
+            "type": "boolean",
+            "description": "Holds pos.approval.codes: «Ахлах касс», shown the void code"
+          },
+          "seniorByPosition": {
+            "type": "boolean",
+            "description": "The position gives pos.approval.codes (the tick cannot take it)"
+          },
           "tillIds": {
             "description": "The tills the cashier works; empty: every till",
             "type": "array",
@@ -99654,6 +99783,8 @@
           "failedCount",
           "lockedUntil",
           "supervisor",
+          "senior",
+          "seniorByPosition",
           "tillIds"
         ]
       },
@@ -99693,6 +99824,18 @@
         },
         "required": [
           "tillIds"
+        ]
+      },
+      "PosCashierSeniorRequest": {
+        "type": "object",
+        "properties": {
+          "senior": {
+            "type": "boolean",
+            "description": "«Ахлах касс»: the cashier's own pos.approval.codes (ADR-0294)"
+          }
+        },
+        "required": [
+          "senior"
         ]
       },
       "PosCashierStatusRequest": {
@@ -102978,6 +103121,18 @@
           "code",
           "tillCode",
           "purpose"
+        ]
+      },
+      "ApprovalCodeIssueDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "userId"
         ]
       },
       "PosCreditCheckRequest": {
@@ -119292,6 +119447,63 @@
           "at"
         ]
       },
+      "ErkhetDetailsSummary": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "number",
+            "description": "Products that took something"
+          },
+          "barcodes": {
+            "type": "number",
+            "description": "Barcodes added"
+          },
+          "categories": {
+            "type": "number",
+            "description": "Products filed under Erkhet's category"
+          },
+          "weights": {
+            "type": "number",
+            "description": "Weights filled"
+          },
+          "classifications": {
+            "type": "number",
+            "description": "e-Barimt classifications filled"
+          },
+          "boxes": {
+            "type": "number",
+            "description": "Boxes added"
+          },
+          "suppliers": {
+            "type": "number",
+            "description": "Products given their supplier"
+          },
+          "refused": {
+            "type": "number",
+            "description": "Products a rule of Bto refused"
+          },
+          "failed": {
+            "type": "boolean",
+            "description": "The fill stopped on an error"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "products",
+          "barcodes",
+          "categories",
+          "weights",
+          "classifications",
+          "boxes",
+          "suppliers",
+          "refused",
+          "failed",
+          "at"
+        ]
+      },
       "ErkhetRunSummary": {
         "type": "object",
         "properties": {
@@ -119306,6 +119518,14 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ErkhetAutoSummary"
+              }
+            ]
+          },
+          "details": {
+            "description": "What the details fill did after the full sync (ADR-0291)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetDetailsSummary"
               }
             ]
           }
@@ -119440,6 +119660,15 @@
           "latest",
           "failed"
         ]
+      },
+      "ErkhetStartRun": {
+        "type": "object",
+        "properties": {
+          "full": {
+            "type": "boolean",
+            "description": "Bring Bto to Erkhet after the check, as the night's does"
+          }
+        }
       },
       "ErkhetCustomerPlan": {
         "type": "object",
@@ -120475,6 +120704,319 @@
           "key",
           "url",
           "exact"
+        ]
+      },
+      "ErkhetOpeningDiff": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true
+          },
+          "erkhet": {
+            "type": "string",
+            "description": "Erkhet's balance, debit − credit"
+          },
+          "bto": {
+            "type": "string",
+            "description": "Bto's balance before the run, debit − credit"
+          },
+          "state": {
+            "enum": [
+              "CORRECTED",
+              "FOUND",
+              "NO_PARTY",
+              "NO_ACCOUNT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "accountName",
+          "partyCode",
+          "partyName",
+          "erkhet",
+          "bto",
+          "state"
+        ]
+      },
+      "ErkhetOpeningSummary": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "compared": {
+            "type": "number"
+          },
+          "agreed": {
+            "type": "number"
+          },
+          "states": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "corrected": {
+            "type": "string"
+          },
+          "erkhetImbalance": {
+            "type": "string"
+          },
+          "diffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErkhetOpeningDiff"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "compared",
+          "agreed",
+          "states",
+          "documents",
+          "corrected",
+          "erkhetImbalance",
+          "diffs",
+          "truncated"
+        ]
+      },
+      "ErkhetOpeningRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "DONE",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "trigger": {
+            "enum": [
+              "MANUAL",
+              "NIGHTLY"
+            ],
+            "type": "string"
+          },
+          "openingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "startedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "failure": {
+            "nullable": true,
+            "enum": [
+              "NOT_CONFIGURED",
+              "KEY_UNREADABLE",
+              "LOGIN_FAILED",
+              "COMPANY_UNREACHABLE",
+              "UNREACHABLE",
+              "TIMEOUT",
+              "UNEXPECTED_ANSWER",
+              "UNEXPECTED_FILE",
+              "INTERRUPTED",
+              "INTERNAL",
+              "UNEXPECTED_REPORT",
+              "NO_POSTER",
+              "POSTING_REFUSED"
+            ],
+            "type": "string"
+          },
+          "failureDetail": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "summary": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "trigger",
+          "openingDate",
+          "correct",
+          "startedBy",
+          "createdAt",
+          "finishedAt",
+          "failure",
+          "failureDetail",
+          "summary"
+        ]
+      },
+      "ErkhetOpeningOverview": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "openingDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "defaultDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "correct": {
+            "type": "boolean",
+            "description": "The night's run posts what differs"
+          },
+          "poster": {
+            "type": "string",
+            "nullable": true
+          },
+          "nightly": {
+            "type": "boolean"
+          },
+          "active": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningRun"
+              }
+            ]
+          },
+          "latest": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningRun"
+              }
+            ]
+          },
+          "failed": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningRun"
+              }
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "openingDate",
+          "defaultDate",
+          "correct",
+          "poster",
+          "nightly",
+          "active",
+          "latest",
+          "failed"
+        ]
+      },
+      "ErkhetOpeningSettingsUpdate": {
+        "type": "object",
+        "properties": {
+          "correct": {
+            "type": "boolean",
+            "description": "The night's run posts what differs"
+          },
+          "openingDate": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 10,
+            "format": "date"
+          }
+        }
+      },
+      "ErkhetOpeningStartRequest": {
+        "type": "object",
+        "properties": {
+          "correct": {
+            "type": "boolean",
+            "description": "Post what differs; false: only look"
+          }
+        },
+        "required": [
+          "correct"
+        ]
+      },
+      "ErkhetOpeningStart": {
+        "type": "object",
+        "properties": {
+          "started": {
+            "type": "boolean"
+          },
+          "refusal": {
+            "nullable": true,
+            "enum": [
+              "NOT_CONFIGURED",
+              "RUNNING"
+            ],
+            "type": "string"
+          },
+          "run": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetOpeningRun"
+              }
+            ]
+          }
+        },
+        "required": [
+          "started",
+          "refusal",
+          "run"
         ]
       },
       "ErxesSettings": {

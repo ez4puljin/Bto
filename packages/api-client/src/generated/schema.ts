@@ -4202,23 +4202,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/pricing/supplier-rules/{supplierId}/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The registration form's preview (ADR-0287 #3): selling prices only, no stored cost. */
-        get: operations["SupplierPricing_preview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/pricing/supplier-rules/{supplierId}/reprice": {
         parameters: {
             query?: never;
@@ -9469,6 +9452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos/cashiers/{userId}/senior": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PosCashiers_setSenior"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pos/cashiers/{userId}/status": {
         parameters: {
             query?: never;
@@ -10210,6 +10209,26 @@ export interface paths {
          *     `POS_APPROVAL_CODE_INVALID`. `ApprovalCodeConsumedWire` of @tugeel/shared/pos.
          */
         post: operations["PosSync_consumeApprovalCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/sync/approval-codes/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * ADR-0294: a senior cashier's one-minute code in force, for the till's own menu; `FORBIDDEN`
+         *     for anyone not shown codes. `ApprovalCodeIssuedWire` of @tugeel/shared/pos.
+         */
+        post: operations["PosSync_issueApprovalCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13587,6 +13606,54 @@ export interface paths {
         get: operations["ErkhetLedger_links"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erkhet/opening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ErkhetOpening_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erkhet/opening/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["ErkhetOpening_updateSettings"];
+        trace?: never;
+    };
+    "/api/v1/erkhet/opening/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ErkhetOpening_start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17781,15 +17848,11 @@ export interface components {
             fixedBinCode?: string | null;
             /** @description The first becomes the primary photo */
             images: components["schemas"]["RegistrationImageRequest"][];
-            /** @description The supplier's invoice price of one base unit (MNT); with the supplier's price rule the product is priced and completed at once (ADR-0287) */
-            purchasePrice?: string | null;
         };
         RegisteredProduct: {
             productId: number;
             sku: string;
             name: string;
-            /** @description The supplier's price rule priced and completed the product */
-            priced: boolean;
         };
         ReceiptSummary: {
             id: number;
@@ -20173,18 +20236,6 @@ export interface components {
             expectedEventId: number | null;
             price: string;
             reason: string;
-        };
-        SupplierRulePreviewDto: {
-            /** @description A line of the supplier covers the category */
-            configured: boolean;
-            /** @enum {string|null} */
-            scope: "ALL" | "CATEGORY" | "PRODUCT" | null;
-            /** @description Whole MNT per base unit */
-            warehousePrice: string | null;
-            retailPrice: string | null;
-            retailBulkPrice: string | null;
-            /** @description Base units */
-            retailBulkMinQty: string | null;
         };
         SupplierRepriceResultDto: {
             changed: number;
@@ -26702,6 +26753,10 @@ export interface components {
             lockedUntil: string | null;
             /** @description Holds pos.till.supervise: may approve at a till */
             supervisor: boolean;
+            /** @description Holds pos.approval.codes: «Ахлах касс», shown the void code */
+            senior: boolean;
+            /** @description The position gives pos.approval.codes (the tick cannot take it) */
+            seniorByPosition: boolean;
             /** @description The tills the cashier works; empty: every till */
             tillIds: number[];
         };
@@ -26717,6 +26772,10 @@ export interface components {
         PosCashierTills: {
             /** @description The tills the cashier works; empty: every till */
             tillIds: number[];
+        };
+        PosCashierSeniorRequest: {
+            /** @description «Ахлах касс»: the cashier's own pos.approval.codes (ADR-0294) */
+            senior: boolean;
         };
         PosCashierStatusRequest: {
             /** @enum {string} */
@@ -27683,6 +27742,9 @@ export interface components {
             code: string;
             tillCode: string;
             purpose: string;
+        };
+        ApprovalCodeIssueDto: {
+            userId: number;
         };
         PosCreditCheckRequest: {
             customerId: number;
@@ -32155,11 +32217,35 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        ErkhetDetailsSummary: {
+            /** @description Products that took something */
+            products: number;
+            /** @description Barcodes added */
+            barcodes: number;
+            /** @description Products filed under Erkhet's category */
+            categories: number;
+            /** @description Weights filled */
+            weights: number;
+            /** @description e-Barimt classifications filled */
+            classifications: number;
+            /** @description Boxes added */
+            boxes: number;
+            /** @description Products given their supplier */
+            suppliers: number;
+            /** @description Products a rule of Bto refused */
+            refused: number;
+            /** @description The fill stopped on an error */
+            failed: boolean;
+            /** Format: date-time */
+            at: string;
+        };
         ErkhetRunSummary: {
             customers: components["schemas"]["ErkhetListSummary"];
             products: components["schemas"]["ErkhetListSummary"];
             /** @description What the full sync did after the night's check (ADR-0277) */
             auto?: components["schemas"]["ErkhetAutoSummary"];
+            /** @description What the details fill did after the full sync (ADR-0291) */
+            details?: components["schemas"]["ErkhetDetailsSummary"];
         };
         ErkhetRun: {
             id: number;
@@ -32188,6 +32274,10 @@ export interface components {
             latest: components["schemas"]["ErkhetRun"] | null;
             /** @description A later check that failed */
             failed: components["schemas"]["ErkhetRun"] | null;
+        };
+        ErkhetStartRun: {
+            /** @description Bring Bto to Erkhet after the check, as the night's does */
+            full?: boolean;
         };
         ErkhetCustomerPlan: {
             categoryId: number;
@@ -32476,6 +32566,83 @@ export interface components {
             url: string;
             /** @description false: the journal list of that day, not the transaction itself */
             exact: boolean;
+        };
+        ErkhetOpeningDiff: {
+            account: string;
+            accountName: string;
+            partyCode: string | null;
+            partyName: string | null;
+            /** @description Erkhet's balance, debit − credit */
+            erkhet: string;
+            /** @description Bto's balance before the run, debit − credit */
+            bto: string;
+            /** @enum {string} */
+            state: "CORRECTED" | "FOUND" | "NO_PARTY" | "NO_ACCOUNT";
+        };
+        ErkhetOpeningSummary: {
+            /** Format: date */
+            date: string;
+            compared: number;
+            agreed: number;
+            states: {
+                [key: string]: number;
+            };
+            documents: string[];
+            corrected: string;
+            erkhetImbalance: string;
+            diffs: components["schemas"]["ErkhetOpeningDiff"][];
+            truncated: boolean;
+        };
+        ErkhetOpeningRun: {
+            id: number;
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+            /** @enum {string} */
+            trigger: "MANUAL" | "NIGHTLY";
+            /** Format: date */
+            openingDate: string;
+            correct: boolean;
+            startedBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @enum {string|null} */
+            failure: "NOT_CONFIGURED" | "KEY_UNREADABLE" | "LOGIN_FAILED" | "COMPANY_UNREACHABLE" | "UNREACHABLE" | "TIMEOUT" | "UNEXPECTED_ANSWER" | "UNEXPECTED_FILE" | "INTERRUPTED" | "INTERNAL" | "UNEXPECTED_REPORT" | "NO_POSTER" | "POSTING_REFUSED" | null;
+            failureDetail: {
+                [key: string]: string;
+            } | null;
+            summary: components["schemas"]["ErkhetOpeningSummary"] | null;
+        };
+        ErkhetOpeningOverview: {
+            configured: boolean;
+            /** Format: date */
+            openingDate: string | null;
+            /** Format: date */
+            defaultDate: string;
+            /** @description The night's run posts what differs */
+            correct: boolean;
+            poster: string | null;
+            nightly: boolean;
+            active: components["schemas"]["ErkhetOpeningRun"] | null;
+            latest: components["schemas"]["ErkhetOpeningRun"] | null;
+            failed: components["schemas"]["ErkhetOpeningRun"] | null;
+        };
+        ErkhetOpeningSettingsUpdate: {
+            /** @description The night's run posts what differs */
+            correct?: boolean;
+            /** Format: date */
+            openingDate?: string;
+        };
+        ErkhetOpeningStartRequest: {
+            /** @description Post what differs; false: only look */
+            correct: boolean;
+        };
+        ErkhetOpeningStart: {
+            started: boolean;
+            /** @enum {string|null} */
+            refusal: "NOT_CONFIGURED" | "RUNNING" | null;
+            run: components["schemas"]["ErkhetOpeningRun"] | null;
         };
         ErxesSettings: {
             baseUrl: string;
@@ -44493,40 +44660,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BasePriceEvent"][];
-                };
-            };
-            /** @description RFC 9457 problem details */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    SupplierPricing_preview: {
-        parameters: {
-            query: {
-                categoryId: number;
-                /** @description The supplier's invoice price of one base unit */
-                purchasePrice: string;
-            };
-            header?: never;
-            path: {
-                supplierId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SupplierRulePreviewDto"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -57227,6 +57360,40 @@ export interface operations {
             };
         };
     };
+    PosCashiers_setSenior: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosCashierSeniorRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosCashier"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     PosCashiers_setStatus: {
         parameters: {
             query?: never;
@@ -58959,6 +59126,40 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ApprovalCodeConsumeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosSync_issueApprovalCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalCodeIssueDto"];
             };
         };
         responses: {
@@ -65946,7 +66147,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErkhetStartRun"];
+            };
+        };
         responses: {
             202: {
                 headers: {
@@ -66275,6 +66480,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErkhetLedgerLink"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetOpening_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetOpeningOverview"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetOpening_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErkhetOpeningSettingsUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetOpeningOverview"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetOpening_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErkhetOpeningStartRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetOpeningStart"];
                 };
             };
             /** @description RFC 9457 problem details */

@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { PAGE_RULES } from '@/lib/print-format';
 import { DaySummarySlip, TestSlip } from './day-summary-slip';
-import { type PrintJob, PrintContext } from './print-context';
+import { PriceLabelSlip } from './price-label-slip';
+import { type PriceLabelPrint, type PrintJob, PrintContext } from './print-context';
 import type { ShiftClosePrint } from '../shift-close';
 import { ShiftCloseSlip } from './shift-close-slip';
 import { RECEIPT_PRINT_WIDTH, useReceiptLayout } from '../receipt-layout';
@@ -50,6 +51,10 @@ export function PrintProvider({ children }: { children: ReactNode }) {
     (tillName: string, printedAt: string) => send({ kind: 'test', tillName, printedAt }),
     [send],
   );
+  const printPriceLabel = useCallback(
+    (label: PriceLabelPrint, printedAt: string) => send({ kind: 'priceLabel', label, printedAt }),
+    [send],
+  );
   useEffect(() => {
     if (!job) return;
     const frame = window.requestAnimationFrame(() => {
@@ -60,8 +65,8 @@ export function PrintProvider({ children }: { children: ReactNode }) {
     return () => window.cancelAnimationFrame(frame);
   }, [job]);
   const value = useMemo(
-    () => ({ print, printDaySummary, printShiftClose, printTest }),
-    [print, printDaySummary, printShiftClose, printTest],
+    () => ({ print, printDaySummary, printShiftClose, printTest, printPriceLabel }),
+    [print, printDaySummary, printShiftClose, printTest, printPriceLabel],
   );
   const current = job?.job ?? null;
   const receipt = current?.kind === 'receipt' ? current.printable : null;
@@ -106,6 +111,8 @@ export function PrintProvider({ children }: { children: ReactNode }) {
             <ShiftCloseSlip data={current.data} printedAt={current.printedAt} />
           ) : current?.kind === 'test' ? (
             <TestSlip tillName={current.tillName} printedAt={current.printedAt} />
+          ) : current?.kind === 'priceLabel' ? (
+            <PriceLabelSlip label={current.label} printedAt={current.printedAt} />
           ) : null}
         </div>,
         document.body,

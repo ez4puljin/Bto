@@ -108,6 +108,55 @@ COMPOSE=(compose_mute)
 start_stack
 expect "no list, one plain start" "$(cat "$BTO_DEPLOY_STATE/ups-mute")" "up -d --wait"
 
+# --- the door left alone when nothing it serves changed (ADR-0298) -----------------------------
+# Fakes: the running door «web-1»; what it serves and its settings come from files the cases edit.
+FAKE=$BTO_DEPLOY_STATE/fake
+mkdir -p "$FAKE"
+printf 'caddy A\n' >"$FAKE/caddyfile"
+docker_fake() {
+  case "$1" in
+    inspect) cat "$FAKE/running-hash" ;;
+    exec)
+      case "$*" in
+        *Caddyfile*) cat "$FAKE/running-caddyfile" ;;
+        *) cat "$FAKE/running-pages" ;;
+      esac
+      ;;
+    run) cat "$FAKE/built-pages" ;;
+  esac
+}
+compose_door() {
+  case "$1" in
+    ps) echo web-1 ;;
+    config) echo "web $(cat "$FAKE/wanted-hash")" ;;
+    up) shift; echo "up $*" >>"$BTO_DEPLOY_STATE/door-ups" ;;
+  esac
+}
+DOCKER=(docker_fake)
+COMPOSE=(compose_door)
+same_door() {
+  echo h1 >"$FAKE/wanted-hash"; echo h1 >"$FAKE/running-hash"
+  printf 'caddy A\n' >"$FAKE/running-caddyfile"
+  echo "$(printf 'p%.0s' {1..64})" >"$FAKE/running-pages"; cp "$FAKE/running-pages" "$FAKE/built-pages"
+}
+door() { if door_unchanged web img "$FAKE/caddyfile"; then echo same; else echo replace; fi; }
+same_door
+expect "same pages, file and settings: the door stays" "$(door)" "same"
+same_door; echo "$(printf 'q%.0s' {1..64})" >"$FAKE/built-pages"
+expect "new pages: the door is replaced" "$(door)" "replace"
+same_door; printf 'caddy B\n' >"$FAKE/running-caddyfile"
+expect "a changed Caddyfile: the door is replaced" "$(door)" "replace"
+same_door; echo h2 >"$FAKE/wanted-hash"
+expect "changed settings: the door is replaced" "$(door)" "replace"
+same_door; : >"$FAKE/running-pages"; : >"$FAKE/built-pages"
+expect "pages that cannot be read: the door is replaced" "$(door)" "replace"
+same_door; cp deploy/store/Caddyfile.store "$FAKE/running-caddyfile"
+: >"$BTO_DEPLOY_STATE/door-ups"
+open_door
+expect "an unchanged door is not started again" "$(wc -l <"$BTO_DEPLOY_STATE/door-ups" | tr -d ' ')" "0"
+open_door --force-recreate
+expect "the way back always replaces the door" "$(cat "$BTO_DEPLOY_STATE/door-ups")" "up -d --no-deps --wait --timeout 2 --force-recreate web"
+
 rm -rf -- "${BTO_DEPLOY_STATE:?}" "${BIN:?}"
 echo
 if [ "$FAILS" -gt 0 ]; then echo "$FAILS failed"; exit 1; fi

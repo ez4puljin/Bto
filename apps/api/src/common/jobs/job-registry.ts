@@ -44,13 +44,18 @@ declare module './job-catalog' {
     /** Every 15 minutes: the daily sales totals of the management reports (ADR-0108 #6). */
     'reporting.refresh': ScheduledPayload;
     /** One check of Erkhet's customers and items against Bto's (ADR-0203 #5). */
-    'erkhet.sync': { runId: number };
+    /** `full`: a check started by «Бүгдийг тааруулах» brings Bto to Erkhet as the night's does. */
+    'erkhet.sync': { runId: number; full?: boolean };
     /** Nights: starts the day's Erkhet check when its sign-in is saved (ADR-0203 #5). */
     'erkhet.nightly': ScheduledPayload;
     /** One run of the copy of Erkhet's receivable and payable transactions (ADR-0219). */
     'erkhet.ledger': { runId: number };
     /** Nights: keeps Bto's books up with Erkhet once the copy was posted (ADR-0219 #7). */
     'erkhet.ledgerNightly': ScheduledPayload;
+    /** One run of the opening tie-out with Erkhet's closing balances (ADR-0297). */
+    'erkhet.opening': { runId: number };
+    /** Nights: the opening tie-out, after the check of 04:40 (ADR-0297). */
+    'erkhet.openingNightly': ScheduledPayload;
     /** Every minute: the new deals of erxes's ticked pipelines as draft orders (ADR-0218 #8). */
     'erxes.pull': ScheduledPayload;
     /** One read of Erkhet's balances by location through erxes (ADR-0221). */
@@ -119,6 +124,17 @@ const BTO_JOB_QUEUES = {
     deleteAfterSeconds: 7 * 86_400,
   },
   'erkhet.ledgerNightly': scheduledQueue(),
+  // ADR-0297: Erkhet writes each of the two balance reports for minutes; one run at a time, never
+  // retried (the next night or «Шалгах» runs again from the start).
+  'erkhet.opening': {
+    policy: 'exclusive',
+    retryLimit: 0,
+    expireInSeconds: 3_600,
+    heartbeatSeconds: 60,
+    retentionSeconds: 7 * 86_400,
+    deleteAfterSeconds: 7 * 86_400,
+  },
+  'erkhet.openingNightly': scheduledQueue(),
   // Every minute, one run at a time. No retry: the next minute reads what this one missed, and a
   // run not started within ten minutes is dropped.
   'erxes.pull': {

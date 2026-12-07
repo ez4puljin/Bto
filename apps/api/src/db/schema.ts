@@ -313,6 +313,7 @@ export {
   erkhetLedgerRuns,
   erkhetLedgerSettings,
   erkhetLedgerTrs,
+  erkhetOpeningRuns,
   erkhetSettings,
   erkhetSyncItems,
   erkhetSyncRuns,

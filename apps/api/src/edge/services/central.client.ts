@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import type { RelayClaimResponse, RelayResultResponse, RelayResultWire } from '@tugeel/shared/mn';
 import type {
   ApprovalCodeConsumedWire,
+  ApprovalCodeIssuedWire,
+  ApprovalCodeIssueWire,
   ApprovalCodeConsumeWire,
   CreditCheckRequestWire,
   CreditCheckResponseWire,
@@ -97,6 +99,14 @@ export class CentralClient {
       request,
       timeoutMs,
     );
+  }
+
+  /** ADR-0294: a senior cashier's code in force, issued by the centre for the till's menu. */
+  issueApprovalCode(
+    request: ApprovalCodeIssueWire,
+    timeoutMs: number,
+  ): Promise<ApprovalCodeIssuedWire> {
+    return this.call<ApprovalCodeIssuedWire>('POST', '/approval-codes/issue', request, timeoutMs);
   }
 
   /** ADR-0185: one wholesale receipt operation for the store PosAPI, or none. */

@@ -111,7 +111,7 @@ export class ErkhetSyncService {
    * outlived its time was interrupted and is closed first. 409 ERKHET_NOT_CONFIGURED without a
    * complete sign-in, 409 ERKHET_SYNC_RUNNING while another is under way.
    */
-  async start(actor: Actor, trigger: ErkhetRunTrigger): Promise<ErkhetRun> {
+  async start(actor: Actor, trigger: ErkhetRunTrigger, full = false): Promise<ErkhetRun> {
     const saved = await this.settings.saved();
     if (saved.account === null) {
       throw new AppError('ERKHET_NOT_CONFIGURED', "Erkhet's sign-in is not saved", {
@@ -134,7 +134,7 @@ export class ErkhetSyncService {
         await this.jobs.enqueue(
           tx,
           'erkhet.sync',
-          { runId: created.id },
+          full ? { runId: created.id, full } : { runId: created.id },
           { singletonKey: `erkhet-${created.id}` },
         );
         return created;

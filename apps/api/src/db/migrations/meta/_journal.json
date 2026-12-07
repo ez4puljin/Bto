@@ -1079,6 +1079,13 @@
       "when": 1796450090554,
       "tag": "0159_pos_qpay",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1796586778725,
+      "tag": "0160_erkhet_opening_tieout",
+      "breakpoints": true
     }
   ]
 }

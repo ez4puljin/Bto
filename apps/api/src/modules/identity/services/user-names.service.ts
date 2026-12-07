@@ -205,4 +205,19 @@ export class UserNamesService {
       );
     return new Set([...rows, ...own].map((row) => row.userId));
   }
+
+  /** Of these users, those who hold a permission through their position (a role), not on their own. */
+  async positionHoldersOf(
+    permission: Permission,
+    userIds: readonly number[],
+  ): Promise<Set<number>> {
+    const ids = [...new Set(userIds)];
+    if (ids.length === 0) return new Set();
+    const rows = await this.db
+      .selectDistinct({ userId: userRoles.userId })
+      .from(userRoles)
+      .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
+      .where(and(inArray(userRoles.userId, ids), eq(rolePermissions.permissionCode, permission)));
+    return new Set(rows.map((row) => row.userId));
+  }
 }

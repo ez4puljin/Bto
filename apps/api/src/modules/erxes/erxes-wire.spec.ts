@@ -383,6 +383,14 @@ describe('the queries as erxes takes them', () => {
     );
   });
 
+  it("asks a range's stage and parties whole: erxes types them JSON on a list item", () => {
+    const { selection } = DEAL_RANGE[0] as QueryShape;
+    expect(selection.stage).toBe(true);
+    expect(selection.customers).toBe(true);
+    expect(selection.companies).toBe(true);
+    expect(selection._id).toBe(true);
+  });
+
   it('asks no register number of a company', () => {
     const companies = (DEAL_DETAIL[0] as QueryShape).selection.companies;
     expect(companies).not.toHaveProperty('registrationNumber');

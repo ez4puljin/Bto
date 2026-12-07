@@ -165,6 +165,24 @@ export function useDaySummary(day: string) {
   });
 }
 
+/**
+ * ADR-0294: the senior cashier's void code while its window is open, asked every two seconds so the
+ * next code shows as soon as one is used (ADR-0270).
+ */
+export function useApprovalCode(enabled: boolean) {
+  const { client } = useKiosk();
+  const { epoch } = useCredentials();
+  return useQuery({
+    queryKey: ['kiosk', epoch, 'approval-code'] as const,
+    queryFn: ({ signal }) => client.approvalCode(signal),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: 2_000,
+    retry: false,
+  });
+}
+
 /** Records the banknotes handed over; the edge's answer replaces the day's summary. */
 export function useCountDay() {
   const { client } = useKiosk();

@@ -33,6 +33,17 @@ export interface Compared {
   summary: ErkhetListSummary;
 }
 
+/** An Erkhet item and the one active Bto product it was found to be (ADR-0291). */
+export interface ErkhetPair {
+  row: ErkhetItemRow;
+  productId: number;
+}
+
+export interface ComparedProducts extends Compared {
+  /** Every item paired with one active Bto product, whatever its issue: the details' fill. */
+  pairs: ErkhetPair[];
+}
+
 export interface BtoCustomer {
   id: number;
   code: string;
@@ -110,6 +121,8 @@ export function compareCustomers(
   erkhet: readonly ErkhetCustomerRow[],
   bto: readonly BtoCustomer[],
   categoryOf: (groupName: string) => { id: number; active: boolean } | null,
+  /** The category of ADR-0296 for a group Bto has no category of; null: such customers stay out. */
+  heldBack: { id: number; active: boolean } | null = null,
 ): Compared {
   const items: FoundItem[] = [];
   const byCode = new Map(bto.map((customer) => [customer.code, customer]));
@@ -144,8 +157,9 @@ export function compareCustomers(
       }
       continue;
     }
-    const category = row.groupName ? categoryOf(row.groupName) : null;
-    if (!category?.active || !row.name) {
+    const own = row.groupName ? categoryOf(row.groupName) : null;
+    const category = own?.active ? own : heldBack?.active ? heldBack : null;
+    if (!category || !row.name) {
       items.push({ kind: 'CUSTOMER', issue: 'GROUP_NOT_TAKEN', ...side });
       continue;
     }
@@ -185,15 +199,54 @@ export function compareCustomers(
   return { items, summary: summaryOf(seen.size, active, agreed, items) };
 }
 
-/** Every lookup key the barcodes of Erkhet's items may be stored under in Bto. */
+/**
+ * Every lookup key the barcodes of Erkhet's items may be stored under in Bto, and their codes too:
+ * an old Erkhet code («26Q3285») sits on the Bto product as a barcode (ADR-0296).
+ */
 export function itemLookupKeys(erkhet: readonly ErkhetItemRow[]): string[] {
   const keys = new Set<string>();
   for (const row of erkhet) {
-    for (const code of row.barcodes) {
+    const codes = erkhetCodeAsBarcode(row.code) ? [...row.barcodes, row.code] : row.barcodes;
+    for (const code of codes) {
       for (const key of lookupCandidates(code)) keys.add(key);
     }
   }
   return [...keys];
+}
+
+/** Erkhet's code is not all digits (`26Q3285`, `25Q4002`): a code Bto keeps as a barcode. */
+export function erkhetCodeAsBarcode(code: string): boolean {
+  return code !== '' && !/^[0-9]+$/.test(code);
+}
+
+/**
+ * The Bto product that carries the item's own code as a barcode (ADR-0296): when Bto gave an Erkhet
+ * item a new code (ADR-0098), the old one, letters and all, was kept as its barcode.
+ */
+function byCodeBarcode(
+  row: ErkhetItemRow,
+  ownerOf: ReadonlyMap<string, number>,
+  byId: ReadonlyMap<number, BtoProduct>,
+): BtoProduct | undefined {
+  if (!erkhetCodeAsBarcode(row.code)) return undefined;
+  const owners = new Set<number>();
+  for (const key of lookupCandidates(row.code)) {
+    const owner = ownerOf.get(key);
+    if (owner !== undefined && byId.has(owner)) owners.add(owner);
+  }
+  return owners.size === 1 ? byId.get([...owners][0] ?? 0) : undefined;
+}
+
+/** Erkhet's side of a product row. */
+function sideOf(row: ErkhetItemRow) {
+  return {
+    ...blank,
+    erkhetCode: row.code,
+    erkhetName: row.name,
+    erkhetGroup: row.category || null,
+    erkhetBarcodes: row.barcodes.join(', ') || null,
+    erkhetPrice: row.price,
+  };
 }
 
 /**
@@ -225,24 +278,46 @@ export function compareProducts(
   bto: readonly BtoProduct[],
   ownerOf: ReadonlyMap<string, number>,
   priceOf: ReadonlyMap<number, Decimal>,
-): Compared {
+): ComparedProducts {
   const items: FoundItem[] = [];
+  const pairs: ErkhetPair[] = [];
   const byId = new Map(bto.map((product) => [product.id, product]));
   const bySku = new Map(bto.map((product) => [product.sku, product]));
   const matched = new Set<number>();
   const seen = new Set<string>();
+  /** Items without a barcode that their code does not settle: tried by name once all else paired. */
+  const unsettled: { row: ErkhetItemRow; side: ReturnType<typeof sideOf> }[] = [];
   let agreed = 0;
+  const settle = (row: ErkhetItemRow, side: ReturnType<typeof sideOf>, product: BtoProduct) => {
+    matched.add(product.id);
+    const price = priceOf.get(product.id);
+    const ours = {
+      btoId: product.id,
+      btoCode: product.sku,
+      btoName: product.name,
+      btoPrice: price ?? null,
+    };
+    if (product.status !== 'ACTIVE') {
+      items.push({ kind: 'PRODUCT', issue: 'INACTIVE_IN_BTO', ...side, ...ours });
+      return;
+    }
+    pairs.push({ row, productId: product.id });
+    if (price === undefined) {
+      items.push({ kind: 'PRODUCT', issue: 'NO_BTO_PRICE', ...side, ...ours });
+    } else if (
+      row.price !== null &&
+      row.price.gt(0) &&
+      row.price.minus(price).abs().gt(ERKHET_PRICE_TOLERANCE)
+    ) {
+      items.push({ kind: 'PRODUCT', issue: 'PRICE_DIFFERS', ...side, ...ours });
+    } else {
+      agreed += 1;
+    }
+  };
   for (const row of erkhet) {
     if (seen.has(row.code)) continue;
     seen.add(row.code);
-    const side = {
-      ...blank,
-      erkhetCode: row.code,
-      erkhetName: row.name,
-      erkhetGroup: row.category || null,
-      erkhetBarcodes: row.barcodes.join(', ') || null,
-      erkhetPrice: row.price,
-    };
+    const side = sideOf(row);
     let product: BtoProduct | undefined;
     if (row.barcodes.length > 0) {
       const owners = new Set<number>();
@@ -254,7 +329,7 @@ export function compareProducts(
       }
       // Barcodes that no Bto product carries: the item's code settles it when it can (ADR-0277),
       // else the item is missing in Bto.
-      if (owners.size === 0) product = byCode(row, bySku);
+      if (owners.size === 0) product = byCodeBarcode(row, ownerOf, byId) ?? byCode(row, bySku);
       if (owners.size === 0 && !product) {
         // What «Bto-д нэмэх» needs of Erkhet's list beyond the row's columns (ADR-0222).
         const plan = {
@@ -280,43 +355,42 @@ export function compareProducts(
       }
       if (owners.size === 1) product = byId.get([...owners][0] ?? 0);
     } else {
-      const sameCode = bySku.get(row.code);
-      product = byCode(row, bySku);
+      product = byCodeBarcode(row, ownerOf, byId) ?? byCode(row, bySku);
       if (!product) {
-        items.push({
-          kind: 'PRODUCT',
-          issue: 'NO_BARCODE',
-          ...side,
-          ...(sameCode
-            ? { btoId: sameCode.id, btoCode: sameCode.sku, btoName: sameCode.name }
-            : {}),
-        });
-        if (sameCode) matched.add(sameCode.id);
+        unsettled.push({ row, side });
         continue;
       }
     }
-    if (!product) continue;
-    matched.add(product.id);
-    const price = priceOf.get(product.id);
-    const ours = {
-      btoId: product.id,
-      btoCode: product.sku,
-      btoName: product.name,
-      btoPrice: price ?? null,
-    };
-    if (product.status !== 'ACTIVE') {
-      items.push({ kind: 'PRODUCT', issue: 'INACTIVE_IN_BTO', ...side, ...ours });
-    } else if (price === undefined) {
-      items.push({ kind: 'PRODUCT', issue: 'NO_BTO_PRICE', ...side, ...ours });
-    } else if (
-      row.price !== null &&
-      row.price.gt(0) &&
-      row.price.minus(price).abs().gt(ERKHET_PRICE_TOLERANCE)
-    ) {
-      items.push({ kind: 'PRODUCT', issue: 'PRICE_DIFFERS', ...side, ...ours });
-    } else {
-      agreed += 1;
+    if (product) settle(row, side, product);
+  }
+  // ADR-0291: an item without a barcode whose code Bto does not hold (Erkhet's «26Q…» codes became
+  // Bto's «905…», ADR-0098) is the Bto product of the same name, when exactly one product not paired
+  // yet bears it and no other such item does.
+  const nameCount = new Map<string, number>();
+  for (const { row } of unsettled) {
+    nameCount.set(nameKey(row.name), (nameCount.get(nameKey(row.name)) ?? 0) + 1);
+  }
+  const byName = new Map<string, BtoProduct | null>();
+  for (const product of bto) {
+    if (matched.has(product.id)) continue;
+    const key = nameKey(product.name);
+    byName.set(key, byName.has(key) ? null : product);
+  }
+  for (const { row, side } of unsettled) {
+    const key = nameKey(row.name);
+    const named = nameCount.get(key) === 1 ? byName.get(key) : null;
+    if (row.name && named && !matched.has(named.id)) {
+      settle(row, side, named);
+      continue;
     }
+    const sameCode = bySku.get(row.code);
+    items.push({
+      kind: 'PRODUCT',
+      issue: 'NO_BARCODE',
+      ...side,
+      ...(sameCode ? { btoId: sameCode.id, btoCode: sameCode.sku, btoName: sameCode.name } : {}),
+    });
+    if (sameCode) matched.add(sameCode.id);
   }
   let active = 0;
   for (const product of bto) {
@@ -333,5 +407,5 @@ export function compareProducts(
       btoPrice: priceOf.get(product.id) ?? null,
     });
   }
-  return { items, summary: summaryOf(seen.size, active, agreed, items) };
+  return { items, pairs, summary: summaryOf(seen.size, active, agreed, items) };
 }

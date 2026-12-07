@@ -29,6 +29,7 @@ import {
   Menu,
   ReceiptText,
   Settings,
+  ShieldCheck,
   Tag,
   Ticket,
   Undo2,
@@ -71,6 +72,7 @@ import {
 import { type ApprovalRequest, ApprovalDialog } from '../components/approval-dialog';
 import { CartTable } from '../components/cart-table';
 import { CardHistoryDialog } from '../components/card-history-dialog';
+import { ApprovalCodeDialog } from '../components/approval-code-dialog';
 import { DaySummaryDialog } from '../components/day-summary-dialog';
 import { SettingsDialog } from '../components/settings-dialog';
 import { EbarimtDialog } from '../components/ebarimt-dialog';
@@ -101,6 +103,7 @@ type Dialogs =
   | 'history'
   | 'cards'
   | 'daySummary'
+  | 'approvalCode'
   | 'settings'
   | 'quick'
   | 'price'
@@ -702,6 +705,16 @@ export function SaleScreen(props: {
                 <CalendarCheck />
                 {t('posKiosk.menu.daySummary')}
               </DropdownMenuItem>
+              {props.session.cashier.approvalCodes ? (
+                // ADR-0294: the senior cashier's one-minute void code.
+                <DropdownMenuItem
+                  className="h-11 text-[0.9375rem]"
+                  onSelect={() => setDialog('approvalCode')}
+                >
+                  <ShieldCheck />
+                  {t('posKiosk.menu.approvalCode')}
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem
                 className="h-11 text-[0.9375rem]"
                 onSelect={() => setDialog('settings')}
@@ -980,6 +993,11 @@ export function SaleScreen(props: {
       />
       <DaySummaryDialog
         open={dialog === 'daySummary'}
+        onClose={closeDialog}
+        onCloseAutoFocus={refocus}
+      />
+      <ApprovalCodeDialog
+        open={dialog === 'approvalCode'}
         onClose={closeDialog}
         onCloseAutoFocus={refocus}
       />

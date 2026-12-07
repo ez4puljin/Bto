@@ -13,6 +13,7 @@ import {
   ErkhetItemsQueryDto,
   ErkhetOverviewDto,
   ErkhetRunDto,
+  ErkhetStartRunDto,
   ErkhetSettingsDto,
   TestErkhetSettingsDto,
   toItemDto,
@@ -81,8 +82,11 @@ export class ErkhetController {
   @HttpCode(202)
   @RequirePermission(MANAGE)
   @ApiAcceptedResponse({ type: ErkhetRunDto })
-  async start(@CurrentUser() ctx: AuthContext): Promise<ErkhetRunDto> {
-    return toRunDto(await this.sync.start(ctx, 'MANUAL'));
+  async start(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: ErkhetStartRunDto,
+  ): Promise<ErkhetRunDto> {
+    return toRunDto(await this.sync.start(ctx, 'MANUAL', body.full === true));
   }
 
   @Get('sync/items')

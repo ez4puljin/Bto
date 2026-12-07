@@ -103,8 +103,7 @@ export class ProductRegistrationsController {
       homeWarehouseId: body.homeWarehouseId,
       fixedBinCode: body.fixedBinCode ?? null,
       images: body.images,
-      purchasePrice: body.purchasePrice ? new Decimal(body.purchasePrice) : null,
     });
-    return { productId: product.id, sku: product.sku, name: product.name, priced: product.priced };
+    return { productId: product.id, sku: product.sku, name: product.name };
   }
 }

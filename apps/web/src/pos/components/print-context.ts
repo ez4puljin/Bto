@@ -9,7 +9,20 @@ export type PrintJob =
   | { kind: 'receipt'; printable: EdgePrintableReceipt }
   | { kind: 'daySummary'; summary: EdgeDaySummary; printedAt: string }
   | { kind: 'shiftClose'; data: ShiftClosePrint; printedAt: string }
-  | { kind: 'test'; tillName: string; printedAt: string };
+  | { kind: 'test'; tillName: string; printedAt: string }
+  | { kind: 'priceLabel'; label: PriceLabelPrint; printedAt: string };
+
+/** A shelf price label printed from «Үнэ шалгах» (owner 2026-12-06): the base unit's prices. */
+export interface PriceLabelPrint {
+  name: string;
+  sku: string;
+  /** The base unit's name («ш»). */
+  unit: string;
+  /** One unit's supermarket price, whole MNT as the edge sends it. */
+  price: string;
+  /** From how many base units the wholesale price applies, and one unit's price at it. */
+  bulk: { qty: string; price: string } | null;
+}
 
 interface PrintContextValue {
   /** Prints the receipt now; the lottery and the QR leave the page's memory once it is printed. */
@@ -20,6 +33,8 @@ interface PrintContextValue {
   printShiftClose: (data: ShiftClosePrint, printedAt: string) => void;
   /** «Хэвлэгч шалгах»: a short slip that proves the printer prints. */
   printTest: (tillName: string, printedAt: string) => void;
+  /** «Шошго хэвлэх» in «Үнэ шалгах»: one price label on the till's printer. */
+  printPriceLabel: (label: PriceLabelPrint, printedAt: string) => void;
 }
 
 export const PrintContext = createContext<PrintContextValue | null>(null);

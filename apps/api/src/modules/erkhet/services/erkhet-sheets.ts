@@ -19,6 +19,10 @@ export interface ErkhetItemRow {
   packRatio: string | null;
   /** «Жин» as digits; null when empty or not a number. */
   weight: string | null;
+  /** «Бүт.Үйл код»; empty when the list has no such column. */
+  classification: string;
+  /** «Брэнд код»: the supplier's code; empty when none. */
+  brandCode: string;
 }
 
 /** A row of Erkhet's customer list. */
@@ -133,6 +137,8 @@ export async function readErkhetItems(data: Buffer): Promise<ErkhetItemRow[]> {
       unitName: normalizeName(cellText(row.unitName)),
       packRatio: digitsOf(row.packRatio),
       weight: digitsOf(row.weight),
+      classification: cellText(row.classification),
+      brandCode: cellText(row.brandCode),
     });
   }
   if (items.length === 0) throw new ErkhetFileError('the item list is empty');

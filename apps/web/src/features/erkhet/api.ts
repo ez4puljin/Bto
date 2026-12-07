@@ -105,7 +105,16 @@ export function useErkhetActions() {
   const queryClient = useQueryClient();
   return {
     start: useMutation({
-      mutationFn: async () => unwrap(await api.POST('/api/v1/erkhet/sync/runs')),
+      mutationFn: async () => unwrap(await api.POST('/api/v1/erkhet/sync/runs', { body: {} })),
+      onSettled: () => queryClient.invalidateQueries({ queryKey: KEYS.overview }),
+    }),
+    /**
+     * «Бүгдийг тааруулах» (ADR-0291 #5): a fresh check from Erkhet, then the night's full sync and
+     * the details' fill on it.
+     */
+    startFull: useMutation({
+      mutationFn: async () =>
+        unwrap(await api.POST('/api/v1/erkhet/sync/runs', { body: { full: true } })),
       onSettled: () => queryClient.invalidateQueries({ queryKey: KEYS.overview }),
     }),
     /**
@@ -233,4 +242,43 @@ export function erkhetKeysOf(
   rows: readonly { erkhet?: Schemas['LedgerErkhetEntry'] | null }[],
 ): string[] {
   return rows.flatMap((row) => (row.erkhet?.key ? [row.erkhet.key] : []));
+}
+
+export type ErkhetOpeningOverview = Schemas['ErkhetOpeningOverview'];
+export type ErkhetOpeningRun = Schemas['ErkhetOpeningRun'];
+export type ErkhetOpeningDiff = Schemas['ErkhetOpeningDiff'];
+
+const OPENING_KEY = ['erkhet', 'opening'] as const;
+
+/** The opening tie-out's state (ADR-0297); asked again every few seconds while a run is under way. */
+export function useErkhetOpening(enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: OPENING_KEY,
+    enabled,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/erkhet/opening', { signal })),
+    refetchInterval: (query) => (query.state.data?.active ? RUNNING_POLL_MS : false),
+  });
+}
+
+/** «Шалгах» or «Шалгаад засах»; a refusal comes back as an answer, not an error. */
+export function useErkhetOpeningStart() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: Schemas['ErkhetOpeningStartRequest']) =>
+      unwrap(await api.POST('/api/v1/erkhet/opening/runs', { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: OPENING_KEY }),
+  });
+}
+
+/** Whether the night's run corrects what differs. */
+export function useErkhetOpeningSettings() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: Schemas['ErkhetOpeningSettingsUpdate']) =>
+      unwrap(await api.PATCH('/api/v1/erkhet/opening/settings', { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: OPENING_KEY }),
+  });
 }

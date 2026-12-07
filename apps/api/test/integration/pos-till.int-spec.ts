@@ -231,6 +231,52 @@ describe('pos till tools', () => {
     expect(done.data.find((entry) => entry.id === voided.id)?.reviewedBy).toBe(checked.reviewedBy);
   });
 
+  it('shows a senior cashier their void code on the till’s menu, and only them (ADR-0294)', async () => {
+    // A cashier who is not «Ахлах касс» has no menu entry and no code.
+    let session = (await kiosk.get('/session').expect(200)).body as EdgeSession;
+    expect(session.cashier.approvalCodes).toBe(false);
+    await kiosk.get('/approval-code').expect(403);
+
+    const ticked = await store.pos.setSenior(store.cashierId, true).expect(200);
+    expect(ticked.body).toMatchObject({ senior: true, seniorByPosition: false });
+    // The supervisor's position already gives the code: shown, and the tick cannot take it.
+    const cashiers = (await store.pos.cashiers()) as {
+      userId: number;
+      senior: boolean;
+      seniorByPosition: boolean;
+    }[];
+    expect(cashiers.find((row) => row.userId === store.supervisorId)).toMatchObject({
+      senior: true,
+      seniorByPosition: true,
+    });
+
+    expect(await sync.pullOnce()).toBe('changed');
+    session = (await kiosk.get('/session').expect(200)).body as EdgeSession;
+    expect(session.cashier.approvalCodes).toBe(true);
+    const shown = (await kiosk.get('/approval-code').expect(200)).body as {
+      code: string;
+      expiresAt: string;
+    };
+    expect(shown.code).toMatch(/^[0-9]{6}$/);
+    expect((await kiosk.get('/approval-code').expect(200)).body).toMatchObject({
+      code: shown.code,
+    });
+    // The code is the senior cashier's own: a void approved by it names them.
+    const lines = [{ productUnitId: colaUnit(), qty: '1' }];
+    const ok = await voidOf(lines, { code: shown.code }).expect(200);
+    expect(ok.body).toMatchObject({ approvedByName: expect.any(String) });
+    expect(
+      ((await kiosk.get('/approval-code').expect(200)).body as { code: string }).code,
+    ).not.toBe(shown.code);
+
+    // Untick: the till stops showing the code, and the centre refuses one even before the pull.
+    await store.pos.setSenior(store.cashierId, false).expect(200);
+    await kiosk.get('/approval-code').expect(403);
+    expect(await sync.pullOnce()).toBe('changed');
+    session = (await kiosk.get('/session').expect(200)).body as EdgeSession;
+    expect(session.cashier.approvalCodes).toBe(false);
+  });
+
   it('parks baskets on their till, resumes one and cancels the other as a void', async () => {
     const first = (
       await kiosk

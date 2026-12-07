@@ -94,11 +94,14 @@ export const DEAL_RANGE: readonly QueryShape[] = [
       number: true,
       createdAt: true,
       stageId: true,
-      stage: { _id: true, name: true, pipelineId: true },
+      // A list item's stage, customers and companies are JSON scalars in erxes (checked
+      // 2026-12-07): a selection under them is refused, and cutting the refused `_id` by its name
+      // also cut the deal's own `_id`, so every deal of a range was dropped.
+      stage: true,
       userId: true,
       createdUser: USER,
-      customers: { _id: true, code: true, firstName: true, lastName: true },
-      companies: { _id: true, code: true, primaryName: true },
+      customers: true,
+      companies: true,
       productsData: true,
       amount: true,
     },
