@@ -1,4 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Decimal } from '@tugeel/shared/money';
 import { addDays, businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
@@ -950,5 +951,60 @@ describe('sales boards', () => {
         ).body as ProblemJson
       ).code,
     ).toBe('PIPELINE_TRANSFER_STAGE_NEEDS_STORE');
+  });
+
+  it('picks more than ordered only out of free stock (owner 2026-12-07)', async () => {
+    const created = await http()
+      .post('/api/v1/adjustments')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        warehouseId: wh.id,
+        reason: 'SURPLUS',
+        lines: [{ productUnitId: pcs(water), enteredQty: '10', binId: shelf, unitCost: '300' }],
+      })
+      .expect(201);
+    const adjustment = (created.body as { id: number }).id;
+    await http().post(`/api/v1/adjustments/${adjustment}/submit`).set(bearer(admin)).expect(200);
+    await http()
+      .post(`/api/v1/adjustments/${adjustment}/post`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({})
+      .expect(200);
+    const orders = salesApi(app, office);
+    // The channel's default pipeline was cleared above: name the board's pipeline.
+    const draft = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(water), qty: '2' }], { pipelineId: pipeline.id }),
+    );
+    await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200);
+    await api(admin).move(draft.id, stage('Бэлдэх').id).expect(200);
+    // Another order holds 3 of the shelf's water.
+    const otherOrder = await orders.draft(
+      orderBody(other.id, [{ productUnitId: pcs(water), qty: '3' }], { pipelineId: pipeline.id }),
+    );
+    await api(admin).move(otherOrder.id, stage('Нярав Хяналт').id).expect(200);
+    const [row] = await stockOf(water.id);
+    const free = new Decimal(row?.ws ?? '0').minus(row?.reserved ?? '0');
+    const shelfHolds = new Decimal(
+      (await stockOf(water.id)).find((entry) => entry.bin === 'A-01-01')?.on_hand ?? '0',
+    );
+    const lineId = (await orders.get(draft.id)).lines[0]?.id;
+    const pick = (qty: Decimal) =>
+      http()
+        .post(`/api/v1/sales-orders/${draft.id}/pick`)
+        .set(bearer(picker))
+        .set(idempotency())
+        .send({ lines: [{ lineId, qty: qty.toFixed(), binId: shelf }] });
+    // The 2 ordered are reserved; one more than what is free would take another's reservation.
+    const most = new Decimal(2).plus(free);
+    expect(shelfHolds.gte(most.plus(1))).toBe(true);
+    // Refused by the free-stock check (no shelf named), not by the shelf, which holds enough.
+    expect((await pick(most.plus(1)).expect(409)).body).toMatchObject({
+      code: 'STOCK_INSUFFICIENT',
+      params: { binCode: null },
+    });
+    const packed = (await pick(most).expect(200)).body as OrderJson;
+    expect(packed.lines[0]).toMatchObject({ qtyPicked: most.toFixed() });
   });
 });

@@ -13,7 +13,7 @@ On the first day of real use the live chart (Erkhet's) had no account for POS_SA
 
 ## Decision
 
-1. **A till party.** `pos_settings.till_party_customer_id` (migration 0161, «Пос → Тохиргоо → Кассын мөнгөний харилцагч») names the customer whose party the till's cash and card stand on. The owner chose one general party, «Хаалт хийх харилцагч» (customer code 30000), not one per cashier.
+1. **A till party.** `pos_settings.till_party_customer_id` (migration 0163, «Пос → Тохиргоо → Кассын мөнгөний харилцагч») names the customer whose party the till's cash and card stand on. The owner chose one general party, «Хаалт хийх харилцагч» (customer code 30000), not one per cashier.
 2. **The close through the intake.** When a till party is named, the close's POS_CASH and CARD_CLEARING lines carry it and the entry is posted through the intake as a JOURNAL document `BTO.POS_SHIFT` (source BTO / POS_SHIFT / the shift's id, numbered by the core in the JOURNAL series); the other lines are as before (ADR-0064 #2). It still reads as `AUTO_POS_SHIFT`. Without a till party the close stays a façade entry.
 3. **The hand-over** (ADR-0064 #3): the OTHER_IN voucher's line on the POS_CASH account carries the till party too, so the cash leaves the same party's account.
 4. **Credit sales with a cash or card part** (ADR-0109): the invoice's (credit note's) POS_CASH / CARD_CLEARING line carries the till party too. The intake's class rules of ADR-0072 #1 count only the document's own party: a control line of another party (named on the line) is its own open item beside the customer's receivable and never settles. The invoice's open amount follows only its customer's item.

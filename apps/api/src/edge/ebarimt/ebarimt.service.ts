@@ -312,7 +312,6 @@ export class EbarimtService implements OnApplicationBootstrap {
    */
   async afterCommit(tillCode: string, ownerClientId: string): Promise<EdgePrintableReceipt> {
     if (this.enabled) {
-      this.cache.newSale(tillCode);
       const ops = await this.db
         .select()
         .from(edgeReceipts)

@@ -24,6 +24,7 @@ import {
   type Movement,
   ReservationService,
   StockPostingService,
+  StockQueryService,
 } from '../../inventory';
 import { CustomersService } from '../../partners';
 import {
@@ -94,6 +95,7 @@ export class SalesPicksService {
     private readonly customers: CustomersService,
     private readonly bins: BinsService,
     private readonly posting: StockPostingService,
+    private readonly stock: StockQueryService,
     private readonly reservations: ReservationService,
     private readonly scope: ScopeService,
     private readonly org: OrgService,
@@ -455,17 +457,15 @@ export class SalesPicksService {
       if (!line) throw invalid(`lines.${index}.lineId`, 'ofPart', "a line of the warehouse's part");
       if (seen.has(entry.lineId)) throw invalid(`lines.${index}.lineId`, 'unique', 'once');
       seen.add(entry.lineId);
-      if (entry.qty.isNegative() || entry.qty.gt(line.qtyBase)) {
-        throw invalid(`lines.${index}.qty`, 'range', 'between 0 and the ordered quantity');
+      // More than ordered is allowed (owner 2026-12-07: a box of 20 sent as 24 pieces); the sale
+      // bills the excess in base units at the line's own price (invoicePartsFor).
+      if (entry.qty.isNegative()) {
+        throw invalid(`lines.${index}.qty`, 'range', 'not negative');
       }
     }
     if (seen.size !== lines.length) throw invalid('lines', 'complete', 'every line once');
-    const bins = new Map(
-      (await this.bins.getMany([...new Set(input.map((entry) => entry.binId))], tx)).map((bin) => [
-        bin.id,
-        bin,
-      ]),
-    );
+    const binIds = new Set(input.flatMap((entry) => (entry.binId > 0 ? [entry.binId] : [])));
+    const bins = new Map((await this.bins.getMany([...binIds], tx)).map((bin) => [bin.id, bin]));
     const products = new Map(
       (
         await this.catalog.getMany(
@@ -479,11 +479,13 @@ export class SalesPicksService {
     for (const [index, entry] of input.entries()) {
       const line = byLine.get(entry.lineId);
       if (!line) continue;
+      // A line nothing was picked of needs no shelf: a product with no stock has none to offer
+      // (owner 2026-12-07, the confirm failed on an out-of-stock line).
+      if (entry.qty.isZero()) continue;
       const bin = bins.get(entry.binId);
       if (!bin || bin.warehouseId !== warehouseId) {
         throw invalid(`lines.${index}.binId`, 'ofWarehouse', "a shelf of the line's warehouse");
       }
-      if (entry.qty.isZero()) continue;
       const base = products.get(line.productId)?.baseUnit;
       if (!base) throw notFound('product', line.productId);
       movements.push(...pickLegs(order.id, line, base.id, entry.qty, bin.id, staging));
@@ -493,10 +495,31 @@ export class SalesPicksService {
       movements,
       reservationConsume: { docType: 'SO', docLineIds: lines.map((line) => line.id) },
     });
+    // Picked above the ordered quantity: the extra came from free stock, never from another
+    // order's reservation (owner 2026-12-07). After the posting the product's free stock in the
+    // warehouse must not be below zero.
+    const over = input.flatMap((entry) => {
+      const line = byLine.get(entry.lineId);
+      return line && entry.qty.gt(line.qtyBase) ? [line.productId] : [];
+    });
+    if (over.length > 0) {
+      const free = await this.stock.freeInTx(tx, warehouseId, [...new Set(over)]);
+      for (const [productId, left] of free) {
+        if (left.isNegative()) {
+          throw new AppError('STOCK_INSUFFICIENT', 'more than ordered beyond free stock', {
+            binCode: null,
+            warehouseId,
+            productId,
+            available: '0',
+            requested: left.negated().toFixed(),
+          });
+        }
+      }
+    }
     for (const entry of input) {
       await tx
         .update(salesOrderLines)
-        .set({ qtyPicked: entry.qty, pickBinId: entry.binId })
+        .set({ qtyPicked: entry.qty, pickBinId: entry.qty.isZero() ? null : entry.binId })
         .where(eq(salesOrderLines.id, entry.lineId));
     }
     await tx

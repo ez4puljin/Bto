@@ -1,5 +1,5 @@
 {
-  "id": "a925f070-9c86-44b2-96a7-30090077a231",
+  "id": "0f48885a-5f22-4e34-8196-8a4756284fdc",
   "prevId": "827847d7-64ab-496d-92ab-786abb880533",
   "version": "7",
   "dialect": "postgresql",
@@ -34913,12 +34913,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "till_party_customer_id": {
-          "name": "till_party_customer_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "return_window_days": {
           "name": "return_window_days",
           "type": "smallint",
@@ -34986,19 +34980,6 @@
           "tableTo": "warehouses",
           "columnsFrom": [
             "store_warehouse_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "pos_settings_till_party_customer_id_customers_id_fk": {
-          "name": "pos_settings_till_party_customer_id_customers_id_fk",
-          "tableFrom": "pos_settings",
-          "tableTo": "customers",
-          "columnsFrom": [
-            "till_party_customer_id"
           ],
           "columnsTo": [
             "id"
@@ -43753,7 +43734,7 @@
         },
         "sales_order_lines_picked": {
           "name": "sales_order_lines_picked",
-          "value": "(\"sales_order_lines\".\"qty_picked\" IS NULL OR (\"sales_order_lines\".\"qty_picked\" >= 0 AND \"sales_order_lines\".\"qty_picked\" <= \"sales_order_lines\".\"qty_base\")) AND (\"sales_order_lines\".\"qty_delivered\" IS NULL OR (\"sales_order_lines\".\"qty_picked\" IS NOT NULL AND \"sales_order_lines\".\"qty_delivered\" >= 0 AND \"sales_order_lines\".\"qty_delivered\" <= \"sales_order_lines\".\"qty_picked\"))"
+          "value": "(\"sales_order_lines\".\"qty_picked\" IS NULL OR \"sales_order_lines\".\"qty_picked\" >= 0) AND (\"sales_order_lines\".\"qty_delivered\" IS NULL OR (\"sales_order_lines\".\"qty_picked\" IS NOT NULL AND \"sales_order_lines\".\"qty_delivered\" >= 0 AND \"sales_order_lines\".\"qty_delivered\" <= \"sales_order_lines\".\"qty_picked\"))"
         },
         "sales_order_lines_totals": {
           "name": "sales_order_lines_totals",

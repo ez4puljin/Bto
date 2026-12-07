@@ -87827,8 +87827,8 @@
           },
           "binId": {
             "type": "number",
-            "minimum": 1,
-            "description": "The shelf picked from"
+            "minimum": 0,
+            "description": "The shelf picked from; 0 when nothing was picked (no stock, no shelf)"
           }
         },
         "required": [

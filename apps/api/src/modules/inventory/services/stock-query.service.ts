@@ -288,6 +288,40 @@ export class StockQueryService {
       .for('update');
   }
 
+  /**
+   * What is free to sell of these products in one warehouse, inside the caller's transaction:
+   * sellable on hand less reserved, lots summed, and possibly negative (a posting that took more
+   * than was free leaves it below zero). Products without a row are free 0.
+   */
+  async freeInTx(
+    tx: Tx,
+    warehouseId: number,
+    productIds: readonly number[],
+  ): Promise<Map<number, Decimal>> {
+    const result = new Map<number, Decimal>(productIds.map((id) => [id, ZERO]));
+    if (productIds.length === 0) return result;
+    const rows = await tx
+      .select({
+        productId: warehouseStock.productId,
+        sellable: warehouseStock.sellableOnHand,
+        reserved: warehouseStock.reserved,
+      })
+      .from(warehouseStock)
+      .where(
+        and(
+          eq(warehouseStock.warehouseId, warehouseId),
+          idIn(warehouseStock.productId, productIds),
+        ),
+      );
+    for (const row of rows) {
+      result.set(
+        row.productId,
+        (result.get(row.productId) ?? ZERO).plus(row.sellable).minus(row.reserved),
+      );
+    }
+    return result;
+  }
+
   async ofBin(binId: number): Promise<BinContent> {
     const bin = await this.bins.get(binId);
     const rows = await this.db
