@@ -105,7 +105,8 @@ function splitTotal(total: Decimal, caps: readonly Decimal[]): Decimal[] {
 
 function parse(value: string | undefined): Decimal | null {
   try {
-    const parsed = new Decimal((value ?? '').replace(',', '.').trim());
+    // Commas and spaces only group thousands («1,200» is 1200); the decimal point is «.».
+    const parsed = new Decimal((value ?? '').replace(/[,\s]/g, ''));
     return parsed.isNeg() ? null : parsed;
   } catch {
     return null;
@@ -140,9 +141,8 @@ function WarehouseEditor({
         .filter(({ open }) => open.length > 0)
         .map(({ product, open }) => [
           product.productId,
-          formatQty(
-            open.reduce((sum, share) => sum.plus(share.qtyApproved), new Decimal(0)).toFixed(),
-          ),
+          // Plain digits in the field: a grouped «1,200» was read back as 1.2 (owner 2026-12-07).
+          open.reduce((sum, share) => sum.plus(share.qtyApproved), new Decimal(0)).toFixed(),
         ]),
     ),
   );
