@@ -65,6 +65,7 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { BatchCard, BatchMoveDialogs, BatchPickDialog, BatchProblem } from './batch-card';
+import { BatchEditDialog } from './batch-edit-dialog';
 import { BATCH_DRAG_TYPE, columnItems } from './batch-items';
 import { useBatchMover } from './use-batch-mover';
 import { useBatchMutations } from './batches-api';
@@ -165,6 +166,8 @@ export function BoardView({
     batchId: number | null;
   } | null>(null);
   const [dissolving, setDissolving] = useState<number | null>(null);
+  // «Бараа засах» on a batch (owner 2026-12-07): its combined list, per warehouse.
+  const [editingBatch, setEditingBatch] = useState<number | null>(null);
   const batchAction = useAction();
   const [elsewhereTarget, setElsewhereTarget] = useState<{
     orderId: number;
@@ -367,6 +370,11 @@ export function BoardView({
                           batchAction.clear();
                           setDissolving(item.id);
                         }}
+                        onEdit={
+                          picks && item.cards.some((card) => card.status === 'PICKING')
+                            ? () => setEditingBatch(item.id)
+                            : null
+                        }
                         onDragStart={() =>
                           setDragging({
                             orderId: item.cards[0]?.id ?? 0,
@@ -419,6 +427,7 @@ export function BoardView({
       </div>
       <MoveDialogs mover={mover} />
       <BatchMoveDialogs mover={batchMover} />
+      <BatchEditDialog id={editingBatch} onClose={() => setEditingBatch(null)} />
       <BatchPickDialog target={picking} onClose={() => setPicking(null)} />
       <ConfirmDialog
         open={dissolving !== null}

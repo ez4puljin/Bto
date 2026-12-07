@@ -1,6 +1,6 @@
 import type { ProblemDetails } from '@tugeel/api-client';
 import { Decimal } from '@tugeel/shared/money';
-import { ArrowRightLeft, Layers, Printer, Plus, Unlink, X } from 'lucide-react';
+import { ArrowRightLeft, Layers, PencilLine, Printer, Plus, Unlink, X } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -58,6 +58,7 @@ export function BatchCard({
   onAdd,
   onRemove,
   onDissolve,
+  onEdit,
   onDragStart,
   onDragEnd,
 }: {
@@ -70,6 +71,8 @@ export function BatchCard({
   onAdd: () => void;
   onRemove: (orderId: number) => void;
   onDissolve: () => void;
+  /** «Бараа засах»: the combined list per warehouse; null without the picking right. */
+  onEdit: (() => void) | null;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
@@ -103,6 +106,19 @@ export function BatchCard({
           </span>
         </div>
         <div className="-mt-1 -mr-1 flex shrink-0 items-center">
+          {onEdit ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 px-1.5 text-xs text-muted-foreground"
+              title={t('sales.batch.edit.open')}
+              aria-label={`${t('sales.batch.edit.open')}: ${title}`}
+              onClick={onEdit}
+            >
+              <PencilLine className="size-3.5" />
+              {t('sales.batch.edit.open')}
+            </Button>
+          ) : null}
           {/* The batch's picking sheet in sight, not only in the menu (owner 2026-12-07). */}
           <Button
             variant="ghost"

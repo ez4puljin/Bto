@@ -95,6 +95,26 @@ export function useBatchMutations() {
         unwrap(await api.POST('/api/v1/sales-batches/{id}/dissolve', { params: { path: { id } } })),
       ...done,
     }),
+    pick: useMutation({
+      mutationFn: async ({
+        id,
+        warehouseId,
+        key,
+        lines,
+      }: {
+        id: number;
+        warehouseId: number;
+        key: string;
+        lines: { lineId: number; qty: string; binId: number }[];
+      }) =>
+        unwrap(
+          await api.POST('/api/v1/sales-batches/{id}/picks/{warehouseId}/pick', {
+            params: { path: { id, warehouseId }, header: idempotencyKey(key) },
+            body: { lines },
+          }),
+        ),
+      ...done,
+    }),
     move: useMutation({
       mutationFn: async ({
         id,
