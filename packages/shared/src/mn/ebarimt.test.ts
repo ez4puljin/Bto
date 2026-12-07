@@ -108,7 +108,7 @@ describe('the PosAPI 3.0 receipt (ADR-0065)', () => {
     expect(built.inactiveId).toBe('X');
   });
 
-  it('gives a sub-receipt the VAT of its total when the lines’ rounded VATs drift a cent', () => {
+  it('gives a sub-receipt the VAT of its total when the lines’ rounded VATs drift a cent, items unchanged', () => {
     // The real refusal of 2026-12-07: lines summing 18314.54, PosAPI's figure 18314.55.
     const lines = [
       line({ total: '100730.00', vat: '9157.27' }),
@@ -119,9 +119,10 @@ describe('the PosAPI 3.0 receipt (ADR-0065)', () => {
     );
     expect(built.receipts[0]?.totalVAT.toFixed(2)).toBe('18314.55');
     expect(built.totalVAT.toFixed(2)).toBe('18314.55');
-    expect(built.receipts[0]?.items.map((item) => item.totalVAT.toFixed(2)).sort()).toEqual([
+    // Each item keeps the VAT of its own total: PosAPI checks the items too.
+    expect(built.receipts[0]?.items.map((item) => item.totalVAT.toFixed(2))).toEqual([
       '9157.27',
-      '9157.28',
+      '9157.27',
     ]);
     // And one cent too many: 200970 at 10% is 18270.00.
     const over = buildPosapiReceipt(
