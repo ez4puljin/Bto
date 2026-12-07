@@ -973,12 +973,15 @@ describe('sales boards', () => {
       .send({})
       .expect(200);
     const orders = salesApi(app, office);
-    const draft = await orders.draft(orderBody(shop.id, [{ productUnitId: pcs(water), qty: '2' }]));
+    // The channel's default pipeline was cleared above: name the board's pipeline.
+    const draft = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(water), qty: '2' }], { pipelineId: pipeline.id }),
+    );
     await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200);
     await api(admin).move(draft.id, stage('Бэлдэх').id).expect(200);
     // Another order holds 3 of the shelf's water.
     const otherOrder = await orders.draft(
-      orderBody(other.id, [{ productUnitId: pcs(water), qty: '3' }]),
+      orderBody(other.id, [{ productUnitId: pcs(water), qty: '3' }], { pipelineId: pipeline.id }),
     );
     await api(admin).move(otherOrder.id, stage('Нярав Хяналт').id).expect(200);
     const [row] = await stockOf(water.id);
