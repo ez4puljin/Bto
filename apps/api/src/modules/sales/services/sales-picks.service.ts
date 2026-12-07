@@ -24,6 +24,7 @@ import {
   type Movement,
   ReservationService,
   StockPostingService,
+  StockQueryService,
 } from '../../inventory';
 import { CustomersService } from '../../partners';
 import {
@@ -94,6 +95,7 @@ export class SalesPicksService {
     private readonly customers: CustomersService,
     private readonly bins: BinsService,
     private readonly posting: StockPostingService,
+    private readonly stock: StockQueryService,
     private readonly reservations: ReservationService,
     private readonly scope: ScopeService,
     private readonly org: OrgService,
@@ -493,6 +495,27 @@ export class SalesPicksService {
       movements,
       reservationConsume: { docType: 'SO', docLineIds: lines.map((line) => line.id) },
     });
+    // Picked above the ordered quantity: the extra came from free stock, never from another
+    // order's reservation (owner 2026-12-07). After the posting the product's free stock in the
+    // warehouse must not be below zero.
+    const over = input.flatMap((entry) => {
+      const line = byLine.get(entry.lineId);
+      return line && entry.qty.gt(line.qtyBase) ? [line.productId] : [];
+    });
+    if (over.length > 0) {
+      const free = await this.stock.freeInTx(tx, warehouseId, [...new Set(over)]);
+      for (const [productId, left] of free) {
+        if (left.isNegative()) {
+          throw new AppError('STOCK_INSUFFICIENT', 'more than ordered beyond free stock', {
+            binCode: null,
+            warehouseId,
+            productId,
+            available: '0',
+            requested: left.negated().toFixed(),
+          });
+        }
+      }
+    }
     for (const entry of input) {
       await tx
         .update(salesOrderLines)
