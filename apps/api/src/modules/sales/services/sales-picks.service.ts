@@ -460,12 +460,8 @@ export class SalesPicksService {
       }
     }
     if (seen.size !== lines.length) throw invalid('lines', 'complete', 'every line once');
-    const bins = new Map(
-      (await this.bins.getMany([...new Set(input.map((entry) => entry.binId))], tx)).map((bin) => [
-        bin.id,
-        bin,
-      ]),
-    );
+    const binIds = new Set(input.flatMap((entry) => (entry.binId > 0 ? [entry.binId] : [])));
+    const bins = new Map((await this.bins.getMany([...binIds], tx)).map((bin) => [bin.id, bin]));
     const products = new Map(
       (
         await this.catalog.getMany(
@@ -479,11 +475,13 @@ export class SalesPicksService {
     for (const [index, entry] of input.entries()) {
       const line = byLine.get(entry.lineId);
       if (!line) continue;
+      // A line nothing was picked of needs no shelf: a product with no stock has none to offer
+      // (owner 2026-12-07, the confirm failed on an out-of-stock line).
+      if (entry.qty.isZero()) continue;
       const bin = bins.get(entry.binId);
       if (!bin || bin.warehouseId !== warehouseId) {
         throw invalid(`lines.${index}.binId`, 'ofWarehouse', "a shelf of the line's warehouse");
       }
-      if (entry.qty.isZero()) continue;
       const base = products.get(line.productId)?.baseUnit;
       if (!base) throw notFound('product', line.productId);
       movements.push(...pickLegs(order.id, line, base.id, entry.qty, bin.id, staging));
@@ -496,7 +494,7 @@ export class SalesPicksService {
     for (const entry of input) {
       await tx
         .update(salesOrderLines)
-        .set({ qtyPicked: entry.qty, pickBinId: entry.binId })
+        .set({ qtyPicked: entry.qty, pickBinId: entry.qty.isZero() ? null : entry.binId })
         .where(eq(salesOrderLines.id, entry.lineId));
     }
     await tx
