@@ -26,8 +26,8 @@ import {
   usePurchaseOrder,
   usePurchaseOrderMutations,
   useSupplierTruckPlan,
-  useTrucks,
 } from './api';
+import { loadLabel } from './order-format';
 
 /** «Хоцорсон» (ADR-0259): the expected delivery passed before «Ирсэн». */
 export function LateBadge({ className }: { className?: string }) {
@@ -98,7 +98,6 @@ function DeliveryDialog(props: {
   const action = useAction();
   const canManage = useHasPermission('procurement.orders.manage');
   const order = usePurchaseOrder(props.orderId);
-  const trucks = useTrucks(canManage);
   const { supplier } = props;
   const current = supplier.expectedDeliveryAt;
   const shown = current === null ? null : formatUbMinute(current);
@@ -106,14 +105,19 @@ function DeliveryDialog(props: {
   const [time, setTime] = useState(shown?.slice(11, 16) ?? '');
   const [missing, setMissing] = useState(false);
   // The truck it rides on now: the one load holding its lines; several: none chosen.
-  const ridden = (order.data?.loads ?? []).filter((load) => supplier.loadIds.includes(load.id));
-  const currentTruck = ridden.length === 1 ? ridden[0]?.truckId : undefined;
-  const [truckId, setTruckId] = useState<number | undefined>(currentTruck);
+  // Only the trucks named on this order («Машины ачилт», ADR-0308), each trip on its own.
+  const loads = order.data?.loads ?? [];
+  const ridden = loads.filter((load) => supplier.loadIds.includes(load.id));
+  const [loadId, setLoadId] = useState<number | undefined>(
+    ridden.length === 1 ? ridden[0]?.id : undefined,
+  );
+  const chosen = loads.find((load) => load.id === loadId);
   const plan = useSupplierTruckPlan(
     props.orderId,
     supplier.supplierId,
-    canManage ? truckId : undefined,
+    canManage ? chosen?.truckId : undefined,
     date === '' ? undefined : date,
+    chosen?.id,
   );
   const pending = mutations.setDelivery.isPending || mutations.placeSupplier.isPending;
   const save = (expectedAt: string | null) =>
@@ -125,14 +129,14 @@ function DeliveryDialog(props: {
           expectedAt,
         });
       }
-      const truck = trucks.data?.find((row) => row.id === truckId);
-      if (canManage && truck !== undefined && expectedAt !== null) {
+      if (canManage && chosen !== undefined && expectedAt !== null) {
         await mutations.placeSupplier.mutateAsync({
           id: props.orderId,
           supplierId: supplier.supplierId,
-          truckId: truck.id,
+          truckId: chosen.truckId,
+          loadId: chosen.id,
         });
-        toast.success(t('procurement.delivery.truckPlaced', { truck: truck.name }));
+        toast.success(t('procurement.delivery.truckPlaced', { truck: loadLabel(t, chosen) }));
       } else {
         toast.success(
           t(expectedAt === null ? 'procurement.delivery.cleared' : 'procurement.delivery.saved'),
@@ -177,26 +181,31 @@ function DeliveryDialog(props: {
             <FormField label={t('procurement.delivery.truck')} htmlFor="po-delivery-truck">
               <NativeSelect
                 id="po-delivery-truck"
-                value={truckId === undefined ? '' : String(truckId)}
+                value={loadId === undefined ? '' : String(loadId)}
                 onChange={(event) => {
                   const id = Number.parseInt(event.target.value, 10);
-                  setTruckId(Number.isSafeInteger(id) ? id : undefined);
+                  setLoadId(Number.isSafeInteger(id) ? id : undefined);
                 }}
               >
                 <option value="">{t('procurement.delivery.noTruck')}</option>
-                {(trucks.data ?? []).map((truck) => (
-                  <option key={truck.id} value={truck.id}>
-                    {truck.plate ? `${truck.name} · ${truck.plate}` : truck.name}
+                {loads.map((load) => (
+                  <option key={load.id} value={load.id}>
+                    {load.plate ? `${loadLabel(t, load)} · ${load.plate}` : loadLabel(t, load)}
                   </option>
                 ))}
               </NativeSelect>
             </FormField>
+            {loads.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {t('procurement.delivery.noLoadsOnOrder')}
+              </p>
+            ) : null}
             {ridden.length > 1 ? (
               <p className="text-xs text-muted-foreground">
                 {t('procurement.delivery.severalTrucks')}
               </p>
             ) : null}
-            {plan.data && truckId !== undefined ? (
+            {plan.data && chosen !== undefined ? (
               <TruckFigures plan={plan.data} supplierKg={plan.data.supplierKg} />
             ) : null}
             <p className="text-xs text-muted-foreground">{t('procurement.delivery.truckHint')}</p>

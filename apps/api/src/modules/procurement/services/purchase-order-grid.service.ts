@@ -27,6 +27,12 @@ import {
   supplierOrderers,
 } from '../schema';
 import {
+  type CompanyFigures,
+  ReorderControlService,
+  type ReorderSuggestion,
+  urgencyOfFigures,
+} from './reorder-control.service';
+import {
   canCount,
   canPrice,
   canShip,
@@ -133,6 +139,11 @@ export interface GridRow {
   /** Last calendar month's outflow from the home warehouse: sales less returns, plus transfers to a supermarket. */
   lastMonthOut: Decimal;
   sales: GridSales;
+  /** The twelve months of `sales`, oldest first (ADR-0308's chart). */
+  months: { month: string; qty: Decimal }[];
+  /** Live «Нөөц» at the time of reading (ADR-0308). */
+  stock: LiveStock;
+  suggestion: GridSuggestion | null;
   /** The last delivery-note price per base unit and its date (price readers only). */
   lastBasePrice: Decimal | null;
   lastPriceDate: string | null;
@@ -155,6 +166,29 @@ export interface GridRow {
 }
 
 /** What the page may type for this supplier now (ADR-0118). */
+/** «Нөөц» (ADR-0308): available in the home warehouse and in the supermarket, base units. */
+export interface LiveStock {
+  available: Decimal;
+  hall: Decimal;
+}
+
+/** «Санал болгох тоо» on the order grid (ADR-0308): the reorder window's suggestion and its basis. */
+export interface GridSuggestion {
+  /** Whole units of `unitId`; 0 when nothing is needed. */
+  qty: Decimal;
+  unitId: number | null;
+  unitName: string | null;
+  factor: Decimal | null;
+  base: Decimal;
+  targetDays: number;
+  /** Over every location, base units. */
+  available: Decimal;
+  onTheWay: Decimal;
+  daily: Decimal;
+  daysLeft: Decimal | null;
+  status: 'OUT' | 'LOW' | 'OK';
+}
+
 export interface GridRights {
   order: boolean;
   shipped: boolean;
@@ -273,7 +307,36 @@ export class PurchaseOrderGridService {
     private readonly stock: StockQueryService,
     private readonly receipts: ReceiptsService,
     private readonly suppliers: SuppliersService,
+    private readonly reorder: ReorderControlService,
   ) {}
+
+  /**
+   * «Нөөц» read live (ADR-0308): each product's available (sellable − reserved) in its home
+   * warehouse and summed over the active supermarket locations («Заал»), base units. The page asks
+   * again every few seconds for the rows it shows.
+   */
+  async liveStock(productIds: readonly number[]): Promise<Map<number, LiveStock>> {
+    const result = new Map<number, LiveStock>();
+    if (productIds.length === 0) return result;
+    const homes = await this.locations.homeOf(productIds);
+    const halls = new Set(
+      (await this.org.listWarehouses())
+        .filter((row) => row.status === 'ACTIVE' && row.kind === 'STORE')
+        .map((row) => row.id),
+    );
+    const balances = await this.stock.balancesOf(productIds);
+    for (const productId of productIds) {
+      const home = homes.get(productId);
+      let available = new Decimal(0);
+      let hall = new Decimal(0);
+      for (const balance of balances.get(productId) ?? []) {
+        if (balance.warehouseId === home) available = available.plus(balance.available);
+        else if (halls.has(balance.warehouseId)) hall = hall.plus(balance.available);
+      }
+      result.set(productId, { available, hall });
+    }
+    return result;
+  }
 
   async rows(
     ctx: AuthContext,
@@ -1055,6 +1118,9 @@ export class PurchaseOrderGridService {
       allHomes.set(productId, home);
     }
     const facts = await this.homeFacts(productIds, allHomes);
+    const live = await this.liveStock(productIds);
+    const company = await this.reorder.companyFigures(productIds);
+    const suggested = await this.reorder.suggestionsOf(company);
     const outflow = await this.stock.outflowByMonth(productIds, period.salesFrom, period.salesTo);
     const prices = ctx.permissions.has(PRICES)
       ? new Map(
@@ -1105,6 +1171,9 @@ export class PurchaseOrderGridService {
             lastMonth: sum([lastMonth]),
             sameMonthLastYear: sum([sameMonthLastYear]),
           },
+          months: months.map((month) => ({ month, qty: byMonth?.get(month) ?? new Decimal(0) })),
+          stock: live.get(productId) ?? { available: new Decimal(0), hall: new Decimal(0) },
+          suggestion: suggestionOf(company.get(productId), suggested.get(productId)),
           lastBasePrice: price?.basePrice ?? null,
           lastPriceDate: price?.date ?? null,
           line: line
@@ -1192,4 +1261,26 @@ function monthKeys(from: string, count: number): string[] {
   const keys: string[] = [];
   for (let index = 0; index < count; index += 1) keys.push(addMonths(from, index).slice(0, 7));
   return keys;
+}
+
+/** The grid's suggestion from the reorder window's figures (ADR-0308). */
+function suggestionOf(
+  figures: CompanyFigures | undefined,
+  suggestion: ReorderSuggestion | undefined,
+): GridSuggestion | null {
+  if (!figures || !suggestion) return null;
+  const urgency = urgencyOfFigures(figures);
+  return {
+    qty: suggestion.qty,
+    unitId: suggestion.unit?.id ?? null,
+    unitName: suggestion.unit?.name ?? null,
+    factor: suggestion.unit?.factor ?? null,
+    base: suggestion.base,
+    targetDays: suggestion.targetDays,
+    available: figures.available,
+    onTheWay: figures.onTheWay,
+    daily: urgency.daily,
+    daysLeft: urgency.daysLeft,
+    status: urgency.status,
+  };
 }

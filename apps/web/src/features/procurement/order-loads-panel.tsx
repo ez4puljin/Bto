@@ -1,5 +1,5 @@
 import { Decimal } from '@tugeel/shared/money';
-import { Boxes, Truck as TruckIcon, X } from 'lucide-react';
+import { Boxes, Flame, Truck as TruckIcon, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState, FilterToggle, LoadMore, SearchField } from '@/components/list';
@@ -34,12 +34,14 @@ import {
   type PurchaseOrderDetail,
   type PurchaseOrderLoad,
   type PurchaseOrderSupplier,
+  type StockUrgency,
   useLoadLines,
   usePurchaseOrderMutations,
   useTrucks,
 } from './api';
 import { TruckDialog } from './trucks-page';
 import { TruckFigures } from './delivery-time';
+import { loadLabel } from './order-format';
 
 /** What rides on a load, summed per supplier from its items. */
 interface LoadRider {
@@ -83,8 +85,12 @@ export function LoadsPanel({
   const action = useAction();
   const [creating, setCreating] = useState(false);
   const [linesOf, setLinesOf] = useState<PurchaseOrderLoad | null>(null);
-  const onOrder = new Set(detail.loads.map((load) => load.truckId));
-  const candidates = (trucks.data ?? []).filter((truck) => !onOrder.has(truck.id));
+  // Every active truck; one already on the order goes again as its next trip (ADR-0308).
+  const tripsOf = new Map<number, number>();
+  for (const load of detail.loads) {
+    tripsOf.set(load.truckId, Math.max(tripsOf.get(load.truckId) ?? 0, load.trip));
+  }
+  const candidates = trucks.data ?? [];
   const bySupplier = new Map(detail.suppliers.map((supplier) => [supplier.supplierId, supplier]));
   const zero = new Decimal(0);
   const unassigned = detail.suppliers
@@ -109,7 +115,7 @@ export function LoadsPanel({
   const removeLoad = (load: PurchaseOrderLoad) =>
     void action.run(async () => {
       await mutations.removeLoad.mutateAsync({ id: detail.id, loadId: load.id });
-      toast.success(t('procurement.overview.loadRemoved', { name: load.truckName }));
+      toast.success(t('procurement.overview.loadRemoved', { name: loadLabel(t, load) }));
     });
   const assign = (supplierId: number, loadId: number | null) =>
     void action.run(async () => {
@@ -146,16 +152,23 @@ export function LoadsPanel({
               if (value === 'new') setCreating(true);
               else if (value !== '') {
                 const truck = candidates.find((candidate) => String(candidate.id) === value);
-                if (truck) addTruck(truck.id, truck.name);
+                if (truck) {
+                  const trip = (tripsOf.get(truck.id) ?? 0) + 1;
+                  addTruck(truck.id, loadLabel(t, { truckName: truck.name, trip }));
+                }
               }
             }}
           >
             <option value="">{t('procurement.overview.addTruck')}</option>
-            {candidates.map((truck) => (
-              <option key={truck.id} value={truck.id}>
-                {truck.plate ? `${truck.name} (${truck.plate})` : truck.name}
-              </option>
-            ))}
+            {candidates.map((truck) => {
+              const trips = tripsOf.get(truck.id) ?? 0;
+              const name = truck.plate ? `${truck.name} (${truck.plate})` : truck.name;
+              return (
+                <option key={truck.id} value={truck.id}>
+                  {trips > 0 ? t('procurement.overview.nextTrip', { name, trip: trips + 1 }) : name}
+                </option>
+              );
+            })}
             <option value="new">{t('procurement.overview.newTruck')}</option>
           </NativeSelect>
         ) : null}
@@ -231,7 +244,7 @@ export function LoadsPanel({
                     <option value="">{t('procurement.overview.noTruck')}</option>
                     {detail.loads.map((load) => (
                       <option key={load.id} value={load.id}>
-                        {load.truckName}
+                        {loadLabel(t, load)}
                       </option>
                     ))}
                   </NativeSelect>
@@ -288,24 +301,22 @@ function LoadCard(props: {
   const { load } = props;
   const zero = new Decimal(0);
   const boxes = props.riders.reduce((sum, rider) => sum.plus(rider.boxes), zero);
-  // The kg of a part of a supplier: its weight in the share of its boxes on this load.
-  const kg = props.riders.reduce((sum, rider) => {
-    const all = new Decimal(rider.supplier.boxes);
-    if (all.isZero()) return sum;
-    return sum.plus(new Decimal(rider.supplier.weightKg).times(rider.boxes).div(all));
-  }, zero);
+  // What this trip itself carries, from its lines (ADR-0308).
+  const kg = new Decimal(load.kg);
   const capacity = load.capacityKg ? new Decimal(load.capacityKg) : null;
+  const over = capacity !== null && kg.gt(capacity);
   const fill =
     capacity && !capacity.isZero()
       ? Decimal.min(kg.div(capacity).times(100).floor(), 100).toFixed()
       : null;
+  const name = loadLabel(t, load);
   return (
     <section
-      aria-label={load.truckName}
+      aria-label={name}
       className="rounded-xl bg-card p-3 shadow-card ring-1 ring-black/[0.06]"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-[0.875rem] font-semibold">{load.truckName}</span>
+        <span className="text-[0.875rem] font-semibold">{name}</span>
         {load.plate ? (
           <span className="font-mono text-[0.8125rem] text-muted-foreground">{load.plate}</span>
         ) : null}
@@ -334,7 +345,7 @@ function LoadCard(props: {
               variant="ghost"
               size="icon-sm"
               className="text-muted-foreground"
-              aria-label={t('procurement.overview.removeLoad', { name: load.truckName })}
+              aria-label={t('procurement.overview.removeLoad', { name })}
               disabled={props.busy}
               onClick={props.onRemove}
             >
@@ -346,12 +357,35 @@ function LoadCard(props: {
       {capacity ? (
         <div className="mt-2 flex items-center gap-2" aria-label={t('procurement.overview.fill')}>
           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill">
-            <span className="block h-full bg-primary" style={{ width: `${fill ?? '0'}%` }} />
+            <span
+              className={cn('block h-full', over ? 'bg-destructive' : 'bg-primary')}
+              style={{ width: `${fill ?? '0'}%` }}
+            />
           </span>
-          <span className="font-mono text-[0.75rem] text-muted-foreground">
-            {fill}% · {t('procurement.overview.capacity', { kg: formatQty(capacity.toFixed()) })}
+          <span
+            className={cn(
+              'font-mono text-[0.75rem]',
+              over ? 'font-semibold text-destructive' : 'text-muted-foreground',
+            )}
+          >
+            {t('procurement.overview.tripWeight', {
+              kg: formatQty(kg.toFixed()),
+              capacity: formatQty(capacity.toFixed()),
+            })}
           </span>
         </div>
+      ) : null}
+      {over ? (
+        <p className="mt-1 text-[0.75rem] font-semibold text-destructive">
+          {t('procurement.overview.tripOver', {
+            kg: formatQty(kg.minus(capacity ?? 0).toFixed()),
+          })}
+        </p>
+      ) : null}
+      {load.unweighted > 0 ? (
+        <p className="mt-1 text-[0.75rem] text-muted-foreground">
+          {t('procurement.overview.tripUnweighted', { count: load.unweighted })}
+        </p>
       ) : null}
       {/* The truck's planned weight on each delivery day across all orders (ADR-0259). */}
       {load.days.map((day) => (
@@ -421,13 +455,14 @@ export function LoadLinesDialog(props: {
   const [loadId, setLoadId] = useState(props.initialLoad.id);
   const [supplierId, setSupplierId] = useState<number | undefined>(undefined);
   const [unassigned, setUnassigned] = useState(true);
+  const [urgent, setUrgent] = useState(true);
   const [q, setQ] = useState('');
   const [typed, setTyped] = useState<Typed>(new Map());
-  const lines = useLoadLines(detail.id, { q, supplierId, unassigned });
+  const lines = useLoadLines(detail.id, { q, supplierId, unassigned, urgent });
   const data = useMemo(() => lines.data?.pages.flatMap((page) => page.data) ?? [], [lines.data]);
   const load = detail.loads.find((candidate) => candidate.id === loadId) ?? props.initialLoad;
   // A change of load or filter starts the typing afresh: what is typed belongs to one load.
-  useEffect(() => setTyped(new Map()), [loadId, supplierId, unassigned, q]);
+  useEffect(() => setTyped(new Map()), [loadId, supplierId, unassigned, q, urgent]);
 
   const onThis = (line: LoadLine) =>
     line.loads.find((entry) => entry.loadId === loadId)?.qty ?? '0';
@@ -459,10 +494,45 @@ export function LoadLinesDialog(props: {
     for (const line of data) next.set(line.lineId, cap(line).toFixed());
     setTyped(next);
   };
+  // The trip's weight as typed (ADR-0308): what it carries saved, plus the typed differences.
+  const capacity = load.capacityKg ? new Decimal(load.capacityKg) : null;
+  const weightOf = (line: LoadLine, qty: Decimal) =>
+    line.unitWeightKg === null ? new Decimal(0) : qty.times(line.unitWeightKg);
+  const typedKg = data.reduce((sum, line) => {
+    const text = typed.get(line.lineId);
+    if (text === undefined) return sum;
+    const qty = parse(text.trim() === '' ? '0' : text);
+    if (qty === null) return sum;
+    return sum.plus(weightOf(line, qty.minus(onThis(line))));
+  }, new Decimal(0));
+  const tripKg = Decimal.max(new Decimal(load.kg).plus(typedKg), 0);
+  /**
+   * «Яаралтайг санал болгох» (ADR-0308): the most urgent lines first («Дууссан», then «Дуусаж буй»
+   * by days left), each with what is left of it, until the truck's capacity is reached; a line
+   * that does not fit whole takes the boxes that do.
+   */
+  const suggestUrgent = () => {
+    const next = new Map(typed);
+    let left = capacity === null ? null : capacity.minus(tripKg);
+    for (const line of data) {
+      if (line.urgency === null || line.urgency.status === 'OK') continue;
+      if (left !== null && left.lte(0)) break;
+      const current = parse(valueOf(line).trim() === '' ? '0' : valueOf(line)) ?? new Decimal(0);
+      let add = Decimal.max(cap(line).minus(current), 0);
+      if (add.isZero()) continue;
+      if (left !== null && line.unitWeightKg !== null && !new Decimal(line.unitWeightKg).isZero()) {
+        add = Decimal.min(add, left.div(line.unitWeightKg).floor());
+        left = left.minus(weightOf(line, add));
+      }
+      if (add.isZero()) continue;
+      next.set(line.lineId, current.plus(add).toFixed());
+    }
+    setTyped(next);
+  };
   const save = () =>
     void action.run(async () => {
       await mutations.setLoadLines.mutateAsync({ id: detail.id, loadId, lines: changes });
-      toast.success(t('procurement.overview.loadSaved', { truck: load.truckName }));
+      toast.success(t('procurement.overview.loadSaved', { truck: loadLabel(t, load) }));
       setTyped(new Map());
       await lines.refetch();
     });
@@ -471,7 +541,7 @@ export function LoadLinesDialog(props: {
     <DialogContent size="xl" closeLabel={t('common.close')}>
       <DialogHeader>
         <DialogTitle>
-          {t('procurement.overview.loadLinesTitle', { truck: load.truckName })}
+          {t('procurement.overview.loadLinesTitle', { truck: loadLabel(t, load) })}
         </DialogTitle>
       </DialogHeader>
       <p className="text-[0.8125rem] text-muted-foreground">
@@ -485,7 +555,7 @@ export function LoadLinesDialog(props: {
         >
           {detail.loads.map((candidate) => (
             <option key={candidate.id} value={candidate.id}>
-              {candidate.truckName}
+              {loadLabel(t, candidate)}
             </option>
           ))}
         </NativeSelect>
@@ -513,15 +583,58 @@ export function LoadLinesDialog(props: {
           checked={unassigned}
           onCheckedChange={setUnassigned}
         />
+        <FilterToggle
+          label={t('procurement.overview.urgentFirst')}
+          checked={urgent}
+          onCheckedChange={setUrgent}
+        />
         <SearchField
           className="min-w-[14rem] flex-1"
           placeholder={t('procurement.overview.searchLines')}
           value={q}
           onChange={(event) => setQ(event.target.value)}
         />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={suggestUrgent}
+          disabled={!data.some((line) => line.urgency !== null && line.urgency.status !== 'OK')}
+        >
+          <Flame aria-hidden />
+          {t('procurement.overview.suggestUrgent')}
+        </Button>
         <Button variant="outline" size="sm" onClick={fillAll} disabled={data.length === 0}>
           {t('procurement.overview.fillRemaining')}
         </Button>
+      </div>
+      <div
+        className={cn(
+          'flex flex-wrap items-baseline gap-x-3 rounded-lg px-3 py-2 text-[0.8125rem]',
+          capacity !== null && tripKg.gt(capacity)
+            ? 'bg-destructive/10 text-destructive'
+            : 'bg-fill/60',
+        )}
+        aria-live="polite"
+      >
+        <span className="font-semibold">
+          {capacity === null
+            ? t('procurement.overview.tripKgOnly', { kg: formatQty(tripKg.toFixed(1)) })
+            : t('procurement.overview.tripWeight', {
+                kg: formatQty(tripKg.toFixed(1)),
+                capacity: formatQty(capacity.toFixed()),
+              })}
+        </span>
+        {capacity !== null ? (
+          <span>
+            {tripKg.gt(capacity)
+              ? t('procurement.overview.tripOver', {
+                  kg: formatQty(tripKg.minus(capacity).toFixed(1)),
+                })
+              : t('procurement.overview.tripLeft', {
+                  kg: formatQty(capacity.minus(tripKg).toFixed(1)),
+                })}
+          </span>
+        ) : null}
       </div>
       <ProblemAlert problem={action.problem ?? problemFromError(lines.error)} />
       <div className="max-h-[55vh] overflow-auto rounded-lg border border-border/80">
@@ -533,6 +646,7 @@ export function LoadLinesDialog(props: {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead>{t('procurement.overview.columnUrgency')}</TableHead>
                 <TableHead>{t('procurement.overview.columnSupplier')}</TableHead>
                 <TableHead>{t('procurement.detail.columns.sku')}</TableHead>
                 <TableHead>{t('procurement.detail.columns.name')}</TableHead>
@@ -558,6 +672,9 @@ export function LoadLinesDialog(props: {
                 const remaining = qty === null ? limit : Decimal.max(limit.minus(qty), 0);
                 return (
                   <TableRow key={line.lineId}>
+                    <TableCell>
+                      <UrgencyBadge urgency={line.urgency} />
+                    </TableCell>
                     <TableCell className="max-w-[12rem] truncate">{line.supplierName}</TableCell>
                     <TableCell className="font-mono">{line.sku}</TableCell>
                     <TableCell className="max-w-[18rem] truncate">{line.productName}</TableCell>
@@ -618,5 +735,24 @@ export function LoadLinesDialog(props: {
         </Button>
       </DialogFooter>
     </DialogContent>
+  );
+}
+
+/**
+ * How urgently the shelves need a product now (ADR-0308): «Дууссан», «N хоног» (дуусаж буй), or
+ * nothing when it is fine.
+ */
+function UrgencyBadge({ urgency }: { urgency: StockUrgency | null }) {
+  const { t } = useTranslation();
+  if (urgency === null || urgency.status === 'OK') return null;
+  if (urgency.status === 'OUT') {
+    return <Badge variant="destructive">{t('procurement.overview.urgencyOut')}</Badge>;
+  }
+  return (
+    <Badge variant="warning">
+      {urgency.daysLeft === null
+        ? t('procurement.overview.urgencyLow')
+        : t('procurement.overview.urgencyDays', { days: formatQty(urgency.daysLeft) })}
+    </Badge>
   );
 }
