@@ -1420,6 +1420,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers/{id}/app-account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Нууц үг тохируулах» (owner 2026-12-08): the office sets the first password or resets a
+         *     forgotten one directly; every session of the store ends. Never @Idempotent, so the password is
+         *     never kept for a replay.
+         */
+        post: operations["CustomerAppAccount_setPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{id}/app-account/disable": {
         parameters: {
             query?: never;
@@ -17540,6 +17561,10 @@ export interface components {
             code: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        CustomerAppPasswordRequest: {
+            /** @description The store's new password, typed by the office (8+ characters, not the phone) */
+            password: string;
         };
         CustomerCategory: {
             id: number;
@@ -38627,6 +38652,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerAppCode"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerAppAccount_setPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerAppPasswordRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerAppAccount"];
                 };
             };
             /** @description RFC 9457 problem details */

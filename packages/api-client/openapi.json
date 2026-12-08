@@ -5222,6 +5222,62 @@
         ]
       }
     },
+    "/api/v1/customers/{id}/app-account/password": {
+      "post": {
+        "operationId": "CustomerAppAccount_setPassword",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerAppPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAppAccount"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Нууц үг тохируулах» (owner 2026-12-08): the office sets the first password or resets a\nforgotten one directly; every session of the store ends. Never @Idempotent, so the password is\nnever kept for a replay.",
+        "tags": [
+          "partners"
+        ]
+      }
+    },
     "/api/v1/customers/{id}/app-account/disable": {
       "post": {
         "operationId": "CustomerAppAccount_disable",
@@ -67673,6 +67729,20 @@
         "required": [
           "code",
           "expiresAt"
+        ]
+      },
+      "CustomerAppPasswordRequest": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "The store's new password, typed by the office (8+ characters, not the phone)"
+          }
+        },
+        "required": [
+          "password"
         ]
       },
       "CustomerCategory": {
