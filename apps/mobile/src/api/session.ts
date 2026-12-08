@@ -1,6 +1,13 @@
 import { type ApiClient, type components, createApiClient } from '@tugeel/api-client';
 import { retryDelay } from '../outbox/backoff';
 import { type AppProblem, NETWORK, problemOf } from './problem';
+import {
+  CUSTOMER_AUTH_ROUTES,
+  customerLogin,
+  customerLogout,
+  customerRefresh,
+  customerSetupPassword,
+} from './customer-auth';
 import { STAFF_AUTH_ROUTES, staffLogin, staffLogout, staffRefresh } from './staff-auth';
 
 export type Me = components['schemas']['Me'];
@@ -556,12 +563,12 @@ export class StaffSession extends MobileSession<Me> {
  */
 export class CustomerSession extends MobileSession<CustomerPrincipal> {
   readonly kind = 'customer';
-  protected readonly ownRoutes =
-    /\/api\/v1\/auth\/customer\/(login|refresh|logout|password\/setup)$/;
+  /** `/auth/customer/*` on a phone, `/auth/customer/web/*` in a browser (ADR-0303). */
+  protected readonly ownRoutes = CUSTOMER_AUTH_ROUTES;
 
   login(phone: string, password: string): Promise<AppProblem | null> {
     return this.signIn(
-      () => this.client.POST('/api/v1/auth/customer/login', { body: { phone, password } }),
+      () => customerLogin(this.client, phone, password),
       (data) => ({ userId: data.account.id, me: null }),
     );
   }
@@ -569,20 +576,17 @@ export class CustomerSession extends MobileSession<CustomerPrincipal> {
   /** «Нууц үг тавих»: the office's code sets the password and signs in (other phones sign out). */
   setupPassword(phone: string, code: string, newPassword: string): Promise<AppProblem | null> {
     return this.signIn(
-      () =>
-        this.client.POST('/api/v1/auth/customer/password/setup', {
-          body: { phone, code, newPassword },
-        }),
+      () => customerSetupPassword(this.client, phone, code, newPassword),
       (data) => ({ userId: data.account.id, me: null }),
     );
   }
 
   protected postRefresh(refreshToken: string) {
-    return this.client.POST('/api/v1/auth/customer/refresh', { body: { refreshToken } });
+    return customerRefresh(this.client, refreshToken);
   }
 
   protected postLogout(refreshToken: string) {
-    return this.client.POST('/api/v1/auth/customer/logout', { body: { refreshToken } });
+    return customerLogout(this.client, refreshToken);
   }
 
   protected async whoAmI(userId: number): Promise<Who<CustomerPrincipal>> {
