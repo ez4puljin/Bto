@@ -168,12 +168,13 @@ describe('a new issue (one window like the receipt)', () => {
     const { router } = renderApp('/inventory/issues/new', fetchMock);
     const user = userEvent.setup();
     const card = await header();
-    await waitFor(() => expect(card.getByLabelText(issues.defaultWarehouse)).toHaveValue('1'));
     expect(card.getByLabelText(mn.inventory.date)).toHaveValue(businessDate());
     expect(card.getByLabelText(mn.inventory.date)).toHaveAttribute('max', businessDate());
     // A retired type is not offered to a new issue.
     expect(await card.findByRole('option', { name: 'Урамшуулал' })).toBeInTheDocument();
     expect(card.queryByRole('option', { name: /Хуучин төрөл/ })).toBeNull();
+    // No default warehouse to pick (owner 2026-12-08): lines take their product's home.
+    expect(card.queryByLabelText(issues.defaultWarehouse)).toBeNull();
 
     // A product before the header is complete asks for it and makes nothing.
     await user.type(scanBox(), '4006381333931{Enter}');

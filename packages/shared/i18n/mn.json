@@ -3887,7 +3887,7 @@
       "confirmations": {
         "title": "Агуулахын баталгаа",
         "waiting": "{{warehouse}}: хүлээгдэж байна",
-        "checked": "{{warehouse}}: тэмдэглэсэн {{checked}}/{{total}}",
+        "checked": "{{warehouse}}: нярав батлаагүй ({{checked}}/{{total}} тэмдэглэсэн)",
         "done": "{{warehouse}}: {{by}} баталсан",
         "unchanged": "{{warehouse}}: өөрчлөгдөөгүй"
       },
@@ -3947,7 +3947,8 @@
         "total": "Нийт дүн",
         "issuedBy": "Зарлагадсан",
         "keeper": "Нярав"
-      }
+      },
+      "addFromOther": "{{product}}: өөр агуулахаас нэмэх"
     },
     "counts": {
       "title": "Тооллого",
