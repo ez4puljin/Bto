@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0166",
+  "who": "cloud-issue-return",
+  "slug": "issue-return-price",
+  "at": "2026-12-08T15:56:46.418Z"
+}
