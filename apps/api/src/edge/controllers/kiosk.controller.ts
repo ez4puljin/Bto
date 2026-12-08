@@ -116,6 +116,15 @@ import { EdgeVoidsService } from '../services/voids.service';
 const REACHABLE_MS = 120_000;
 
 /**
+ * Whose records a till's lists show (owner 2026-12-08): a cashier only their own sales and card
+ * charges; a supervisor (`pos.till.supervise`: the senior cashier, the admin) the whole till's.
+ */
+const ownOnly = (kiosk: KioskContext): number | null => {
+  const cashier = cashierOf(kiosk);
+  return cashier.supervisor ? null : cashier.userId;
+};
+
+/**
  * What the till's browser calls (ADR-0067; the shapes are in @tugeel/shared/pos): health and
  * pairing without a device, the cashier list and the PIN with a device, everything else with a
  * cashier's session too.
@@ -442,13 +451,16 @@ export class KioskController {
     return this.cards.finish(kiosk.device.tillCode, cashierOf(kiosk), id, body);
   }
 
-  /** This till's card charges and settlements of a day, newest first («Картын гүйлгээ»). */
+  /**
+   * This till's card charges and settlements of a day, newest first («Картын гүйлгээ»): a cashier
+   * sees only their own, a supervisor the whole till's (owner 2026-12-08).
+   */
   @Get('card-attempts')
   cardsOfDay(
     @Kiosk() kiosk: KioskContext,
     @Query() query: DayQueryDto,
   ): Promise<EdgeCardAttempt[]> {
-    return this.cards.ofDay(kiosk.device.tillCode, query.day);
+    return this.cards.ofDay(kiosk.device.tillCode, query.day, ownOnly(kiosk));
   }
 
   /** What the terminal answered when asked about a charge's reference (`getLastTransaction`). */
@@ -513,10 +525,13 @@ export class KioskController {
     return { ok: true };
   }
 
-  /** ADR-0111: this till's sales and returns of a day, newest first. */
+  /**
+   * ADR-0111: this till's sales and returns of a day, newest first: a cashier sees only their
+   * own, a supervisor the whole till's (owner 2026-12-08).
+   */
   @Get('sales')
   sales(@Kiosk() kiosk: KioskContext, @Query() query: DayQueryDto): Promise<EdgeSaleListItem[]> {
-    return this.records.sales(kiosk.device.tillCode, query.day, query.q);
+    return this.records.sales(kiosk.device.tillCode, query.day, query.q, ownOnly(kiosk));
   }
 
   /** ADR-0111: this till's day summary: money by payment type, the banknotes counted last. */

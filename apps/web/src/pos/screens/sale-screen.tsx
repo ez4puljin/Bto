@@ -68,6 +68,7 @@ import {
   heldQty,
   paidEntryOf,
   shownQty,
+  typedQtyIsVoid,
 } from '../cart';
 import { type ApprovalRequest, ApprovalDialog } from '../components/approval-dialog';
 import { CartTable } from '../components/cart-table';
@@ -432,7 +433,7 @@ export function SaleScreen(props: {
       if (!line) return;
       const qty = heldQty(typed, paidEntryOf(quoted.get(unitId)));
       const less = new Decimal(line.qty).minus(qty);
-      if (less.gt(0)) {
+      if (typedQtyIsVoid(line.qty, qty)) {
         voidLines('QTY_REDUCED', [{ line, qty: less.toFixed() }], () => cart.setQty(unitId, qty));
       } else cart.setQty(unitId, qty);
     },
@@ -985,8 +986,14 @@ export function SaleScreen(props: {
         onClose={closeDialog}
         onCloseAutoFocus={refocus}
       />
-      <HistoryDialog open={dialog === 'history'} onClose={closeDialog} onCloseAutoFocus={refocus} />
+      <HistoryDialog
+        open={dialog === 'history'}
+        wholeTill={props.session.cashier.supervisor}
+        onClose={closeDialog}
+        onCloseAutoFocus={refocus}
+      />
       <CardHistoryDialog
+        wholeTill={props.session.cashier.supervisor}
         open={dialog === 'cards'}
         onClose={closeDialog}
         onCloseAutoFocus={refocus}
