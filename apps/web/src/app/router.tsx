@@ -35,6 +35,7 @@ import { StockCountPrintPage } from '@/features/inventory/stock-count-print-page
 import { LowStockPage } from '@/features/inventory/low-stock-page';
 import { BinMovesPage } from '@/features/inventory/moves-page';
 import { IssueConfirmPage } from '@/features/inventory/issue-confirm-page';
+import { IssuePrintPage } from '@/features/inventory/issue-print-page';
 import { IssuePage, IssuesPage } from '@/features/inventory/issues-pages';
 import { ReceiptPrintPage } from '@/features/inventory/receipt-print-page';
 import { ReceiptNotePage } from '@/features/inventory/receipt-note-page';
@@ -288,6 +289,16 @@ export const routes: RouteObject[] = [
         <RequirePermission permission="procurement.orders.read">
           <PurchaseOrderPrintPage />
         </RequirePermission>
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    // A goods issue on paper with prices typed on the screen (owner 2026-12-08).
+    path: '/inventory/issues/:id/print',
+    element: (
+      <RequireAuth>
+        <IssuePrintPage />
       </RequireAuth>
     ),
     errorElement: <RouteErrorBoundary />,

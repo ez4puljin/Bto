@@ -1,3 +1,4 @@
+import { Decimal } from '@tugeel/shared/money';
 import type { IssueDetail } from './api';
 
 /** A «Хүнд тооцох» issue: its lines are priced at the sale price and charged to the party. */
@@ -14,4 +15,21 @@ export function postedWarehouses(detail: IssueDetail | null): ReadonlySet<number
   return new Set(
     (detail?.confirmations ?? []).filter((row) => !row.unchanged).map((row) => row.warehouseId),
   );
+}
+
+/** A typed price as a Decimal, or null when it is empty or not a number ≥ 0. */
+export function parsePrice(text: string): Decimal | null {
+  const clean = text.replace(/[\s,₮]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
+  return new Decimal(clean);
+}
+
+/**
+ * The price a line starts with, per entered unit: a «Хүнд тооцох» line's frozen sale price, else
+ * the cost the books took once the line's warehouse confirmed it (cost holders only); else empty.
+ */
+export function startPrice(detail: IssueDetail, line: IssueDetail['lines'][number]): string {
+  const amount = isDamageCharge(detail) ? line.saleAmount : (line.amount ?? null);
+  if (!amount) return '';
+  return new Decimal(amount).dividedBy(line.enteredQty).toDecimalPlaces(2).toString();
 }
