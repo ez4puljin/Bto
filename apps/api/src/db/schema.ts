@@ -193,6 +193,7 @@ export {
   posSyncRejections,
   posTenders,
   posTillDevices,
+  posTillHandins,
   posTillCategories,
   posTillPaymentTypes,
   posTills,

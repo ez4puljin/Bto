@@ -746,6 +746,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { to: '/pos/shifts', label: 'nav.posShifts', icon: Timer, permission: 'pos.read' },
       { to: '/pos/sales', label: 'nav.posSales', icon: ShoppingBasket, permission: 'pos.read' },
+      // ADR-0310: the tills' hand-ins and differences by month, with the charts.
+      { to: '/pos/handins', label: 'nav.posHandins', icon: Scale, permission: 'pos.read' },
       { to: '/pos/voids', label: 'nav.posVoids', icon: Undo2, permission: 'pos.read' },
       {
         // The sellers' deliveries from suppliers and the floor organizer's review (ADR-0272).

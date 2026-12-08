@@ -41374,6 +41374,312 @@
         ]
       }
     },
+    "/api/v1/pos/handins": {
+      "get": {
+        "operationId": "PosHandins_view",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-08",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-08",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tillId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cashierUserId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosHandinView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/month": {
+      "get": {
+        "operationId": "PosHandins_month",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosHandinMonth"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/amount": {
+      "put": {
+        "operationId": "PosHandins_setAmount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinAmountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The floor organiser's card or credit amount of a till and day; null takes it back.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/shifts/{id}/cash": {
+      "post": {
+        "operationId": "PosHandins_confirmCash",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinCashRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The floor organiser confirms a closed shift's cash: its hand-over voucher (ADR-0064 #3).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/tills": {
+      "get": {
+        "operationId": "PosHandins_tills",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PosHandinTillAccount"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/tills/{id}/transfer-account": {
+      "put": {
+        "operationId": "PosHandins_setTransferAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinTillAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The bank account a till's transfers arrive in (its statement opens from «Шилжүүлэг»).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/sync/approval-codes/consume": {
       "post": {
         "operationId": "PosSync_consumeApprovalCode",
@@ -62798,6 +63104,7 @@
           "pos.till.supervise",
           "pos.approval.codes",
           "pos.voids.review",
+          "pos.handins.confirm",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -98173,6 +98480,11 @@
               }
             ]
           },
+          "posTillId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0310: the till of a transfer"
+          },
           "paymentId": {
             "type": "number",
             "nullable": true
@@ -98226,6 +98538,7 @@
           "description",
           "action",
           "exportType",
+          "posTillId",
           "paymentId",
           "journalEntryId",
           "postedAt",
@@ -98380,6 +98693,12 @@
                 "$ref": "#/components/schemas/BankExportType"
               }
             ]
+          },
+          "posTillId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0310: the supermarket till this line is a transfer of; null takes the mark off.",
+            "minimum": 1
           }
         }
       },
@@ -98420,6 +98739,12 @@
                 "$ref": "#/components/schemas/BankExportType"
               }
             ]
+          },
+          "posTillId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0310: the supermarket till this line is a transfer of; null takes the mark off.",
+            "minimum": 1
           },
           "lineIds": {
             "minItems": 1,
@@ -104038,6 +104363,563 @@
           "counts",
           "total",
           "countedAt"
+        ]
+      },
+      "PosHandinAmounts": {
+        "type": "object",
+        "properties": {
+          "CASH": {
+            "type": "string",
+            "example": "720024.00"
+          },
+          "TRANSFER": {
+            "type": "string",
+            "example": "2173660.00"
+          },
+          "CARD": {
+            "type": "string",
+            "example": "2694988.00"
+          },
+          "CREDIT": {
+            "type": "string",
+            "example": "0.00"
+          }
+        },
+        "required": [
+          "CASH",
+          "TRANSFER",
+          "CARD",
+          "CREDIT"
+        ]
+      },
+      "PosHandinMaybeAmounts": {
+        "type": "object",
+        "properties": {
+          "CASH": {
+            "type": "string",
+            "nullable": true
+          },
+          "TRANSFER": {
+            "type": "string",
+            "nullable": true
+          },
+          "CARD": {
+            "type": "string",
+            "nullable": true
+          },
+          "CREDIT": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "CASH",
+          "TRANSFER",
+          "CARD",
+          "CREDIT"
+        ]
+      },
+      "PosHandinShiftStatus": {
+        "type": "string",
+        "enum": [
+          "OPEN",
+          "CLOSED",
+          "HANDED_OVER"
+        ]
+      },
+      "PosHandinShift": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "cashierUserId": {
+            "type": "number"
+          },
+          "cashierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinShiftStatus"
+              }
+            ]
+          },
+          "cash": {
+            "type": "string",
+            "nullable": true
+          },
+          "variance": {
+            "type": "string",
+            "nullable": true
+          },
+          "handoverNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "handoverPaymentId": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "cashierUserId",
+          "cashierName",
+          "status",
+          "cash",
+          "variance",
+          "handoverNumber",
+          "handoverPaymentId"
+        ]
+      },
+      "PosHandinStatement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "statementDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "statementDate"
+        ]
+      },
+      "PosHandinDay": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number"
+          },
+          "tillCode": {
+            "type": "string"
+          },
+          "tillName": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string"
+          },
+          "salesCount": {
+            "type": "number"
+          },
+          "salesTotal": {
+            "type": "string"
+          },
+          "sold": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "handedIn": {
+            "$ref": "#/components/schemas/PosHandinMaybeAmounts"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/PosHandinMaybeAmounts"
+          },
+          "cashConfirmed": {
+            "type": "boolean"
+          },
+          "shifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinShift"
+            }
+          },
+          "transferLines": {
+            "type": "number"
+          },
+          "transferStatement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinStatement"
+              }
+            ]
+          },
+          "transferMoneyAccountId": {
+            "type": "number",
+            "nullable": true
+          },
+          "cardConfirmedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "cardConfirmedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "creditConfirmedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "creditConfirmedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "tillId",
+          "tillCode",
+          "tillName",
+          "day",
+          "salesCount",
+          "salesTotal",
+          "sold",
+          "handedIn",
+          "difference",
+          "cashConfirmed",
+          "shifts",
+          "transferLines",
+          "transferStatement",
+          "transferMoneyAccountId",
+          "cardConfirmedBy",
+          "cardConfirmedAt",
+          "creditConfirmedBy",
+          "creditConfirmedAt",
+          "note"
+        ]
+      },
+      "PosHandinMissing": {
+        "type": "object",
+        "properties": {
+          "CASH": {
+            "type": "number"
+          },
+          "TRANSFER": {
+            "type": "number"
+          },
+          "CARD": {
+            "type": "number"
+          },
+          "CREDIT": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "CASH",
+          "TRANSFER",
+          "CARD",
+          "CREDIT"
+        ]
+      },
+      "PosHandinTotals": {
+        "type": "object",
+        "properties": {
+          "sold": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "handedIn": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "totalDifference": {
+            "type": "string"
+          },
+          "missing": {
+            "$ref": "#/components/schemas/PosHandinMissing"
+          }
+        },
+        "required": [
+          "sold",
+          "handedIn",
+          "difference",
+          "totalDifference",
+          "missing"
+        ]
+      },
+      "PosHandinView": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinDay"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PosHandinTotals"
+          }
+        },
+        "required": [
+          "days",
+          "totals"
+        ]
+      },
+      "PosHandinMonthTill": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number"
+          },
+          "tillCode": {
+            "type": "string"
+          },
+          "tillName": {
+            "type": "string"
+          },
+          "daysWorked": {
+            "type": "number"
+          },
+          "salesCount": {
+            "type": "number"
+          },
+          "salesTotal": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PosHandinTotals"
+          }
+        },
+        "required": [
+          "tillId",
+          "tillCode",
+          "tillName",
+          "daysWorked",
+          "salesCount",
+          "salesTotal",
+          "totals"
+        ]
+      },
+      "PosHandinDaily": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "tillId": {
+            "type": "number"
+          },
+          "total": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "tillId",
+          "total"
+        ]
+      },
+      "PosHandinMonthPoint": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "tillId": {
+            "type": "number"
+          },
+          "total": {
+            "type": "string"
+          },
+          "days": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "tillId",
+          "total",
+          "days"
+        ]
+      },
+      "PosHandinCashier": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysWorked": {
+            "type": "number"
+          },
+          "shifts": {
+            "type": "number"
+          },
+          "salesCount": {
+            "type": "number"
+          },
+          "salesTotal": {
+            "type": "string"
+          },
+          "variance": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "daysWorked",
+          "shifts",
+          "salesCount",
+          "salesTotal",
+          "variance"
+        ]
+      },
+      "PosHandinTillAccount": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "moneyAccountId": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "tillId",
+          "code",
+          "name",
+          "moneyAccountId"
+        ]
+      },
+      "PosHandinMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "tills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinMonthTill"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PosHandinTotals"
+          },
+          "salesTotal": {
+            "type": "string"
+          },
+          "salesCount": {
+            "type": "number"
+          },
+          "daysWorked": {
+            "type": "number"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinDaily"
+            }
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinMonthPoint"
+            }
+          },
+          "cashiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinCashier"
+            }
+          },
+          "tillNames": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinTillAccount"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "tills",
+          "totals",
+          "salesTotal",
+          "salesCount",
+          "daysWorked",
+          "daily",
+          "months",
+          "cashiers",
+          "tillNames"
+        ]
+      },
+      "PosHandinTypedKind": {
+        "type": "string",
+        "enum": [
+          "CARD",
+          "CREDIT"
+        ]
+      },
+      "PosHandinAmountRequest": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "day": {
+            "type": "string",
+            "example": "2026-12-08"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinTypedKind"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "2694988",
+            "description": "null takes it back"
+          }
+        },
+        "required": [
+          "tillId",
+          "day",
+          "kind",
+          "amount"
+        ]
+      },
+      "PosHandinCashRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "720024",
+            "description": "Default: counted − float kept"
+          }
+        }
+      },
+      "PosHandinTillAccountRequest": {
+        "type": "object",
+        "properties": {
+          "moneyAccountId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          }
+        },
+        "required": [
+          "moneyAccountId"
         ]
       },
       "ApprovalCodeConsumeDto": {

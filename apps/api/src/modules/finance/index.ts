@@ -14,6 +14,7 @@ export {
   type StatementEntry,
 } from './services/ar-ledger.service';
 export { AllocationsService, type OpenItem } from './services/allocations.service';
+export { BankStatementsService, type TillTransferDay } from './services/bank-statements.service';
 export { CreditControlService } from './services/credit-control.service';
 export {
   type CreditNoteDetail,

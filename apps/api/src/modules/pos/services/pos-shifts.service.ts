@@ -402,6 +402,10 @@ export class PosShiftsService {
       }
       const cashierName = (await this.names.namesOf([row.cashierUserId])).get(row.cashierUserId);
       const posCash = await this.accounts.byRole('POS_CASH', tx);
+      const till = await this.tills.get(row.tillId, tx);
+      // ADR-0310 (owner): «<the shift's day> <the till> - тушаасан бэлэн мөнгө».
+      const shiftDay = businessDate(row.closedAt ?? undefined);
+      const paidOn = input.paidOn ?? businessDate();
       const voucher = await this.payments.recordInTx(tx, ctx, {
         kind: 'OTHER_IN',
         moneyAccountId,
@@ -410,8 +414,8 @@ export class PosShiftsService {
         otherCustomerId: (await this.settings.get(tx)).tillPartyCustomerId,
         glAccountId: posCash.id,
         amount,
-        paidOn: input.paidOn ?? businessDate(),
-        description: label(row.number, cashierName),
+        paidOn,
+        description: handinText(shiftDay, till.name),
         reference: row.number,
         counterpartyName: cashierName ?? null,
         collectedBy: row.cashierUserId,
@@ -422,6 +426,7 @@ export class PosShiftsService {
           status: 'HANDED_OVER',
           handoverPaymentId: voucher.id,
           handoverNumber: voucher.number,
+          handoverAmount: amount,
           handedOverAt: sql`now()`,
           handedOverBy: ctx.userId,
           updatedAt: sql`now()`,
@@ -755,6 +760,11 @@ export function shiftCloseLines(input: {
       credit: entry.amount.lt(0) ? entry.amount.negated() : ZERO,
       ...(entry.role === 'VAT_PAYABLE' ? { taxBase: vatBase } : {}),
     }));
+}
+
+/** ADR-0310: the hand-over voucher's text, «2026-12-08 Касс 1 - тушаасан бэлэн мөнгө». */
+export function handinText(day: string, tillName: string): string {
+  return `${day} ${tillName} - ${mn.pos.handins.cashText}`.slice(0, 300);
 }
 
 function label(number: string, who: string | null | undefined): string {

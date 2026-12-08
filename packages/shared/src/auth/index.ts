@@ -130,6 +130,9 @@ export const PERMISSIONS = [
   // floor organizer); checking each void against the cameras and marking it checked.
   'pos.approval.codes',
   'pos.voids.review',
+  // ADR-0310: confirming what a till handed in on a day: the shifts' cash (its hand-over voucher),
+  // the card terminal's and the credit sales' amounts; reading the tills' sales and shifts with it.
+  'pos.handins.confirm',
   // The bonus card (ADR-0112): registering members, their PINs, blocks and hand adjustments.
   'pos.loyalty.manage',
   // App notices (ADR-0062 #5): writing, listing and withdrawing the notices the rep app shows.
@@ -333,8 +336,9 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'finance.periods.reopen',
     // Settlement SMS to the customers (ADR-0216).
     'finance.sms.send',
-    // The supermarket's shifts and their cash (ADR-0064 #3).
+    // The supermarket's shifts and their cash (ADR-0064 #3), and what the tills handed in (ADR-0310).
     'pos.read',
+    'pos.handins.confirm',
     // Management reports with margins (ADR-0108 #5).
     'reports.view',
     'reports.margins.view',
@@ -393,6 +397,9 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'inventory.store_receivings.approve',
     // The labels of the products whose price changed (ADR-0288).
     'pricing.labels.followup',
+    // What the tills handed in, checked against their sales (ADR-0310).
+    'pos.read',
+    'pos.handins.confirm',
   ],
   // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
   CCTV_OPERATOR: ['pos.voids.review'],
