@@ -255,6 +255,7 @@ function toSummaryDto(summary: StoreReceivingSummary): StoreReceivingSummaryDto 
     receiptId: summary.receiptId,
     receiptNumber: summary.receiptNumber,
     updatedAt: summary.updatedAt.toISOString(),
+    batchId: summary.batchId,
   };
 }
 
@@ -284,6 +285,9 @@ function toDetailDto(detail: StoreReceivingDetail): StoreReceivingDetailDto {
           }
         : null,
       priceChanged: line.priceChanged,
+      enteredById: line.enteredById,
+      enteredByName: line.enteredByName,
+      correctionCount: line.correctionCount,
     })),
   };
 }

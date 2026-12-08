@@ -91,4 +91,19 @@ export class ReceiptPriceQueryService {
       productId: Number.parseInt(row.product_id, 10),
     }));
   }
+
+  /** Each receipt's supplier (ADR-0307: the price review names who delivered). */
+  async suppliersOf(
+    receiptIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, number>> {
+    if (receiptIds.length === 0) return new Map();
+    const { rows } = await executor.execute<{ id: string; supplier_id: string }>(sql`
+      SELECT id, supplier_id FROM goods_receipts
+      WHERE id = ANY(${`{${[...new Set(receiptIds)].join(',')}}`}::bigint[])
+    `);
+    return new Map(
+      rows.map((row) => [Number.parseInt(row.id, 10), Number.parseInt(row.supplier_id, 10)]),
+    );
+  }
 }

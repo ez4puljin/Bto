@@ -3,6 +3,7 @@ import {
   DISCOUNT_MEASURES,
   DISCOUNT_SCOPES,
   PRICE_ADJUSTS,
+  PRICE_REVIEW_OUTCOMES,
   PRICE_ROUNDINGS,
   SUPPLIER_RULE_SCOPES,
   PROGRAM_LISTS,
@@ -548,5 +549,35 @@ export const locationPriceRuleVersions = pgTable(
       sql`${t.priceType} IN ('BASE', 'ADDITIONAL') AND (${t.priceType} <> 'BASE' OR (${t.markupPct} = 0 AND ${t.markupAmount} = 0))`,
     ),
     check('location_price_rule_versions_rounding', inList(t.rounding, PRICE_ROUNDINGS)),
+  ],
+);
+
+/**
+ * A person's answer to a receipt price that waited for review (ADR-0307): a price the receipt
+ * would have lowered, or a product its supplier has no rule for. One per event; the event waits
+ * while it is the product's latest (`base_price_states.last_event_id`) and has no answer here.
+ */
+export const priceReviews = pgTable(
+  'price_reviews',
+  {
+    eventId: ref('event_id')
+      .primaryKey()
+      .references(() => basePriceEvents.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    outcome: text('outcome', { enum: PRICE_REVIEW_OUTCOMES }).notNull(),
+    /** The warehouse price per base unit put in force; null when the price was kept. */
+    price: money('price'),
+    reviewedBy: userRef('reviewed_by'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('price_reviews_product_idx').on(t.productId),
+    check('price_reviews_outcome', inList(t.outcome, PRICE_REVIEW_OUTCOMES)),
+    check(
+      'price_reviews_price',
+      sql`(${t.outcome} = 'KEPT') = (${t.price} IS NULL) AND (${t.price} IS NULL OR (${t.price} > 0 AND ${t.price} = trunc(${t.price})))`,
+    ),
   ],
 );

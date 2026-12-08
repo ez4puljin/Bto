@@ -1,0 +1,270 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Decimal } from '@tugeel/shared/money';
+import {
+  PRICE_REVIEW_REASONS,
+  type PriceReviewOutcome,
+  type PriceReviewReason,
+} from '@tugeel/shared/pricing';
+import { businessDate } from '@tugeel/shared/time';
+import { and, desc, eq, inArray, isNull, lt, type SQL, sql } from 'drizzle-orm';
+import { DB } from '../../../common/db/db.tokens';
+import type { Db } from '../../../common/db/db.types';
+import { inTransaction } from '../../../common/db/transaction';
+import { AppError, invalid } from '../../../common/errors/app-error';
+import { CatalogService, UnitConversionService } from '../../catalog';
+import { actorUserId, type AuthContext, AuditService } from '../../identity';
+import { SuppliersService } from '../../partners';
+import { basePriceEvents, basePriceStates, priceReviews } from '../schema';
+import { ProductPricesService } from './product-prices.service';
+import { SupplierPricingService } from './supplier-pricing.service';
+
+const COSTS = 'inventory.costs.manage';
+const MAX_PAGE = 200;
+/** Most reviews answered «keep» in one call. */
+export const MAX_PRICE_REVIEW_BATCH = 200;
+
+export interface PriceReviewItem {
+  eventId: number;
+  productId: number;
+  sku: string;
+  name: string;
+  baseUomName: string;
+  reason: PriceReviewReason;
+  receiptId: number | null;
+  receiptNumber: string | null;
+  supplierId: number | null;
+  supplierName: string | null;
+  createdAt: Date;
+  /** Today's warehouse price per base unit; null: none. */
+  currentPrice: Decimal | null;
+  /** The price the supplier's rule would make (a decrease); null without a rule. */
+  proposedPrice: Decimal | null;
+  /** What the supplier charged per base unit, VAT included; only for cost holders. */
+  purchasePrice: string | null;
+}
+
+export interface PriceReviewAnswer {
+  action: PriceReviewOutcome;
+  /** For SET: whole MNT per base unit. */
+  price?: string;
+}
+
+/**
+ * «Үнэ хянах» (ADR-0307): receipt prices that wait for a person instead of changing by themselves
+ * — a price the supplier's rule would lower, and a product its supplier has no rule for. An event
+ * waits while it is its product's latest price event and has no answer; a later receipt or a
+ * manual price replaces it. The answer takes the proposal, keeps today's price or sets another.
+ */
+@Injectable()
+export class PriceReviewsService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly catalog: CatalogService,
+    private readonly units: UnitConversionService,
+    private readonly suppliers: SuppliersService,
+    private readonly prices: ProductPricesService,
+    private readonly pricing: SupplierPricingService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private pendingWhere(reason?: PriceReviewReason): SQL {
+    return and(
+      eq(basePriceEvents.kind, 'SKIPPED'),
+      inArray(basePriceEvents.reason, reason ? [reason] : [...PRICE_REVIEW_REASONS]),
+      isNull(priceReviews.eventId),
+    ) as SQL;
+  }
+
+  async count(): Promise<{ total: number; decreases: number; noRule: number }> {
+    const [row] = await this.db
+      .select({
+        total: sql<number>`count(*)::int`,
+        decreases: sql<number>`count(*) FILTER (WHERE ${basePriceEvents.reason} = 'PRICE_DECREASE')::int`,
+      })
+      .from(basePriceEvents)
+      .innerJoin(basePriceStates, eq(basePriceStates.lastEventId, basePriceEvents.id))
+      .leftJoin(priceReviews, eq(priceReviews.eventId, basePriceEvents.id))
+      .where(this.pendingWhere());
+    const total = row?.total ?? 0;
+    const decreases = row?.decreases ?? 0;
+    return { total, decreases, noRule: total - decreases };
+  }
+
+  async list(
+    ctx: AuthContext,
+    query: { reason?: PriceReviewReason; cursor?: number | null; limit?: number },
+  ): Promise<{ data: PriceReviewItem[]; nextCursor: number | null }> {
+    const limit = Math.min(Math.max(query.limit ?? 100, 1), MAX_PAGE);
+    const rows = await this.db
+      .select({ event: basePriceEvents })
+      .from(basePriceEvents)
+      .innerJoin(basePriceStates, eq(basePriceStates.lastEventId, basePriceEvents.id))
+      .leftJoin(priceReviews, eq(priceReviews.eventId, basePriceEvents.id))
+      .where(
+        and(
+          this.pendingWhere(query.reason),
+          query.cursor ? lt(basePriceEvents.id, query.cursor) : undefined,
+        ),
+      )
+      .orderBy(desc(basePriceEvents.id))
+      .limit(limit + 1);
+    const page = rows.slice(0, limit).map((row) => row.event);
+    const productIds = [...new Set(page.map((row) => row.productId))];
+    const products = new Map(
+      (await this.catalog.getMany(productIds)).map((product) => [product.id, product]),
+    );
+    const baseUnits = await this.units.currentUnits(productIds);
+    const current = await this.prices.inForce(productIds, businessDate());
+    const supplierIdOf = (snapshot: unknown): number | null => {
+      if (snapshot && typeof snapshot === 'object' && 'supplierId' in snapshot) {
+        const value = (snapshot as { supplierId: unknown }).supplierId;
+        return typeof value === 'number' ? value : null;
+      }
+      return null;
+    };
+    const receiptSuppliers = await this.pricing.supplierOfReceipts(
+      page.flatMap((row) => (row.receiptId === null ? [] : [row.receiptId])),
+    );
+    const supplierIds = new Set<number>();
+    for (const row of page) {
+      const id =
+        supplierIdOf(row.ruleSnapshot) ??
+        (row.receiptId === null ? null : (receiptSuppliers.get(row.receiptId) ?? null));
+      if (id !== null) supplierIds.add(id);
+    }
+    const supplierNames = new Map(
+      (await this.suppliers.getMany([...supplierIds])).map((s) => [s.id, s.name]),
+    );
+    const showCost = ctx.permissions.has(COSTS);
+    return {
+      data: page.map((row) => {
+        const product = products.get(row.productId);
+        const supplierId =
+          supplierIdOf(row.ruleSnapshot) ??
+          (row.receiptId === null ? null : (receiptSuppliers.get(row.receiptId) ?? null));
+        return {
+          eventId: row.id,
+          productId: row.productId,
+          sku: product?.sku ?? '',
+          name: product?.name ?? '',
+          baseUomName: baseUnits.get(row.productId)?.find((unit) => unit.isBase)?.uomName ?? '',
+          reason: row.reason as PriceReviewReason,
+          receiptId: row.receiptId,
+          receiptNumber: row.receiptNumber,
+          supplierId,
+          supplierName: supplierId === null ? null : (supplierNames.get(supplierId) ?? null),
+          createdAt: row.createdAt,
+          currentPrice: current.get(row.productId)?.warehousePrice ?? null,
+          proposedPrice: row.newBasePrice,
+          purchasePrice: showCost ? row.printedUnitPriceBase : null,
+        };
+      }),
+      nextCursor: rows.length > limit ? (page[page.length - 1]?.id ?? null) : null,
+    };
+  }
+
+  /** Answers one waiting price; 409 PRICE_REVIEW_STALE when it no longer waits. */
+  async answer(ctx: AuthContext, eventId: number, input: PriceReviewAnswer): Promise<void> {
+    const price =
+      input.action === 'SET'
+        ? new Decimal(input.price ?? 'NaN')
+        : null;
+    if (input.action === 'SET' && (!price || !price.isFinite() || !price.gt(0) || !price.isInteger())) {
+      throw invalid('price', 'wholeMnt', 'positive whole MNT');
+    }
+    await inTransaction(this.db, async (tx) => {
+      await this.pricing.lockInTx(tx);
+      const event = await this.pendingInTx(tx, eventId);
+      let put: Decimal | null = null;
+      if (input.action === 'ACCEPTED') {
+        if (!event.newBasePrice) {
+          throw invalid('action', 'noProposal', 'this product has no proposed price');
+        }
+        put = event.newBasePrice;
+      } else if (input.action === 'SET') {
+        put = price;
+      }
+      if (put) {
+        await this.pricing.putReviewedPriceInTx(
+          tx,
+          ctx,
+          event.productId,
+          put,
+          await this.supplierOfEvent(event),
+        );
+      }
+      await tx.insert(priceReviews).values({
+        eventId,
+        productId: event.productId,
+        outcome: input.action,
+        price: put,
+        reviewedBy: actorUserId(ctx),
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'REVIEW',
+        entity: 'base_price_events',
+        entityId: event.productId,
+        after: { eventId, outcome: input.action, price: put?.toFixed(0) ?? null },
+      });
+    });
+  }
+
+  /** «Хэвээр үлдээх» for many at once; those no longer waiting are skipped. */
+  async keepMany(ctx: AuthContext, eventIds: readonly number[]): Promise<{ kept: number }> {
+    if (eventIds.length === 0 || eventIds.length > MAX_PRICE_REVIEW_BATCH) {
+      throw invalid('eventIds', 'size', `1 to ${MAX_PRICE_REVIEW_BATCH} prices`);
+    }
+    return inTransaction(this.db, async (tx) => {
+      await this.pricing.lockInTx(tx);
+      const waiting = await tx
+        .select({ id: basePriceEvents.id, productId: basePriceEvents.productId })
+        .from(basePriceEvents)
+        .innerJoin(basePriceStates, eq(basePriceStates.lastEventId, basePriceEvents.id))
+        .leftJoin(priceReviews, eq(priceReviews.eventId, basePriceEvents.id))
+        .where(and(this.pendingWhere(), inArray(basePriceEvents.id, [...eventIds])))
+        .orderBy(basePriceEvents.id);
+      if (waiting.length === 0) return { kept: 0 };
+      await tx.insert(priceReviews).values(
+        waiting.map((row) => ({
+          eventId: row.id,
+          productId: row.productId,
+          outcome: 'KEPT' as const,
+          price: null,
+          reviewedBy: actorUserId(ctx),
+        })),
+      );
+      await this.audit.record(tx, ctx, {
+        action: 'REVIEW',
+        entity: 'base_price_events',
+        entityId: waiting[0]?.productId ?? 0,
+        after: { outcome: 'KEPT', eventIds: waiting.map((row) => row.id) },
+      });
+      return { kept: waiting.length };
+    });
+  }
+
+  private async pendingInTx(
+    tx: Parameters<Parameters<typeof inTransaction>[1]>[0],
+    eventId: number,
+  ): Promise<typeof basePriceEvents.$inferSelect> {
+    const [row] = await tx
+      .select({ event: basePriceEvents })
+      .from(basePriceEvents)
+      .innerJoin(basePriceStates, eq(basePriceStates.lastEventId, basePriceEvents.id))
+      .leftJoin(priceReviews, eq(priceReviews.eventId, basePriceEvents.id))
+      .where(and(this.pendingWhere(), eq(basePriceEvents.id, eventId)));
+    if (!row) {
+      throw new AppError('PRICE_REVIEW_STALE', `price event ${eventId} no longer waits`, {
+        eventId,
+      });
+    }
+    return row.event;
+  }
+
+  private async supplierOfEvent(event: typeof basePriceEvents.$inferSelect): Promise<number | null> {
+    const snapshot = event.ruleSnapshot as { supplierId?: unknown } | null;
+    if (snapshot && typeof snapshot.supplierId === 'number') return snapshot.supplierId;
+    if (event.receiptId === null) return null;
+    return (await this.pricing.supplierOfReceipts([event.receiptId])).get(event.receiptId) ?? null;
+  }
+}

@@ -26,6 +26,8 @@ import { IssueSalePricesHook } from './services/issue-sale-prices.hook';
 import { ReceiptSalePricesHook } from './services/receipt-sale-prices.hook';
 import { SaleReadinessService } from './services/sale-readiness.service';
 import { SupplierPricingService } from './services/supplier-pricing.service';
+import { PriceReviewsService } from './services/price-reviews.service';
+import { PriceReviewsController } from './controllers/price-reviews.controller';
 import { SupplierPricingController } from './controllers/supplier-pricing.controller';
 import { BASE_PRICE_OBSERVER, SUPPLIER_MARKUP_RULES } from './services/base-price-ports';
 import { SupplierMarkupController } from './controllers/supplier-markup.controller';
@@ -34,6 +36,7 @@ import { SupplierMarkupRulesService } from './services/supplier-markup-rules.ser
 const CORE_SERVICES = [
   SupplierPricingService,
   SupplierMarkupRulesService,
+  PriceReviewsService,
   DiscountProgramsService,
   PriceChangesService,
   PriceProfilesService,
@@ -75,6 +78,7 @@ export class PricingModule {}
   imports: [PricingModule],
   controllers: [
     SupplierPricingController,
+    PriceReviewsController,
     SupplierMarkupController,
     ProductPricesController,
     PriceProfilesController,

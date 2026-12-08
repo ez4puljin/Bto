@@ -551,6 +551,18 @@ export const STORE_RECEIVING_STATUSES = ['OPEN', 'SUBMITTED', 'APPROVED', 'CANCE
 export type StoreReceivingStatus = (typeof STORE_RECEIVING_STATUSES)[number];
 
 /**
+ * Where a store receiving batch stands (ADR-0307): the floor organizer opens one for a day and a
+ * supermarket place, the sellers enter its suppliers' goods while it is OPEN, and the organizer
+ * closes it once every supplier is matched (CLOSED) or drops it (CANCELLED).
+ */
+export const STORE_RECEIVING_BATCH_STATUSES = ['OPEN', 'CLOSED', 'CANCELLED'] as const;
+export type StoreReceivingBatchStatus = (typeof STORE_RECEIVING_BATCH_STATUSES)[number];
+
+/** How the floor organizer corrected a seller's line (ADR-0307): changed it or deleted it. */
+export const STORE_RECEIVING_CORRECTION_KINDS = ['CHANGE', 'DELETE'] as const;
+export type StoreReceivingCorrectionKind = (typeof STORE_RECEIVING_CORRECTION_KINDS)[number];
+
+/**
  * How far the payable may lie from the delivery note's total at the accountant's price check
  * (ADR-0115, owner 2026-10-29): one tugrik, either way.
  */
