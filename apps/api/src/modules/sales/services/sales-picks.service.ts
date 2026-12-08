@@ -427,7 +427,7 @@ export class SalesPicksService {
     ctx: AuthContext,
     order: OrderRow,
     warehouseId: number,
-    input: readonly PartPickInput[],
+    given: readonly PartPickInput[],
     options: { implicit?: boolean } = {},
   ): Promise<boolean> {
     this.assertPicking(order);
@@ -447,10 +447,11 @@ export class SalesPicksService {
         status: part.status,
       });
     }
-    const lines = (await this.linesOf(tx, order.id)).filter(
+    let lines = (await this.linesOf(tx, order.id)).filter(
       (line) => line.warehouseId === warehouseId,
     );
-    const byLine = new Map(lines.map((line) => [line.id, line]));
+    let byLine = new Map(lines.map((line) => [line.id, line]));
+    let input = given;
     const seen = new Set<number>();
     for (const [index, entry] of input.entries()) {
       const line = byLine.get(entry.lineId);
@@ -464,6 +465,36 @@ export class SalesPicksService {
       }
     }
     if (seen.size !== lines.length) throw invalid('lines', 'complete', 'every line once');
+    // A line picked once and put back keeps its id (a lead's «Засвар» of a confirmed part), and its
+    // pick legs are in the ledger already: picking it again under that id was refused as
+    // ALREADY_POSTED (owner 2026-12-08, order 20261207_0098). The part's lines are written again
+    // under new ids first, as a reopen does, their reservations following them. Only a line whose
+    // goods went back (BIN_MOVE_OUT under the order) is renewed: a pick never put back stays
+    // ALREADY_POSTED, so a line is never picked twice.
+    const doc = { docType: 'SO' as const, docId: order.id };
+    const lineIds = lines.map((line) => line.id);
+    const used = await this.posting.linesWithMovementInTx(tx, doc, lineIds, 'PICK_OUT');
+    const back =
+      used.size === 0
+        ? new Set<number>()
+        : await this.posting.linesWithMovementInTx(tx, doc, [...used], 'BIN_MOVE_OUT');
+    if (used.size > 0 && [...used].every((lineId) => back.has(lineId))) {
+      const fresh = await this.renewLinesInTx(tx, order.id, [warehouseId]);
+      const byNo = new Map(fresh.map((line) => [line.lineNo, line]));
+      const moved = new Map<number, number>();
+      for (const line of lines) {
+        const next = byNo.get(line.lineNo);
+        if (next) moved.set(line.id, next.id);
+      }
+      await this.reservations.relineInTx(
+        tx,
+        doc,
+        [...moved].map(([from, to]) => ({ from, to })),
+      );
+      lines = fresh;
+      byLine = new Map(lines.map((line) => [line.id, line]));
+      input = input.map((entry) => ({ ...entry, lineId: moved.get(entry.lineId) ?? entry.lineId }));
+    }
     const binIds = new Set(input.flatMap((entry) => (entry.binId > 0 ? [entry.binId] : [])));
     const bins = new Map((await this.bins.getMany([...binIds], tx)).map((bin) => [bin.id, bin]));
     const products = new Map(

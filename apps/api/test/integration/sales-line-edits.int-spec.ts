@@ -397,6 +397,18 @@ describe('sales line edits from the board', () => {
     expect(byLead.picks.find((entry) => entry.warehouseId === whA.id)?.status).toBe('OPEN');
     expect(lineOf(byLead, cola).qtyPicked).toBeNull();
     expect(await reserved(order.id, cola.id)).toBe('2.000');
+    // The reopened part is picked again: the line's first pick is in the ledger, so it is written
+    // again under a new id with its reservation (owner 2026-12-08: «Аль хэдийн бүртгэгдсэн»).
+    await part(keeperA, order.id, whA.id, 'take').expect(200);
+    const again = await detail(keeperA, order.id);
+    await part(keeperA, order.id, whA.id, 'pick', {
+      lines: [{ lineId: lineOf(again, cola).id, qty: '2', binId: shelfA }],
+    }).expect(200);
+    const repicked = await detail(keeperA, order.id);
+    expect(repicked.picks.find((entry) => entry.warehouseId === whA.id)?.status).toBe('DONE');
+    expect(lineOf(repicked, cola).qtyPicked).toBe('2');
+    expect(lineOf(repicked, cola).id).not.toBe(lineOf(again, cola).id);
+    expect(await reserved(order.id, cola.id)).toBe('0');
   });
 
   it('lets a keeper change lines only on the picking stage, the lead on any (owner 2026-12-07)', async () => {
