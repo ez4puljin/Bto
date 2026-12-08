@@ -1,6 +1,6 @@
 import { distanceMeters } from '@tugeel/shared/geo';
 import { HR_LIMITS, hoursAndMinutes } from '@tugeel/shared/hr';
-import * as Location from 'expo-location';
+import * as Location from '../../../src/device/location';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   Bell,
