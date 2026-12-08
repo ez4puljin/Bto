@@ -44,6 +44,11 @@ export function appAccountApi(app: NestExpressApplication, staffToken: string) {
       http().put(`/api/v1/customers/${customerId}/app-account`).set(auth).send({ phone }),
     code: (customerId: number) =>
       http().post(`/api/v1/customers/${customerId}/app-account/code`).set(auth),
+    password: (customerId: number, password: string) =>
+      http()
+        .post(`/api/v1/customers/${customerId}/app-account/password`)
+        .set(auth)
+        .send({ password }),
     disable: (customerId: number) =>
       http().post(`/api/v1/customers/${customerId}/app-account/disable`).set(auth),
     enable: (customerId: number) =>

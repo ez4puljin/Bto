@@ -240,6 +240,50 @@ describe('customer app sign-in (ADR-0079)', () => {
     await auth().setup(next, code, STORE_PASSWORD).expect(200);
   });
 
+  it('the office sets the first password and resets a forgotten one, with no code (ADR-0311)', async () => {
+    const customer = await newCustomer('Оффисын нууц үг');
+    const phone = uniquePhone();
+    const accounts = appAccountApi(app, office);
+    await accounts.link(customer.id, phone).expect(200);
+    const stale = await accounts.issueCode(customer.id);
+    // Only the office, never a weak password or the store's own phone, never a closed app.
+    await appAccountApi(app, warehouse).password(customer.id, 'delguur-2026').expect(403);
+    expect((await accounts.password(customer.id, 'short').expect(422)).body).toMatchObject({
+      code: 'PASSWORD_TOO_WEAK',
+    });
+    await accounts.password(customer.id, phone.slice(4)).expect(422);
+    const first = await accounts.password(customer.id, 'delguur-2026').expect(200);
+    expect(first.headers['cache-control']).toBe('no-store');
+    expect(first.body).toMatchObject({ passwordSet: true, codeExpiresAt: null });
+    // The live code died with it; the store signs in with the office's password.
+    await auth().setup(phone, stale, STORE_PASSWORD).expect(400);
+    const session = sessionOf(await auth().login(phone, 'delguur-2026').expect(200));
+    await storeApi(app, session.accessToken).get('/me').expect(200);
+
+    // Forgotten: a new one at once; every phone is signed out and the old one stops working.
+    await accounts.password(customer.id, 'shine-2026-x').expect(200);
+    await storeApi(app, session.accessToken).get('/me').expect(401);
+    await auth().refresh(session.refreshToken).expect(401);
+    await auth().login(phone, 'delguur-2026').expect(401);
+    await auth().login(phone, 'shine-2026-x').expect(200);
+
+    await accounts.disable(customer.id).expect(200);
+    expect((await accounts.password(customer.id, 'gurav-2026-y').expect(403)).body).toMatchObject({
+      code: 'ACCOUNT_DISABLED',
+    });
+    const audit = await sql.query<{ actor_kind: string; after: { reset: boolean } }>(
+      `SELECT actor_kind, after FROM audit_log
+        WHERE entity = 'customer_users' AND entity_id = $1::text AND action = 'PASSWORD_SET_BY_OFFICE'
+        ORDER BY id`,
+      [session.account.id],
+    );
+    expect(audit.rows.map((row) => [row.actor_kind, row.after.reset])).toEqual([
+      ['STAFF', false],
+      ['STAFF', true],
+    ]);
+    expect(JSON.stringify(audit.rows)).not.toContain('shine-2026-x');
+  });
+
   it('changes the password with the current one and signs the other phones out', async () => {
     const store = await appStore(app, office);
     const other = sessionOf(await auth().login(store.phone, STORE_PASSWORD).expect(200));

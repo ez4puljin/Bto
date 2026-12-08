@@ -21,6 +21,7 @@ import {
   CustomerAppAccountStateDto,
   CustomerAppCodeDto,
   CustomerAppLinkDto,
+  CustomerAppPasswordDto,
 } from '../dto/customer-app.dto';
 import { CustomerAppAccountsService } from '../services/customer-app-accounts.service';
 
@@ -85,6 +86,24 @@ export class CustomerAppAccountController {
   ): Promise<CustomerAppCodeDto> {
     const issued = await this.accounts.issueCode(ctx, id);
     return { code: issued.code, expiresAt: issued.expiresAt.toISOString() };
+  }
+
+  /**
+   * «Нууц үг тохируулах» (owner 2026-12-08): the office sets the first password or resets a
+   * forgotten one directly; every session of the store ends. Never @Idempotent, so the password is
+   * never kept for a replay.
+   */
+  @Post('password')
+  @RequirePermission(MANAGE)
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ type: CustomerAppAccountDto })
+  async setPassword(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: CustomerAppPasswordDto,
+  ): Promise<CustomerAppAccountDto> {
+    return toAccountDto(await this.accounts.setPassword(ctx, id, body.password));
   }
 
   @Post('disable')

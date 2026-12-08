@@ -50,3 +50,16 @@ export class CustomerAppCodeDto {
   code: string;
   @ApiProperty({ format: 'date-time' }) expiresAt: string;
 }
+
+@ApiSchema({ name: 'CustomerAppPasswordRequest' })
+export class CustomerAppPasswordDto {
+  @ApiProperty({
+    description: "The store's new password, typed by the office (8+ characters, not the phone)",
+    minLength: 1,
+    maxLength: 256,
+  })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(256)
+  password: string;
+}

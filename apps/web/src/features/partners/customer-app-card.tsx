@@ -1,12 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { normalizeMnPhone } from '@tugeel/shared/phone';
 import { KeyRound, Smartphone, TriangleAlert } from 'lucide-react';
-import { useId, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { useHasPermission } from '@/app/auth-context';
-import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FieldList } from '@/components/detail';
 import { DialogFormFooter, FormField } from '@/components/form';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -23,16 +22,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatUbDateTime } from '@/lib/dayjs';
+import { passwordMessage } from '@/lib/forms';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
-import { OneTimeCodeDialog } from '@/features/pos/one-time-code-dialog';
-import {
-  type CustomerAppAccount,
-  type CustomerAppCode,
-  useCustomerAppAccount,
-  useCustomerAppMutations,
-} from './api';
+import { type CustomerAppAccount, useCustomerAppAccount, useCustomerAppMutations } from './api';
 import { localPhone, phoneInput } from './phone';
 import { StatusSwitch } from './status-switch';
 
@@ -42,9 +36,10 @@ const later = (iso: string | null): iso is string => iso !== null && Date.parse(
 /**
  * «Апп» on the customer's page (ADR-0079 #11): the store's sign-in phone for «Bto300», whether the
  * app is open, a password set or a code awaited, the last sign-in, a live code's end and a lock.
- * People with `partners.customer_app.manage` link or change the phone, issue a one-time code
- * (shown once, read out to the store) and close or reopen the app with a switch that saves at once
- * (owner 2026-12-08); the others only read.
+ * People with `partners.customer_app.manage` link or change the phone, type the store's password
+ * themselves (the first one, or a new one when it was forgotten: no one-time code, owner
+ * 2026-12-08, ADR-0311) and close or reopen the app with a switch that saves at once (owner
+ * 2026-12-08); the others only read.
  */
 export function CustomerAppCard({ customerId }: { customerId: number }) {
   const { t } = useTranslation();
@@ -54,22 +49,10 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
   const account = useCustomerAppAccount(customerId, canRead);
   const mutations = useCustomerAppMutations(customerId);
   const action = useAction();
-  const [asking, setAsking] = useState<'code' | null>(null);
   const [editingPhone, setEditingPhone] = useState(false);
-  const [code, setCode] = useState<CustomerAppCode | null>(null);
+  const [settingPassword, setSettingPassword] = useState(false);
   if (!canRead) return null;
   const current = account.data ?? null;
-
-  const ask = () => {
-    action.clear();
-    setAsking('code');
-  };
-  const confirm = () =>
-    void action.run(async () => {
-      const issued = await mutations.issueCode.mutateAsync();
-      setAsking(null);
-      setCode(issued);
-    });
   // Opened or closed at once by the switch (owner 2026-12-08); closing signs every phone out.
   const turn = (next: boolean) =>
     void action.run(async () => {
@@ -101,7 +84,7 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
           <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
         ) : null}
         {account.isSuccess && current === null ? (
-          <p className="text-sm text-muted-foreground">{t('partners.app.empty')}</p>
+          <p className="text-sm text-muted-foreground">{t('partners.app.emptyDirect')}</p>
         ) : null}
         {current ? (
           <StatusSwitch
@@ -119,15 +102,17 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
             onChange={turn}
           />
         ) : null}
-        {/* The code dialog shows its own refusals; the card shows the switch's. */}
-        <ProblemAlert problem={asking ? null : action.problem} />
+        {/* The dialogs show their own refusals; the card shows the switch's. */}
+        <ProblemAlert problem={action.problem} />
         {current ? <AccountFacts account={current} /> : null}
         {canManage && current ? (
           <div className="flex flex-wrap gap-2">
             {current.status === 'ACTIVE' ? (
-              <Button size="sm" variant="secondary" onClick={ask}>
+              <Button size="sm" variant="secondary" onClick={() => setSettingPassword(true)}>
                 <KeyRound />
-                {t('partners.app.issueCode')}
+                {current.passwordSet
+                  ? t('partners.app.resetPassword')
+                  : t('partners.app.setPassword')}
               </Button>
             ) : null}
             <Button size="sm" variant="outline" onClick={() => setEditingPhone(true)}>
@@ -141,29 +126,18 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
         <PhoneDialog
           account={current}
           onSave={(phone) => mutations.link.mutateAsync(phone)}
+          // A newly linked phone, or a changed one, has no password: ask for it at once.
+          onSaved={() => setSettingPassword(true)}
           onClose={() => setEditingPhone(false)}
         />
       ) : null}
-      <ConfirmDialog
-        open={asking === 'code'}
-        variant="default"
-        title={t('partners.app.issueCodeTitle')}
-        description={t('partners.app.issueCodeDescription')}
-        confirmLabel={t('partners.app.issueCode')}
-        pending={mutations.issueCode.isPending}
-        problem={action.problem}
-        onConfirm={confirm}
-        onClose={() => setAsking(null)}
-      />
-      <OneTimeCodeDialog
-        open={code !== null}
-        title={t('partners.app.codeTitle')}
-        description={t('partners.app.codeDescription', {
-          time: code ? when(code.expiresAt) : '',
-        })}
-        code={code?.code ?? ''}
-        onClose={() => setCode(null)}
-      />
+      {settingPassword && current ? (
+        <PasswordDialog
+          account={current}
+          onSave={(password) => mutations.setPassword.mutateAsync(password)}
+          onClose={() => setSettingPassword(false)}
+        />
+      ) : null}
     </Card>
   );
 }
@@ -183,7 +157,7 @@ function AccountFacts({ account }: { account: CustomerAppAccount }) {
           value: account.passwordSet ? (
             t('partners.app.passwordSet')
           ) : (
-            <Badge variant="warning">{t('partners.app.waitingForCode')}</Badge>
+            <Badge variant="warning">{t('partners.app.noPassword')}</Badge>
           ),
         },
         ...(later(account.codeExpiresAt)
@@ -235,6 +209,7 @@ type PhoneValues = z.infer<typeof phoneSchema>;
 function PhoneDialog(props: {
   account: CustomerAppAccount | null;
   onSave: (phone: string) => Promise<unknown>;
+  onSaved: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -252,6 +227,7 @@ function PhoneDialog(props: {
     if (ok) {
       toast.success(changing ? t('partners.app.phoneChanged') : t('partners.app.linked'));
       props.onClose();
+      if (!changing || normalizeMnPhone(props.account?.phone ?? '') !== phone) props.onSaved();
     }
   });
   const problem = action.problem;
@@ -273,7 +249,7 @@ function PhoneDialog(props: {
             <Alert className="border-transparent bg-warning-soft shadow-none!">
               <TriangleAlert aria-hidden className="text-warning" />
               <AlertDescription className="text-warning">
-                {t('partners.app.changeWarning')}
+                {t('partners.app.changeWarningDirect')}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -294,6 +270,97 @@ function PhoneDialog(props: {
             />
           </FormField>
           <DialogFormFooter pending={isSubmitting} onCancel={props.onClose} />
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * «Нууц үг тохируулах» / «Нууц үг солих» (owner 2026-12-08, ADR-0311): the office types the
+ * store's password and tells it to the store, which signs in with its phone and that password.
+ * Shown in clear so it can be read out; sent once, never kept here. Every phone of the store is
+ * signed out.
+ */
+function PasswordDialog(props: {
+  account: CustomerAppAccount;
+  onSave: (password: string) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const action = useAction();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | undefined>();
+  const [pending, setPending] = useState(false);
+  const resetting = props.account.passwordSet;
+  const close = () => {
+    action.clear();
+    props.onClose();
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    // The store's sign-in name is its phone: the password may be neither.
+    const message =
+      password === ''
+        ? 'validation.required'
+        : passwordMessage(password, props.account.phone, props.account.phone);
+    if (message) {
+      setError(
+        message === 'validation.passwordSameAsUsername'
+          ? 'validation.passwordSameAsPhone'
+          : message,
+      );
+      return;
+    }
+    setPending(true);
+    const ok = await action.run(() => props.onSave(password));
+    setPending(false);
+    if (ok) {
+      toast.success(t('partners.app.passwordSaved'));
+      close();
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
+      <DialogContent closeLabel={t('common.close')} size="sm">
+        <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void submit(event)}>
+          <DialogHeader>
+            <DialogTitle>
+              {resetting ? t('partners.app.resetPassword') : t('partners.app.setPassword')}
+            </DialogTitle>
+            <DialogDescription>
+              {t('partners.app.passwordDescription', { phone: localPhone(props.account.phone) })}
+            </DialogDescription>
+          </DialogHeader>
+          {resetting ? (
+            <Alert className="border-transparent bg-warning-soft shadow-none!">
+              <TriangleAlert aria-hidden className="text-warning" />
+              <AlertDescription className="text-warning">
+                {t('partners.app.resetWarning')}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <ProblemAlert problem={action.problem} />
+          <FormField
+            label={t('partners.app.newPassword')}
+            htmlFor="customer-app-password"
+            hint={t('partners.app.passwordHint')}
+            error={error}
+          >
+            <Input
+              id="customer-app-password"
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setError(undefined);
+                action.clear();
+              }}
+            />
+          </FormField>
+          <DialogFormFooter pending={pending} onCancel={close} submitLabel={t('common.save')} />
         </form>
       </DialogContent>
     </Dialog>
