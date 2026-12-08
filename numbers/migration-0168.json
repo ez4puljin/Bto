@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0168",
+  "who": "cloud-receivings",
+  "slug": "store-receiving-batches",
+  "at": "2026-12-08T18:53:13.502Z"
+}
