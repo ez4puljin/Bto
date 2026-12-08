@@ -511,7 +511,8 @@ export class SalesOrderFieldChangeDto {
 
 @ApiSchema({ name: 'SalesOrderLineChange' })
 export class SalesOrderLineChangeDto {
-  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED'] }) kind: 'ADDED' | 'REMOVED' | 'CHANGED';
+  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED', 'PICKED', 'UNPICKED'] }) kind:
+    'ADDED' | 'REMOVED' | 'CHANGED' | 'PICKED' | 'UNPICKED';
   @ApiProperty() productName: string;
   @ApiProperty() unitName: string;
   @ApiProperty() warehouseId: number;

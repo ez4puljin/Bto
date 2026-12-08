@@ -413,6 +413,56 @@ describe('sales picking by warehouse', () => {
     expect(await onHand(beer.id)).toEqual([{ wh: 'PKB', bin: 'B-01-01', on_hand: '48.000' }]);
   });
 
+  it('opens a packed order again when moved back a stage, its counts in the history (owner 2026-12-08)', async () => {
+    const orders = salesApi(app, admin);
+    const draft = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(cola), qty: '4' }], { pipelineId: pipeline.id }),
+    );
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    const before = await onHand(cola.id);
+    let order = await detail(keeperA, draft.id);
+    // Confirmed without correcting the count: 4 instead of the 3 really packed.
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: order.lines[0]?.id, qty: '4', binId: shelfA }],
+    }).expect(200);
+    expect((await detail(admin, draft.id)).status).toBe('PACKED');
+    // Back one stage: the part is open, the goods are on the shelf, the order is picking again.
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    order = await detail(admin, draft.id);
+    expect(order.status).toBe('PICKING');
+    expect(statusOf(order, whA.id)).toBe('OPEN');
+    expect(order.lines[0]?.qtyPicked).toBeNull();
+    expect(await onHand(cola.id)).toEqual(before);
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    order = await detail(keeperA, draft.id);
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: order.lines[0]?.id, qty: '3', binId: shelfA }],
+    }).expect(200);
+    const sold = (await move(admin, draft.id, 'Борлуулалт').expect(200)).body as {
+      order: OrderJson;
+    };
+    expect(['DELIVERED', 'INVOICED']).toContain(sold.order.status);
+    // The history: confirmed 4, taken back 4, confirmed 3.
+    const changes = (
+      (await http().get(`/api/v1/sales-orders/${draft.id}`).set(bearer(admin)).expect(200))
+        .body as { changes: { lines: { kind: string; qtyBefore: string; qtyAfter: string }[] }[] }
+    ).changes
+      .flatMap((change) => change.lines)
+      .filter((line) => line.kind === 'PICKED' || line.kind === 'UNPICKED')
+      .map((line) => [line.kind, line.qtyBefore, line.qtyAfter]);
+    expect(changes).toEqual(
+      expect.arrayContaining([
+        ['PICKED', '4', '4'],
+        ['UNPICKED', '4', null],
+        ['PICKED', '4', '3'],
+      ]),
+    );
+    expect(changes).toHaveLength(3);
+  });
+
   it('picks and sells more than the shelves hold, with no shelf named (owner 2026-12-08)', async () => {
     const orders = salesApi(app, admin);
     const draft = await orders.draft(

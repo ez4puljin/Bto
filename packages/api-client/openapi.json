@@ -87300,7 +87300,9 @@
             "enum": [
               "ADDED",
               "REMOVED",
-              "CHANGED"
+              "CHANGED",
+              "PICKED",
+              "UNPICKED"
             ],
             "type": "string"
           },

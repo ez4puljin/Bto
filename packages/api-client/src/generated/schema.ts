@@ -23249,7 +23249,7 @@ export interface components {
         };
         SalesOrderLineChange: {
             /** @enum {string} */
-            kind: "ADDED" | "REMOVED" | "CHANGED";
+            kind: "ADDED" | "REMOVED" | "CHANGED" | "PICKED" | "UNPICKED";
             productName: string;
             unitName: string;
             warehouseId: number;

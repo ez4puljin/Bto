@@ -1065,6 +1065,18 @@ export class SalesOrdersService implements OnModuleInit {
           });
         }
       }
+      // Owner 2026-12-08: a card moved back to a picking or checking stage before its sale opens
+      // its confirmed warehouses again, their goods back on the shelves, so the keepers correct
+      // the counts and confirm again; the history keeps the counts taken back.
+      if (
+        (stage.action === 'PICK' || stage.action === 'CONFIRM') &&
+        (order.status === 'PICKING' || order.status === 'PACKED') &&
+        stage.pipelineId === order.pipelineId &&
+        isEarlierStage(pipeline.stages, stage.id, order.stageId)
+      ) {
+        const done = await this.picks.doneWarehousesInTx(tx, id);
+        await this.picks.reopenInTx(tx, ctx, order, [...done]);
+      }
       switch (stage.action) {
         case 'CONFIRM':
           if (order.status === 'DRAFT') await this.submitInTx(tx, ctx, order);
@@ -2492,4 +2504,15 @@ function buyerFor(
     return { kind: 'ORGANIZATION', tin: found.tin, name: found.name };
   }
   return null;
+}
+
+/** Whether `stageId` stands before `currentId` among the pipeline's stages (board order). */
+function isEarlierStage(
+  stages: readonly { id: number; position: number }[],
+  stageId: number,
+  currentId: number,
+): boolean {
+  const target = stages.find((entry) => entry.id === stageId);
+  const current = stages.find((entry) => entry.id === currentId);
+  return target !== undefined && current !== undefined && target.position < current.position;
 }

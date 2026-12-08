@@ -32,6 +32,7 @@ import {
 import { CustomersService } from '../../partners';
 import {
   orderStatusEvents,
+  salesOrderChanges,
   salesOrderLineParts,
   salesOrderLines,
   salesOrderPicks,
@@ -400,25 +401,43 @@ export class SalesPicksService {
           status: part.status,
         });
       }
-      await this.unpickInTx(tx, ctx, order, [warehouseId]);
-      const lines = await this.renewLinesInTx(tx, orderId, [warehouseId]);
-      await this.reservations.reserveInTx(tx, {
-        docType: 'SO',
-        docId: orderId,
-        lines: lines.map((line) => ({
-          lineId: line.id,
-          warehouseId: line.warehouseId,
-          productId: line.productId,
-          qtyBase: line.qtyBase,
-        })),
-      });
+      await this.reopenInTx(tx, ctx, order, [warehouseId]);
+    });
+  }
+
+  /**
+   * These warehouses' done parts opened again: their goods back from STAGING onto the shelves,
+   * the lines written again under new ids and reserved again; a PACKED order is picking again.
+   * The reopen (a lead's, or a card moved back to a picking stage, owner 2026-12-08) and the
+   * counts it took back are in the order's history.
+   */
+  async reopenInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    order: OrderRow,
+    warehouseIds: readonly number[],
+  ): Promise<void> {
+    if (warehouseIds.length === 0) return;
+    await this.unpickInTx(tx, ctx, order, warehouseIds);
+    const lines = await this.renewLinesInTx(tx, order.id, warehouseIds);
+    await this.reservations.reserveInTx(tx, {
+      docType: 'SO',
+      docId: order.id,
+      lines: lines.map((line) => ({
+        lineId: line.id,
+        warehouseId: line.warehouseId,
+        productId: line.productId,
+        qtyBase: line.qtyBase,
+      })),
+    });
+    for (const warehouseId of warehouseIds) {
       await this.audit.record(tx, ctx, {
         action: 'PICK_REOPEN',
         entity: 'sales_orders',
-        entityId: orderId,
+        entityId: order.id,
         after: { warehouseId },
       });
-    });
+    }
   }
 
   /**
@@ -610,6 +629,18 @@ export class SalesPicksService {
         .set({ qtyPicked: entry.qty, pickBinId: entry.qty.isZero() ? null : entry.binId })
         .where(eq(salesOrderLines.id, entry.lineId));
     }
+    // The confirmed counts against the ordered ones, in the order's history (owner 2026-12-08).
+    await this.recordPicks(
+      tx,
+      ctx,
+      order,
+      'PICKED',
+      input.flatMap((entry) => {
+        const line = byLine.get(entry.lineId);
+        return line ? [{ line, before: line.qtyBase, after: entry.qty }] : [];
+      }),
+      products,
+    );
     await tx
       .update(salesOrderPicks)
       .set({
@@ -652,6 +683,48 @@ export class SalesPicksService {
       order.status = status;
     }
     return packed;
+  }
+
+  /**
+   * A version of the order's history (ADR-0147's changes) holding picked counts: PICKED is a
+   * confirmed count against the ordered quantity, UNPICKED a count taken back by a reopen, an edit
+   * or a cancel. Base units; the total does not move.
+   */
+  private async recordPicks(
+    tx: Tx,
+    actor: Actor | AuthContext,
+    order: OrderRow,
+    kind: 'PICKED' | 'UNPICKED',
+    entries: readonly { line: LineRow; before: Decimal; after: Decimal | null }[],
+    products: ReadonlyMap<number, { name: string; baseUnit: { uomName: string } | null }>,
+  ): Promise<void> {
+    if (entries.length === 0) return;
+    const [last] = await tx
+      .select({ version: sql<number>`coalesce(max(${salesOrderChanges.version}), 0)::int` })
+      .from(salesOrderChanges)
+      .where(eq(salesOrderChanges.orderId, order.id));
+    await tx.insert(salesOrderChanges).values({
+      orderId: order.id,
+      version: (last?.version ?? 0) + 1,
+      status: order.status,
+      fields: [],
+      lines: entries.map(({ line, before, after }) => {
+        const product = products.get(line.productId);
+        return {
+          kind,
+          productName: product?.name ?? '',
+          unitName: product?.baseUnit?.uomName ?? '',
+          warehouseId: line.warehouseId,
+          qtyBefore: before.toString(),
+          qtyAfter: after === null ? null : after.toString(),
+          totalBefore: null,
+          totalAfter: null,
+        };
+      }),
+      totalBefore: order.total,
+      totalAfter: order.total,
+      actorId: actorUserId(actor),
+    });
   }
 
   /** A SURPLUS adjustment of what the shelves lacked for an order's pick (owner 2026-12-08). */
@@ -728,6 +801,17 @@ export class SalesPicksService {
         movements,
       });
     }
+    // The counts taken back, in the order's history (owner 2026-12-08).
+    await this.recordPicks(
+      tx,
+      actor,
+      order,
+      'UNPICKED',
+      lines.flatMap((line) =>
+        line.qtyPicked === null ? [] : [{ line, before: line.qtyPicked, after: null }],
+      ),
+      products,
+    );
     if (lines.length > 0) {
       await tx
         .update(salesOrderLines)
