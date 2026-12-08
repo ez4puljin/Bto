@@ -1,6 +1,6 @@
 import { ENGAGEMENT_LIMITS } from '@tugeel/shared/hr';
 import * as Crypto from 'expo-crypto';
-import * as Location from 'expo-location';
+import * as Location from '../../../src/device/location';
 import { useRouter } from 'expo-router';
 import { Info, MapPin, MapPinOff } from 'lucide-react-native';
 import { useState } from 'react';
