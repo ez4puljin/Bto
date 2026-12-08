@@ -1091,4 +1091,24 @@ describe('sales boards', () => {
     await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200);
     await orders.cancel(draft.id, 'Тест').expect(200);
   });
+
+  it('brings a cancelled order back on a confirming stage (owner 2026-12-08)', async () => {
+    const orders = salesApi(app, office);
+    const draft = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(water), qty: '1' }], { pipelineId: pipeline.id }),
+    );
+    await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200);
+    const held = (await stockOf(water.id))[0]?.reserved ?? '0';
+    await api(admin).move(draft.id, stage('Цуцалсан').id, 'Андуурсан').expect(200);
+    const approved = (await orders.get(draft.id)).lines[0]?.qtyApproved ?? '0';
+    expect((await stockOf(water.id))[0]?.reserved).toBe(
+      new Decimal(held).minus(approved).toFixed(3),
+    );
+    const back = (await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200)).body as {
+      order: OrderJson;
+    };
+    expect(back.order).toMatchObject({ status: 'CONFIRMED', cancelReason: null });
+    expect((await stockOf(water.id))[0]?.reserved).toBe(new Decimal(held).toFixed(3));
+    await orders.cancel(draft.id, 'Тест').expect(200);
+  });
 });
