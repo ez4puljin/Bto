@@ -1,10 +1,11 @@
-import { AlertTriangle, Check } from 'lucide-react';
+import { AlertTriangle, ArchiveRestore, Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { NativeSelect } from '@/components/native-select';
 import { FactChips } from '@/components/record-sheet';
+import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import { useOrderInvoice } from '@/features/finance/api';
 import { SettlementBadge } from '@/features/finance/badges';
@@ -13,11 +14,19 @@ import { useErxesCreatorName } from '@/features/erxes/erxes-texts';
 import { useBranches } from '@/features/identity/api';
 import { formatUbDateTime, formatUbMinute } from '@/lib/dayjs';
 import { formatTugrik } from '@/lib/money';
+import { toast } from '@/lib/toast';
+import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import type { SalesOrder } from './api';
 import { OrderActivity } from './order-activity';
 import type { PanelTab } from './order-panel-tabs';
-import { placeName, type SalesPipeline, type SalesStage, useBoardTree } from './pipelines-api';
+import {
+  placeName,
+  type SalesPipeline,
+  type SalesStage,
+  useBoardTree,
+  useSalesMutations,
+} from './pipelines-api';
 import { canMoveTo } from './stage-moves';
 import type { Mover } from './use-mover';
 
@@ -150,6 +159,7 @@ export function OrderOverview({
         <StageProgress order={order} pipeline={pipeline} mover={mover} blocked={blocked} />
       ) : null}
       <CustomerOverdueNote overdue={order.customerOverdue} />
+      {order.archivedAt ? <ArchivedNote order={order} /> : null}
       {properties}
       <FactChips facts={facts} />
       <ErxesOrderSection order={order} />
@@ -163,6 +173,43 @@ export function OrderOverview({
         <OrderActivity order={order} limit={5} />
       </section>
     </div>
+  );
+}
+
+/**
+ * An archived order (owner 2026-12-08): said at the top of «Ерөнхий», with «Самбар руу буцаах»
+ * putting its card back on the stage it was archived from.
+ */
+function ArchivedNote({ order }: { order: SalesOrder }) {
+  const { t } = useTranslation();
+  const mutations = useSalesMutations();
+  const action = useAction();
+  return (
+    <section
+      role="status"
+      className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>{t('sales.finder.archivedNote', { stage: order.stageName ?? '' })}</span>
+        {order.canEdit ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={mutations.unarchiveOrder.isPending}
+            onClick={() =>
+              void action.run(async () => {
+                await mutations.unarchiveOrder.mutateAsync(order.id);
+                toast.success(t('sales.work.unarchivedOrder'));
+              })
+            }
+          >
+            <ArchiveRestore />
+            {t('sales.finder.backToBoard')}
+          </Button>
+        ) : null}
+      </div>
+      <ProblemAlert problem={action.problem} />
+    </section>
   );
 }
 
