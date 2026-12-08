@@ -3,8 +3,9 @@
 #   docker build -f apps/web/Dockerfile -t ghcr.io/ez4puljin/bto-web:local .
 ARG NODE_IMAGE=node:26-trixie-slim
 ARG CADDY_IMAGE=caddy:2.11-alpine
-# 1: the image also serves the staff app's browser copy under /m/ (ADR-0301, the iPhones' app; the
-# centre's compose sets it). 0: the office's pages alone (the till server's kiosk, CI's images).
+# 1: the image also serves the staff app's browser copy under /m/ (ADR-0301, the iPhones' app) and
+# «Bto300»'s under /bto300/ (ADR-0303, the stores' app); the centre's compose sets it. 0: the
+# office's pages alone (the till server's kiosk, CI's images).
 ARG STAFF_WEB=0
 ARG PNPM_VERSION=11.28.2
 
@@ -46,11 +47,12 @@ COPY packages/shared/package.json packages/shared/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --prefer-offline --store-dir /pnpm/store --filter "@tugeel/mobile..."
 COPY . .
-RUN pnpm --filter @tugeel/mobile run web:export && mv apps/mobile/dist-web /staff-web
+RUN pnpm --filter @tugeel/mobile run web:export && mv apps/mobile/dist-web /staff-web \
+ && cd apps/mobile && node scripts/web-export.mjs --variant customer && mv dist-web-bto300 /store-web
 
 # Without the copy: an empty folder, so the last stage reads the same either way.
 FROM ${CADDY_IMAGE} AS staff-web-0
-RUN mkdir /staff-web
+RUN mkdir /staff-web /store-web
 
 FROM staff-web-${STAFF_WEB} AS staff-web
 
@@ -60,5 +62,6 @@ COPY apps/web/Caddyfile /etc/caddy/Caddyfile
 RUN caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 COPY --from=build /repo/apps/web/dist /srv
 COPY --from=staff-web /staff-web /srv/m
+COPY --from=staff-web /store-web /srv/bto300
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1

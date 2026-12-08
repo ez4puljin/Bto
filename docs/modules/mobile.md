@@ -194,6 +194,10 @@ The staff app only; «Bto300», the transfer requests and every other send keep 
 
 The same staff app, exported for the web (`pnpm --filter @tugeel/mobile web:export`, `experiments.baseUrl` `/m`, `public/` for the page's HTML, the manifest and the icons, ZXing's `.wasm` copied beside it) and served by the centre's web image under `/m/` (`STAFF_WEB=1` in `deploy/store/docker-compose.store.yml`; `deploy/store/Caddyfile.store` allows the position, the camera and the microphone there). Safari → «Add to Home Screen» opens it full screen. It signs in on the office's cookie routes (`src/api/staff-auth.web.ts`; the session keeps only a marker, in `localStorage`, `src/device/secure-store.web.ts`), so no refresh token is ever readable by the page. Left out in a browser: the Bluetooth printer (`src/labels/bluetooth.ts` answers «not available» off Android), the fingerprint, the rep's kept copy (`KeptProvider` off on the web) and the APK's updates. A change under `apps/mobile` is a web-only deploy (`deploy/store/auto-deploy.sh`).
 
+## 1p. «Bto300» in the browser (ADR-0303, 2026-12-08)
+
+«Bto300» exported for the web (`node scripts/web-export.mjs --variant customer`, base `/bto300`, its name, icons and manifest from `public-bto300/`) and served beside the staff copy under `/bto300/` (`apps/web/Dockerfile`, `deploy/store/Caddyfile.store`: camera only, `connect-src 'self'`). `CustomerSession` signs in on the browser routes `/auth/customer/web/*` (`src/api/customer-auth.web.ts`): the refresh token is the httpOnly cookie `tugeel_crt`, the stored session a marker. Its browser storage keys carry the prefix `bto300:` (`src/device/namespace.web.ts`), apart from the staff copy on the same origin.
+
 ## 2. Pins (2026-10-15)
 
 | Package | Version |
