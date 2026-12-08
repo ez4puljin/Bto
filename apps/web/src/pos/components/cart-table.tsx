@@ -36,7 +36,8 @@ interface CartTableProps {
 }
 
 /**
- * The basket, one line per product so that as many as possible show (owner 2026-11-05): number,
+ * The basket, one line per product so that as many as possible show (owner 2026-11-05), the newest
+ * scan on top with its scan-order number (owner 2026-12-08): number,
  * code, name, quantity, unit price and line total. The − / + / remove buttons work the selected line from
  * the bar under the list; a line on the bulk price shows it against the supermarket price, and
  * from how many pieces it applies, above the threshold and below it (owner 2026-11-17).
@@ -95,19 +96,25 @@ export function CartTable(props: CartTableProps) {
             </tr>
           </thead>
           <tbody>
-            {props.lines.map((line, index) => (
-              <CartRow
-                key={cartKey(line)}
-                onSelect={props.onSelect}
-                onSetQty={props.onSetQty}
-                onScan={props.onScan}
-                onDone={props.onDone}
-                index={index}
-                line={line}
-                quoted={props.quoted.get(cartKey(line))}
-                selected={props.selected === cartKey(line)}
-              />
-            ))}
+            {/* The newest scan on top, each line keeping its number in scan order: the first
+                product stays «1» at the bottom (owner 2026-12-08). The cart, the sale and the
+                receipt keep scan order; only this list is read upside down. */}
+            {props.lines
+              .map((line, index) => ({ line, index }))
+              .reverse()
+              .map(({ line, index }) => (
+                <CartRow
+                  key={cartKey(line)}
+                  onSelect={props.onSelect}
+                  onSetQty={props.onSetQty}
+                  onScan={props.onScan}
+                  onDone={props.onDone}
+                  index={index}
+                  line={line}
+                  quoted={props.quoted.get(cartKey(line))}
+                  selected={props.selected === cartKey(line)}
+                />
+              ))}
           </tbody>
         </table>
       </div>

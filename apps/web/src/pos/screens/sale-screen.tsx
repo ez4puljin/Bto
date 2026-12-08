@@ -549,7 +549,8 @@ export function SaleScreen(props: {
     (event: KeyboardEvent | ReactKeyboardEvent, editable: boolean) => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        cart.moveSelection(event.key === 'ArrowDown' ? 1 : -1);
+        // The list shows the newest line on top, so down goes back in scan order.
+        cart.moveSelection(event.key === 'ArrowDown' ? -1 : 1);
         return true;
       }
       if (!editable || cart.selected === null) return false;
