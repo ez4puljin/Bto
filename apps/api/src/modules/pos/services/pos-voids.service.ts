@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
-import { lineMoney, type VoidReason, type VoidReviewOutcome } from '@tugeel/shared/pos';
+import {
+  lineMoney,
+  lineSubtotalMatches,
+  type VoidReason,
+  type VoidReviewOutcome,
+} from '@tugeel/shared/pos';
 import { and, asc, desc, eq, inArray, lt, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { onBusinessDays } from '../../../common/db/days';
@@ -123,7 +128,8 @@ export class PosVoidsService {
         throw invalid(`lines[${index}].productUnitId`, 'product', 'a unit of the line’s product');
       }
       const expected = lineMoney(line.qty, line.unitPrice).total;
-      if (!expected.eq(line.total)) {
+      // Whole MNT since 2026-12-08; a till's older void may still carry 2 decimals.
+      if (!lineSubtotalMatches(line.qty, line.unitPrice, line.total)) {
         throw new AppError('POS_TOTALS_MISMATCH', `void line ${index + 1}: total differs`, {
           lineNo: index + 1,
           field: 'total',

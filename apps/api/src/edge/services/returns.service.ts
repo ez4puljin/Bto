@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Decimal, toMoney } from '@tugeel/shared/money';
+import { Decimal, roundHalfUp } from '@tugeel/shared/money';
 import {
   type EdgeCashier,
   type EdgeReceipt,
@@ -189,7 +189,7 @@ export class EdgeReturnsService {
         // The rest of a line takes the rest of its discount, so the parts add up to the sale.
         const discount = qty.eq(left)
           ? new Decimal(sold.discountAmount).minus(before.discount)
-          : toMoney(new Decimal(sold.discountAmount).times(qty).dividedBy(sold.qty));
+          : roundHalfUp(new Decimal(sold.discountAmount).times(qty).dividedBy(sold.qty), 0);
         const money = lineMoney(qty, sold.unitPrice, discount);
         const rate = loaded.vatRates.get(sold.productId) ?? new Decimal(sold.vatRatePct);
         return {

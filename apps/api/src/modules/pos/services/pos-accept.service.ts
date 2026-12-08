@@ -6,6 +6,7 @@ import {
   creditPart,
   effectiveTillSettings,
   lineMoney,
+  lineSubtotalMatches,
   lineVat,
   POS_LIMITS,
   refundSplit,
@@ -999,12 +1000,13 @@ export class PosAcceptService {
           got: line.vatRatePct.toFixed(),
         });
       }
-      const money = lineMoney(line.qty, line.unitPrice, line.discountAmount);
-      if (!money.subtotal.eq(line.subtotal)) {
-        throw mismatch(line.lineNo, 'subtotal', money.subtotal, line.subtotal);
+      // Whole MNT since 2026-12-08; a till's older document may still carry 2 decimals.
+      if (!lineSubtotalMatches(line.qty, line.unitPrice, line.subtotal)) {
+        const expected = lineMoney(line.qty, line.unitPrice).subtotal;
+        throw mismatch(line.lineNo, 'subtotal', expected, line.subtotal);
       }
-      if (!money.total.eq(line.total))
-        throw mismatch(line.lineNo, 'total', money.total, line.total);
+      const total = line.subtotal.minus(line.discountAmount);
+      if (!total.eq(line.total)) throw mismatch(line.lineNo, 'total', total, line.total);
       const vat = lineVat(line.total, line.vatRatePct);
       if (!vat.eq(line.vatAmount)) throw mismatch(line.lineNo, 'vatAmount', vat, line.vatAmount);
     }
