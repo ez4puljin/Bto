@@ -143,10 +143,11 @@ describe('VAT stages on the boards', () => {
     const back = await moveTo(citizen, 'Байгууллагын НӨАТ', FAKE_BUYER.regNo).expect(409);
     expect((back.body as ProblemJson).code).toBe('EBARIMT_STAGE_LOCKED');
 
+    const number = (await flow.orders.get(org)).number ?? '';
     const receipts = (
       await http()
         .get('/api/v1/ebarimt/receipts')
-        .query({ q: (await flow.orders.get(org)).number ?? '' })
+        .query({ q: number })
         .set(bearer(accountant))
         .expect(200)
     ).body as { data: unknown[] };
