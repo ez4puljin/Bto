@@ -461,3 +461,6 @@ export * from './receipt-template';
 
 // A till's own settings over the store's (ADR-0289).
 export * from './till-settings';
+
+// The supermarket's conversions (ADR-0309).
+export * from './conversions';

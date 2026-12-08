@@ -73,6 +73,7 @@ import {
   Printer,
   Radar,
   ReceiptText,
+  Repeat,
   Ruler,
   Scale,
   ScanBarcode,
@@ -758,6 +759,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
           'inventory.store_receivings.price_alerts',
           'inventory.costs.manage',
         ],
+      },
+      {
+        // The hall's orders to the warehouse and what their goods became (ADR-0309).
+        to: '/pos/conversions',
+        label: 'nav.posConversions',
+        icon: Repeat,
+        permission: 'pos.conversions.manage',
       },
       {
         to: '/pos/approval-code',

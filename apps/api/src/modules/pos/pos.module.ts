@@ -18,6 +18,7 @@ import {
   PosSettingsController,
   PosTillsController,
 } from './controllers/pos-admin.controller';
+import { PosConversionsController } from './controllers/pos-conversions.controller';
 import { PosDevController } from './controllers/pos-dev.controller';
 import {
   PosLoyaltyMembersController,
@@ -49,6 +50,7 @@ import { PinHasher } from './pin-hasher';
 import { PosAcceptService } from './services/pos-accept.service';
 import { PosApprovalCodesService } from './services/pos-approval-codes.service';
 import { PosCashiersService } from './services/pos-cashiers.service';
+import { PosConversionsService } from './services/pos-conversions.service';
 import { PosCustomersService } from './services/pos-customers.service';
 import { PosDayCountsService } from './services/pos-day-counts.service';
 import { PosPaymentTypesService } from './services/pos-payment-types.service';
@@ -90,6 +92,7 @@ const SERVICES = [
   PosQueryService,
   PosDevService,
   PosSnapshotService,
+  PosConversionsService,
 ];
 
 /**
@@ -147,6 +150,7 @@ export class PosModule {}
     PosSyncController,
     PosQpaySyncController,
     PosQpayCallbackController,
+    PosConversionsController,
     PosDevController,
   ],
 })

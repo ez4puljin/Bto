@@ -130,6 +130,9 @@ export const PERMISSIONS = [
   // floor organizer); checking each void against the cameras and marking it checked.
   'pos.approval.codes',
   'pos.voids.review',
+  // ADR-0309: the hall's conversion orders (ordering goods from the warehouse and turning them
+  // into other products in the hall).
+  'pos.conversions.manage',
   // The bonus card (ADR-0112): registering members, their PINs, blocks and hand adjustments.
   'pos.loyalty.manage',
   // App notices (ADR-0062 #5): writing, listing and withdrawing the notices the rep app shows.
@@ -368,6 +371,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'inventory.transfers.manage',
     'inventory.store_receivings.manage',
     'pos.till.operate',
+    // The hall's conversion orders (ADR-0309).
+    'pos.conversions.manage',
   ],
   // The senior cashier approves returns and drawer opens at the till (owner 2026-10-16).
   POS_SUPERVISOR: [
@@ -375,6 +380,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'inventory.store_receivings.manage',
     'pos.till.operate',
     'pos.till.supervise',
+    'pos.conversions.manage',
     // The one-minute code a cashier's void is approved with (ADR-0270).
     'pos.approval.codes',
     'pos.read',
@@ -388,6 +394,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   // sheet (ADR-0271); the supermarket's delivery notes reviewed and approved into a receipt (ADR-0272).
   FLOOR_ORGANIZER: [
     'pos.approval.codes',
+    'pos.conversions.manage',
     'expiry.items.manage',
     'facility.checks.record',
     'inventory.store_receivings.approve',

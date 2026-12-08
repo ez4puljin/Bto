@@ -16,6 +16,9 @@ export const WAREHOUSE_MOVEMENTS = [
   'RETURN_IN',
   'ADJUSTMENT',
   'COUNT_CORRECTION',
+  // A supermarket conversion (ADR-0309): one product leaves the hall, another arrives.
+  'CONVERSION_OUT',
+  'CONVERSION_IN',
 ] as const;
 
 /** `l.movement_type IN (…)` over the warehouse movements (ledger alias `l`). */
@@ -25,7 +28,7 @@ export const warehouseMovement: SQL = sql`l.movement_type IN (${sql.join(
 )})`;
 
 /** The stock documents a report can name (the ledger's `doc_type`). */
-export const BOOK_DOC_TYPES = ['GR', 'GI', 'TR', 'ADJ', 'ST', 'SO', 'POS', 'CN'] as const;
+export const BOOK_DOC_TYPES = ['GR', 'GI', 'TR', 'ADJ', 'ST', 'SO', 'POS', 'CN', 'CV'] as const;
 export type BookDocType = (typeof BOOK_DOC_TYPES)[number];
 
 /** A document's number by the ledger's `doc_type` / `doc_id` (aliases given). */
@@ -40,6 +43,7 @@ export function docNumberSql(type: SQL, id: SQL): SQL {
     WHEN 'CN' THEN (SELECT d.number FROM public.credit_notes d WHERE d.id = ${id})
     WHEN 'POS' THEN (SELECT d.number FROM public.pos_sales d WHERE d.id = ${id})
     WHEN 'GI' THEN (SELECT d.number FROM public.goods_issues d WHERE d.id = ${id})
+    WHEN 'CV' THEN (SELECT d.number FROM public.pos_conversions d WHERE d.id = ${id})
   END`;
 }
 

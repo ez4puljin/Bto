@@ -170,6 +170,11 @@ export {
 export {
   posApprovalCodes,
   posCashiers,
+  posConversionGroups,
+  posConversionInputs,
+  posConversionLocations,
+  posConversionOutputs,
+  posConversions,
   posCashierTills,
   posDayCounts,
   posEdgeNodes,
