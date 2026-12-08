@@ -1979,6 +1979,14 @@ export class SalesOrdersService implements OnModuleInit {
       .where(eq(salesOrders.id, order.id))
       .returning();
     if (!row) throw notFound('sales order', order.id);
+    // The confirmation prices the lines again and writes their parts anew.
+    const lines = await this.linesOf(tx, order.id);
+    await tx.delete(salesOrderLineParts).where(
+      idIn(
+        salesOrderLineParts.lineId,
+        lines.map((line) => line.id),
+      ),
+    );
     await this.event(tx, actor, order.id, 'CANCELLED', 'DRAFT', null);
     await this.audit.record(tx, actor, {
       action: 'UPDATE',
