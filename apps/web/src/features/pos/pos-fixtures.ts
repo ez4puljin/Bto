@@ -290,6 +290,8 @@ export const VOID_ROW: Schemas['PosVoid'] = {
   reviewedBy: null,
   reviewedByName: null,
   reviewedAt: null,
+  reviewOutcome: null,
+  reviewNote: null,
   lineCount: 1,
 };
 

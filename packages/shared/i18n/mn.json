@@ -8820,7 +8820,13 @@
       "noShift": "Ээлжгүй",
       "reviewedBy": "Камерчин",
       "notReviewed": "Шалгаагүй",
-      "reviewedValue": "{{name}} · {{at}}"
+      "reviewedValue": "{{name}} · {{at}}",
+      "reviewOutcome": "Камерын дүн",
+      "reviewOutcomes": {
+        "ISSUE": "Асуудал илэрсэн",
+        "OK": "Асуудалгүй"
+      },
+      "reviewNote": "Камерчны тэмдэглэл"
     },
     "vouchers": {
       "title": "Купон, ваучер",
@@ -12410,7 +12416,19 @@
       "approvedBy": "Зөвшөөрсөн: {{name}}",
       "qty": "{{qty}} {{uom}}",
       "check": "Шалгасан",
-      "checkedBy": "{{name}} шалгасан · {{at}}"
+      "checkedBy": "{{name}} шалгасан · {{at}}",
+      "reviewTitle": "Засварыг шалгасан",
+      "outcome": "Камераар шалгасан дүн",
+      "outcomes": {
+        "ISSUE": "Асуудал илэрсэн",
+        "OK": "Асуудалгүй"
+      },
+      "note": "Юу болсныг товч бичнэ үү",
+      "notePlaceholder": "Жишээ нь: Худалдан авагч бараагаа авахгүй гэж буцаасан",
+      "noteRequired": "Юу болсныг бичнэ үү",
+      "send": "Илгээх",
+      "sent": "Илгээлээ",
+      "close": "Хаах"
     },
     "receivings": {
       "title": "Бараа хүлээн авалт",

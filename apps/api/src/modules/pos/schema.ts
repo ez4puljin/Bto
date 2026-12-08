@@ -11,6 +11,7 @@ import {
   QPAY_INVOICE_STATUSES,
   TENDER_KINDS,
   VOID_REASONS,
+  VOID_REVIEW_OUTCOMES,
   VOUCHER_BATCH_STATUSES,
   VOUCHER_EFFECTS,
   VOUCHER_ISSUES,
@@ -899,13 +900,29 @@ export const posVoids = pgTable(
  * ADR-0270: a camera operator's check of a void against the cameras — one per void, kept beside
  * the append-only void log, never changed.
  */
-export const posVoidReviews = pgTable('pos_void_reviews', {
-  voidId: ref('void_id')
-    .primaryKey()
-    .references(() => posVoids.id),
-  reviewedBy: userRef('reviewed_by').notNull(),
-  reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const posVoidReviews = pgTable(
+  'pos_void_reviews',
+  {
+    voidId: ref('void_id')
+      .primaryKey()
+      .references(() => posVoids.id),
+    reviewedBy: userRef('reviewed_by').notNull(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * ADR-0304 (owner 2026-12-08): what the camera operator found — an issue or none — and their
+     * few words on what happened; null only on the checks made before it.
+     */
+    outcome: text('outcome', { enum: VOID_REVIEW_OUTCOMES }),
+    note: text('note'),
+  },
+  (t) => [
+    check(
+      'pos_void_reviews_outcome',
+      sql`${t.outcome} IS NULL OR ${inList(t.outcome, VOID_REVIEW_OUTCOMES)}`,
+    ),
+    check('pos_void_reviews_note', sql`(${t.outcome} IS NULL) = (${t.note} IS NULL)`),
+  ],
+);
 
 /**
  * ADR-0270: the one-minute codes a till's void is approved with. A head cashier or a floor

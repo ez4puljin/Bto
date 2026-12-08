@@ -39409,6 +39409,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosVoidReviewBody"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -101577,6 +101587,19 @@
             "type": "string",
             "nullable": true,
             "format": "date-time"
+          },
+          "reviewOutcome": {
+            "nullable": true,
+            "enum": [
+              "ISSUE",
+              "OK"
+            ],
+            "type": "string",
+            "description": "ADR-0304: ISSUE or OK; null on checks made before it"
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -101596,7 +101619,9 @@
           "lineCount",
           "reviewedBy",
           "reviewedByName",
-          "reviewedAt"
+          "reviewedAt",
+          "reviewOutcome",
+          "reviewNote"
         ]
       },
       "PosVoidPage": {
@@ -101748,6 +101773,19 @@
             "nullable": true,
             "format": "date-time"
           },
+          "reviewOutcome": {
+            "nullable": true,
+            "enum": [
+              "ISSUE",
+              "OK"
+            ],
+            "type": "string",
+            "description": "ADR-0304: ISSUE or OK; null on checks made before it"
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -101773,6 +101811,8 @@
           "reviewedBy",
           "reviewedByName",
           "reviewedAt",
+          "reviewOutcome",
+          "reviewNote",
           "lines"
         ]
       },
@@ -101793,6 +101833,26 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "PosVoidReviewBody": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "ISSUE",
+              "OK"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "outcome",
+          "note"
         ]
       },
       "PosApprovalCode": {

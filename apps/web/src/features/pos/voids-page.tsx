@@ -264,6 +264,15 @@ function VoidBody({ entry }: { entry: VoidDetail }) {
               at: formatUbDateTime(Date.parse(entry.reviewedAt)),
             }),
     },
+    ...(entry.reviewOutcome === null
+      ? []
+      : [
+          {
+            label: t('pos.voids.reviewOutcome'),
+            value: t(`pos.voids.reviewOutcomes.${entry.reviewOutcome}`),
+          },
+          { label: t('pos.voids.reviewNote'), value: entry.reviewNote ?? '' },
+        ]),
     { label: t('pos.fields.total'), value: formatTugrik(entry.total) },
   ];
   return (
