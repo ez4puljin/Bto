@@ -28,6 +28,12 @@ export class NextCodeDto {
   @ApiProperty({ example: '1024' }) code: string;
 }
 
+/** The partner a move between the lists landed on (ADR-0306). */
+@ApiSchema({ name: 'PartnerId' })
+export class PartnerIdDto {
+  @ApiProperty() id: number;
+}
+
 @ApiSchema({ name: 'ContactRequest' })
 export class ContactRequestDto {
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 100 })

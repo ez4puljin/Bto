@@ -4773,6 +4773,52 @@
         ]
       }
     },
+    "/api/v1/customers/{id}/to-supplier": {
+      "post": {
+        "operationId": "Customers_toSupplier",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerId"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Нийлүүлэгч болгох» (ADR-0306): the customer becomes a supplier under its code and stays as\nits buying side; returns the supplier's id. The accountant's.",
+        "tags": [
+          "partners"
+        ]
+      }
+    },
     "/api/v1/customers/{id}/credit": {
       "put": {
         "operationId": "Customers_setCredit",
@@ -5949,6 +5995,108 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "partners"
+        ]
+      }
+    },
+    "/api/v1/suppliers/{id}/buyer": {
+      "put": {
+        "operationId": "Suppliers_setBuyer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierBuyerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Бараа худалдан авагч» (ADR-0306): the supplier's customer card on or off; the accountant's.",
+        "tags": [
+          "partners"
+        ]
+      }
+    },
+    "/api/v1/suppliers/{id}/to-customer": {
+      "post": {
+        "operationId": "Suppliers_toCustomer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerId"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Харилцагч болгох» (ADR-0306): returns the customer it became.",
         "tags": [
           "partners"
         ]
@@ -66456,6 +66604,11 @@
             "type": "string",
             "nullable": true
           },
+          "supplierId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The supplier this card is the buying side of (ADR-0306)"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -66502,6 +66655,7 @@
           "creditHoldReason",
           "categoryId",
           "note",
+          "supplierId",
           "createdAt",
           "updatedAt",
           "addresses",
@@ -66763,6 +66917,17 @@
             "type": "string"
           }
         }
+      },
+      "PartnerId": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id"
+        ]
       },
       "CustomerCreditRequest": {
         "type": "object",
@@ -67152,6 +67317,22 @@
           "nextCursor"
         ]
       },
+      "SupplierBuyer": {
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "«Бараа худалдан авагч» is on: the customer card is ACTIVE"
+          }
+        },
+        "required": [
+          "customerId",
+          "active"
+        ]
+      },
       "SupplierDetail": {
         "type": "object",
         "properties": {
@@ -67234,6 +67415,16 @@
             "items": {
               "$ref": "#/components/schemas/Contact"
             }
+          },
+          "buyer": {
+            "nullable": true,
+            "description": "Its buying side (ADR-0306): the linked customer card; null when none",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierBuyer"
+              }
+            ]
           }
         },
         "required": [
@@ -67255,7 +67446,8 @@
           "categoryPath",
           "createdAt",
           "updatedAt",
-          "contacts"
+          "contacts",
+          "buyer"
         ]
       },
       "SupplierCreateRequest": {
@@ -67416,6 +67608,17 @@
             "type": "string"
           }
         }
+      },
+      "SupplierBuyerRequest": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ]
       },
       "SupplierProductItem": {
         "type": "object",
@@ -128472,6 +128675,7 @@
           "SELECTION_TOO_LARGE",
           "CUSTOMER_INACTIVE",
           "SUPPLIER_INACTIVE",
+          "PARTNER_CODE_TAKEN",
           "EXPENSE_TYPE_INACTIVE",
           "CUSTOMER_CATEGORY_INACTIVE",
           "SUPPLIER_CATEGORY_INACTIVE",

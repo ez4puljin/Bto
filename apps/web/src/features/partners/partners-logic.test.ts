@@ -28,6 +28,7 @@ import {
 
 const CUSTOMER: components['schemas']['CustomerDetail'] = {
   id: 9,
+  supplierId: null,
   code: '1001',
   kind: 'COMPANY',
   name: 'Номин дэлгүүр',

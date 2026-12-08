@@ -45,6 +45,15 @@ const issuesOf = (items: { issue: string; erkhetCode: string | null; btoCode: st
   items.map((item) => `${item.issue}:${item.erkhetCode ?? item.btoCode}`).sort();
 
 describe('Erkhet customers against Bto (ADR-0203 #3)', () => {
+  it('takes a partner Bto keeps as a supplier as there, never adding it as a customer (ADR-0306)', () => {
+    const bto = [
+      customer({ id: 1, code: '50001', status: 'INACTIVE', supplierId: 7, name: 'Өөр нэр' }),
+    ];
+    const erkhet = [erkhetCustomer('50001'), erkhetCustomer('50002'), erkhetCustomer('50003')];
+    const result = compareCustomers(erkhet, bto, categories, null, new Set(['50001', '50002']));
+    expect(issuesOf(result.items)).toEqual(['MISSING_IN_BTO:50003']);
+  });
+
   it('matches by code and reports what differs on either side', () => {
     const bto = [
       customer({ id: 1, code: '50001' }),

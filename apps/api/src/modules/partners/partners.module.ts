@@ -14,6 +14,7 @@ import {
   SuppliersController,
 } from './controllers/suppliers.controller';
 import { SupplierCategoriesController } from './controllers/supplier-categories.controller';
+import { PartnerLinksService } from './services/partner-links.service';
 import { PartnerSegmentsService } from './services/partner-segments.service';
 import { CustomerContactsService, SupplierContactsService } from './services/contacts.service';
 import { CustomerAddressesService } from './services/customer-addresses.service';
@@ -37,6 +38,7 @@ const CORE_SERVICES = [
   CustomerContactsService,
   CustomerHistoryService,
   CustomersService,
+  PartnerLinksService,
   PartnerSegmentsService,
   ProductSuppliersService,
   SupplierContactsService,

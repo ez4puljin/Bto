@@ -15,11 +15,18 @@ import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagina
 import { ProductFiltersService } from '../../catalog';
 import { type Actor, AuditService } from '../../identity';
 import { SUPPLIER_CHANGED_HOOK, type SupplierChangedHook, type SupplierPartyFacts } from '../hooks';
-import { productSuppliers, supplierContacts, suppliers } from '../schema';
+import { customers, productSuppliers, supplierContacts, suppliers } from '../schema';
 import { type SupplierContact, SupplierContactsService } from './contacts.service';
 import { SupplierCategoriesService } from './supplier-categories.service';
 import type { ListContact, PartnerStatus } from './customers.service';
-import { advisoryLock, LOCKS, nextNumericCode, optionalText, partnerSearch } from './support';
+import {
+  advisoryLock,
+  codeOnOtherSide,
+  LOCKS,
+  nextNumericCode,
+  optionalText,
+  partnerSearch,
+} from './support';
 
 type SupplierRow = typeof suppliers.$inferSelect;
 
@@ -92,6 +99,8 @@ export interface SupplierListItem extends SupplierSummary {
 export interface SupplierDetail extends Supplier {
   contacts: SupplierContact[];
   categoryPath: string | null;
+  /** Its buying side (ADR-0306): the linked customer card; null when it never bought from us. */
+  buyer: { customerId: number; active: boolean } | null;
 }
 
 export interface SupplierQuery {
@@ -162,11 +171,24 @@ export class SuppliersService implements OnModuleInit {
     });
   }
 
-  async createInTx(tx: Tx, actor: Actor, input: SupplierInput): Promise<number> {
+  /**
+   * One supplier; `ofCustomer` only from PartnerLinksService, which makes a customer's supplier
+   * card under the customer's own code (ADR-0306).
+   */
+  async createInTx(
+    tx: Tx,
+    actor: Actor,
+    input: SupplierInput,
+    ofCustomer = false,
+  ): Promise<number> {
     const fields = validated(input);
     if (fields.categoryId !== null) await this.categories.assertActive(tx, fields.categoryId);
     await advisoryLock(tx, LOCKS.supplierCode);
     const code = input.code ?? (await this.nextCode(tx));
+    // One partner is on one list (ADR-0306).
+    if (!ofCustomer && (await codeOnOtherSide(tx, 'suppliers', code))) {
+      throw new AppError('PARTNER_CODE_TAKEN', `code ${code} is a customer's`, { code });
+    }
     const name = normalizeName(input.name);
     const keys = searchKeys(name, [code]);
     const [row] = await tx
@@ -226,6 +248,9 @@ export class SuppliersService implements OnModuleInit {
       await this.categories.assertActive(tx, fields.categoryId);
     }
     const code = patch.code ?? before.code;
+    if (code !== before.code && (await codeOnOtherSide(tx, 'suppliers', code))) {
+      throw new AppError('PARTNER_CODE_TAKEN', `code ${code} is a customer's`, { code });
+    }
     const name = patch.name === undefined ? before.name : normalizeName(patch.name);
     const keys = searchKeys(name, [code]);
     const [after] = await tx
@@ -260,10 +285,15 @@ export class SuppliersService implements OnModuleInit {
     const [row] = await executor.select().from(suppliers).where(eq(suppliers.id, id));
     if (!row) throw notFound('supplier', id);
     const paths = row.categoryId === null ? null : await this.categories.pathsOf(executor);
+    const [buyer] = await executor
+      .select({ customerId: customers.id, status: customers.status })
+      .from(customers)
+      .where(eq(customers.supplierId, id));
     return {
       ...supplierView(row),
       contacts: await this.contacts.ofSupplier(id, executor),
       categoryPath: row.categoryId === null ? null : (paths?.get(row.categoryId) ?? null),
+      buyer: buyer ? { customerId: buyer.customerId, active: buyer.status === 'ACTIVE' } : null,
     };
   }
 
