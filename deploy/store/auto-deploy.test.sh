@@ -78,8 +78,11 @@ expect "a test under the web alone is docs, not web" "$(plan_update pending apps
 expect "a web test with a page is the pages' update" \
   "$(plan_update pending apps/web/src/features/a.test.tsx apps/web/src/features/a.tsx)" "web"
 expect "the web's test setup is a page file" "$(plan_update pending apps/web/src/test/setup.ts)" "web"
-expect "the staff app's sources alone rebuild nothing" \
-  "$(plan_update pending apps/mobile/src/orders/a.tsx apps/mobile/variants.json apps/mobile/scripts/a.test.mjs)" "docs"
+expect "the staff app's screens are the web image's (its /m/ copy, ADR-0301)" \
+  "$(plan_update pending apps/mobile/src/orders/a.tsx apps/mobile/variants.json apps/mobile/public/index.html)" "web"
+expect "the staff app's tests and Android plugins alone rebuild nothing" \
+  "$(plan_update pending apps/mobile/src/a.test.ts apps/mobile/scripts/a.test.mjs apps/mobile/plugins/x.cjs)" "docs"
+expect "red staff app screens are not put" "$(plan_update failure apps/mobile/src/a.tsx)" "refuse"
 expect "the staff app's package.json is a whole update" "$(plan_update pending apps/mobile/package.json)" "deploy"
 expect "the staff app's tsconfig is a whole update" "$(plan_update pending apps/mobile/tsconfig.json)" "deploy"
 expect "a package.json under tests is still a whole update" "$(plan_update pending apps/api/test/package.json)" "deploy"
@@ -89,7 +92,11 @@ expect "an api test leaves the tills alone" "$(needs_edge apps/api/test/integrat
 expect "the staff app leaves the tills alone" "$(needs_edge apps/mobile/src/a.tsx)" "no"
 expect "the staff app's package.json rebuilds the till server" "$(needs_edge apps/mobile/package.json)" "yes"
 expect "tests and tools are not left behind" \
-  "$(left_behind apps/api/test/a.int-spec.ts tools/x.sh apps/api/src/a.spec.ts apps/mobile/src/a.ts | tr '\n' ' ')" ""
+  "$(left_behind apps/api/test/a.int-spec.ts tools/x.sh apps/api/src/a.spec.ts apps/mobile/src/a.test.ts | tr '\n' ' ')" ""
+expect "the staff app's screens are not left behind by a pages-only update" \
+  "$(left_behind apps/mobile/src/a.ts apps/mobile/app/b.tsx | tr '\n' ' ')" ""
+expect "the staff app's package.json is left behind by a pages-only update" \
+  "$(left_behind apps/mobile/package.json | tr '\n' ' ')" "apps/mobile/package.json "
 
 # The images install their dependencies from the manifests alone, before the code is copied (the
 # install layer is reused while they stay the same): every workspace package.json must be copied there.

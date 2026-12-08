@@ -882,6 +882,31 @@ export class StockPostingService implements OnModuleInit {
     );
   }
 
+  /**
+   * The lines of a document that already have a movement of this type in the ledger: a line whose
+   * pick was posted and then put back cannot be picked again under the same id (stock_ledger_idem).
+   */
+  async linesWithMovementInTx(
+    tx: Tx,
+    doc: { docType: StockDocType; docId: number },
+    docLineIds: readonly number[],
+    movementType: MovementType,
+  ): Promise<Set<number>> {
+    if (docLineIds.length === 0) return new Set();
+    const rows = await tx
+      .selectDistinct({ docLineId: stockLedger.docLineId })
+      .from(stockLedger)
+      .where(
+        and(
+          eq(stockLedger.docType, doc.docType),
+          eq(stockLedger.docId, doc.docId),
+          inArray(stockLedger.docLineId, [...docLineIds]),
+          eq(stockLedger.movementType, movementType),
+        ),
+      );
+    return new Set(rows.flatMap((row) => (row.docLineId === null ? [] : [row.docLineId])));
+  }
+
   /** The newest ledger row: what a count line marks when its product is first counted. */
   async ledgerMark(tx: Tx): Promise<number> {
     const [row] = await tx

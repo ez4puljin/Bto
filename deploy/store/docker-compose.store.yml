@@ -200,6 +200,8 @@ services:
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
+      # The staff app's browser copy under /m/ (ADR-0301): the iPhones' app.
+      args: { STAFF_WEB: '1' }
     image: bto-web:store-local
     restart: unless-stopped
     depends_on:

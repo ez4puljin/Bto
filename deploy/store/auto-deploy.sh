@@ -5,7 +5,8 @@
 #   - nothing new on origin/main                      → nothing
 #   - only what no image is built from (docs/, *.md, .claude/, .github/, tools/, ci/, the tests,
 #     the staff app's sources: outside_system, ADR-0215) → the checkout moves, nothing is rebuilt
-#   - only the office's pages (apps/web)              → only the web image and its door (about a minute)
+#   - only the office's pages (apps/web) or the staff app's screens (apps/mobile, whose browser copy
+#     the web image serves under /m/, ADR-0301) → only the web image and its door (about a minute)
 #   - anything else, a new migration included         → setup.sh at once (it still refuses a commit
 #                                                        CI has already found red), then the edge;
 #                                                        nothing waits for CI (ADR-0206)
@@ -40,8 +41,10 @@ set -euo pipefail
 #     (api-client has no build); nothing imports them.
 #   - apps/web/src/**/*.test.ts(x): Vite bundles only what index.html and pos.html import.
 #   - deploy/**/*.test.sh: no deploy script runs one.
-#   - apps/mobile/: built on the owner's PC (ADR-0061); no image reads it. Its package.json and
-#     tsconfig files stay a whole update (the lockfile, and to be safe).
+#   - apps/mobile/**/*.test.{ts,tsx,mjs}, apps/mobile/plugins/: the APK's tests and Android build plugins;
+#     the browser copy (ADR-0301) bundles only what the app's screens import. The rest of
+#     apps/mobile is the web image's (its /m/ copy); its package.json and tsconfig files stay a
+#     whole update (the lockfile, and to be safe).
 # Every package.json, tsconfig, Dockerfile and anything else is part of the system.
 outside_system() {
   case "$1" in
@@ -52,7 +55,8 @@ outside_system() {
     packages/api-client/src/*.test.ts) return 0 ;;
     apps/web/src/*.test.ts | apps/web/src/*.test.tsx) return 0 ;;
     deploy/*.test.sh) return 0 ;;
-    apps/mobile/*) return 0 ;;
+    apps/mobile/*.test.ts | apps/mobile/*.test.tsx | apps/mobile/*.test.mjs) return 0 ;;
+    apps/mobile/plugins/*) return 0 ;;
   esac
   return 1
 }
@@ -60,7 +64,7 @@ outside_system() {
 # Prints one of: none, docs, web, deploy, refuse.
 #   $1: CI's verdict on the target (success, failure, pending, cancelled, unknown); then the changed
 #   files. Only a verdict already red holds code back; a migration does not wait for CI (ADR-0206).
-# `web`: only the office's pages changed, so only the web image is built and only its door
+# `web`: only the office's pages (or the staff app's, its /m/ copy) changed, so only the web image is built and only its door
 # restarts (setup.sh --only-web: about a minute instead of four or five); the api is left running.
 plan_update() {
   local verdict=$1
@@ -71,7 +75,8 @@ plan_update() {
     if outside_system "$file"; then continue; fi
     case "$file" in
       apps/web/Dockerfile | apps/web/package.json) code=yes; other=yes ;;
-      apps/web/*) code=yes ;;
+      apps/mobile/package.json | apps/mobile/tsconfig*.json) code=yes; other=yes ;;
+      apps/web/* | apps/mobile/*) code=yes ;;
       *) code=yes; other=yes ;;
     esac
   done
@@ -92,6 +97,10 @@ needs_edge() {
     if outside_system "$file"; then continue; fi
     case "$file" in
       apps/web/src/features/* | apps/web/src/app/* | apps/web/src/main.tsx | apps/web/index.html) ;;
+      # The staff app's browser copy: the kiosk's image is built without it (STAFF_WEB=0); its
+      # package.json still changes the lockfile every image installs from.
+      apps/mobile/package.json) echo yes; return 0 ;;
+      apps/mobile/*) ;;
       *) echo yes; return 0 ;;
     esac
   done
@@ -108,7 +117,8 @@ left_behind() {
     if outside_system "$file"; then continue; fi
     case "$file" in
       apps/web/Dockerfile | apps/web/package.json) printf '%s\n' "$file" ;;
-      apps/web/*) ;;
+      apps/mobile/package.json | apps/mobile/tsconfig*.json) printf '%s\n' "$file" ;;
+      apps/web/* | apps/mobile/*) ;;
       *) printf '%s\n' "$file" ;;
     esac
   done

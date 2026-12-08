@@ -201,15 +201,17 @@ describe('printing orders', () => {
       'aria-selected',
       'true',
     );
-    // A row per priced part: the quantity times the price, then its total.
+    // A row per priced part: the quantity times the price, then its total; a box prints in
+    // pieces at the price of one piece (owner 2026-12-08).
     expect(
       screen.getByText(
         mn.sales.print.partLine
-          .replace('{{qty}}', '1')
-          .replace('{{unit}}', 'хайрцаг')
-          .replace('{{price}}', '12,000'),
+          .replace('{{qty}}', '12')
+          .replace('{{unit}}', 'ш')
+          .replace('{{price}}', '1,000'),
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/хайрцаг/)).toBeNull();
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     print.mockRestore();
   });
@@ -231,6 +233,50 @@ describe('printing orders', () => {
     await user.click(screen.getByRole('tab', { name: mn.sales.print.formats.MM80 }));
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     expect(document.title).toBe(`20261015_0005 · ${mn.sales.printKinds.PICK_LIST}`);
+    print.mockRestore();
+  });
+
+  it('prints a delivery note on A4 in pieces, the total unchanged', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const box = {
+      ...part,
+      qty: '2',
+      factorSnapshot: '24',
+      qtyBase: '48',
+      unitPrice: '25000',
+      subtotal: '50000',
+      total: '50000',
+    };
+    const pieces = {
+      ...part,
+      productUnitId: 101,
+      uomName: 'ш',
+      qty: '3',
+      factorSnapshot: '1',
+      qtyBase: '3',
+      unitPrice: '1100',
+      subtotal: '3300',
+      total: '3300',
+    };
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/warehouses': warehouses,
+      'GET /api/v1/sales-orders/5': () =>
+        json(
+          order(5, {
+            subtotal: '53300',
+            total: '53300',
+            lines: [line(1, 1, { qty: '2', qtyBase: '51', total: '53300', parts: [box, pieces] })],
+          }),
+        ),
+    });
+    renderApp('/sales/orders/5/print/DELIVERY_NOTE?format=a4', fetchMock);
+    expect(await screen.findByText('48 ш')).toBeInTheDocument();
+    expect(screen.getByText('3 ш')).toBeInTheDocument();
+    expect(screen.getByText(/1,041\.67/)).toBeInTheDocument();
+    expect(screen.getByText(/1,100/)).toBeInTheDocument();
+    expect(screen.getAllByText(/53,300/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/хайрцаг/)).toBeNull();
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     print.mockRestore();
   });
 });
