@@ -1,6 +1,6 @@
 import { daysBetween } from '../finance';
 import { taxSplit } from '../mn';
-import { Decimal, type DecimalInput, toMoney } from '../money';
+import { Decimal, type DecimalInput, roundHalfUp, toMoney } from '../money';
 
 /**
  * The supermarket POS (ADR-0063, ADR-0064): the rules the central `pos` module, the store edge and
@@ -284,14 +284,31 @@ export function posShiftNumber(tillCode: string, day: string, seq: number): stri
   return `${tillCode}-${compactDay(day)}-Э${seq}`;
 }
 
-/** The money of a line: `subtotal = qty × unit price` (2 decimals), `total = subtotal − discount`. */
+/**
+ * The money of a line: `subtotal = qty × unit price` rounded to whole MNT (owner 2026-12-08: a
+ * weighed 0.123 kg line is never 676.50₮ but 677₮, as the till's quote prices it, so the receipt,
+ * the card terminal and e-Barimt carry whole tugriks), `total = subtotal − discount`.
+ */
 export function lineMoney(
   qty: DecimalInput,
   unitPrice: DecimalInput,
   discountAmount: DecimalInput = 0,
 ): { subtotal: Decimal; total: Decimal } {
-  const subtotal = toMoney(new Decimal(qty).times(unitPrice));
+  const subtotal = roundHalfUp(new Decimal(qty).times(unitPrice), 0);
   return { subtotal, total: subtotal.minus(discountAmount) };
+}
+
+/**
+ * Whether a till's line subtotal is its `qty × unit price`: whole MNT, or — for a document a till
+ * made before 2026-12-08 — the same to 2 decimals.
+ */
+export function lineSubtotalMatches(
+  qty: DecimalInput,
+  unitPrice: DecimalInput,
+  subtotal: DecimalInput,
+): boolean {
+  const exact = new Decimal(qty).times(unitPrice);
+  return roundHalfUp(exact, 0).eq(subtotal) || toMoney(exact).eq(subtotal);
 }
 
 /** The VAT inside a tax-inclusive line total (ADR-0010 #4); the supermarket pays no city tax. */

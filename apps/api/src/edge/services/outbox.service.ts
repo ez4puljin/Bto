@@ -61,6 +61,24 @@ export class OutboxService implements OnApplicationBootstrap {
       for (const row of rows) {
         if (await this.healShift(tx, row.seq, row.payload)) count += 1;
       }
+      // Owner 2026-12-08: a weighed line's whole-MNT amount (0.123 kg → 677₮) was refused by a
+      // centre that wanted 676.50₮; the centre now takes it, so such a document goes out again.
+      const retried = await tx
+        .update(edgeOutbox)
+        .set({
+          status: 'PENDING',
+          lastError: 'refused for its amounts; sent again after the whole-MNT fix',
+        })
+        .where(
+          and(
+            eq(edgeOutbox.status, 'REJECTED'),
+            eq(edgeOutbox.code, 'POS_TOTALS_MISMATCH'),
+            inArray(edgeOutbox.kind, ['SALE', 'RETURN', 'VOID']),
+            lt(edgeOutbox.attempts, SHIFT_HEAL_LIMIT),
+          ),
+        )
+        .returning({ seq: edgeOutbox.seq });
+      count += retried.length;
       if (count > 0) await this.healReceiptStatuses(tx);
       return count;
     });
