@@ -444,6 +444,7 @@ export class SalesOrderQueryService {
       created_at: string | Date;
       batch_id: string | number | null;
       line_count: string | number;
+      picked: boolean;
     }>(sql`
       SELECT c.*
         FROM unnest(${sql.param(stageIds)}::bigint[], ${sql.param(sorts)}::text[]) AS s(id, sort)
@@ -457,7 +458,9 @@ export class SalesOrderQueryService {
                  ${salesOrders.stageId} AS stage_id, ${salesOrders.stageEnteredAt} AS stage_entered_at,
                  ${salesOrders.createdBy} AS created_by, ${salesOrders.batchId} AS batch_id,
                  ${salesOrders.createdAt} AS created_at,
-                 (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count
+                 (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count,
+                 EXISTS (SELECT 1 FROM ${salesOrderLines} l
+                          WHERE l.order_id = ${salesOrders.id} AND l.qty_picked > 0) AS picked
             FROM ${salesOrders}
            WHERE ${salesOrders.stageId} = s.id AND ${where}
            ORDER BY CASE WHEN s.sort = 'OLDEST' THEN ${salesOrders.id} END ASC,
@@ -534,7 +537,10 @@ export class SalesOrderQueryService {
               batchId: row.batch_id === null ? null : int(row.batch_id),
               createdByName: createdBy === null ? null : (names.get(createdBy) ?? null),
               createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
-              stock: cardStockState(row.status, reserved.has(int(row.id))),
+              stock: cardStockState(row.status, {
+                reserved: reserved.has(int(row.id)),
+                picked: row.picked,
+              }),
               stageEnteredAt:
                 row.stage_entered_at instanceof Date
                   ? row.stage_entered_at

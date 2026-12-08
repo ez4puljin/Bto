@@ -153,11 +153,17 @@ export const LINE_EDIT_STATUSES: readonly OrderStatus[] = ['CONFIRMED', 'PICKING
 export const CARD_STOCK_STATES = ['NONE', 'RESERVED', 'PICKED', 'SOLD'] as const;
 export type CardStockState = (typeof CARD_STOCK_STATES)[number];
 
-/** The card's stock label from the order's status and whether it still holds a reservation. */
-export function cardStockState(status: OrderStatus, reserved: boolean): CardStockState {
+/**
+ * The card's stock label: sold, else picked goods waiting in STAGING (a partly picked order too,
+ * its other lines still reserved), else a reservation, else nothing.
+ */
+export function cardStockState(
+  status: OrderStatus,
+  held: { reserved: boolean; picked: boolean },
+): CardStockState {
   if (status === 'DELIVERED' || status === 'INVOICED' || status === 'CLOSED') return 'SOLD';
-  if (reserved) return 'RESERVED';
-  return status === 'PACKED' || status === 'PICKING' ? 'PICKED' : 'NONE';
+  if (held.picked) return 'PICKED';
+  return held.reserved ? 'RESERVED' : 'NONE';
 }
 
 /**
