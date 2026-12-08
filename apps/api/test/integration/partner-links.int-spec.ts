@@ -1,0 +1,115 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Client } from 'pg';
+import { connectAs, createHttpApp } from '../harness/apps';
+import { bearer, login, seedUser } from '../harness/identity';
+import { partnersApi } from '../harness/partners';
+
+/** One partner is a customer or a supplier, never both (ADR-0306). */
+describe('partner links', () => {
+  let app: NestExpressApplication;
+  let sql: Client;
+  let api: ReturnType<typeof partnersApi>;
+  let accountant: string;
+  let office: string;
+
+  beforeAll(async () => {
+    app = await createHttpApp();
+    sql = await connectAs('app');
+    const token = async (role: string) =>
+      (await login(app, await seedUser(app, { roles: [role] }))).accessToken;
+    api = partnersApi(app, await token('ADMIN'));
+    accountant = await token('ACCOUNTANT');
+    office = await token('OFFICE');
+  });
+  afterAll(async () => {
+    await sql.end();
+    await app.close();
+  });
+
+  it('refuses a customer under a supplier code and a supplier under a customer code', async () => {
+    await api.supplier({ code: '7710001', name: 'Линк нийлүүлэгч 1' });
+    const customer = await api
+      .http()
+      .post('/api/v1/customers')
+      .set(api.auth)
+      .set('Idempotency-Key', crypto.randomUUID())
+      .send({ kind: 'COMPANY', code: '7710001', name: 'Давхар', settlementGroup: 'DAY_20' })
+      .expect(409);
+    expect(customer.body).toMatchObject({ code: 'PARTNER_CODE_TAKEN' });
+    await api.customer({ code: '7710002', name: 'Линк харилцагч 2' });
+    const supplier = await api
+      .http()
+      .post('/api/v1/suppliers')
+      .set(api.auth)
+      .set('Idempotency-Key', crypto.randomUUID())
+      .send({ code: '7710002', name: 'Давхар нийлүүлэгч' })
+      .expect(409);
+    expect(supplier.body).toMatchObject({ code: 'PARTNER_CODE_TAKEN' });
+  });
+
+  it('turns «Бараа худалдан авагч» on and off through one linked customer card', async () => {
+    const supplier = await api.supplier({ code: '7720001', name: 'Худалдан авагч нийлүүлэгч' });
+    const on = await api
+      .http()
+      .put(`/api/v1/suppliers/${supplier.id}/buyer`)
+      .set(bearer(accountant))
+      .send({ on: true })
+      .expect(200);
+    const customerId = (on.body as { buyer: { customerId: number; active: boolean } }).buyer
+      .customerId;
+    expect(on.body).toMatchObject({ buyer: { active: true } });
+    const card = await api.getCustomer(customerId);
+    expect(card).toMatchObject({ code: '7720001', supplierId: supplier.id, status: 'ACTIVE' });
+
+    const off = await api
+      .http()
+      .put(`/api/v1/suppliers/${supplier.id}/buyer`)
+      .set(bearer(accountant))
+      .send({ on: false })
+      .expect(200);
+    expect(off.body).toMatchObject({ buyer: { customerId, active: false } });
+    expect(await api.getCustomer(customerId)).toMatchObject({ status: 'INACTIVE' });
+
+    await api
+      .http()
+      .put(`/api/v1/suppliers/${supplier.id}/buyer`)
+      .set(bearer(office))
+      .send({ on: true })
+      .expect(403);
+  });
+
+  it('links the twin card Erkhet made instead of making a second one', async () => {
+    // A pair as the migration left it: the same code on both lists, written past the guard.
+    const supplier = await api.supplier({ code: '7730001', name: 'Ихэр нийлүүлэгч' });
+    const { rows } = await sql.query<{ id: string }>(
+      `INSERT INTO customers (code, kind, name, search_text, search_phonetic, search_version,
+         settlement_group, status)
+       VALUES ('7730001', 'COMPANY', 'Ихэр нийлүүлэгч', 'x', 'x', 1, 'DAY_20', 'INACTIVE')
+       RETURNING id`,
+    );
+    const twin = Number(rows[0]?.id);
+    const on = await api
+      .http()
+      .put(`/api/v1/suppliers/${supplier.id}/buyer`)
+      .set(bearer(accountant))
+      .send({ on: true })
+      .expect(200);
+    expect(on.body).toMatchObject({ buyer: { customerId: twin, active: true } });
+  });
+
+  it('makes a customer a supplier that keeps the customer card as its buying side', async () => {
+    const customer = await api.customer({ code: '7740001', name: 'Нийлүүлэгч болох' });
+    const made = await api
+      .http()
+      .post(`/api/v1/customers/${customer.id}/to-supplier`)
+      .set(bearer(accountant))
+      .expect(200);
+    const supplierId = (made.body as { id: number }).id;
+    expect(await api.getCustomer(customer.id)).toMatchObject({ supplierId, status: 'ACTIVE' });
+    const supplier = await api.http().get(`/api/v1/suppliers/${supplierId}`).set(api.auth);
+    expect(supplier.body).toMatchObject({
+      code: '7740001',
+      buyer: { customerId: customer.id, active: true },
+    });
+  });
+});

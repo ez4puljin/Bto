@@ -35,6 +35,18 @@ export class SupplierSummaryDto {
   @ApiProperty({ enum: PARTNER_STATUSES }) status: PartnerStatus;
 }
 
+@ApiSchema({ name: 'SupplierBuyer' })
+export class SupplierBuyerDto {
+  @ApiProperty() customerId: number;
+  @ApiProperty({ description: '«Бараа худалдан авагч» is on: the customer card is ACTIVE' })
+  active: boolean;
+}
+
+@ApiSchema({ name: 'SupplierBuyerRequest' })
+export class SupplierBuyerRequestDto {
+  @ApiProperty() @IsBoolean() on: boolean;
+}
+
 @ApiSchema({ name: 'SupplierDetail' })
 export class SupplierDetailDto extends SupplierSummaryDto {
   @ApiProperty({ type: String, nullable: true }) regNo: string | null;
@@ -51,6 +63,12 @@ export class SupplierDetailDto extends SupplierSummaryDto {
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
   @ApiProperty({ type: String, format: 'date-time' }) updatedAt: string;
   @ApiProperty({ type: [ContactDto] }) contacts: ContactDto[];
+  @ApiProperty({
+    type: SupplierBuyerDto,
+    nullable: true,
+    description: 'Its buying side (ADR-0306): the linked customer card; null when none',
+  })
+  buyer: SupplierBuyerDto | null;
 }
 
 /** A row of the supplier list screen: the summary plus every other field (ADR-0037). */

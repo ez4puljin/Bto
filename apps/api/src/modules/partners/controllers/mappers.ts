@@ -104,6 +104,7 @@ export function toCustomerDetailDto(detail: CustomerDetail): CustomerDetailDto {
     creditHoldReason: detail.creditHoldReason,
     categoryId: detail.categoryId,
     note: detail.note,
+    supplierId: detail.supplierId,
     createdAt: detail.createdAt.toISOString(),
     updatedAt: detail.updatedAt.toISOString(),
     addresses: detail.addresses.map(toAddressDto),

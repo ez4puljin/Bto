@@ -46,6 +46,7 @@ import { SupplierOrdererCard } from '@/features/procurement/supplier-orderer-car
 import { segmentParam } from '@/features/segments/segment-definition';
 import { SegmentFilter } from '@/features/segments/segment-filter';
 import { ContactsCard } from './contacts-card';
+import { SupplierBuyerCard } from './partner-link-cards';
 import { ListColumnCell, ListColumnHead } from './list-column-cell';
 import { columnSpecs, isDefaultSet } from './list-columns';
 import {
@@ -397,6 +398,7 @@ export function SupplierPage() {
             }
             onDelete={(contactId) => mutations.deleteSupplierContact.mutateAsync(contactId)}
           />
+          <SupplierBuyerCard supplierId={id} name={detail.name} buyer={detail.buyer} />
           <SupplierProductsCard supplierId={id} />
           <SupplierOrdererCard supplierId={id} />
         </div>

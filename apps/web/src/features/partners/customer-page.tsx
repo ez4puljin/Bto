@@ -31,6 +31,7 @@ import { ContactsCard } from './contacts-card';
 import { CustomerFacts, CustomerForm } from './customer-form';
 import { CustomerHistoryCard } from './customer-history-card';
 import { PartnerAvatar, PartnerMeta } from './partner-header';
+import { CustomerSupplierAction } from './partner-link-cards';
 import { StatusSwitch } from './status-switch';
 import {
   type CreditFormValues,
@@ -82,6 +83,13 @@ export function CustomerPage() {
       <PageHeader
         title={detail.name}
         media={<PartnerAvatar kind={detail.kind} active={detail.status === 'ACTIVE'} />}
+        actions={
+          <CustomerSupplierAction
+            customerId={detail.id}
+            name={detail.name}
+            supplierId={detail.supplierId}
+          />
+        }
         meta={
           <PartnerMeta
             code={detail.code}

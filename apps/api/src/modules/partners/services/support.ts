@@ -34,8 +34,42 @@ export async function nextNumericCode(
     sql`SELECT code FROM ${sql.identifier(table)} ORDER BY length(code) DESC, code DESC LIMIT 1`,
   );
   const last = rows[0]?.code;
-  if (last === undefined) return '1';
-  return (BigInt(last) + 1n).toString().padStart(last.length, '0');
+  if (last === undefined) return freeOfOtherSide(executor, table, '1');
+  return freeOfOtherSide(
+    executor,
+    table,
+    (BigInt(last) + 1n).toString().padStart(last.length, '0'),
+  );
+}
+
+/**
+ * The first code from `code` on that the other list does not hold either (ADR-0306): customers and
+ * suppliers share Erkhet's one code space, and one partner is on one list only.
+ */
+export async function freeOfOtherSide(
+  executor: Db | Tx,
+  table: 'customers' | 'suppliers',
+  code: string,
+): Promise<string> {
+  let candidate = BigInt(code);
+  for (;;) {
+    const text = candidate.toString().padStart(code.length, '0');
+    if (!(await codeOnOtherSide(executor, table, text))) return text;
+    candidate += 1n;
+  }
+}
+
+/** True when the other list (suppliers for `customers`, and back) has a partner with this code. */
+export async function codeOnOtherSide(
+  executor: Db | Tx,
+  table: 'customers' | 'suppliers',
+  code: string,
+): Promise<boolean> {
+  const other = table === 'customers' ? 'suppliers' : 'customers';
+  const { rows } = await executor.execute<{ id: number }>(
+    sql`SELECT id FROM ${sql.identifier(other)} WHERE code = ${code} LIMIT 1`,
+  );
+  return rows.length > 0;
 }
 
 /** Optional text as stored: trimmed, empty → null. */

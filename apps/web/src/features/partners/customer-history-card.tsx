@@ -57,6 +57,13 @@ const CONTACT_FIELDS = [
   ['note', 'partners.contacts.note'],
 ] as const;
 
+/** The labels above: i18n keys, so `t` checks them. */
+type FieldLabel =
+  | (typeof CUSTOMER_FIELDS)[number][1]
+  | (typeof CREDIT_FIELDS)[number][1]
+  | (typeof ADDRESS_FIELDS)[number][1]
+  | (typeof CONTACT_FIELDS)[number][1];
+
 const text = (value: unknown): string => {
   if (value === null || value === undefined) return '';
   return typeof value === 'string' ? value : JSON.stringify(value);
@@ -161,7 +168,7 @@ function HistoryList({ customerId }: { customerId: number }) {
   };
 
   const fieldChanges = (
-    fields: readonly (readonly [string, string])[],
+    fields: readonly (readonly [string, FieldLabel])[],
     before: Payload,
     after: Payload,
     created: boolean,

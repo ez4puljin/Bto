@@ -8,6 +8,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
@@ -28,6 +29,7 @@ import {
   ProductSupplierLinkDto,
   ProductSupplierListDto,
   ProductSuppliersQueryDto,
+  SupplierBuyerRequestDto,
   SupplierDetailDto,
   SupplierListQueryDto,
   SupplierPageDto,
@@ -35,6 +37,7 @@ import {
   SupplierProductsQueryDto,
   UpdateSupplierDto,
 } from '../dto/suppliers.dto';
+import { PartnerLinksService } from '../services/partner-links.service';
 import { PartnerSegmentsService } from '../services/partner-segments.service';
 import { SupplierContactsService } from '../services/contacts.service';
 import { ProductSuppliersService } from '../services/product-suppliers.service';
@@ -42,6 +45,8 @@ import { type SupplierDetail, SuppliersService } from '../services/suppliers.ser
 import { toContactDto } from './mappers';
 
 const MANAGE = 'partners.suppliers.manage';
+/** Moving a partner between the lists is the accountant's (ADR-0306). */
+const LINK = 'partners.credit.manage';
 
 function toSupplierDetailDto(detail: SupplierDetail): SupplierDetailDto {
   return {
@@ -49,6 +54,7 @@ function toSupplierDetailDto(detail: SupplierDetail): SupplierDetailDto {
     createdAt: detail.createdAt.toISOString(),
     updatedAt: detail.updatedAt.toISOString(),
     contacts: detail.contacts.map(toContactDto),
+    buyer: detail.buyer,
   };
 }
 
@@ -61,6 +67,7 @@ export class SuppliersController {
     private readonly contacts: SupplierContactsService,
     private readonly links: ProductSuppliersService,
     private readonly segments: PartnerSegmentsService,
+    private readonly partnerLinks: PartnerLinksService,
   ) {}
 
   @Get()
@@ -114,6 +121,19 @@ export class SuppliersController {
     @Body() body: UpdateSupplierDto,
   ): Promise<SupplierDetailDto> {
     return toSupplierDetailDto(await this.suppliers.update(ctx, id, body));
+  }
+
+  /** «Бараа худалдан авагч» (ADR-0306): the supplier's customer card on or off; the accountant's. */
+  @Put(':id/buyer')
+  @RequirePermission(LINK)
+  @ApiOkResponse({ type: SupplierDetailDto })
+  async setBuyer(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: SupplierBuyerRequestDto,
+  ): Promise<SupplierDetailDto> {
+    await this.partnerLinks.setBuyer(ctx, id, body.on);
+    return toSupplierDetailDto(await this.suppliers.get(id));
   }
 
   @Post(':id/contacts')
