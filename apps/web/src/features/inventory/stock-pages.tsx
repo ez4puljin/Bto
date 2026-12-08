@@ -93,10 +93,8 @@ function stockColumns(warehouseIds: readonly number[], withCosts: boolean): Colu
 }
 
 /**
- * One product's stock by warehouse: three quantities, on hand, reserved and available (owner
- * 2026-12-08); what stands off the selling shelves (picked, damaged, returned, not yet shelved) is a
- * note under on hand only when there is some, so on hand − reserved and available still explain
- * each other. A tablet upright's card lets go of the reserved column; in half a row, beside the
+ * One product's stock by warehouse: three quantities, on hand, held back and available, where
+ * on hand − held back = available (owner 2026-12-08, see `heldBack`). A tablet upright's card lets go of the reserved column; in half a row, beside the
  * shelves, the average cost goes too (ADR-0201).
  */
 const WAREHOUSE_COLUMNS: readonly ColumnSpec[] = [
@@ -107,21 +105,16 @@ const WAREHOUSE_COLUMNS: readonly ColumnSpec[] = [
   { key: 'avgCost', kind: 'money', width: 7, drop: 2 },
   { key: 'value', kind: 'money' },
 ];
-/** Base units in the warehouse off its selling shelves, or null when every piece is on them. */
-const offShelf = (row: { onHand: string; sellableOnHand: string }): string | null => {
-  const off = new Decimal(row.onHand).minus(row.sellableOnHand);
-  return off.gt(0) ? off.toFixed() : null;
+/**
+ * What «Нөөцөлсөн» shows: on hand less available, so the three numbers always add up (owner
+ * 2026-12-08: «50 − 10 захиалганд бэлдэх = 40 боломжит»). It holds the orders' reservations and
+ * what was already picked for them and waits to ship (STAGING), and the rare pieces off the selling
+ * shelves (damaged, returned, not yet shelved); the stored `reserved` is unchanged.
+ */
+const heldBack = (row: { onHand: string; available: string }): string => {
+  const held = new Decimal(row.onHand).minus(row.available);
+  return held.gt(0) ? held.toFixed() : '0';
 };
-function OffShelfNote({ row }: { row: { onHand: string; sellableOnHand: string } }) {
-  const { t } = useTranslation();
-  const off = offShelf(row);
-  if (off === null) return null;
-  return (
-    <span className="block font-sans text-xs text-muted-foreground">
-      {t('inventory.stock.offShelf', { qty: formatQty(off) })}
-    </span>
-  );
-}
 const WAREHOUSE_COLUMNS_NO_COSTS = WAREHOUSE_COLUMNS.filter(
   (column) => column.key !== 'avgCost' && column.key !== 'value',
 );
@@ -705,10 +698,9 @@ export function StockProductPage() {
                       <TruncateCell text={warehouseName(row.warehouseId)} />
                       <TableCell className="text-right font-mono">
                         {t('inventory.qtyWithUnit', { qty: formatQty(row.onHand), unit })}
-                        <OffShelfNote row={row} />
                       </TableCell>
                       <TableCell className="text-right font-mono">
-                        {formatQty(row.reserved)}
+                        {formatQty(heldBack(row))}
                       </TableCell>
                       <TableCell className="text-right font-mono">
                         {formatQty(row.available)}
