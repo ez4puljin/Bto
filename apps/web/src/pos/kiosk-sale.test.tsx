@@ -576,7 +576,11 @@ it('keeps a scanned expiry label distinct from fresh goods through the actual sa
       ],
     }),
   );
-  expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3);
+  const rows = within(screen.getByRole('table')).getAllByRole('row');
+  expect(rows).toHaveLength(3);
+  // The newest scan on top, numbered in scan order: the first product stays «1» at the bottom.
+  expect(rows[1]).toHaveTextContent(new RegExp(`^2.*${barcode}`));
+  expect(rows[2]).toHaveTextContent(/^1/);
   expect(edge.callsTo('POST /voids')).toHaveLength(0);
   expect(screen.getByText(new RegExp(barcode))).toBeInTheDocument();
   await waitFor(() => expect(screen.getByTestId('sale-total')).toHaveTextContent('4,500'));
