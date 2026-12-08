@@ -60,7 +60,7 @@ function useReviews(reason: PriceReviewReason | undefined) {
   });
 }
 
-export function usePriceReviewCount(enabled = true) {
+function usePriceReviewCount(enabled = true) {
   const api = useApiClient();
   return useQuery({
     queryKey: [...KEY, 'count'],
@@ -84,11 +84,12 @@ function useReviewMutations() {
         eventId: number;
         body: components['schemas']['PriceReviewAnswerDto'];
       }) => {
-        const result = await api.POST('/api/v1/pricing/reviews/{eventId}', {
-          params: { path: { eventId } },
-          body,
-        });
-        if (result.error) throw result.error;
+        unwrap(
+          await api.POST('/api/v1/pricing/reviews/{eventId}', {
+            params: { path: { eventId } },
+            body,
+          }),
+        );
       },
       onSuccess: done,
     }),
@@ -215,10 +216,7 @@ export function PriceReviewsPage() {
                     <span className="font-mono text-muted-foreground">{row.sku}</span> {row.name}
                   </Link>
                   <span className="block text-xs text-muted-foreground">
-                    {[
-                      row.receiptNumber,
-                      formatUbDateTime(Date.parse(row.createdAt)),
-                    ]
+                    {[row.receiptNumber, formatUbDateTime(Date.parse(row.createdAt))]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
@@ -228,7 +226,9 @@ export function PriceReviewsPage() {
                     {t(`pricing.reviews.reasons.${row.reason}`)}
                   </Badge>
                 </TableCell>
-                <TableCell className="min-w-32 whitespace-normal">{row.supplierName ?? ''}</TableCell>
+                <TableCell className="min-w-32 whitespace-normal">
+                  {row.supplierName ?? ''}
+                </TableCell>
                 {showPurchase ? (
                   <TableCell className="text-right font-mono">
                     {row.purchasePrice === null ? '' : formatTugrik(row.purchasePrice)}

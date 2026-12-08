@@ -4,7 +4,12 @@ import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, postReceipt, type WarehouseJson } from '../harness/inventory';
+import {
+  expectReconciled,
+  inventoryApi,
+  postReceipt,
+  type WarehouseJson,
+} from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
 
 interface BatchJson {
@@ -212,17 +217,26 @@ describe('store receiving batches', () => {
     const plainId = await openSupplier(sellerB, made.id, plain);
     expect(plainId).not.toBe(ruledA);
 
-    await putLine(sellerA, ruledA, { productUnitId: box(cola), qty: '2', unitPrice: '12000' }).expect(
-      200,
-    );
-    await putLine(sellerB, ruledA, { productUnitId: pcs(water), qty: '10', unitPrice: '500' }).expect(
-      200,
-    );
-    await putLine(sellerB, plainId, { productUnitId: pcs(juice), qty: '6', unitPrice: '1500' }).expect(
-      200,
-    );
+    await putLine(sellerA, ruledA, {
+      productUnitId: box(cola),
+      qty: '2',
+      unitPrice: '12000',
+    }).expect(200);
+    await putLine(sellerB, ruledA, {
+      productUnitId: pcs(water),
+      qty: '10',
+      unitPrice: '500',
+    }).expect(200);
+    await putLine(sellerB, plainId, {
+      productUnitId: pcs(juice),
+      qty: '6',
+      unitPrice: '1500',
+    }).expect(200);
     // A seller cannot match.
-    await http().post(`/api/v1/store-receivings/${ruledA}/approve`).set(bearer(sellerA)).expect(403);
+    await http()
+      .post(`/api/v1/store-receivings/${ruledA}/approve`)
+      .set(bearer(sellerA))
+      .expect(403);
 
     // The organizer corrects seller B's water: one correction against B.
     const corrected = (
@@ -235,9 +249,11 @@ describe('store receiving batches', () => {
     expect(corrected.batchId).toBe(made.id);
     expect(corrected.lines.find((line) => line.productId === water.id)?.correctionCount).toBe(1);
     // The same values again are no correction.
-    await putLine(organizer, ruledA, { productUnitId: pcs(water), qty: '12', unitPrice: '500' }).expect(
-      200,
-    );
+    await putLine(organizer, ruledA, {
+      productUnitId: pcs(water),
+      qty: '12',
+      unitPrice: '500',
+    }).expect(200);
 
     let day = await batchGet(made.id);
     expect(day.supplierCount).toBe(2);
@@ -254,7 +270,10 @@ describe('store receiving batches', () => {
 
     // «Тулгасан»: straight from OPEN, no photo; the receipt is posted at once.
     const matched = (
-      await http().post(`/api/v1/store-receivings/${ruledA}/approve`).set(bearer(organizer)).expect(200)
+      await http()
+        .post(`/api/v1/store-receivings/${ruledA}/approve`)
+        .set(bearer(organizer))
+        .expect(200)
     ).body as { status: string; receiptNumber: string };
     expect(matched.status).toBe('APPROVED');
     expect(matched.receiptNumber).toMatch(/^R-/);
@@ -266,7 +285,10 @@ describe('store receiving batches', () => {
     // After a match the next seller of that supplier starts a new receiving.
     const again = await openSupplier(sellerA, made.id, ruled);
     expect(again).not.toBe(ruledA);
-    await http().post(`/api/v1/store-receivings/${plainId}/approve`).set(bearer(organizer)).expect(200);
+    await http()
+      .post(`/api/v1/store-receivings/${plainId}/approve`)
+      .set(bearer(organizer))
+      .expect(200);
     await http()
       .post(`/api/v1/store-receiving-batches/${made.id}/close`)
       .set(bearer(organizer))
@@ -299,7 +321,11 @@ describe('store receiving batches', () => {
       [[sellerAId, sellerBId, organizerId]],
     );
     const of = (id: number) => rows.find((row) => row.user_id === String(id));
-    expect(of(sellerAId)).toMatchObject({ lines_matched: 1, qty_matched: '24.000', corrections: 0 });
+    expect(of(sellerAId)).toMatchObject({
+      lines_matched: 1,
+      qty_matched: '24.000',
+      corrections: 0,
+    });
     expect(of(sellerBId)).toMatchObject({
       lines_matched: 2,
       qty_matched: '18.000',

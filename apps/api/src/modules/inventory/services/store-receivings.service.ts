@@ -419,7 +419,9 @@ export class StoreReceivingsService implements OnModuleInit {
           .update(storeReceivingLines)
           .set({
             ...values,
-            ...(corrected ? { correctionCount: sql`${storeReceivingLines.correctionCount} + 1` } : {}),
+            ...(corrected
+              ? { correctionCount: sql`${storeReceivingLines.correctionCount} + 1` }
+              : {}),
             updatedAt: sql`now()`,
           })
           .where(eq(storeReceivingLines.id, existing.id));
@@ -709,9 +711,7 @@ export class StoreReceivingsService implements OnModuleInit {
    * a line someone else entered.
    */
   private isCorrection(ctx: AuthContext, line: LineRow): boolean {
-    return (
-      ctx.permissions.has(APPROVE) && line.enteredBy !== null && line.enteredBy !== ctx.userId
-    );
+    return ctx.permissions.has(APPROVE) && line.enteredBy !== null && line.enteredBy !== ctx.userId;
   }
 
   private async assertBatchOpen(tx: Tx, batchId: number): Promise<void> {

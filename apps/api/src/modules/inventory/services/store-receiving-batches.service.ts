@@ -156,23 +156,31 @@ export class StoreReceivingBatchesService {
     executor: Db | Tx = this.db,
   ): Promise<StoreReceivingBatchDetail> {
     const row = await this.row(executor, id);
-    await this.assertVisible(ctx, row);
+    this.assertVisible(ctx, row);
     const [summary] = await this.summaries(executor, [row]);
     if (!summary) throw notFound('store receiving batch', id);
     return { ...summary, suppliers: await this.suppliersOf(executor, id) };
   }
 
-  async create(ctx: AuthContext, input: StoreReceivingBatchInput): Promise<StoreReceivingBatchDetail> {
+  async create(
+    ctx: AuthContext,
+    input: StoreReceivingBatchInput,
+  ): Promise<StoreReceivingBatchDetail> {
     this.assertMayApprove(ctx);
     if (!DAY.test(input.businessDate)) {
       throw invalid('businessDate', 'date', 'a day as YYYY-MM-DD');
     }
     const note = optionalText(input.note) ?? null;
-    if (note !== null && note.length > 500) throw invalid('note', 'tooLong', 'at most 500 characters');
+    if (note !== null && note.length > 500)
+      throw invalid('note', 'tooLong', 'at most 500 characters');
     return inTransaction(this.db, async (tx) => {
       const warehouse = await this.org.getWarehouse(input.warehouseId, tx);
       if (warehouse.kind !== 'STORE' || warehouse.status !== 'ACTIVE') {
-        throw invalid('warehouseId', 'store', 'goods are received here only into a store warehouse');
+        throw invalid(
+          'warehouseId',
+          'store',
+          'goods are received here only into a store warehouse',
+        );
       }
       this.scope.assertCanWriteWarehouse(ctx, input.warehouseId);
       const [row] = await tx
@@ -258,11 +266,19 @@ export class StoreReceivingBatchesService {
       assertOpen(batch);
       const open = await this.openChildren(tx, id);
       if (open.some((child) => child.lines > 0)) {
-        throw new AppError('STORE_RECEIVING_BATCH_OPEN_SUPPLIERS', `batch ${id} has open suppliers`, {
-          count: open.filter((child) => child.lines > 0).length,
-        });
+        throw new AppError(
+          'STORE_RECEIVING_BATCH_OPEN_SUPPLIERS',
+          `batch ${id} has open suppliers`,
+          {
+            count: open.filter((child) => child.lines > 0).length,
+          },
+        );
       }
-      await this.cancelChildren(tx, ctx, open.map((child) => child.id));
+      await this.cancelChildren(
+        tx,
+        ctx,
+        open.map((child) => child.id),
+      );
       await this.finish(tx, ctx, batch, 'CLOSED');
       return this.get(ctx, id, tx);
     });
@@ -285,7 +301,11 @@ export class StoreReceivingBatchesService {
         });
       }
       const open = await this.openChildren(tx, id);
-      await this.cancelChildren(tx, ctx, open.map((child) => child.id));
+      await this.cancelChildren(
+        tx,
+        ctx,
+        open.map((child) => child.id),
+      );
       await this.finish(tx, ctx, batch, 'CANCELLED');
       return this.get(ctx, id, tx);
     });
@@ -369,7 +389,7 @@ export class StoreReceivingBatchesService {
       .map((warehouse) => warehouse.id);
   }
 
-  private async assertVisible(ctx: AuthContext, row: BatchRow): Promise<void> {
+  private assertVisible(ctx: AuthContext, row: BatchRow): void {
     if (ctx.permissions.has(PRICE_ALERTS) || ctx.permissions.has(COSTS)) return;
     if (!ctx.permissions.has(MANAGE) && !ctx.permissions.has(APPROVE)) {
       throw new AppError('FORBIDDEN', 'store receivings are the sellers’ and organizers’', {
@@ -548,7 +568,9 @@ export class StoreReceivingBatchesService {
             lines: sql<number>`count(*)::int`,
             qty: sql<string>`coalesce(sum(${storeReceivingLines.qtyBase}), 0)::text`,
             amount: sql<string>`coalesce(sum(${storeReceivingLines.amount}), 0)::text`,
-            enteredBy: sql<(number | string)[]>`array_remove(array_agg(DISTINCT ${storeReceivingLines.enteredBy}), NULL)`,
+            enteredBy: sql<
+              (number | string)[]
+            >`array_remove(array_agg(DISTINCT ${storeReceivingLines.enteredBy}), NULL)`,
           })
           .from(storeReceivingLines)
           .where(inArray(storeReceivingLines.receivingId, ids))

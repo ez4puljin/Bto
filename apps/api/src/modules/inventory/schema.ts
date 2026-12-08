@@ -545,7 +545,11 @@ export const goodsReceiptDiscountLines = pgTable(
   ],
 );
 
-export { STORE_RECEIVING_STATUSES, STORE_RECEIVING_BATCH_STATUSES, STORE_RECEIVING_CORRECTION_KINDS };
+export {
+  STORE_RECEIVING_STATUSES,
+  STORE_RECEIVING_BATCH_STATUSES,
+  STORE_RECEIVING_CORRECTION_KINDS,
+};
 
 /**
  * A day's receiving at one supermarket place (ADR-0307): the floor organizer opens it with the day,
@@ -574,10 +578,7 @@ export const storeReceivingBatches = pgTable(
     index('store_receiving_batches_status_idx').on(t.status, t.id),
     index('store_receiving_batches_warehouse_idx').on(t.warehouseId, t.id),
     check('store_receiving_batches_status', inList(t.status, STORE_RECEIVING_BATCH_STATUSES)),
-    check(
-      'store_receiving_batches_closed',
-      sql`(${t.status} = 'OPEN') = (${t.closedAt} IS NULL)`,
-    ),
+    check('store_receiving_batches_closed', sql`(${t.status} = 'OPEN') = (${t.closedAt} IS NULL)`),
     check(
       'store_receiving_batches_note',
       sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 500`,

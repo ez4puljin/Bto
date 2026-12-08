@@ -4,15 +4,7 @@ import { CalendarPlus, PackageCheck } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DialogFormFooter, FormField } from '@/components/form';
 import {
   ChevronHead,
@@ -355,7 +347,9 @@ export function ReceivingWorkTab() {
                 <TableHead className="text-right">
                   {t('pos.receivingDays.work.linesMatched')}
                 </TableHead>
-                <TableHead className="text-right">{t('pos.receivingDays.work.qtyMatched')}</TableHead>
+                <TableHead className="text-right">
+                  {t('pos.receivingDays.work.qtyMatched')}
+                </TableHead>
                 <TableHead className="text-right">
                   {t('pos.receivingDays.work.amountMatched')}
                 </TableHead>
@@ -377,7 +371,9 @@ export function ReceivingWorkTab() {
                   <TableCell className="text-right font-mono">
                     {formatCount(row.linesMatched)}
                   </TableCell>
-                  <TableCell className="text-right font-mono">{formatQty(row.qtyMatched)}</TableCell>
+                  <TableCell className="text-right font-mono">
+                    {formatQty(row.qtyMatched)}
+                  </TableCell>
                   <TableCell className="text-right font-mono">
                     {formatTugrik(row.amountMatched)}
                   </TableCell>
@@ -423,7 +419,11 @@ function DaysChart(props: {
       <CardContent>
         <figure aria-label={props.title} className="m-0">
           <div aria-hidden style={{ height }} className="w-full">
-            <ResponsiveContainer width="100%" height={height} initialDimension={{ width: 640, height }}>
+            <ResponsiveContainer
+              width="100%"
+              height={height}
+              initialDimension={{ width: 640, height }}
+            >
               <BarChart data={[...props.days]}>
                 <CartesianGrid vertical={false} stroke={GRID} />
                 <XAxis dataKey="date" tick={AXIS_TICK} />

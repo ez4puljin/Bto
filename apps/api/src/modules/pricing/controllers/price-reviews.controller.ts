@@ -50,7 +50,10 @@ export class PriceReviewsController {
   @HttpCode(200)
   @RequirePermission(CLERK)
   @ApiOkResponse({ type: PriceReviewKeptDto })
-  keep(@CurrentUser() ctx: AuthContext, @Body() body: PriceReviewKeepDto): Promise<PriceReviewKeptDto> {
+  keep(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: PriceReviewKeepDto,
+  ): Promise<PriceReviewKeptDto> {
     return this.reviews.keepMany(ctx, body.eventIds);
   }
 

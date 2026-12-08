@@ -55,7 +55,9 @@ export class StoreReceivingListQueryDto extends PageQueryDto {
   @Transform(queryBoolean)
   @IsBoolean()
   mine?: boolean;
-  @ApiPropertyOptional({ description: 'Only this batch’s suppliers; without it, sellers’ own notes' })
+  @ApiPropertyOptional({
+    description: 'Only this batch’s suppliers; without it, sellers’ own notes',
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -280,7 +282,8 @@ export class StoreReceivingBatchSupplierDto {
 
 @ApiSchema({ name: 'StoreReceivingBatchDetail' })
 export class StoreReceivingBatchDetailDto extends StoreReceivingBatchSummaryDto {
-  @ApiProperty({ type: [StoreReceivingBatchSupplierDto] }) suppliers: StoreReceivingBatchSupplierDto[];
+  @ApiProperty({ type: [StoreReceivingBatchSupplierDto] })
+  suppliers: StoreReceivingBatchSupplierDto[];
 }
 
 @ApiSchema({ name: 'StoreReceivingBatchPage' })

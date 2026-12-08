@@ -67,12 +67,12 @@ export class PriceReviewsService {
     private readonly audit: AuditService,
   ) {}
 
-  private pendingWhere(reason?: PriceReviewReason): SQL {
+  private pendingWhere(reason?: PriceReviewReason): SQL | undefined {
     return and(
       eq(basePriceEvents.kind, 'SKIPPED'),
       inArray(basePriceEvents.reason, reason ? [reason] : [...PRICE_REVIEW_REASONS]),
       isNull(priceReviews.eventId),
-    ) as SQL;
+    );
   }
 
   async count(): Promise<{ total: number; decreases: number; noRule: number }> {
@@ -117,7 +117,7 @@ export class PriceReviewsService {
     const current = await this.prices.inForce(productIds, businessDate());
     const supplierIdOf = (snapshot: unknown): number | null => {
       if (snapshot && typeof snapshot === 'object' && 'supplierId' in snapshot) {
-        const value = (snapshot as { supplierId: unknown }).supplierId;
+        const value = snapshot.supplierId;
         return typeof value === 'number' ? value : null;
       }
       return null;
@@ -165,11 +165,11 @@ export class PriceReviewsService {
 
   /** Answers one waiting price; 409 PRICE_REVIEW_STALE when it no longer waits. */
   async answer(ctx: AuthContext, eventId: number, input: PriceReviewAnswer): Promise<void> {
-    const price =
-      input.action === 'SET'
-        ? new Decimal(input.price ?? 'NaN')
-        : null;
-    if (input.action === 'SET' && (!price || !price.isFinite() || !price.gt(0) || !price.isInteger())) {
+    const price = input.action === 'SET' ? new Decimal(input.price ?? 'NaN') : null;
+    if (
+      input.action === 'SET' &&
+      (!price || !price.isFinite() || !price.gt(0) || !price.isInteger())
+    ) {
       throw invalid('price', 'wholeMnt', 'positive whole MNT');
     }
     await inTransaction(this.db, async (tx) => {
@@ -261,7 +261,9 @@ export class PriceReviewsService {
     return row.event;
   }
 
-  private async supplierOfEvent(event: typeof basePriceEvents.$inferSelect): Promise<number | null> {
+  private async supplierOfEvent(
+    event: typeof basePriceEvents.$inferSelect,
+  ): Promise<number | null> {
     const snapshot = event.ruleSnapshot as { supplierId?: unknown } | null;
     if (snapshot && typeof snapshot.supplierId === 'number') return snapshot.supplierId;
     if (event.receiptId === null) return null;

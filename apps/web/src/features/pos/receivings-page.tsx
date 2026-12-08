@@ -92,18 +92,18 @@ export function PosReceivingsPage() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const context = useStoreReceivingContext();
-  const mayReadWork =
-    (context.data?.mayApprove ?? false) || (context.data?.maySeePrices ?? false);
+  const mayReadWork = (context.data?.mayApprove ?? false) || (context.data?.maySeePrices ?? false);
   const asked = params.get('tab');
   const tab = asked === 'notes' || (asked === 'work' && mayReadWork) ? asked : 'days';
   return (
     <div>
-      <PageHeader title={t('pos.receivings.title')} description={t('pos.receivingDays.description')} />
+      <PageHeader
+        title={t('pos.receivings.title')}
+        description={t('pos.receivingDays.description')}
+      />
       <Tabs
         value={tab}
-        onValueChange={(next) =>
-          setParams(next === 'days' ? {} : { tab: next }, { replace: true })
-        }
+        onValueChange={(next) => setParams(next === 'days' ? {} : { tab: next }, { replace: true })}
       >
         <TabsList aria-label={t('pos.receivingDays.tabs.label')} className="mb-4">
           <TabsTrigger value="days">{t('pos.receivingDays.tabs.days')}</TabsTrigger>
@@ -292,8 +292,7 @@ function ReceivingBody(props: {
   const [reason, setReason] = useState('');
   const inBatch = detail.batchId !== null;
   const reviewing =
-    props.mayApprove &&
-    (detail.status === 'SUBMITTED' || (inBatch && detail.status === 'OPEN'));
+    props.mayApprove && (detail.status === 'SUBMITTED' || (inBatch && detail.status === 'OPEN'));
   const editable = (detail.status === 'OPEN' && (props.mayManage || props.mayApprove)) || reviewing;
   const showPrevious = detail.lines.some((line) => line.previous !== null);
   const showEntered = detail.lines.some((line) => line.enteredByName !== null);
@@ -428,7 +427,9 @@ function ReceivingBody(props: {
                   </TableHead>
                 ) : null}
                 <TableHead className="text-right">{t('pos.receivings.fields.amount')}</TableHead>
-                {showEntered ? <TableHead>{t('pos.receivingDays.fields.enteredBy')}</TableHead> : null}
+                {showEntered ? (
+                  <TableHead>{t('pos.receivingDays.fields.enteredBy')}</TableHead>
+                ) : null}
                 {editable ? <TableHead /> : null}
               </TableRow>
             </TableHeader>
@@ -510,10 +511,10 @@ function ReceivingBody(props: {
           asking === 'approve' && inBatch
             ? t('pos.receivingDays.matchTitle', { supplier: detail.supplierName })
             : asking === 'approve'
-            ? t('pos.receivings.approveTitle')
-            : asking === 'return'
-              ? t('pos.receivings.returnTitle')
-              : t('pos.receivings.cancelTitle')
+              ? t('pos.receivings.approveTitle')
+              : asking === 'return'
+                ? t('pos.receivings.returnTitle')
+                : t('pos.receivings.cancelTitle')
         }
         description={
           asking === 'approve' && inBatch
@@ -522,19 +523,19 @@ function ReceivingBody(props: {
                 qty: formatQty(detail.totalQtyBase),
               })
             : asking === 'approve'
-            ? t('pos.receivings.approveHint')
-            : asking === 'return'
-              ? t('pos.receivings.returnHint')
-              : t('pos.receivings.cancelHint')
+              ? t('pos.receivings.approveHint')
+              : asking === 'return'
+                ? t('pos.receivings.returnHint')
+                : t('pos.receivings.cancelHint')
         }
         confirmLabel={
           asking === 'approve' && inBatch
             ? t('pos.receivingDays.match')
             : asking === 'approve'
-            ? t('pos.receivings.approve')
-            : asking === 'return'
-              ? t('pos.receivings.return')
-              : t('pos.receivings.cancel')
+              ? t('pos.receivings.approve')
+              : asking === 'return'
+                ? t('pos.receivings.return')
+                : t('pos.receivings.cancel')
         }
         variant={asking === 'cancel' ? 'destructive' : 'default'}
         initialFocus={asking === 'return' ? 'first' : 'confirm'}
@@ -559,11 +560,7 @@ function ReceivingBody(props: {
       </ConfirmDialog>
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         {editing ? (
-          <LineEditDialog
-            receivingId={detail.id}
-            line={editing}
-            onClose={() => setEditing(null)}
-          />
+          <LineEditDialog receivingId={detail.id} line={editing} onClose={() => setEditing(null)} />
         ) : null}
       </Dialog>
     </div>

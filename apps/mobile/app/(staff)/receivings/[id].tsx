@@ -352,27 +352,27 @@ export default function ReceivingScreen() {
         ) : null}
         {/* The delivery note's photo: taken last, required before sending (not in a day). */}
         {data.batchId != null ? null : (
-        <View style={styles.card}>
-          {photo ? <Image source={photo} style={styles.photo} contentFit="contain" /> : null}
-          {editable ? (
-            <PillButton
-              title={data.hasPhoto ? t('mobile.receivings.retake') : t('mobile.receivings.photo')}
-              variant={data.hasPhoto ? 'soft' : 'primary'}
-              icon={
-                <Camera
-                  size={20}
-                  strokeWidth={2.2}
-                  color={data.hasPhoto ? colors.secondaryForeground : colors.primaryForeground}
-                />
-              }
-              loading={photoBusy}
-              height={44}
-              onPress={() => void takePhoto()}
-            />
-          ) : !data.hasPhoto ? (
-            <Text style={type.secondary}>{t('pos.receivings.noPhoto')}</Text>
-          ) : null}
-        </View>
+          <View style={styles.card}>
+            {photo ? <Image source={photo} style={styles.photo} contentFit="contain" /> : null}
+            {editable ? (
+              <PillButton
+                title={data.hasPhoto ? t('mobile.receivings.retake') : t('mobile.receivings.photo')}
+                variant={data.hasPhoto ? 'soft' : 'primary'}
+                icon={
+                  <Camera
+                    size={20}
+                    strokeWidth={2.2}
+                    color={data.hasPhoto ? colors.secondaryForeground : colors.primaryForeground}
+                  />
+                }
+                loading={photoBusy}
+                height={44}
+                onPress={() => void takePhoto()}
+              />
+            ) : !data.hasPhoto ? (
+              <Text style={type.secondary}>{t('pos.receivings.noPhoto')}</Text>
+            ) : null}
+          </View>
         )}
 
         {editable ? (

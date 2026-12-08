@@ -31,7 +31,13 @@ export class PriceReviewListQueryDto {
   @IsInt()
   @Min(1)
   cursor?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }
 
 @ApiSchema({ name: 'PriceReviewItem' })
@@ -73,7 +79,9 @@ export class PriceReviewCountDto {
 }
 
 export class PriceReviewAnswerDto {
-  @ApiProperty({ enum: PRICE_REVIEW_OUTCOMES }) @IsIn(PRICE_REVIEW_OUTCOMES) action: PriceReviewOutcome;
+  @ApiProperty({ enum: PRICE_REVIEW_OUTCOMES })
+  @IsIn(PRICE_REVIEW_OUTCOMES)
+  action: PriceReviewOutcome;
   @ApiPropertyOptional({ description: 'For SET: whole MNT per base unit' })
   @ValidateIf((body: PriceReviewAnswerDto) => body.action === 'SET')
   @IsString()
