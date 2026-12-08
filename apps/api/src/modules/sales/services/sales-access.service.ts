@@ -4,6 +4,7 @@ import type {
   CardSort,
   PipelineRight,
   PipelineVisibility,
+  EbarimtBuyer,
   StageAction,
   StageRight,
 } from '@tugeel/shared/sales';
@@ -37,6 +38,8 @@ export interface StageView {
   printDeliveryNote: boolean;
   /** ADR-0185: a sale on this stage prepares an e-Barimt receipt (SALE stages only). */
   ebarimt: boolean;
+  /** ADR-0302: whose receipt — the customer's as registered, a citizen's or an organisation's. */
+  ebarimtBuyer: EbarimtBuyer;
   cardSort: CardSort;
   archivedAt: Date | null;
   roles: Record<StageRight, number[]>;
@@ -300,6 +303,7 @@ export class SalesAccessService {
               printPickList: stage.printPickList,
               printDeliveryNote: stage.printDeliveryNote,
               ebarimt: stage.ebarimt,
+              ebarimtBuyer: stage.ebarimtBuyer,
               cardSort: stage.cardSort,
               archivedAt: stage.archivedAt,
               roles: own,

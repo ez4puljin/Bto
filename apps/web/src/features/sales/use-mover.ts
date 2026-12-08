@@ -1,4 +1,6 @@
+import type { ProblemDetails } from '@tugeel/api-client';
 import {
+  type EbarimtBuyer,
   isFinished,
   type OrderStatus,
   type PrintKind,
@@ -7,11 +9,13 @@ import {
 import { businessDate } from '@tugeel/shared/time';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useApiClient } from '@/app/api-client-context';
 import { formatTugrik } from '@/lib/money';
+import { problemFromError, unwrap } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
-import { useSalesMutations } from './pipelines-api';
+import { type EbarimtBuyerFound, useSalesMutations } from './pipelines-api';
 
 /** An order whose goods have left: a cancel stage only moves it. */
 const SOLD: readonly OrderStatus[] = ['DELIVERED', 'INVOICED', 'CLOSED'];
@@ -22,7 +26,13 @@ export interface MoveTarget {
   action: StageAction;
   /** ADR-0185: a sale on this stage prepares the invoice's e-Barimt receipt. */
   ebarimt?: boolean;
+  /** ADR-0302: whose receipt; ORGANIZATION asks for the register number before the move. */
+  ebarimtBuyer?: EbarimtBuyer;
 }
+
+/** ADR-0302: a stage whose sale issues an organisation's VAT receipt. */
+export const asksOrganization = (stage: MoveTarget) =>
+  stage.action === 'SALE' && stage.ebarimt === true && stage.ebarimtBuyer === 'ORGANIZATION';
 
 /**
  * Moving a card (ADR-0056 #3), on the board or from the order panel (ADR-0059): the request with
@@ -43,18 +53,31 @@ export function useMover() {
     ebarimtOrder: string | null;
   } | null>(null);
   const [key, setKey] = useState(randomUuid);
+  // ADR-0302: the organisation of a VAT receipt, typed and checked before the move.
+  const api = useApiClient();
+  const [buyerNo, setBuyerNoState] = useState('');
+  const [buyer, setBuyer] = useState<EbarimtBuyerFound | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [buyerProblem, setBuyerProblem] = useState<ProblemDetails | null>(null);
+  const resetBuyer = () => {
+    setBuyerNoState('');
+    setBuyer(null);
+    setBuyerProblem(null);
+  };
 
-  const run = (orderId: number, stage: MoveTarget, why?: string) =>
+  const run = (orderId: number, stage: MoveTarget, why?: string, ebarimtBuyerNo?: string) =>
     void action.run(async () => {
       const result = await mutations.move.mutateAsync({
         orderId,
         key,
         stageId: stage.id,
         reason: why,
+        ...(ebarimtBuyerNo ? { ebarimtBuyerNo } : {}),
       });
       setKey(randomUuid());
       setPending(null);
       setReason('');
+      resetBuyer();
       // Owner 2026-12-08: what is unusual about the move is a reminder, never a refusal.
       const moved = result.order;
       if (
@@ -84,17 +107,50 @@ export function useMover() {
     print,
     problem: action.problem,
     busy: mutations.move.isPending,
+    /** ADR-0302: the organisation asked for by the stage, typed, checked and found. */
+    buyerNo,
+    buyer,
+    checking,
+    buyerProblem,
+    setBuyerNo(value: string) {
+      setBuyerNoState(value);
+      setBuyer(null);
+      setBuyerProblem(null);
+    },
+    async checkBuyer() {
+      const no = buyerNo.trim();
+      if (!no) return;
+      setChecking(true);
+      setBuyerProblem(null);
+      try {
+        setBuyer(
+          unwrap(
+            await api.GET('/api/v1/sales-orders/ebarimt-buyer', { params: { query: { no } } }),
+          ),
+        );
+      } catch (error) {
+        setBuyer(null);
+        setBuyerProblem(problemFromError(error));
+      } finally {
+        setChecking(false);
+      }
+    },
     start(orderId: number, stage: MoveTarget) {
       action.clear();
-      if (stage.action === 'CANCEL') setPending({ orderId, stage });
+      resetBuyer();
+      if (stage.action === 'CANCEL' || asksOrganization(stage)) setPending({ orderId, stage });
       else run(orderId, stage);
     },
     confirm() {
-      if (pending) run(pending.orderId, pending.stage, reason.trim());
+      if (!pending) return;
+      if (asksOrganization(pending.stage)) {
+        if (buyer) run(pending.orderId, pending.stage, undefined, buyerNo.trim());
+      } else run(pending.orderId, pending.stage, reason.trim());
     },
     cancel() {
       setPending(null);
       setReason('');
+      resetBuyer();
       action.clear();
     },
     closePrint: () => setPrint(null),

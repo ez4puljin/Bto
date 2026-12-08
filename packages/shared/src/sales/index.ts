@@ -60,6 +60,18 @@ export const STAGE_ACTIONS = ['NONE', 'CONFIRM', 'PICK', 'SALE', 'TRANSFER', 'CA
 export type StageAction = (typeof STAGE_ACTIONS)[number];
 
 /**
+ * Whose VAT receipt a SALE stage with «e-Barimt гаргах» issues (ADR-0302, owner 2026-12-08):
+ * CUSTOMER — the order's customer as registered (ADR-0185 #4); CITIZEN — always a citizen's (B2C)
+ * receipt; ORGANIZATION — an organisation's (B2B) receipt on the register number typed at the move.
+ */
+export const EBARIMT_BUYERS = ['CUSTOMER', 'CITIZEN', 'ORGANIZATION'] as const;
+export type EbarimtBuyer = (typeof EBARIMT_BUYERS)[number];
+
+/** The buyer a sale on an e-Barimt stage chose for its receipt (`EBARIMT_BUYERS` but CUSTOMER). */
+export const EBARIMT_BUYER_CHOICES = ['CITIZEN', 'ORGANIZATION'] as const;
+export type EbarimtBuyerChoice = (typeof EBARIMT_BUYER_CHOICES)[number];
+
+/**
  * A pipeline sells to customers or moves goods into its store (ADR-0126 #1): a SALES pipeline
  * ends in the main sale, a TRANSFER pipeline in the transfer to its store.
  */

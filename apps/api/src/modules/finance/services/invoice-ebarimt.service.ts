@@ -135,6 +135,22 @@ export class InvoiceEbarimtService {
       tx,
     );
     const customer = await this.customers.get(invoice.customerId, tx);
+    // ADR-0302: the stage's choice wins over the customer as registered.
+    const buyer =
+      invoice.ebarimtBuyer === 'ORGANIZATION' && invoice.ebarimtBuyerTin
+        ? {
+            name: invoice.ebarimtBuyerName ?? customer.name,
+            buyer: { kind: 'COMPANY' as const, tin: invoice.ebarimtBuyerTin, consumerNo: null },
+          }
+        : invoice.ebarimtBuyer === 'CITIZEN'
+          ? {
+              name: customer.name,
+              buyer: { kind: 'INDIVIDUAL' as const, tin: null, consumerNo: null },
+            }
+          : {
+              name: customer.name,
+              buyer: { kind: customer.kind, tin: customer.tin, consumerNo: customer.consumerNo },
+            };
     const receiptLines: RelayReceiptLine[] = lines.map((line) => {
       const product = attributes.products.get(line.productId);
       const printed = attributes.barcodes.get(line.productUnitId);
@@ -157,8 +173,8 @@ export class InvoiceEbarimtService {
       source: await this.sourceOf(invoiceId),
       docNumber: invoice.number,
       orderNumber: invoice.orderNumber,
-      buyerName: customer.name,
-      buyer: { kind: customer.kind, tin: customer.tin, consumerNo: customer.consumerNo },
+      buyerName: buyer.name,
+      buyer: buyer.buyer,
       lines: receiptLines,
       payments: [{ code, amount: invoice.total.toFixed(2) }],
       total: invoice.total,

@@ -24,6 +24,7 @@ import { SalesAccessService } from './services/sales-access.service';
 import { SalesBoardsService } from './services/sales-boards.service';
 import { SalesOrderExportService } from './services/sales-order-export.service';
 import { SalesOrderQueryService } from './services/sales-order-query.service';
+import { SalesEbarimtBuyerFlowService } from './services/sales-ebarimt-buyer-flow.service';
 import { SalesOrdersService } from './services/sales-orders.service';
 import { SalesPicksService } from './services/sales-picks.service';
 import { SalesDocumentTemplatesService } from './services/sales-document-templates.service';
@@ -121,5 +122,7 @@ export class SalesLiveModule {}
     SalesRepVisitsController,
     RepVisitsController,
   ],
+  // ADR-0302: the board's VAT-receipt buyer, looked up between transactions (api only).
+  providers: [SalesEbarimtBuyerFlowService],
 })
 export class SalesHttpModule {}

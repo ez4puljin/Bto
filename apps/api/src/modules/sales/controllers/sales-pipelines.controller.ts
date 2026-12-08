@@ -60,6 +60,7 @@ export function toPipelineDto(detail: PipelineDetail): SalesPipelineDto {
       printPickList: stage.printPickList,
       printDeliveryNote: stage.printDeliveryNote,
       ebarimt: stage.ebarimt,
+      ebarimtBuyer: stage.ebarimtBuyer,
       cardSort: stage.cardSort,
       archivedAt: stage.archivedAt?.toISOString() ?? null,
       roles: stage.roles,
@@ -90,6 +91,7 @@ const inputOf = (body: SalesPipelineRequestDto): PipelineInput => ({
     printPickList: stage.printPickList,
     printDeliveryNote: stage.printDeliveryNote,
     ...(stage.ebarimt === undefined ? {} : { ebarimt: stage.ebarimt }),
+    ...(stage.ebarimtBuyer === undefined ? {} : { ebarimtBuyer: stage.ebarimtBuyer }),
     roles: stage.roles,
   })),
 });

@@ -25596,6 +25596,54 @@
         ]
       }
     },
+    "/api/v1/sales-orders/ebarimt-buyer": {
+      "get": {
+        "operationId": "SalesOrders_ebarimtBuyer",
+        "parameters": [
+          {
+            "name": "no",
+            "required": true,
+            "in": "query",
+            "description": "A register number or a TIN",
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesEbarimtBuyer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0302: the organisation a register number names on the tax office's lookup, for the board's\nstage that issues an organisation's VAT receipt (the move looks it up again).",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-orders": {
       "get": {
         "operationId": "SalesOrders_list",
@@ -86379,6 +86427,25 @@
           "columns"
         ]
       },
+      "SalesEbarimtBuyer": {
+        "type": "object",
+        "properties": {
+          "tin": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "vatPayer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tin",
+          "name",
+          "vatPayer"
+        ]
+      },
       "SalesCustomerOverdue": {
         "type": "object",
         "properties": {
@@ -87749,6 +87816,12 @@
             "nullable": true,
             "maxLength": 500,
             "description": "For a CANCEL stage"
+          },
+          "ebarimtBuyerNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20,
+            "description": "ADR-0302: for a stage issuing an organisation's VAT receipt, the buyer's register number (7 digits, a citizen's 2 letters and 8 digits, or the TIN)"
           }
         },
         "required": [
@@ -88113,6 +88186,14 @@
           "ebarimt": {
             "type": "boolean"
           },
+          "ebarimtBuyer": {
+            "enum": [
+              "CUSTOMER",
+              "CITIZEN",
+              "ORGANIZATION"
+            ],
+            "type": "string"
+          },
           "cardSort": {
             "enum": [
               "NEWEST",
@@ -88153,6 +88234,7 @@
           "printPickList",
           "printDeliveryNote",
           "ebarimt",
+          "ebarimtBuyer",
           "cardSort",
           "archivedAt",
           "roles",
@@ -88563,6 +88645,15 @@
           "ebarimt": {
             "type": "boolean",
             "description": "ADR-0185: a sale here prepares an e-Barimt receipt"
+          },
+          "ebarimtBuyer": {
+            "enum": [
+              "CUSTOMER",
+              "CITIZEN",
+              "ORGANIZATION"
+            ],
+            "type": "string",
+            "description": "ADR-0302: whose receipt the stage issues; absent = as it was (CUSTOMER when new)"
           },
           "roles": {
             "$ref": "#/components/schemas/SalesStageRoles"
@@ -128240,6 +128331,8 @@
           "EBARIMT_TAXPAYER_NOT_FOUND",
           "EBARIMT_RECEIPT_STATE_INVALID",
           "EBARIMT_POSAPI_UNAVAILABLE",
+          "EBARIMT_STAGE_LOCKED",
+          "EBARIMT_BUYER_REQUIRED",
           "EXPIRY_ITEM_EXISTS",
           "EXPIRY_ITEM_CHANGED",
           "EXPIRY_ITEM_ARCHIVED",
