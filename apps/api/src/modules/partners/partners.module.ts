@@ -23,6 +23,7 @@ import {
   CustomerAccountGateService,
   CustomerAppAccountsService,
 } from './services/customer-app-accounts.service';
+import { CustomerHistoryService } from './services/customer-history.service';
 import { CustomersService } from './services/customers.service';
 import { ProductSuppliersService } from './services/product-suppliers.service';
 import { SuppliersService } from './services/suppliers.service';
@@ -34,6 +35,7 @@ const CORE_SERVICES = [
   CustomerCategoriesService,
   SupplierCategoriesService,
   CustomerContactsService,
+  CustomerHistoryService,
   CustomersService,
   PartnerSegmentsService,
   ProductSuppliersService,

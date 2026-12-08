@@ -733,7 +733,9 @@ describe('customer app card (ADR-0079 #11)', () => {
     expect(linked).toEqual({ phone: '+97699001122' });
     expect(await screen.findByRole('status')).toHaveTextContent(mn.partners.app.linked);
     expect(await card.findByText('9900 1122')).toBeInTheDocument();
-    expect(card.getByText(mn.partners.app.statuses.ACTIVE)).toBeInTheDocument();
+    expect(
+      card.getByRole('switch', { name: new RegExp(mn.partners.app.switchLabel) }),
+    ).toBeChecked();
     expect(card.getByText(mn.partners.app.waitingForCode)).toBeInTheDocument();
     expect(card.getByText(mn.partners.app.neverSignedIn)).toBeInTheDocument();
 
@@ -756,7 +758,7 @@ describe('customer app card (ADR-0079 #11)', () => {
     expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/code')).toHaveLength(1);
   });
 
-  it('closes the app after asking, then reopens it', async () => {
+  it('closes the app with its switch at once, then reopens it (owner 2026-12-08)', async () => {
     let account: Schemas['CustomerAppAccount'] = {
       ...ACCOUNT,
       passwordSet: true,
@@ -779,21 +781,21 @@ describe('customer app card (ADR-0079 #11)', () => {
     const card = await appCard();
     expect(await card.findByText(mn.partners.app.passwordSet)).toBeInTheDocument();
 
-    await user.click(card.getByRole('button', { name: mn.partners.app.disable }));
-    const confirm = within(
-      await screen.findByRole('dialog', { name: mn.partners.app.disableTitle }),
-    );
-    expect(confirm.getByText(mn.partners.app.disableDescription)).toBeInTheDocument();
-    await user.click(confirm.getByRole('button', { name: mn.partners.app.disable }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/disable')).toHaveLength(1);
+    const toggle = () =>
+      card.getByRole('switch', { name: new RegExp(mn.partners.app.switchLabel) });
+    expect(toggle()).toBeChecked();
+
+    await user.click(toggle());
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByRole('status')).toHaveTextContent(mn.partners.app.disabled);
-    expect(await card.findByText(mn.partners.app.statuses.DISABLED)).toBeInTheDocument();
+    await waitFor(() => expect(toggle()).not.toBeChecked());
+    expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/disable')).toHaveLength(1);
+    expect(card.getByText(mn.partners.app.statuses.DISABLED)).toBeInTheDocument();
     // A closed app takes no code until it is opened again.
     expect(card.queryByRole('button', { name: mn.partners.app.issueCode })).toBeNull();
 
-    await user.click(card.getByRole('button', { name: mn.partners.app.enable }));
-    expect(await card.findByText(mn.partners.app.statuses.ACTIVE)).toBeInTheDocument();
+    await user.click(toggle());
+    await waitFor(() => expect(toggle()).toBeChecked());
     expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/enable')).toHaveLength(1);
     expect(card.getByRole('button', { name: mn.partners.app.issueCode })).toBeInTheDocument();
   });

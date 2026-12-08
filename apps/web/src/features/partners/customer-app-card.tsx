@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { normalizeMnPhone } from '@tugeel/shared/phone';
-import { KeyRound, Lock, LockOpen, Smartphone, TriangleAlert } from 'lucide-react';
+import { KeyRound, Smartphone, TriangleAlert } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -34,6 +34,7 @@ import {
   useCustomerAppMutations,
 } from './api';
 import { localPhone, phoneInput } from './phone';
+import { StatusSwitch } from './status-switch';
 
 const when = (iso: string) => formatUbDateTime(Date.parse(iso));
 const later = (iso: string | null): iso is string => iso !== null && Date.parse(iso) > Date.now();
@@ -42,7 +43,8 @@ const later = (iso: string | null): iso is string => iso !== null && Date.parse(
  * «Апп» on the customer's page (ADR-0079 #11): the store's sign-in phone for «Bto300», whether the
  * app is open, a password set or a code awaited, the last sign-in, a live code's end and a lock.
  * People with `partners.customer_app.manage` link or change the phone, issue a one-time code
- * (shown once, read out to the store) and close or reopen the app; the others only read.
+ * (shown once, read out to the store) and close or reopen the app with a switch that saves at once
+ * (owner 2026-12-08); the others only read.
  */
 export function CustomerAppCard({ customerId }: { customerId: number }) {
   const { t } = useTranslation();
@@ -52,35 +54,32 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
   const account = useCustomerAppAccount(customerId, canRead);
   const mutations = useCustomerAppMutations(customerId);
   const action = useAction();
-  const [asking, setAsking] = useState<'code' | 'disable' | null>(null);
+  const [asking, setAsking] = useState<'code' | null>(null);
   const [editingPhone, setEditingPhone] = useState(false);
   const [code, setCode] = useState<CustomerAppCode | null>(null);
   if (!canRead) return null;
   const current = account.data ?? null;
 
-  const ask = (what: 'code' | 'disable') => {
+  const ask = () => {
     action.clear();
-    setAsking(what);
+    setAsking('code');
   };
-  const confirm = () => {
-    if (asking === 'code') {
-      void action.run(async () => {
-        const issued = await mutations.issueCode.mutateAsync();
-        setAsking(null);
-        setCode(issued);
-      });
-    } else if (asking === 'disable') {
-      void action.run(async () => {
-        await mutations.disable.mutateAsync();
-        setAsking(null);
-        toast.success(t('partners.app.disabled'));
-      });
-    }
-  };
-  const enable = () =>
+  const confirm = () =>
     void action.run(async () => {
-      await mutations.enable.mutateAsync();
-      toast.success(t('partners.app.enabled'));
+      const issued = await mutations.issueCode.mutateAsync();
+      setAsking(null);
+      setCode(issued);
+    });
+  // Opened or closed at once by the switch (owner 2026-12-08); closing signs every phone out.
+  const turn = (next: boolean) =>
+    void action.run(async () => {
+      if (next) {
+        await mutations.enable.mutateAsync();
+        toast.success(t('partners.app.enabled'));
+      } else {
+        await mutations.disable.mutateAsync();
+        toast.success(t('partners.app.disabled'));
+      }
     });
 
   return (
@@ -104,13 +103,29 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
         {account.isSuccess && current === null ? (
           <p className="text-sm text-muted-foreground">{t('partners.app.empty')}</p>
         ) : null}
-        {current ? <AccountFacts account={current} /> : null}
-        {/* Dialogs show their own refusals; the card shows those of «Аппыг нээх». */}
+        {current ? (
+          <StatusSwitch
+            label={t('partners.app.switchLabel')}
+            checked={current.status === 'ACTIVE'}
+            onLabel={t('partners.app.open')}
+            offLabel={t('partners.app.statuses.DISABLED')}
+            hint={
+              current.status === 'ACTIVE'
+                ? t('partners.app.switchOnHint')
+                : t('partners.app.switchOffHint')
+            }
+            canChange={canManage}
+            pending={mutations.enable.isPending || mutations.disable.isPending}
+            onChange={turn}
+          />
+        ) : null}
+        {/* The code dialog shows its own refusals; the card shows the switch's. */}
         <ProblemAlert problem={asking ? null : action.problem} />
+        {current ? <AccountFacts account={current} /> : null}
         {canManage && current ? (
           <div className="flex flex-wrap gap-2">
             {current.status === 'ACTIVE' ? (
-              <Button size="sm" variant="secondary" onClick={() => ask('code')}>
+              <Button size="sm" variant="secondary" onClick={ask}>
                 <KeyRound />
                 {t('partners.app.issueCode')}
               </Button>
@@ -119,22 +134,6 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
               <Smartphone />
               {t('partners.app.changePhone')}
             </Button>
-            {current.status === 'ACTIVE' ? (
-              <Button size="sm" variant="outline" onClick={() => ask('disable')}>
-                <Lock />
-                {t('partners.app.disable')}
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={mutations.enable.isPending}
-                onClick={enable}
-              >
-                <LockOpen />
-                {t('partners.app.enable')}
-              </Button>
-            )}
           </div>
         ) : null}
       </CardContent>
@@ -156,16 +155,6 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
         onConfirm={confirm}
         onClose={() => setAsking(null)}
       />
-      <ConfirmDialog
-        open={asking === 'disable'}
-        title={t('partners.app.disableTitle')}
-        description={t('partners.app.disableDescription')}
-        confirmLabel={t('partners.app.disable')}
-        pending={mutations.disable.isPending}
-        problem={action.problem}
-        onConfirm={confirm}
-        onClose={() => setAsking(null)}
-      />
       <OneTimeCodeDialog
         open={code !== null}
         title={t('partners.app.codeTitle')}
@@ -179,7 +168,7 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
   );
 }
 
-/** The account read first: phone, open or closed, password or code, last sign-in, a lock. */
+/** The account under its switch: phone, password or code, last sign-in, a lock. */
 function AccountFacts({ account }: { account: CustomerAppAccount }) {
   const { t } = useTranslation();
   return (
@@ -188,14 +177,6 @@ function AccountFacts({ account }: { account: CustomerAppAccount }) {
         {
           label: t('partners.app.phone'),
           value: <span className="font-mono">{localPhone(account.phone)}</span>,
-        },
-        {
-          label: t('partners.app.status'),
-          value: (
-            <Badge variant={account.status === 'ACTIVE' ? 'success' : 'secondary'}>
-              {t(`partners.app.statuses.${account.status}`)}
-            </Badge>
-          ),
         },
         {
           label: t('partners.app.password'),
