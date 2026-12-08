@@ -1300,6 +1300,23 @@ export interface paths {
         patch: operations["Customers_update"];
         trace?: never;
     };
+    "/api/v1/customers/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who changed what on a customer, newest first (owner 2026-12-08, «Өөрчлөлтийн түүх»). */
+        get: operations["Customers_customerHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{id}/credit": {
         parameters: {
             query?: never;
@@ -17161,6 +17178,26 @@ export interface components {
             /** @description Active addresses, the default first */
             addresses: components["schemas"]["CustomerAddress"][];
             contacts: components["schemas"]["Contact"][];
+        };
+        CustomerHistoryEntry: {
+            id: number;
+            /** Format: date-time */
+            occurredAt: string;
+            actorName: string | null;
+            actorUsername: string | null;
+            actorLabel: string | null;
+            action: string;
+            entity: string;
+            before: {
+                [key: string]: unknown;
+            } | null;
+            after: {
+                [key: string]: unknown;
+            } | null;
+        };
+        CustomerHistoryPage: {
+            data: components["schemas"]["CustomerHistoryEntry"][];
+            nextCursor: string | null;
         };
         CustomerAddressRequest: {
             label?: string | null;
@@ -37827,6 +37864,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Customers_customerHistory: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerHistoryPage"];
                 };
             };
             /** @description RFC 9457 problem details */

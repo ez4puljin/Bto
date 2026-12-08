@@ -482,3 +482,22 @@ export class UpdateCustomerCategoryDto {
 
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
 }
+
+@ApiSchema({ name: 'CustomerHistoryEntry' })
+export class CustomerHistoryEntryDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ format: 'date-time' }) occurredAt: string;
+  @ApiProperty({ type: String, nullable: true }) actorName: string | null;
+  @ApiProperty({ type: String, nullable: true }) actorUsername: string | null;
+  @ApiProperty({ type: String, nullable: true }) actorLabel: string | null;
+  @ApiProperty() action: string;
+  @ApiProperty() entity: string;
+  @ApiProperty({ type: 'object', additionalProperties: true, nullable: true }) before: unknown;
+  @ApiProperty({ type: 'object', additionalProperties: true, nullable: true }) after: unknown;
+}
+
+@ApiSchema({ name: 'CustomerHistoryPage' })
+export class CustomerHistoryPageDto {
+  @ApiProperty({ type: [CustomerHistoryEntryDto] }) data: CustomerHistoryEntryDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}

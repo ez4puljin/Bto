@@ -28,6 +28,7 @@ import {
   CreateCustomerDto,
   CreditDto,
   CustomerDetailDto,
+  CustomerHistoryPageDto,
   CustomerListQueryDto,
   CustomerLookupDto,
   CustomerLookupQueryDto,
@@ -35,6 +36,8 @@ import {
   NextCustomerCodeQueryDto,
   UpdateCustomerDto,
 } from '../dto/customers.dto';
+import { PageQueryDto } from '../../../common/pagination/page';
+import { CustomerHistoryService } from '../services/customer-history.service';
 import { PartnerSegmentsService } from '../services/partner-segments.service';
 import { CustomerContactsService } from '../services/contacts.service';
 import { CustomerAddressesService } from '../services/customer-addresses.service';
@@ -59,6 +62,7 @@ export class CustomersController {
     private readonly addresses: CustomerAddressesService,
     private readonly contacts: CustomerContactsService,
     private readonly segments: PartnerSegmentsService,
+    private readonly history: CustomerHistoryService,
   ) {}
 
   @Get()
@@ -98,6 +102,31 @@ export class CustomersController {
   @ApiOkResponse({ type: CustomerDetailDto })
   async get(@Param('id', ParseIntPipe) id: number): Promise<CustomerDetailDto> {
     return toCustomerDetailDto(await this.customers.get(id));
+  }
+
+  /** Who changed what on a customer, newest first (owner 2026-12-08, «Өөрчлөлтийн түүх»). */
+  @Get(':id/history')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: CustomerHistoryPageDto })
+  async customerHistory(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: PageQueryDto,
+  ): Promise<CustomerHistoryPageDto> {
+    const page = await this.history.list(id, query);
+    return {
+      data: page.data.map((row) => ({
+        id: row.id,
+        occurredAt: row.occurredAt.toISOString(),
+        actorName: row.actorName,
+        actorUsername: row.actorUsername,
+        actorLabel: row.actorLabel,
+        action: row.action,
+        entity: row.entity,
+        before: row.before ?? null,
+        after: row.after ?? null,
+      })),
+      nextCursor: page.nextCursor,
+    };
   }
 
   /** Idempotent: the server allocates the code when it is omitted, so a retry must not add a twin. */
