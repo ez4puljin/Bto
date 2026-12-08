@@ -1079,9 +1079,20 @@ export class SalesOrdersService implements OnModuleInit {
       }
       switch (stage.action) {
         case 'CONFIRM':
-          if (order.status === 'DRAFT') await this.submitInTx(tx, ctx, order);
+          // Owner 2026-12-08: a cancelled order brought back to a confirming stage lives again:
+          // confirmed, priced and reserved anew, so the warehouse can pick it.
+          if (order.status === 'CANCELLED') {
+            await this.submitInTx(tx, ctx, await this.reviveInTx(tx, ctx, order));
+          } else if (order.status === 'DRAFT') {
+            await this.submitInTx(tx, ctx, order);
+          }
           break;
         case 'PICK':
+          if (order.status === 'CANCELLED') {
+            // A cancelled card dragged straight to picking is confirmed again first.
+            await this.submitInTx(tx, ctx, await this.reviveInTx(tx, ctx, order));
+            order.status = 'CONFIRMED';
+          }
           if (order.status === 'CONFIRMED') {
             await tx
               .update(salesOrders)
@@ -1951,6 +1962,52 @@ export class SalesOrdersService implements OnModuleInit {
   /** One order the caller sees (404 otherwise). */
   get(actor: Actor | AuthContext, id: number): Promise<OrderDetail> {
     return this.queries.get(actor, id);
+  }
+
+  /**
+   * A cancelled order back to a draft (owner 2026-12-08), for the confirmation that follows in the
+   * same transaction: the cancel and the earlier confirmation's frozen sums cleared, the lines'
+   * prices taken again by the submit. Returns the row as it now stands.
+   */
+  private async reviveInTx(tx: Tx, actor: AuthContext, order: OrderRow): Promise<OrderRow> {
+    const [row] = await tx
+      .update(salesOrders)
+      .set({
+        status: 'DRAFT',
+        cancelledAt: null,
+        cancelledBy: null,
+        cancelReason: null,
+        submittedAt: null,
+        submittedBy: null,
+        confirmedAt: null,
+        priceDate: null,
+        subtotal: null,
+        discountTotal: null,
+        total: null,
+        pickedAt: null,
+        pickedBy: null,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(salesOrders.id, order.id))
+      .returning();
+    if (!row) throw notFound('sales order', order.id);
+    // The confirmation prices the lines again and writes their parts anew.
+    const lines = await this.linesOf(tx, order.id);
+    await tx.delete(salesOrderLineParts).where(
+      idIn(
+        salesOrderLineParts.lineId,
+        lines.map((line) => line.id),
+      ),
+    );
+    await this.event(tx, actor, order.id, 'CANCELLED', 'DRAFT', null);
+    await this.audit.record(tx, actor, {
+      action: 'UPDATE',
+      entity: 'sales_orders',
+      entityId: order.id,
+      before: { status: 'CANCELLED', cancelReason: order.cancelReason },
+      after: { status: 'DRAFT', revived: true },
+    });
+    return row;
   }
 
   private async cancelInTx(
