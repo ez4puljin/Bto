@@ -1,7 +1,7 @@
 import { type EdgeApproval, POS_LIMITS, VOID_REASONS, type VoidReason } from '@tugeel/shared/pos';
 import { cn } from 'cn';
-import { ShieldCheck } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Loader2, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { formatQty } from '@/lib/money';
 import { edgeProblemOf } from '../edge-client';
 import { typeDigits } from '../keys';
+import { useKiosk } from '../kiosk-context';
 import { useProblemText } from '../messages';
 import { useSupervisors } from '../queries';
 import { KioskAlert } from './layout';
@@ -61,6 +62,118 @@ export function ApprovalDialog(props: {
         {request ? <ApprovalForm request={request} onCancel={props.onClose} /> : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** How often the asking till looks whether a senior cashier answered. */
+const ASK_POLL_MS = 1500;
+
+type AskState =
+  | { kind: 'sending' }
+  | { kind: 'waiting' }
+  | { kind: 'declined'; name: string }
+  | { kind: 'failed' };
+
+/**
+ * Owner 2026-12-08: the void is also sent to every senior cashier's till, where one press of
+ * «Зөвшөөрөх» approves it — no code read out. The code stays usable while the till waits.
+ */
+function useSeniorAsk(request: ApprovalRequest, onError: (text: string) => void) {
+  const { client } = useKiosk();
+  const problemText = useProblemText();
+  const [state, setState] = useState<AskState>({ kind: 'sending' });
+  const [round, setRound] = useState(0);
+  const done = useRef(false);
+  const latest = useRef({ request, onError, problemText });
+  latest.current = { request, onError, problemText };
+
+  useEffect(() => {
+    const { request } = latest.current;
+    if (!(VOID_REASONS as readonly string[]).includes(request.kind)) return;
+    let stopped = false;
+    let id: string | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      if (stopped || !id) return;
+      try {
+        const view = await client.approvalAsk(id);
+        if (stopped) return;
+        if (view.status === 'APPROVED' && !done.current) {
+          done.current = true;
+          try {
+            await latest.current.request.run({ requestId: view.id });
+          } catch (caught) {
+            done.current = false;
+            if (!stopped) {
+              latest.current.onError(latest.current.problemText(caught));
+              setState({ kind: 'failed' });
+            }
+          }
+          return;
+        }
+        if (view.status === 'DECLINED') {
+          setState({ kind: 'declined', name: view.approverName ?? '' });
+          return;
+        }
+        if (view.status !== 'PENDING') {
+          setState({ kind: 'failed' });
+          return;
+        }
+      } catch {
+        if (!stopped) setState({ kind: 'failed' });
+        return;
+      }
+      timer = setTimeout(() => void poll(), ASK_POLL_MS);
+    };
+    setState({ kind: 'sending' });
+    client
+      .askApproval({ purpose: request.kind as VoidReason, items: request.items })
+      .then((view) => {
+        id = view.id;
+        if (stopped) {
+          void client.cancelApprovalAsk(view.id).catch(() => undefined);
+          return;
+        }
+        setState({ kind: 'waiting' });
+        timer = setTimeout(() => void poll(), ASK_POLL_MS);
+      })
+      .catch(() => {
+        if (!stopped) setState({ kind: 'failed' });
+      });
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      if (id && !done.current) void client.cancelApprovalAsk(id).catch(() => undefined);
+    };
+    // A new round asks again; the request and the error text are read through refs.
+  }, [client, round]);
+
+  const again = useCallback(() => setRound((value) => value + 1), []);
+  return { state, again };
+}
+
+function AskState({ ask }: { ask: ReturnType<typeof useSeniorAsk> }) {
+  const { t } = useTranslation();
+  const { state } = ask;
+  if (state.kind === 'sending' || state.kind === 'waiting') {
+    return (
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 aria-hidden className="size-4 shrink-0 animate-spin" />
+        {t('posKiosk.approval.askWaiting')}
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+      <span>
+        {state.kind === 'declined'
+          ? t('posKiosk.approval.askDeclined', { name: state.name })
+          : t('posKiosk.approval.askFailed')}
+      </span>
+      <Button type="button" variant="outline" className="h-11" onClick={ask.again}>
+        {t('posKiosk.approval.askAgain')}
+      </Button>
+    </div>
   );
 }
 
@@ -132,6 +245,7 @@ function CodeForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const ask = useSeniorAsk(request, setError);
 
   useEffect(() => {
     input.current?.focus();
@@ -172,6 +286,7 @@ function CodeForm({
       }}
     >
       <ItemList request={request} />
+      <AskState ask={ask} />
       <label className="block space-y-1.5">
         <span className="text-sm font-medium">{t('posKiosk.approval.code')}</span>
         <Input

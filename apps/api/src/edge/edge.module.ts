@@ -24,6 +24,7 @@ import { CustomerStore } from './services/customer.store';
 import { VoucherStore } from './services/voucher.store';
 import { LoyaltyStore } from './services/loyalty.store';
 import { DevicesService } from './services/devices.service';
+import { ApprovalAsksService } from './services/approval-asks.service';
 import { KioskAuthService } from './services/kiosk-auth.service';
 import { OutboxService } from './services/outbox.service';
 import { EdgeParkedService } from './services/parked.service';
@@ -90,6 +91,7 @@ export class EdgeModule {
         OutboxService,
         SyncRunner,
         DevicesService,
+        ApprovalAsksService,
         KioskAuthService,
         CashierPhotosService,
         EdgeShiftsService,

@@ -245,15 +245,33 @@ export class SearchQueryDto {
 /** A supervisor's PIN for a void or a return (ADR-0104). */
 /** A supervisor and their PIN, or the one-minute approval code alone (ADR-0270). */
 export class ApprovalDto {
-  @ValidateIf((dto: ApprovalDto) => dto.code === undefined)
+  @ValidateIf((dto: ApprovalDto) => dto.code === undefined && dto.requestId === undefined)
   @IsInt()
   @Min(1)
   supervisorUserId?: number;
-  @ValidateIf((dto: ApprovalDto) => dto.code === undefined)
+  @ValidateIf((dto: ApprovalDto) => dto.code === undefined && dto.requestId === undefined)
   @IsString()
   @MaxLength(16)
   pin?: string;
   @IsOptional() @Matches(/^[0-9]{6}$/) code?: string;
+  /** Owner 2026-12-08: a request a senior cashier approved on their own till. */
+  @IsOptional() @IsUUID() requestId?: string;
+}
+
+export class ApprovalAskItemDto {
+  @IsString() @MaxLength(200) name: string;
+  @IsString() @MaxLength(32) qty: string;
+  @IsString() @MaxLength(32) uomName: string;
+}
+
+/** Owner 2026-12-08: a void asked of the senior cashiers' tills. */
+export class ApprovalAskDto {
+  @IsIn(VOID_REASONS) purpose: VoidReason;
+
+  @ArrayMaxSize(POS_LIMITS.maxLines)
+  @ValidateNested({ each: true })
+  @Type(() => ApprovalAskItemDto)
+  items: ApprovalAskItemDto[];
 }
 
 export class VoidDto {
