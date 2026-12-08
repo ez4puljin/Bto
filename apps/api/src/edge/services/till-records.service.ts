@@ -40,7 +40,16 @@ export class TillRecordsService {
     private readonly outbox: OutboxService,
   ) {}
 
-  async sales(tillCode: string, day: string, q?: string): Promise<EdgeSaleListItem[]> {
+  /**
+   * `cashierUserId`: only that cashier's own sales and returns (owner 2026-12-08); null for a
+   * supervisor, who sees the whole till's.
+   */
+  async sales(
+    tillCode: string,
+    day: string,
+    q?: string,
+    cashierUserId: number | null = null,
+  ): Promise<EdgeSaleListItem[]> {
     if (!DAY.test(day)) throw invalid('day', 'date', 'YYYY-MM-DD');
     const typed = q?.trim();
     const rows = await this.db
@@ -50,6 +59,7 @@ export class TillRecordsService {
         and(
           eq(edgeSales.tillCode, tillCode),
           sql`${ubDay(edgeSales.soldAt)} = ${day}`,
+          ...(cashierUserId === null ? [] : [eq(edgeSales.cashierUserId, cashierUserId)]),
           ...(typed ? [ilike(edgeSales.number, `%${typed.replace(/[%_\\]/g, '\\$&')}%`)] : []),
         ),
       )
