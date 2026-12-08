@@ -278,6 +278,36 @@ export interface CompanyFigures {
   lead: SupplierLead;
 }
 
+/** How urgently a product is needed on the shelves now (ADR-0308). */
+export interface StockUrgency {
+  status: ReorderStatus;
+  available: Decimal;
+  /** The forecast daily sales, base units. */
+  daily: Decimal;
+  /** available ÷ daily, 1 decimal; null without sales. */
+  daysLeft: Decimal | null;
+}
+
+/** `urgencyOf` for one product's company figures (ADR-0308). */
+export function urgencyOfFigures(
+  figures: Pick<CompanyFigures, 'available' | 'sales' | 'minQty' | 'rate' | 'lead'>,
+): StockUrgency {
+  const daily = figures.sales.gt(0) ? dailyOf(figures.sales, figures.rate) : ZERO;
+  const daysLeft = daily.gt(0)
+    ? figures.available.div(daily).toDecimalPlaces(1, Decimal.ROUND_DOWN)
+    : null;
+  const hasMin = figures.minQty !== null && figures.minQty.gt(0);
+  let status: ReorderStatus = 'OK';
+  if (figures.available.lte(0) && (daily.gt(0) || hasMin)) status = 'OUT';
+  else if (
+    (hasMin && figures.minQty !== null && figures.available.lt(figures.minQty)) ||
+    (daysLeft !== null && daysLeft.lt(attentionDaysOf(figures.lead)))
+  ) {
+    status = 'LOW';
+  }
+  return { status, available: figures.available, daily: daily.toDecimalPlaces(3), daysLeft };
+}
+
 /** The earliest expected delivery of what is on the way (ADR-0259). */
 export interface ReorderArrival {
   expectedAt: Date;
@@ -920,6 +950,23 @@ export class ReorderControlService {
       of(productId).sales = companySales(byWarehouse, counted);
     }
     for (const [productId, rate] of rates) of(productId).rate = rate;
+    return result;
+  }
+
+  /**
+   * How urgently each product is needed on the shelves now (ADR-0308: what the first truck brings):
+   * over every location like the suggestion, but on what is available alone — the goods of the order
+   * being loaded are what is on the way. «Дууссан» (OUT) when nothing is available and it sells or has
+   * a minimum; «Дуусаж буй» (LOW) below the minimum or under the main supplier's lead + safety days of
+   * cover; otherwise OK. `daysLeft` 1 decimal, null without sales.
+   */
+  async urgencyOf(
+    productIds: readonly number[],
+    now: Date = new Date(),
+  ): Promise<Map<number, StockUrgency>> {
+    const company = await this.companyFigures(productIds, now);
+    const result = new Map<number, StockUrgency>();
+    for (const [productId, figures] of company) result.set(productId, urgencyOfFigures(figures));
     return result;
   }
 

@@ -22,20 +22,13 @@ export function orderColumns(view: ColumnView): ColumnSpec[] {
     { key: 'name', kind: 'text', weight: 3, min: 14 },
   ];
   if (shows(view, 'stock')) {
-    columns.push({ key: 'warehouse', kind: 'text', weight: 1 }, qty('onHand'), qty('minQty'));
+    columns.push({ key: 'warehouse', kind: 'text', weight: 1 }, qty('onHand', 7), qty('minQty'));
   }
-  if (shows(view, 'sales')) {
-    columns.push(qty('avg12'), qty('avg3'), qty('lastMonth'), qty('sameMonthLastYear'));
-  }
+  // ADR-0308: the four sales columns became one suggestion (its number opens them with a chart),
+  // and box size, unit weight, unit, quantity, pieces and kg one «Захиалах» cell.
+  if (shows(view, 'sales')) columns.push(qty('suggest', 8));
   if (shows(view, 'order')) {
-    columns.push(
-      qty('boxSize'),
-      qty('unitWeight'),
-      { key: 'unit', kind: 'text', weight: 0.5, min: 8.5 },
-      qty('qty', 7),
-      qty('pieces'),
-      qty('kg'),
-    );
+    columns.push(qty('order', 15.5));
     if (view.canPrices) {
       columns.push({ key: 'lastPrice', kind: 'money' }, { key: 'estimated', kind: 'money' });
     }
