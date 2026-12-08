@@ -45,6 +45,7 @@ export function PickDraftCell({ line, drafts }: { line: SalesOrderLine; drafts: 
           <PackageX />
         </Button>
       </div>
+      <PickDiff line={line} picked={draft?.qty ?? ''} />
       {BINS_SOON ? null : (
         <NativeSelect
           aria-label={`${t('sales.pick.bin')}: ${line.productName}`}
@@ -60,6 +61,28 @@ export function PickDraftCell({ line, drafts }: { line: SalesOrderLine; drafts: 
         </NativeSelect>
       )}
     </div>
+  );
+}
+
+/**
+ * How the picked count differs from the ordered one, under the count (owner 2026-12-08: the
+ * ordered quantity never changes, the picked one does, and the change shows beneath it).
+ */
+export function PickDiff({ line, picked }: { line: SalesOrderLine; picked: string | null }) {
+  const { t } = useTranslation();
+  let diff: Decimal;
+  try {
+    if (picked === null || picked.trim() === '') return null;
+    diff = new Decimal(picked.trim()).minus(line.qtyBase);
+  } catch {
+    return null;
+  }
+  if (diff.isZero()) return null;
+  const values = { qty: formatQty(diff.abs().toFixed()), unit: line.baseUnitName };
+  return diff.gt(0) ? (
+    <div className="text-xs font-medium text-warning">{t('sales.pick.diffMore', values)}</div>
+  ) : (
+    <div className="text-xs font-medium text-destructive">{t('sales.pick.diffLess', values)}</div>
   );
 }
 
@@ -95,22 +118,9 @@ export function PartGroupHeader({
       await work();
       toast.success(done);
     });
+  // More than ordered is picked as it is (owner 2026-12-07, 2026-12-08): the ordered quantity
+  // stays, the difference shows under the count and the sale bills what was picked.
   const confirm = () => {
-    // More than ordered is refused by the server; say it in words before sending (owner 2026-12-07).
-    const over = lines.filter((line) => {
-      const typed = drafts?.drafts[line.id]?.qty.trim() ?? '';
-      try {
-        return typed !== '' && new Decimal(typed).gt(line.qtyBase);
-      } catch {
-        return false;
-      }
-    });
-    if (over.length > 0) {
-      toast.warning(
-        t('sales.pick.overOrdered', { names: over.map((line) => line.productName).join(', ') }),
-      );
-      return;
-    }
     run(async () => {
       await mutations.pickPart.mutateAsync({
         orderId: order.id,

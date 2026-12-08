@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { StockDocType } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Tx } from '../../../common/db/db.types';
 import { stockReservations } from '../schema';
 import { notifyStockChanged } from './stock-notify';
@@ -215,6 +215,30 @@ export class ReservationService {
         list.map((balance) => ({ warehouseId: balance.warehouseId, available: balance.available })),
       ]),
     );
+  }
+
+  /**
+   * A document's ACTIVE reservations follow its lines when they are written again under new ids
+   * (a sales order line picked again after it was put back); quantities and the cache stay.
+   */
+  async relineInTx(
+    tx: Tx,
+    doc: { docType: StockDocType; docId: number },
+    moves: readonly { from: number; to: number }[],
+  ): Promise<void> {
+    for (const move of moves) {
+      await tx
+        .update(stockReservations)
+        .set({ docLineId: move.to, updatedAt: sql`now()` })
+        .where(
+          and(
+            eq(stockReservations.docType, doc.docType),
+            eq(stockReservations.docId, doc.docId),
+            eq(stockReservations.docLineId, move.from),
+            eq(stockReservations.status, 'ACTIVE'),
+          ),
+        );
+    }
   }
 
   /**

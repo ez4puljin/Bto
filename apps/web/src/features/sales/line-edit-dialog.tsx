@@ -714,6 +714,9 @@ function LineRow({
 }) {
   const { t } = useTranslation();
   const locked = row.locked !== null;
+  // Owner 2026-12-08: an ordered quantity never changes once placed; only a line added here is
+  // typed. The keeper's picked count carries the difference.
+  const qtyFixed = locked || row.off || row.kind !== 'added';
   const invalid = !row.off && !isQty(row.qty);
   const lockText =
     row.locked === 'other'
@@ -773,7 +776,7 @@ function LineRow({
             size="icon-sm"
             variant="outline"
             aria-label={`${t('sales.lineEdit.less')}: ${row.name}`}
-            disabled={locked || row.off}
+            disabled={qtyFixed}
             onClick={() => onStep(-1)}
           >
             <Minus />
@@ -788,7 +791,7 @@ function LineRow({
             aria-invalid={invalid}
             title={invalid ? t('sales.lineEdit.badQty') : undefined}
             value={row.qty}
-            disabled={locked || row.off}
+            disabled={qtyFixed}
             onChange={(event) => onQty(event.target.value.replace(',', '.').trim())}
             onKeyDown={(event) => {
               if (event.key === 'ArrowUp') {
@@ -805,7 +808,7 @@ function LineRow({
             size="icon-sm"
             variant="outline"
             aria-label={`${t('sales.lineEdit.more')}: ${row.name}`}
-            disabled={locked || row.off}
+            disabled={qtyFixed}
             onClick={() => onStep(1)}
           >
             <Plus />
