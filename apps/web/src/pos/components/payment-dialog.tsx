@@ -1434,7 +1434,8 @@ function CustomerSection(props: {
 }
 
 /**
- * A company's receipt (B2B, ADR-0065): its registration number or TIN, the name from the tax
+ * A company's receipt (B2B, ADR-0065), or a citizen's on their own TIN (owner 2026-12-08): the
+ * company's or the citizen's registration number or the TIN, the name from the tax
  * office's lookup; only online (owner 2026-10-26), otherwise the receipt is a citizen's.
  */
 function BuyerSection(props: {
@@ -1481,7 +1482,7 @@ function BuyerSection(props: {
             <Input
               aria-label={t('posKiosk.pay.buyer.number')}
               placeholder={t('posKiosk.pay.buyer.number')}
-              inputMode="numeric"
+              inputMode="text"
               autoComplete="off"
               autoFocus
               maxLength={20}

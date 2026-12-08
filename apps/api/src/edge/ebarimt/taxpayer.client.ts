@@ -1,18 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import type { EdgeTaxpayer } from '@tugeel/shared/pos';
-import { cleanTaxNumber, TIN_PATTERN } from '@tugeel/shared/taxpayer';
+import { cleanTaxNumber, normalizeRegNo, regNoShape, TIN_PATTERN } from '@tugeel/shared/taxpayer';
 import { AppError } from '../../common/errors/app-error';
 import { EdgeConfig } from '../config/edge-env';
 
 const TIMEOUT_MS = 5_000;
 /** A company found once is not looked up again for this long (the sale checks it again). */
 const CACHE_MS = 10 * 60_000;
-const COMPANY_REG_NO = /^[0-9]{7}$/;
 
 /**
  * A company's name for its B2B receipt (ADR-0065): the tax office's public lookup, reachable only
- * from Mongolian addresses (the store's line). A 7-digit registration number is turned into the
- * TIN first. Offline the till makes no company receipts (owner 2026-10-26): the lookup refuses
+ * from Mongolian addresses (the store's line). A 7-digit registration number, or a citizen's
+ * (2 Cyrillic letters and 8 digits, owner 2026-12-08: a citizen may take a VAT receipt on their
+ * own TIN too), is turned into the TIN first. Offline the till makes no company receipts (owner 2026-10-26): the lookup refuses
  * with `EBARIMT_LOOKUP_UNAVAILABLE` and the sale is a citizen's.
  */
 @Injectable()
@@ -21,24 +21,31 @@ export class TaxpayerClient {
 
   constructor(private readonly config: EdgeConfig) {}
 
-  /** By a 7-digit registration number or an 11–14 digit TIN. */
+  /** By a 7-digit registration number, a citizen's registration number or an 11–14 digit TIN. */
   async lookup(input: string): Promise<EdgeTaxpayer> {
-    const number = cleanTaxNumber(input);
-    if (!COMPANY_REG_NO.test(number) && !TIN_PATTERN.test(number)) {
-      throw new AppError('VALIDATION_FAILED', 'a registration number (7 digits) or a TIN', {
-        field: 'no',
-      });
+    const digits = cleanTaxNumber(input);
+    const regNo = normalizeRegNo(input);
+    const shape = regNoShape(regNo);
+    const number = TIN_PATTERN.test(digits) ? digits : shape ? regNo : null;
+    if (!number) {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'a registration number (7 digits or 2 letters and 8 digits) or a TIN',
+        { field: 'no' },
+      );
     }
     const cached = this.cache.get(number);
     if (cached && Date.now() - cached.at < CACHE_MS) return cached.taxpayer;
-    const tin = COMPANY_REG_NO.test(number) ? await this.tinOf(number) : number;
+    const tin = TIN_PATTERN.test(number) ? number : await this.tinOf(number);
     const data = await this.get(`/api/info/check/getInfo?tin=${encodeURIComponent(tin)}`);
     const found = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
     const name = typeof found?.name === 'string' ? found.name.trim() : '';
-    if (!found || !name || found.found === false) {
+    // A citizen found by the registration number may come back without a name: the number stands in.
+    const shown = name || (shape === 'INDIVIDUAL' && number === regNo ? regNo : '');
+    if (!shown || (found?.found === false && !name)) {
       throw new AppError('EBARIMT_TAXPAYER_NOT_FOUND', `no taxpayer ${tin}`, { no: number });
     }
-    const taxpayer: EdgeTaxpayer = { tin, name, vatPayer: found.vatPayer === true };
+    const taxpayer: EdgeTaxpayer = { tin, name: shown, vatPayer: found?.vatPayer === true };
     const at = Date.now();
     this.cache.set(number, { at, taxpayer });
     this.cache.set(tin, { at, taxpayer });
