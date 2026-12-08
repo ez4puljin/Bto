@@ -1,6 +1,6 @@
 {
-  "id": "93c063af-8534-4b2a-b88b-eea9852c5a83",
-  "prevId": "6853fec5-80d4-4d0d-8d71-0469c3afed61",
+  "id": "49404ce6-099e-488f-ae08-651850daf774",
+  "prevId": "5b0e65f1-f93c-40ed-bd23-a6aedd03a3db",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2520,6 +2520,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "pos_till_id": {
+          "name": "pos_till_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -2540,6 +2546,28 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bank_statement_lines_till_idx": {
+          "name": "bank_statement_lines_till_idx",
+          "columns": [
+            {
+              "expression": "pos_till_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"bank_statement_lines\".\"pos_till_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -35366,6 +35394,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "handover_amount": {
+          "name": "handover_amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "handed_over_at": {
           "name": "handed_over_at",
           "type": "timestamp with time zone",
@@ -36344,6 +36378,194 @@
       },
       "isRLSEnabled": false
     },
+    "public.pos_till_handins": {
+      "name": "pos_till_handins",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pos_till_handins_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "till_id": {
+          "name": "till_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "card_amount": {
+          "name": "card_amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "card_confirmed_by": {
+          "name": "card_confirmed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "card_confirmed_at": {
+          "name": "card_confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_amount": {
+          "name": "credit_amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_confirmed_by": {
+          "name": "credit_confirmed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_confirmed_at": {
+          "name": "credit_confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "pos_till_handins_till_day": {
+          "name": "pos_till_handins_till_day",
+          "columns": [
+            {
+              "expression": "till_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pos_till_handins_day_idx": {
+          "name": "pos_till_handins_day_idx",
+          "columns": [
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pos_till_handins_till_id_pos_tills_id_fk": {
+          "name": "pos_till_handins_till_id_pos_tills_id_fk",
+          "tableFrom": "pos_till_handins",
+          "tableTo": "pos_tills",
+          "columnsFrom": [
+            "till_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_till_handins_card_confirmed_by_users_id_fk": {
+          "name": "pos_till_handins_card_confirmed_by_users_id_fk",
+          "tableFrom": "pos_till_handins",
+          "tableTo": "users",
+          "columnsFrom": [
+            "card_confirmed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_till_handins_credit_confirmed_by_users_id_fk": {
+          "name": "pos_till_handins_credit_confirmed_by_users_id_fk",
+          "tableFrom": "pos_till_handins",
+          "tableTo": "users",
+          "columnsFrom": [
+            "credit_confirmed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pos_till_handins_card": {
+          "name": "pos_till_handins_card",
+          "value": "(\"pos_till_handins\".\"card_amount\" IS NULL) = (\"pos_till_handins\".\"card_confirmed_at\" IS NULL) AND (\"pos_till_handins\".\"card_amount\" IS NULL OR \"pos_till_handins\".\"card_amount\" >= 0)"
+        },
+        "pos_till_handins_credit": {
+          "name": "pos_till_handins_credit",
+          "value": "(\"pos_till_handins\".\"credit_amount\" IS NULL) = (\"pos_till_handins\".\"credit_confirmed_at\" IS NULL) AND (\"pos_till_handins\".\"credit_amount\" IS NULL OR \"pos_till_handins\".\"credit_amount\" >= 0)"
+        },
+        "pos_till_handins_note": {
+          "name": "pos_till_handins_note",
+          "value": "\"pos_till_handins\".\"note\" IS NULL OR length(\"pos_till_handins\".\"note\") BETWEEN 1 AND 300"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.pos_till_payment_types": {
       "name": "pos_till_payment_types",
       "schema": "",
@@ -36607,6 +36829,12 @@
         },
         "handover_money_account_id": {
           "name": "handover_money_account_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transfer_money_account_id": {
+          "name": "transfer_money_account_id",
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
