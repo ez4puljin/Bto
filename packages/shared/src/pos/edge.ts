@@ -1190,6 +1190,29 @@ export interface EdgeApproval {
   pin?: string;
   /** ADR-0270: the approval code in place of the supervisor and the PIN. */
   code?: string;
+  /**
+   * Owner 2026-12-08: a request a senior cashier approved with one press on their own till, in
+   * place of reading out the code.
+   */
+  requestId?: string;
+}
+
+/** Owner 2026-12-08: what a till asks the senior cashiers' tills to approve. */
+export interface EdgeApprovalAsk {
+  purpose: VoidReason;
+  items: { name: string; qty: string; uomName: string }[];
+}
+
+export type EdgeApprovalAskStatus = 'PENDING' | 'APPROVED' | 'DECLINED' | 'USED' | 'EXPIRED';
+
+/** An approval request as the asking till and the senior cashiers' tills see it. */
+export interface EdgeApprovalAskView extends EdgeApprovalAsk {
+  id: string;
+  tillCode: string;
+  cashierName: string;
+  createdAt: string;
+  status: EdgeApprovalAskStatus;
+  approverName: string | null;
 }
 
 /** Who approved: the PIN's supervisor or the code's owner. */

@@ -14,6 +14,7 @@ import { isPin } from '@tugeel/shared/pos';
 import { verify } from 'argon2';
 import { eq } from 'drizzle-orm';
 import { AppError, invalid } from '../../common/errors/app-error';
+import { ApprovalAsksService } from './approval-asks.service';
 import { CentralClient, CentralError } from './central.client';
 import { EdgeLinkService } from './edge-link.service';
 import { EDGE_DB, type EdgeDb } from '../db/edge-db';
@@ -50,6 +51,7 @@ export class KioskAuthService {
     private readonly store: SnapshotStore,
     private readonly jwt: JwtService,
     private readonly central: CentralClient,
+    private readonly asks: ApprovalAsksService,
   ) {}
 
   /** ADR-0270: wrong approval codes in a row on each till, and until when the till is locked. */
@@ -113,6 +115,11 @@ export class KioskAuthService {
         throw new AppError('POS_SUPERVISOR_REQUIRED', 'a supervisor must approve this');
       }
       return null;
+    }
+    if (approval.requestId !== undefined) {
+      // Owner 2026-12-08: a senior cashier pressed «Зөвшөөрөх» on their own till.
+      if (!codePurpose) throw invalid('requestId', 'pin', 'this step is approved with a PIN');
+      return this.asks.consume(approval.requestId, tillCode, codePurpose);
     }
     if (approval.code !== undefined) {
       // ADR-0270: a code approves taking goods off a cart; returns and the rest keep the PIN.

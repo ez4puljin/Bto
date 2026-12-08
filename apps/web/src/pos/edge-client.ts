@@ -4,6 +4,8 @@ import {
   type EdgeBarcodeHit,
   type EdgeCartLine,
   type EdgeApproval,
+  type EdgeApprovalAsk,
+  type EdgeApprovalAskView,
   type EdgeApprovalCode,
   type EdgeCardAttempt,
   type EdgeCardAttemptRequest,
@@ -458,6 +460,31 @@ export class EdgeClient {
   /** ADR-0294: the senior cashier's one-minute void code, issued by the centre. */
   approvalCode(signal?: AbortSignal) {
     return this.request<EdgeApprovalCode>('GET', '/approval-code', { signal });
+  }
+
+  /** Owner 2026-12-08: a void asked of the senior cashiers' tills instead of the code. */
+  askApproval(body: EdgeApprovalAsk) {
+    return this.request<EdgeApprovalAskView>('POST', '/approval-asks', { body });
+  }
+
+  approvalAsk(id: string, signal?: AbortSignal) {
+    return this.request<EdgeApprovalAskView>('GET', `/approval-asks/${id}`, { signal });
+  }
+
+  cancelApprovalAsk(id: string) {
+    return this.request<{ ok: true }>('POST', `/approval-asks/${id}/cancel`);
+  }
+
+  /** The senior cashier's till: the other tills' open requests. */
+  pendingApprovalAsks(signal?: AbortSignal) {
+    return this.request<EdgeApprovalAskView[]>('GET', '/approval-asks/pending', { signal });
+  }
+
+  decideApprovalAsk(id: string, approve: boolean) {
+    return this.request<EdgeApprovalAskView>(
+      'POST',
+      `/approval-asks/${id}/${approve ? 'approve' : 'decline'}`,
+    );
   }
 
   supervisors(signal?: AbortSignal) {
