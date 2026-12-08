@@ -93,20 +93,28 @@ function stockColumns(warehouseIds: readonly number[], withCosts: boolean): Colu
 }
 
 /**
- * One product's stock by warehouse: 53rem with the costs, which a till PC's card holds (about 54).
- * A tablet upright's card (about 39) lets go of what stands on the selling shelves and what is
- * reserved, the two parts of «Боломжит үлдэгдэл»: 38.5rem; in half a row, beside the shelves, the
- * average cost goes too (31.5; ADR-0201).
+ * One product's stock by warehouse: three quantities, on hand, held back and available, where
+ * on hand − held back = available (owner 2026-12-08, see `heldBack`). A tablet upright's card lets go of the reserved column; in half a row, beside the
+ * shelves, the average cost goes too (ADR-0201).
  */
 const WAREHOUSE_COLUMNS: readonly ColumnSpec[] = [
   { key: 'warehouse', kind: 'text', weight: 1, min: 6 },
-  { key: 'onHand', kind: 'qty', width: 8 },
-  { key: 'sellable', kind: 'qty', width: 8.5, drop: 1 },
+  { key: 'onHand', kind: 'qty', width: 9 },
   { key: 'reserved', kind: 'qty', drop: 1 },
   { key: 'available', kind: 'qty', width: 9 },
   { key: 'avgCost', kind: 'money', width: 7, drop: 2 },
   { key: 'value', kind: 'money' },
 ];
+/**
+ * What «Нөөцөлсөн» shows: on hand less available, so the three numbers always add up (owner
+ * 2026-12-08: «50 − 10 захиалганд бэлдэх = 40 боломжит»). It holds the orders' reservations and
+ * what was already picked for them and waits to ship (STAGING), and the rare pieces off the selling
+ * shelves (damaged, returned, not yet shelved); the stored `reserved` is unchanged.
+ */
+const heldBack = (row: { onHand: string; available: string }): string => {
+  const held = new Decimal(row.onHand).minus(row.available);
+  return held.gt(0) ? held.toFixed() : '0';
+};
 const WAREHOUSE_COLUMNS_NO_COSTS = WAREHOUSE_COLUMNS.filter(
   (column) => column.key !== 'avgCost' && column.key !== 'value',
 );
@@ -674,7 +682,6 @@ export function StockProductPage() {
                   <TableRow>
                     <TableHead>{t('inventory.warehouse')}</TableHead>
                     <TableHead className="text-right">{t('inventory.stock.onHand')}</TableHead>
-                    <TableHead className="text-right">{t('inventory.stock.sellable')}</TableHead>
                     <TableHead className="text-right">{t('inventory.stock.reserved')}</TableHead>
                     <TableHead className="text-right">{t('inventory.stock.available')}</TableHead>
                     {canSeeCosts ? (
@@ -693,10 +700,7 @@ export function StockProductPage() {
                         {t('inventory.qtyWithUnit', { qty: formatQty(row.onHand), unit })}
                       </TableCell>
                       <TableCell className="text-right font-mono">
-                        {formatQty(row.sellableOnHand)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        {formatQty(row.reserved)}
+                        {formatQty(heldBack(row))}
                       </TableCell>
                       <TableCell className="text-right font-mono">
                         {formatQty(row.available)}
