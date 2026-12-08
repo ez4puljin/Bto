@@ -55,6 +55,7 @@ import {
 import { DiscountProgramPage, DiscountProgramsPage } from '@/features/pricing/discount-pages';
 import { PendingProductsPage } from '@/features/pricing/pending-products-page';
 import { PriceChangesPage } from '@/features/pricing/price-changes-page';
+import { PriceReviewsPage } from '@/features/pricing/price-reviews-page';
 import { PriceProfileCreatePage, PriceProfileEditPage } from '@/features/pricing/profile-form';
 import { PriceProfilePage, PriceProfilesRedirect } from '@/features/pricing/profile-pages';
 import { PriceQuotePage } from '@/features/pricing/quote-page';
@@ -756,6 +757,16 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission="pricing.manage">
                 <DiscountProgramEditPage />
+              </RequirePermission>
+            ),
+          },
+          // Receipt prices waiting for a person: lower ones and suppliers without rules (ADR-0307).
+          {
+            path: 'pricing/reviews',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="pricing.prices.manage">
+                <PriceReviewsPage />
               </RequirePermission>
             ),
           },

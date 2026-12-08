@@ -1121,6 +1121,13 @@
       "when": 1796747582116,
       "tag": "0167_partner_supplier_link",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1796757334404,
+      "tag": "0168_store_receiving_batches",
+      "breakpoints": true
     }
   ]
 }
