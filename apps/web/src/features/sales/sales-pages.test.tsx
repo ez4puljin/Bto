@@ -475,7 +475,7 @@ describe('confirmed order in the panel (ADR-0059)', () => {
     await user.click(within(panel).getByRole('tab', { name: mn.sales.panel.tabs.products }));
     expect(within(panel).queryByLabelText(`${mn.sales.order.qty}: Кока кола`)).toBeNull();
     expect(within(panel).queryByRole('button', { name: mn.sales.panel.products.add })).toBeNull();
-    await user.click(within(panel).getByRole('tab', { name: mn.sales.panel.tabs.properties }));
+    await user.click(within(panel).getByRole('tab', { name: mn.sales.panel.tabs.overview }));
     expect(within(panel).queryByRole('button', { name: EDIT_HEADER })).toBeNull();
   });
 });

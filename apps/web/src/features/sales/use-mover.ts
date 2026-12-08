@@ -1,4 +1,10 @@
-import type { PrintKind, StageAction } from '@tugeel/shared/sales';
+import {
+  isFinished,
+  type OrderStatus,
+  type PrintKind,
+  type StageAction,
+} from '@tugeel/shared/sales';
+import { businessDate } from '@tugeel/shared/time';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTugrik } from '@/lib/money';
@@ -6,6 +12,9 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import { useSalesMutations } from './pipelines-api';
+
+/** An order whose goods have left: a cancel stage only moves it. */
+const SOLD: readonly OrderStatus[] = ['DELIVERED', 'INVOICED', 'CLOSED'];
 
 /** What a move needs to know of its target stage. */
 export interface MoveTarget {
@@ -46,6 +55,18 @@ export function useMover() {
       setKey(randomUuid());
       setPending(null);
       setReason('');
+      // Owner 2026-12-08: what is unusual about the move is a reminder, never a refusal.
+      const moved = result.order;
+      if (
+        moved.fulfilment === 'DELIVERY' &&
+        moved.deliveryDate < businessDate() &&
+        !isFinished(moved.status)
+      ) {
+        toast.warning(t('sales.boards.movedPastDelivery', { date: moved.deliveryDate }));
+      }
+      if (stage.action === 'CANCEL' && SOLD.includes(moved.status)) {
+        toast.warning(t('sales.boards.movedSoldToCancel'));
+      }
       const overdue = result.order.customerOverdue;
       if (stage.action === 'CONFIRM' && overdue) {
         toast.warning(t('sales.overdue.confirmed', { amount: formatTugrik(overdue.amount) }));

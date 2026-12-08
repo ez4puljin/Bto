@@ -3,6 +3,8 @@ import { Decimal } from '@tugeel/shared/money';
 import type { PriceBasis } from '@tugeel/shared/pricing';
 import {
   BOARD_LIMITS,
+  type CardStockState,
+  cardStockState,
   type Fulfilment,
   type OrderChannel,
   type OrderStatus,
@@ -31,7 +33,7 @@ import { notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagination/page';
 import { CatalogService, type ProductSummary, UnitConversionService } from '../../catalog';
 import { type Actor, type AuthContext, UserNamesService } from '../../identity';
-import { BinsService } from '../../inventory';
+import { BinsService, ReservationService } from '../../inventory';
 import { type PickPart, SalesPicksService } from './sales-picks.service';
 import { type CustomerOverdue, CustomersService } from '../../partners';
 import {
@@ -251,7 +253,11 @@ export interface OrderCard {
   discountTotal: Decimal | null;
   lineCount: number;
   createdByName: string | null;
+  /** When the order was made (sent in by a rep, the app or the office). */
+  createdAt: Date;
   stageEnteredAt: Date;
+  /** What it holds of the stock (owner 2026-12-08): the card's label. */
+  stock: CardStockState;
   /** The warehouses' parts the caller sees (ADR-0126 #2, #3). */
   picks: CardPick[];
   /** The lines taken off that the caller sees (ADR-0175 #2), the first few named. */
@@ -311,6 +317,7 @@ export class SalesOrderQueryService {
     private readonly names: UserNamesService,
     private readonly picks: SalesPicksService,
     private readonly loadings: SalesLoadingService,
+    private readonly reservations: ReservationService,
   ) {}
 
   /**
@@ -434,8 +441,10 @@ export class SalesOrderQueryService {
       stage_id: string | number;
       stage_entered_at: string | Date | null;
       created_by: string | number | null;
+      created_at: string | Date;
       batch_id: string | number | null;
       line_count: string | number;
+      picked: boolean;
     }>(sql`
       SELECT c.*
         FROM unnest(${sql.param(stageIds)}::bigint[], ${sql.param(sorts)}::text[]) AS s(id, sort)
@@ -448,7 +457,10 @@ export class SalesOrderQueryService {
                  ${salesOrders.subtotal}::text AS subtotal, ${salesOrders.discountTotal}::text AS discount_total,
                  ${salesOrders.stageId} AS stage_id, ${salesOrders.stageEnteredAt} AS stage_entered_at,
                  ${salesOrders.createdBy} AS created_by, ${salesOrders.batchId} AS batch_id,
-                 (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count
+                 ${salesOrders.createdAt} AS created_at,
+                 (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count,
+                 EXISTS (SELECT 1 FROM ${salesOrderLines} l
+                          WHERE l.order_id = ${salesOrders.id} AND l.qty_picked > 0) AS picked
             FROM ${salesOrders}
            WHERE ${salesOrders.stageId} = s.id AND ${where}
            ORDER BY CASE WHEN s.sort = 'OLDEST' THEN ${salesOrders.id} END ASC,
@@ -481,6 +493,10 @@ export class SalesOrderQueryService {
       visible,
     );
     const loadings = await this.loadings.loadingsOf(rows.map((row) => int(row.id)));
+    const reserved = await this.reservations.activeDocsOf(
+      'SO',
+      rows.map((row) => int(row.id)),
+    );
     return stages.map((stage) => {
       const sums = totals.find((entry) => entry.stageId === stage.id);
       return {
@@ -520,6 +536,11 @@ export class SalesOrderQueryService {
               loading: loadings.get(int(row.id)) ?? null,
               batchId: row.batch_id === null ? null : int(row.batch_id),
               createdByName: createdBy === null ? null : (names.get(createdBy) ?? null),
+              createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
+              stock: cardStockState(row.status, {
+                reserved: reserved.has(int(row.id)),
+                picked: row.picked,
+              }),
               stageEnteredAt:
                 row.stage_entered_at instanceof Date
                   ? row.stage_entered_at

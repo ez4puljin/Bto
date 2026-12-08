@@ -87629,11 +87629,24 @@
             ],
             "type": "string"
           },
+          "fulfilment": {
+            "enum": [
+              "PICKUP",
+              "DELIVERY"
+            ],
+            "type": "string",
+            "description": "Unchanged when absent"
+          },
+          "deliveryDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The delivery day, a past one too; unchanged when absent"
+          },
           "addressId": {
             "type": "number",
             "nullable": true,
             "minimum": 1,
-            "description": "One of the new customer's addresses; required for a delivery when the customer changes"
+            "description": "One of the customer's addresses; required when a delivery changes customer or a pickup becomes a delivery"
           }
         },
         "required": [
@@ -88417,9 +88430,24 @@
             "type": "string",
             "nullable": true
           },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the order was made: the card shows its day and time (owner 2026-12-08)"
+          },
           "stageEnteredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "stock": {
+            "enum": [
+              "NONE",
+              "RESERVED",
+              "PICKED",
+              "SOLD"
+            ],
+            "type": "string",
+            "description": "What the order holds of the stock: the card label (owner 2026-12-08)"
           },
           "picks": {
             "description": "The warehouses' parts the caller sees (ADR-0126 #2, #3)",
@@ -88464,7 +88492,9 @@
           "discountTotal",
           "lineCount",
           "createdByName",
+          "createdAt",
           "stageEnteredAt",
+          "stock",
           "picks",
           "excluded",
           "loading",

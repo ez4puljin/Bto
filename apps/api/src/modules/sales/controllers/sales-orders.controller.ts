@@ -364,6 +364,8 @@ export class SalesOrdersController {
         expectedUpdatedAt: body.expectedUpdatedAt,
         customerId: body.customerId,
         paymentMethod: body.paymentMethod,
+        ...(body.fulfilment ? { fulfilment: body.fulfilment } : {}),
+        ...(body.deliveryDate ? { deliveryDate: body.deliveryDate } : {}),
         addressId: body.addressId ?? null,
       }),
     );

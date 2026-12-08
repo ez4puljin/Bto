@@ -105,7 +105,9 @@ const CARD: Schemas['SalesOrderCard'] = {
   discountTotal: null,
   lineCount: 1,
   createdByName: 'Оффис Сараа',
+  createdAt: STAMP,
   stageEnteredAt: STAMP,
+  stock: 'RESERVED',
   picks: [],
   excluded: { count: 0, total: '0', lines: [] },
   loading: null,
@@ -364,14 +366,12 @@ describe('warehouse sales page', () => {
       '_blank',
       'noopener',
     );
-    // Archive the finished cards of «Цуцалсан» after a question.
-    await user.click(
-      within(await stageMenu('Цуцалсан')).getByRole('menuitem', {
-        name: mn.sales.work.archiveCards,
-      }),
-    );
+    // Archive the orders of «Цуцалсан» after a question; the stage itself only in the settings.
+    const menu = await stageMenu('Цуцалсан');
+    expect(within(menu).queryByRole('menuitem', { name: mn.sales.work.archiveStage })).toBeNull();
+    await user.click(within(menu).getByRole('menuitem', { name: mn.sales.work.archiveAll }));
     const confirm = await screen.findByRole('dialog', {
-      name: mn.sales.work.archiveCardsTitle.replace('{{name}}', 'Цуцалсан'),
+      name: mn.sales.work.archiveAllTitle.replace('{{name}}', 'Цуцалсан'),
     });
     await user.click(within(confirm).getByRole('button', { name: mn.sales.boards.archive }));
     await waitFor(() =>
@@ -404,11 +404,10 @@ describe('warehouse sales page', () => {
         .map((tab) => tab.textContent),
     ).toEqual([
       mn.sales.panel.tabs.overview,
-      mn.sales.panel.tabs.properties,
       mn.sales.panel.tabs.products,
       mn.sales.panel.tabs.activity,
     ]);
-    await user.click(within(panel).getByRole('tab', { name: mn.sales.panel.tabs.properties }));
+    // «Мэдээлэл» stands in «Ерөнхий» since the owner's request of 2026-12-08.
     expect(within(panel).getByText('Мөрөн, 3-р баг')).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: mn.sales.printKinds.PICK_LIST }));
     expect(open).toHaveBeenCalledWith(

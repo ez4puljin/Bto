@@ -147,6 +147,26 @@ export const MANAGER_EDITABLE_STATUSES: readonly OrderStatus[] = [
 export const LINE_EDIT_STATUSES: readonly OrderStatus[] = ['CONFIRMED', 'PICKING', 'PACKED'];
 
 /**
+ * What an order holds of the stock, as a board card labels it (owner 2026-12-08): nothing, a
+ * reservation, picked goods waiting in STAGING, or a sale already issued.
+ */
+export const CARD_STOCK_STATES = ['NONE', 'RESERVED', 'PICKED', 'SOLD'] as const;
+export type CardStockState = (typeof CARD_STOCK_STATES)[number];
+
+/**
+ * The card's stock label: sold, else picked goods waiting in STAGING (a partly picked order too,
+ * its other lines still reserved), else a reservation, else nothing.
+ */
+export function cardStockState(
+  status: OrderStatus,
+  held: { reserved: boolean; picked: boolean },
+): CardStockState {
+  if (status === 'DELIVERED' || status === 'INVOICED' || status === 'CLOSED') return 'SOLD';
+  if (held.picked) return 'PICKED';
+  return held.reserved ? 'RESERVED' : 'NONE';
+}
+
+/**
  * Where the accountant (`sales.orders.party`) changes an order's customer and payment method
  * (ADR-0180): every state before the goods leave.
  */
@@ -282,12 +302,17 @@ export const ORDER_LIMITS = {
   maxCancelReason: 500,
 } as const;
 
-/** States an order may be cancelled from today (picking and packing join when they are built). */
+/**
+ * States an order may be cancelled from: until its goods leave. A picked order's goods go back to
+ * their shelves first (owner 2026-12-08: «Устгах» frees whatever the order held).
+ */
 export const CANCELLABLE_STATUSES: readonly OrderStatus[] = [
   'DRAFT',
   'SUBMITTED',
   'APPROVAL_PENDING',
   'CONFIRMED',
+  'PICKING',
+  'PACKED',
 ];
 
 export function isCancellable(status: OrderStatus): boolean {

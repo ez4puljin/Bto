@@ -145,6 +145,7 @@ export class SalesPipelinesController {
             unitName: line.unitName,
           })),
         },
+        createdAt: card.createdAt.toISOString(),
         stageEnteredAt: card.stageEnteredAt.toISOString(),
         loading: loadingDto(card.loading),
       })),

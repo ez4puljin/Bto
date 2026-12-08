@@ -148,11 +148,22 @@ export class SalesOrderPartyRequestDto {
   expectedUpdatedAt: string;
   @ApiProperty() @IsInt() @Min(1) customerId: number;
   @ApiProperty({ enum: PAYMENT_METHODS }) @IsIn(PAYMENT_METHODS) paymentMethod: PaymentMethod;
+  @ApiPropertyOptional({ enum: FULFILMENTS, description: 'Unchanged when absent' })
+  @IsOptional()
+  @IsIn(FULFILMENTS)
+  fulfilment?: Fulfilment;
+  @ApiPropertyOptional({
+    format: 'date',
+    description: 'The delivery day, a past one too; unchanged when absent',
+  })
+  @IsOptional()
+  @IsString()
+  deliveryDate?: string;
   @ApiPropertyOptional({
     type: Number,
     nullable: true,
     description:
-      "One of the new customer's addresses; required for a delivery when the customer changes",
+      "One of the customer's addresses; required when a delivery changes customer or a pickup becomes a delivery",
   })
   @IsOptional()
   @IsInt()

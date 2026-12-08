@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { StockDocType } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import { and, eq, sql } from 'drizzle-orm';
-import type { Tx } from '../../../common/db/db.types';
+import { DB } from '../../../common/db/db.tokens';
+import type { Db, Tx } from '../../../common/db/db.types';
 import { stockReservations } from '../schema';
 import { notifyStockChanged } from './stock-notify';
 import { StockQueryService } from './stock-query.service';
@@ -48,7 +49,10 @@ type LockedRow = {
  */
 @Injectable()
 export class ReservationService {
-  constructor(private readonly stock: StockQueryService) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly stock: StockQueryService,
+  ) {}
 
   async reserveInTx(
     tx: Tx,
@@ -95,6 +99,17 @@ export class ReservationService {
     });
     if (inserts.length > 0) await tx.insert(stockReservations).values(inserts);
     return result;
+  }
+
+  /** The documents of this type that still hold ACTIVE reservations (a board card's label). */
+  async activeDocsOf(docType: StockDocType, docIds: readonly number[]): Promise<Set<number>> {
+    if (docIds.length === 0) return new Set();
+    const ids = [...new Set(docIds)];
+    const { rows } = await this.db.execute<{ doc_id: string }>(sql`
+      SELECT DISTINCT doc_id::text FROM stock_reservations
+       WHERE doc_type = ${docType} AND status = 'ACTIVE'
+         AND doc_id = ANY(${sql.param(ids)}::bigint[])`);
+    return new Set(rows.map((row) => Number.parseInt(row.doc_id, 10)));
   }
 
   /** Releases a document's ACTIVE reservations (a cancelled order); returns the rows released. */
