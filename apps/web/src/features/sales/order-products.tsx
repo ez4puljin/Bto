@@ -36,7 +36,7 @@ import {
   useProductOrderInfo,
   useSalesOrderMutations,
 } from './api';
-import { PartGroupHeader, PickDraftCell } from './order-pick';
+import { PartGroupHeader, PickDiff, PickDraftCell } from './order-pick';
 import { orderRequestOf } from './order-request';
 import { bonusSplitOf, shortOf, usePickDrafts } from './pick-drafts';
 import { usePickerSelf } from './use-picker-self';
@@ -480,6 +480,10 @@ export function OrderProducts({
                 const price = priceOf(line);
                 const badQty = !isQty(line.qty);
                 const short = shortText(stored);
+                // Owner 2026-12-08: once placed, a line's ordered quantity and unit never change;
+                // the keeper's picked count does (its difference shows under it). A line added
+                // in this edit and not saved yet is still typed.
+                const fixed = stored !== undefined && order.status !== 'DRAFT';
                 const discount =
                   price?.discountAmount && new Decimal(price.discountAmount).gt(0)
                     ? price.discountAmount
@@ -509,7 +513,7 @@ export function OrderProducts({
                       </TableCell>
                     )}
                     <TableCell className={editable ? UNIT_FIELD : undefined}>
-                      {editable && !line.expiryBarcode ? (
+                      {editable && !fixed && !line.expiryBarcode ? (
                         <UnitSelect
                           productId={line.productId}
                           unitId={line.unitId}
@@ -521,7 +525,7 @@ export function OrderProducts({
                       )}
                     </TableCell>
                     <TableCell className={cn('text-right', GROUP_START)}>
-                      {editable ? (
+                      {editable && !fixed ? (
                         <Input
                           aria-label={`${t('sales.order.qty')}: ${line.name}`}
                           aria-invalid={badQty || undefined}
@@ -577,6 +581,7 @@ export function OrderProducts({
                                 unit: stored.baseUnitName,
                               })}
                             </div>
+                            <PickDiff line={stored} picked={stored.qtyPicked} />
                             {stored.pickBinCode ? (
                               <div className="font-mono text-xs text-muted-foreground">
                                 {stored.pickBinCode}
