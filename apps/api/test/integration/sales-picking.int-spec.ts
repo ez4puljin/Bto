@@ -413,6 +413,28 @@ describe('sales picking by warehouse', () => {
     expect(await onHand(beer.id)).toEqual([{ wh: 'PKB', bin: 'B-01-01', on_hand: '48.000' }]);
   });
 
+  it('picks and sells more than the shelves hold, with no shelf named (owner 2026-12-08)', async () => {
+    const orders = salesApi(app, admin);
+    const draft = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(cola), qty: '5' }], { pipelineId: pipeline.id }),
+    );
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    const order = await detail(keeperA, draft.id);
+    const before = await onHand(cola.id);
+    // 500 counted, no shelf named: the lack is adjusted in where it is picked from.
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: order.lines[0]?.id, qty: '500', binId: 0 }],
+    }).expect(200);
+    expect((await detail(admin, draft.id)).lines[0]).toMatchObject({ qtyPicked: '500' });
+    const sold = (await move(admin, draft.id, 'Борлуулалт').expect(200)).body as {
+      order: OrderJson;
+    };
+    expect(['DELIVERED', 'INVOICED']).toContain(sold.order.status);
+    // Nothing went below zero and the shelves are as they were: all 500 left with the sale.
+    expect(await onHand(cola.id)).toEqual(before);
+  });
+
   it("keeps every keeper's change when they pick at once and refuses a save over a newer change", async () => {
     const orders = salesApi(app, admin);
     const body = orderBody(
