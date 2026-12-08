@@ -39,6 +39,7 @@ import {
   readOrderFilters,
   writeOrderFilters,
 } from './order-filters';
+import { OrderFinder } from './order-finder';
 import { OrderPanel } from './order-panel';
 import { type PanelTab, parsePanelTab } from './order-panel-tabs';
 import {
@@ -366,6 +367,7 @@ export function SalesWorkPage() {
                   setMany({ q: event.target.value.trim() || null });
                 }}
               />
+              <OrderFinder onOpen={(id) => openOrder(id)} />
               <OrderFilterMenu
                 filters={filters}
                 onChange={(next) => edit((previous) => writeOrderFilters(previous, next))}
