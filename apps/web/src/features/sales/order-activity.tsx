@@ -67,7 +67,12 @@ export function OrderActivity({ order, limit }: { order: SalesOrder; limit?: num
         key: `change:${change.version}`,
         at: Date.parse(change.createdAt),
         actor: change.actorName,
-        text: t('sales.panel.activity.edited', { version: change.version }),
+        // Owner 2026-12-08: the picked counts confirmed and taken back are in the history too.
+        text: change.lines.every((line) => line.kind === 'PICKED')
+          ? t('sales.panel.activity.picked')
+          : change.lines.every((line) => line.kind === 'UNPICKED')
+            ? t('sales.panel.activity.unpicked')
+            : t('sales.panel.activity.edited', { version: change.version }),
         rows: [
           ...change.fields.map((row) =>
             t('sales.panel.activity.fieldChanged', {
@@ -80,6 +85,16 @@ export function OrderActivity({ order, limit }: { order: SalesOrder; limit?: num
             const name = `${line.productName} (${line.unitName})`;
             if (line.kind === 'ADDED') {
               return t('sales.panel.activity.lineAdded', { name, qty: line.qtyAfter ?? none });
+            }
+            if (line.kind === 'PICKED') {
+              return t('sales.panel.activity.linePicked', {
+                name,
+                ordered: line.qtyBefore ?? none,
+                qty: line.qtyAfter ?? none,
+              });
+            }
+            if (line.kind === 'UNPICKED') {
+              return t('sales.panel.activity.lineUnpicked', { name, qty: line.qtyBefore ?? none });
             }
             if (line.kind === 'REMOVED') {
               return t('sales.panel.activity.lineRemoved', { name, qty: line.qtyBefore ?? none });
