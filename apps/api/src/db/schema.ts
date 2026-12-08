@@ -94,6 +94,7 @@ export {
   purchaseOrderLoadLines,
   purchaseOrderLoads,
   productNeverOrder,
+  procurementBuyers,
   purchaseOrders,
   purchaseOrderSkips,
   purchaseOrderSuppliers,

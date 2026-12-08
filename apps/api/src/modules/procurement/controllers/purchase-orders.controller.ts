@@ -41,15 +41,21 @@ import {
   GridQueryDto,
   GridRowDto,
   GridSaveResultDto,
+  HandoverDto,
+  HandoverResultDto,
   HistoryPageDto,
   HistoryQueryDto,
   InvoiceCheckDto,
+  LiveStockQueryDto,
+  LiveStockRowDto,
   LoadLinesPageDto,
   LoadLinesQueryDto,
   MoveSupplierDto,
   OrdererCandidateDto,
+  OrdererCandidatesQueryDto,
   PrintDto,
   PrintQueryDto,
+  ProcurementBuyerDto,
   PurchaseOrderDetailDto,
   PurchaseOrderListQueryDto,
   PurchaseOrderPageDto,
@@ -61,6 +67,7 @@ import {
   SetDeliveryDto,
   SetLoadLinesDto,
   SetOrdererDto,
+  StockUrgencyDto,
   SupplierCandidatePageDto,
   SupplierOrdererDto,
   SupplierTruckPlanDto,
@@ -82,6 +89,7 @@ import {
   PurchaseOrdersService,
 } from '../services/purchase-orders.service';
 import { SupplierOrderersService } from '../services/supplier-orderers.service';
+import type { StockUrgency } from '../services/reorder-control.service';
 import { COSTS, EDIT, MANAGE, PRICES, READ } from '../services/support';
 
 const decimal = (value: string | null) => (value === null ? null : new Decimal(value));
@@ -122,15 +130,28 @@ function toDetailDto(order: PurchaseOrderDetail): PurchaseOrderDetailDto {
       id: load.id,
       truckId: load.truckId,
       truckName: load.truckName,
+      trip: load.trip,
       plate: load.plate,
       capacityKg: fixed(load.capacityKg),
       truckActive: load.truckActive,
+      kg: load.kg.toFixed(),
+      unweighted: load.unweighted,
       note: load.note,
       items: load.items.map((item) => ({ ...item, qty: item.qty.toFixed() })),
       days: load.days.map(dayPlanDto),
     })),
   };
 }
+
+const urgencyDto = (urgency: StockUrgency | null): StockUrgencyDto | null =>
+  urgency === null
+    ? null
+    : {
+        status: urgency.status,
+        available: urgency.available.toFixed(),
+        daily: urgency.daily.toFixed(),
+        daysLeft: fixed(urgency.daysLeft),
+      };
 
 const dayPlanDto = (plan: TruckDayPlan): TruckDayPlanDto => ({
   date: plan.date,
@@ -169,6 +190,23 @@ function toRowDto(row: GridRow, withPrices: boolean, withCosts: boolean): GridRo
       lastMonth: row.sales.lastMonth.toFixed(),
       sameMonthLastYear: row.sales.sameMonthLastYear.toFixed(),
     },
+    months: row.months.map((month) => ({ month: month.month, qty: month.qty.toFixed() })),
+    stock: { available: row.stock.available.toFixed(), hall: row.stock.hall.toFixed() },
+    suggestion: row.suggestion
+      ? {
+          qty: row.suggestion.qty.toFixed(),
+          unitId: row.suggestion.unitId,
+          unitName: row.suggestion.unitName,
+          factor: fixed(row.suggestion.factor),
+          base: row.suggestion.base.toFixed(),
+          targetDays: row.suggestion.targetDays,
+          available: row.suggestion.available.toFixed(),
+          onTheWay: row.suggestion.onTheWay.toFixed(),
+          daily: row.suggestion.daily.toFixed(),
+          daysLeft: fixed(row.suggestion.daysLeft),
+          status: row.suggestion.status,
+        }
+      : null,
     ...(withPrices
       ? { lastBasePrice: money(row.lastBasePrice), lastPriceDate: row.lastPriceDate }
       : {}),
@@ -338,6 +376,7 @@ export class PurchaseOrdersController {
       q: query.q,
       supplierId: query.supplierId,
       unassigned: query.unassigned === 'true',
+      sort: query.sort,
       cursor: query.cursor,
       limit: query.limit,
     });
@@ -350,6 +389,7 @@ export class PurchaseOrdersController {
         unitWeightKg: fixed(line.unitWeightKg),
         loads: line.loads.map((load) => ({ loadId: load.loadId, qty: load.qty.toFixed() })),
         remaining: line.remaining.toFixed(),
+        urgency: urgencyDto(line.urgency),
       })),
     };
   }
@@ -402,6 +442,20 @@ export class PurchaseOrdersController {
         ...(body.note === undefined ? {} : { note: body.note }),
       }),
     );
+  }
+
+  /** «Нөөц» read live for the rows a page shows (ADR-0308); declared before `:id`. */
+  @Get('live-stock')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: [LiveStockRowDto] })
+  async liveStock(@Query() query: LiveStockQueryDto): Promise<LiveStockRowDto[]> {
+    const ids = [...new Set(query.productIds.split(',').map((id) => Number.parseInt(id, 10)))];
+    const stock = await this.grid.liveStock(ids);
+    return [...stock].map(([productId, row]) => ({
+      productId,
+      available: row.available.toFixed(),
+      hall: row.hall.toFixed(),
+    }));
   }
 
   @Get(':id')
@@ -531,7 +585,13 @@ export class PurchaseOrdersController {
     @Param('supplierId', ParseIntPipe) supplierId: number,
     @Query() query: SupplierTruckPlanQueryDto,
   ): Promise<SupplierTruckPlanDto> {
-    const plan = await this.loads.truckPlan(id, supplierId, query.truckId, query.date ?? null);
+    const plan = await this.loads.truckPlan(
+      id,
+      supplierId,
+      query.truckId,
+      query.date ?? null,
+      query.loadId ?? null,
+    );
     return {
       ...dayPlanDto(plan),
       truckId: plan.truckId,
@@ -553,7 +613,7 @@ export class PurchaseOrdersController {
     @Param('supplierId', ParseIntPipe) supplierId: number,
     @Body() body: PlaceSupplierDto,
   ): Promise<PurchaseOrderDetailDto> {
-    await this.loads.placeSupplier(ctx, id, supplierId, body.truckId);
+    await this.loads.placeSupplier(ctx, id, supplierId, body.truckId, body.loadId ?? null);
     return toDetailDto(await this.orders.get(ctx, id));
   }
 
@@ -858,8 +918,46 @@ export class SupplierOrderersController {
   @Get('orderer-candidates')
   @RequirePermission(READ)
   @ApiOkResponse({ type: [OrdererCandidateDto] })
-  candidates(): Promise<OrdererCandidateDto[]> {
-    return this.orderers.candidates();
+  candidates(@Query() query: OrdererCandidatesQueryDto): Promise<OrdererCandidateDto[]> {
+    return this.orderers.candidates(query.all === 'true');
+  }
+
+  /** «Захиалагч ажилтан» (ADR-0308): the list a supplier's orderer is chosen from. */
+  @Get('buyers')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: [ProcurementBuyerDto] })
+  buyers(): Promise<ProcurementBuyerDto[]> {
+    return this.orderers.buyers();
+  }
+
+  @Put('buyers/:userId')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: [ProcurementBuyerDto] })
+  addBuyer(
+    @CurrentUser() ctx: AuthContext,
+    @Param('userId', ParseIntPipe) userId: number,
+  ): Promise<ProcurementBuyerDto[]> {
+    return this.orderers.addBuyer(ctx, userId);
+  }
+
+  @Delete('buyers/:userId')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: [ProcurementBuyerDto] })
+  removeBuyer(
+    @CurrentUser() ctx: AuthContext,
+    @Param('userId', ParseIntPipe) userId: number,
+  ): Promise<ProcurementBuyerDto[]> {
+    return this.orderers.removeBuyer(ctx, userId);
+  }
+
+  /** Every supplier of a leaving orderer to another staff member at once (ADR-0308). */
+  @Post('buyers/handover')
+  @HttpCode(200)
+  @RequirePermission(MANAGE)
+  @Idempotent()
+  @ApiOkResponse({ type: HandoverResultDto })
+  handover(@CurrentUser() ctx: AuthContext, @Body() body: HandoverDto): Promise<HandoverResultDto> {
+    return this.orderers.handover(ctx, body.fromUserId, body.toUserId);
   }
 
   @Get('supplier-orderers/:supplierId')

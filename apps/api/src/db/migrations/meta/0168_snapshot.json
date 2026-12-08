@@ -1,6 +1,6 @@
 {
-  "id": "8e76cdaa-1248-4c55-a2af-b1a3c61a0f58",
-  "prevId": "0f80a120-1c2d-491d-b07b-c302a5241c7f",
+  "id": "93c063af-8534-4b2a-b88b-eea9852c5a83",
+  "prevId": "6853fec5-80d4-4d0d-8d71-0469c3afed61",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -38632,6 +38632,65 @@
       },
       "isRLSEnabled": false
     },
+    "public.procurement_buyers": {
+      "name": "procurement_buyers",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "procurement_buyers_user_id_users_id_fk": {
+          "name": "procurement_buyers_user_id_users_id_fk",
+          "tableFrom": "procurement_buyers",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "procurement_buyers_created_by_users_id_fk": {
+          "name": "procurement_buyers_created_by_users_id_fk",
+          "tableFrom": "procurement_buyers",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.product_barcodes": {
       "name": "product_barcodes",
       "schema": "",
@@ -40530,6 +40589,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "trip": {
+          "name": "trip",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "note": {
           "name": "note",
           "type": "text",
@@ -40594,17 +40660,22 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "purchase_order_loads_key": {
-          "name": "purchase_order_loads_key",
+        "purchase_order_loads_trip_key": {
+          "name": "purchase_order_loads_trip_key",
           "nullsNotDistinct": false,
           "columns": [
             "order_id",
-            "truck_id"
+            "truck_id",
+            "trip"
           ]
         }
       },
       "policies": {},
       "checkConstraints": {
+        "purchase_order_loads_trip": {
+          "name": "purchase_order_loads_trip",
+          "value": "\"purchase_order_loads\".\"trip\" BETWEEN 1 AND 20"
+        },
         "purchase_order_loads_note": {
           "name": "purchase_order_loads_note",
           "value": "\"purchase_order_loads\".\"note\" IS NULL OR length(\"purchase_order_loads\".\"note\") BETWEEN 1 AND 300"

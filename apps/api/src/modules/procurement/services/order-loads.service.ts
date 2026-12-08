@@ -18,6 +18,7 @@ import {
   trucks,
 } from '../schema';
 import { assertManage, lockOrderSupplier } from './support';
+import { ReorderControlService, type StockUrgency } from './reorder-control.service';
 
 export interface Truck {
   id: number;
@@ -70,11 +71,16 @@ export interface OrderLoad {
   orderId: number;
   truckId: number;
   truckName: string;
+  /** The truck's trip on this order, 1, 2, … (ADR-0308). */
+  trip: number;
   plate: string | null;
   capacityKg: Decimal | null;
   /** The truck was deactivated meanwhile; the load keeps its name. */
   truckActive: boolean;
   note: string | null;
+  /** What this load itself carries, kg (ADR-0308), and its products without a weight. */
+  kg: Decimal;
+  unweighted: number;
   items: OrderLoadItem[];
   /** The truck's planned weight on each delivery day of the suppliers riding on it (ADR-0259). */
   days: TruckDayPlan[];
@@ -92,6 +98,8 @@ export interface LoadLinesQuery {
   supplierId?: number;
   /** Only lines with something still off every truck. */
   unassigned?: boolean;
+  /** URGENCY (ADR-0308): «Дууссан» first, then «Дуусаж буй» by days left, then the rest. */
+  sort?: 'NAME' | 'URGENCY';
   cursor?: string;
   limit?: number;
 }
@@ -112,6 +120,8 @@ export interface LoadLineView {
   unitWeightKg: Decimal | null;
   loads: { loadId: number; qty: Decimal }[];
   remaining: Decimal;
+  /** How urgently the shelves need it now (ADR-0308). */
+  urgency: StockUrgency | null;
 }
 
 export interface LoadLinesPage {
@@ -122,6 +132,20 @@ export interface LoadLinesPage {
 
 /** Load lines read per page at most. */
 export const LOAD_LINES_PAGE = 200;
+const URGENCY_RANK = { OUT: 0, LOW: 1, OK: 2 } as const;
+
+/** «Дууссан» first, then «Дуусаж буй» by fewest days left (none last), then the rest (ADR-0308). */
+function byUrgency(a: StockUrgency | null, b: StockUrgency | null): number {
+  const rank = URGENCY_RANK[a?.status ?? 'OK'] - URGENCY_RANK[b?.status ?? 'OK'];
+  if (rank !== 0) return rank;
+  if (a?.status !== 'LOW' || b?.status !== 'LOW') return 0;
+  if (a.daysLeft === null) return b.daysLeft === null ? 0 : 1;
+  if (b.daysLeft === null) return -1;
+  return a.daysLeft.comparedTo(b.daysLeft);
+}
+
+/** Trips of one truck on one order at most (ADR-0308; the table's check). */
+const MAX_TRIPS = 20;
 /** Lines written in one call at most. */
 const MAX_LOAD_CHANGES = 500;
 
@@ -140,6 +164,7 @@ export class OrderLoadsService {
     private readonly catalog: CatalogService,
     private readonly units: UnitConversionService,
     private readonly suppliers: SuppliersService,
+    private readonly reorder: ReorderControlService,
   ) {}
 
   async trucks(includeInactive = false, executor: Db | Tx = this.db): Promise<Truck[]> {
@@ -229,6 +254,7 @@ export class OrderLoadsService {
         qty: purchaseOrderLoadLines.qty,
         supplierId: purchaseOrderSuppliers.supplierId,
         productId: purchaseOrderLines.productId,
+        factor: purchaseOrderLines.factorSnapshot,
         expectedDeliveryAt: purchaseOrderSuppliers.expectedDeliveryAt,
       })
       .from(purchaseOrderLoadLines)
@@ -265,11 +291,24 @@ export class OrderLoadsService {
       }
       days.set(load.id, plans);
     }
+    const own = new Map<number, { kg: Decimal; unweighted: number }>();
+    for (const { load } of rows) {
+      own.set(
+        load.id,
+        await this.weigh(
+          items.filter((item) => item.loadId === load.id),
+          executor,
+        ),
+      );
+    }
     return rows.map(({ load, truck }) => ({
       id: load.id,
       orderId: load.orderId,
       truckId: load.truckId,
       truckName: truck.name,
+      trip: load.trip,
+      kg: own.get(load.id)?.kg ?? new Decimal(0),
+      unweighted: own.get(load.id)?.unweighted ?? 0,
       plate: truck.plate,
       capacityKg: truck.capacityKg,
       truckActive: truck.isActive,
@@ -296,6 +335,7 @@ export class OrderLoadsService {
     supplierId: number,
     truckId: number,
     date: string | null,
+    loadId: number | null = null,
   ): Promise<SupplierTruckPlan> {
     const [truck] = await this.db.select().from(trucks).where(eq(trucks.id, truckId));
     if (!truck) throw notFound('truck', truckId);
@@ -309,7 +349,7 @@ export class OrderLoadsService {
         ),
       );
     if (!row) throw notFound('purchase order supplier', supplierId);
-    const projected = await this.projection(this.db, orderId, row.id, truckId);
+    const projected = await this.projection(this.db, orderId, row.id, truckId, loadId);
     const others = (await this.dayLines(this.db, truckId, date, orderId)).filter(
       (line) => line.orderSupplierId !== row.id,
     );
@@ -338,6 +378,7 @@ export class OrderLoadsService {
     orderId: number,
     supplierId: number,
     truckId: number,
+    wantedLoadId: number | null = null,
   ): Promise<void> {
     assertManage(ctx);
     return inTransaction(this.db, async (tx) => {
@@ -345,13 +386,21 @@ export class OrderLoadsService {
       assertLive(order.archivedAt, orderId);
       const [truck] = await tx.select().from(trucks).where(eq(trucks.id, truckId));
       if (!truck || !truck.isActive) throw notFound('truck', truckId);
+      // A trip named by its load (ADR-0308); else the truck's first trip on the order.
       let [load] = await tx
         .select()
         .from(purchaseOrderLoads)
         .where(
-          and(eq(purchaseOrderLoads.orderId, orderId), eq(purchaseOrderLoads.truckId, truckId)),
+          and(
+            eq(purchaseOrderLoads.orderId, orderId),
+            eq(purchaseOrderLoads.truckId, truckId),
+            wantedLoadId === null ? undefined : eq(purchaseOrderLoads.id, wantedLoadId),
+          ),
         )
+        .orderBy(asc(purchaseOrderLoads.trip))
+        .limit(1)
         .for('update');
+      if (!load && wantedLoadId !== null) throw notFound('purchase order load', wantedLoadId);
       if (!load) {
         [load] = await tx
           .insert(purchaseOrderLoads)
@@ -415,6 +464,7 @@ export class OrderLoadsService {
     orderId: number,
     orderSupplierId: number,
     truckId: number,
+    loadId: number | null = null,
   ): Promise<{ lineId: number; productId: number; qty: Decimal; factor: Decimal }[]> {
     const lines = await executor
       .select()
@@ -424,7 +474,15 @@ export class OrderLoadsService {
     const [load] = await executor
       .select({ id: purchaseOrderLoads.id })
       .from(purchaseOrderLoads)
-      .where(and(eq(purchaseOrderLoads.orderId, orderId), eq(purchaseOrderLoads.truckId, truckId)));
+      .where(
+        and(
+          eq(purchaseOrderLoads.orderId, orderId),
+          eq(purchaseOrderLoads.truckId, truckId),
+          loadId === null ? undefined : eq(purchaseOrderLoads.id, loadId),
+        ),
+      )
+      .orderBy(asc(purchaseOrderLoads.trip))
+      .limit(1);
     const rows = await executor
       .select({
         lineId: purchaseOrderLoadLines.lineId,
@@ -571,6 +629,9 @@ export class OrderLoadsService {
     const units = await this.units.describe([
       ...new Set(rows.map((row) => row.line.productUnitId)),
     ]);
+    const urgency = await this.reorder.urgencyOf([
+      ...new Set(rows.map((row) => row.line.productId)),
+    ]);
     const needle = query.q?.trim().toLowerCase() ?? '';
     const all = rows
       .map(({ line, supplierId }): LoadLineView => {
@@ -594,6 +655,7 @@ export class OrderLoadsService {
           unitWeightKg: weight ? weight.times(line.factorSnapshot) : null,
           loads: onLoads,
           remaining: Decimal.max(line.qty.minus(sum), 0),
+          urgency: urgency.get(line.productId) ?? null,
         };
       })
       .filter((view) => !query.unassigned || !view.remaining.isZero())
@@ -606,6 +668,7 @@ export class OrderLoadsService {
       )
       .sort(
         (a, b) =>
+          (query.sort === 'URGENCY' ? byUrgency(a.urgency, b.urgency) : 0) ||
           a.supplierName.localeCompare(b.supplierName) ||
           a.productName.localeCompare(b.productName),
       );
@@ -619,30 +682,36 @@ export class OrderLoadsService {
     };
   }
 
-  /** Names a truck on the order: one load per truck per order; the order must not be archived. */
+  /**
+   * Names a truck on the order; the order must not be archived. A truck already on it gets its next
+   * trip (ADR-0308: it unloads and goes back for the rest), up to 20.
+   */
   addLoad(ctx: AuthContext, orderId: number, truckId: number, note: string | null): Promise<void> {
     assertManage(ctx);
     return inTransaction(this.db, async (tx) => {
       const order = await this.lockLiveOrder(tx, orderId);
       const [truck] = await tx.select().from(trucks).where(eq(trucks.id, truckId));
       if (!truck || !truck.isActive) throw notFound('truck', truckId);
-      const [exists] = await tx
-        .select({ id: purchaseOrderLoads.id })
+      const trips = await tx
+        .select({ trip: purchaseOrderLoads.trip })
         .from(purchaseOrderLoads)
         .where(
           and(eq(purchaseOrderLoads.orderId, orderId), eq(purchaseOrderLoads.truckId, truckId)),
         );
-      if (exists) throw invalid('truckId', 'unique', 'this truck is already on the order');
+      const trip = trips.reduce((max, row) => Math.max(max, row.trip), 0) + 1;
+      if (trip > MAX_TRIPS) {
+        throw invalid('truckId', 'max', `at most ${MAX_TRIPS} trips of one truck per order`);
+      }
       const [row] = await tx
         .insert(purchaseOrderLoads)
-        .values({ orderId, truckId, note, createdBy: actorUserId(ctx) })
+        .values({ orderId, truckId, trip, note, createdBy: actorUserId(ctx) })
         .returning();
       if (!row) throw new Error('load insert returned nothing');
       await this.audit.record(tx, ctx, {
         action: 'LOAD_ADD',
         entity: 'purchase_orders',
         entityId: order.id,
-        after: { loadId: row.id, truckId, truckName: truck.name, note },
+        after: { loadId: row.id, truckId, truckName: truck.name, trip, note },
       });
     });
   }

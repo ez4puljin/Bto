@@ -41,6 +41,10 @@ export type InvoiceCheckLine = Schemas['PurchaseOrderInvoiceCheckLine'];
 export type SupplierCandidate = Schemas['PurchaseOrderSupplierCandidate'];
 export type TruckDayPlan = Schemas['TruckDayPlan'];
 export type SupplierTruckPlan = Schemas['SupplierTruckPlan'];
+export type ProcurementBuyer = Schemas['ProcurementBuyer'];
+export type GridSuggestion = Schemas['PurchaseOrderGridSuggestion'];
+export type LiveStockRow = Schemas['PurchaseOrderLiveStockRow'];
+export type StockUrgency = Schemas['StockUrgency'];
 export type GridFilter = 'ALL' | 'ORDERED' | 'BELOW_MIN';
 
 /** A supplier's statuses inside an order, in their order (ADR-0115, ADR-0118). */
@@ -55,6 +59,8 @@ export const KEYS = {
   trucks: ['procurement', 'trucks'] as const,
   invoiceChecks: ['procurement', 'invoice-checks'] as const,
   candidates: ['procurement', 'orderer-candidates'] as const,
+  buyers: ['procurement', 'buyers'] as const,
+  liveStock: ['procurement', 'live-stock'] as const,
   supplierCandidates: ['procurement', 'supplier-candidates'] as const,
 };
 
@@ -504,15 +510,18 @@ export function usePurchaseOrderMutations() {
         id,
         supplierId,
         truckId,
+        loadId,
       }: {
         id: number;
         supplierId: number;
         truckId: number;
+        /** The trip of that truck on this order (ADR-0308). */
+        loadId?: number;
       }) =>
         unwrap(
           await api.PUT('/api/v1/purchase-orders/{id}/suppliers/{supplierId}/truck', {
             params: { path: { id, supplierId } },
-            body: { truckId },
+            body: { truckId, ...(loadId === undefined ? {} : { loadId }) },
           }),
         ),
       onSuccess: async (order) => {
@@ -547,14 +556,22 @@ export function useSupplierCandidates(enabled = true) {
   });
 }
 
-/** Staff who may be named a supplier's orderer. */
-export function useOrdererCandidates(enabled: boolean) {
+/**
+ * Staff who may be named a supplier's orderer: «Захиалагч ажилтан» when that list has anyone
+ * (ADR-0308); `all`: every holder of the right to type quantities (the list's «Нэмэх»).
+ */
+export function useOrdererCandidates(enabled: boolean, all = false) {
   const api = useApiClient();
   return useQuery({
-    queryKey: KEYS.candidates,
+    queryKey: [...KEYS.candidates, all ? 'all' : 'listed'],
     enabled,
     queryFn: async ({ signal }) =>
-      unwrap(await api.GET('/api/v1/procurement/orderer-candidates', { signal })),
+      unwrap(
+        await api.GET('/api/v1/procurement/orderer-candidates', {
+          params: { query: all ? { all: 'true' } : {} },
+          signal,
+        }),
+      ),
   });
 }
 
@@ -617,17 +634,22 @@ export function useSupplierTruckPlan(
   supplierId: number,
   truckId: number | undefined,
   date: string | undefined,
+  loadId?: number,
 ) {
   const api = useApiClient();
   return useQuery({
-    queryKey: [...KEYS.orders, 'truck-plan', orderId, supplierId, truckId, date],
+    queryKey: [...KEYS.orders, 'truck-plan', orderId, supplierId, truckId, date, loadId],
     enabled: truckId !== undefined,
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/purchase-orders/{id}/suppliers/{supplierId}/truck-plan', {
           params: {
             path: { id: orderId, supplierId },
-            query: { truckId: truckId ?? 0, ...(date ? { date } : {}) },
+            query: {
+              truckId: truckId ?? 0,
+              ...(date ? { date } : {}),
+              ...(loadId === undefined ? {} : { loadId }),
+            },
           },
           signal,
         }),
@@ -664,7 +686,7 @@ export function useUpdateTruck() {
  */
 export function useLoadLines(
   id: number,
-  query: { q?: string; supplierId?: number; unassigned?: boolean },
+  query: { q?: string; supplierId?: number; unassigned?: boolean; urgent?: boolean },
   enabled = true,
 ) {
   const api = useApiClient();
@@ -682,6 +704,7 @@ export function useLoadLines(
               q: query.q || undefined,
               supplierId: query.supplierId,
               unassigned: query.unassigned ? 'true' : undefined,
+              sort: query.urgent ? 'URGENCY' : undefined,
               cursor: pageParam,
               limit: 200,
             },
@@ -747,6 +770,85 @@ export function useCreateTruck() {
       unwrap(await api.POST('/api/v1/procurement/trucks', { body })),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: KEYS.trucks });
+    },
+  });
+}
+
+/** «Захиалагч ажилтан» (ADR-0308): the staff a supplier's orderer is chosen from. */
+export function useProcurementBuyers(enabled = true) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.buyers,
+    enabled,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/procurement/buyers', { signal })),
+  });
+}
+
+/** Adding to and taking off the list, and «Шилжүүлэх» of a leaving orderer's suppliers. */
+export function useBuyerMutations() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  const changed = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: KEYS.buyers }),
+      queryClient.invalidateQueries({ queryKey: KEYS.candidates }),
+      queryClient.invalidateQueries({ queryKey: KEYS.orderers }),
+      queryClient.invalidateQueries({ queryKey: KEYS.orders }),
+    ]);
+  };
+  return {
+    add: useMutation({
+      mutationFn: async (userId: number) =>
+        unwrap(
+          await api.PUT('/api/v1/procurement/buyers/{userId}', {
+            params: { path: { userId } },
+          }),
+        ),
+      onSuccess: changed,
+    }),
+    remove: useMutation({
+      mutationFn: async (userId: number) =>
+        unwrap(
+          await api.DELETE('/api/v1/procurement/buyers/{userId}', {
+            params: { path: { userId } },
+          }),
+        ),
+      onSuccess: changed,
+    }),
+    handover: useMutation({
+      mutationFn: async ({ key, ...body }: Keyed<{ fromUserId: number; toUserId: number }>) =>
+        unwrap(
+          await api.POST('/api/v1/procurement/buyers/handover', {
+            params: { header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: changed,
+    }),
+  };
+}
+
+/**
+ * «Нөөц» read live (ADR-0308): the home warehouse's available and the supermarket's, for the rows
+ * shown, again every 15 seconds while the page is visible.
+ */
+export function useLiveStock(productIds: readonly number[]) {
+  const api = useApiClient();
+  const ids = [...new Set(productIds)].sort((a, b) => a - b).slice(0, 500);
+  return useQuery({
+    queryKey: [...KEYS.liveStock, ids.join(',')],
+    enabled: ids.length > 0,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const rows = unwrap(
+        await api.GET('/api/v1/purchase-orders/live-stock', {
+          params: { query: { productIds: ids.join(',') } },
+          signal,
+        }),
+      );
+      return new Map(rows.map((row) => [row.productId, row]));
     },
   });
 }

@@ -967,6 +967,7 @@ describe('purchase orders and receiving', () => {
     type LoadJson = {
       id: number;
       truckId: number;
+      trip: number;
       truckActive: boolean;
       items: { lineId: number; supplierId: number; productId: number; qty: string }[];
     };
@@ -987,7 +988,6 @@ describe('purchase orders and receiving', () => {
     ]).expect(200);
     await save(manager, created.id, supplierB, [ordered(soap, '6')]).expect(200);
 
-    // One load per truck per order.
     const withLoad = (
       await http()
         .post(`/api/v1/purchase-orders/${created.id}/loads`)
@@ -997,13 +997,25 @@ describe('purchase orders and receiving', () => {
         .expect(200)
     ).body as LoadedOrder;
     expect(withLoad.loads).toHaveLength(1);
+    expect(withLoad.loads[0]).toMatchObject({ trip: 1, kg: '0', unweighted: 0 });
     const loadId = withLoad.loads[0]?.id ?? 0;
+    // The same truck again is its second trip on the order (ADR-0308); taken off again here.
+    const twice = (
+      await http()
+        .post(`/api/v1/purchase-orders/${created.id}/loads`)
+        .set(bearer(manager))
+        .set(idempotency())
+        .send({ truckId: truck.id })
+        .expect(200)
+    ).body as LoadedOrder;
+    expect(twice.loads.map((load) => [load.truckId, load.trip])).toEqual([
+      [truck.id, 1],
+      [truck.id, 2],
+    ]);
     await http()
-      .post(`/api/v1/purchase-orders/${created.id}/loads`)
+      .delete(`/api/v1/purchase-orders/${created.id}/loads/${twice.loads[1]?.id ?? 0}`)
       .set(bearer(manager))
-      .set(idempotency())
-      .send({ truckId: truck.id })
-      .expect(422);
+      .expect(200);
     const other = (
       await http()
         .post(`/api/v1/purchase-orders/${created.id}/loads`)
@@ -1107,6 +1119,18 @@ describe('purchase orders and receiving', () => {
       ).total,
     ).toBe(0);
 
+    // «Яаралтай нь эхэнд» (ADR-0308): every line carries its urgency; OUT and LOW come first.
+    const urgent = (
+      await http()
+        .get(`/api/v1/purchase-orders/${created.id}/load-lines?sort=URGENCY`)
+        .set(bearer(orderer))
+        .expect(200)
+    ).body as { data: { productId: number; urgency: { status: string } | null }[] };
+    expect(urgent.data).toHaveLength(3);
+    const rank = (status: string | undefined) => (status === 'OUT' ? 0 : status === 'LOW' ? 1 : 2);
+    const ranks = urgent.data.map((line) => rank(line.urgency?.status));
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+
     // Taking a truck off frees what rode on it; a deactivated truck keeps its name on the order.
     await http()
       .patch(`/api/v1/procurement/trucks/${second.id}`)
@@ -1148,5 +1172,116 @@ describe('purchase orders and receiving', () => {
           .expect(200)
       ).body,
     ).toEqual([]);
+  });
+
+  it('keeps the orderer list, hands every supplier of a leaver over and reads live stock (ADR-0308)', async () => {
+    const staff = async () => {
+      const user = await seedUser(app, { roles: ['WAREHOUSE'] });
+      await login(app, user);
+      return user.id;
+    };
+    const heirId = await staff();
+    const outsiderId = await staff();
+    const candidates = async (all = false) =>
+      (
+        (
+          await http()
+            .get(`/api/v1/procurement/orderer-candidates${all ? '?all=true' : ''}`)
+            .set(bearer(orderer))
+            .expect(200)
+        ).body as { id: number }[]
+      ).map((row) => row.id);
+    // An empty list offers every holder of the right.
+    expect(await candidates()).toEqual(expect.arrayContaining([ordererId, heirId, outsiderId]));
+
+    await http().put(`/api/v1/procurement/buyers/${ordererId}`).set(bearer(orderer)).expect(403);
+    await http().put(`/api/v1/procurement/buyers/${ordererId}`).set(bearer(manager)).expect(200);
+    const listed = (
+      await http().put(`/api/v1/procurement/buyers/${heirId}`).set(bearer(manager)).expect(200)
+    ).body as { userId: number; supplierCount: number; canOrder: boolean }[];
+    expect(listed.find((row) => row.userId === ordererId)).toMatchObject({ canOrder: true });
+    expect(listed.find((row) => row.userId === ordererId)?.supplierCount).toBeGreaterThan(0);
+    // Now only the listed people; «all» still reaches everyone.
+    expect((await candidates()).sort((a, b) => a - b)).toEqual(
+      [ordererId, heirId].sort((a, b) => a - b),
+    );
+    expect(await candidates(true)).toEqual(expect.arrayContaining([outsiderId]));
+
+    // A person who still orders cannot leave the list; the handover moves every supplier at once.
+    const refused = await http()
+      .delete(`/api/v1/procurement/buyers/${ordererId}`)
+      .set(bearer(manager))
+      .expect(409);
+    expect((refused.body as { code: string }).code).toBe('PO_BUYER_HAS_SUPPLIERS');
+    const moved = (
+      await http()
+        .post('/api/v1/procurement/buyers/handover')
+        .set(bearer(manager))
+        .set(idempotency())
+        .send({ fromUserId: ordererId, toUserId: heirId })
+        .expect(200)
+    ).body as { moved: number };
+    expect(moved.moved).toBeGreaterThan(0);
+    expect(
+      (
+        (
+          await http()
+            .get(`/api/v1/procurement/supplier-orderers/${supplierA}`)
+            .set(bearer(orderer))
+            .expect(200)
+        ).body as { userId: number | null }
+      ).userId,
+    ).toBe(heirId);
+    const history = await sql.query<{ user_id: string }>(
+      'SELECT user_id::text FROM supplier_orderer_history WHERE supplier_id = $1 ORDER BY id DESC LIMIT 1',
+      [supplierA],
+    );
+    expect(history.rows[0]?.user_id).toBe(String(heirId));
+    const after = (await http().get('/api/v1/procurement/buyers').set(bearer(orderer)).expect(200))
+      .body as { userId: number }[];
+    expect(after.map((row) => row.userId)).toEqual([heirId]);
+
+    // Back as it was for the other cases: supplier A's own orderer, an empty list.
+    await http()
+      .post('/api/v1/procurement/buyers/handover')
+      .set(bearer(manager))
+      .set(idempotency())
+      .send({ fromUserId: heirId, toUserId: ordererId })
+      .expect(200);
+    await http().delete(`/api/v1/procurement/buyers/${ordererId}`).set(bearer(manager)).expect(409);
+    await sql.query('DELETE FROM procurement_buyers');
+
+    // «Нөөц» live: the home warehouse's available stock and the halls'; the grid says the same,
+    // with twelve months of outflow and a suggestion.
+    const created = (
+      await http()
+        .post('/api/v1/purchase-orders')
+        .set(bearer(manager))
+        .set(idempotency())
+        .send({ supplierIds: [supplierA] })
+        .expect(201)
+    ).body as OrderJson;
+    const live = (
+      await http()
+        .get(`/api/v1/purchase-orders/live-stock?productIds=${juice.id},${flour.id}`)
+        .set(bearer(orderer))
+        .expect(200)
+    ).body as { productId: number; available: string; hall: string }[];
+    expect(live.map((row) => row.productId).sort((a, b) => a - b)).toEqual(
+      [juice.id, flour.id].sort((a, b) => a - b),
+    );
+    type LiveRowJson = RowJson & {
+      months: { month: string; qty: string }[];
+      stock: { available: string; hall: string };
+      suggestion: unknown;
+    };
+    const grid = await rows(orderer, created.id, supplierA);
+    const juiceRow = grid.data.find((row) => row.productId === juice.id) as LiveRowJson | undefined;
+    expect(juiceRow?.months).toHaveLength(12);
+    expect(juiceRow?.stock).toEqual({
+      available: live.find((row) => row.productId === juice.id)?.available,
+      hall: live.find((row) => row.productId === juice.id)?.hall,
+    });
+    expect(juiceRow).toHaveProperty('suggestion');
   });
 });
