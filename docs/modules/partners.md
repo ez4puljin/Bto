@@ -109,11 +109,12 @@ Permissions (ADR-0027 system mappings, assignable to custom roles): `partners.cu
 - **Codes.** Numeric codes keep their width (`010` → `011`); a typed code is taken as is. Allocation and creation run under the per-table advisory lock, so parallel creations get distinct codes.
 - **Locks.** `lockForUpdate` uses `FOR NO KEY UPDATE`; making an address the default locks the customer row; `product_suppliers` changes take a per-product advisory lock (`LOCKS.productSuppliers`), so one main supplier survives every race.
 - **Search (ADR-0028).** Customers and suppliers reuse catalog's keys (name + code). After changing the rules run `pnpm partners:reindex-search` (`--all` recomputes every row).
+- **One list per partner (ADR-0306).** A code is on the customer list or the supplier list, never both (`PARTNER_CODE_TAKEN`). A supplier that buys from us keeps a customer card with `supplier_id` set, ACTIVE while «Бараа худалдан авагч» is on (`PartnerLinksService.setBuyer`); «Нийлүүлэгч болгох» (`toSupplier`) moves a customer and keeps its card as the buying side. Barter is a manual 310101/120101 entry from the supplier page.
 - **Payer flags.** The create form sends them only when one is ticked and the edit form only when they change; until then the customer shows "not checked". The PosAPI lookup of delivery 3 will set them with `LOOKUP`.
 
 ## 6. Error codes introduced
 
-`CUSTOMER_INACTIVE` 409, `SUPPLIER_INACTIVE` 409. Also used: `DUPLICATE_VALUE` 409, `VALIDATION_FAILED` 422, `NOT_FOUND` 404.
+`CUSTOMER_INACTIVE` 409, `SUPPLIER_INACTIVE` 409, `PARTNER_CODE_TAKEN` 409 (ADR-0306). Also used: `DUPLICATE_VALUE` 409, `VALIDATION_FAILED` 422, `NOT_FOUND` 404.
 
 ## 7. Audit
 

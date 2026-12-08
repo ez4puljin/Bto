@@ -52,6 +52,8 @@ export interface BtoCustomer {
   kind: CustomerKind;
   categoryId: number | null;
   settlementGroup: SettlementGroup;
+  /** The buying side of a supplier (ADR-0306): Erkhet's partner is the supplier in Bto. */
+  supplierId?: number | null;
 }
 
 export interface BtoProduct {
@@ -123,6 +125,11 @@ export function compareCustomers(
   categoryOf: (groupName: string) => { id: number; active: boolean } | null,
   /** The category of ADR-0296 for a group Bto has no category of; null: such customers stay out. */
   heldBack: { id: number; active: boolean } | null = null,
+  /**
+   * Bto's supplier codes (ADR-0306): Erkhet keeps one list of partners, Bto a customer or a
+   * supplier for each; a partner Bto has as a supplier is there, never added as a customer too.
+   */
+  supplierCodes: ReadonlySet<string> = new Set(),
 ): Compared {
   const items: FoundItem[] = [];
   const byCode = new Map(bto.map((customer) => [customer.code, customer]));
@@ -146,6 +153,11 @@ export function compareCustomers(
       erkhetGroup: [row.groupCode, row.groupName].filter(Boolean).join(' ') || null,
     };
     const customer = byCode.get(row.code);
+    // A supplier's partner (its buying side or no customer card at all) is the supplier's to keep.
+    if (customer?.supplierId || (!customer && supplierCodes.has(row.code))) {
+      agreed += 1;
+      continue;
+    }
     if (customer) {
       const ours = { btoId: customer.id, btoCode: customer.code, btoName: customer.name };
       if (customer.status !== 'ACTIVE') {

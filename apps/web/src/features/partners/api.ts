@@ -421,6 +421,22 @@ export function usePartnersMutations() {
         unwrap(await api.PATCH('/api/v1/customers/{id}', { params: { path: { id } }, body })),
       onSuccess: customersChanged,
     }),
+    // One partner is on one list (ADR-0306): both lists change with a move.
+    setSupplierBuyer: useMutation({
+      mutationFn: async ({ id, on }: { id: number; on: boolean }) =>
+        unwrap(
+          await api.PUT('/api/v1/suppliers/{id}/buyer', {
+            params: { path: { id } },
+            body: { on },
+          }),
+        ),
+      onSuccess: () => invalidate(KEYS.suppliers, KEYS.customers),
+    }),
+    customerToSupplier: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(await api.POST('/api/v1/customers/{id}/to-supplier', { params: { path: { id } } })),
+      onSuccess: () => invalidate(KEYS.suppliers, KEYS.customers),
+    }),
     setCredit: useMutation({
       mutationFn: async ({ id, body }: { id: number; body: CustomerCredit }) =>
         unwrap(await api.PUT('/api/v1/customers/{id}/credit', { params: { path: { id } }, body })),

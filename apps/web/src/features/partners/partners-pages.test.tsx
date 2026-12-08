@@ -109,6 +109,7 @@ const STORE: Schemas['CustomerAddress'] = {
 };
 const CUSTOMER: Schemas['CustomerDetail'] = {
   id: 9,
+  supplierId: null,
   code: '1001',
   kind: 'COMPANY',
   name: 'Номин дэлгүүр',
@@ -139,6 +140,7 @@ const CUSTOMER: Schemas['CustomerDetail'] = {
 
 const MSM: Schemas['SupplierDetail'] = {
   id: 3,
+  buyer: null,
   code: '010',
   name: 'МСМ ХХК',
   tin: '12345678901',

@@ -20,7 +20,7 @@ import {
   Idempotent,
   RequirePermission,
 } from '../../identity';
-import { ContactDto, ContactRequestDto, NextCodeDto } from '../dto/common.dto';
+import { ContactDto, ContactRequestDto, NextCodeDto, PartnerIdDto } from '../dto/common.dto';
 import {
   AddressDto,
   AddressRequestDto,
@@ -38,6 +38,7 @@ import {
 } from '../dto/customers.dto';
 import { PageQueryDto } from '../../../common/pagination/page';
 import { CustomerHistoryService } from '../services/customer-history.service';
+import { PartnerLinksService } from '../services/partner-links.service';
 import { PartnerSegmentsService } from '../services/partner-segments.service';
 import { CustomerContactsService } from '../services/contacts.service';
 import { CustomerAddressesService } from '../services/customer-addresses.service';
@@ -63,6 +64,7 @@ export class CustomersController {
     private readonly contacts: CustomerContactsService,
     private readonly segments: PartnerSegmentsService,
     private readonly history: CustomerHistoryService,
+    private readonly partnerLinks: PartnerLinksService,
   ) {}
 
   @Get()
@@ -155,6 +157,21 @@ export class CustomersController {
     @Body() body: UpdateCustomerDto,
   ): Promise<CustomerDetailDto> {
     return toCustomerDetailDto(await this.customers.update(ctx, id, body));
+  }
+
+  /**
+   * «Нийлүүлэгч болгох» (ADR-0306): the customer becomes a supplier under its code and stays as
+   * its buying side; returns the supplier's id. The accountant's.
+   */
+  @Post(':id/to-supplier')
+  @HttpCode(200)
+  @RequirePermission(CREDIT)
+  @ApiOkResponse({ type: PartnerIdDto })
+  async toSupplier(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<PartnerIdDto> {
+    return { id: await this.partnerLinks.toSupplier(ctx, id) };
   }
 
   /** Credit limit, settlement group and hold: the accountant's (partners.credit.manage). */

@@ -149,6 +149,12 @@ export class CustomerDetailDto extends CustomerSummaryDto {
   @ApiProperty({ type: Number, nullable: true, description: 'The customer category (ADR-0107)' })
   categoryId: number | null;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'The supplier this card is the buying side of (ADR-0306)',
+  })
+  supplierId: number | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
   @ApiProperty({ type: String, format: 'date-time' }) updatedAt: string;
   @ApiProperty({ type: [AddressDto], description: 'Active addresses, the default first' })
