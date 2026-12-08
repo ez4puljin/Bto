@@ -386,9 +386,6 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'expiry.items.manage',
     // The labels of the products whose price changed (ADR-0288).
     'pricing.labels.followup',
-    // What the tills handed in, checked against their sales (ADR-0310).
-    'pos.read',
-    'pos.handins.confirm',
   ],
   // «Заалны зохион байгуулагч» (ADR-0270): the one-minute code for the tills' voids, in the staff
   // app; what happens to goods near their date on the shelves (ADR-0172 #4); the facility's day
@@ -400,6 +397,9 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'inventory.store_receivings.approve',
     // The labels of the products whose price changed (ADR-0288).
     'pricing.labels.followup',
+    // What the tills handed in, checked against their sales (ADR-0310).
+    'pos.read',
+    'pos.handins.confirm',
   ],
   // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
   CCTV_OPERATOR: ['pos.voids.review'],
