@@ -78,6 +78,7 @@ import { DaySummaryDialog } from '../components/day-summary-dialog';
 import { SettingsDialog } from '../components/settings-dialog';
 import { EbarimtDialog } from '../components/ebarimt-dialog';
 import { HistoryDialog } from '../components/history-dialog';
+import { IncomingAsks } from '../components/incoming-asks';
 import { KioskHeader } from '../components/kiosk-header';
 import { KioskAlert } from '../components/layout';
 import { type PaymentAttempt, PaymentDialog } from '../components/payment-dialog';
@@ -1004,6 +1005,7 @@ export function SaleScreen(props: {
         onClose={closeDialog}
         onCloseAutoFocus={refocus}
       />
+      {props.session.cashier.approvalCodes ? <IncomingAsks onDone={focusScan} /> : null}
       <ApprovalCodeDialog
         open={dialog === 'approvalCode'}
         onClose={closeDialog}

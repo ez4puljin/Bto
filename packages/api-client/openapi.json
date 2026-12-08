@@ -6056,52 +6056,6 @@
         ]
       }
     },
-    "/api/v1/suppliers/{id}/to-customer": {
-      "post": {
-        "operationId": "Suppliers_toCustomer",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PartnerId"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "RFC 9457 problem details",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "«Харилцагч болгох» (ADR-0306): returns the customer it became.",
-        "tags": [
-          "partners"
-        ]
-      }
-    },
     "/api/v1/suppliers/{id}/contacts": {
       "post": {
         "operationId": "Suppliers_addContact",
@@ -128863,6 +128817,9 @@
           "POS_APPROVAL_CODE_INVALID",
           "POS_APPROVAL_CODE_OFFLINE",
           "POS_APPROVAL_CODE_LOCKED",
+          "POS_APPROVAL_ASK_NOT_FOUND",
+          "POS_APPROVAL_ASK_DONE",
+          "POS_APPROVAL_ASK_NOT_APPROVED",
           "POS_PARKED_LIMIT",
           "POS_BUYER_REQUIRED",
           "POS_CUSTOMER_REQUIRED",
