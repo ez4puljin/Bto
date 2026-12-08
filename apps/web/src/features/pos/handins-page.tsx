@@ -69,7 +69,7 @@ export function PosHandinsPage() {
   const report = data.data;
   const canManage = useHasPermission('pos.manage');
   return (
-    <div className="flex flex-col gap-4">
+    <div>
       <PageHeader
         title={t('pos.handins.page.title')}
         description={t('pos.handins.page.description')}
@@ -83,49 +83,51 @@ export function PosHandinsPage() {
           />
         }
       />
-      <ProblemAlert problem={problemFromError(data.error)} onRetry={data.refetch} />
-      {report ? <Kpis report={report} /> : null}
-      {report ? <TillTable report={report} /> : null}
-      {report ? (
-        <div className="grid gap-4 xl:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('pos.handins.page.monthsChart')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <TillBars
-                label={t('pos.handins.page.monthsChart')}
-                report={report}
-                points={report.months.map((row) => ({
-                  x: row.month,
-                  tillId: row.tillId,
-                  total: row.total,
-                }))}
-                tick={(value) => value.slice(2)}
-              />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('pos.handins.page.daysChart')}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <TillBars
-                label={t('pos.handins.page.daysChart')}
-                report={report}
-                points={report.daily.map((row) => ({
-                  x: row.day,
-                  tillId: row.tillId,
-                  total: row.total,
-                }))}
-                tick={(value) => value.slice(8)}
-              />
-            </CardContent>
-          </Card>
-        </div>
-      ) : null}
-      {report ? <CashierTable report={report} /> : null}
-      {canManage ? <TransferAccounts /> : null}
+      <div className="flex flex-col gap-4">
+        <ProblemAlert problem={problemFromError(data.error)} onRetry={data.refetch} />
+        {report ? <Kpis report={report} /> : null}
+        {report ? <TillTable report={report} /> : null}
+        {report ? (
+          <div className="grid gap-4 xl:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>{t('pos.handins.page.monthsChart')}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <TillBars
+                  label={t('pos.handins.page.monthsChart')}
+                  report={report}
+                  points={report.months.map((row) => ({
+                    x: row.month,
+                    tillId: row.tillId,
+                    total: row.total,
+                  }))}
+                  tick={(value) => value.slice(2)}
+                />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>{t('pos.handins.page.daysChart')}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <TillBars
+                  label={t('pos.handins.page.daysChart')}
+                  report={report}
+                  points={report.daily.map((row) => ({
+                    x: row.day,
+                    tillId: row.tillId,
+                    total: row.total,
+                  }))}
+                  tick={(value) => value.slice(8)}
+                />
+              </CardContent>
+            </Card>
+          </div>
+        ) : null}
+        {report ? <CashierTable report={report} /> : null}
+        {canManage ? <TransferAccounts /> : null}
+      </div>
     </div>
   );
 }
