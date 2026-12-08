@@ -10,7 +10,7 @@ import {
   VAT_WAIVER_STATUSES,
 } from '@tugeel/shared/finance';
 import { PRICE_BASES } from '@tugeel/shared/pricing';
-import { PAYMENT_METHODS } from '@tugeel/shared/sales';
+import { EBARIMT_BUYER_CHOICES, PAYMENT_METHODS } from '@tugeel/shared/sales';
 import { type SQL, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -123,6 +123,13 @@ export const invoices = pgTable(
     voidedBy: userRef('voided_by'),
     voidReason: text('void_reason'),
     voidJournalEntryId: ref('void_journal_entry_id'),
+    /**
+     * ADR-0302: the buyer the sale's e-Barimt stage chose for the receipt, null = the customer as
+     * registered; ORGANIZATION carries the TIN and the name the tax office's lookup gave.
+     */
+    ebarimtBuyer: text('ebarimt_buyer', { enum: EBARIMT_BUYER_CHOICES }),
+    ebarimtBuyerTin: text('ebarimt_buyer_tin'),
+    ebarimtBuyerName: text('ebarimt_buyer_name'),
   },
   (t) => [
     uniqueIndex('invoices_number').on(t.number),
@@ -134,6 +141,10 @@ export const invoices = pgTable(
       .where(sql`${t.status} = 'ISSUED' AND ${t.openAmount} > 0`),
     check('invoices_status', inList(t.status, INVOICE_STATUSES)),
     check('invoices_payment_method', inList(t.paymentMethod, PAYMENT_METHODS)),
+    check(
+      'invoices_ebarimt_buyer',
+      sql`CASE ${t.ebarimtBuyer} WHEN 'ORGANIZATION' THEN ${t.ebarimtBuyerTin} IS NOT NULL AND ${t.ebarimtBuyerName} IS NOT NULL WHEN 'CITIZEN' THEN ${t.ebarimtBuyerTin} IS NULL AND ${t.ebarimtBuyerName} IS NULL ELSE ${t.ebarimtBuyer} IS NULL AND ${t.ebarimtBuyerTin} IS NULL AND ${t.ebarimtBuyerName} IS NULL END`,
+    ),
     check(
       'invoices_totals',
       sql`${t.total} = ${t.subtotal} - ${t.discountTotal} AND ${t.total} >= 0 AND ${t.vatTotal} >= 0 AND ${t.cityTaxTotal} >= 0`,

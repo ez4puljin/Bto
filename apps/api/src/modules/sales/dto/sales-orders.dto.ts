@@ -384,6 +384,33 @@ export class SalesOrderMoveRequestDto {
   @IsString()
   @MaxLength(ORDER_LIMITS.maxCancelReason)
   reason?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      "ADR-0302: for a stage issuing an organisation's VAT receipt, the buyer's register number (7 digits, a citizen's 2 letters and 8 digits, or the TIN)",
+  })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(20)
+  ebarimtBuyerNo?: string | null;
+}
+
+@ApiSchema({ name: 'SalesEbarimtBuyerQuery' })
+export class SalesEbarimtBuyerQueryDto {
+  @ApiProperty({ description: 'A register number or a TIN' })
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(20)
+  no: string;
+}
+
+@ApiSchema({ name: 'SalesEbarimtBuyer' })
+export class SalesEbarimtBuyerDto {
+  @ApiProperty() tin: string;
+  @ApiProperty() name: string;
+  @ApiProperty() vatPayer: boolean;
 }
 
 @ApiSchema({ name: 'SalesOrderPickLineRequest' })

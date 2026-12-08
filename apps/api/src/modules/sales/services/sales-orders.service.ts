@@ -22,7 +22,7 @@ import {
 } from '@tugeel/shared/sales';
 import { NOTIFIED_BACKORDER_LINES } from '@tugeel/shared/notifications';
 import { businessDate, isIsoDate } from '@tugeel/shared/time';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { idIn } from '../../../common/db/days';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -61,6 +61,7 @@ import {
   type OrderListener,
   SALE_LISTENER,
   SALE_SINK,
+  type SaleEbarimtBuyer,
   type SaleListener,
   type SaleSink,
   type SaleSnapshot,
@@ -76,6 +77,7 @@ import {
   salesOrders,
   salesPipelines,
   salesStageMoves,
+  salesStages,
 } from '../schema';
 import { type Access, isContext, SalesAccessService } from './sales-access.service';
 import { type OrderDetail, SalesOrderQueryService } from './sales-order-query.service';
@@ -158,6 +160,14 @@ export interface PickLineInfo {
   warehouseId: number;
   proposedBinId: number | null;
   bins: { id: number; code: string; onHand: Decimal }[];
+}
+
+/** A card's move (ADR-0056 #3): the stage, a CANCEL stage's reason, an organisation (ADR-0302). */
+export interface MoveInput {
+  stageId: number;
+  reason?: string | null;
+  /** ADR-0302: the organisation the board's lookup found for a stage issuing its VAT receipt. */
+  ebarimtBuyer?: { tin: string; name: string } | null;
 }
 
 export interface MoveResult {
@@ -962,11 +972,7 @@ export class SalesOrdersService implements OnModuleInit {
    * TRANSFER moves it into the pipeline's store (ADR-0125), CANCEL cancels with the reason. The order, then the pipeline and the stage FOR SHARE (ADR-0057
    * #4). Returns the documents the stage prints.
    */
-  async move(
-    ctx: AuthContext,
-    id: number,
-    input: { stageId: number; reason?: string | null },
-  ): Promise<MoveResult> {
+  async move(ctx: AuthContext, id: number, input: MoveInput): Promise<MoveResult> {
     const print = await inTransaction(this.db, (tx) => this.moveInTx(tx, ctx, id, input));
     return { order: await this.queries.detail(ctx, id), print };
   }
@@ -980,7 +986,7 @@ export class SalesOrdersService implements OnModuleInit {
     tx: Tx,
     ctx: AuthContext,
     id: number,
-    input: { stageId: number; reason?: string | null },
+    input: MoveInput,
     options: { inBatch?: boolean } = {},
   ): Promise<PrintKind[]> {
     {
@@ -1007,7 +1013,13 @@ export class SalesOrdersService implements OnModuleInit {
           throw invalid('stageId', 'salesPipeline', 'a sales pipeline for a customer-app order');
         }
       } else if (!moveAny && stage.action !== 'CANCEL') {
-        const live = pipeline.stages.filter((entry) => entry.archivedAt === null);
+        // ADR-0302: VAT stages side by side are alternatives (an organisation's receipt or a
+        // citizen's): a card steps over the other one, never through it.
+        const live = pipeline.stages.filter(
+          (entry) =>
+            entry.archivedAt === null &&
+            (!isEbarimtStage(entry) || entry.id === stage.id || entry.id === order.stageId),
+        );
         const from = live.findIndex((entry) => entry.id === order.stageId);
         const to = live.findIndex((entry) => entry.id === stage.id);
         if (from >= 0 && to >= 0 && Math.abs(to - from) > 1) {
@@ -1023,6 +1035,28 @@ export class SalesOrdersService implements OnModuleInit {
         });
       }
       if (stage.id === order.stageId) return [];
+      // ADR-0302 (owner 2026-12-08): one VAT receipt per order, for everyone (moveAny too). A card
+      // sold on a VAT stage never enters another VAT stage; one that is not sold yet needs its
+      // organisation when the stage issues an organisation's receipt.
+      if (isEbarimtStage(stage)) {
+        if (SOLD_STATUSES.includes(order.status)) {
+          const soldOn = await this.soldStageOf(tx, order);
+          if (soldOn && soldOn.ebarimt && soldOn.id !== stage.id) {
+            throw new AppError('EBARIMT_STAGE_LOCKED', 'the order already has its VAT receipt', {
+              from: soldOn.name,
+              to: stage.name,
+            });
+          }
+        } else if (stage.ebarimtBuyer === 'ORGANIZATION' && !input.ebarimtBuyer) {
+          throw new AppError(
+            'EBARIMT_BUYER_REQUIRED',
+            "the stage needs the organisation's number",
+            {
+              stage: stage.name,
+            },
+          );
+        }
+      }
       if (order.batchId !== null && !options.inBatch) {
         // The cancel below takes it out of the batch.
         if (stage.action !== 'CANCEL') {
@@ -1048,7 +1082,7 @@ export class SalesOrdersService implements OnModuleInit {
           // Owner 2026-12-08: a card already sold only moves; its sale is not made again.
           if (SOLD_STATUSES.includes(order.status)) break;
           await this.assertPacked(tx, order);
-          await this.saleInTx(tx, ctx, order, stage.ebarimt);
+          await this.saleInTx(tx, ctx, order, stage.ebarimt, buyerFor(stage, input.ebarimtBuyer));
           break;
         case 'TRANSFER':
           if (SOLD_STATUSES.includes(order.status)) break;
@@ -1492,7 +1526,13 @@ export class SalesOrdersService implements OnModuleInit {
    * and the order ends INVOICED in the same transaction; the sale listener hears of it last
    * (ADR-0062 #4).
    */
-  private async saleInTx(tx: Tx, actor: Actor, order: OrderRow, ebarimt: boolean): Promise<void> {
+  private async saleInTx(
+    tx: Tx,
+    actor: Actor,
+    order: OrderRow,
+    ebarimt: boolean,
+    ebarimtBuyer: SaleEbarimtBuyer | null = null,
+  ): Promise<void> {
     const id = order.id;
     const lines = await this.linesOf(tx, id);
     if (lines.some((line) => line.expiryBarcode)) await this.expiry().lockInTx(tx);
@@ -1547,7 +1587,7 @@ export class SalesOrdersService implements OnModuleInit {
       })
       .where(eq(salesOrders.id, id));
     await this.event(tx, actor, id, 'PACKED', 'DELIVERED', null);
-    const snapshot = await this.snapshotOf(tx, order, lines, products, ebarimt);
+    const snapshot = await this.snapshotOf(tx, order, lines, products, ebarimt, ebarimtBuyer);
     const invoice = this.saleSink ? await this.saleSink.onSold(tx, actor, snapshot) : null;
     const marked = lines.filter(
       (line) => line.expiryBarcode && (line.qtyPicked ?? new Decimal(0)).gt(0),
@@ -1703,6 +1743,33 @@ export class SalesOrdersService implements OnModuleInit {
     });
   }
 
+  /**
+   * ADR-0302: the stage a sold order was sold on — the move made in the sale's transaction, so it
+   * carries the sale's `now()`; null for an order sold before the boards or without a move.
+   */
+  private async soldStageOf(
+    tx: Tx,
+    order: OrderRow,
+  ): Promise<{ id: number; name: string; ebarimt: boolean } | null> {
+    if (!order.deliveredAt) return null;
+    const [row] = await tx
+      .select({ id: salesStages.id, name: salesStages.name, ebarimt: salesStages.ebarimt })
+      .from(salesStageMoves)
+      .innerJoin(salesStages, eq(salesStages.id, salesStageMoves.toStageId))
+      // Compared in SQL: a JavaScript Date drops the microseconds both columns keep.
+      .innerJoin(salesOrders, eq(salesOrders.id, salesStageMoves.orderId))
+      .where(
+        and(
+          eq(salesStageMoves.orderId, order.id),
+          eq(salesStageMoves.createdAt, salesOrders.deliveredAt),
+          eq(salesStages.action, 'SALE'),
+        ),
+      )
+      .orderBy(desc(salesStageMoves.id))
+      .limit(1);
+    return row ?? null;
+  }
+
   /** The sold order by value for finance (ADR-0060 #1): header, branch, lines with their parts. */
   private async snapshotOf(
     tx: Tx,
@@ -1710,6 +1777,7 @@ export class SalesOrdersService implements OnModuleInit {
     lines: readonly LineRow[],
     products: ReadonlyMap<number, ProductSummary>,
     ebarimt: boolean,
+    ebarimtBuyer: SaleEbarimtBuyer | null,
   ): Promise<SaleSnapshot> {
     const parts =
       lines.length === 0
@@ -1748,6 +1816,7 @@ export class SalesOrdersService implements OnModuleInit {
       paymentMethod: order.paymentMethod,
       note: order.note,
       ebarimt,
+      ebarimtBuyer: ebarimt ? ebarimtBuyer : null,
       lines: lines.map((line) => {
         const product = products.get(line.productId);
         return {
@@ -2405,4 +2474,22 @@ function partRow(
     total: new Decimal(part.total),
     applied: part.applied,
   };
+}
+
+/** ADR-0185/0302: a SALE stage that issues a VAT receipt. */
+function isEbarimtStage(stage: { action: string; ebarimt: boolean }): boolean {
+  return stage.action === 'SALE' && stage.ebarimt;
+}
+
+/** ADR-0302: the receipt's buyer the stage asks for, with the organisation found at the move. */
+function buyerFor(
+  stage: { ebarimt: boolean; ebarimtBuyer: string },
+  found: MoveInput['ebarimtBuyer'],
+): SaleEbarimtBuyer | null {
+  if (!stage.ebarimt) return null;
+  if (stage.ebarimtBuyer === 'CITIZEN') return { kind: 'CITIZEN' };
+  if (stage.ebarimtBuyer === 'ORGANIZATION' && found) {
+    return { kind: 'ORGANIZATION', tin: found.tin, name: found.name };
+  }
+  return null;
 }

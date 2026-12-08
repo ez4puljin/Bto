@@ -67,3 +67,51 @@ export function isTinFor(kind: CustomerKind, tin: string): boolean {
 export function isConsumerNo(value: string): boolean {
   return CONSUMER_NO_PATTERN.test(value);
 }
+
+/** A buyer of a VAT receipt as the tax office's public lookup names it. */
+export interface FoundTaxpayer {
+  tin: string;
+  name: string;
+  vatPayer: boolean;
+}
+
+/**
+ * The outcome of `findTaxpayer`: the taxpayer, or why not — a number of no known shape
+ * (`INVALID`) or one the tax office does not know (`NOT_FOUND`), with the number as cleaned.
+ */
+export type TaxpayerLookup =
+  | { ok: true; taxpayer: FoundTaxpayer }
+  | { ok: false; reason: 'INVALID' | 'NOT_FOUND'; no: string };
+
+/**
+ * Finds a buyer on the tax office's public lookup (`https://api.ebarimt.mn`, ADR-0065 #8): a
+ * 7-digit company registration number or a citizen's (2 Cyrillic letters and 8 digits, owner
+ * 2026-12-08) is turned into the TIN (`getTinInfo`) first, then the name comes from `getInfo`.
+ * `get` fetches a path and answers the reply's `data` (null when it found nothing); it throws when
+ * the lookup cannot be reached. Shared by the store edge (the till) and the centre (the boards).
+ */
+export async function findTaxpayer(
+  input: string,
+  get: (path: string) => Promise<unknown>,
+): Promise<TaxpayerLookup> {
+  const digits = cleanTaxNumber(input);
+  const regNo = normalizeRegNo(input);
+  const shape = regNoShape(regNo);
+  const number = TIN_PATTERN.test(digits) ? digits : shape ? regNo : null;
+  if (!number) return { ok: false, reason: 'INVALID', no: input.trim() };
+  let tin = number;
+  if (!TIN_PATTERN.test(number)) {
+    const found = await get(`/api/info/check/getTinInfo?regNo=${encodeURIComponent(number)}`);
+    tin = typeof found === 'number' || typeof found === 'string' ? String(found) : '';
+    if (!TIN_PATTERN.test(tin)) return { ok: false, reason: 'NOT_FOUND', no: number };
+  }
+  const data = await get(`/api/info/check/getInfo?tin=${encodeURIComponent(tin)}`);
+  const found = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+  const name = typeof found?.name === 'string' ? found.name.trim() : '';
+  // A citizen found by the registration number may come back without a name: the number stands in.
+  const shown = name || (shape === 'INDIVIDUAL' && number === regNo ? regNo : '');
+  if (!shown || (found?.found === false && !name)) {
+    return { ok: false, reason: 'NOT_FOUND', no: number };
+  }
+  return { ok: true, taxpayer: { tin, name: shown, vatPayer: found?.vatPayer === true } };
+}

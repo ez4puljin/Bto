@@ -6,6 +6,7 @@ import {
   DOCUMENT_TEMPLATE_KINDS,
   DOCUMENT_TEMPLATE_LIMITS,
   type DocumentLayout,
+  EBARIMT_BUYERS,
   FINISHED_STATUSES,
   FULFILMENTS,
   ORDER_CHANNELS,
@@ -704,6 +705,8 @@ export const salesStages = pgTable(
     printDeliveryNote: boolean('print_delivery_note').notNull().default(false),
     /** ADR-0185: a sale on this SALE stage prepares the invoice's e-Barimt receipt; the owner ticks it. */
     ebarimt: boolean('ebarimt').notNull().default(false),
+    /** ADR-0302: whose receipt the stage issues — the customer's, a citizen's or an organisation's. */
+    ebarimtBuyer: text('ebarimt_buyer', { enum: EBARIMT_BUYERS }).notNull().default('CUSTOMER'),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -718,6 +721,7 @@ export const salesStages = pgTable(
     check('sales_stages_position', sql`${t.position} >= 0`),
     check('sales_stages_action', inList(t.action, STAGE_ACTIONS)),
     check('sales_stages_ebarimt', sql`NOT ${t.ebarimt} OR ${t.action} = 'SALE'`),
+    check('sales_stages_ebarimt_buyer', inList(t.ebarimtBuyer, EBARIMT_BUYERS)),
     check('sales_stages_card_sort', inList(t.cardSort, CARD_SORTS)),
   ],
 );

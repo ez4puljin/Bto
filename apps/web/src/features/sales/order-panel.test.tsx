@@ -34,6 +34,7 @@ const stage = (
   printPickList: false,
   printDeliveryNote: false,
   ebarimt: false,
+  ebarimtBuyer: 'CUSTOMER',
   cardSort: 'NEWEST',
   archivedAt: null,
   roles: { VIEW: [], EDIT: [], MOVE: [] },

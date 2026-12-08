@@ -20,6 +20,8 @@ import {
   PIPELINE_KINDS,
   type PipelineKind,
   STAGE_ACTIONS,
+  EBARIMT_BUYERS,
+  type EbarimtBuyer,
   type StageAction,
 } from '@tugeel/shared/sales';
 import { Transform, Type } from 'class-transformer';
@@ -154,6 +156,13 @@ export class SalesStageInputDto {
   @IsOptional()
   @IsBoolean()
   ebarimt?: boolean;
+  @ApiPropertyOptional({
+    enum: EBARIMT_BUYERS,
+    description: 'ADR-0302: whose receipt the stage issues; absent = as it was (CUSTOMER when new)',
+  })
+  @IsOptional()
+  @IsIn(EBARIMT_BUYERS)
+  ebarimtBuyer?: EbarimtBuyer;
   @ApiProperty({ type: SalesStageRolesDto })
   @ValidateNested()
   @Type(() => SalesStageRolesDto)
@@ -242,6 +251,7 @@ export class SalesStageDto {
   @ApiProperty() printPickList: boolean;
   @ApiProperty() printDeliveryNote: boolean;
   @ApiProperty() ebarimt: boolean;
+  @ApiProperty({ enum: EBARIMT_BUYERS }) ebarimtBuyer: EbarimtBuyer;
   @ApiProperty({ enum: CARD_SORTS }) cardSort: CardSort;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) archivedAt: string | null;
   @ApiProperty({ type: SalesStageRolesDto }) roles: SalesStageRolesDto;

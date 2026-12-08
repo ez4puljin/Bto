@@ -12,16 +12,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SaleEbarimt } from '@/features/finance/sale-ebarimt';
 import { openPrint, orderPrintPath } from './pipelines-api';
 import { usePrintFormat } from '@/lib/print-format';
 import { PrintFormatToggle } from '@/components/print-format-toggle';
-import type { Mover } from './use-mover';
+import { asksOrganization, type Mover } from './use-mover';
 
 /**
- * A move's question (the reason of a CANCEL stage) and, after it, the stage's documents and the
- * sale's e-Barimt receipt (ADR-0185).
+ * A move's question (the reason of a CANCEL stage, the organisation of an organisation's VAT
+ * receipt — ADR-0302) and, after it, the stage's documents and the sale's e-Barimt receipt
+ * (ADR-0185).
  */
 export function MoveDialogs({
   mover,
@@ -32,13 +34,66 @@ export function MoveDialogs({
 }) {
   const { t } = useTranslation();
   const [format, setFormat] = usePrintFormat();
+  const organization = mover.pending !== null && asksOrganization(mover.pending.stage);
   return (
     <>
       {showProblem ? (
         <ProblemAlert problem={mover.pending || mover.print ? null : mover.problem} />
       ) : null}
       <ConfirmDialog
-        open={mover.pending !== null}
+        open={organization}
+        variant="default"
+        initialFocus="first"
+        title={t('sales.boards.orgReceipt.title')}
+        description={t('sales.boards.orgReceipt.description')}
+        confirmLabel={t('sales.boards.orgReceipt.confirm')}
+        disabled={!mover.buyer || mover.checking}
+        pending={mover.busy}
+        problem={mover.problem ?? mover.buyerProblem}
+        onConfirm={() => mover.confirm()}
+        onClose={() => mover.cancel()}
+      >
+        <FormField label={t('sales.boards.orgReceipt.regNo')} htmlFor="move-org-regno">
+          <div className="flex gap-2">
+            <Input
+              id="move-org-regno"
+              value={mover.buyerNo}
+              maxLength={20}
+              autoComplete="off"
+              onChange={(event) => mover.setBuyerNo(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void mover.checkBuyer();
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!mover.buyerNo.trim() || mover.checking}
+              onClick={() => void mover.checkBuyer()}
+            >
+              {t('sales.boards.orgReceipt.check')}
+            </Button>
+          </div>
+        </FormField>
+        {mover.buyer ? (
+          <div className="flex flex-col gap-1 text-sm">
+            <p className="font-medium">
+              {t('sales.boards.orgReceipt.found', {
+                name: mover.buyer.name,
+                tin: mover.buyer.tin,
+              })}
+            </p>
+            {mover.buyer.vatPayer ? null : (
+              <p className="text-muted-foreground">{t('sales.boards.orgReceipt.notVatPayer')}</p>
+            )}
+          </div>
+        ) : null}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={mover.pending !== null && !organization}
         title={t('sales.order.cancelTitle')}
         description={t('sales.order.cancelDescription')}
         confirmLabel={t('sales.order.cancel')}

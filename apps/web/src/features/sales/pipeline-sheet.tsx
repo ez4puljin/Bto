@@ -118,6 +118,7 @@ export function PipelineSheet({
         printPickList: stage.printPickList,
         printDeliveryNote: stage.printDeliveryNote,
         ebarimt: stage.ebarimt,
+        ebarimtBuyer: stage.ebarimtBuyer,
         roles: stage.roles,
       })),
   );
@@ -388,6 +389,11 @@ export function PipelineSheet({
                             stage.printPickList ? t('sales.printKinds.PICK_LIST') : null,
                             stage.printDeliveryNote ? t('sales.printKinds.DELIVERY_NOTE') : null,
                             stage.ebarimt ? t('sales.boards.ebarimtMark') : null,
+                            stage.ebarimt &&
+                            (stage.ebarimtBuyer === 'CITIZEN' ||
+                              stage.ebarimtBuyer === 'ORGANIZATION')
+                              ? t(`sales.boards.ebarimtBuyerMarks.${stage.ebarimtBuyer}`)
+                              : null,
                           ]
                             .filter(Boolean)
                             .join(' · ')}

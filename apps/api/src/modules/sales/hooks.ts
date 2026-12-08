@@ -79,6 +79,10 @@ export interface SoldLine {
   parts: SoldPart[];
 }
 
+/** ADR-0302: the buyer of a sale's VAT receipt chosen by its stage, by value. */
+export type SaleEbarimtBuyer =
+  { kind: 'CITIZEN' } | { kind: 'ORGANIZATION'; tin: string; name: string };
+
 /** The sold order as finance needs it, by value: finance never reads a sales table. */
 export interface SaleSnapshot {
   orderId: number;
@@ -93,6 +97,11 @@ export interface SaleSnapshot {
   note: string | null;
   /** ADR-0185: the SALE stage asks for the invoice’s e-Barimt receipt («e-Barimt гаргах»). */
   ebarimt: boolean;
+  /**
+   * ADR-0302: whose receipt the stage chose — null: the customer as registered; CITIZEN: a
+   * citizen's (B2C); ORGANIZATION: the organisation the register number typed at the move names.
+   */
+  ebarimtBuyer: SaleEbarimtBuyer | null;
   lines: SoldLine[];
 }
 

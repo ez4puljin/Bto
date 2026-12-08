@@ -10,6 +10,7 @@ import {
   type PipelineRight,
   type PipelineVisibility,
   type PrintKind,
+  type EbarimtBuyer,
   type StageAction,
   STAGE_RIGHTS,
   type StageRight,
@@ -58,6 +59,8 @@ export interface StageInput {
   printDeliveryNote: boolean;
   /** ADR-0185: «e-Barimt гаргах», kept only on a SALE stage; absent = as it was (false when new). */
   ebarimt?: boolean;
+  /** ADR-0302: whose receipt; absent = as it was (CUSTOMER when new); CUSTOMER without e-Barimt. */
+  ebarimtBuyer?: EbarimtBuyer;
   roles: Record<StageRight, readonly number[]>;
   /** Only when copying: the source stage's card sort. */
   cardSort?: CardSort;
@@ -267,6 +270,7 @@ export class SalesPipelinesService {
             printPickList: stage.printPickList,
             printDeliveryNote: stage.printDeliveryNote,
             ebarimt: stageEbarimt(stage, before),
+            ebarimtBuyer: stageEbarimtBuyer(stage, before),
             updatedAt: sql`now()`,
           })
           .where(eq(salesStages.id, stage.id));
@@ -491,6 +495,7 @@ export class SalesPipelinesService {
             printPickList: stage.printPickList,
             printDeliveryNote: stage.printDeliveryNote,
             ebarimt: stage.ebarimt,
+            ebarimtBuyer: stage.ebarimtBuyer,
             roles: stage.roles,
             cardSort: stage.cardSort,
           })),
@@ -912,6 +917,7 @@ export class SalesPipelinesService {
           printPickList: stage.printPickList,
           printDeliveryNote: stage.printDeliveryNote,
           ebarimt: stageEbarimt(stage, undefined),
+          ebarimtBuyer: stageEbarimtBuyer(stage, undefined),
           ...(stage.cardSort ? { cardSort: stage.cardSort } : {}),
         })
         .returning({ id: salesStages.id });
@@ -1007,6 +1013,7 @@ function stageSummary(stage: StageInput | StageView | undefined) {
     printPickList: stage?.printPickList,
     printDeliveryNote: stage?.printDeliveryNote,
     ebarimt: stage?.ebarimt,
+    ebarimtBuyer: stage?.ebarimtBuyer,
     roles: stage?.roles,
   };
 }
@@ -1014,6 +1021,15 @@ function stageSummary(stage: StageInput | StageView | undefined) {
 /** ADR-0185: the e-Barimt switch as saved: only a SALE stage keeps it; absent = what the stage had. */
 function stageEbarimt(stage: StageInput, before: { ebarimt: boolean } | undefined): boolean {
   return stage.action === 'SALE' && (stage.ebarimt ?? before?.ebarimt ?? false);
+}
+
+/** ADR-0302: whose receipt, as saved: a stage without e-Barimt keeps CUSTOMER. */
+function stageEbarimtBuyer(
+  stage: StageInput,
+  before: { ebarimt: boolean; ebarimtBuyer: EbarimtBuyer } | undefined,
+): EbarimtBuyer {
+  if (!stageEbarimt(stage, before)) return 'CUSTOMER';
+  return stage.ebarimtBuyer ?? before?.ebarimtBuyer ?? 'CUSTOMER';
 }
 
 function sameRoles(
@@ -1032,6 +1048,7 @@ function changed(before: StageView, after: StageInput, position: number): boolea
     before.printPickList !== after.printPickList ||
     before.printDeliveryNote !== after.printDeliveryNote ||
     before.ebarimt !== stageEbarimt(after, before) ||
+    before.ebarimtBuyer !== stageEbarimtBuyer(after, before) ||
     before.position !== position ||
     !sameRoles(before.roles, after.roles)
   );

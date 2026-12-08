@@ -1,4 +1,9 @@
-import { STAGE_ACTIONS, STAGE_RIGHTS, type StageAction } from '@tugeel/shared/sales';
+import {
+  EBARIMT_BUYERS,
+  STAGE_ACTIONS,
+  STAGE_RIGHTS,
+  type StageAction,
+} from '@tugeel/shared/sales';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckboxGroup } from '@/components/checkbox-group';
@@ -51,11 +56,15 @@ export function StageDialog({
           event.preventDefault();
           if (form.name.trim()) {
             // Only a SALE stage carries the e-Barimt switch (ADR-0185).
-            const { ebarimt, ...rest } = form;
+            const { ebarimt, ebarimtBuyer, ...rest } = form;
             onSave({
               ...rest,
               name: form.name.trim(),
               ...(form.action === 'SALE' ? { ebarimt: ebarimt === true } : {}),
+              // ADR-0302: whose receipt, kept only with the switch on.
+              ...(form.action === 'SALE' && ebarimt === true
+                ? { ebarimtBuyer: ebarimtBuyer ?? 'CUSTOMER' }
+                : {}),
             });
           }
         }}
@@ -126,6 +135,28 @@ export function StageDialog({
               </Label>
             </div>
             <p className="text-xs text-muted-foreground">{t('sales.boards.ebarimtHint')}</p>
+            {form.ebarimt === true ? (
+              <FormField
+                label={t('sales.boards.ebarimtBuyer')}
+                htmlFor="stage-ebarimt-buyer"
+                hint={t('sales.boards.ebarimtBuyerHint')}
+              >
+                <NativeSelect
+                  id="stage-ebarimt-buyer"
+                  value={form.ebarimtBuyer ?? 'CUSTOMER'}
+                  onChange={(event) => {
+                    const value = EBARIMT_BUYERS.find((entry) => entry === event.target.value);
+                    if (value) patch({ ebarimtBuyer: value });
+                  }}
+                >
+                  {EBARIMT_BUYERS.map((value) => (
+                    <option key={value} value={value}>
+                      {t(`sales.boards.ebarimtBuyers.${value}`)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </FormField>
+            ) : null}
           </div>
         ) : null}
         <p className="text-xs text-muted-foreground">{t('sales.boards.stageRolesHint')}</p>

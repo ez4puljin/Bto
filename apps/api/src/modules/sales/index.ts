@@ -20,6 +20,7 @@ export {
   type SaleInvoiceFacts,
   type SaleNotice,
   type SaleSink,
+  type SaleEbarimtBuyer,
   type SaleSnapshot,
   type SoldLine,
   type SoldPart,

@@ -295,8 +295,12 @@ export async function salesFlow(
   app: NestExpressApplication,
   admin: string,
   prefix: string,
-  /** ADR-0185: «e-Barimt гаргах» ticked on the SALE stage. */
-  options: { ebarimt?: boolean } = {},
+  /**
+   * ADR-0185: «e-Barimt гаргах» ticked on the SALE stage. ADR-0302: `vatStages` adds two VAT
+   * stages after «Бэлдэх» — «Байгууллагын НӨАТ» (an organisation's receipt) and «Иргэний НӨАТ»
+   * (a citizen's).
+   */
+  options: { ebarimt?: boolean; vatStages?: boolean } = {},
 ) {
   const http = () => request(app.getHttpServer());
   const auth = bearer(admin);
@@ -331,6 +335,15 @@ export async function salesFlow(
           stageBody('Захиалга', 'NONE'),
           stageBody('Хяналт', 'CONFIRM'),
           stageBody('Бэлдэх', 'PICK'),
+          ...(options.vatStages
+            ? [
+                stageBody('Байгууллагын НӨАТ', 'SALE', {
+                  ebarimt: true,
+                  ebarimtBuyer: 'ORGANIZATION',
+                }),
+                stageBody('Иргэний НӨАТ', 'SALE', { ebarimt: true, ebarimtBuyer: 'CITIZEN' }),
+              ]
+            : []),
           stageBody('Борлуулалт', 'SALE', options.ebarimt ? { ebarimt: true } : {}),
           stageBody('Цуцалсан', 'CANCEL'),
         ],
@@ -349,6 +362,28 @@ export async function salesFlow(
       .set(auth)
       .set(idempotency())
       .send({ stageId });
+
+  /** Confirms and picks the draft, ready for a SALE stage. */
+  const pack = async (orderId: number, picked: Record<number, string> = {}): Promise<void> => {
+    await move(orderId, stage('Хяналт').id).expect(200);
+    await move(orderId, stage('Бэлдэх').id).expect(200);
+    const confirmed = await orders.get(orderId);
+    const info = (
+      await http().get(`/api/v1/sales-orders/${orderId}/pick-info`).set(auth).expect(200)
+    ).body as { lineId: number; proposedBinId: number | null }[];
+    await http()
+      .post(`/api/v1/sales-orders/${orderId}/pick`)
+      .set(auth)
+      .set(idempotency())
+      .send({
+        lines: confirmed.lines.map((line, index) => ({
+          lineId: line.id,
+          qty: picked[index] ?? line.qtyApproved,
+          binId: info.find((entry) => entry.lineId === line.id)?.proposedBinId ?? shelf.id,
+        })),
+      })
+      .expect(200);
+  };
 
   return {
     wh,
@@ -419,29 +454,13 @@ export async function salesFlow(
      * sells the draft; the order as the sale left it.
      */
     async sell(orderId: number, picked: Record<number, string> = {}): Promise<OrderJson> {
-      await move(orderId, stage('Хяналт').id).expect(200);
-      await move(orderId, stage('Бэлдэх').id).expect(200);
-      const confirmed = await orders.get(orderId);
-      const info = (
-        await http().get(`/api/v1/sales-orders/${orderId}/pick-info`).set(auth).expect(200)
-      ).body as { lineId: number; proposedBinId: number | null }[];
-      await http()
-        .post(`/api/v1/sales-orders/${orderId}/pick`)
-        .set(auth)
-        .set(idempotency())
-        .send({
-          lines: confirmed.lines.map((line, index) => ({
-            lineId: line.id,
-            qty: picked[index] ?? line.qtyApproved,
-            binId: info.find((entry) => entry.lineId === line.id)?.proposedBinId ?? shelf.id,
-          })),
-        })
-        .expect(200);
+      await pack(orderId, picked);
       const sold = (await move(orderId, stage('Борлуулалт').id).expect(200)).body as {
         order: OrderJson;
       };
       return sold.order;
     },
+    pack,
   };
 }
 
