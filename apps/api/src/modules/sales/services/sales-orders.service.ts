@@ -21,7 +21,7 @@ import {
   type PrintKind,
 } from '@tugeel/shared/sales';
 import { NOTIFIED_BACKORDER_LINES } from '@tugeel/shared/notifications';
-import { businessDate } from '@tugeel/shared/time';
+import { businessDate, isIsoDate } from '@tugeel/shared/time';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { idIn } from '../../../common/db/days';
@@ -121,7 +121,14 @@ export interface PartyInput {
   expectedUpdatedAt: string;
   customerId: number;
   paymentMethod: PaymentMethod;
-  /** The delivery address, one of the customer's; required for a delivery when the customer changes. */
+  /** How the goods are taken; unchanged when absent (owner 2026-12-08). */
+  fulfilment?: Fulfilment;
+  /** The delivery day, a past one too; unchanged when absent (owner 2026-12-08). */
+  deliveryDate?: string;
+  /**
+   * The delivery address, one of the customer's: required when a delivery changes customer or a
+   * pickup becomes a delivery.
+   */
   addressId: number | null;
 }
 
@@ -173,6 +180,9 @@ export interface ProductOrderInfo {
 export const CUSTOMER_APP_LABEL = 'customer-app';
 /** The label of a status event the phone AI line wrote (ADR-0232 #5). */
 export const PHONE_AI_LABEL = 'phone-ai';
+
+/** The states whose goods have left in a sale (or a transfer): a move only moves them. */
+const SOLD_STATUSES: readonly OrderStatus[] = ['DELIVERED', 'INVOICED', 'CLOSED'];
 
 const text = (value: string | null | undefined): string | null => {
   const trimmed = value?.trim() ?? '';
@@ -429,27 +439,46 @@ export class SalesOrdersService implements OnModuleInit {
       }
       if (!PARTY_EDIT_STATUSES.includes(order.status)) throw stateError(order, 'PARTY_EDIT');
       const newCustomer = input.customerId !== order.customerId;
-      if (!newCustomer && input.paymentMethod === order.paymentMethod) {
+      const fulfilment = input.fulfilment ?? order.fulfilment;
+      const deliveryDate = input.deliveryDate ?? order.deliveryDate;
+      if (!isIsoDate(deliveryDate)) throw invalid('deliveryDate', 'isDate', 'a date');
+      if (
+        !newCustomer &&
+        input.paymentMethod === order.paymentMethod &&
+        fulfilment === order.fulfilment &&
+        deliveryDate === order.deliveryDate
+      ) {
         throw invalid('customerId', 'unchanged', 'nothing to change');
       }
       const previous = await this.queries.detail(ctx, id, tx);
-      const set: Partial<typeof salesOrders.$inferInsert> = { paymentMethod: input.paymentMethod };
+      // Owner 2026-12-08: the same right changes how the goods are taken and the day, a past day
+      // too (a reminder on the board, never a refusal).
+      const set: Partial<typeof salesOrders.$inferInsert> = {
+        paymentMethod: input.paymentMethod,
+        fulfilment,
+        deliveryDate,
+      };
       if (newCustomer) {
         await this.customers.assertActive(tx, input.customerId);
         set.customerId = input.customerId;
         set.contactName = null;
         set.contactPhone = null;
-        if (order.fulfilment === 'DELIVERY') {
-          const addresses = await this.addresses.ofCustomer(input.customerId, tx);
-          const found = addresses.find((row) => row.id === input.addressId);
-          if (!found) {
-            throw invalid('addressId', 'customerAddress', "not one of the customer's addresses");
-          }
-          set.addressId = found.id;
-          set.addressText = found.address;
-          set.addressLat = found.lat;
-          set.addressLng = found.lng;
+      }
+      const needsAddress =
+        fulfilment === 'DELIVERY' &&
+        (newCustomer || order.fulfilment !== 'DELIVERY' || order.addressId === null);
+      if (needsAddress) {
+        const addresses = await this.addresses.ofCustomer(input.customerId, tx);
+        const found = addresses.find((row) => row.id === input.addressId);
+        if (!found) {
+          throw invalid('addressId', 'customerAddress', "not one of the customer's addresses");
         }
+        set.addressId = found.id;
+        set.addressText = found.address;
+        set.addressLat = found.lat;
+        set.addressLng = found.lng;
+      }
+      if (newCustomer) {
         // A confirmed order's total now weighs on the new customer (ADR-0060 #2).
         if (order.status !== 'DRAFT') {
           const customer = await this.customers.lockForUpdate(tx, input.customerId);
@@ -469,8 +498,18 @@ export class SalesOrdersService implements OnModuleInit {
         action: 'UPDATE',
         entity: 'sales_orders',
         entityId: id,
-        before: { customerId: order.customerId, paymentMethod: order.paymentMethod },
-        after: { customerId: input.customerId, paymentMethod: input.paymentMethod },
+        before: {
+          customerId: order.customerId,
+          paymentMethod: order.paymentMethod,
+          fulfilment: order.fulfilment,
+          deliveryDate: order.deliveryDate,
+        },
+        after: {
+          customerId: input.customerId,
+          paymentMethod: input.paymentMethod,
+          fulfilment,
+          deliveryDate,
+        },
       });
       await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
     });
@@ -1006,10 +1045,13 @@ export class SalesOrdersService implements OnModuleInit {
           }
           break;
         case 'SALE':
+          // Owner 2026-12-08: a card already sold only moves; its sale is not made again.
+          if (SOLD_STATUSES.includes(order.status)) break;
           await this.assertPacked(tx, order);
           await this.saleInTx(tx, ctx, order, stage.ebarimt);
           break;
         case 'TRANSFER':
+          if (SOLD_STATUSES.includes(order.status)) break;
           await this.assertPacked(tx, order);
           if (pipeline.transferWarehouseId === null) {
             throw new AppError(
@@ -1021,7 +1063,12 @@ export class SalesOrdersService implements OnModuleInit {
           await this.transferInTx(tx, ctx, order, pipeline.transferWarehouseId);
           break;
         case 'CANCEL':
-          if (order.status !== 'CANCELLED') await this.cancelInTx(tx, ctx, order, input.reason);
+          // Owner 2026-12-08: «Устгах» frees what the order holds (its reservation, picked goods
+          // back on their shelves); a sold order only moves there, its card labelled «Борлуулсан»
+          // (a sale is undone by a return, not here).
+          if (order.status !== 'CANCELLED' && !SOLD_STATUSES.includes(order.status)) {
+            await this.cancelInTx(tx, ctx, order, input.reason);
+          }
           break;
         case 'NONE':
           break;
@@ -1190,7 +1237,8 @@ export class SalesOrdersService implements OnModuleInit {
           contactPhone: order.contactPhone,
         },
         today,
-      )) {
+        // Owner 2026-12-08: a past delivery date is a reminder on the board, never a refusal.
+      ).filter((entry) => entry.code !== 'notPast')) {
         throw invalid(issue.path, issue.code, `${issue.path}: ${issue.code}`);
       }
       const customer = await this.customers.lockForUpdate(tx, order.customerId);
@@ -1836,6 +1884,12 @@ export class SalesOrdersService implements OnModuleInit {
     if (why.length > ORDER_LIMITS.maxCancelReason) throw invalid('reason', 'maxLength', 'too long');
     {
       if (!isCancellable(order.status)) throw stateError(order, 'CANCELLABLE');
+      // A picked part's goods go back from STAGING to the shelves they left (owner 2026-12-08).
+      if (order.status === 'PICKING' || order.status === 'PACKED') {
+        await this.picks.unpickInTx(tx, actor, order, [
+          ...(await this.picks.doneWarehousesInTx(tx, id)),
+        ]);
+      }
       const released = await this.reservations.releaseInTx(tx, 'SO', id);
       await tx
         .update(salesOrders)

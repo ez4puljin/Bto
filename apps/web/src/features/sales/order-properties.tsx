@@ -52,11 +52,6 @@ export function OrderProperties({
         view={
           <FieldList
             items={[
-              {
-                label: t('sales.order.fulfilment'),
-                value: t(`sales.fulfilments.${order.fulfilment}`),
-              },
-              { label: t('sales.order.deliveryDate'), value: order.deliveryDate },
               ...(order.fulfilment === 'DELIVERY'
                 ? [{ label: t('sales.order.address'), value: order.addressText }]
                 : []),
@@ -72,16 +67,17 @@ export function OrderProperties({
 }
 
 /**
- * The order's customer and payment method (ADR-0180): the accountant (`sales.orders.party`)
- * changes them in any stage until the goods leave; a new customer passes the credit check, and a
- * delivery takes one of the new customer's addresses. Prices stay.
+ * The order's customer, payment method, way of taking the goods and delivery day (ADR-0180, owner
+ * 2026-12-08): the holder of `sales.orders.party` changes them in any stage until the goods leave;
+ * a new customer passes the credit check, a delivery takes one of the customer's addresses, and a
+ * past day is a reminder. Prices stay.
  */
 function PartyCard({ order, onDirty }: { order: SalesOrder; onDirty: (dirty: boolean) => void }) {
   const { t } = useTranslation();
   const party = useHasPermission('sales.orders.party');
   return (
     <DetailCard
-      title={t('sales.panel.party.title')}
+      title={t('sales.panel.party.titleAll')}
       canEdit={party && PARTY_EDIT_STATUSES.includes(order.status)}
       view={
         <FieldList
@@ -90,6 +86,14 @@ function PartyCard({ order, onDirty }: { order: SalesOrder; onDirty: (dirty: boo
               label: t('sales.order.customer'),
               value: `${order.customerName} · ${order.customerCode}`,
             },
+            {
+              label: t('sales.order.fulfilment'),
+              value: t(`sales.fulfilments.${order.fulfilment}`),
+            },
+            // A pickup has no delivery date to show (owner 2026-11-27).
+            ...(order.fulfilment === 'DELIVERY'
+              ? [{ label: t('sales.order.deliveryDate'), value: order.deliveryDate }]
+              : []),
             {
               label: t('sales.order.paymentMethod'),
               value: <PaymentLabel method={order.paymentMethod} />,
@@ -121,13 +125,23 @@ function PartyForm({
     name: order.customerName,
   });
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(order.paymentMethod);
+  const [fulfilment, setFulfilment] = useState<Fulfilment>(order.fulfilment);
+  const [deliveryDate, setDeliveryDate] = useState(order.deliveryDate);
   const [addressId, setAddressId] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
   const changedCustomer = customer !== null && customer.id !== order.customerId;
-  const delivery = order.fulfilment === 'DELIVERY' && changedCustomer;
+  // A delivery takes an address when the customer changes or a pickup becomes a delivery.
+  const delivery =
+    fulfilment === 'DELIVERY' &&
+    (changedCustomer || order.fulfilment !== 'DELIVERY' || order.addressId === null);
   const details = useCustomer(customer?.id ?? 0, { enabled: delivery }).data;
+  const pastDate = fulfilment === 'DELIVERY' && deliveryDate < businessDate();
 
-  const dirty = customer?.id !== order.customerId || paymentMethod !== order.paymentMethod;
+  const dirty =
+    customer?.id !== order.customerId ||
+    paymentMethod !== order.paymentMethod ||
+    fulfilment !== order.fulfilment ||
+    deliveryDate !== order.deliveryDate;
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   useEffect(() => () => onDirty(false), [onDirty]);
   // A delivery takes the new customer's default address until one is chosen.
@@ -149,10 +163,12 @@ function PartyForm({
           expectedUpdatedAt: order.updatedAt,
           customerId: customer.id,
           paymentMethod,
+          fulfilment,
+          deliveryDate,
           addressId: delivery ? addressId : null,
         },
       });
-      toast.success(t('sales.panel.party.saved'));
+      toast.success(t('sales.panel.party.savedAll'));
       onDone();
     });
   };
@@ -191,6 +207,35 @@ function PartyForm({
             ))}
           </NativeSelect>
         </FormField>
+        <FormField label={t('sales.order.fulfilment')} htmlFor={`${id}-fulfilment`}>
+          <NativeSelect
+            id={`${id}-fulfilment`}
+            value={fulfilment}
+            onChange={(event) => {
+              setFulfilment(event.target.value === 'DELIVERY' ? 'DELIVERY' : 'PICKUP');
+              setAddressId(null);
+            }}
+          >
+            {FULFILMENTS.map((value) => (
+              <option key={value} value={value}>
+                {t(`sales.fulfilments.${value}`)}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
+        {fulfilment === 'DELIVERY' ? (
+          <FormField
+            label={t('sales.order.deliveryDate')}
+            htmlFor={`${id}-date`}
+            hint={pastDate ? t('sales.panel.party.pastDate') : null}
+          >
+            <DateInput
+              id={`${id}-date`}
+              value={deliveryDate}
+              onChange={(value) => setDeliveryDate(value)}
+            />
+          </FormField>
+        ) : null}
         {delivery ? (
           <FormField
             label={t('sales.order.address')}

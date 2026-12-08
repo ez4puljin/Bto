@@ -277,10 +277,8 @@ function PanelBody({
                 mover={mover}
                 blocked={unsaved}
                 onTab={onTab}
+                properties={<OrderProperties order={detail} onDirty={onDirtyProperties} />}
               />
-            </TabsContent>
-            <TabsContent value="properties" forceMount hidden={current !== 'properties'}>
-              <OrderProperties order={detail} onDirty={onDirtyProperties} />
             </TabsContent>
             <TabsContent value="products" forceMount hidden={current !== 'products'}>
               <OrderProducts order={detail} onDirty={onDirtyProducts} />

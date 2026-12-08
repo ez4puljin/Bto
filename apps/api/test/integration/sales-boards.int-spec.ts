@@ -46,6 +46,8 @@ interface CardsJson {
     customerName: string;
     paymentMethod: string;
     createdByName: string | null;
+    createdAt: string;
+    stock: string;
   }[];
 }
 interface PageJson {
@@ -1006,5 +1008,79 @@ describe('sales boards', () => {
     });
     const packed = (await pick(most).expect(200)).body as OrderJson;
     expect(packed.lines[0]).toMatchObject({ qtyPicked: most.toFixed() });
+  });
+
+  it('frees a picked order on «Устгах» and labels what each card holds (owner 2026-12-08)', async () => {
+    const created = await http()
+      .post('/api/v1/adjustments')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        warehouseId: wh.id,
+        reason: 'SURPLUS',
+        lines: [{ productUnitId: pcs(water), enteredQty: '5', binId: shelf, unitCost: '300' }],
+      })
+      .expect(201);
+    const adjustment = (created.body as { id: number }).id;
+    await http().post(`/api/v1/adjustments/${adjustment}/submit`).set(bearer(admin)).expect(200);
+    await http()
+      .post(`/api/v1/adjustments/${adjustment}/post`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({})
+      .expect(200);
+    const orders = salesApi(app, office);
+    const body = orderBody(shop.id, [{ productUnitId: pcs(water), qty: '2' }], {
+      pipelineId: pipeline.id,
+    });
+    const reserved = await orders.draft(body);
+    await api(admin).move(reserved.id, stage('Нярав Хяналт').id).expect(200);
+    const picked = await orders.draft(body);
+    await api(admin).move(picked.id, stage('Нярав Хяналт').id).expect(200);
+    await api(admin).move(picked.id, stage('Бэлдэх').id).expect(200);
+    const lineId = (await orders.get(picked.id)).lines[0]?.id;
+    const before = await stockOf(water.id);
+    await http()
+      .post(`/api/v1/sales-orders/${picked.id}/pick`)
+      .set(bearer(picker))
+      .set(idempotency())
+      .send({ lines: [{ lineId, qty: '2', binId: shelf }] })
+      .expect(200);
+    const card = async (id: number) =>
+      (await api(admin).cards(pipeline.id))
+        .flatMap((entry) => entry.cards)
+        .find((entry) => entry.id === id);
+    expect(await card(reserved.id)).toMatchObject({ stock: 'RESERVED' });
+    expect(await card(picked.id)).toMatchObject({ stock: 'PICKED' });
+    expect(Number.isNaN(Date.parse((await card(picked.id))?.createdAt ?? ''))).toBe(false);
+    // «Устгах»: the picked goods go back to their shelf, the reservation is released.
+    for (const id of [picked.id, reserved.id]) {
+      const moved = (await api(admin).move(id, stage('Цуцалсан').id, 'Устгасан').expect(200))
+        .body as { order: OrderJson };
+      expect(moved.order.status).toBe('CANCELLED');
+      expect(await card(id)).toMatchObject({ stock: 'NONE' });
+    }
+    const freed = new Decimal(before[0]?.reserved ?? '0').minus(4).toFixed(3);
+    expect(await stockOf(water.id)).toEqual(before.map((row) => ({ ...row, reserved: freed })));
+    // The holder of sales.orders.party changes the way, the day (a past one too) and the payment.
+    const draft = await orders.draft(body);
+    const yesterday = addDays(businessDate(), -1);
+    const changed = (
+      await http()
+        .patch(`/api/v1/sales-orders/${draft.id}/party`)
+        .set(bearer(admin))
+        .send({
+          expectedUpdatedAt: (draft as OrderJson & { updatedAt: string }).updatedAt,
+          customerId: shop.id,
+          paymentMethod: 'BANK_TRANSFER',
+          fulfilment: 'PICKUP',
+          deliveryDate: yesterday,
+        })
+        .expect(200)
+    ).body as OrderJson;
+    expect(changed).toMatchObject({ paymentMethod: 'BANK_TRANSFER', deliveryDate: yesterday });
+    // A past day never stops the board: the draft is confirmed and reserved.
+    await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200);
+    await orders.cancel(draft.id, 'Тест').expect(200);
   });
 });

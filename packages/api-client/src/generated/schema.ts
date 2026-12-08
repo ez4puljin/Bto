@@ -23298,7 +23298,17 @@ export interface components {
             customerId: number;
             /** @enum {string} */
             paymentMethod: "CASH" | "BANK_TRANSFER" | "CREDIT";
-            /** @description One of the new customer's addresses; required for a delivery when the customer changes */
+            /**
+             * @description Unchanged when absent
+             * @enum {string}
+             */
+            fulfilment?: "PICKUP" | "DELIVERY";
+            /**
+             * Format: date
+             * @description The delivery day, a past one too; unchanged when absent
+             */
+            deliveryDate?: string;
+            /** @description One of the customer's addresses; required when a delivery changes customer or a pickup becomes a delivery */
             addressId?: number | null;
         };
         SalesOrderLineQtyChange: {
@@ -23520,8 +23530,18 @@ export interface components {
             discountTotal: string | null;
             lineCount: number;
             createdByName: string | null;
+            /**
+             * Format: date-time
+             * @description When the order was made: the card shows its day and time (owner 2026-12-08)
+             */
+            createdAt: string;
             /** Format: date-time */
             stageEnteredAt: string;
+            /**
+             * @description What the order holds of the stock: the card label (owner 2026-12-08)
+             * @enum {string}
+             */
+            stock: "NONE" | "RESERVED" | "PICKED" | "SOLD";
             /** @description The warehouses' parts the caller sees (ADR-0126 #2, #3) */
             picks: components["schemas"]["SalesOrderCardPick"][];
             excluded: components["schemas"]["SalesOrderCardExcluded"];

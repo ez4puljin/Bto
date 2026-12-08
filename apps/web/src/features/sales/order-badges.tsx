@@ -1,4 +1,4 @@
-import type { OrderStatus, PaymentMethod, PickStatus } from '@tugeel/shared/sales';
+import type { CardStockState, OrderStatus, PaymentMethod, PickStatus } from '@tugeel/shared/sales';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 
@@ -63,6 +63,30 @@ export function PaymentLabel({ method }: { method: PaymentMethod }) {
   return (
     <Badge variant={PAYMENT_VARIANTS[method]} className="rounded-md">
       {t(`sales.paymentMethods.${method}`)}
+    </Badge>
+  );
+}
+
+const STOCK_VARIANTS = {
+  NONE: 'outline',
+  RESERVED: 'warning',
+  PICKED: 'default',
+  SOLD: 'success',
+} as const satisfies Record<CardStockState, string>;
+
+/**
+ * What the order holds of the stock (owner 2026-12-08): reserved, picked goods waiting, sold, or
+ * nothing — so a card on «Устгах» shows at once whether it still holds stock.
+ */
+export function StockLabel({ stock }: { stock: CardStockState }) {
+  const { t } = useTranslation();
+  return (
+    <Badge
+      variant={STOCK_VARIANTS[stock]}
+      className="rounded-md"
+      title={t(`sales.stock.hint.${stock}`)}
+    >
+      {t(`sales.stock.label.${stock}`)}
     </Badge>
   );
 }

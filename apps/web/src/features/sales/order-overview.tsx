@@ -1,4 +1,3 @@
-import { isEditable } from '@tugeel/shared/sales';
 import { AlertTriangle, Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +16,6 @@ import { formatTugrik } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import type { SalesOrder } from './api';
 import { OrderActivity } from './order-activity';
-import { PaymentLabel } from './order-badges';
 import type { PanelTab } from './order-panel-tabs';
 import { placeName, type SalesPipeline, type SalesStage, useBoardTree } from './pipelines-api';
 import { canMoveTo } from './stage-moves';
@@ -57,6 +55,7 @@ export function OrderOverview({
   mover,
   blocked,
   onTab,
+  properties,
 }: {
   order: SalesOrder;
   pipeline: SalesPipeline | undefined;
@@ -64,6 +63,8 @@ export function OrderOverview({
   /** Unsaved edits: the stage waits until they are saved. */
   blocked: boolean;
   onTab: (tab: PanelTab) => void;
+  /** «Мэдээлэл», edited here since the owner's request of 2026-12-08. */
+  properties: ReactNode;
 }) {
   const { t } = useTranslation();
   const tree = useBoardTree();
@@ -77,14 +78,9 @@ export function OrderOverview({
   const invoice = useOrderInvoice(order.id, invoiced);
   // A copied erxes deal whose creator is no Bto user shows the erxes name (ADR-0218 #5).
   const erxesCreator = useErxesCreatorName(order.id);
+  // The customer, the way the goods are taken, the day and the payment stand in the editable
+  // cards below (owner 2026-12-08), not among these chips.
   const facts: { label: string; value: ReactNode }[] = [
-    { label: t('sales.order.customer'), value: `${order.customerName} · ${order.customerCode}` },
-    { label: t('sales.order.fulfilment'), value: t(`sales.fulfilments.${order.fulfilment}`) },
-    // A pickup has no delivery date to show (owner 2026-11-27).
-    ...(order.fulfilment === 'DELIVERY'
-      ? [{ label: t('sales.order.deliveryDate'), value: order.deliveryDate }]
-      : []),
-    { label: t('sales.order.paymentMethod'), value: <PaymentLabel method={order.paymentMethod} /> },
     ...(branch ? [{ label: t('sales.panel.branch'), value: branch }] : []),
     ...(order.pipelineName
       ? [
@@ -147,7 +143,6 @@ export function OrderOverview({
       value: order.total === null ? t('sales.panel.totalLater') : formatTugrik(order.total),
     },
   ];
-  const editable = order.canEdit && isEditable(order.status);
 
   return (
     <div className="flex flex-col gap-5">
@@ -155,20 +150,8 @@ export function OrderOverview({
         <StageProgress order={order} pipeline={pipeline} mover={mover} blocked={blocked} />
       ) : null}
       <CustomerOverdueNote overdue={order.customerOverdue} />
+      {properties}
       <FactChips facts={facts} />
-      <section className="rounded-xl border border-border p-4">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">{t('sales.order.note')}</h3>
-          {editable ? (
-            <Button variant="link" size="sm" onClick={() => onTab('properties')}>
-              {t('common.edit')}
-            </Button>
-          ) : null}
-        </div>
-        <p className={cn('text-sm whitespace-pre-wrap', !order.note && 'text-muted-foreground')}>
-          {order.note ?? t('sales.panel.noNote')}
-        </p>
-      </section>
       <ErxesOrderSection order={order} />
       <section>
         <div className="mb-1 flex items-center justify-between gap-2">

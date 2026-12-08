@@ -112,7 +112,9 @@ describe('order header', () => {
   it('cancels before picking only', () => {
     expect(isCancellable('DRAFT')).toBe(true);
     expect(isCancellable('CONFIRMED')).toBe(true);
-    expect(isCancellable('PICKING')).toBe(false);
+    expect(isCancellable('PICKING')).toBe(true);
+    expect(isCancellable('PACKED')).toBe(true);
+    expect(isCancellable('DELIVERED')).toBe(false);
     expect(isCancellable('CANCELLED')).toBe(false);
   });
 });
