@@ -27347,6 +27347,12 @@ export interface components {
             reviewedByName: string | null;
             /** Format: date-time */
             reviewedAt: string | null;
+            /**
+             * @description ADR-0304: ISSUE or OK; null on checks made before it
+             * @enum {string|null}
+             */
+            reviewOutcome: "ISSUE" | "OK" | null;
+            reviewNote: string | null;
         };
         PosVoidPage: {
             data: components["schemas"]["PosVoid"][];
@@ -27394,11 +27400,22 @@ export interface components {
             reviewedByName: string | null;
             /** Format: date-time */
             reviewedAt: string | null;
+            /**
+             * @description ADR-0304: ISSUE or OK; null on checks made before it
+             * @enum {string|null}
+             */
+            reviewOutcome: "ISSUE" | "OK" | null;
+            reviewNote: string | null;
             lines: components["schemas"]["PosVoidLine"][];
         };
         PosVoidReviewPage: {
             data: components["schemas"]["PosVoidDetail"][];
             nextCursor: string | null;
+        };
+        PosVoidReviewBody: {
+            /** @enum {string} */
+            outcome: "ISSUE" | "OK";
+            note: string;
         };
         PosApprovalCode: {
             /** @example 482913 */
@@ -58277,7 +58294,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosVoidReviewBody"];
+            };
+        };
         responses: {
             200: {
                 headers: {

@@ -154,6 +154,15 @@ export function isPosEventKind(value: unknown): value is PosEventKind {
 export const VOID_REASONS = ['LINE_REMOVED', 'QTY_REDUCED', 'CART_CANCELLED'] as const;
 export type VoidReason = (typeof VOID_REASONS)[number];
 
+/**
+ * ADR-0304 (owner 2026-12-08): what a camera operator found when checking a void against the
+ * cameras — an issue, or none — always with a few words on what happened.
+ */
+export const VOID_REVIEW_OUTCOMES = ['ISSUE', 'OK'] as const;
+export type VoidReviewOutcome = (typeof VOID_REVIEW_OUTCOMES)[number];
+/** The camera operator's note: a few words, never empty. */
+export const VOID_REVIEW_NOTE_MAX = 500;
+
 /** What the centre answers for each replayed document. */
 export const SYNC_RESULTS = ['APPLIED', 'DUPLICATE', 'REJECTED'] as const;
 export type SyncResult = (typeof SYNC_RESULTS)[number];

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
-import { lineMoney, type VoidReason } from '@tugeel/shared/pos';
+import { lineMoney, type VoidReason, type VoidReviewOutcome } from '@tugeel/shared/pos';
 import { and, asc, desc, eq, inArray, lt, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { onBusinessDays } from '../../../common/db/days';
@@ -36,6 +36,9 @@ export interface VoidSummary {
   reviewedBy: number | null;
   reviewedByName: string | null;
   reviewedAt: Date | null;
+  /** ADR-0304: what the camera operator found, and their words; null on the older checks. */
+  reviewOutcome: VoidReviewOutcome | null;
+  reviewNote: string | null;
 }
 
 export interface VoidLineView {
@@ -253,13 +256,22 @@ export class PosVoidsService {
    * ADR-0270: a camera operator marks a void checked against the cameras. Once only: a void
    * already checked keeps its first operator, and the answer says who it was.
    */
-  async review(actor: AuthContext, id: number): Promise<VoidDetail> {
+  async review(
+    actor: AuthContext,
+    id: number,
+    input: { outcome: VoidReviewOutcome; note: string },
+  ): Promise<VoidDetail> {
+    // ADR-0304 (owner 2026-12-08): «Асуудал илэрсэн» or «Асуудалгүй», always with a few words.
+    const note = input.note.trim();
+    if (note.length === 0) {
+      throw invalid('note', 'required', 'a few words on what happened');
+    }
     await inTransaction(this.db, async (tx) => {
       const [row] = await tx.select({ id: posVoids.id }).from(posVoids).where(eq(posVoids.id, id));
       if (!row) throw notFound('pos_void', id);
       const [inserted] = await tx
         .insert(posVoidReviews)
-        .values({ voidId: id, reviewedBy: actor.userId })
+        .values({ voidId: id, reviewedBy: actor.userId, outcome: input.outcome, note })
         .onConflictDoNothing({ target: posVoidReviews.voidId })
         .returning({ voidId: posVoidReviews.voidId });
       if (inserted) {
@@ -267,7 +279,7 @@ export class PosVoidsService {
           action: 'REVIEW',
           entity: 'pos_voids',
           entityId: id,
-          after: { reviewedBy: actor.userId },
+          after: { reviewedBy: actor.userId, outcome: input.outcome, note },
         });
       }
     });
@@ -369,6 +381,8 @@ export class PosVoidsService {
       reviewedBy: reviews.get(row.id)?.reviewedBy ?? null,
       reviewedByName: names.get(reviews.get(row.id)?.reviewedBy ?? 0) ?? null,
       reviewedAt: reviews.get(row.id)?.reviewedAt ?? null,
+      reviewOutcome: reviews.get(row.id)?.outcome ?? null,
+      reviewNote: reviews.get(row.id)?.note ?? null,
     }));
   }
 }

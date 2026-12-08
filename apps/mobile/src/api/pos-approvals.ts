@@ -37,15 +37,21 @@ export function useVoidReviews(reviewed: boolean) {
   });
 }
 
-/** Marks one void checked; both lists are read again. */
+export type VoidReviewBody = Schemas['PosVoidReviewBody'];
+
+/**
+ * Marks one void checked with what was found — «Асуудал илэрсэн» or «Асуудалгүй» — and a few
+ * words on it (ADR-0304); both lists are read again.
+ */
 export function useReviewVoid() {
   const { session } = useSignedIn();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: number) =>
+    mutationFn: async ({ id, body }: { id: number; body: VoidReviewBody }) =>
       unwrap(
         await session.client.POST('/api/v1/pos/void-reviews/{id}', {
           params: { path: { id } },
+          body,
         }),
       ),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: REVIEWS }),
