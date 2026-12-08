@@ -77,7 +77,10 @@ export {
   stocktakeBins,
   stocktakeLines,
   stocktakes,
+  storeReceivingBatches,
+  storeReceivingLineCorrections,
   storeReceivingLines,
+  storeReceivingStaffDaily,
   storeReceivings,
   transferLines,
   transferRequests,
@@ -112,6 +115,7 @@ export {
   locationPriceRuleVersions,
   basePriceEvents,
   basePriceStates,
+  priceReviews,
   priceProfileVersions,
   productPrices,
 } from '../modules/pricing/schema';

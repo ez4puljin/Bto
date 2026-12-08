@@ -55,6 +55,7 @@ import {
 import { DiscountProgramPage, DiscountProgramsPage } from '@/features/pricing/discount-pages';
 import { PendingProductsPage } from '@/features/pricing/pending-products-page';
 import { PriceChangesPage } from '@/features/pricing/price-changes-page';
+import { PriceReviewsPage } from '@/features/pricing/price-reviews-page';
 import { PriceProfileCreatePage, PriceProfileEditPage } from '@/features/pricing/profile-form';
 import { PriceProfilePage, PriceProfilesRedirect } from '@/features/pricing/profile-pages';
 import { PriceQuotePage } from '@/features/pricing/quote-page';
@@ -182,6 +183,7 @@ import { PosHandinsPage } from '@/features/pos/handins-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
 import { PosReceivingsPage } from '@/features/pos/receivings-page';
+import { ReceivingDayPage } from '@/features/pos/receiving-day-page';
 import { PosVoidsPage } from '@/features/pos/voids-page';
 import { PosApprovalCodePage } from '@/features/pos/approval-code-page';
 import { PosVoucherPrintPage } from '@/features/pos/voucher-print-page';
@@ -759,6 +761,16 @@ export const routes: RouteObject[] = [
               </RequirePermission>
             ),
           },
+          // Receipt prices waiting for a person: lower ones and suppliers without rules (ADR-0307).
+          {
+            path: 'pricing/reviews',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="pricing.prices.manage">
+                <PriceReviewsPage />
+              </RequirePermission>
+            ),
+          },
           {
             path: 'pricing/changes',
             handle: { width: 'wide' },
@@ -1101,6 +1113,23 @@ function posRoutes(): RouteObject[] {
           ]}
         >
           <PosReceivingsPage />
+        </RequirePermission>
+      ),
+    },
+    // One day's receiving: its suppliers, matched by the floor organizer (ADR-0307).
+    {
+      path: 'pos/receivings/days/:id',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission
+          permission={[
+            'inventory.store_receivings.manage',
+            'inventory.store_receivings.approve',
+            'inventory.store_receivings.price_alerts',
+            'inventory.costs.manage',
+          ]}
+        >
+          <ReceivingDayPage />
         </RequirePermission>
       ),
     },

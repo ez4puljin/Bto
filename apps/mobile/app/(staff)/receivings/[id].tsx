@@ -82,6 +82,8 @@ export default function ReceivingScreen() {
     data !== undefined &&
     ((data.status === 'OPEN' && (mayManage || mayApprove)) ||
       (data.status === 'SUBMITTED' && mayApprove));
+  /** A supplier of the day's receiving (ADR-0307): no photo, no sending; the organizer matches. */
+  const inDay = data?.batchId != null;
 
   const [text, setText] = useState('');
   const q = useDebounced(text.trim(), 350);
@@ -216,7 +218,9 @@ export default function ReceivingScreen() {
         router.back();
       } else if (which === 'approve') {
         toast.show({
-          message: t('pos.receivings.approved', { number: done.receiptNumber ?? '' }),
+          message: t(inDay ? 'pos.receivingDays.matchedToast' : 'pos.receivings.approved', {
+            number: done.receiptNumber ?? '',
+          }),
         });
       } else {
         toast.show({ message: t('pos.receivings.cancelled') });
@@ -341,28 +345,35 @@ export default function ReceivingScreen() {
         ) : null}
         <ProblemText problem={problem} />
 
-        {/* The delivery note's photo: taken last, required before sending. */}
-        <View style={styles.card}>
-          {photo ? <Image source={photo} style={styles.photo} contentFit="contain" /> : null}
-          {editable ? (
-            <PillButton
-              title={data.hasPhoto ? t('mobile.receivings.retake') : t('mobile.receivings.photo')}
-              variant={data.hasPhoto ? 'soft' : 'primary'}
-              icon={
-                <Camera
-                  size={20}
-                  strokeWidth={2.2}
-                  color={data.hasPhoto ? colors.secondaryForeground : colors.primaryForeground}
-                />
-              }
-              loading={photoBusy}
-              height={44}
-              onPress={() => void takePhoto()}
-            />
-          ) : !data.hasPhoto ? (
-            <Text style={type.secondary}>{t('pos.receivings.noPhoto')}</Text>
-          ) : null}
-        </View>
+        {data.batchId != null && data.status === 'OPEN' && !mayApprove ? (
+          <Notice icon={TriangleAlert} tone="info">
+            {t('mobile.receivings.dayHint')}
+          </Notice>
+        ) : null}
+        {/* The delivery note's photo: taken last, required before sending (not in a day). */}
+        {data.batchId != null ? null : (
+          <View style={styles.card}>
+            {photo ? <Image source={photo} style={styles.photo} contentFit="contain" /> : null}
+            {editable ? (
+              <PillButton
+                title={data.hasPhoto ? t('mobile.receivings.retake') : t('mobile.receivings.photo')}
+                variant={data.hasPhoto ? 'soft' : 'primary'}
+                icon={
+                  <Camera
+                    size={20}
+                    strokeWidth={2.2}
+                    color={data.hasPhoto ? colors.secondaryForeground : colors.primaryForeground}
+                  />
+                }
+                loading={photoBusy}
+                height={44}
+                onPress={() => void takePhoto()}
+              />
+            ) : !data.hasPhoto ? (
+              <Text style={type.secondary}>{t('pos.receivings.noPhoto')}</Text>
+            ) : null}
+          </View>
+        )}
 
         {editable ? (
           <View style={styles.searchRow}>
@@ -464,7 +475,25 @@ export default function ReceivingScreen() {
         )}
       </ScrollView>
 
-      {data.status === 'OPEN' && editable ? (
+      {data.batchId != null && data.status === 'OPEN' && mayApprove ? (
+        <FooterBar>
+          <PillButton
+            title={t('pos.receivingDays.match')}
+            style={styles.fill}
+            disabled={data.lines.length === 0}
+            loading={writes.step.isPending}
+            onPress={() => setAsking('approve')}
+          />
+        </FooterBar>
+      ) : data.batchId != null && data.status === 'OPEN' && editable ? (
+        <FooterBar>
+          <PillButton
+            title={t('mobile.receivings.dayDone')}
+            style={styles.fill}
+            onPress={() => router.back()}
+          />
+        </FooterBar>
+      ) : data.batchId != null ? null : data.status === 'OPEN' && editable ? (
         <FooterBar>
           <PillButton
             title={t('mobile.receivings.submit')}
@@ -630,9 +659,25 @@ export default function ReceivingScreen() {
 
       <ActionSheet
         visible={asking === 'approve'}
-        title={t('pos.receivings.approveTitle')}
-        message={t('pos.receivings.approveHint')}
-        actions={[{ label: t('pos.receivings.approve'), onPress: () => void step('approve') }]}
+        title={
+          inDay
+            ? t('pos.receivingDays.matchTitle', { supplier: data.supplierName })
+            : t('pos.receivings.approveTitle')
+        }
+        message={
+          inDay
+            ? t('pos.receivingDays.matchHint', {
+                amount: `${formatMnt(data.totalAmount)}₮`,
+                qty: formatQty(data.totalQtyBase),
+              })
+            : t('pos.receivings.approveHint')
+        }
+        actions={[
+          {
+            label: inDay ? t('pos.receivingDays.match') : t('pos.receivings.approve'),
+            onPress: () => void step('approve'),
+          },
+        ]}
         cancelLabel={t('common.cancel')}
         onCancel={() => setAsking(null)}
       />

@@ -13969,6 +13969,16 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "batchId",
+            "required": false,
+            "in": "query",
+            "description": "Only this batch’s suppliers; without it, sellers’ own notes",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
           }
         ],
         "responses": {
@@ -14491,6 +14501,378 @@
           }
         ],
         "summary": "The delivery note's photo.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches": {
+      "get": {
+        "operationId": "StoreReceivingBatches_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "CLOSED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      },
+      "post": {
+        "operationId": "StoreReceivingBatches_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStoreReceivingBatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/stats": {
+      "get": {
+        "operationId": "StoreReceivingBatches_stats",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}$",
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingStats"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The month's work per person, from the kept daily numbers.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}": {
+      "get": {
+        "operationId": "StoreReceivingBatches_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/suppliers": {
+      "post": {
+        "operationId": "StoreReceivingBatches_openSupplier",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenBatchSupplierDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchOpened"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Starts or joins a supplier inside the batch: its store receiving's id.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/close": {
+      "post": {
+        "operationId": "StoreReceivingBatches_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/cancel": {
+      "post": {
+        "operationId": "StoreReceivingBatches_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "inventory"
         ]
@@ -16926,6 +17308,206 @@
           }
         ],
         "summary": "Today's prices follow the supplier's lines as they are now (ADR-0287 #6).",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews": {
+      "get": {
+        "operationId": "PriceReviews_list",
+        "parameters": [
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRICE_DECREASE",
+                "RULE_NOT_CONFIGURED"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "The last eventId of the page before",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReviewPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews/count": {
+      "get": {
+        "operationId": "PriceReviews_count",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReviewCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews/keep": {
+      "post": {
+        "operationId": "PriceReviews_keep",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceReviewKeepDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReviewKept"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хэвээр үлдээх» for many at once.",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews/{eventId}": {
+      "post": {
+        "operationId": "PriceReviews_answer",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceReviewAnswerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "pricing"
         ]
@@ -75523,6 +76105,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The day’s receiving (ADR-0307)"
           }
         },
         "required": [
@@ -75545,7 +76132,8 @@
           "approvedByName",
           "receiptId",
           "receiptNumber",
-          "updatedAt"
+          "updatedAt",
+          "batchId"
         ]
       },
       "StoreReceivingPage": {
@@ -75641,6 +76229,18 @@
           },
           "priceChanged": {
             "type": "boolean"
+          },
+          "enteredById": {
+            "type": "number",
+            "nullable": true
+          },
+          "enteredByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "correctionCount": {
+            "type": "number",
+            "description": "Times the floor organizer corrected it"
           }
         },
         "required": [
@@ -75656,7 +76256,10 @@
           "unitPrice",
           "amount",
           "previous",
-          "priceChanged"
+          "priceChanged",
+          "enteredById",
+          "enteredByName",
+          "correctionCount"
         ]
       },
       "StoreReceivingDetail": {
@@ -75741,6 +76344,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The day’s receiving (ADR-0307)"
+          },
           "totalQtyBase": {
             "type": "string"
           },
@@ -75775,6 +76383,7 @@
           "receiptId",
           "receiptNumber",
           "updatedAt",
+          "batchId",
           "totalQtyBase",
           "priceChangedCount",
           "lines"
@@ -75870,6 +76479,387 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "StoreReceivingBatchSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "CLOSED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "supplierCount": {
+            "type": "number"
+          },
+          "matchedCount": {
+            "type": "number"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "totalAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseName",
+          "businessDate",
+          "note",
+          "status",
+          "createdByName",
+          "createdAt",
+          "closedAt",
+          "supplierCount",
+          "matchedCount",
+          "lineCount",
+          "totalAmount"
+        ]
+      },
+      "StoreReceivingBatchPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingBatchSummary"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "StoreReceivingStaffStat": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "linesMatched": {
+            "type": "number"
+          },
+          "qtyMatched": {
+            "type": "string"
+          },
+          "amountMatched": {
+            "type": "string"
+          },
+          "linesCorrected": {
+            "type": "number"
+          },
+          "corrections": {
+            "type": "number"
+          },
+          "suppliersMatched": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "linesMatched",
+          "qtyMatched",
+          "amountMatched",
+          "linesCorrected",
+          "corrections",
+          "suppliersMatched"
+        ]
+      },
+      "StoreReceivingStatsDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "linesMatched": {
+            "type": "number"
+          },
+          "corrections": {
+            "type": "number"
+          },
+          "amountMatched": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "linesMatched",
+          "corrections",
+          "amountMatched"
+        ]
+      },
+      "StoreReceivingStats": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingStaffStat"
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingStatsDay"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "staff",
+          "days"
+        ]
+      },
+      "StoreReceivingBatchSupplier": {
+        "type": "object",
+        "properties": {
+          "receivingId": {
+            "type": "number"
+          },
+          "supplierId": {
+            "type": "number"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "SUBMITTED",
+              "APPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "supplierDocNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "totalQtyBase": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "enteredByNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "corrections": {
+            "type": "number"
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "approvedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiptId": {
+            "type": "number",
+            "nullable": true
+          },
+          "receiptNumber": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "receivingId",
+          "supplierId",
+          "supplierName",
+          "status",
+          "supplierDocNo",
+          "lineCount",
+          "totalQtyBase",
+          "totalAmount",
+          "enteredByNames",
+          "corrections",
+          "approvedAt",
+          "approvedByName",
+          "receiptId",
+          "receiptNumber"
+        ]
+      },
+      "StoreReceivingBatchDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "CLOSED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "supplierCount": {
+            "type": "number"
+          },
+          "matchedCount": {
+            "type": "number"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingBatchSupplier"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseName",
+          "businessDate",
+          "note",
+          "status",
+          "createdByName",
+          "createdAt",
+          "closedAt",
+          "supplierCount",
+          "matchedCount",
+          "lineCount",
+          "totalAmount",
+          "suppliers"
+        ]
+      },
+      "CreateStoreReceivingBatchDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The STORE warehouse"
+          },
+          "businessDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "warehouseId",
+          "businessDate"
+        ]
+      },
+      "OpenBatchSupplierDto": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "supplierId"
+        ]
+      },
+      "StoreReceivingBatchOpened": {
+        "type": "object",
+        "properties": {
+          "receivingId": {
+            "type": "number",
+            "description": "The store receiving holding this supplier’s goods"
+          }
+        },
+        "required": [
+          "receivingId"
         ]
       },
       "TransferRequestContext": {
@@ -77970,6 +78960,171 @@
         "required": [
           "changed",
           "unchanged"
+        ]
+      },
+      "PriceReviewItem": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "baseUomName": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "PRICE_DECREASE",
+              "RULE_NOT_CONFIGURED"
+            ],
+            "type": "string"
+          },
+          "receiptId": {
+            "type": "number",
+            "nullable": true
+          },
+          "receiptNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "number",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currentPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Whole MNT per base unit"
+          },
+          "proposedPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The rule’s lower price"
+          },
+          "purchasePrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The supplier’s price per base unit (cost holders only)"
+          }
+        },
+        "required": [
+          "eventId",
+          "productId",
+          "sku",
+          "name",
+          "baseUomName",
+          "reason",
+          "receiptId",
+          "receiptNumber",
+          "supplierId",
+          "supplierName",
+          "createdAt",
+          "currentPrice",
+          "proposedPrice",
+          "purchasePrice"
+        ]
+      },
+      "PriceReviewPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceReviewItem"
+            }
+          },
+          "nextCursor": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "PriceReviewCount": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "decreases": {
+            "type": "number"
+          },
+          "noRule": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "decreases",
+          "noRule"
+        ]
+      },
+      "PriceReviewKeepDto": {
+        "type": "object",
+        "properties": {
+          "eventIds": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "eventIds"
+        ]
+      },
+      "PriceReviewKept": {
+        "type": "object",
+        "properties": {
+          "kept": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kept"
+        ]
+      },
+      "PriceReviewAnswerDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "enum": [
+              "ACCEPTED",
+              "KEPT",
+              "SET"
+            ],
+            "type": "string"
+          },
+          "price": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,11}$",
+            "description": "For SET: whole MNT per base unit"
+          }
+        },
+        "required": [
+          "action"
         ]
       },
       "SupplierMarkupSummary": {
@@ -130164,6 +131319,9 @@
           "RECEIPT_NOTE_MISSING",
           "STORE_RECEIVING_STATUS",
           "STORE_RECEIVING_PHOTO_MISSING",
+          "STORE_RECEIVING_BATCH_STATUS",
+          "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS",
+          "PRICE_REVIEW_STALE",
           "RECEIPT_NOTE_QTY_MISMATCH",
           "RECEIPT_NOTHING_ARRIVED",
           "RECEIPT_WAREHOUSE_CONFIRMED",

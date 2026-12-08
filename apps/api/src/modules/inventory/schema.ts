@@ -2,6 +2,8 @@ import {
   ADJUSTMENT_REASON_CODES,
   RECEIPT_ORIGINS,
   STORE_RECEIVING_STATUSES,
+  STORE_RECEIVING_BATCH_STATUSES,
+  STORE_RECEIVING_CORRECTION_KINDS,
   RECEIPT_PAYMENT_METHODS,
   BIN_TYPES,
   SELLABLE_BIN_TYPES,
@@ -543,7 +545,46 @@ export const goodsReceiptDiscountLines = pgTable(
   ],
 );
 
-export { STORE_RECEIVING_STATUSES };
+export {
+  STORE_RECEIVING_STATUSES,
+  STORE_RECEIVING_BATCH_STATUSES,
+  STORE_RECEIVING_CORRECTION_KINDS,
+};
+
+/**
+ * A day's receiving at one supermarket place (ADR-0307): the floor organizer opens it with the day,
+ * the STORE warehouse and a note; the sellers then enter each supplier's goods into it, one store
+ * receiving per supplier (`store_receivings.batch_id`), and the organizer matches each supplier
+ * against its delivery note («Тулгасан»), which posts that supplier's receipt.
+ */
+export const storeReceivingBatches = pgTable(
+  'store_receiving_batches',
+  {
+    id: id(),
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    /** The business day of the deliveries (Asia/Ulaanbaatar). */
+    businessDate: date('business_date', { mode: 'string' }).notNull(),
+    note: text('note'),
+    status: text('status', { enum: STORE_RECEIVING_BATCH_STATUSES }).notNull().default('OPEN'),
+    createdBy: userRef('created_by'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedBy: userRef('closed_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('store_receiving_batches_status_idx').on(t.status, t.id),
+    index('store_receiving_batches_warehouse_idx').on(t.warehouseId, t.id),
+    check('store_receiving_batches_status', inList(t.status, STORE_RECEIVING_BATCH_STATUSES)),
+    check('store_receiving_batches_closed', sql`(${t.status} = 'OPEN') = (${t.closedAt} IS NULL)`),
+    check(
+      'store_receiving_batches_note',
+      sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 500`,
+    ),
+  ],
+);
 
 /**
  * A supermarket seller's receiving of one supplier delivery note at the store (ADR-0272): the
@@ -578,11 +619,23 @@ export const storeReceivings = pgTable(
     approvedBy: userRef('approved_by'),
     /** The goods receipt the approval made. */
     receiptId: ref('receipt_id').references(() => goodsReceipts.id),
+    /**
+     * The day's receiving this supplier's goods belong to (ADR-0307); null: a seller's own delivery
+     * note of the older flow (ADR-0272). A batch's supplier is matched straight from OPEN, without
+     * a photo.
+     */
+    batchId: ref('batch_id').references(() => storeReceivingBatches.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('store_receivings_status_idx').on(t.status, t.id),
+    index('store_receivings_batch_idx')
+      .on(t.batchId, t.id)
+      .where(sql`${t.batchId} IS NOT NULL`),
+    uniqueIndex('store_receivings_batch_open_supplier')
+      .on(t.batchId, t.supplierId)
+      .where(sql`${t.batchId} IS NOT NULL AND ${t.status} = 'OPEN'`),
     index('store_receivings_warehouse_idx').on(t.warehouseId, t.status, t.id),
     index('store_receivings_supplier_idx').on(t.supplierId, t.id),
     uniqueIndex('store_receivings_receipt_key')
@@ -596,6 +649,7 @@ export const storeReceivings = pgTable(
     check(
       'store_receivings_submitted',
       sql`${t.status} NOT IN ('SUBMITTED', 'APPROVED')
+        OR ${t.batchId} IS NOT NULL
         OR (${t.submittedAt} IS NOT NULL AND ${t.notePhotoFileId} IS NOT NULL)`,
     ),
     check(
@@ -631,6 +685,10 @@ export const storeReceivingLines = pgTable(
     unitPrice: money('unit_price').notNull(),
     /** unitPrice × enteredQty, rounded to the tugrik's two decimals. */
     amount: money('amount').notNull(),
+    /** Who entered the line first (ADR-0307): the seller credited when it is matched. */
+    enteredBy: userRef('entered_by'),
+    /** How many times the floor organizer changed it after someone else entered it (ADR-0307). */
+    correctionCount: integer('correction_count').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -640,6 +698,79 @@ export const storeReceivingLines = pgTable(
       'store_receiving_lines_values',
       sql`${t.enteredQty} > 0 AND ${t.qtyBase} > 0 AND ${t.factorSnapshot} > 0
         AND ${t.unitPrice} >= 0 AND ${t.amount} >= 0`,
+    ),
+    check('store_receiving_lines_corrections', sql`${t.correctionCount} >= 0`),
+  ],
+);
+
+/**
+ * The floor organizer's corrections of a seller's lines (ADR-0307), append-only: which line (no
+ * foreign key: a deleted line keeps its corrections), whose entry it was, who corrected it, and the
+ * quantity and price before and after (after is null for a deleted line).
+ */
+export const storeReceivingLineCorrections = pgTable(
+  'store_receiving_line_corrections',
+  {
+    id: id(),
+    receivingId: ref('receiving_id')
+      .notNull()
+      .references(() => storeReceivings.id),
+    lineId: ref('line_id').notNull(),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    kind: text('kind', { enum: STORE_RECEIVING_CORRECTION_KINDS }).notNull(),
+    /** Whose entry was corrected. */
+    enteredBy: userRef('entered_by'),
+    correctedBy: userRef('corrected_by'),
+    beforeQty: qty('before_qty').notNull(),
+    beforeUnitPrice: money('before_unit_price').notNull(),
+    afterQty: qty('after_qty'),
+    afterUnitPrice: money('after_unit_price'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('store_receiving_line_corrections_receiving_idx').on(t.receivingId, t.id),
+    index('store_receiving_line_corrections_entered_idx').on(t.enteredBy, t.createdAt),
+    check(
+      'store_receiving_line_corrections_kind',
+      inList(t.kind, STORE_RECEIVING_CORRECTION_KINDS),
+    ),
+    check(
+      'store_receiving_line_corrections_after',
+      sql`(${t.kind} = 'DELETE') = (${t.afterQty} IS NULL AND ${t.afterUnitPrice} IS NULL)`,
+    ),
+  ],
+);
+
+/**
+ * Each person's day of store receiving work (ADR-0307), kept for a later KPI system: added to when
+ * the floor organizer matches a supplier. A seller is credited with the lines they entered (their
+ * count, base quantity and amount) and with the lines the organizer had to correct; the organizer
+ * with the suppliers they matched. The day is the Ulaanbaatar day of the matching.
+ */
+export const storeReceivingStaffDaily = pgTable(
+  'store_receiving_staff_daily',
+  {
+    userId: ref('user_id')
+      .notNull()
+      .references(() => users.id),
+    workDate: date('work_date', { mode: 'string' }).notNull(),
+    linesMatched: integer('lines_matched').notNull().default(0),
+    qtyMatched: qty('qty_matched').notNull().default(zero),
+    amountMatched: money('amount_matched').notNull().default(zero),
+    linesCorrected: integer('lines_corrected').notNull().default(0),
+    corrections: integer('corrections').notNull().default(0),
+    suppliersMatched: integer('suppliers_matched').notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.workDate] }),
+    index('store_receiving_staff_daily_date_idx').on(t.workDate),
+    check(
+      'store_receiving_staff_daily_values',
+      sql`${t.linesMatched} >= 0 AND ${t.linesCorrected} >= 0 AND ${t.corrections} >= 0
+        AND ${t.suppliersMatched} >= 0`,
     ),
   ],
 );

@@ -1,0 +1,413 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Client } from 'pg';
+import request from 'supertest';
+import { connectAs, createHttpApp } from '../harness/apps';
+import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
+import { bearer, login, seedUser } from '../harness/identity';
+import {
+  expectReconciled,
+  inventoryApi,
+  postReceipt,
+  type WarehouseJson,
+} from '../harness/inventory';
+import { partnersApi } from '../harness/partners';
+
+interface BatchJson {
+  id: number;
+  status: string;
+  supplierCount: number;
+  matchedCount: number;
+  lineCount: number;
+  totalAmount: string;
+  suppliers: {
+    receivingId: number;
+    supplierId: number;
+    status: string;
+    lineCount: number;
+    totalQtyBase: string;
+    totalAmount: string;
+    enteredByNames: string[];
+    corrections: number;
+    receiptNumber: string | null;
+  }[];
+}
+interface ReceivingJson {
+  id: number;
+  status: string;
+  batchId: number | null;
+  lines: {
+    id: number;
+    productId: number;
+    enteredByName: string | null;
+    correctionCount: number;
+  }[];
+}
+interface ReviewJson {
+  eventId: number;
+  productId: number;
+  reason: string;
+  currentPrice: string | null;
+  proposedPrice: string | null;
+  purchasePrice: string | null;
+}
+
+/**
+ * The day's store receiving (ADR-0307): the floor organizer opens it for a day and a place, two
+ * sellers enter one supplier's goods together and another's apart, the organizer corrects a line,
+ * matches each supplier (its receipt posted at once, without a photo) and closes the day; each
+ * person's day is kept; a lower price or a supplier without rules waits in «Үнэ хянах».
+ */
+describe('store receiving batches', () => {
+  let app: NestExpressApplication;
+  let sql: Client;
+  let admin: string;
+  let sellerA: string;
+  let sellerB: string;
+  let organizer: string;
+  let organizerId: number;
+  let sellerAId: number;
+  let sellerBId: number;
+  let store: WarehouseJson;
+  let ruled: number;
+  let plain: number;
+  let cola: ProductJson;
+  let water: ProductJson;
+  let juice: ProductJson;
+  let settingsVersion = 0;
+  const http = () => request(app.getHttpServer());
+  const pcs = (product: ProductJson) => unitOf(product, 'PCS').id;
+  const box = (product: ProductJson) => unitOf(product, 'BOX').id;
+  const batchGet = async (id: number, token = organizer) =>
+    (await http().get(`/api/v1/store-receiving-batches/${id}`).set(bearer(token)).expect(200))
+      .body as BatchJson;
+  const openSupplier = async (token: string, batchId: number, supplierId: number) =>
+    (
+      (
+        await http()
+          .post(`/api/v1/store-receiving-batches/${batchId}/suppliers`)
+          .set(bearer(token))
+          .send({ supplierId })
+          .expect(200)
+      ).body as { receivingId: number }
+    ).receivingId;
+  const putLine = (token: string, id: number, body: Record<string, unknown>) =>
+    http().put(`/api/v1/store-receivings/${id}/lines`).set(bearer(token)).send(body);
+  const onHand = async (productId: number) => {
+    const { rows } = await sql.query<{ on_hand: string }>(
+      `SELECT on_hand::text FROM warehouse_stock WHERE warehouse_id = $1 AND product_id = $2`,
+      [store.id, productId],
+    );
+    return rows[0]?.on_hand ?? '0';
+  };
+  const price = async (productId: number) =>
+    (
+      await sql.query<{ price: string }>(
+        `SELECT warehouse_price::text AS price FROM product_prices
+          WHERE product_id = $1 AND valid_to IS NULL`,
+        [productId],
+      )
+    ).rows[0]?.price ?? null;
+  const reviews = async () =>
+    (
+      (await http().get('/api/v1/pricing/reviews').set(bearer(admin)).expect(200)).body as {
+        data: ReviewJson[];
+      }
+    ).data;
+
+  beforeAll(async () => {
+    app = await createHttpApp();
+    sql = await connectAs('app');
+    admin = (await login(app, await seedUser(app, { roles: ['ADMIN'] }))).accessToken;
+    const inventory = inventoryApi(app, admin);
+    store = await inventory.warehouse('SRB', 'STORE');
+    // The wholesale warehouse is the products' home: where an office receipt lands.
+    const home = await inventory.warehouse('SRBW');
+    const a = await seedUser(app, { roles: ['POS_CASHIER'], warehouseIds: [store.id] });
+    const b = await seedUser(app, { roles: ['POS_CASHIER'], warehouseIds: [store.id] });
+    sellerAId = a.id;
+    sellerBId = b.id;
+    sellerA = (await login(app, a)).accessToken;
+    sellerB = (await login(app, b)).accessToken;
+    const role = await http()
+      .post('/api/v1/roles')
+      .set(bearer(admin))
+      .send({ name: 'ЗБ SRB', permissions: ['inventory.store_receivings.approve'] })
+      .expect(201);
+    const person = await seedUser(app, { warehouseIds: [store.id] });
+    organizerId = person.id;
+    await http()
+      .patch(`/api/v1/users/${person.id}`)
+      .set(bearer(admin))
+      .send({ roleIds: [(role.body as { id: number }).id] })
+      .expect(200);
+    organizer = (await login(app, person)).accessToken;
+
+    const partners = partnersApi(app, admin);
+    ruled = (await partners.supplier({ name: 'SRB дүрэмтэй' })).id;
+    plain = (await partners.supplier({ name: 'SRB дүрэмгүй' })).id;
+    const catalog = catalogApi(app, admin);
+    const category = await catalog.category('SRB ундаа');
+    const boxUom = await catalog.uomId('BOX');
+    const base = await catalog.uomId('PCS');
+    const product = async (sku: string, name: string) => {
+      const made = await catalog.product({
+        sku,
+        name,
+        categoryId: category,
+        baseUomId: base,
+        units: [{ uomId: boxUom, factorToBase: '12' }],
+      });
+      await inventory.setHome(made.id, home.id);
+      return made;
+    };
+    cola = await product('9930', 'Кола SRB');
+    water = await product('9931', 'Ус SRB');
+    juice = await product('9932', 'Шүүс SRB');
+    // The ruled supplier: + 10 % on every product.
+    const saved = await http()
+      .put('/api/v1/pricing/supplier-settings/' + ruled)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        expectedVersion: settingsVersion,
+        enabled: true,
+        rules: [
+          { scope: 'ALL', markupPct: '10', markupAmount: '0', rounding: 'WHOLE', retail: null },
+        ],
+      })
+      .expect(200);
+    settingsVersion = (saved.body as { version: number }).version;
+  });
+  afterAll(async () => {
+    await expectReconciled(app);
+    await sql?.end();
+    await app?.close();
+  });
+
+  it('two sellers enter a day’s suppliers; the organizer corrects, matches and closes it', async () => {
+    // Only the organizer opens a day.
+    await http()
+      .post('/api/v1/store-receiving-batches')
+      .set(bearer(sellerA))
+      .set(idempotency())
+      .send({ warehouseId: store.id, businessDate: '2026-12-09' })
+      .expect(403);
+    const made = (
+      await http()
+        .post('/api/v1/store-receiving-batches')
+        .set(bearer(organizer))
+        .set(idempotency())
+        .send({ warehouseId: store.id, businessDate: '2026-12-09', note: 'Өглөөний ачаа' })
+        .expect(201)
+    ).body as BatchJson;
+    expect(made.status).toBe('OPEN');
+    const sellers = (
+      await http()
+        .get('/api/v1/store-receiving-batches')
+        .query({ status: 'OPEN' })
+        .set(bearer(sellerA))
+        .expect(200)
+    ).body as { data: { id: number }[] };
+    expect(sellers.data.map((row) => row.id)).toContain(made.id);
+
+    // Both sellers choose the ruled supplier: one receiving for it.
+    const ruledA = await openSupplier(sellerA, made.id, ruled);
+    const ruledB = await openSupplier(sellerB, made.id, ruled);
+    expect(ruledB).toBe(ruledA);
+    const plainId = await openSupplier(sellerB, made.id, plain);
+    expect(plainId).not.toBe(ruledA);
+
+    await putLine(sellerA, ruledA, {
+      productUnitId: box(cola),
+      qty: '2',
+      unitPrice: '12000',
+    }).expect(200);
+    await putLine(sellerB, ruledA, {
+      productUnitId: pcs(water),
+      qty: '10',
+      unitPrice: '500',
+    }).expect(200);
+    await putLine(sellerB, plainId, {
+      productUnitId: pcs(juice),
+      qty: '6',
+      unitPrice: '1500',
+    }).expect(200);
+    // A seller cannot match.
+    await http()
+      .post(`/api/v1/store-receivings/${ruledA}/approve`)
+      .set(bearer(sellerA))
+      .expect(403);
+
+    // The organizer corrects seller B's water: one correction against B.
+    const corrected = (
+      await putLine(organizer, ruledA, {
+        productUnitId: pcs(water),
+        qty: '12',
+        unitPrice: '500',
+      }).expect(200)
+    ).body as ReceivingJson;
+    expect(corrected.batchId).toBe(made.id);
+    expect(corrected.lines.find((line) => line.productId === water.id)?.correctionCount).toBe(1);
+    // The same values again are no correction.
+    await putLine(organizer, ruledA, {
+      productUnitId: pcs(water),
+      qty: '12',
+      unitPrice: '500',
+    }).expect(200);
+
+    let day = await batchGet(made.id);
+    expect(day.supplierCount).toBe(2);
+    const ruledGroup = day.suppliers.find((row) => row.supplierId === ruled);
+    expect(ruledGroup).toMatchObject({ lineCount: 2, totalQtyBase: '36', corrections: 1 });
+    expect(ruledGroup?.totalAmount).toBe('30000.00');
+    expect(ruledGroup?.enteredByNames).toHaveLength(2);
+
+    // The day cannot close while a supplier with goods is unmatched.
+    await http()
+      .post(`/api/v1/store-receiving-batches/${made.id}/close`)
+      .set(bearer(organizer))
+      .expect(409);
+
+    // «Тулгасан»: straight from OPEN, no photo; the receipt is posted at once.
+    const matched = (
+      await http()
+        .post(`/api/v1/store-receivings/${ruledA}/approve`)
+        .set(bearer(organizer))
+        .expect(200)
+    ).body as { status: string; receiptNumber: string };
+    expect(matched.status).toBe('APPROVED');
+    expect(matched.receiptNumber).toMatch(/^R-/);
+    expect(await onHand(cola.id)).toBe('24.000');
+    expect(await onHand(water.id)).toBe('12.000');
+    // The ruled supplier priced them (1,000 a piece + 10 %).
+    expect(await price(cola.id)).toBe('1100.00');
+
+    // After a match the next seller of that supplier starts a new receiving.
+    const again = await openSupplier(sellerA, made.id, ruled);
+    expect(again).not.toBe(ruledA);
+    await http()
+      .post(`/api/v1/store-receivings/${plainId}/approve`)
+      .set(bearer(organizer))
+      .expect(200);
+    await http()
+      .post(`/api/v1/store-receiving-batches/${made.id}/close`)
+      .set(bearer(organizer))
+      .expect(200);
+    day = await batchGet(made.id);
+    expect(day.status).toBe('CLOSED');
+    expect(day.matchedCount).toBe(2);
+    // The empty one was cancelled with the close.
+    expect(day.suppliers.find((row) => row.receivingId === again)?.status).toBe('CANCELLED');
+    // A closed day takes nothing more.
+    await http()
+      .post(`/api/v1/store-receiving-batches/${made.id}/suppliers`)
+      .set(bearer(sellerA))
+      .send({ supplierId: ruled })
+      .expect(409);
+
+    // Each person's day.
+    const { rows } = await sql.query<{
+      user_id: string;
+      lines_matched: number;
+      qty_matched: string;
+      amount_matched: string;
+      lines_corrected: number;
+      corrections: number;
+      suppliers_matched: number;
+    }>(
+      `SELECT user_id::text, lines_matched, qty_matched::text, amount_matched::text,
+              lines_corrected, corrections, suppliers_matched
+         FROM store_receiving_staff_daily WHERE user_id = ANY($1::bigint[]) ORDER BY user_id`,
+      [[sellerAId, sellerBId, organizerId]],
+    );
+    const of = (id: number) => rows.find((row) => row.user_id === String(id));
+    expect(of(sellerAId)).toMatchObject({
+      lines_matched: 1,
+      qty_matched: '24.000',
+      corrections: 0,
+    });
+    expect(of(sellerBId)).toMatchObject({
+      lines_matched: 2,
+      qty_matched: '18.000',
+      amount_matched: '15000.00',
+      lines_corrected: 1,
+      corrections: 1,
+    });
+    expect(of(organizerId)).toMatchObject({ suppliers_matched: 2, lines_matched: 0 });
+
+    const month = new Date().toISOString().slice(0, 7);
+    const stats = (
+      await http()
+        .get('/api/v1/store-receiving-batches/stats')
+        .query({ month })
+        .set(bearer(organizer))
+        .expect(200)
+    ).body as { staff: { userId: number; linesMatched: number; corrections: number }[] };
+    expect(stats.staff.find((row) => row.userId === sellerBId)).toMatchObject({
+      linesMatched: 2,
+      corrections: 1,
+    });
+    await http()
+      .get('/api/v1/store-receiving-batches/stats')
+      .query({ month })
+      .set(bearer(sellerA))
+      .expect(403);
+  });
+
+  it('a lower price and a supplier without rules wait in the price review', async () => {
+    // The plain supplier's juice has no rule: it waits, with what the supplier charged.
+    let waiting = await reviews();
+    const juiceReview = waiting.find((row) => row.productId === juice.id);
+    expect(juiceReview).toMatchObject({ reason: 'RULE_NOT_CONFIGURED', proposedPrice: null });
+    expect(juiceReview?.purchasePrice).toBe('1500');
+
+    // A cheaper delivery of cola from the ruled supplier: the price stays, the proposal waits.
+    const draft = await http()
+      .post('/api/v1/receipts')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        supplierId: ruled,
+        lines: [{ productUnitId: box(cola), enteredQty: '1', docUnitPrice: '9600' }],
+      })
+      .expect(201);
+    await postReceipt(app, admin, (draft.body as { id: number }).id);
+    expect(await price(cola.id)).toBe('1100.00');
+    waiting = await reviews();
+    const colaReview = waiting.find((row) => row.productId === cola.id);
+    expect(colaReview).toMatchObject({
+      reason: 'PRICE_DECREASE',
+      currentPrice: '1100',
+      proposedPrice: '880',
+    });
+
+    // A dearer delivery still raises the price at once (and replaces the waiting proposal).
+    // Accept the proposal first: the price goes down to 880.
+    await http()
+      .post(`/api/v1/pricing/reviews/${colaReview?.eventId}`)
+      .set(bearer(admin))
+      .send({ action: 'ACCEPTED' })
+      .expect(204);
+    expect(await price(cola.id)).toBe('880.00');
+    // Answered: it no longer waits, and a second answer is refused.
+    await http()
+      .post(`/api/v1/pricing/reviews/${colaReview?.eventId}`)
+      .set(bearer(admin))
+      .send({ action: 'KEPT' })
+      .expect(409);
+
+    // Set a price by hand for the juice.
+    await http()
+      .post(`/api/v1/pricing/reviews/${juiceReview?.eventId}`)
+      .set(bearer(admin))
+      .send({ action: 'SET', price: '1900' })
+      .expect(204);
+    expect(await price(juice.id)).toBe('1900.00');
+    waiting = await reviews();
+    expect(waiting.find((row) => row.productId === juice.id)).toBeUndefined();
+    expect(waiting.find((row) => row.productId === cola.id)).toBeUndefined();
+
+    // A seller cannot read or answer the review.
+    await http().get('/api/v1/pricing/reviews').set(bearer(sellerA)).expect(403);
+  });
+});

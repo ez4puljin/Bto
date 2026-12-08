@@ -76,6 +76,7 @@ import {
   Ruler,
   Scale,
   ScanBarcode,
+  ScanSearch,
   ScrollText,
   Settings,
   Shapes,
@@ -345,6 +346,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: '/catalog/pending',
         label: 'nav.pendingProducts',
         icon: Hourglass,
+        permission: 'pricing.prices.manage',
+      },
+      {
+        // Receipt prices waiting for a person (ADR-0307).
+        to: '/pricing/reviews',
+        label: 'nav.priceReviews',
+        icon: ScanSearch,
         permission: 'pricing.prices.manage',
       },
       {

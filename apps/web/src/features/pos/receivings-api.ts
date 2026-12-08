@@ -1,4 +1,4 @@
-import type { components } from '@tugeel/api-client';
+import { type components, idempotencyKey } from '@tugeel/api-client';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -118,6 +118,95 @@ export function useStoreReceivingMutations() {
             params: { path: { id, lineId } },
           }),
         ),
+      onSuccess: done,
+    }),
+  };
+}
+
+// The day's receivings (ADR-0307): the floor organizer opens a day for a supermarket place, the
+// sellers enter its suppliers' goods, the organizer matches each supplier and closes the day.
+
+export type StoreReceivingBatchSummary = components['schemas']['StoreReceivingBatchSummary'];
+export type StoreReceivingBatchDetail = components['schemas']['StoreReceivingBatchDetail'];
+export type StoreReceivingBatchSupplier = components['schemas']['StoreReceivingBatchSupplier'];
+export type StoreReceivingBatchStatus = StoreReceivingBatchSummary['status'];
+export type StoreReceivingStats = components['schemas']['StoreReceivingStats'];
+
+export function useStoreReceivingBatches(filter: { status?: StoreReceivingBatchStatus }) {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    queryKey: [...KEY, 'batches', filter],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET('/api/v1/store-receiving-batches', {
+          params: { query: { ...filter, cursor: pageParam, limit: 50 } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useStoreReceivingBatch(id: number | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEY, 'batch', id],
+    enabled: id !== null,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/store-receiving-batches/{id}', {
+          params: { path: { id: id ?? 0 } },
+          signal,
+        }),
+      ),
+    // Several sellers enter at once: the organizer's view follows them.
+    refetchInterval: 15_000,
+  });
+}
+
+export function useStoreReceivingStats(month: string, enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEY, 'stats', month],
+    enabled,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/store-receiving-batches/stats', {
+          params: { query: { month } },
+          signal,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useStoreReceivingBatchMutations() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  const done = () => queryClient.invalidateQueries({ queryKey: KEY });
+  return {
+    create: useMutation({
+      mutationFn: async ({
+        key,
+        ...body
+      }: components['schemas']['CreateStoreReceivingBatchDto'] & { key: string }) =>
+        unwrap(
+          await api.POST('/api/v1/store-receiving-batches', {
+            params: { header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: done,
+    }),
+    finish: useMutation({
+      mutationFn: async ({ id, step }: { id: number; step: 'close' | 'cancel' }) => {
+        const params = { params: { path: { id } } };
+        return step === 'close'
+          ? unwrap(await api.POST('/api/v1/store-receiving-batches/{id}/close', params))
+          : unwrap(await api.POST('/api/v1/store-receiving-batches/{id}/cancel', params));
+      },
       onSuccess: done,
     }),
   };

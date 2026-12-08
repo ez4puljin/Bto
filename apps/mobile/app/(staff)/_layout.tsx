@@ -116,6 +116,7 @@ export default function StaffLayout() {
                     <Stack.Screen name="receivings/index" />
                     <Stack.Screen name="receivings/new" />
                     <Stack.Screen name="receivings/[id]" />
+                    <Stack.Screen name="receivings/day/[id]" />
                   </Stack.Protected>
 
                   <Stack.Protected guard={chatter}>
