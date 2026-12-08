@@ -190,6 +190,12 @@ export const MOVEMENT_TYPES = {
   RETURN_IN: { sign: 1, legs: [1] },
   ADJUSTMENT: { sign: 0, legs: [1] },
   COUNT_CORRECTION: { sign: 0, legs: [1] },
+  /**
+   * A supermarket conversion (CV, ADR-0309): the ordered goods leave the hall's floor and what they
+   * were made into arrives there, at the cost the goods left at.
+   */
+  CONVERSION_OUT: { sign: -1, legs: [1] },
+  CONVERSION_IN: { sign: 1, legs: [1] },
 } as const satisfies Record<string, { sign: -1 | 0 | 1; legs: readonly number[] }>;
 export type MovementType = keyof typeof MOVEMENT_TYPES;
 
@@ -206,6 +212,7 @@ export const STOCK_DOC_TYPES = [
   'POS',
   'CN',
   'GI',
+  'CV',
 ] as const;
 export type StockDocType = (typeof STOCK_DOC_TYPES)[number];
 

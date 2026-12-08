@@ -241,6 +241,9 @@ export const ERROR_HTTP_STATUS = {
   // taxes differ; a shift, till or cashier in the wrong state; a return outside its sale; a
   // number a till already used; the test till outside development
   POS_NOT_CONFIGURED: 409,
+  CONVERSION_LOCATION_MISSING: 409,
+  CONVERSION_STATE_INVALID: 409,
+  CONVERSION_GOODS_NOT_ARRIVED: 409,
   POS_TOTALS_MISMATCH: 422,
   POS_TAX_MISMATCH: 422,
   POS_SHIFT_STATE_INVALID: 409,

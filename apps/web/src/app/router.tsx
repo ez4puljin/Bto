@@ -182,6 +182,8 @@ import { PosTillSettingsPage } from '@/features/pos/till-settings-page';
 import { PosHandinsPage } from '@/features/pos/handins-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
+import { PosConversionDetailPage } from '@/features/pos/conversion-detail-page';
+import { PosConversionsPage } from '@/features/pos/conversions-page';
 import { PosReceivingsPage } from '@/features/pos/receivings-page';
 import { ReceivingDayPage } from '@/features/pos/receiving-day-page';
 import { PosVoidsPage } from '@/features/pos/voids-page';
@@ -1113,6 +1115,25 @@ function posRoutes(): RouteObject[] {
           ]}
         >
           <PosReceivingsPage />
+        </RequirePermission>
+      ),
+    },
+    // The hall's orders to the warehouse and what their goods were turned into (ADR-0309).
+    {
+      path: 'pos/conversions',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="pos.conversions.manage">
+          <PosConversionsPage />
+        </RequirePermission>
+      ),
+    },
+    {
+      path: 'pos/conversions/:id',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="pos.conversions.manage">
+          <PosConversionDetailPage />
         </RequirePermission>
       ),
     },

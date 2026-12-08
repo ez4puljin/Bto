@@ -11299,7 +11299,8 @@
                 "ST",
                 "SO",
                 "CN",
-                "POS"
+                "POS",
+                "CV"
               ]
             }
           },
@@ -43093,6 +43094,442 @@
         ]
       }
     },
+    "/api/v1/pos/conversions/settings": {
+      "get": {
+        "operationId": "PosConversions_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Where each hall's orders go, and the choices (the halls and their transfer pipelines).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/settings/{warehouseId}": {
+      "put": {
+        "operationId": "PosConversions_setLocation",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosConversionLocationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions": {
+      "get": {
+        "operationId": "PosConversions_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "POSTED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      },
+      "post": {
+        "operationId": "PosConversions_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosConversionCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Захиалга илгээх»: the order on the board's hall pipeline, then the conversion order.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/{id}": {
+      "get": {
+        "operationId": "PosConversions_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/{id}/groups": {
+      "put": {
+        "operationId": "PosConversions_saveGroups",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosConversionGroupsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What each ordered good was converted into, the whole order at once (OPEN only).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/{id}/post": {
+      "post": {
+        "operationId": "PosConversions_post",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хөрвүүлэлт батлах»: the goods leave the hall's floor and what they became arrives (CV).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/{id}/cancel": {
+      "post": {
+        "operationId": "PosConversions_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/dev/shifts/open": {
       "post": {
         "operationId": "PosDev_openShift",
@@ -48778,7 +49215,8 @@
                   "ST",
                   "SO",
                   "POS",
-                  "CN"
+                  "CN",
+                  "CV"
                 ]
               }
             }
@@ -48897,7 +49335,8 @@
                   "ST",
                   "SO",
                   "POS",
-                  "CN"
+                  "CN",
+                  "CV"
                 ]
               }
             }
@@ -48997,7 +49436,8 @@
                 "ST",
                 "SO",
                 "POS",
-                "CN"
+                "CN",
+                "CV"
               ]
             }
           },
@@ -63742,6 +64182,7 @@
           "pos.till.supervise",
           "pos.approval.codes",
           "pos.voids.review",
+          "pos.conversions.manage",
           "pos.handins.confirm",
           "pos.loyalty.manage",
           "notifications.send",
@@ -73532,7 +73973,9 @@
               "TRANSFER_IN",
               "RETURN_IN",
               "ADJUSTMENT",
-              "COUNT_CORRECTION"
+              "COUNT_CORRECTION",
+              "CONVERSION_OUT",
+              "CONVERSION_IN"
             ]
           },
           "docType": {
@@ -73548,7 +73991,8 @@
               "SO",
               "POS",
               "CN",
-              "GI"
+              "GI",
+              "CV"
             ]
           },
           "docId": {
@@ -107206,6 +107650,608 @@
           "amount"
         ]
       },
+      "PosConversionLocation": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "pipelineId": {
+            "type": "number"
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "number"
+          },
+          "stageName": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "number"
+          },
+          "customerName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "pipelineId",
+          "pipelineName",
+          "stageId",
+          "stageName",
+          "customerId",
+          "customerName"
+        ]
+      },
+      "PosConversionOptionWarehouse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PosConversionOptionStage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "action"
+        ]
+      },
+      "PosConversionOptionPipeline": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number",
+            "description": "The STORE warehouse its transfer stage fills"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOptionStage"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "warehouseId",
+          "stages"
+        ]
+      },
+      "PosConversionSettings": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionLocation"
+            }
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOptionWarehouse"
+            }
+          },
+          "pipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOptionPipeline"
+            }
+          }
+        },
+        "required": [
+          "locations",
+          "warehouses",
+          "pipelines"
+        ]
+      },
+      "PosConversionLocationRequest": {
+        "type": "object",
+        "properties": {
+          "pipelineId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "stageId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "customerId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "pipelineId",
+          "stageId",
+          "customerId"
+        ]
+      },
+      "PosConversion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "POSTED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "salesOrderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderStatus": {
+            "type": "string"
+          },
+          "stageName": {
+            "type": "string",
+            "nullable": true
+          },
+          "productCount": {
+            "type": "number"
+          },
+          "convertedCount": {
+            "type": "number"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "status",
+          "warehouseId",
+          "warehouseName",
+          "salesOrderId",
+          "orderNumber",
+          "orderStatus",
+          "stageName",
+          "productCount",
+          "convertedCount",
+          "createdByName",
+          "createdAt",
+          "postedAt"
+        ]
+      },
+      "PosConversionPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversion"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "PosConversionOrderLineRequest": {
+        "type": "object",
+        "properties": {
+          "productUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "example": "2",
+            "description": "In the unit"
+          }
+        },
+        "required": [
+          "productUnitId",
+          "qty"
+        ]
+      },
+      "PosConversionCreateRequest": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The hall (STORE warehouse) that orders and converts"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOrderLineRequest"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "lines"
+        ]
+      },
+      "PosConversionInput": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "orderedQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "First ordered, base unit"
+          },
+          "qty": {
+            "type": "string",
+            "description": "Delivered, else picked, else ordered; base unit"
+          },
+          "price": {
+            "type": "string",
+            "nullable": true,
+            "description": "The hall's price of one base unit"
+          },
+          "groupId": {
+            "type": "number",
+            "nullable": true
+          },
+          "postedQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitCost": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "orderedQty",
+          "qty",
+          "price",
+          "groupId",
+          "postedQty",
+          "unitCost"
+        ]
+      },
+      "PosConversionOutput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitCost": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "qty",
+          "price",
+          "unitCost"
+        ]
+      },
+      "PosConversionGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOutput"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "productIds",
+          "outputs"
+        ]
+      },
+      "PosConversionBalance": {
+        "type": "object",
+        "properties": {
+          "ordered": {
+            "type": "string"
+          },
+          "converted": {
+            "type": "string"
+          },
+          "produced": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ordered",
+          "converted",
+          "produced",
+          "difference"
+        ]
+      },
+      "PosConversionDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "POSTED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "salesOrderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderStatus": {
+            "type": "string"
+          },
+          "stageName": {
+            "type": "string",
+            "nullable": true
+          },
+          "productCount": {
+            "type": "number"
+          },
+          "convertedCount": {
+            "type": "number"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "arrived": {
+            "type": "boolean",
+            "description": "The goods reached the hall"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionInput"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionGroup"
+            }
+          },
+          "balance": {
+            "$ref": "#/components/schemas/PosConversionBalance"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "status",
+          "warehouseId",
+          "warehouseName",
+          "salesOrderId",
+          "orderNumber",
+          "orderStatus",
+          "stageName",
+          "productCount",
+          "convertedCount",
+          "createdByName",
+          "createdAt",
+          "postedAt",
+          "note",
+          "postedByName",
+          "cancelledAt",
+          "arrived",
+          "updatedAt",
+          "inputs",
+          "groups",
+          "balance"
+        ]
+      },
+      "PosConversionOutputRequest": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "example": "50",
+            "description": "In the base unit"
+          }
+        },
+        "required": [
+          "productId",
+          "qty"
+        ]
+      },
+      "PosConversionGroupRequest": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "minItems": 1,
+            "description": "The ordered goods it uses",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "outputs": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOutputRequest"
+            }
+          }
+        },
+        "required": [
+          "productIds",
+          "outputs"
+        ]
+      },
+      "PosConversionGroupsRequest": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionGroupRequest"
+            }
+          }
+        },
+        "required": [
+          "groups"
+        ]
+      },
       "PosDevOpenShiftRequest": {
         "type": "object",
         "properties": {
@@ -114613,7 +115659,8 @@
               "ST",
               "SO",
               "POS",
-              "CN"
+              "CN",
+              "CV"
             ],
             "type": "string"
           },
@@ -131443,6 +132490,9 @@
           "BANK_LINE_POSTED",
           "BANK_LINE_INCOMPLETE",
           "POS_NOT_CONFIGURED",
+          "CONVERSION_LOCATION_MISSING",
+          "CONVERSION_STATE_INVALID",
+          "CONVERSION_GOODS_NOT_ARRIVED",
           "POS_TOTALS_MISMATCH",
           "POS_TAX_MISMATCH",
           "POS_SHIFT_STATE_INVALID",

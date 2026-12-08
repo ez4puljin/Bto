@@ -27,6 +27,8 @@ import {
   RECEIPT_TEMPLATE_LIMITS,
   type PaymentHandover,
   type ReceiptLayout,
+  CONVERSION_LIMITS,
+  CONVERSION_STATUSES,
 } from '@tugeel/shared/pos';
 import { REG_NO_MAX_LENGTH } from '@tugeel/shared/taxpayer';
 import { PRICE_BASES } from '@tugeel/shared/pricing';
@@ -47,12 +49,13 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { factor, jsonValue, money, percent, qty } from '../../common/db/types';
+import { cost, factor, jsonValue, money, percent, qty } from '../../common/db/types';
 import { categories, productUnits, products, VAT_TYPES } from '../catalog/schema';
 import { creditNotes, invoices } from '../finance/schema';
 import { users, warehouses } from '../identity/schema';
 import { adjustments } from '../inventory/schema';
 import { customers } from '../partners/schema';
+import { salesOrders, salesPipelines, salesStages } from '../sales/schema';
 
 // The tables of the supermarket POS on the centre (docs/modules/pos.md, ADR-0063, ADR-0064). The
 // store's edge replays its documents here with the uuids the tills gave them; the centre is the
@@ -1552,5 +1555,150 @@ export const posQpayInvoices = pgTable(
       sql`(${t.usedBySaleClientId} IS NULL OR ${t.status} = 'PAID') AND (${t.usedBySaleClientId} IS NULL) = (${t.usedAt} IS NULL)`,
     ),
     check('pos_qpay_invoices_made', sql`${t.status} <> 'PAID' OR ${t.qpayInvoiceId} IS NOT NULL`),
+  ],
+);
+
+// ---------------------------------------------------------------- ADR-0309 (migration 0171)
+
+// The supermarket's conversions (ADR-0309, migration 0171): the hall orders goods from the
+// warehouse through a transfer pipeline of the sales boards, and once they are in the hall turns
+// them into other products (a box into pieces, loose goods into a pack, several goods into one
+// gift). The goods leave the hall's floor and the products they became arrive there, at the cost
+// the goods left at (stock document CV).
+
+/**
+ * Where a hall's conversion order goes (one row per STORE warehouse that converts): the transfer
+ * pipeline that brings the goods into this warehouse, the stage an order lands on, and the
+ * customer the board's card names. Set by the supermarket's admin.
+ */
+export const posConversionLocations = pgTable('pos_conversion_locations', {
+  warehouseId: ref('warehouse_id')
+    .primaryKey()
+    .references(() => warehouses.id),
+  pipelineId: ref('pipeline_id')
+    .notNull()
+    .references(() => salesPipelines.id),
+  stageId: ref('stage_id')
+    .notNull()
+    .references(() => salesStages.id),
+  customerId: ref('customer_id')
+    .notNull()
+    .references(() => customers.id),
+  updatedBy: userRef('updated_by'),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * One conversion order: the sales order it made on the board and the hall it converts in. OPEN
+ * while its conversions are entered; POSTED once the goods were converted (the CV stock document,
+ * numbered then); CANCELLED without stock. Never deleted.
+ */
+export const posConversions = pgTable(
+  'pos_conversions',
+  {
+    id: id(),
+    /** CV-YYYY-NNNNNN, drawn when posted. */
+    number: text('number'),
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    salesOrderId: ref('sales_order_id')
+      .notNull()
+      .references(() => salesOrders.id),
+    status: text('status', { enum: CONVERSION_STATUSES }).notNull().default('OPEN'),
+    note: text('note'),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    postedBy: userRef('posted_by'),
+    postedAt: timestamp('posted_at', { withTimezone: true }),
+    cancelledBy: userRef('cancelled_by'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('pos_conversions_sales_order').on(t.salesOrderId),
+    uniqueIndex('pos_conversions_number').on(t.number),
+    index('pos_conversions_list_idx').on(t.status, t.id),
+    check('pos_conversions_status', inList(t.status, CONVERSION_STATUSES)),
+    check(
+      'pos_conversions_posted',
+      sql`(${t.status} = 'POSTED') = (${t.postedAt} IS NOT NULL AND ${t.number} IS NOT NULL)`,
+    ),
+    check(
+      'pos_conversions_cancelled',
+      sql`(${t.status} = 'CANCELLED') = (${t.cancelledAt} IS NOT NULL)`,
+    ),
+    check(
+      'pos_conversions_note',
+      sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND ${lim(CONVERSION_LIMITS.maxNote)}`,
+    ),
+  ],
+);
+
+/**
+ * One conversion of an order: the ordered goods it uses (`pos_conversion_inputs`) become its
+ * products (`pos_conversion_outputs`). An ordered good is in at most one group; one left out of
+ * every group stays as it came.
+ */
+export const posConversionGroups = pgTable(
+  'pos_conversion_groups',
+  {
+    id: id(),
+    conversionId: ref('conversion_id')
+      .notNull()
+      .references(() => posConversions.id),
+    position: smallint('position').notNull(),
+  },
+  (t) => [uniqueIndex('pos_conversion_groups_position').on(t.conversionId, t.position)],
+);
+
+/**
+ * An ordered good a group uses, by product: the whole quantity the order brought into the hall.
+ * `qty_base` and `unit_cost` are what the posting took (null while OPEN).
+ */
+export const posConversionInputs = pgTable(
+  'pos_conversion_inputs',
+  {
+    id: id(),
+    conversionId: ref('conversion_id')
+      .notNull()
+      .references(() => posConversions.id),
+    groupId: ref('group_id')
+      .notNull()
+      .references(() => posConversionGroups.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    qtyBase: qty('qty_base'),
+    unitCost: cost('unit_cost'),
+  },
+  (t) => [
+    uniqueIndex('pos_conversion_inputs_product').on(t.conversionId, t.productId),
+    index('pos_conversion_inputs_group_idx').on(t.groupId),
+    check('pos_conversion_inputs_qty', sql`${t.qtyBase} IS NULL OR ${t.qtyBase} > 0`),
+  ],
+);
+
+/** A product a group makes, in its base unit; `unit_cost` is the cost it arrived at (posted). */
+export const posConversionOutputs = pgTable(
+  'pos_conversion_outputs',
+  {
+    id: id(),
+    conversionId: ref('conversion_id')
+      .notNull()
+      .references(() => posConversions.id),
+    groupId: ref('group_id')
+      .notNull()
+      .references(() => posConversionGroups.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    qtyBase: qty('qty_base').notNull(),
+    unitCost: cost('unit_cost'),
+  },
+  (t) => [
+    uniqueIndex('pos_conversion_outputs_product').on(t.groupId, t.productId),
+    index('pos_conversion_outputs_conversion_idx').on(t.conversionId),
+    check('pos_conversion_outputs_qty', sql`${t.qtyBase} > 0`),
   ],
 );
