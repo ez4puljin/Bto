@@ -48695,6 +48695,19 @@
             }
           },
           {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "URGENCY: the shelves’ most urgent first (ADR-0308)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NAME",
+                "URGENCY"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -48971,6 +48984,57 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/purchase-orders/live-stock": {
+      "get": {
+        "operationId": "PurchaseOrders_liveStock",
+        "parameters": [
+          {
+            "name": "productIds",
+            "required": true,
+            "in": "query",
+            "description": "Comma-separated product ids, at most 500",
+            "schema": {
+              "pattern": "^\\d{1,12}(,\\d{1,12}){0,499}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PurchaseOrderLiveStockRow"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Нөөц» read live for the rows a page shows (ADR-0308); declared before `:id`.",
         "tags": [
           "procurement"
         ]
@@ -49511,6 +49575,16 @@
             "schema": {
               "format": "date",
               "type": "string"
+            }
+          },
+          {
+            "name": "loadId",
+            "required": false,
+            "in": "query",
+            "description": "The trip (load) of that truck on this order (ADR-0308)",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -50290,7 +50364,21 @@
     "/api/v1/procurement/orderer-candidates": {
       "get": {
         "operationId": "SupplierOrderers_candidates",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "description": "true: every holder of the edit right, not only «Захиалагч ажилтан» (ADR-0308)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -50321,6 +50409,197 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/buyers": {
+      "get": {
+        "operationId": "SupplierOrderers_buyers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProcurementBuyer"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Захиалагч ажилтан» (ADR-0308): the list a supplier's orderer is chosen from.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/buyers/{userId}": {
+      "put": {
+        "operationId": "SupplierOrderers_addBuyer",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProcurementBuyer"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "procurement"
+        ]
+      },
+      "delete": {
+        "operationId": "SupplierOrderers_removeBuyer",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProcurementBuyer"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/buyers/handover": {
+      "post": {
+        "operationId": "SupplierOrderers_handover",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcurementHandoverRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcurementHandoverResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every supplier of a leaving orderer to another staff member at once (ADR-0308).",
         "tags": [
           "procurement"
         ]
@@ -113080,6 +113359,10 @@
           "truckName": {
             "type": "string"
           },
+          "trip": {
+            "type": "number",
+            "description": "The truck’s trip on this order, 1, 2, … (ADR-0308)"
+          },
           "plate": {
             "type": "string",
             "nullable": true
@@ -113091,6 +113374,14 @@
           "truckActive": {
             "type": "boolean",
             "description": "The truck is still active"
+          },
+          "kg": {
+            "type": "string",
+            "description": "What this load carries, kg (ADR-0308)"
+          },
+          "unweighted": {
+            "type": "number",
+            "description": "Its products without a weight"
           },
           "note": {
             "type": "string",
@@ -113115,9 +113406,12 @@
           "id",
           "truckId",
           "truckName",
+          "trip",
           "plate",
           "capacityKg",
           "truckActive",
+          "kg",
+          "unweighted",
           "note",
           "items",
           "days"
@@ -113262,6 +113556,38 @@
           "qty"
         ]
       },
+      "StockUrgency": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "OUT",
+              "LOW",
+              "OK"
+            ],
+            "type": "string"
+          },
+          "available": {
+            "type": "string",
+            "description": "Available over every location, base units"
+          },
+          "daily": {
+            "type": "string",
+            "description": "Forecast daily sales, base units"
+          },
+          "daysLeft": {
+            "type": "string",
+            "nullable": true,
+            "description": "Days of cover; null without sales"
+          }
+        },
+        "required": [
+          "status",
+          "available",
+          "daily",
+          "daysLeft"
+        ]
+      },
       "PurchaseOrderLoadLine": {
         "type": "object",
         "properties": {
@@ -113309,6 +113635,16 @@
           "remaining": {
             "type": "string",
             "description": "Still off every truck, in the line’s unit"
+          },
+          "urgency": {
+            "nullable": true,
+            "description": "ADR-0308",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockUrgency"
+              }
+            ]
           }
         },
         "required": [
@@ -113323,7 +113659,8 @@
           "factor",
           "unitWeightKg",
           "loads",
-          "remaining"
+          "remaining",
+          "urgency"
         ]
       },
       "PurchaseOrderLoadLinesPage": {
@@ -113512,6 +113849,27 @@
           "supplierIds"
         ]
       },
+      "PurchaseOrderLiveStockRow": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "string",
+            "description": "Available in the home warehouse, base units"
+          },
+          "hall": {
+            "type": "string",
+            "description": "Available in the supermarket («Заал»), base units"
+          },
+          "productId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "available",
+          "hall",
+          "productId"
+        ]
+      },
       "PurchaseOrderVersion": {
         "type": "object",
         "properties": {
@@ -113652,6 +114010,11 @@
             "type": "number",
             "minimum": 1,
             "description": "The truck the supplier delivers on (ADR-0259)"
+          },
+          "loadId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The trip (load) of that truck on this order (ADR-0308)"
           }
         },
         "required": [
@@ -113705,6 +114068,103 @@
           "avg3",
           "lastMonth",
           "sameMonthLastYear"
+        ]
+      },
+      "PurchaseOrderGridMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM"
+          },
+          "qty": {
+            "type": "string",
+            "description": "Outflow from the home warehouse, base units"
+          }
+        },
+        "required": [
+          "month",
+          "qty"
+        ]
+      },
+      "PurchaseOrderLiveStock": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "string",
+            "description": "Available in the home warehouse, base units"
+          },
+          "hall": {
+            "type": "string",
+            "description": "Available in the supermarket («Заал»), base units"
+          }
+        },
+        "required": [
+          "available",
+          "hall"
+        ]
+      },
+      "PurchaseOrderGridSuggestion": {
+        "type": "object",
+        "properties": {
+          "qty": {
+            "type": "string",
+            "description": "Whole units of unitId; 0 when nothing is needed"
+          },
+          "unitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "unitName": {
+            "type": "string",
+            "nullable": true
+          },
+          "factor": {
+            "type": "string",
+            "nullable": true
+          },
+          "base": {
+            "type": "string"
+          },
+          "targetDays": {
+            "type": "number"
+          },
+          "available": {
+            "type": "string",
+            "description": "Over every location, base units"
+          },
+          "onTheWay": {
+            "type": "string"
+          },
+          "daily": {
+            "type": "string",
+            "description": "Forecast daily sales, base units"
+          },
+          "daysLeft": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OUT",
+              "LOW",
+              "OK"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "qty",
+          "unitId",
+          "unitName",
+          "factor",
+          "base",
+          "targetDays",
+          "available",
+          "onTheWay",
+          "daily",
+          "daysLeft",
+          "status"
         ]
       },
       "PurchaseOrderGridLine": {
@@ -113858,6 +114318,31 @@
           "sales": {
             "$ref": "#/components/schemas/PurchaseOrderGridSales"
           },
+          "months": {
+            "description": "The twelve months of `sales`, oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderGridMonth"
+            }
+          },
+          "stock": {
+            "description": "«Нөөц» when read (ADR-0308)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderLiveStock"
+              }
+            ]
+          },
+          "suggestion": {
+            "nullable": true,
+            "description": "ADR-0308",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderGridSuggestion"
+              }
+            ]
+          },
           "lastBasePrice": {
             "type": "string",
             "nullable": true,
@@ -113916,6 +114401,9 @@
           "minQty",
           "lastMonthOut",
           "sales",
+          "months",
+          "stock",
+          "suggestion",
           "line",
           "editable",
           "skipReason",
@@ -114662,6 +115150,60 @@
         "required": [
           "id",
           "fullName"
+        ]
+      },
+      "ProcurementBuyer": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "supplierCount": {
+            "type": "number",
+            "description": "The suppliers whose orderer they are now"
+          },
+          "canOrder": {
+            "type": "boolean",
+            "description": "Still holds the right to type quantities"
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "supplierCount",
+          "canOrder"
+        ]
+      },
+      "ProcurementHandoverRequest": {
+        "type": "object",
+        "properties": {
+          "fromUserId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "toUserId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "fromUserId",
+          "toUserId"
+        ]
+      },
+      "ProcurementHandoverResult": {
+        "type": "object",
+        "properties": {
+          "moved": {
+            "type": "number",
+            "description": "Suppliers that got the new orderer"
+          }
+        },
+        "required": [
+          "moved"
         ]
       },
       "SupplierOrderer": {
@@ -128684,6 +129226,7 @@
           "PO_NOT_ARCHIVABLE",
           "PO_NOT_EDITABLE",
           "PO_LOAD_OVER",
+          "PO_BUYER_HAS_SUPPLIERS",
           "PO_SUPPLIER_EMPTY",
           "PO_STATUS_INVALID",
           "PO_LINE_SKIPPED",

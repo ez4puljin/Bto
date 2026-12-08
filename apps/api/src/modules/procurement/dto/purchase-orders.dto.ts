@@ -191,6 +191,12 @@ export class SupplierTruckPlanQueryDto {
   @IsOptional()
   @Matches(ISO_DATE)
   date?: string;
+  @ApiPropertyOptional({ description: 'The trip (load) of that truck on this order (ADR-0308)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  loadId?: number;
 }
 
 @ApiSchema({ name: 'PurchaseOrderTruckRequest' })
@@ -199,6 +205,11 @@ export class PlaceSupplierDto {
   @IsInt()
   @Min(1)
   truckId: number;
+  @ApiPropertyOptional({ description: 'The trip (load) of that truck on this order (ADR-0308)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  loadId?: number;
 }
 
 @ApiSchema({ name: 'PurchaseOrderLoad' })
@@ -206,9 +217,12 @@ export class OrderLoadDto {
   @ApiProperty() id: number;
   @ApiProperty() truckId: number;
   @ApiProperty() truckName: string;
+  @ApiProperty({ description: 'The truck’s trip on this order, 1, 2, … (ADR-0308)' }) trip: number;
   @ApiProperty({ type: String, nullable: true }) plate: string | null;
   @ApiProperty({ type: String, nullable: true }) capacityKg: string | null;
   @ApiProperty({ description: 'The truck is still active' }) truckActive: boolean;
+  @ApiProperty({ description: 'What this load carries, kg (ADR-0308)' }) kg: string;
+  @ApiProperty({ description: 'Its products without a weight' }) unweighted: number;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({ type: [OrderLoadItemDto], description: 'What rides on this load, by line' })
   items: OrderLoadItemDto[];
@@ -243,6 +257,13 @@ export class LoadLinesQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   unassigned?: string;
+  @ApiPropertyOptional({
+    enum: ['NAME', 'URGENCY'],
+    description: 'URGENCY: the shelves’ most urgent first (ADR-0308)',
+  })
+  @IsOptional()
+  @IsIn(['NAME', 'URGENCY'])
+  sort?: 'NAME' | 'URGENCY';
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(10) cursor?: string;
   @ApiPropertyOptional()
   @IsOptional()
@@ -251,6 +272,15 @@ export class LoadLinesQueryDto {
   @Min(1)
   @Max(200)
   limit?: number;
+}
+
+@ApiSchema({ name: 'StockUrgency' })
+export class StockUrgencyDto {
+  @ApiProperty({ enum: ['OUT', 'LOW', 'OK'] }) status: 'OUT' | 'LOW' | 'OK';
+  @ApiProperty({ description: 'Available over every location, base units' }) available: string;
+  @ApiProperty({ description: 'Forecast daily sales, base units' }) daily: string;
+  @ApiProperty({ type: String, nullable: true, description: 'Days of cover; null without sales' })
+  daysLeft: string | null;
 }
 
 @ApiSchema({ name: 'PurchaseOrderLoadLineLoad' })
@@ -275,6 +305,8 @@ export class LoadLineDto {
   @ApiProperty({ type: [LoadLineLoadDto], description: 'What rides on which load' })
   loads: LoadLineLoadDto[];
   @ApiProperty({ description: 'Still off every truck, in the line’s unit' }) remaining: string;
+  @ApiProperty({ type: StockUrgencyDto, nullable: true, description: 'ADR-0308' })
+  urgency: StockUrgencyDto | null;
 }
 
 @ApiSchema({ name: 'PurchaseOrderLoadLinesPage' })
@@ -594,6 +626,45 @@ export class GridUnitDto {
   @ApiProperty() isBase: boolean;
 }
 
+@ApiSchema({ name: 'PurchaseOrderGridMonth' })
+export class GridMonthDto {
+  @ApiProperty({ description: 'YYYY-MM' }) month: string;
+  @ApiProperty({ description: 'Outflow from the home warehouse, base units' }) qty: string;
+}
+
+@ApiSchema({ name: 'PurchaseOrderLiveStock' })
+export class LiveStockDto {
+  @ApiProperty({ description: 'Available in the home warehouse, base units' }) available: string;
+  @ApiProperty({ description: 'Available in the supermarket («Заал»), base units' }) hall: string;
+}
+
+@ApiSchema({ name: 'PurchaseOrderLiveStockRow' })
+export class LiveStockRowDto extends LiveStockDto {
+  @ApiProperty() productId: number;
+}
+
+export class LiveStockQueryDto {
+  @ApiProperty({ description: 'Comma-separated product ids, at most 500' })
+  @IsString()
+  @Matches(/^\d{1,12}(,\d{1,12}){0,499}$/)
+  productIds: string;
+}
+
+@ApiSchema({ name: 'PurchaseOrderGridSuggestion' })
+export class GridSuggestionDto {
+  @ApiProperty({ description: 'Whole units of unitId; 0 when nothing is needed' }) qty: string;
+  @ApiProperty({ type: Number, nullable: true }) unitId: number | null;
+  @ApiProperty({ type: String, nullable: true }) unitName: string | null;
+  @ApiProperty({ type: String, nullable: true }) factor: string | null;
+  @ApiProperty() base: string;
+  @ApiProperty() targetDays: number;
+  @ApiProperty({ description: 'Over every location, base units' }) available: string;
+  @ApiProperty() onTheWay: string;
+  @ApiProperty({ description: 'Forecast daily sales, base units' }) daily: string;
+  @ApiProperty({ type: String, nullable: true }) daysLeft: string | null;
+  @ApiProperty({ enum: ['OUT', 'LOW', 'OK'] }) status: 'OUT' | 'LOW' | 'OK';
+}
+
 @ApiSchema({ name: 'PurchaseOrderGridLine' })
 export class GridLineDto {
   @ApiProperty() productUnitId: number;
@@ -666,6 +737,12 @@ export class GridRowDto {
   @ApiProperty({ description: 'Last month’s outflow from the home warehouse, base units' })
   lastMonthOut: string;
   @ApiProperty({ type: GridSalesDto }) sales: GridSalesDto;
+  @ApiProperty({ type: [GridMonthDto], description: 'The twelve months of `sales`, oldest first' })
+  months: GridMonthDto[];
+  @ApiProperty({ type: LiveStockDto, description: '«Нөөц» when read (ADR-0308)' })
+  stock: LiveStockDto;
+  @ApiProperty({ type: GridSuggestionDto, nullable: true, description: 'ADR-0308' })
+  suggestion: GridSuggestionDto | null;
   @ApiPropertyOptional({
     type: String,
     nullable: true,
@@ -949,6 +1026,34 @@ export class SetOrdererDto {
   @IsInt()
   @Min(1)
   userId: number | null;
+}
+
+export class OrdererCandidatesQueryDto {
+  @ApiPropertyOptional({
+    description: 'true: every holder of the edit right, not only «Захиалагч ажилтан» (ADR-0308)',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  all?: string;
+}
+
+@ApiSchema({ name: 'ProcurementBuyer' })
+export class ProcurementBuyerDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() fullName: string;
+  @ApiProperty({ description: 'The suppliers whose orderer they are now' }) supplierCount: number;
+  @ApiProperty({ description: 'Still holds the right to type quantities' }) canOrder: boolean;
+}
+
+@ApiSchema({ name: 'ProcurementHandoverRequest' })
+export class HandoverDto {
+  @ApiProperty() @IsInt() @Min(1) fromUserId: number;
+  @ApiProperty() @IsInt() @Min(1) toUserId: number;
+}
+
+@ApiSchema({ name: 'ProcurementHandoverResult' })
+export class HandoverResultDto {
+  @ApiProperty({ description: 'Suppliers that got the new orderer' }) moved: number;
 }
 
 @ApiSchema({ name: 'PurchaseOrderSupplierCandidate' })

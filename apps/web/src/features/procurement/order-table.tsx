@@ -1,5 +1,4 @@
 import { Decimal } from '@tugeel/shared/money';
-import { splitBoxes } from '@tugeel/shared/procurement';
 import { ArrowLeft, ArrowRight, ChevronRight, PackagePlus, PackageSearch } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,7 +18,9 @@ import {
   type GridPage,
   type GridQuery,
   type GridRow,
+  type LiveStockRow,
   type PurchaseOrderSupplier,
+  useLiveStock,
   usePurchaseOrderRows,
 } from './api';
 import {
@@ -38,24 +39,19 @@ import {
 import { type ColumnView, shows } from './order-columns';
 import { PoStatusBadge } from './parts';
 import { GridSkipMark } from './reorder-decisions';
+import { boxesText } from './order-format';
+import { SuggestionCell } from './suggestion-cell';
 
 /** The columns of each group, for the header and the group rows' spans. */
 function columnCount(view: ColumnView): number {
   let count = 2; // sku, name
   if (shows(view, 'stock')) count += 3;
-  if (shows(view, 'sales')) count += 4;
-  if (shows(view, 'order')) count += 6 + (view.canPrices ? 2 : 0);
+  if (shows(view, 'sales')) count += 1;
+  if (shows(view, 'order')) count += 1 + (view.canPrices ? 2 : 0);
   if (shows(view, 'shipping')) count += 1;
   if (shows(view, 'receiving')) count += 3;
   if (shows(view, 'pricing')) count += 3;
   return count;
-}
-
-/** `boxes · pieces` of a base quantity in the row's ordered unit; pieces alone for a piece unit. */
-function boxesText(base: string, factor: string): string {
-  if (new Decimal(factor).lte(1)) return formatQty(base);
-  const split = splitBoxes(base, factor);
-  return `${formatQty(split.boxes.toFixed())} · ${formatQty(split.pieces.toFixed())}`;
 }
 
 type ColumnKey =
@@ -64,16 +60,8 @@ type ColumnKey =
   | 'warehouse'
   | 'onHand'
   | 'minQty'
-  | 'avg12'
-  | 'avg3'
-  | 'lastMonth'
-  | 'sameMonthLastYear'
-  | 'boxSize'
-  | 'unitWeight'
-  | 'unit'
-  | 'qty'
-  | 'pieces'
-  | 'kg'
+  | 'suggest'
+  | 'order'
   | 'lastPrice'
   | 'estimated'
   | 'shipped'
@@ -103,22 +91,10 @@ export function OrderTableHead({ view, salesMonths }: { view: ColumnView; salesM
             {head('minQty')}
           </>
         ) : null}
-        {shows(view, 'sales') ? (
-          <>
-            {head('avg12', 'text-right', salesMonths)}
-            {head('avg3', 'text-right', salesMonths)}
-            {head('lastMonth')}
-            {head('sameMonthLastYear')}
-          </>
-        ) : null}
+        {shows(view, 'sales') ? head('suggest', 'text-right', salesMonths) : null}
         {shows(view, 'order') ? (
           <>
-            {head('boxSize')}
-            {head('unitWeight')}
-            {head('unit', '')}
-            {head('qty')}
-            {head('pieces')}
-            {head('kg')}
+            {head('order')}
             {view.canPrices ? head('lastPrice') : null}
             {view.canPrices ? head('estimated') : null}
           </>
@@ -165,6 +141,8 @@ export interface SupplierGroupProps {
   open: boolean;
   /** Shows the chevron: orders with more suppliers than fit open at once. */
   collapsible: boolean;
+  /** «Нөөц» read live for the rows shown (ADR-0308). */
+  live?: ReadonlyMap<number, LiveStockRow>;
   onToggle: (supplierId: number) => void;
 }
 
@@ -179,6 +157,10 @@ export function SupplierGroup(props: SupplierGroupProps) {
   const first = rows.data?.pages[0];
   const loaded = rows.data?.pages.flatMap((page) => page.data) ?? [];
   const extra = first?.extra ?? [];
+  // «Нөөц» of the rows shown, again every 15 s (ADR-0308); only while the stock columns show.
+  const live = useLiveStock(
+    open && shows(view, 'stock') ? [...loaded, ...extra].map((row) => row.productId) : [],
+  );
   const columns = columnCount(view);
   const span = { colSpan: columns };
   const notOrdered =
@@ -202,6 +184,7 @@ export function SupplierGroup(props: SupplierGroupProps) {
       isExtra={isExtra}
       page={first}
       {...props}
+      live={live.data}
     />
   );
 
@@ -427,7 +410,11 @@ function ProductRow(
   const factor = unit?.factor ?? '1';
   const pieces = typed.qty && unit ? new Decimal(typed.qty).times(factor) : null;
   const kg = pieces && row.weightKg ? pieces.times(row.weightKg) : null;
-  const below = row.minQty !== null && new Decimal(row.onHand).lt(row.minQty);
+  // «Нөөц» live (ADR-0308): the page's poll when it has the row, else what the rows said.
+  const liveRow = props.live?.get(row.productId);
+  const available = liveRow?.available ?? row.stock.available;
+  const hall = liveRow?.hall ?? row.stock.hall;
+  const below = row.minQty !== null && new Decimal(available).lt(row.minQty);
   const estimated =
     view.canPrices && row.lastBasePrice && pieces
       ? pieces.times(row.lastBasePrice).toDecimalPlaces(2).toFixed()
@@ -495,67 +482,87 @@ function ProductRow(
             {row.homeWarehouseName ?? t('procurement.grid.noHome')}
           </TableCell>
           {cell(
-            <span
-              className={cn(below && 'font-semibold text-destructive')}
-              title={formatQty(row.onHand)}
-            >
-              {boxesText(row.onHand, factor)}
+            <span className="flex flex-col items-end leading-tight">
+              <span
+                className={cn(below && 'font-semibold text-destructive')}
+                title={t('procurement.grid.availableTitle', { qty: formatQty(available) })}
+              >
+                {boxesText(available, factor)}
+              </span>
+              {new Decimal(hall).gt(0) ? (
+                <span
+                  className="text-[0.75rem] text-muted-foreground"
+                  title={t('procurement.grid.hallTitle', { qty: formatQty(hall) })}
+                >
+                  {t('procurement.grid.hall', { qty: boxesText(hall, factor) })}
+                </span>
+              ) : null}
             </span>,
           )}
           {cell(row.minQty === null ? t('common.none') : formatQty(row.minQty))}
         </>
       ) : null}
       {shows(view, 'sales') ? (
-        <>
-          {cell(boxesText(row.sales.avg12, factor))}
-          {cell(boxesText(row.sales.avg3, factor))}
-          {cell(boxesText(row.sales.lastMonth, factor))}
-          {cell(boxesText(row.sales.sameMonthLastYear, factor))}
-        </>
+        <TableCell className="py-1 text-right">
+          <SuggestionCell
+            row={row}
+            factor={factor}
+            canApply={row.editable}
+            onApply={(unitId, qty) => props.onEdit({ ...order, unitId, qty })}
+          />
+        </TableCell>
       ) : null}
       {shows(view, 'order') ? (
         <>
-          {cell(unit && !unit.isBase ? formatQty(unit.factor) : t('common.none'))}
-          {cell(row.weightKg ? formatQty(row.weightKg) : t('common.none'))}
           <TableCell className="py-1">
-            <NativeSelect
-              aria-label={t('procurement.grid.unitOf', { product: label })}
-              className="h-8 w-28"
-              disabled={!row.editable}
-              value={String(order.unitId)}
-              onChange={(event) =>
-                props.onEdit({ ...order, unitId: Number.parseInt(event.target.value, 10) })
-              }
-            >
-              {row.units.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.isBase
-                    ? option.name
-                    : t('procurement.grid.unitFactor', {
-                        unit: option.name,
-                        factor: formatQty(option.factor),
-                      })}
-                </option>
-              ))}
-            </NativeSelect>
+            <div className="flex items-center justify-end gap-1.5">
+              <Input
+                data-po-cell="order"
+                inputMode="decimal"
+                autoComplete="off"
+                aria-label={t('procurement.grid.qtyOf', { product: label })}
+                aria-invalid={typed.valid ? undefined : true}
+                className="h-8 w-16 text-right font-mono"
+                disabled={!row.editable}
+                value={order.qty}
+                onChange={(event) => props.onEdit({ ...order, qty: event.target.value })}
+                onFocus={(event) => event.currentTarget.select()}
+                onKeyDown={props.onEnter}
+              />
+              <NativeSelect
+                aria-label={t('procurement.grid.unitOf', { product: label })}
+                className="h-8 w-32"
+                disabled={!row.editable}
+                value={String(order.unitId)}
+                onChange={(event) =>
+                  props.onEdit({ ...order, unitId: Number.parseInt(event.target.value, 10) })
+                }
+              >
+                {row.units.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.isBase
+                      ? option.name
+                      : t('procurement.grid.unitFactor', {
+                          unit: option.name,
+                          factor: formatQty(option.factor),
+                        })}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            {/* What the typed quantity is in pieces and kg; before typing, what one unit is. */}
+            <p className="mt-0.5 text-right font-mono text-[0.75rem] text-muted-foreground">
+              {pieces
+                ? t('procurement.grid.orderTotals', {
+                    pieces: formatQty(pieces.toFixed()),
+                    kg: kg ? formatQty(kg.toDecimalPlaces(1).toFixed()) : t('common.none'),
+                  })
+                : t('procurement.grid.unitFacts', {
+                    factor: unit && !unit.isBase ? formatQty(unit.factor) : '1',
+                    weight: row.weightKg ? formatQty(row.weightKg) : t('common.none'),
+                  })}
+            </p>
           </TableCell>
-          <TableCell className="py-1 text-right">
-            <Input
-              data-po-cell="order"
-              inputMode="decimal"
-              autoComplete="off"
-              aria-label={t('procurement.grid.qtyOf', { product: label })}
-              aria-invalid={typed.valid ? undefined : true}
-              className="ml-auto h-8 w-20 text-right font-mono"
-              disabled={!row.editable}
-              value={order.qty}
-              onChange={(event) => props.onEdit({ ...order, qty: event.target.value })}
-              onFocus={(event) => event.currentTarget.select()}
-              onKeyDown={props.onEnter}
-            />
-          </TableCell>
-          {cell(pieces ? formatQty(pieces.toFixed()) : '')}
-          {cell(kg ? formatQty(kg.toDecimalPlaces(2).toFixed()) : '')}
           {view.canPrices
             ? cell(row.lastBasePrice ? formatTugrik(row.lastBasePrice) : t('common.none'))
             : null}
