@@ -26,7 +26,7 @@ export function sampleOrder(withNote: boolean): DocumentOrder {
     total,
     qtyDelivered: null,
     qtyBase: base,
-    parts: [{ qty, uomName: unit, unitPrice: price, total }],
+    parts: [{ qty, uomName: unit, unitPrice: price, total, qtyBase: base }],
   });
   return {
     id: 42,
