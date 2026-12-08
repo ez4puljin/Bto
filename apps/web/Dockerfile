@@ -3,9 +3,13 @@
 #   docker build -f apps/web/Dockerfile -t ghcr.io/ez4puljin/bto-web:local .
 ARG NODE_IMAGE=node:26-trixie-slim
 ARG CADDY_IMAGE=caddy:2.11-alpine
+# 1: the image also serves the staff app's browser copy under /m/ (ADR-0301, the iPhones' app; the
+# centre's compose sets it). 0: the office's pages alone (the till server's kiosk, CI's images).
+ARG STAFF_WEB=0
+ARG PNPM_VERSION=11.28.2
 
 FROM ${NODE_IMAGE} AS build
-ARG PNPM_VERSION=11.28.2
+ARG PNPM_VERSION
 ENV CI=true pnpm_config_verify_deps_before_run=false
 RUN npm install --global --no-audit --no-fund "pnpm@${PNPM_VERSION}"
 WORKDIR /repo
@@ -25,10 +29,36 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 COPY . .
 RUN pnpm --filter "@tugeel/web..." run build
 
+# The staff app built for the browser (Expo's web export, about half a minute), in its own stage
+# beside the office's build so neither waits for the other; its dependencies are their own layer.
+FROM ${NODE_IMAGE} AS staff-web-1
+ARG PNPM_VERSION
+ENV CI=true pnpm_config_verify_deps_before_run=false
+RUN npm install --global --no-audit --no-fund "pnpm@${PNPM_VERSION}"
+WORKDIR /repo
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY apps/mobile/package.json apps/mobile/
+COPY packages/api-client/package.json packages/api-client/
+COPY packages/fin-contract/package.json packages/fin-contract/
+COPY packages/shared/package.json packages/shared/
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --prefer-offline --store-dir /pnpm/store --filter "@tugeel/mobile..."
+COPY . .
+RUN pnpm --filter @tugeel/mobile run web:export && mv apps/mobile/dist-web /staff-web
+
+# Without the copy: an empty folder, so the last stage reads the same either way.
+FROM ${CADDY_IMAGE} AS staff-web-0
+RUN mkdir /staff-web
+
+FROM staff-web-${STAFF_WEB} AS staff-web
+
 FROM ${CADDY_IMAGE}
 LABEL org.opencontainers.image.source="https://github.com/ez4puljin/Bto"
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
 RUN caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 COPY --from=build /repo/apps/web/dist /srv
+COPY --from=staff-web /staff-web /srv/m
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1

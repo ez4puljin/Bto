@@ -51,11 +51,10 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 const toApi = (pathname) => pathname.startsWith('/api/') || pathname === '/health';
 
 function pass(req, res, target) {
-  const headers = { ...req.headers, host: target.host };
-  // The api refuses a browser on the phones' sign-in routes (ADR-0061 #4: a browser always sends
-  // Origin). This page stands in for a phone, so its own same-origin calls go on without it; a call
-  // from any other page keeps its Origin and is refused as before.
-  if (target === api && headers.origin === `http://localhost:${port}`) delete headers.origin;
+  // The api keeps the page's own Host: in a browser the staff app signs in on the office's cookie
+  // routes (src/api/staff-auth.web.ts, ADR-0301), which answer only a same-origin call (Origin's
+  // host equal to Host), as they do for the iPhone's copy behind the office's Caddy.
+  const headers = target === api ? { ...req.headers } : { ...req.headers, host: target.host };
   const upstream = http.request(
     {
       host: target.hostname,
