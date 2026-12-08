@@ -30,6 +30,8 @@ export function PrintFrame(props: {
   printLabel?: string;
   /** A wide sheet: always A4 across, no 80 mm choice (the count sheet, ADR-0177). */
   landscape?: boolean;
+  /** false: no print dialog on load, for a page that is filled in on the screen first. */
+  autoPrint?: boolean;
   children: (narrow: boolean) => ReactNode;
 }) {
   const { ready, error, title, printLabel, children } = props;
@@ -38,7 +40,7 @@ export function PrintFrame(props: {
   const [saved, choose] = usePrintFormat();
   const format = props.landscape ? 'A4' : (parsePrintFormat(search.get('format')) ?? saved);
   const narrow = format === 'MM80';
-  const printed = useRef(false);
+  const printed = useRef(props.autoPrint === false);
   useEffect(() => {
     if (ready) document.title = title;
   }, [ready, title]);
