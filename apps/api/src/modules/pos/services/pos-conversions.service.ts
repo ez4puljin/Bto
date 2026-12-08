@@ -563,15 +563,13 @@ export class PosConversionsService {
           .values({ conversionId: id, position: index + 1 })
           .returning({ id: posConversionGroups.id });
         if (!created) throw new Error('conversion group insert returned no row');
-        await tx
-          .insert(posConversionInputs)
-          .values(
-            group.productIds.map((productId) => ({
-              conversionId: id,
-              groupId: created.id,
-              productId,
-            })),
-          );
+        await tx.insert(posConversionInputs).values(
+          group.productIds.map((productId) => ({
+            conversionId: id,
+            groupId: created.id,
+            productId,
+          })),
+        );
         await tx.insert(posConversionOutputs).values(
           group.outputs.map((output) => ({
             conversionId: id,
