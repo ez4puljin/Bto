@@ -1,6 +1,7 @@
 import { type ApiClient, type components, createApiClient } from '@tugeel/api-client';
 import { retryDelay } from '../outbox/backoff';
 import { type AppProblem, NETWORK, problemOf } from './problem';
+import { STAFF_AUTH_ROUTES, staffLogin, staffLogout, staffRefresh } from './staff-auth';
 
 export type Me = components['schemas']['Me'];
 export type CustomerAppMe = components['schemas']['CustomerAppMe'];
@@ -509,25 +510,28 @@ export abstract class MobileSession<P> {
   }
 }
 
-/** The sales rep's session (ADR-0061 #4): `/auth/mobile/*`, the user from `GET /auth/me`. */
+/**
+ * The sales rep's session (ADR-0061 #4): `/auth/mobile/*` on a phone, the office's cookie routes in
+ * a browser (`staff-auth.web.ts`, ADR-0301); the user from `GET /auth/me`.
+ */
 export class StaffSession extends MobileSession<Me> {
   readonly kind = 'staff';
-  protected readonly ownRoutes = /\/api\/v1\/auth\/mobile\/(login|refresh|logout)$/;
+  protected readonly ownRoutes = STAFF_AUTH_ROUTES;
 
   /** `login`: the registered phone, or the login name of a record without one (ADR-0128 #1). */
   login(login: string, password: string): Promise<AppProblem | null> {
     return this.signIn(
-      () => this.client.POST('/api/v1/auth/mobile/login', { body: { login, password } }),
+      () => staffLogin(this.client, login, password),
       (data) => ({ userId: data.me.id, me: data.me }),
     );
   }
 
   protected postRefresh(refreshToken: string) {
-    return this.client.POST('/api/v1/auth/mobile/refresh', { body: { refreshToken } });
+    return staffRefresh(this.client, refreshToken);
   }
 
   protected postLogout(refreshToken: string) {
-    return this.client.POST('/api/v1/auth/mobile/logout', { body: { refreshToken } });
+    return staffLogout(this.client, refreshToken);
   }
 
   /** The stored `GET /auth/me` answer, when it still looks like one. */

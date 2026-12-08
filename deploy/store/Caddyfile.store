@@ -111,6 +111,27 @@
 		}
 	}
 
+	# The staff app in a browser (ADR-0301): the iPhone's copy, added to the home screen from Safari,
+	# the same screens as the APK under /m/. Unlike the office's pages it asks for the position
+	# («Ирц»), the camera (scanning, photos) and the microphone (a count's clip with its sound).
+	redir /m /m/ 308
+	@staffWebFiles path /m/_expo/static/* /m/assets/*
+	handle @staffWebFiles {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		header Permissions-Policy "camera=(self), microphone=(self), geolocation=(self), payment=()"
+		file_server
+	}
+	handle /m/* {
+		root * /srv
+		header Permissions-Policy "camera=(self), microphone=(self), geolocation=(self), payment=()"
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		header Cache-Control "no-cache"
+		header /m/manifest.webmanifest Content-Type "application/manifest+json"
+		try_files {path} /m/index.html
+		file_server
+	}
+
 	@assets path /assets/*
 	handle @assets {
 		root * /srv

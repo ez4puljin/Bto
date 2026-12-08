@@ -8,6 +8,7 @@
     "apk": "node scripts/build-apk.mjs",
     "publish-apk": "node scripts/publish-apk.mjs",
     "web": "node scripts/web.mjs",
+    "web:export": "node scripts/web-export.mjs",
     "expo": "node scripts/expo.mjs",
     "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.node.json",
     "test": "vitest run"
@@ -19,6 +20,7 @@
     "@tanstack/react-query": "5.104.1",
     "@tugeel/api-client": "workspace:*",
     "@tugeel/shared": "workspace:*",
+    "barcode-detector": "3.2.2",
     "expo": "57.0.28",
     "expo-build-properties": "57.0.22",
     "expo-camera": "57.0.6",

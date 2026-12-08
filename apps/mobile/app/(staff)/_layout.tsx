@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { mayAnswerChat } from '../../src/chat/staff-logic';
 import { useStaffChatLive } from '../../src/chat/staff-chat';
@@ -58,8 +58,9 @@ export default function StaffLayout() {
     // The rep's orders wait in the outbox (owner 2026-11-19): nothing locks the cart any more.
     <ShopProvider server={server} userId={me.id} keepsPending={false}>
       <OutboxProvider>
-        {/* The data a rep's order needs without the server (ADR-0225 #2). */}
-        <KeptProvider enabled={rep}>
+        {/* The data a rep's order needs without the server (ADR-0225 #2); a phone's disk only, so
+            not in a browser (the iPhone's copy, ADR-0301). */}
+        <KeptProvider enabled={rep && Platform.OS !== 'web'}>
           <ToastProvider>
             {/* White on the blue header (ADR-0100 on ADR-0095); the sign-in screens keep the dark one. */}
             <StatusBar style="light" />
