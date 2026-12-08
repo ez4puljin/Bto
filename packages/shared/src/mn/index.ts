@@ -14,6 +14,9 @@ export {
 } from './chart';
 export {
   buildPosapiReceipt,
+  isBarcodeRefusal,
+  refusedBarcodes,
+  relaxRefusedBarcodes,
   CLASSIFICATION_CODE_PATTERN,
   DDTD_PATTERN,
   DISTRICT_CODE_PATTERN,

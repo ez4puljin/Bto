@@ -199,9 +199,12 @@ export class BuyerDto {
   @Matches(/^[0-9]{11,14}$/) tin: string;
 }
 
-/** A company by its 7-digit registration number or its 11–14 digit TIN. */
+/**
+ * A buyer by a company's 7-digit registration number, a citizen's (2 letters and 8 digits, owner
+ * 2026-12-08) or an 11–14 digit TIN.
+ */
 export class TaxpayerQueryDto {
-  @Matches(/^ *[0-9][0-9 -]{5,20} *$/) no: string;
+  @Matches(/^ *(?:[0-9][0-9 -]{5,20}|[A-Za-zА-ЯЁӨҮа-яёөү]{2} *[0-9]{8}) *$/) no: string;
 }
 
 export class EbarimtResolveDto {

@@ -8,6 +8,8 @@ import {
   type EbarimtPaymentCode,
   type EbarimtStatus,
   POSAPI_DATE_PATTERN,
+  refusedBarcodes,
+  relaxRefusedBarcodes,
   VOUCHER_PAYMENT_CODE,
 } from '@tugeel/shared/mn';
 import { Decimal } from '@tugeel/shared/money';
@@ -108,6 +110,11 @@ export class EbarimtService implements OnApplicationBootstrap {
   private running: Promise<number> | null = null;
   /** When the edge last asked PosAPI to send by itself; memory only, a restart may ask once more. */
   private autoSendAskedAt: number | null = null;
+  /**
+   * Barcodes PosAPI refused as GS1/ISBN since the edge started (owner 2026-12-08): later receipts
+   * send them as UNDEFINED at once instead of being refused first.
+   */
+  private readonly refusedTyped = new Set<string>();
 
   constructor(
     @Inject(EDGE_DB) private readonly db: EdgeDb,
@@ -133,6 +140,17 @@ export class EbarimtService implements OnApplicationBootstrap {
       .update(edgeReceipts)
       .set({ status: 'PENDING' })
       .where(and(eq(edgeReceipts.status, 'SENDING'), eq(edgeReceipts.op, 'CANCEL')));
+    // Receipts PosAPI refused for a barcode go again: the send now relaxes the barcodes (2026-12-08).
+    await this.db
+      .update(edgeReceipts)
+      .set({ status: 'PENDING', nextAttemptAt: null })
+      .where(
+        and(
+          eq(edgeReceipts.status, 'ERROR'),
+          eq(edgeReceipts.op, 'ISSUE'),
+          sql`${edgeReceipts.message} ilike '%bar%code%'`,
+        ),
+      );
   }
 
   // ------------------------------------------------------------- building (inside a sale's tx)
@@ -151,7 +169,10 @@ export class EbarimtService implements OnApplicationBootstrap {
       return {
         name: product?.name ?? `#${line.productId}`,
         barCode: classified?.ok ? classified.value.code : null,
-        barCodeType: classified?.ok ? classified.value.barcodeType : 'UNDEFINED',
+        barCodeType:
+          classified?.ok && !this.refusedTyped.has(classified.value.code)
+            ? classified.value.barcodeType
+            : 'UNDEFINED',
         classificationCode: product?.classificationCode ?? fallback,
         taxType: product?.vatType ?? (new Decimal(line.vatRatePct).gt(0) ? 'VAT_ABLE' : 'VAT_FREE'),
         taxProductCode: product?.taxProductCode ?? null,
@@ -430,7 +451,17 @@ export class EbarimtService implements OnApplicationBootstrap {
       .returning();
     if (!claimed) return false;
     if (request) {
-      const result = await this.posapi.issue(request);
+      let result = await this.posapi.issue(request);
+      // A barcode refusal made no receipt: the same receipt goes again at once with the barcodes
+      // relaxed (GS1 → UNDEFINED, then empty), so a product's barcode never stops it (2026-12-08).
+      for (let relaxed = 0; result.kind === 'REFUSED' && relaxed < 3; relaxed += 1) {
+        const next = relaxRefusedBarcodes(request, result.message);
+        if (!next) break;
+        for (const code of refusedBarcodes(request, result.message)) this.refusedTyped.add(code);
+        this.logger.warn({ op: op.id, message: result.message }, 'PosAPI refused a barcode');
+        request = next;
+        result = await this.posapi.issue(request);
+      }
       switch (result.kind) {
         case 'ISSUED':
           await this.settle(claimed, {

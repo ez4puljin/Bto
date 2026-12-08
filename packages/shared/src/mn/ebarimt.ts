@@ -292,3 +292,63 @@ export function posapiJson(value: unknown): string {
     },
   ).replace(DECIMAL_LITERAL, '$1');
 }
+
+/**
+ * PosAPI's refusal of an item's barcode (2026-12-08, К1: «'Хөц Будаа 1 кг' бүтээгдэхүүний barCode
+ * GS1 нөхцөлийг хангасангүй»): PosAPI checks a GS1 (or ISBN) barcode against its own rules, which
+ * a valid GTIN does not always meet. A refusal makes no receipt, so the same receipt goes again.
+ */
+export function isBarcodeRefusal(message: string): boolean {
+  return /bar\s*code/i.test(message);
+}
+
+/** The item names PosAPI quotes in a refusal ('…' or «…»). */
+function quotedNames(message: string): Set<string> {
+  const names = new Set<string>();
+  for (const match of message.matchAll(/['‘’"«]([^'‘’"«»]+)['‘’"»]/g)) {
+    const name = match[1]?.trim();
+    if (name) names.add(name);
+  }
+  return names;
+}
+
+/**
+ * The same receipt with the barcodes PosAPI refused relaxed (owner 2026-12-08: the GS1 refusal must
+ * never stop a receipt again): first every GS1 or ISBN barcode goes as UNDEFINED (the code is kept);
+ * when none is typed any more, the refused items' barcodes go empty, as for a unit without one
+ * (all of them when PosAPI named none we can find). Null when nothing is left to relax, or when the
+ * refusal is not about a barcode. Amounts never change.
+ */
+export function relaxRefusedBarcodes(
+  request: PosapiReceiptRequest,
+  message: string,
+): PosapiReceiptRequest | null {
+  if (!isBarcodeRefusal(message)) return null;
+  const items = request.receipts.flatMap((receipt) => receipt.items);
+  const typed = items.some((item) => item.barCodeType !== 'UNDEFINED');
+  const names = quotedNames(message);
+  const named = items.some((item) => names.has(item.name.trim()));
+  const relax = (item: PosapiItem): PosapiItem => {
+    if (typed)
+      return item.barCodeType === 'UNDEFINED' ? item : { ...item, barCodeType: 'UNDEFINED' };
+    if (!item.barCode || (named && !names.has(item.name.trim()))) return item;
+    return { ...item, barCode: '', barCodeType: 'UNDEFINED' };
+  };
+  const changed = items.some((item) => relax(item) !== item);
+  if (!changed) return null;
+  return {
+    ...request,
+    receipts: request.receipts.map((receipt) => ({ ...receipt, items: receipt.items.map(relax) })),
+  };
+}
+
+/** The barcodes of the items a barcode refusal names (all typed ones when it names none we have). */
+export function refusedBarcodes(request: PosapiReceiptRequest, message: string): string[] {
+  if (!isBarcodeRefusal(message)) return [];
+  const items = request.receipts.flatMap((receipt) => receipt.items).filter((item) => item.barCode);
+  const names = quotedNames(message);
+  const named = items.filter((item) => names.has(item.name.trim()));
+  const chosen =
+    named.length > 0 ? named : items.filter((item) => item.barCodeType !== 'UNDEFINED');
+  return [...new Set(chosen.map((item) => item.barCode))];
+}
