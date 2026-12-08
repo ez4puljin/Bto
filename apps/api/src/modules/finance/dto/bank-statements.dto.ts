@@ -102,6 +102,8 @@ export class BankStatementLineDto {
   action: BankLineAction | null;
   @ApiProperty({ enum: BANK_EXPORT_TYPES, enumName: 'BankExportType', nullable: true })
   exportType: BankExportType | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'ADR-0310: the till of a transfer' })
+  posTillId: number | null;
   @ApiProperty({ type: Number, nullable: true }) paymentId: number | null;
   @ApiProperty({ type: Number, nullable: true }) journalEntryId: number | null;
   @ApiProperty({ type: String, nullable: true }) postedAt: string | null;
@@ -199,6 +201,12 @@ export class BankLinePatchDto {
   @IsOptional()
   @IsIn(BANK_EXPORT_TYPES)
   exportType?: BankExportType | null;
+  /** ADR-0310: the supermarket till this line is a transfer of; null takes the mark off. */
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  posTillId?: number | null;
 }
 
 @ApiSchema({ name: 'BankLinesBulkRequest' })

@@ -55,6 +55,7 @@ import {
 import { DiscountProgramPage, DiscountProgramsPage } from '@/features/pricing/discount-pages';
 import { PendingProductsPage } from '@/features/pricing/pending-products-page';
 import { PriceChangesPage } from '@/features/pricing/price-changes-page';
+import { PriceReviewsPage } from '@/features/pricing/price-reviews-page';
 import { PriceProfileCreatePage, PriceProfileEditPage } from '@/features/pricing/profile-form';
 import { PriceProfilePage, PriceProfilesRedirect } from '@/features/pricing/profile-pages';
 import { PriceQuotePage } from '@/features/pricing/quote-page';
@@ -178,11 +179,13 @@ import { PosSalePrintPage } from '@/features/pos/sale-print-page';
 import { PriceLabelsPage } from '@/features/pricing/price-labels-page';
 import { PosSettingsPage } from '@/features/pos/settings-page';
 import { PosTillSettingsPage } from '@/features/pos/till-settings-page';
+import { PosHandinsPage } from '@/features/pos/handins-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
 import { PosConversionDetailPage } from '@/features/pos/conversion-detail-page';
 import { PosConversionsPage } from '@/features/pos/conversions-page';
 import { PosReceivingsPage } from '@/features/pos/receivings-page';
+import { ReceivingDayPage } from '@/features/pos/receiving-day-page';
 import { PosVoidsPage } from '@/features/pos/voids-page';
 import { PosApprovalCodePage } from '@/features/pos/approval-code-page';
 import { PosVoucherPrintPage } from '@/features/pos/voucher-print-page';
@@ -760,6 +763,16 @@ export const routes: RouteObject[] = [
               </RequirePermission>
             ),
           },
+          // Receipt prices waiting for a person: lower ones and suppliers without rules (ADR-0307).
+          {
+            path: 'pricing/reviews',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="pricing.prices.manage">
+                <PriceReviewsPage />
+              </RequirePermission>
+            ),
+          },
           {
             path: 'pricing/changes',
             handle: { width: 'wide' },
@@ -1085,6 +1098,8 @@ function posRoutes(): RouteObject[] {
   return [
     { path: 'pos/shifts', handle: { width: 'wide' }, element: read(<PosShiftsPage />) },
     { path: 'pos/sales', handle: { width: 'wide' }, element: read(<PosSalesPage />) },
+    // ADR-0310: a month of what the tills handed in against what they sold, with its charts.
+    { path: 'pos/handins', handle: { width: 'wide' }, element: read(<PosHandinsPage />) },
     { path: 'pos/voids', handle: { width: 'wide' }, element: read(<PosVoidsPage />) },
     // The sellers' deliveries from suppliers and the floor organizer's review (ADR-0272).
     {
@@ -1119,6 +1134,23 @@ function posRoutes(): RouteObject[] {
       element: (
         <RequirePermission permission="pos.conversions.manage">
           <PosConversionDetailPage />
+        </RequirePermission>
+      ),
+    },
+    // One day's receiving: its suppliers, matched by the floor organizer (ADR-0307).
+    {
+      path: 'pos/receivings/days/:id',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission
+          permission={[
+            'inventory.store_receivings.manage',
+            'inventory.store_receivings.approve',
+            'inventory.store_receivings.price_alerts',
+            'inventory.costs.manage',
+          ]}
+        >
+          <ReceivingDayPage />
         </RequirePermission>
       ),
     },

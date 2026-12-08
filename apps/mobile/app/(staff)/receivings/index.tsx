@@ -1,5 +1,13 @@
 import { useRouter } from 'expo-router';
-import { Camera, ChevronRight, PackageOpen, Plus, TriangleAlert, Undo2 } from 'lucide-react-native';
+import {
+  CalendarCheck,
+  Camera,
+  ChevronRight,
+  PackageOpen,
+  Plus,
+  TriangleAlert,
+  Undo2,
+} from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -15,6 +23,7 @@ import { problemFrom } from '../../../src/api/problem';
 import {
   type StoreReceivingStatus,
   type StoreReceivingSummary,
+  useOpenReceivingDays,
   useStoreReceivingContext,
   useStoreReceivingCounts,
   useStoreReceivings,
@@ -47,6 +56,9 @@ export default function ReceivingsHomeScreen() {
   const [filter, setFilter] = useState<Filter>('ALL');
   const status: StoreReceivingStatus | null = filter === 'ALL' ? null : filter;
   const list = useStoreReceivings(status);
+  // The organizer's open days (ADR-0307): the sellers scan into these first.
+  const days = useOpenReceivingDays();
+  const openDays = days.data?.data ?? [];
   const rows = useMemo(() => (list.data?.pages ?? []).flatMap((page) => page.data), [list.data]);
   const stores = context.data?.storeWarehouses ?? [];
   const noStore = context.data !== undefined && stores.length === 0;
@@ -158,6 +170,38 @@ export default function ReceivingsHomeScreen() {
               ) : null}
             </View>
           ) : null}
+          {openDays.length > 0 ? (
+            <View style={styles.days}>
+              <Text style={type.secondary}>{t('mobile.receivings.openDays')}</Text>
+              {openDays.map((day) => (
+                <Pressable
+                  key={day.id}
+                  accessibilityRole="button"
+                  onPress={() => router.push(`/receivings/day/${day.id}`)}
+                  style={({ pressed }) => [styles.day, pressed && styles.pressed]}
+                >
+                  <CalendarCheck size={22} strokeWidth={2} color={colors.primary} />
+                  <View style={styles.grow}>
+                    <Text style={type.rowStrong} numberOfLines={1}>
+                      {[day.businessDate, day.warehouseName].join(' · ')}
+                    </Text>
+                    <Text style={[type.secondary, tabular]} numberOfLines={1}>
+                      {[
+                        day.note,
+                        t('mobile.receivings.daySuppliers', {
+                          matched: day.matchedCount,
+                          total: day.supplierCount,
+                        }),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                  <ChevronRight size={18} strokeWidth={2.4} color={colors.input} />
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -192,6 +236,7 @@ export default function ReceivingsHomeScreen() {
                   void context.refetch();
                   void counts.refetch();
                   void list.refetch();
+                  void days.refetch();
                 }}
               />
             }
@@ -236,6 +281,17 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0, gap: spacing.xs },
   center: { flex: 1, justifyContent: 'center', padding: spacing.lg, gap: spacing.md },
   notices: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
+  days: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
+  day: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 64,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radii.card,
+    backgroundColor: colors.card,
+  },
   chipRow: { flexGrow: 0 },
   chips: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, flexGrow: 1 },

@@ -38,6 +38,7 @@ import { Input } from '@/components/ui/input';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useCustomerLookup } from '@/features/inventory/api';
 import { useSuppliers } from '@/features/partners/api';
+import { useHandinTills } from '@/features/pos/handins-api';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatMnt } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
@@ -98,6 +99,17 @@ export function BankStatementPanel(props: { id: number; onClose: () => void }) {
   // A line in the books is edited too: «Гүйлгээ засах» then writes only it again (ADR-0252).
   const editable = (line: BankLine) => canWork && line.kind === 'NORMAL';
   const bankAccountId = statement.data?.moneyAccountId ?? null;
+
+  // ADR-0310: the tills a transfer in is marked with, for the POS hand-in (with pos.read only).
+  const canSeeTills = useHasPermission('pos.read');
+  const tills = useHandinTills(canSeeTills);
+  const tillOptions = useMemo(
+    () =>
+      canSeeTills && tills.data
+        ? tills.data.map((till) => ({ id: till.tillId, label: `${till.code} ${till.name}` }))
+        : null,
+    [canSeeTills, tills.data],
+  );
 
   const accountOptions = useMemo(() => {
     const all = (accounts.data ?? []).filter(
@@ -333,6 +345,7 @@ export function BankStatementPanel(props: { id: number; onClose: () => void }) {
                 key={line.id}
                 line={line}
                 accountOptions={accountOptions}
+                tillOptions={tillOptions}
                 manyDays={data ? data.statementDate !== data.dateTo : false}
                 editable={editable(line)}
                 canReverse={canPost}
@@ -505,6 +518,8 @@ function PostOutcome({ result }: { result: BankPostResult }) {
 function LineRow(props: {
   line: BankLine;
   accountOptions: readonly { value: string; label: string; keys: readonly string[] }[];
+  /** ADR-0310: the supermarket tills a transfer in can be marked with; null: not shown. */
+  tillOptions: readonly { id: number; label: string }[] | null;
   /** A statement of one day shows only the time; the date is in its header. */
   manyDays: boolean;
   editable: boolean;
@@ -649,6 +664,8 @@ function LineRow(props: {
                   </option>
                 ))}
               </NativeSelect>
+            ) : props.tillOptions ? (
+              <TillSelect line={line} options={props.tillOptions} onSave={props.onSave} />
             ) : (
               <span className="text-xs text-muted-foreground">
                 {t('finance.bankStatements.receivableExport')}
@@ -674,7 +691,8 @@ function LineRow(props: {
             {debit.gt(0) && line.exportType
               ? t(`finance.bankStatements.exportTypes.${line.exportType}`)
               : credit.gt(0)
-                ? t('finance.bankStatements.receivableExport')
+                ? (props.tillOptions?.find((till) => till.id === line.posTillId)?.label ??
+                  t('finance.bankStatements.receivableExport'))
                 : null}
           </TableCell>
         </>
@@ -998,5 +1016,37 @@ function LinkAccount(props: { id: number; number: string; disabled: boolean }) {
         <ProblemAlert problem={problemFromError(mutations.link.error)} />
       </AlertDescription>
     </Alert>
+  );
+}
+
+/**
+ * ADR-0310: money in marked with the supermarket till it is a transfer of; the till's hand-in
+ * counts the marked lines as its transfers handed in. Only a mark: the books do not take it.
+ */
+function TillSelect(props: {
+  line: BankLine;
+  options: readonly { id: number; label: string }[];
+  onSave: (patch: BankLinePatch) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <NativeSelect
+      aria-label={t('finance.bankStatements.statement.lineLabel', {
+        lineNo: props.line.lineNo,
+        field: t('finance.bankStatements.till'),
+      })}
+      className={cn(COMPACT, 'pl-2.5', props.line.posTillId === null && 'text-muted-foreground')}
+      value={props.line.posTillId ?? ''}
+      onChange={(event) =>
+        props.onSave({ posTillId: Number.parseInt(event.target.value, 10) || null })
+      }
+    >
+      <option value="">{t('finance.bankStatements.noTill')}</option>
+      {props.options.map((till) => (
+        <option key={till.id} value={till.id}>
+          {till.label}
+        </option>
+      ))}
+    </NativeSelect>
   );
 }

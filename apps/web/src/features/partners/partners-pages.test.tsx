@@ -705,9 +705,10 @@ describe('customer app card (ADR-0079 #11)', () => {
   const appCard = async () =>
     within(await screen.findByRole('region', { name: mn.partners.app.title }));
 
-  it('links a phone, then issues a one-time code that is shown once', async () => {
+  it('links a phone, then the office types the first password itself (ADR-0311)', async () => {
     let account: Schemas['CustomerAppAccount'] | null = null;
     let linked: unknown;
+    let password: unknown;
     const fetchMock = signedIn(APP_MANAGER, {
       'GET /api/v1/customers/9': () => json(CUSTOMER),
       'GET /api/v1/customers/9/app-account': () => json({ account }),
@@ -716,48 +717,67 @@ describe('customer app card (ADR-0079 #11)', () => {
         account = ACCOUNT;
         return json(account);
       },
-      'POST /api/v1/customers/9/app-account/code': () => {
-        account = { ...ACCOUNT, codeExpiresAt: FAR };
-        return json({ code: '7KQ2M-X9D4F', expiresAt: FAR });
+      'POST /api/v1/customers/9/app-account/password': async (request) => {
+        password = await request.json();
+        account = { ...ACCOUNT, passwordSet: true };
+        return json(account);
       },
     });
     renderApp('/partners/customers/9', fetchMock);
     const user = userEvent.setup();
     const card = await appCard();
-    expect(await card.findByText(mn.partners.app.empty)).toBeInTheDocument();
+    expect(await card.findByText(mn.partners.app.emptyDirect)).toBeInTheDocument();
 
     await user.click(card.getByRole('button', { name: mn.partners.app.link }));
     const dialog = within(await screen.findByRole('dialog', { name: mn.partners.app.linkTitle }));
-    expect(dialog.queryByText(mn.partners.app.changeWarning)).toBeNull();
+    expect(dialog.queryByText(mn.partners.app.changeWarningDirect)).toBeNull();
     await user.type(dialog.getByLabelText(mn.partners.app.phone), '9900 1122');
     await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // A new phone has no password: its dialog opens at once.
+    const set = within(await screen.findByRole('dialog', { name: mn.partners.app.setPassword }));
+    await user.type(set.getByLabelText(mn.partners.app.newPassword), '99001122');
     expect(linked).toEqual({ phone: '+97699001122' });
-    expect(await screen.findByRole('status')).toHaveTextContent(mn.partners.app.linked);
-    expect(await card.findByText('9900 1122')).toBeInTheDocument();
-    expect(
-      card.getByRole('switch', { name: new RegExp(mn.partners.app.switchLabel) }),
-    ).toBeChecked();
-    expect(card.getByText(mn.partners.app.waitingForCode)).toBeInTheDocument();
-    expect(card.getByText(mn.partners.app.neverSignedIn)).toBeInTheDocument();
-
-    await user.click(card.getByRole('button', { name: mn.partners.app.issueCode }));
-    const confirm = await screen.findByRole('dialog', { name: mn.partners.app.issueCodeTitle });
-    expect(within(confirm).getByRole('button', { name: mn.partners.app.issueCode })).toHaveFocus();
-    await user.keyboard('{Enter}');
-    const shown = within(await screen.findByRole('dialog', { name: mn.partners.app.codeTitle }));
-    expect(shown.getByText('7KQ2M-X9D4F')).toBeInTheDocument();
-    // Never replayed: the code's POST carries no Idempotency-Key.
-    const issued = calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/code');
-    expect(issued).toHaveLength(1);
-    expect(issued[0]?.headers.get('Idempotency-Key')).toBeNull();
-
-    await user.keyboard('{Escape}');
+    await user.click(set.getByRole('button', { name: mn.common.save }));
+    expect(await set.findByText(mn.validation.passwordSameAsPhone)).toBeInTheDocument();
+    expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/password')).toHaveLength(0);
+    await user.clear(set.getByLabelText(mn.partners.app.newPassword));
+    await user.type(set.getByLabelText(mn.partners.app.newPassword), 'delguur2026');
+    await user.click(set.getByRole('button', { name: mn.common.save }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.queryByText('7KQ2M-X9D4F')).toBeNull();
-    // The card says until when the code works, never the code itself.
-    expect(await card.findByText(mn.partners.app.code)).toBeInTheDocument();
-    expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/code')).toHaveLength(1);
+    expect(password).toEqual({ password: 'delguur2026' });
+    // Never replayed: the password's POST carries no Idempotency-Key.
+    const sent = calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/password');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.headers.get('Idempotency-Key')).toBeNull();
+    expect(await card.findByText(mn.partners.app.passwordSet)).toBeInTheDocument();
+    expect(card.getByRole('button', { name: mn.partners.app.resetPassword })).toBeInTheDocument();
+    expect(screen.queryByText('delguur2026')).toBeNull();
+  });
+
+  it('resets a forgotten password directly, with no code', async () => {
+    const fetchMock = signedIn(APP_MANAGER, {
+      'GET /api/v1/customers/9': () => json(CUSTOMER),
+      'GET /api/v1/customers/9/app-account': () =>
+        json({ account: { ...ACCOUNT, passwordSet: true } }),
+      'POST /api/v1/customers/9/app-account/password': () =>
+        json({ ...ACCOUNT, passwordSet: true }),
+    });
+    renderApp('/partners/customers/9', fetchMock);
+    const user = userEvent.setup();
+    const card = await appCard();
+    await user.click(await card.findByRole('button', { name: mn.partners.app.resetPassword }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: mn.partners.app.resetPassword }),
+    );
+    expect(dialog.getByText(mn.partners.app.resetWarning)).toBeInTheDocument();
+    await user.type(dialog.getByLabelText(mn.partners.app.newPassword), 'short');
+    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    expect(await dialog.findByText(mn.validation.passwordTooShort)).toBeInTheDocument();
+    await user.type(dialog.getByLabelText(mn.partners.app.newPassword), 'er-long');
+    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByRole('status')).toHaveTextContent(mn.partners.app.passwordSaved);
+    expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/code')).toHaveLength(0);
   });
 
   it('closes the app with its switch at once, then reopens it (owner 2026-12-08)', async () => {
@@ -793,13 +813,13 @@ describe('customer app card (ADR-0079 #11)', () => {
     await waitFor(() => expect(toggle()).not.toBeChecked());
     expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/disable')).toHaveLength(1);
     expect(card.getByText(mn.partners.app.statuses.DISABLED)).toBeInTheDocument();
-    // A closed app takes no code until it is opened again.
-    expect(card.queryByRole('button', { name: mn.partners.app.issueCode })).toBeNull();
+    // A closed app takes no password until it is opened again.
+    expect(card.queryByRole('button', { name: mn.partners.app.resetPassword })).toBeNull();
 
     await user.click(toggle());
     await waitFor(() => expect(toggle()).toBeChecked());
     expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/enable')).toHaveLength(1);
-    expect(card.getByRole('button', { name: mn.partners.app.issueCode })).toBeInTheDocument();
+    expect(card.getByRole('button', { name: mn.partners.app.resetPassword })).toBeInTheDocument();
   });
 
   it('shows the account read-only to the office without the app right', async () => {
@@ -830,7 +850,7 @@ describe('customer app card (ADR-0079 #11)', () => {
     await user.click(await card.findByRole('button', { name: mn.partners.app.changePhone }));
     const dialog = within(await screen.findByRole('dialog', { name: mn.partners.app.changeTitle }));
     // Changing the phone signs every phone out: the dialog says so before saving.
-    expect(dialog.getByText(mn.partners.app.changeWarning)).toBeInTheDocument();
+    expect(dialog.getByText(mn.partners.app.changeWarningDirect)).toBeInTheDocument();
     const phone = dialog.getByLabelText(mn.partners.app.phone);
     expect(phone).toHaveValue('99001122');
     await user.clear(phone);

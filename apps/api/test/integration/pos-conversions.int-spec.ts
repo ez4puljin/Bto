@@ -1,4 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Decimal } from '@tugeel/shared/money';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
@@ -305,7 +306,7 @@ describe('pos conversions', () => {
     detail = await get();
     expect(detail.arrived).toBe(true);
     const bagInput = detail.inputs.find((input) => input.productId === bag.id);
-    expect(bagInput).toMatchObject({ orderedQty: '4.000', qty: '3.000' });
+    expect(bagInput).toMatchObject({ orderedQty: '4', qty: '3' });
 
     await http()
       .post(`/api/v1/pos/conversions/${created.id}/post`)
@@ -319,7 +320,7 @@ describe('pos conversions', () => {
     expect(await floorOf(bag.id)).toBe('0.000');
     expect(await floorOf(juice.id)).toBe('0.000');
     expect(await floorOf(gift.id)).toBe('3.000');
-    expect(detail.groups[0]?.outputs[0]?.unitCost).toBe('1133.3333');
+    expect(new Decimal(detail.groups[0]?.outputs[0]?.unitCost ?? '0').eq('1133.3333')).toBe(true);
     const ledger = (
       await sql.query<{ movement_type: string; qty: string }>(
         `SELECT movement_type, sum(qty_base)::text AS qty FROM stock_ledger

@@ -1,0 +1,105 @@
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+import {
+  PRICE_REVIEW_OUTCOMES,
+  PRICE_REVIEW_REASONS,
+  type PriceReviewOutcome,
+  type PriceReviewReason,
+} from '@tugeel/shared/pricing';
+
+export class PriceReviewListQueryDto {
+  @ApiPropertyOptional({ enum: PRICE_REVIEW_REASONS })
+  @IsOptional()
+  @IsIn(PRICE_REVIEW_REASONS)
+  reason?: PriceReviewReason;
+  @ApiPropertyOptional({ description: 'The last eventId of the page before' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  cursor?: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
+}
+
+@ApiSchema({ name: 'PriceReviewItem' })
+export class PriceReviewItemDto {
+  @ApiProperty() eventId: number;
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty() baseUomName: string;
+  @ApiProperty({ enum: PRICE_REVIEW_REASONS }) reason: PriceReviewReason;
+  @ApiProperty({ type: Number, nullable: true }) receiptId: number | null;
+  @ApiProperty({ type: String, nullable: true }) receiptNumber: string | null;
+  @ApiProperty({ type: Number, nullable: true }) supplierId: number | null;
+  @ApiProperty({ type: String, nullable: true }) supplierName: string | null;
+  @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
+  @ApiProperty({ type: String, nullable: true, description: 'Whole MNT per base unit' })
+  currentPrice: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'The rule’s lower price' })
+  proposedPrice: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The supplier’s price per base unit (cost holders only)',
+  })
+  purchasePrice: string | null;
+}
+
+@ApiSchema({ name: 'PriceReviewPage' })
+export class PriceReviewPageDto {
+  @ApiProperty({ type: [PriceReviewItemDto] }) data: PriceReviewItemDto[];
+  @ApiProperty({ type: Number, nullable: true }) nextCursor: number | null;
+}
+
+@ApiSchema({ name: 'PriceReviewCount' })
+export class PriceReviewCountDto {
+  @ApiProperty() total: number;
+  @ApiProperty() decreases: number;
+  @ApiProperty() noRule: number;
+}
+
+export class PriceReviewAnswerDto {
+  @ApiProperty({ enum: PRICE_REVIEW_OUTCOMES })
+  @IsIn(PRICE_REVIEW_OUTCOMES)
+  action: PriceReviewOutcome;
+  @ApiPropertyOptional({ description: 'For SET: whole MNT per base unit' })
+  @ValidateIf((body: PriceReviewAnswerDto) => body.action === 'SET')
+  @IsString()
+  @Matches(/^[1-9]\d{0,11}$/)
+  price?: string;
+}
+
+export class PriceReviewKeepDto {
+  @ApiProperty({ type: [Number] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  eventIds: number[];
+}
+
+@ApiSchema({ name: 'PriceReviewKept' })
+export class PriceReviewKeptDto {
+  @ApiProperty() kept: number;
+}

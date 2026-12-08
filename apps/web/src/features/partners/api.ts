@@ -159,6 +159,17 @@ export function useCustomerAppMutations(customerId: number) {
         unwrap(await api.POST('/api/v1/customers/{id}/app-account/code', path)),
       onSuccess: changed,
     }),
+    // The office types the store's password (owner 2026-12-08): no Idempotency-Key, never kept.
+    setPassword: useMutation({
+      mutationFn: async (password: string) =>
+        unwrap(
+          await api.POST('/api/v1/customers/{id}/app-account/password', {
+            ...path,
+            body: { password },
+          }),
+        ),
+      onSuccess: changed,
+    }),
     disable: useMutation({
       mutationFn: async () =>
         unwrap(await api.POST('/api/v1/customers/{id}/app-account/disable', path)),

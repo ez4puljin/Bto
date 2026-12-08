@@ -222,6 +222,11 @@ export const posTills = pgTable(
      * the service checks it is an active cash box.
      */
     handoverMoneyAccountId: ref('handover_money_account_id'),
+    /**
+     * ADR-0310: the bank account (a `fin.money_accounts` id, no foreign key) this till's transfers
+     * arrive in; «Шилжүүлэг» of the hand-in opens its statement of the day. Set on «Кассын тайлан».
+     */
+    transferMoneyAccountId: ref('transfer_money_account_id'),
     returnWindowDays: smallint('return_window_days'),
     supervisorRequired: boolean('supervisor_required'),
     receiptTitle: text('receipt_title'),
@@ -493,6 +498,8 @@ export const posShifts = pgTable(
     /** The hand-over voucher: a Finance Core document id (ADR-0090), no FK leaves `fin`. */
     handoverPaymentId: ref('handover_payment_id'),
     handoverNumber: text('handover_number'),
+    /** ADR-0310: the cash the hand-over voucher took; null on the shifts handed over before it. */
+    handoverAmount: money('handover_amount'),
     handedOverAt: timestamp('handed_over_at', { withTimezone: true }),
     handedOverBy: userRef('handed_over_by'),
     createdAt: createdAt(),
@@ -1107,6 +1114,46 @@ export const posDayCounts = pgTable(
     index('pos_day_counts_till_day_idx').on(t.tillId, t.day, t.id),
     check('pos_day_counts_day', sql`${t.day} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`),
     check('pos_day_counts_total', sql`${t.total} >= 0`),
+  ],
+);
+
+/**
+ * What a till handed in on a day besides its cash (ADR-0310, owner 2026-12-09): the card terminal's
+ * settlement and the credit sales, each typed and confirmed by the floor organiser; they post
+ * nothing. The cash is the shifts' hand-over (`pos_shifts.handover_*`), the transfers the bank
+ * statement's lines marked with the till. One row per till and Ulaanbaatar day; a correction
+ * overwrites it (audited).
+ */
+export const posTillHandins = pgTable(
+  'pos_till_handins',
+  {
+    id: id(),
+    tillId: ref('till_id')
+      .notNull()
+      .references(() => posTills.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    cardAmount: money('card_amount'),
+    cardConfirmedBy: userRef('card_confirmed_by'),
+    cardConfirmedAt: timestamp('card_confirmed_at', { withTimezone: true }),
+    creditAmount: money('credit_amount'),
+    creditConfirmedBy: userRef('credit_confirmed_by'),
+    creditConfirmedAt: timestamp('credit_confirmed_at', { withTimezone: true }),
+    note: text('note'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('pos_till_handins_till_day').on(t.tillId, t.day),
+    index('pos_till_handins_day_idx').on(t.day),
+    check(
+      'pos_till_handins_card',
+      sql`(${t.cardAmount} IS NULL) = (${t.cardConfirmedAt} IS NULL) AND (${t.cardAmount} IS NULL OR ${t.cardAmount} >= 0)`,
+    ),
+    check(
+      'pos_till_handins_credit',
+      sql`(${t.creditAmount} IS NULL) = (${t.creditConfirmedAt} IS NULL) AND (${t.creditAmount} IS NULL OR ${t.creditAmount} >= 0)`,
+    ),
+    check('pos_till_handins_note', sql`${textLength(t.note, POS_LIMITS.maxNote)}`),
   ],
 );
 

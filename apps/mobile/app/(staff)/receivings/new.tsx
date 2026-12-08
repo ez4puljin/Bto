@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { type AppProblem, problemFrom } from '../../../src/api/problem';
 import {
+  useOpenDaySupplier,
   useReceivingSuppliers,
   useStoreReceivingContext,
   useStoreReceivingWrites,
@@ -28,11 +29,20 @@ interface Chosen {
  * «Шинэ падаан» (ADR-0272): the store (when the seller has several), the supplier picked from a
  * search, the note's number if it has one; «Падаан үүсгэх» makes it and opens it for the products.
  * `?supplier=&name=` starts with a supplier chosen: another note of the same supplier.
+ * `?day=` (ADR-0307): a supplier of the organizer's open day: picking it opens (or joins) that
+ * supplier's receiving in the day at once.
  */
 export default function NewReceivingScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const params = useLocalSearchParams<{ supplier?: string; name?: string; store?: string }>();
+  const params = useLocalSearchParams<{
+    supplier?: string;
+    name?: string;
+    store?: string;
+    day?: string;
+  }>();
+  const dayId = params.day ? Number.parseInt(params.day, 10) : null;
+  const openDaySupplier = useOpenDaySupplier();
   const context = useStoreReceivingContext();
   const stores = useMemo(() => context.data?.storeWarehouses ?? [], [context.data]);
   const [storeId, setStoreId] = useState<number | null>(
@@ -77,14 +87,28 @@ export default function NewReceivingScreen() {
     }
   };
 
+  const pick = async (chosen: Chosen) => {
+    if (dayId === null) {
+      setSupplier(chosen);
+      return;
+    }
+    setProblem(null);
+    try {
+      const opened = await openDaySupplier.mutateAsync({ dayId, supplierId: chosen.id });
+      router.replace(`/receivings/${opened.receivingId}`);
+    } catch (error) {
+      setProblem(problemFrom(error));
+    }
+  };
+
   return (
     <Page edges={[]}>
       <StoreHeader
-        title={t('mobile.receivings.newNote')}
+        title={dayId === null ? t('mobile.receivings.newNote') : t('mobile.receivings.daySupplier')}
         subtitle={stores.length === 1 ? (stores[0]?.name ?? null) : null}
         onBack={() => router.back()}
       />
-      {stores.length > 1 ? (
+      {stores.length > 1 && dayId === null ? (
         <View style={styles.block}>
           <Segmented
             options={stores.map((store) => ({ value: String(store.id), label: store.name }))}
@@ -131,6 +155,7 @@ export default function NewReceivingScreen() {
               accessibilityLabel={t('mobile.receivings.searchSupplier')}
               autoFocus
             />
+            {dayId !== null ? <ProblemText problem={problem} /> : null}
           </View>
           <FlatList
             data={suppliers.data ?? []}
@@ -143,7 +168,8 @@ export default function NewReceivingScreen() {
                 {index > 0 ? <Separator /> : null}
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setSupplier({ id: item.id, name: item.name })}
+                  disabled={openDaySupplier.isPending}
+                  onPress={() => void pick({ id: item.id, name: item.name })}
                   style={({ pressed }) => [styles.row, pressed && styles.pressed]}
                 >
                   <Text style={type.row} numberOfLines={2}>

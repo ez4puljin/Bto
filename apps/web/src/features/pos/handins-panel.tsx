@@ -1,0 +1,466 @@
+import { Decimal } from '@tugeel/shared/money';
+import { Check, ExternalLink } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate } from 'react-router';
+import { useHasPermission } from '@/app/auth-context';
+import { ProblemAlert } from '@/components/problem-alert';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { formatUbDateTime } from '@/lib/dayjs';
+import { formatTugrik } from '@/lib/money';
+import { problemFromError } from '@/lib/problem';
+import { toast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
+import { randomUuid } from '@/lib/uuid';
+import {
+  HANDIN_KINDS,
+  type HandinDay,
+  type HandinFilter,
+  type HandinKind,
+  type HandinShift,
+  statementHref,
+  useHandinMutations,
+  useHandins,
+} from './handins-api';
+
+const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
+const MAX_DAYS = 62;
+
+/** «−12,000₮» in red for a shortage, «+5,000₮» in green for a surplus, «0₮» muted. */
+export function DifferenceText({ value, className }: { value: string | null; className?: string }) {
+  if (value === null) return <span className={cn('text-muted-foreground', className)}>{'—'}</span>;
+  const amount = new Decimal(value);
+  return (
+    <span
+      className={cn(
+        'font-mono tabular-nums',
+        amount.isZero()
+          ? 'text-muted-foreground'
+          : amount.isNegative()
+            ? 'text-destructive'
+            : 'text-success',
+        className,
+      )}
+    >
+      {amount.gt(0) ? '+' : ''}
+      {formatTugrik(value)}
+    </span>
+  );
+}
+
+function within(from: string | undefined, to: string | undefined): boolean {
+  if (!from || !to || to < from) return false;
+  const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+  return days < MAX_DAYS;
+}
+
+/**
+ * «Посын борлуулалт»'s hand-in (ADR-0310, owner 2026-12-09): under the sales' tiles, what the tills
+ * of the filter handed in by kind, then the difference by kind and in all. The money is counted by
+ * till and day (a cashier's filter keeps the tills and days they worked). A tile opens the
+ * till-days to confirm; «Шилжүүлэг» of one till-day not matched yet opens its bank statement.
+ */
+export function HandinTiles(props: {
+  from: string | undefined;
+  to: string | undefined;
+  tillId: number | undefined;
+  cashierUserId: number | undefined;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const ok = within(props.from, props.to);
+  const filter: HandinFilter | null = ok
+    ? {
+        from: props.from ?? '',
+        to: props.to ?? '',
+        tillId: props.tillId,
+        cashierUserId: props.cashierUserId,
+      }
+    : null;
+  const handins = useHandins(filter);
+  const [open, setOpen] = useState(false);
+  if (!ok) {
+    return <p className="mb-3 text-xs text-muted-foreground">{t('pos.handins.pickDays')}</p>;
+  }
+  const view = handins.data;
+  const totals = view?.totals;
+  const days = view?.days ?? [];
+  const onTile = (kind: HandinKind) => {
+    const only = days.length === 1 ? days[0] : undefined;
+    if (kind === 'TRANSFER' && only && only.handedIn.TRANSFER === null) {
+      void navigate(statementHref(only));
+      return;
+    }
+    setOpen(true);
+  };
+  const handedText = (kind: HandinKind) => {
+    if (!totals) return '—';
+    if (days.length > 0 && totals.missing[kind] === days.length) return null;
+    return formatTugrik(totals.handedIn[kind]);
+  };
+  const tile =
+    'rounded-xl bg-card px-3 py-2 text-left shadow-card ring-1 ring-black/[0.06] transition-colors hover:bg-accent touch:min-h-11';
+  return (
+    <section aria-label={t('pos.handins.label')} className="mb-3">
+      <ProblemAlert problem={problemFromError(handins.error)} onRetry={handins.refetch} />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="col-span-2 flex flex-col justify-center rounded-xl bg-canvas px-3 py-2 sm:col-span-3 lg:col-span-2">
+          <div className="text-sm font-medium">{t('pos.handins.title')}</div>
+          <div className="text-[0.75rem] text-muted-foreground">
+            {t('pos.handins.tillDays', { count: days.length })}
+          </div>
+        </div>
+        {HANDIN_KINDS.map((kind) => {
+          const text = handedText(kind);
+          const missing = totals?.missing[kind] ?? 0;
+          return (
+            <button
+              key={kind}
+              type="button"
+              className={tile}
+              aria-label={t('pos.handins.handedOf', { kind: t(`pos.handins.kinds.${kind}`) })}
+              onClick={() => onTile(kind)}
+            >
+              <div className="text-[0.75rem] leading-tight text-muted-foreground">
+                {t('pos.handins.handedOf', { kind: t(`pos.handins.kinds.${kind}`) })}
+              </div>
+              <div className="font-mono text-lg font-semibold tabular-nums lg:max-xl:text-base">
+                {text ?? (
+                  <span className="text-sm font-normal text-warning">
+                    {kind === 'TRANSFER'
+                      ? t('pos.handins.notMatched')
+                      : t('pos.handins.notEntered')}
+                  </span>
+                )}
+              </div>
+              {text !== null && missing > 0 ? (
+                <div className="text-[0.75rem] text-warning">
+                  {t('pos.handins.missingDays', { count: missing })}
+                </div>
+              ) : null}
+            </button>
+          );
+        })}
+        <div className="col-span-2 flex flex-col justify-center rounded-xl bg-card px-3 py-2 shadow-card ring-1 ring-black/[0.06] sm:col-span-3 lg:col-span-2">
+          <div className="text-[0.75rem] leading-tight text-muted-foreground">
+            {t('pos.handins.totalDifference')}
+          </div>
+          <DifferenceText
+            className="text-lg font-semibold"
+            value={totals ? totals.totalDifference : null}
+          />
+        </div>
+        {HANDIN_KINDS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className={tile}
+            aria-label={t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
+            onClick={() => onTile(kind)}
+          >
+            <div className="text-[0.75rem] leading-tight text-muted-foreground">
+              {t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
+            </div>
+            <DifferenceText
+              className="text-lg font-semibold lg:max-xl:text-base"
+              value={
+                !totals || (days.length > 0 && totals.missing[kind] === days.length)
+                  ? null
+                  : totals.difference[kind]
+              }
+            />
+          </button>
+        ))}
+      </div>
+      <HandinDialog open={open} days={days} onClose={() => setOpen(false)} />
+    </section>
+  );
+}
+
+/** The till-days of the filter, each kind's sold, handed in and difference, and the confirmations. */
+export function HandinDialog(props: { open: boolean; days: HandinDay[]; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={props.open} onOpenChange={(next) => (next ? undefined : props.onClose())}>
+      <DialogContent size="xl" closeLabel={t('common.close')}>
+        <DialogHeader>
+          <DialogTitle>{t('pos.handins.dialogTitle')}</DialogTitle>
+          <DialogDescription>{t('pos.handins.dialogDescription')}</DialogDescription>
+        </DialogHeader>
+        <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
+          {props.days.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t('pos.handins.empty')}</p>
+          ) : null}
+          {props.days.map((day) => (
+            <HandinDayCard key={`${day.tillId}-${day.day}`} day={day} />
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function HandinDayCard({ day }: { day: HandinDay }) {
+  const { t } = useTranslation();
+  const total = HANDIN_KINDS.reduce(
+    (sum, kind) => sum.plus(day.difference[kind] ?? '0'),
+    new Decimal(0),
+  );
+  return (
+    <section className="rounded-lg ring-1 ring-border">
+      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b px-3 py-2">
+        <div className="font-medium">
+          <span className="font-mono">{day.day}</span>
+          {' · '}
+          {day.tillCode}
+          {' · '}
+          {day.tillName}
+        </div>
+        <div className="text-sm">
+          {t('pos.handins.totalDifference')}{' '}
+          <DifferenceText value={total.toFixed(2)} className="font-semibold" />
+        </div>
+      </header>
+      <div className="divide-y">
+        {HANDIN_KINDS.map((kind) => (
+          <HandinRow key={kind} day={day} kind={kind} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function HandinRow({ day, kind }: { day: HandinDay; kind: HandinKind }) {
+  const { t } = useTranslation();
+  const handed = day.handedIn[kind];
+  return (
+    <div className="grid gap-2 px-3 py-2 @container sm:grid-cols-[8rem_repeat(3,minmax(0,8rem))_minmax(0,1fr)] sm:items-center">
+      <div className="text-sm font-medium">{t(`pos.handins.kinds.${kind}`)}</div>
+      <Figure label={t('pos.handins.sold')} value={formatTugrik(day.sold[kind])} />
+      <Figure
+        label={t('pos.handins.handed')}
+        value={
+          handed === null ? (
+            <span className="text-warning">
+              {kind === 'TRANSFER' ? t('pos.handins.notMatched') : t('pos.handins.notEntered')}
+            </span>
+          ) : (
+            formatTugrik(handed)
+          )
+        }
+      />
+      <Figure
+        label={t('pos.handins.difference')}
+        value={<DifferenceText value={day.difference[kind]} />}
+      />
+      <div className="min-w-0">
+        {kind === 'CASH' ? <CashShifts day={day} /> : null}
+        {kind === 'TRANSFER' ? <TransferLink day={day} /> : null}
+        {kind === 'CARD' || kind === 'CREDIT' ? <TypedAmount day={day} kind={kind} /> : null}
+      </div>
+    </div>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2 sm:block">
+      <div className="text-[0.75rem] text-muted-foreground">{label}</div>
+      <div className="font-mono text-sm tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+function TransferLink({ day }: { day: HandinDay }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {day.transferLines > 0 ? (
+        <span className="text-muted-foreground">
+          {t('pos.handins.transferLines', { count: day.transferLines })}
+        </span>
+      ) : null}
+      <Link
+        to={statementHref(day)}
+        className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+      >
+        <ExternalLink aria-hidden className="size-3.5" />
+        {t('pos.handins.openStatement')}
+      </Link>
+    </div>
+  );
+}
+
+function CashShifts({ day }: { day: HandinDay }) {
+  const { t } = useTranslation();
+  if (day.shifts.length === 0) {
+    return <span className="text-sm text-muted-foreground">{t('pos.handins.noShift')}</span>;
+  }
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {day.shifts.map((shift) => (
+        <CashShift key={shift.id} shift={shift} />
+      ))}
+    </ul>
+  );
+}
+
+function CashShift({ shift }: { shift: HandinShift }) {
+  const { t } = useTranslation();
+  const canConfirm = useHasPermission('pos.handins.confirm');
+  const mutations = useHandinMutations();
+  const [amount, setAmount] = useState(shift.cash ?? '');
+  const [key, setKey] = useState(randomUuid);
+  const valid = MONEY.test(amount) && new Decimal(amount).gt(0);
+  const who = [shift.number, shift.cashierName].filter(Boolean).join(' · ');
+  if (shift.status === 'OPEN') {
+    return (
+      <li className="text-sm text-muted-foreground">
+        {t('pos.handins.shiftOpen', { shift: who })}
+      </li>
+    );
+  }
+  if (shift.status === 'HANDED_OVER') {
+    return (
+      <li className="flex flex-wrap items-center gap-1.5 text-sm">
+        <Check aria-hidden className="size-4 text-success" />
+        <span>
+          {t('pos.handins.cashConfirmed', { shift: who, number: shift.handoverNumber ?? '' })}
+        </span>
+        {shift.handoverPaymentId !== null ? (
+          <Link
+            className="text-primary underline-offset-4 hover:underline"
+            to={`/finance/payments?payment=${shift.handoverPaymentId}`}
+          >
+            {t('pos.handins.openVoucher')}
+          </Link>
+        ) : null}
+      </li>
+    );
+  }
+  return (
+    <li className="flex flex-wrap items-center gap-1.5 text-sm">
+      <span className="min-w-0 truncate">{who}</span>
+      {canConfirm ? (
+        <>
+          <Input
+            aria-label={t('pos.handins.cashAmountOf', { shift: shift.number })}
+            inputMode="decimal"
+            className="h-8 w-32 font-mono"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value.trim())}
+          />
+          <Button
+            size="sm"
+            disabled={!valid || mutations.confirmCash.isPending}
+            onClick={() =>
+              mutations.confirmCash.mutate(
+                {
+                  id: shift.id,
+                  amount: new Decimal(amount).eq(shift.cash ?? '-1') ? null : amount,
+                  key,
+                },
+                {
+                  onSuccess: () => {
+                    setKey(randomUuid());
+                    toast.success(t('pos.handins.cashDone', { shift: shift.number }));
+                  },
+                },
+              )
+            }
+          >
+            {t('pos.handins.confirm')}
+          </Button>
+        </>
+      ) : (
+        <span className="text-muted-foreground">
+          {t('pos.handins.cashWaiting', { amount: formatTugrik(shift.cash ?? '0') })}
+        </span>
+      )}
+      {mutations.confirmCash.error ? (
+        <div className="w-full">
+          <ProblemAlert problem={problemFromError(mutations.confirmCash.error)} />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function TypedAmount({ day, kind }: { day: HandinDay; kind: 'CARD' | 'CREDIT' }) {
+  const { t } = useTranslation();
+  const canConfirm = useHasPermission('pos.handins.confirm');
+  const mutations = useHandinMutations();
+  const confirmedBy = kind === 'CARD' ? day.cardConfirmedBy : day.creditConfirmedBy;
+  const confirmedAt = kind === 'CARD' ? day.cardConfirmedAt : day.creditConfirmedAt;
+  const typed = confirmedAt !== null ? day.handedIn[kind] : null;
+  const [amount, setAmount] = useState(typed ?? '');
+  const valid = MONEY.test(amount);
+  const stamp =
+    confirmedAt !== null
+      ? t('pos.handins.confirmedBy', {
+          name: confirmedBy ?? '',
+          at: formatUbDateTime(Date.parse(confirmedAt)),
+        })
+      : null;
+  if (!canConfirm) {
+    return stamp ? <span className="text-xs text-muted-foreground">{stamp}</span> : null;
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Input
+          aria-label={t('pos.handins.amountOf', { kind: t(`pos.handins.kinds.${kind}`) })}
+          inputMode="decimal"
+          className="h-8 w-32 font-mono"
+          value={amount}
+          placeholder={day.sold[kind]}
+          onChange={(event) => setAmount(event.target.value.trim())}
+        />
+        <Button
+          size="sm"
+          disabled={!valid || mutations.setAmount.isPending}
+          onClick={() =>
+            mutations.setAmount.mutate(
+              { tillId: day.tillId, day: day.day, kind, amount },
+              { onSuccess: () => toast.success(t('pos.handins.amountSaved')) },
+            )
+          }
+        >
+          {t('pos.handins.confirm')}
+        </Button>
+        {confirmedAt !== null ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={mutations.setAmount.isPending}
+            onClick={() =>
+              mutations.setAmount.mutate(
+                { tillId: day.tillId, day: day.day, kind, amount: null },
+                {
+                  onSuccess: () => {
+                    setAmount('');
+                    toast.success(t('pos.handins.amountCleared'));
+                  },
+                },
+              )
+            }
+          >
+            {t('pos.handins.clear')}
+          </Button>
+        ) : null}
+      </div>
+      {stamp ? <span className="text-xs text-muted-foreground">{stamp}</span> : null}
+      {mutations.setAmount.error ? (
+        <ProblemAlert problem={problemFromError(mutations.setAmount.error)} />
+      ) : null}
+    </div>
+  );
+}

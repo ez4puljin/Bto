@@ -1,0 +1,70 @@
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
+import {
+  PriceReviewAnswerDto,
+  PriceReviewCountDto,
+  PriceReviewKeepDto,
+  PriceReviewKeptDto,
+  PriceReviewListQueryDto,
+  PriceReviewPageDto,
+} from '../dto/price-reviews.dto';
+import { PriceReviewsService } from '../services/price-reviews.service';
+
+const CLERK = 'pricing.prices.manage';
+
+/** «Үнэ хянах» (ADR-0307): receipt prices waiting for a person. */
+@ApiTags('pricing')
+@Controller('pricing/reviews')
+export class PriceReviewsController {
+  constructor(private readonly reviews: PriceReviewsService) {}
+
+  @Get()
+  @RequirePermission(CLERK)
+  @ApiOkResponse({ type: PriceReviewPageDto })
+  async list(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: PriceReviewListQueryDto,
+  ): Promise<PriceReviewPageDto> {
+    const page = await this.reviews.list(ctx, query);
+    return {
+      data: page.data.map((row) => ({
+        ...row,
+        createdAt: row.createdAt.toISOString(),
+        currentPrice: row.currentPrice?.toFixed(0) ?? null,
+        proposedPrice: row.proposedPrice?.toFixed(0) ?? null,
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  @Get('count')
+  @RequirePermission(CLERK)
+  @ApiOkResponse({ type: PriceReviewCountDto })
+  count(): Promise<PriceReviewCountDto> {
+    return this.reviews.count();
+  }
+
+  /** «Хэвээр үлдээх» for many at once. */
+  @Post('keep')
+  @HttpCode(200)
+  @RequirePermission(CLERK)
+  @ApiOkResponse({ type: PriceReviewKeptDto })
+  keep(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: PriceReviewKeepDto,
+  ): Promise<PriceReviewKeptDto> {
+    return this.reviews.keepMany(ctx, body.eventIds);
+  }
+
+  @Post(':eventId')
+  @HttpCode(204)
+  @RequirePermission(CLERK)
+  async answer(
+    @CurrentUser() ctx: AuthContext,
+    @Param('eventId', ParseIntPipe) eventId: number,
+    @Body() body: PriceReviewAnswerDto,
+  ): Promise<void> {
+    await this.reviews.answer(ctx, eventId, body);
+  }
+}

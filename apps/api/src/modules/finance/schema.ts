@@ -383,10 +383,19 @@ export const bankStatementLines = pgTable(
      * afterwards differs from it, and «Гүйлгээ засах» writes only such lines again.
      */
     postedFields: jsonValue('posted_fields'),
+    /**
+     * ADR-0310: the supermarket till whose transfers this line is (a `pos_tills` id, no foreign key:
+     * finance does not reach the POS module). Only a mark: the books do not take it, so changing
+     * it never makes a posted line «changed».
+     */
+    posTillId: ref('pos_till_id'),
     updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex('bank_statement_lines_dedupe_uq').on(t.dedupeKey),
+    index('bank_statement_lines_till_idx')
+      .on(t.posTillId, t.businessDate)
+      .where(sql`${t.posTillId} IS NOT NULL`),
     uniqueIndex('bank_statement_lines_no_uq').on(t.statementId, t.lineNo),
     index('bank_statement_lines_counterpart_idx').on(t.bankCounterpart, t.id),
     index('bank_statement_lines_date_idx').on(t.businessDate),

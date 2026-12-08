@@ -21,3 +21,14 @@ export {
   tryLocationTerms,
   applyLocationPricing,
 } from './location';
+
+/**
+ * Why a receipt's price waits for a person (ADR-0307): it would lower the price, or the supplier
+ * has no price rule for the product.
+ */
+export const PRICE_REVIEW_REASONS = ['PRICE_DECREASE', 'RULE_NOT_CONFIGURED'] as const;
+export type PriceReviewReason = (typeof PRICE_REVIEW_REASONS)[number];
+
+/** What the reviewer did (ADR-0307): took the proposed price, kept the price, or set another. */
+export const PRICE_REVIEW_OUTCOMES = ['ACCEPTED', 'KEPT', 'SET'] as const;
+export type PriceReviewOutcome = (typeof PRICE_REVIEW_OUTCOMES)[number];

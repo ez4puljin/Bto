@@ -411,6 +411,85 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     ).toBe(true);
   });
 
+  it('shows what the till handed in, the differences, and takes the typed card (ADR-0310)', async () => {
+    const user = userEvent.setup();
+    const day = {
+      tillId: TILL.id,
+      tillCode: 'К1',
+      tillName: 'Касс 1',
+      day: '2026-12-08',
+      salesCount: 2,
+      salesTotal: '5200.00',
+      sold: { CASH: '3600.00', TRANSFER: '0.00', CARD: '1600.00', CREDIT: '0.00' },
+      handedIn: { CASH: '3000.00', TRANSFER: '0.00', CARD: null, CREDIT: '0.00' },
+      difference: { CASH: '-600.00', TRANSFER: '0.00', CARD: null, CREDIT: '0.00' },
+      cashConfirmed: false,
+      shifts: [
+        {
+          id: 21,
+          number: 'К1-261208-Э1',
+          cashierUserId: 7,
+          cashierName: 'Кассчин',
+          status: 'CLOSED',
+          cash: '3000.00',
+          variance: '-600.00',
+          handoverNumber: null,
+          handoverPaymentId: null,
+        },
+      ],
+      transferLines: 0,
+      transferStatement: null,
+      transferMoneyAccountId: null,
+      cardConfirmedBy: null,
+      cardConfirmedAt: null,
+      creditConfirmedBy: null,
+      creditConfirmedAt: null,
+      note: null,
+    };
+    const fetchMock = signedIn(undefined, {
+      ...routes(),
+      'GET /api/v1/pos/handins': () =>
+        json({
+          days: [day],
+          totals: {
+            sold: day.sold,
+            handedIn: { CASH: '3000.00', TRANSFER: '0.00', CARD: '0.00', CREDIT: '0.00' },
+            difference: { CASH: '-600.00', TRANSFER: '0.00', CARD: '0.00', CREDIT: '0.00' },
+            totalDifference: '-600.00',
+            missing: { CASH: 0, TRANSFER: 0, CARD: 1, CREDIT: 0 },
+          },
+        }),
+      'PUT /api/v1/pos/handins/amount': () => new Response(null, { status: 204 }),
+    });
+    renderApp('/pos/sales?from=2026-12-08&to=2026-12-08', fetchMock);
+    const section = within(await screen.findByRole('region', { name: mn.pos.handins.label }));
+    const handed = (kind: 'CASH' | 'CARD') =>
+      section.getByRole('button', {
+        name: mn.pos.handins.handedOf.replace('{{kind}}', mn.pos.handins.kinds[kind]),
+      });
+    expect(await within(handed('CASH')).findByText('3,000₮')).toBeInTheDocument();
+    expect(within(handed('CARD')).getByText(mn.pos.handins.notEntered)).toBeInTheDocument();
+    expect(section.getAllByText('-600₮').length).toBeGreaterThan(0);
+    await user.click(handed('CARD'));
+    const dialog = within(await screen.findByRole('dialog', { name: mn.pos.handins.dialogTitle }));
+    await user.type(
+      dialog.getByRole('textbox', {
+        name: mn.pos.handins.amountOf.replace('{{kind}}', mn.pos.handins.kinds.CARD),
+      }),
+      '1600',
+    );
+    const confirms = dialog.getAllByRole('button', { name: mn.pos.handins.confirm });
+    await user.click(confirms[confirms.length - 2] as HTMLElement);
+    await waitFor(async () =>
+      expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/pos/handins/amount')[0])).toEqual({
+        tillId: TILL.id,
+        day: '2026-12-08',
+        kind: 'CARD',
+        amount: '1600',
+      }),
+    );
+  });
+
   it('shows and saves the settings', async () => {
     const user = userEvent.setup();
     const fetchMock = signedIn(undefined, {

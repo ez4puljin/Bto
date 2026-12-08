@@ -1,6 +1,6 @@
 {
-  "id": "e23a9c46-7a3c-4b12-a70c-912484bd58b0",
-  "prevId": "6853fec5-80d4-4d0d-8d71-0469c3afed61",
+  "id": "26762fcd-189d-4091-8e76-a78ba72ffd9b",
+  "prevId": "49404ce6-099e-488f-ae08-651850daf774",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2520,6 +2520,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "pos_till_id": {
+          "name": "pos_till_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -2540,6 +2546,28 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bank_statement_lines_till_idx": {
+          "name": "bank_statement_lines_till_idx",
+          "columns": [
+            {
+              "expression": "pos_till_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"bank_statement_lines\".\"pos_till_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -36084,6 +36112,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "handover_amount": {
+          "name": "handover_amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "handed_over_at": {
           "name": "handed_over_at",
           "type": "timestamp with time zone",
@@ -37062,6 +37096,194 @@
       },
       "isRLSEnabled": false
     },
+    "public.pos_till_handins": {
+      "name": "pos_till_handins",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pos_till_handins_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "till_id": {
+          "name": "till_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "card_amount": {
+          "name": "card_amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "card_confirmed_by": {
+          "name": "card_confirmed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "card_confirmed_at": {
+          "name": "card_confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_amount": {
+          "name": "credit_amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_confirmed_by": {
+          "name": "credit_confirmed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_confirmed_at": {
+          "name": "credit_confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "pos_till_handins_till_day": {
+          "name": "pos_till_handins_till_day",
+          "columns": [
+            {
+              "expression": "till_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pos_till_handins_day_idx": {
+          "name": "pos_till_handins_day_idx",
+          "columns": [
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pos_till_handins_till_id_pos_tills_id_fk": {
+          "name": "pos_till_handins_till_id_pos_tills_id_fk",
+          "tableFrom": "pos_till_handins",
+          "tableTo": "pos_tills",
+          "columnsFrom": [
+            "till_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_till_handins_card_confirmed_by_users_id_fk": {
+          "name": "pos_till_handins_card_confirmed_by_users_id_fk",
+          "tableFrom": "pos_till_handins",
+          "tableTo": "users",
+          "columnsFrom": [
+            "card_confirmed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_till_handins_credit_confirmed_by_users_id_fk": {
+          "name": "pos_till_handins_credit_confirmed_by_users_id_fk",
+          "tableFrom": "pos_till_handins",
+          "tableTo": "users",
+          "columnsFrom": [
+            "credit_confirmed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pos_till_handins_card": {
+          "name": "pos_till_handins_card",
+          "value": "(\"pos_till_handins\".\"card_amount\" IS NULL) = (\"pos_till_handins\".\"card_confirmed_at\" IS NULL) AND (\"pos_till_handins\".\"card_amount\" IS NULL OR \"pos_till_handins\".\"card_amount\" >= 0)"
+        },
+        "pos_till_handins_credit": {
+          "name": "pos_till_handins_credit",
+          "value": "(\"pos_till_handins\".\"credit_amount\" IS NULL) = (\"pos_till_handins\".\"credit_confirmed_at\" IS NULL) AND (\"pos_till_handins\".\"credit_amount\" IS NULL OR \"pos_till_handins\".\"credit_amount\" >= 0)"
+        },
+        "pos_till_handins_note": {
+          "name": "pos_till_handins_note",
+          "value": "\"pos_till_handins\".\"note\" IS NULL OR length(\"pos_till_handins\".\"note\") BETWEEN 1 AND 300"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.pos_till_payment_types": {
       "name": "pos_till_payment_types",
       "schema": "",
@@ -37325,6 +37547,12 @@
         },
         "handover_money_account_id": {
           "name": "handover_money_account_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transfer_money_account_id": {
+          "name": "transfer_money_account_id",
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
@@ -38910,6 +39138,121 @@
         "price_profiles_name": {
           "name": "price_profiles_name",
           "value": "length(\"price_profiles\".\"name\") BETWEEN 1 AND 80"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.price_reviews": {
+      "name": "price_reviews",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price": {
+          "name": "price",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "price_reviews_product_idx": {
+          "name": "price_reviews_product_idx",
+          "columns": [
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "price_reviews_event_id_base_price_events_id_fk": {
+          "name": "price_reviews_event_id_base_price_events_id_fk",
+          "tableFrom": "price_reviews",
+          "tableTo": "base_price_events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "price_reviews_product_id_products_id_fk": {
+          "name": "price_reviews_product_id_products_id_fk",
+          "tableFrom": "price_reviews",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "price_reviews_reviewed_by_users_id_fk": {
+          "name": "price_reviews_reviewed_by_users_id_fk",
+          "tableFrom": "price_reviews",
+          "tableTo": "users",
+          "columnsFrom": [
+            "reviewed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "price_reviews_outcome": {
+          "name": "price_reviews_outcome",
+          "value": "\"price_reviews\".\"outcome\" IN ('ACCEPTED', 'KEPT', 'SET')"
+        },
+        "price_reviews_price": {
+          "name": "price_reviews_price",
+          "value": "(\"price_reviews\".\"outcome\" = 'KEPT') = (\"price_reviews\".\"price\" IS NULL) AND (\"price_reviews\".\"price\" IS NULL OR (\"price_reviews\".\"price\" > 0 AND \"price_reviews\".\"price\" = trunc(\"price_reviews\".\"price\")))"
         }
       },
       "isRLSEnabled": false
@@ -49878,6 +50221,391 @@
       },
       "isRLSEnabled": false
     },
+    "public.store_receiving_batches": {
+      "name": "store_receiving_batches",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "store_receiving_batches_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'OPEN'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_by": {
+          "name": "closed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_receiving_batches_status_idx": {
+          "name": "store_receiving_batches_status_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "store_receiving_batches_warehouse_idx": {
+          "name": "store_receiving_batches_warehouse_idx",
+          "columns": [
+            {
+              "expression": "warehouse_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_receiving_batches_warehouse_id_warehouses_id_fk": {
+          "name": "store_receiving_batches_warehouse_id_warehouses_id_fk",
+          "tableFrom": "store_receiving_batches",
+          "tableTo": "warehouses",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "store_receiving_batches_created_by_users_id_fk": {
+          "name": "store_receiving_batches_created_by_users_id_fk",
+          "tableFrom": "store_receiving_batches",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "store_receiving_batches_closed_by_users_id_fk": {
+          "name": "store_receiving_batches_closed_by_users_id_fk",
+          "tableFrom": "store_receiving_batches",
+          "tableTo": "users",
+          "columnsFrom": [
+            "closed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_receiving_batches_status": {
+          "name": "store_receiving_batches_status",
+          "value": "\"store_receiving_batches\".\"status\" IN ('OPEN', 'CLOSED', 'CANCELLED')"
+        },
+        "store_receiving_batches_closed": {
+          "name": "store_receiving_batches_closed",
+          "value": "(\"store_receiving_batches\".\"status\" = 'OPEN') = (\"store_receiving_batches\".\"closed_at\" IS NULL)"
+        },
+        "store_receiving_batches_note": {
+          "name": "store_receiving_batches_note",
+          "value": "\"store_receiving_batches\".\"note\" IS NULL OR length(\"store_receiving_batches\".\"note\") BETWEEN 1 AND 500"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_receiving_line_corrections": {
+      "name": "store_receiving_line_corrections",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "store_receiving_line_corrections_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "receiving_id": {
+          "name": "receiving_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_id": {
+          "name": "line_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entered_by": {
+          "name": "entered_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "corrected_by": {
+          "name": "corrected_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "before_qty": {
+          "name": "before_qty",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before_unit_price": {
+          "name": "before_unit_price",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "after_qty": {
+          "name": "after_qty",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after_unit_price": {
+          "name": "after_unit_price",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_receiving_line_corrections_receiving_idx": {
+          "name": "store_receiving_line_corrections_receiving_idx",
+          "columns": [
+            {
+              "expression": "receiving_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "store_receiving_line_corrections_entered_idx": {
+          "name": "store_receiving_line_corrections_entered_idx",
+          "columns": [
+            {
+              "expression": "entered_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_receiving_line_corrections_receiving_id_store_receivings_id_fk": {
+          "name": "store_receiving_line_corrections_receiving_id_store_receivings_id_fk",
+          "tableFrom": "store_receiving_line_corrections",
+          "tableTo": "store_receivings",
+          "columnsFrom": [
+            "receiving_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "store_receiving_line_corrections_product_id_products_id_fk": {
+          "name": "store_receiving_line_corrections_product_id_products_id_fk",
+          "tableFrom": "store_receiving_line_corrections",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "store_receiving_line_corrections_entered_by_users_id_fk": {
+          "name": "store_receiving_line_corrections_entered_by_users_id_fk",
+          "tableFrom": "store_receiving_line_corrections",
+          "tableTo": "users",
+          "columnsFrom": [
+            "entered_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "store_receiving_line_corrections_corrected_by_users_id_fk": {
+          "name": "store_receiving_line_corrections_corrected_by_users_id_fk",
+          "tableFrom": "store_receiving_line_corrections",
+          "tableTo": "users",
+          "columnsFrom": [
+            "corrected_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_receiving_line_corrections_kind": {
+          "name": "store_receiving_line_corrections_kind",
+          "value": "\"store_receiving_line_corrections\".\"kind\" IN ('CHANGE', 'DELETE')"
+        },
+        "store_receiving_line_corrections_after": {
+          "name": "store_receiving_line_corrections_after",
+          "value": "(\"store_receiving_line_corrections\".\"kind\" = 'DELETE') = (\"store_receiving_line_corrections\".\"after_qty\" IS NULL AND \"store_receiving_line_corrections\".\"after_unit_price\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.store_receiving_lines": {
       "name": "store_receiving_lines",
       "schema": "",
@@ -49947,6 +50675,19 @@
           "primaryKey": false,
           "notNull": true
         },
+        "entered_by": {
+          "name": "entered_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "correction_count": {
+          "name": "correction_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -50002,6 +50743,19 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "store_receiving_lines_entered_by_users_id_fk": {
+          "name": "store_receiving_lines_entered_by_users_id_fk",
+          "tableFrom": "store_receiving_lines",
+          "tableTo": "users",
+          "columnsFrom": [
+            "entered_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -50020,6 +50774,127 @@
         "store_receiving_lines_values": {
           "name": "store_receiving_lines_values",
           "value": "\"store_receiving_lines\".\"entered_qty\" > 0 AND \"store_receiving_lines\".\"qty_base\" > 0 AND \"store_receiving_lines\".\"factor_snapshot\" > 0\n        AND \"store_receiving_lines\".\"unit_price\" >= 0 AND \"store_receiving_lines\".\"amount\" >= 0"
+        },
+        "store_receiving_lines_corrections": {
+          "name": "store_receiving_lines_corrections",
+          "value": "\"store_receiving_lines\".\"correction_count\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_receiving_staff_daily": {
+      "name": "store_receiving_staff_daily",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "work_date": {
+          "name": "work_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lines_matched": {
+          "name": "lines_matched",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "qty_matched": {
+          "name": "qty_matched",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "amount_matched": {
+          "name": "amount_matched",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "lines_corrected": {
+          "name": "lines_corrected",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "corrections": {
+          "name": "corrections",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "suppliers_matched": {
+          "name": "suppliers_matched",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_receiving_staff_daily_date_idx": {
+          "name": "store_receiving_staff_daily_date_idx",
+          "columns": [
+            {
+              "expression": "work_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_receiving_staff_daily_user_id_users_id_fk": {
+          "name": "store_receiving_staff_daily_user_id_users_id_fk",
+          "tableFrom": "store_receiving_staff_daily",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "store_receiving_staff_daily_user_id_work_date_pk": {
+          "name": "store_receiving_staff_daily_user_id_work_date_pk",
+          "columns": [
+            "user_id",
+            "work_date"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_receiving_staff_daily_values": {
+          "name": "store_receiving_staff_daily_values",
+          "value": "\"store_receiving_staff_daily\".\"lines_matched\" >= 0 AND \"store_receiving_staff_daily\".\"lines_corrected\" >= 0 AND \"store_receiving_staff_daily\".\"corrections\" >= 0\n        AND \"store_receiving_staff_daily\".\"suppliers_matched\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -50124,6 +50999,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -50157,6 +51038,50 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "store_receivings_batch_idx": {
+          "name": "store_receivings_batch_idx",
+          "columns": [
+            {
+              "expression": "batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"store_receivings\".\"batch_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "store_receivings_batch_open_supplier": {
+          "name": "store_receivings_batch_open_supplier",
+          "columns": [
+            {
+              "expression": "batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "supplier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"store_receivings\".\"batch_id\" IS NOT NULL AND \"store_receivings\".\"status\" = 'OPEN'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -50317,6 +51242,19 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "store_receivings_batch_id_store_receiving_batches_id_fk": {
+          "name": "store_receivings_batch_id_store_receiving_batches_id_fk",
+          "tableFrom": "store_receivings",
+          "tableTo": "store_receiving_batches",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -50333,7 +51271,7 @@
         },
         "store_receivings_submitted": {
           "name": "store_receivings_submitted",
-          "value": "\"store_receivings\".\"status\" NOT IN ('SUBMITTED', 'APPROVED')\n        OR (\"store_receivings\".\"submitted_at\" IS NOT NULL AND \"store_receivings\".\"note_photo_file_id\" IS NOT NULL)"
+          "value": "\"store_receivings\".\"status\" NOT IN ('SUBMITTED', 'APPROVED')\n        OR \"store_receivings\".\"batch_id\" IS NOT NULL\n        OR (\"store_receivings\".\"submitted_at\" IS NOT NULL AND \"store_receivings\".\"note_photo_file_id\" IS NOT NULL)"
         },
         "store_receivings_texts": {
           "name": "store_receivings_texts",
