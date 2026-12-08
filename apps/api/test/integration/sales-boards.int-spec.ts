@@ -955,7 +955,7 @@ describe('sales boards', () => {
     ).toBe('PIPELINE_TRANSFER_STAGE_NEEDS_STORE');
   });
 
-  it('picks more than ordered only out of free stock (owner 2026-12-07)', async () => {
+  it('picks more than ordered and more than in stock, adjusting the lack in (owner 2026-12-08)', async () => {
     const created = await http()
       .post('/api/v1/adjustments')
       .set(bearer(admin))
@@ -998,16 +998,24 @@ describe('sales boards', () => {
         .set(bearer(picker))
         .set(idempotency())
         .send({ lines: [{ lineId, qty: qty.toFixed(), binId: shelf }] });
-    // The 2 ordered are reserved; one more than what is free would take another's reservation.
+    // The 2 ordered are reserved; one more than what is free would take another's reservation,
+    // and more than the shelf holds would leave it below zero: the keeper's count stands, the
+    // missing part is adjusted in as a SURPLUS, and the other order keeps its 3.
     const most = new Decimal(2).plus(free);
-    expect(shelfHolds.gte(most.plus(1))).toBe(true);
-    // Refused by the free-stock check (no shelf named), not by the shelf, which holds enough.
-    expect((await pick(most.plus(1)).expect(409)).body).toMatchObject({
-      code: 'STOCK_INSUFFICIENT',
-      params: { binCode: null },
-    });
-    const packed = (await pick(most).expect(200)).body as OrderJson;
-    expect(packed.lines[0]).toMatchObject({ qtyPicked: most.toFixed() });
+    const count = shelfHolds.plus(5);
+    expect(count.gt(most)).toBe(true);
+    const packed = (await pick(count).expect(200)).body as OrderJson;
+    expect(packed.lines[0]).toMatchObject({ qtyPicked: count.toFixed() });
+    const [after] = await stockOf(water.id);
+    expect(new Decimal(after?.ws ?? '0').minus(after?.reserved ?? '0').toFixed()).toBe('0');
+    expect(after?.reserved).toBe('3.000');
+    const { rows: added } = await sql.query<{ reason: string; qty: string }>(
+      `SELECT a.reason, sum(l.qty_base)::text AS qty FROM adjustments a
+         JOIN adjustment_lines l ON l.adjustment_id = a.id
+        WHERE a.note = $1 AND a.status = 'POSTED' GROUP BY a.reason`,
+      [`SO ${draft.number ?? draft.id}`],
+    );
+    expect(added).toEqual([{ reason: 'SURPLUS', qty: count.minus(most).toFixed(3) }]);
   });
 
   it('frees a picked order on «Устгах» and labels what each card holds (owner 2026-12-08)', async () => {

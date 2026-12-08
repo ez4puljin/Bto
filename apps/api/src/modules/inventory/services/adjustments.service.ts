@@ -53,7 +53,8 @@ export interface SystemAdjustmentLine {
 
 export interface SystemAdjustmentInput {
   warehouseId: number;
-  reason: 'OPENING' | 'OPENING_REVERSAL' | 'POS_SHORTFALL';
+  /** SURPLUS: what an order's pick found on a shelf the books showed empty (owner 2026-12-08). */
+  reason: 'OPENING' | 'OPENING_REVERSAL' | 'POS_SHORTFALL' | 'SURPLUS';
   note?: string | null;
   /** The OPENING adjustment a reversal takes back. */
   reversesAdjustmentId?: number;
