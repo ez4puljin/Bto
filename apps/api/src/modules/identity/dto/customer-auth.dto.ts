@@ -60,3 +60,9 @@ export class CustomerLoginResponseDto extends AccessTokenDto {
   refreshToken: string;
   @ApiProperty({ type: CustomerAccountDto }) account: CustomerAccountDto;
 }
+
+/** A browser's sign-in (ADR-0303): no refresh token in the body, it is the httpOnly cookie. */
+@ApiSchema({ name: 'CustomerWebLoginResponse' })
+export class CustomerWebLoginResponseDto extends AccessTokenDto {
+  @ApiProperty({ type: CustomerAccountDto }) account: CustomerAccountDto;
+}

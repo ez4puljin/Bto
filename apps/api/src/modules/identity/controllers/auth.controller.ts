@@ -31,7 +31,7 @@ export function readCookie(header: string | undefined, name: string): string | u
 }
 
 /** Cookie-authenticated routes accept only requests whose Origin matches the Host (CSRF). */
-function assertSameOrigin(request: Request): void {
+export function assertSameOrigin(request: Request): void {
   const origin = request.headers.origin;
   const host = request.headers.host;
   let originHost: string | undefined;

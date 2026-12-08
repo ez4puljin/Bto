@@ -132,6 +132,27 @@
 		file_server
 	}
 
+	# «Bto300» in a browser (ADR-0303): the stores' copy under /bto300/, the same screens as its APK.
+	# It asks only for the camera (scanning a barcode): no position, no microphone, and its page
+	# talks to nothing but this origin. Sign-in is the cookie routes of /api/v1/auth/customer/web.
+	redir /bto300 /bto300/ 308
+	@storeWebFiles path /bto300/_expo/static/* /bto300/assets/*
+	handle @storeWebFiles {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		header Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+		file_server
+	}
+	handle /bto300/* {
+		root * /srv
+		header Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		header Cache-Control "no-cache"
+		header /bto300/manifest.webmanifest Content-Type "application/manifest+json"
+		try_files {path} /bto300/index.html
+		file_server
+	}
+
 	@assets path /assets/*
 	handle @assets {
 		root * /srv

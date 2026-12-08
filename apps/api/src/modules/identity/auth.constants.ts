@@ -9,6 +9,12 @@ export const JWT_CUSTOMER_AUDIENCE = 'tugeel-customer';
 /** httpOnly refresh cookie `<sessionId>.<token>`, sent only to the auth routes. */
 export const REFRESH_COOKIE = 'tugeel_rt';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
+/**
+ * «Bto300» in a browser (ADR-0303): the store's refresh token in its own httpOnly cookie, sent only
+ * to the customer's browser routes, so it never meets the office's cookie.
+ */
+export const CUSTOMER_REFRESH_COOKIE = 'tugeel_crt';
+export const CUSTOMER_REFRESH_COOKIE_PATH = '/api/v1/auth/customer/web';
 /** A rotated refresh token presented again within this window is two tabs racing, not theft. */
 export const REFRESH_GRACE_MS = 20_000;
 
