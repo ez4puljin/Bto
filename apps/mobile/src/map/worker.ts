@@ -7,7 +7,16 @@
 /** The maplibre-gl version of apps/mobile/package.json. */
 export const MAPLIBRE_VERSION = '6.14.0';
 
-export const WORKER_URL = `https://cdn.jsdelivr.net/npm/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl-worker.mjs`;
+const CDN_WORKER_URL = `https://cdn.jsdelivr.net/npm/maplibre-gl@${MAPLIBRE_VERSION}/dist/maplibre-gl-worker.mjs`;
+
+/**
+ * The iPhones' browser copy (`/m`, ADR-0301) serves the same file itself
+ * (`scripts/web-export.mjs`): its page may fetch nothing from a CDN, and the map stayed blank
+ * there (2026-12-09). The phones keep jsDelivr; the hash check is the same.
+ */
+const WEB_BASE = process.env.EXPO_BASE_URL ?? '';
+
+export const WORKER_URL = WEB_BASE ? `${WEB_BASE}/maplibre-gl-worker.mjs` : CDN_WORKER_URL;
 
 /** SHA-384 (base64) of node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs. */
 export const WORKER_SHA384 = 'UypSNoJZ4tYsc7nmPnmU5gGsPGXXYlrvWSQ8eky5h0HO3mNOGgB05Q53v4OJRHzl';

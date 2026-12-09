@@ -69,3 +69,10 @@ const wasm = createRequire(fromApp.resolve('barcode-detector')).resolve(
   'zxing-wasm/reader/zxing_reader.wasm',
 );
 copyFileSync(wasm, path.join(outDir, 'zxing_reader.wasm'));
+
+// The maps' tile worker (src/map/worker.ts), checked against its hash as on a phone: the page may
+// fetch nothing from a CDN.
+copyFileSync(
+  fromApp.resolve('maplibre-gl/dist/maplibre-gl-worker.mjs'),
+  path.join(outDir, 'maplibre-gl-worker.mjs'),
+);

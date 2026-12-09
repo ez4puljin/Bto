@@ -86,3 +86,12 @@ export function isWorkdayFlag(workdays: string, date: string): boolean {
   const mondayFirst = (weekdayOf(date) + 6) % 7;
   return workdays[mondayFirst] === '1';
 }
+
+/**
+ * A coordinate as the server takes it (at most nine decimals, `hr.dto.ts`): seven decimals are a
+ * centimetre. A browser's position carries fifteen digits, which the server refused as «оруулсан
+ * мэдээлэл буруу» on an iPhone (ADR-0301, 2026-12-09).
+ */
+export function coordinateText(value: number): string {
+  return value.toFixed(7);
+}

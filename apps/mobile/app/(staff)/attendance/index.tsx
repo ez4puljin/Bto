@@ -41,6 +41,7 @@ import {
   liveWorkedMinutes,
   nearestSite,
   nextKind,
+  coordinateText,
 } from '../../../src/attendance/status';
 import { WeekTable } from '../../../src/attendance/week-table';
 import { dotted, ringFill, scheduledMinutes } from '../../../src/attendance/week';
@@ -232,7 +233,12 @@ export default function AttendanceScreen() {
     }
     setProblem(null);
     punch.mutate(
-      { kind, lat: String(fix.lat), lng: String(fix.lng), accuracyM: fix.accuracyM },
+      {
+        kind,
+        lat: coordinateText(fix.lat),
+        lng: coordinateText(fix.lng),
+        accuracyM: fix.accuracyM,
+      },
       {
         onSuccess: (event) => {
           toast.show({
