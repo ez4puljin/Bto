@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0173",
+  "who": "cloud-receivings",
+  "slug": "receiving-autosupplier",
+  "at": "2026-12-09T03:37:49.788Z"
+}
