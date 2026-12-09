@@ -31,3 +31,10 @@ The owner's pipelines have many plain stages between the reservation, the pickin
 - `sales-boards` integration suite: the office is refused a jump over «Бэлдэх» with `STAGE_SKIP`; the admin jumps and meets the picking gate (`PICK_INCOMPLETE`, ADR-0126).
 - No migration: the right is a code constant stored on roles like every other permission.
 - `docs/modules/sales.md` describes the rule and the right.
+
+## Amended 2026-12-09: an unsold card does not pass the selling stage
+
+Owner («Баримт хэвлэх»-ийг огт очоогүй баримтыг алгасаад шууд дараагийн шат оруулдаггүй болго): order 20261207_0054 went from «Бэлдсэн захиалга» to «Ачигдсан орон нутаг» and the archive with no sale booked. VAT stages are left out of the neighbour count (ADR-0302), so the step over «Баримт хэвлэх» counted as one stage, and `sales.orders.moveAny` jumps anyway.
+
+An order that is neither sold (DELIVERED, INVOICED, CLOSED) nor CANCELLED is refused a stage that stands after a live SALE or TRANSFER stage of the target pipeline: 409 `SALE_STAGE_SKIPPED` with `params { sale, to }`. It holds for every caller, the admin and `sales.orders.moveAny` included. A SALE, TRANSFER or CANCEL stage is never refused by this rule, and a card already standing past the selling stage unsold still moves back or into the selling stage.
+

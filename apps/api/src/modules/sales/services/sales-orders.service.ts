@@ -1032,6 +1032,29 @@ export class SalesOrdersService implements OnModuleInit {
           });
         }
       }
+      // Owner 2026-12-09: a card that was never sold does not pass the stage that sells it, for
+      // anyone (ADR-0129 amended): goods once left as «Ачигдсан» with no sale booked. A cancelled
+      // card and a CANCEL stage are free; a sold card is past it already.
+      if (
+        stage.action !== 'CANCEL' &&
+        stage.action !== 'SALE' &&
+        stage.action !== 'TRANSFER' &&
+        order.status !== 'CANCELLED' &&
+        !SOLD_STATUSES.includes(order.status)
+      ) {
+        const selling = pipeline.stages.find(
+          (entry) =>
+            entry.archivedAt === null &&
+            (entry.action === 'SALE' || entry.action === 'TRANSFER') &&
+            entry.position < stage.position,
+        );
+        if (selling) {
+          throw new AppError('SALE_STAGE_SKIPPED', 'the order is not sold yet', {
+            sale: selling.name,
+            to: stage.name,
+          });
+        }
+      }
       if (!rights.move) {
         throw new AppError('FORBIDDEN', 'the stage does not let this role move cards into it', {
           stageId: stage.id,

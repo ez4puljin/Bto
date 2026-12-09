@@ -133004,6 +133004,7 @@
           "CREDIT_NEEDS_APPROVAL",
           "ORDER_STATE_INVALID",
           "STAGE_SKIP",
+          "SALE_STAGE_SKIPPED",
           "ORDER_IN_BATCH",
           "BATCH_DISSOLVED",
           "ORDER_CHANGED",
