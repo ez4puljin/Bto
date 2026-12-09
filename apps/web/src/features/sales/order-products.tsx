@@ -39,6 +39,7 @@ import {
 import { PartGroupHeader, PickDiff, PickDraftCell } from './order-pick';
 import { orderRequestOf } from './order-request';
 import { bonusSplitOf, shortOf, usePickDrafts } from './pick-drafts';
+import { atPrepared, lineAtPrepared } from './prepared';
 import { usePickerSelf } from './use-picker-self';
 import { ExpiryOrderScanner } from './expiry-order-scanner';
 
@@ -221,8 +222,11 @@ export function OrderProducts({
   const quote = useLinesQuote(request, !frozen, order.pipelineId);
   const priceOf = (line: EditLine): Price | null => {
     if (frozen) {
-      const stored = savedById.get(line.key);
-      if (!stored) return null;
+      const saved = savedById.get(line.key);
+      if (!saved) return null;
+      // A picked line shows the amount of its prepared quantity, what the sale bills.
+      const stored = lineAtPrepared(saved);
+      if (!stored) return { priced: true, parts: [], discountAmount: null, total: '0' };
       return {
         priced: stored.total !== null,
         parts: stored.parts.map((part) => ({
@@ -250,9 +254,11 @@ export function OrderProducts({
       total: quoted.total,
     };
   };
-  const total = frozen ? order.total : (quote.data?.total ?? null);
-  const subtotal = frozen ? order.subtotal : (quote.data?.subtotal ?? null);
-  const discountTotal = frozen ? order.discountTotal : (quote.data?.discountTotal ?? null);
+  const prepared = frozen ? atPrepared(order) : order;
+  const total = frozen ? prepared.total : (quote.data?.total ?? null);
+  const subtotal = frozen ? prepared.subtotal : (quote.data?.subtotal ?? null);
+  const discountTotal = frozen ? prepared.discountTotal : (quote.data?.discountTotal ?? null);
+  const orderedTotal = frozen && prepared !== order ? order.total : null;
 
   const rows = lines.map((line) => {
     const stored = savedById.get(line.key);
@@ -673,6 +679,11 @@ export function OrderProducts({
               count: lines.length,
               total: total === null ? '0' : formatMnt(total),
             })}
+            {orderedTotal !== null ? (
+              <span className="ml-2 font-normal text-muted-foreground">
+                {t('sales.panel.products.orderedTotal', { total: formatMnt(orderedTotal) })}
+              </span>
+            ) : null}
             {subtotal !== null && discountTotal !== null && new Decimal(discountTotal).gt(0) ? (
               <span className="ml-2 font-normal text-muted-foreground">
                 {t('sales.panel.products.discountSummary', {

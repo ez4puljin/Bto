@@ -279,4 +279,71 @@ describe('printing orders', () => {
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     print.mockRestore();
   });
+
+  it('prints a delivery note at the prepared quantities and sums their amounts', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const pieces = (qty: string, unitPrice: string, total: string) => ({
+      ...part,
+      productUnitId: 101,
+      uomName: 'ш',
+      qty,
+      factorSnapshot: '1',
+      qtyBase: qty,
+      listPrice: unitPrice,
+      unitPrice,
+      subtotal: total,
+      total,
+    });
+    const piece = { unitName: 'ш', factorSnapshot: '1', qty: '3', qtyBase: '3', qtyApproved: '3' };
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/warehouses': warehouses,
+      'GET /api/v1/sales-orders/5': () =>
+        json(
+          order(5, {
+            subtotal: '69600',
+            total: '69600',
+            lines: [
+              // Ordered 3, prepared 2: two pieces and their amount.
+              line(1, 1, {
+                ...piece,
+                qtyPicked: '2',
+                subtotal: '28200',
+                total: '28200',
+                parts: [pieces('3', '9400', '28200')],
+              }),
+              line(2, 1, {
+                ...piece,
+                qtyPicked: '3',
+                subtotal: '29400',
+                total: '29400',
+                parts: [pieces('3', '9800', '29400')],
+              }),
+              // Nothing prepared: the sale leaves the line out.
+              line(3, 1, {
+                ...piece,
+                qtyPicked: '0',
+                subtotal: '12000',
+                total: '12000',
+                parts: [pieces('3', '4000', '12000')],
+              }),
+            ],
+          }),
+        ),
+    });
+    renderApp('/sales/orders/5/print/DELIVERY_NOTE?format=80mm', fetchMock);
+    const partLine = (qty: string, price: string) =>
+      mn.sales.print.partLine
+        .replace('{{qty}}', qty)
+        .replace('{{unit}}', 'ш')
+        .replace('{{price}}', price);
+    expect(await screen.findByText(partLine('2', '9,400'))).toBeInTheDocument();
+    expect(screen.getByText(partLine('3', '9,800'))).toBeInTheDocument();
+    expect(screen.getByText(/18,800/)).toBeInTheDocument();
+    expect(screen.getAllByText(/48,200/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/28,200/)).toBeNull();
+    expect(screen.queryByText(/57,600|69,600/)).toBeNull();
+    expect(screen.queryByText('Цэвэр ус 3л')).toBeNull();
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    print.mockRestore();
+  });
 });
