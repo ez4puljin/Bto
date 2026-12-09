@@ -48,8 +48,15 @@ export interface HandinDay {
   day: string;
   salesCount: number;
   salesTotal: Decimal;
-  /** What the till took, net of refunds, by kind. */
+  /** What the filter's sales took (a cashier's filter: that cashier's), net of refunds, by kind. */
   sold: Amounts;
+  /** What the whole till took that day, by kind: what the card and credit amounts are typed for. */
+  tillSold: Amounts;
+  /**
+   * Under a cashier's filter, the other cashiers who worked the till that day: then the transfer,
+   * card and credit amounts (the whole till-day's) are not this cashier's and stay null.
+   */
+  sharedWith: string[];
   /** What it handed in; null: not known yet (a shift still open, the card not typed, …). */
   handedIn: MaybeAmounts;
   /** Handed in less sold, where handed in is known. */
@@ -155,17 +162,18 @@ export class PosHandinsService {
         .select({
           tillId: posSales.tillId,
           day: posSales.soldDay,
+          cashierUserId: posSales.cashierUserId,
           salesCount: sql<string>`count(*) FILTER (WHERE ${posSales.kind} = 'SALE')`,
           total: sql<string>`coalesce(sum(CASE WHEN ${posSales.kind} = 'RETURN' THEN -${posSales.total} ELSE ${posSales.total} END), 0)`,
-          cashiers: sql<number[]>`array_agg(DISTINCT ${posSales.cashierUserId})`,
         })
         .from(posSales)
         .where(soldWhere)
-        .groupBy(posSales.tillId, posSales.soldDay),
+        .groupBy(posSales.tillId, posSales.soldDay, posSales.cashierUserId),
       this.db
         .select({
           tillId: posSales.tillId,
           day: posSales.soldDay,
+          cashierUserId: posSales.cashierUserId,
           CASH: tender('CASH'),
           TRANSFER: tender('TRANSFER'),
           CARD: tender('CARD'),
@@ -174,7 +182,7 @@ export class PosHandinsService {
         .from(posTenders)
         .innerJoin(posSales, eq(posSales.id, posTenders.saleId))
         .where(soldWhere)
-        .groupBy(posSales.tillId, posSales.soldDay),
+        .groupBy(posSales.tillId, posSales.soldDay, posSales.cashierUserId),
       this.db
         .select({
           shift: posShifts,
@@ -222,26 +230,27 @@ export class PosHandinsService {
     for (const row of shiftRows) keys.add(key(row.shift.tillId, row.day));
     for (const row of handins) keys.add(key(row.tillId, row.day));
     for (const row of transfers) keys.add(key(row.tillId, row.day));
-    if (query.cashierUserId) {
-      // A cashier's view keeps the tills and days they worked; the money is the whole till-day's.
-      const worked = new Set<string>();
-      for (const row of heads) {
-        const ids = (row.cashiers ?? []).map((id) => Number.parseInt(String(id), 10));
-        if (ids.includes(query.cashierUserId)) {
-          worked.add(key(row.tillId, row.day));
-        }
-      }
-      for (const row of shiftRows) {
-        if (row.shift.cashierUserId === query.cashierUserId) {
-          worked.add(key(row.shift.tillId, row.day));
-        }
-      }
-      for (const k of [...keys]) if (!worked.has(k)) keys.delete(k);
+    // Who worked each till-day: the sales' cashiers and the shifts' (owner 2026-12-09: a cashier's
+    // filter shows that cashier's sales and cash; the typed and the bank's amounts belong to the
+    // whole till-day, so they count only where the cashier worked the till that day alone).
+    const workers = new Map<string, Set<number>>();
+    const worker = (k: string, userId: number) => {
+      const set = workers.get(k) ?? new Set<number>();
+      set.add(userId);
+      workers.set(k, set);
+    };
+    for (const row of heads) worker(key(row.tillId, row.day), row.cashierUserId);
+    for (const row of shiftRows) worker(key(row.shift.tillId, row.day), row.shift.cashierUserId);
+    const cashier = query.cashierUserId;
+    if (cashier) {
+      for (const k of [...keys]) if (!workers.get(k)?.has(cashier)) keys.delete(k);
     }
+    const mine = (userId: number) => !cashier || userId === cashier;
 
     const tillById = new Map(tills.map((till) => [till.id, till]));
     const userIds = new Set<number>();
     for (const row of shiftRows) userIds.add(row.shift.cashierUserId);
+    for (const row of heads) userIds.add(row.cashierUserId);
     for (const row of handins) {
       if (row.cardConfirmedBy) userIds.add(row.cardConfirmedBy);
       if (row.creditConfirmedBy) userIds.add(row.creditConfirmedBy);
@@ -259,18 +268,23 @@ export class PosHandinsService {
       const tillId = Number.parseInt(tillText, 10);
       const till = tillById.get(tillId);
       if (!till) continue;
-      const head = heads.find((row) => row.tillId === tillId && row.day === day);
-      const tenderRow = tenders.find((row) => row.tillId === tillId && row.day === day);
-      const sold: Amounts = tenderRow
-        ? {
-            CASH: new Decimal(tenderRow.CASH),
-            TRANSFER: new Decimal(tenderRow.TRANSFER),
-            CARD: new Decimal(tenderRow.CARD),
-            CREDIT: new Decimal(tenderRow.CREDIT),
-          }
-        : zeros();
+      const ofDay = <T extends { tillId: number; day: string }>(row: T) =>
+        row.tillId === tillId && row.day === day;
+      const headRows = heads.filter((row) => ofDay(row) && mine(row.cashierUserId));
+      const tillSold = zeros();
+      const sold = zeros();
+      for (const row of tenders.filter(ofDay)) {
+        for (const kind of HANDIN_KINDS) {
+          const amount = new Decimal(row[kind]);
+          tillSold[kind] = tillSold[kind].plus(amount);
+          if (mine(row.cashierUserId)) sold[kind] = sold[kind].plus(amount);
+        }
+      }
+      const others = [...(workers.get(k) ?? [])].filter((id) => !mine(id));
+      const shared = others.length > 0;
       const shifts: HandinShift[] = shiftRows
         .filter((row) => row.shift.tillId === tillId && row.day === day)
+        .filter((row) => mine(row.shift.cashierUserId))
         .map(({ shift }) => ({
           id: shift.id,
           number: shift.number,
@@ -292,13 +306,13 @@ export class PosHandinsService {
         : shifts.reduce((sum, shift) => sum.plus(shift.cash ?? ZERO), ZERO);
       const handedIn: MaybeAmounts = {
         CASH: shifts.length === 0 && sold.CASH.isZero() ? ZERO : shifts.length === 0 ? null : cash,
-        TRANSFER: transfer ? transfer.amount : sold.TRANSFER.isZero() ? ZERO : null,
-        CARD: handin?.cardAmount ?? (sold.CARD.isZero() ? ZERO : null),
-        CREDIT: handin?.creditAmount ?? (sold.CREDIT.isZero() ? ZERO : null),
+        TRANSFER: shared ? null : transfer ? transfer.amount : sold.TRANSFER.isZero() ? ZERO : null,
+        CARD: shared ? null : (handin?.cardAmount ?? (sold.CARD.isZero() ? ZERO : null)),
+        CREDIT: shared ? null : (handin?.creditAmount ?? (sold.CREDIT.isZero() ? ZERO : null)),
       };
       const transferMoneyAccountId = till.transferMoneyAccountId ?? firstBank;
       const transferStatement =
-        transfer || transferMoneyAccountId === null || sold.TRANSFER.isZero()
+        transfer || transferMoneyAccountId === null || tillSold.TRANSFER.isZero()
           ? null
           : await this.bank.statementOf(transferMoneyAccountId, day);
       days.push({
@@ -306,9 +320,11 @@ export class PosHandinsService {
         tillCode: till.code,
         tillName: till.name,
         day,
-        salesCount: head ? Number.parseInt(head.salesCount, 10) : 0,
-        salesTotal: head ? new Decimal(head.total) : ZERO,
+        salesCount: headRows.reduce((sum, row) => sum + Number.parseInt(row.salesCount, 10), 0),
+        salesTotal: headRows.reduce((sum, row) => sum.plus(row.total), ZERO),
         sold,
+        tillSold,
+        sharedWith: others.map((id) => names.get(id) ?? `#${id}`),
         handedIn,
         difference: differenceOf(handedIn, sold),
         cashConfirmed: shifts.length > 0 && shifts.every((shift) => shift.status === 'HANDED_OVER'),

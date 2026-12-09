@@ -28643,6 +28643,9 @@ export interface components {
             salesCount: number;
             salesTotal: string;
             sold: components["schemas"]["PosHandinAmounts"];
+            tillSold: components["schemas"]["PosHandinAmounts"];
+            /** @description a cashier's filter: the till-day's other cashiers */
+            sharedWith: string[];
             handedIn: components["schemas"]["PosHandinMaybeAmounts"];
             difference: components["schemas"]["PosHandinMaybeAmounts"];
             cashConfirmed: boolean;
