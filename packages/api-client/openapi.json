@@ -60963,7 +60963,7 @@
             "bearer": []
           }
         ],
-        "summary": "A day's handover sheet: the criteria, the sellers and the reviews given.",
+        "summary": "A day's handover sheet, any day: the criteria, the sellers, the reviews given and every\nseller's counter videos and photos of that day (the organiser looks a past day up, ADR-0312).",
         "tags": [
           "facility"
         ]
@@ -130205,6 +130205,13 @@
             "items": {
               "$ref": "#/components/schemas/FacilityReviewDto"
             }
+          },
+          "shelf": {
+            "description": "Every seller’s counter videos and photos of the day, oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityPhotoDto"
+            }
           }
         },
         "required": [
@@ -130212,7 +130219,8 @@
           "today",
           "criteria",
           "sellers",
-          "reviews"
+          "reviews",
+          "shelf"
         ]
       },
       "FacilityScoreInputDto": {

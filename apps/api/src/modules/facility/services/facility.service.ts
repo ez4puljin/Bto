@@ -1047,7 +1047,7 @@ export class FacilityService {
   }
 
   /** A seller's counter photos of a day, oldest first: the organiser looks at them at the handover. */
-  async shelfPhotos(date: string, sellerId: number): Promise<PhotoView[]> {
+  async shelfPhotos(date: string, sellerId: number | null): Promise<PhotoView[]> {
     const rows = await this.db
       .select()
       .from(facilityPhotos)
@@ -1055,7 +1055,7 @@ export class FacilityService {
         and(
           eq(facilityPhotos.checkDate, date),
           eq(facilityPhotos.kind, 'SHELF'),
-          eq(facilityPhotos.takenBy, sellerId),
+          sellerId === null ? undefined : eq(facilityPhotos.takenBy, sellerId),
         ),
       )
       .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));

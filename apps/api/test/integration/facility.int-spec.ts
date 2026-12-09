@@ -428,6 +428,7 @@ interface HandoverJson {
   criteria: { id: number; name: string }[];
   sellers: { id: number; fullName: string; reviewed: boolean; shelfPhotos: number }[];
   reviews: ReviewJson[];
+  shelf: { id: number; takenById: number; media: string; url: string | null }[];
 }
 
 describe('«Ээлжийн үнэлгээ»: sellers’ shelf photos and the 16:00 handover review (ADR-0273)', () => {
@@ -645,6 +646,19 @@ describe('«Ээлжийн үнэлгээ»: sellers’ shelf photos and the 16:
       sizeBytes: body.length,
       taskName: 'Лангууны бичлэг',
     });
+
+    // The organiser's sheet of the day (any day) carries every seller's counter media.
+    expect((await sheet()).shelf.filter((one) => one.takenById === sellerId)).toEqual([
+      expect.objectContaining({ media: 'IMAGE' }),
+      expect.objectContaining({ id: video.id, media: 'VIDEO', url: video.url }),
+    ]);
+    const yesterday = (
+      await http()
+        .get(`/api/v1/facility/handover?date=${addDays(businessDate(), -1)}`)
+        .set(bearer(organiser))
+        .expect(200)
+    ).body as HandoverJson;
+    expect(yesterday.shelf).toEqual([]);
 
     // The player asks for parts of the file.
     const whole = await http().get(video.url).responseType('blob').expect(200);

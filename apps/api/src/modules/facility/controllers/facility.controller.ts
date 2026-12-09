@@ -265,19 +265,30 @@ export class FacilityController {
     );
   }
 
-  /** A day's handover sheet: the criteria, the sellers and the reviews given. */
+  /**
+   * A day's handover sheet, any day: the criteria, the sellers, the reviews given and every
+   * seller's counter videos and photos of that day (the organiser looks a past day up, ADR-0312).
+   */
   @Get('handover')
   @RequirePermission(RECORD)
   @ApiOkResponse({ type: FacilityHandoverDto })
   async handoverDay(@Query() query: FacilityDayQueryDto): Promise<FacilityHandoverDto> {
     const today = businessDate();
     const date = query.date ?? today;
-    const [criteria, sellers, reviews] = await Promise.all([
+    const [criteria, sellers, reviews, shelf] = await Promise.all([
       this.handover.criteria(false),
       this.handover.sellers(date),
       this.handover.ofDay(date),
+      this.facility.shelfPhotos(date, null),
     ]);
-    return { date, today, criteria, sellers, reviews: reviews.map(toReviewDto) };
+    return {
+      date,
+      today,
+      criteria,
+      sellers,
+      reviews: reviews.map(toReviewDto),
+      shelf: shelf.map(toPhotoDto),
+    };
   }
 
   /** Today's review of a seller; given again the same day it replaces the earlier one. */

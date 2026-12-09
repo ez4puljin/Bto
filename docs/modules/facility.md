@@ -40,7 +40,7 @@ DELETE and TRUNCATE are revoked from `app` (the scores: TRUNCATE only). The stor
 | `PUT photos/:id/rating` | record | `{ rating, note? }` within 7 days (else 422 `id` `rateWindow`) |
 | `POST points`, `PUT points/:id` | settings | create, rename, change the standard, archive |
 | `POST tasks`, `PUT tasks/:id` | record or settings | create, rename, archive a cleaning task (the ЗБ keeps the list since 2026-12-02) |
-| `GET handover?date=` | record | the active criteria, the sellers (reviewed?, shelf photos), the day's reviews |
+| `GET handover?date=` | record | any day: the active criteria, the sellers (reviewed?, shelf photos), the day's reviews, and `shelf`, every seller's counter videos and photos of that day (owner 2026-12-09) |
 | `PUT handover/reviews` | record | `{ sellerId, scores: [{ criterionId, rating }], note?, photoIds? }`: today only, every active criterion, replaces today's review; `photoIds` the ЗБ's own REVIEW photos of today |
 | `GET handover/shelf?sellerId=&date=` | record | a seller's SHELF photos of the day, rated on the review screen |
 | `GET handover/mine` | shelf | the seller's last 60 reviews |
@@ -58,6 +58,8 @@ DELETE and TRUNCATE are revoked from `app` (the scores: TRUNCATE only). The stor
 ## Web
 
 «Хүний нөөц → Цэвэрлэгээний үнэлгээ» (`/hr/cleaning`, `facility.checks.record`): the month by cleaner and day, the day's grade the average of its ratings (С/Д/М), the month's counts and score, printed on landscape A4.
+
+«Хүний нөөц → Ээлжийн үнэлгээ» (`/hr/handover?date=`, `facility.checks.record`, owner 2026-12-09): any day's reviews by seller with the scores, the note, the evidence photos and the seller's counter videos (played in the page) and photos; reading only. The staff app's «Ээлжийн үнэлгээ» shows the same for a past day.
 
 «Хүний нөөц → Зураг, бичлэгийн хэмжээ» (`/hr/media`, `facility.settings.manage`, ADR-0312): the kept media by month and kind with their sizes; «Цэвэрлэх» takes a span of days and the kinds, shows what it would take and, after a confirmation, frees the disk at once. The night's backup then drops the purged files from its mirror, the USB disk and the Drive (`deploy/store/backup.sh`, `offsite.sh`).
 

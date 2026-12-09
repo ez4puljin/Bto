@@ -60,3 +60,18 @@ export function usePurgeMedia() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['facility', 'media'] }),
   });
 }
+
+export type HandoverDay = components['schemas']['FacilityHandoverDto'];
+export type HandoverReview = components['schemas']['FacilityReviewDto'];
+export type FacilityPhoto = components['schemas']['FacilityPhotoDto'];
+
+/** A day's handover sheet: the reviews given and every seller's counter videos and photos. */
+export function useHandoverDay(date: string) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['facility', 'handover', date],
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/facility/handover', { params: { query: { date } }, signal })),
+  });
+}

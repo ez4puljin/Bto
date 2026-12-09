@@ -505,6 +505,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: 'facility.checks.record',
       },
       {
+        to: '/hr/handover',
+        label: 'nav.facilityHandover',
+        icon: ClipboardCheck,
+        permission: 'facility.checks.record',
+      },
+      {
         to: '/hr/media',
         label: 'nav.facilityMedia',
         icon: HardDrive,

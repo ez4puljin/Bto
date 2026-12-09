@@ -15645,7 +15645,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A day's handover sheet: the criteria, the sellers and the reviews given. */
+        /**
+         * A day's handover sheet, any day: the criteria, the sellers, the reviews given and every
+         *     seller's counter videos and photos of that day (the organiser looks a past day up, ADR-0312).
+         */
         get: operations["Facility_handoverDay"];
         put?: never;
         post?: never;
@@ -35254,6 +35257,8 @@ export interface components {
             criteria: components["schemas"]["FacilityCriterionDto"][];
             sellers: components["schemas"]["FacilitySellerDto"][];
             reviews: components["schemas"]["FacilityReviewDto"][];
+            /** @description Every seller’s counter videos and photos of the day, oldest first */
+            shelf: components["schemas"]["FacilityPhotoDto"][];
         };
         FacilityScoreInputDto: {
             criterionId: number;

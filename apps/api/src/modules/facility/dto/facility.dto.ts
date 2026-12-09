@@ -192,6 +192,11 @@ export class FacilityHandoverDto {
   criteria: FacilityCriterionDto[];
   @ApiProperty({ type: [FacilitySellerDto] }) sellers: FacilitySellerDto[];
   @ApiProperty({ type: [FacilityReviewDto] }) reviews: FacilityReviewDto[];
+  @ApiProperty({
+    type: [FacilityPhotoDto],
+    description: 'Every seller’s counter videos and photos of the day, oldest first',
+  })
+  shelf: FacilityPhotoDto[];
 }
 
 export class FacilityCleanerDto {
