@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { type MyAttendance, usePunch } from '../api/attendance';
 import { ubTime } from '../dates/dates';
 import { useToast } from '../ui/toast';
-import { blockerOf, type Fix, nextKind } from './status';
+import { blockerOf, coordinateText, type Fix, nextKind } from './status';
 
 /**
  * «Нүүр»'s punch (owner 2026-11-16): one press reads the phone's place once and sends «ирсэн» or
@@ -43,8 +43,8 @@ export function usePunchNow(data: MyAttendance | undefined): {
       if (blockerOf(fix, data.sites) !== null) throw new Error('blocked');
       const event = await punch.mutateAsync({
         kind,
-        lat: String(fix.lat),
-        lng: String(fix.lng),
+        lat: coordinateText(fix.lat),
+        lng: coordinateText(fix.lng),
         accuracyM: fix.accuracyM,
       });
       toast.show({
