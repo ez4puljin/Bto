@@ -473,6 +473,11 @@ describe('sales boards', () => {
       ((await api(admin).move(draft.id, stage('Борлуулалт').id).expect(409)).body as ProblemJson)
         .code,
     ).toBe('PICK_INCOMPLETE');
+    // Owner 2026-12-09: nobody takes an unsold card past the stage that sells it, the admin neither.
+    const unsold = (await api(admin).move(draft.id, stage('Хаалттай').id).expect(409))
+      .body as ProblemJson;
+    expect(unsold.code).toBe('SALE_STAGE_SKIPPED');
+    expect(unsold.params).toEqual({ sale: 'Борлуулалт', to: 'Хаалттай' });
     await api(office).move(draft.id, stage('Бэлдэх').id).expect(403);
     const picking = (await api(picker).move(draft.id, stage('Бэлдэх').id).expect(200)).body as {
       order: OrderJson;
