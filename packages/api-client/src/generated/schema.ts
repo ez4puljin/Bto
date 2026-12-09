@@ -17165,6 +17165,10 @@ export interface components {
             fileId: number;
             /** @description PUT the bytes here with exactly these headers and no Authorization header; a path starting with "/" is relative to the API origin */
             uploadUrl: string;
+            /** @description A large file over a slow line goes up in parts instead: PUT bytes from byte N on to this address with "&offset=N" added (no headers needed); the answer says how many bytes have arrived, go on from there until done */
+            partUrl: string | null;
+            /** @description The same server on the store’s own network; a phone that reaches it there sends to this origin */
+            lanOrigin: string | null;
             /** @enum {string} */
             method: "PUT";
             headers: components["schemas"]["FileUploadHeaders"];

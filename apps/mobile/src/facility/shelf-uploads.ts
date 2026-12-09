@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 import { ApiProblem, NETWORK, problemOf, unwrap } from '../api/problem';
 import { discardLocal, localUpload } from '../device/upload-file';
 import type { useSignedIn } from '../state/session';
+import { type PartAnswer, PartRefused, sendInParts } from './part-upload';
 
 type StaffSession = ReturnType<typeof useSignedIn>['session'];
 
@@ -13,6 +15,8 @@ export interface PendingVideo {
   shotAt: string;
   /** Known once the file was measured. */
   size: number | null;
+  /** Bytes the server has so far; a send started again goes on from them. */
+  sent: number;
   status: 'sending' | 'failed';
 }
 
@@ -20,6 +24,8 @@ interface Job extends PendingVideo {
   session: StaffSession;
   /** The upload that already arrived, so only the last step is tried again. */
   fileId: number | null;
+  /** The upload slot a send in parts fills: kept, so «Дахин илгээх» goes on where it stopped. */
+  slot: { fileId: number; partUrl: string; base: string } | null;
   onSent: () => void;
 }
 
@@ -34,7 +40,14 @@ let view: PendingVideo[] = [];
 const listeners = new Set<() => void>();
 
 function publish(): void {
-  view = jobs.map(({ key, uri, shotAt, size, status }) => ({ key, uri, shotAt, size, status }));
+  view = jobs.map(({ key, uri, shotAt, size, sent, status }) => ({
+    key,
+    uri,
+    shotAt,
+    size,
+    sent,
+    status,
+  }));
   for (const listener of listeners) listener();
 }
 
@@ -45,30 +58,114 @@ function patch(key: string, change: Partial<Job>): void {
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** How long one part may take; the store's slowest line carries a part in some ten seconds. */
+const PART_TIMEOUT_MS = 60_000;
+const LAN_PROBE_MS = 2_500;
+
+/** Whether this phone reaches the server on the store's own network now (on its Wi-Fi). */
+async function reachesLan(origin: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LAN_PROBE_MS);
+  try {
+    return (await fetch(`${origin}/health`, { signal: controller.signal })).ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function partAnswer(sent: { status: number; body: string }): PartAnswer {
+  let received = 0;
+  let done = false;
+  try {
+    const body = JSON.parse(sent.body) as { received?: unknown; done?: unknown };
+    if (typeof body.received === 'number') received = body.received;
+    done = body.done === true;
+  } catch {
+    // An answer that is not the server's JSON (a proxy's page) counts as no answer.
+    return { status: sent.status >= 200 && sent.status < 300 ? 502 : sent.status, received, done };
+  }
+  return { status: sent.status, received, done };
+}
+
 async function sendOnce(job: Job): Promise<void> {
   const { session } = job;
   let fileId = job.fileId;
   if (fileId === null) {
     const upload = await localUpload(job.uri);
     patch(job.key, { size: upload.size });
-    const issued = unwrap(
-      await session.client.POST('/api/v1/files/presign', {
-        body: { kind: 'facility.shelf_video', contentType: 'video/mp4', sizeBytes: upload.size },
-      }),
-    );
-    const url = issued.uploadUrl.startsWith('/')
-      ? `${session.server}${issued.uploadUrl}`
-      : issued.uploadUrl;
-    let sent: { status: number; body: string };
-    try {
-      sent = await upload.put(url, { ...issued.headers });
-    } catch {
-      throw new ApiProblem(NETWORK);
+    let slot = job.slot;
+    if (slot === null) {
+      const issued = unwrap(
+        await session.client.POST('/api/v1/files/presign', {
+          body: { kind: 'facility.shelf_video', contentType: 'video/mp4', sizeBytes: upload.size },
+        }),
+      );
+      if (!issued.partUrl) {
+        // A server from before the parts: the whole file in one request, as before.
+        const url = issued.uploadUrl.startsWith('/')
+          ? `${session.server}${issued.uploadUrl}`
+          : issued.uploadUrl;
+        let sent: { status: number; body: string };
+        try {
+          sent = await upload.put(url, { ...issued.headers });
+        } catch {
+          throw new ApiProblem(NETWORK);
+        }
+        if (sent.status < 200 || sent.status >= 300) {
+          throw new ApiProblem(problemOf(null, sent.status));
+        }
+        fileId = issued.fileId;
+      } else {
+        // On the store's Wi-Fi the bytes go straight to the server, not out and back in over the
+        // store's one slow line. The page of a browser (https) may not call a plain address.
+        const lan =
+          Platform.OS !== 'web' && issued.lanOrigin && (await reachesLan(issued.lanOrigin))
+            ? issued.lanOrigin
+            : null;
+        slot = { fileId: issued.fileId, partUrl: issued.partUrl, base: lan ?? session.server };
+        patch(job.key, { slot });
+      }
     }
-    if (sent.status < 200 || sent.status >= 300) {
-      throw new ApiProblem(problemOf(null, sent.status));
+    if (slot !== null) {
+      const filled = slot;
+      let base = filled.base;
+      try {
+        await sendInParts({
+          size: upload.size,
+          put: async (offset, length) => {
+            const address = filled.partUrl.startsWith('/')
+              ? `${base}${filled.partUrl}`
+              : filled.partUrl;
+            try {
+              return partAnswer(
+                await upload.putPart(
+                  `${address}&offset=${offset}`,
+                  offset,
+                  length,
+                  PART_TIMEOUT_MS,
+                ),
+              );
+            } catch (error) {
+              // The phone left the store's Wi-Fi mid-send: the rest goes the public way.
+              if (base !== session.server) {
+                base = session.server;
+                patch(job.key, { slot: { ...filled, base } });
+              }
+              throw error;
+            }
+          },
+          onProgress: (received) => patch(job.key, { sent: received }),
+        });
+      } catch (error) {
+        // A slot the server no longer takes (cleaned up, refused) is asked for anew next time.
+        if (error instanceof PartRefused) patch(job.key, { slot: null, sent: 0 });
+        throw new ApiProblem(NETWORK);
+      }
+      fileId = filled.fileId;
     }
-    fileId = issued.fileId;
+    if (fileId === null) throw new ApiProblem(NETWORK);
     patch(job.key, { fileId });
   }
   unwrap(
@@ -107,7 +204,19 @@ export function sendVideo(
   video: { key: string; uri: string; shotAt: string },
   onSent: () => void,
 ): void {
-  jobs = [...jobs, { ...video, size: null, status: 'sending', session, fileId: null, onSent }];
+  jobs = [
+    ...jobs,
+    {
+      ...video,
+      size: null,
+      sent: 0,
+      status: 'sending',
+      session,
+      fileId: null,
+      slot: null,
+      onSent,
+    },
+  ];
   publish();
   void run(video.key);
 }

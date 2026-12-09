@@ -140,6 +140,72 @@ describe('file storage, local driver (ADR-0030)', () => {
     );
   });
 
+  it('takes an upload in parts, each from where its copy ends, and finishes it once (ADR-0315)', async () => {
+    const body = jpeg(300);
+    const issued = (
+      await presign(adminToken, {
+        kind: 'catalog.product_image',
+        contentType: 'image/jpeg',
+        sizeBytes: body.length,
+      }).expect(201)
+    ).body as Issued & { partUrl: string | null };
+    expect(issued.partUrl).toMatch(
+      /^\/api\/v1\/files\/local\/[0-9a-f-]{36}\.jpg\/part\?exp=\d+&sig=/,
+    );
+    const part = (offset: number, bytes: Buffer, url = issued.partUrl ?? '') =>
+      http()
+        .put(`${url}&offset=${offset}`)
+        .set('Content-Type', 'application/octet-stream')
+        .send(bytes);
+
+    expect((await part(0, body.subarray(0, 100)).expect(200)).body).toEqual({
+      received: 100,
+      done: false,
+    });
+    // A part offered again, or from the wrong place, is not taken: the answer says where to go on.
+    expect((await part(0, body.subarray(0, 100)).expect(200)).body.received).toBe(100);
+    expect((await part(200, body.subarray(200)).expect(200)).body.received).toBe(100);
+    // More than the declared size is refused and the bytes that had arrived stay.
+    expect((await part(100, Buffer.alloc(201, 1)).expect(413)).body.code).toBe('PAYLOAD_TOO_LARGE');
+    await part(0, body, (issued.partUrl ?? '').replace(/sig=[^&]+/, 'sig=AAAA')).expect(403);
+    await http()
+      .put(issued.partUrl ?? '')
+      .send(body)
+      .expect(400);
+    expect(await storage.get(issued.fileId)).toMatchObject({ uploadedAt: null });
+
+    expect((await part(100, body.subarray(100)).expect(200)).body).toEqual({
+      received: 300,
+      done: true,
+    });
+    // The last part's answer may be lost: asking again says done, and takes nothing.
+    expect((await part(300, Buffer.alloc(0)).expect(200)).body).toEqual({
+      received: 300,
+      done: true,
+    });
+    expect(await storage.get(issued.fileId)).toMatchObject({
+      sha256: createHash('sha256').update(body).digest('hex'),
+    });
+    await http().put(issued.uploadUrl).set('Content-Type', 'image/jpeg').send(body).expect(409);
+    await storage.verifyUploaded(issued.fileId, 'catalog.product_image');
+    await inTransaction(db, (tx) => storage.confirm(tx, issued.fileId, 'catalog.product_image'));
+    const file = await storage.get(issued.fileId);
+    if (!file) throw new Error('file row missing');
+    const served = await http().get(storage.publicUrl(file)).expect(200);
+    expect(Buffer.compare(served.body as Buffer, body)).toBe(0);
+
+    // An upload whose URL expired goes on in parts within the grace, never as a whole.
+    const slow = await issue(100);
+    const row = await storage.get(slow.fileId);
+    if (!row) throw new Error('file row missing');
+    const claim = { name: row.key, contentType: row.contentType, sizeBytes: row.sizeBytes };
+    const signer = app.get(StorageUrlSigner);
+    const old = signer.uploadUrl(claim, Date.now() - 60 * 60 * 1000).url.replace('?', '/part?');
+    expect((await part(0, jpeg(100), old).expect(200)).body.done).toBe(true);
+    const ancient = signer.uploadUrl(claim, Date.now() - 8 * 60 * 60 * 1000).url;
+    await part(0, jpeg(100), ancient.replace('?', '/part?')).expect(403);
+  });
+
   it('never touches names the server did not generate', async () => {
     await http().get('/api/v1/files/public/..%2F..%2Fpackage.json').expect(404);
     await http().get('/api/v1/files/public/CON.jpg').expect(404);

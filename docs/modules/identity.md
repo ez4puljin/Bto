@@ -87,6 +87,7 @@ Rules for other modules: never read or write identity tables directly (G1 bounda
 | `POST /customer-app/usage/screens` | customer token | the same from «Bto300», always counted as `customer`; on the app replicas (ADR-0192) |
 | `GET /usage/screens?from&to` | `identity.audit.read` | per client and screen the opens, the seconds and the people of the period, the busiest first |
 | `POST /files/presign` | authenticated + one of the kind's permissions (product photos: `catalog.products.manage` or `catalog.products.register`, ADR-0044) | `{ kind, contentType, sizeBytes }` → PENDING row and a 15-minute signed `PUT` URL (ADR-0030) |
+| `PUT /files/local/:name/part?exp&sig&offset=N` | public, the presign's signature (six hours' grace past its expiry) | an upload in parts (ADR-0315): the body is the bytes from byte N on; `{ received, done }`; taken only where the server's copy ends, a cut part keeps its bytes, the last byte finishes the upload like the whole `PUT`; the presign answers this address as `partUrl` and the store's LAN address as `lanOrigin` |
 | `PUT /files/local/:name` | public, signed | local driver only (not in OpenAPI): exact type and size, image signature, once; 403 `SIGNATURE`, 409, 413, 415 |
 | `GET /files/public/:name` | public | READY files of public kinds, `immutable` caching (not in OpenAPI) |
 

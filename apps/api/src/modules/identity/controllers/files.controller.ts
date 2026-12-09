@@ -3,13 +3,14 @@ import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, Res } fr
 import { ApiCreatedResponse, ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Public } from '../../../common/auth/public.decorator';
+import { AppConfig } from '../../../common/config/app-config';
 import { AppError } from '../../../common/errors/app-error';
 import type { AuthContext } from '../auth-context';
 import { Authenticated, CurrentUser } from '../decorators/access.decorators';
-import { PresignedUploadDto, PresignUploadDto } from '../dto/files.dto';
+import { PresignedUploadDto, PresignUploadDto, UploadPartDto } from '../dto/files.dto';
 import { StorageService } from '../services/storage.service';
 import { byteRange } from '../storage/byte-range';
-import { StorageUrlSigner } from '../storage/url-signer';
+import { StorageUrlSigner, UPLOAD_PARTS_GRACE_SECONDS } from '../storage/url-signer';
 
 const notFound = () => new AppError('NOT_FOUND', 'no such file');
 
@@ -23,7 +24,13 @@ export class FilesController {
   constructor(
     private readonly storage: StorageService,
     private readonly signer: StorageUrlSigner,
-  ) {}
+    config: AppConfig,
+  ) {
+    this.lanOrigin = config.get('APP_RELEASE_LAN_ORIGIN')?.replace(/\/+$/, '') ?? null;
+  }
+
+  /** The server's address on the store's own network, where a phone on its Wi-Fi sends faster. */
+  private readonly lanOrigin: string | null;
 
   @Post('presign')
   @Authenticated()
@@ -41,6 +48,8 @@ export class FilesController {
     return {
       fileId: file.id,
       uploadUrl: url,
+      partUrl: url.replace('?', '/part?'),
+      lanOrigin: this.lanOrigin,
       method: 'PUT',
       headers: { 'Content-Type': file.contentType },
       expiresAt: expiresAt.toISOString(),
@@ -84,6 +93,55 @@ export class FilesController {
         : new AppError('BAD_REQUEST', 'Content-Length differs from the declared size');
     }
     await this.storage.receiveUpload(file, request);
+  }
+
+  /**
+   * The same upload sent in parts (ADR-0315): a video over the store's slow line goes up as small
+   * requests instead of one long one that a proxy cuts. Each PUT carries the bytes from `offset`
+   * on; the answer says how many bytes are here, and a part that does not start there is not
+   * taken, so the sender always goes on from the answer. The last part finishes the upload.
+   */
+  @Public()
+  @Put('local/:name/part')
+  @HttpCode(200)
+  @ApiExcludeEndpoint()
+  async uploadPart(
+    @Param('name') name: string,
+    @Query('exp') exp: unknown,
+    @Query('sig') sig: unknown,
+    @Query('offset') offset: unknown,
+    @Req() request: Request,
+  ): Promise<UploadPartDto> {
+    const file = await this.storage.findByKey(name);
+    if (!file) throw notFound();
+    const claim = { name: file.key, contentType: file.contentType, sizeBytes: file.sizeBytes };
+    if (
+      typeof exp !== 'string' ||
+      typeof sig !== 'string' ||
+      !this.signer.verifyUpload(claim, exp, sig, Date.now(), UPLOAD_PARTS_GRACE_SECONDS)
+    ) {
+      throw new AppError('FORBIDDEN', 'bad or expired upload signature', { reason: 'SIGNATURE' });
+    }
+    if (typeof offset !== 'string' || !/^\d{1,12}$/.test(offset)) {
+      throw new AppError('BAD_REQUEST', 'offset must be a byte count');
+    }
+    if (file.status !== 'PENDING' && !file.uploadedAt) {
+      throw new AppError('CONFLICT', `file ${file.id} takes no upload`);
+    }
+    const from = Number.parseInt(offset, 10);
+    // Refused before a byte is read, so the answer still reaches the sender.
+    const length = request.headers['content-length'];
+    if (
+      !file.uploadedAt &&
+      length !== undefined &&
+      /^\d{1,12}$/.test(length) &&
+      from + Number.parseInt(length, 10) > file.sizeBytes
+    ) {
+      throw new AppError('PAYLOAD_TOO_LARGE', 'upload larger than declared', {
+        maxBytes: file.sizeBytes,
+      });
+    }
+    return this.storage.receivePart(file, from, request);
   }
 
   /**
