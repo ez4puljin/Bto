@@ -105,6 +105,8 @@ const NUMERIC: readonly DocumentColumn[] = [
 
 interface Context {
   kind: DocumentTemplateKind;
+  /** Printed again from the prepared quantities (ADR-0313): the heading says so. */
+  reprint?: boolean;
   order: DocumentOrder;
   narrow: boolean;
   company: DocumentCompany;
@@ -122,6 +124,7 @@ interface Context {
  */
 export function DocumentView(props: {
   kind: DocumentTemplateKind;
+  reprint?: boolean;
   order: DocumentOrder;
   layout: DocumentLayout | null;
   narrow: boolean;
@@ -282,7 +285,10 @@ function Heading({
   const { t } = useTranslation();
   const { order, narrow, company, kind } = context;
   const title = block.title ?? t(`sales.printKinds.${kind}`);
-  const number = order.number ?? t('sales.order.draftNo', { id: order.id });
+  const number = [
+    order.number ?? t('sales.order.draftNo', { id: order.id }),
+    ...(context.reprint ? [t('sales.print.reprintMark')] : []),
+  ].join(' · ');
   const tin = block.showTin
     ? [
         company.tin ? t('sales.documentTemplates.tin', { tin: company.tin }) : null,

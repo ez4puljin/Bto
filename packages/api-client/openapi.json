@@ -28021,6 +28021,52 @@
         ]
       }
     },
+    "/api/v1/sales-orders/{id}/reprint": {
+      "post": {
+        "operationId": "SalesOrders_reprint",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0313: any order's sales document again, at the quantities prepared for it now and its\nfrozen prices; lines nothing was prepared for are left out. Reads only (and an audit row): no\nsale, no stock, no VAT receipt. 409 `REPRINT_NOTHING_PREPARED` when nothing is prepared.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-orders/{id}/unarchive": {
       "post": {
         "operationId": "SalesOrders_unarchive",
@@ -64287,6 +64333,7 @@
           "sales.orders.party",
           "sales.orders.rep",
           "sales.orders.load",
+          "sales.orders.reprint",
           "finance.read",
           "finance.payments.record",
           "finance.invoices.manage",
@@ -132667,6 +132714,7 @@
           "ORDER_ALREADY_LOADED",
           "ORDER_NOT_LOADABLE",
           "LOAD_UNDO_FORBIDDEN",
+          "REPRINT_NOTHING_PREPARED",
           "EBARIMT_FILE_UNREADABLE",
           "EBARIMT_FILE_COLUMNS",
           "EBARIMT_FILE_EMPTY",
