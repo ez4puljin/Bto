@@ -2,7 +2,7 @@ import type { Decimal } from '@tugeel/shared/money';
 import type { ExpirySaleInput, ExpiryReturnInput } from '@tugeel/shared/expiry';
 import type { PriceBasis } from '@tugeel/shared/pricing';
 import type { Fulfilment, OrderChannel, PaymentMethod } from '@tugeel/shared/sales';
-import type { Tx } from '../../common/db/db.types';
+import type { Db, Tx } from '../../common/db/db.types';
 import type { VatType } from '../catalog';
 import type { Actor } from '../identity';
 import type { LockedCustomer } from '../partners';
@@ -214,3 +214,14 @@ export interface ExpirySalePosting {
   }>;
   recordReturnInTx(tx: Tx, actor: Actor, input: ExpiryReturnInput): Promise<void>;
 }
+
+/**
+ * ADR-0314: who already used a transfer order's delivered goods (pos binds it: a posted conversion
+ * turned them into other products). A correction never lowers such a good.
+ */
+export interface DeliveredGoodsUse {
+  /** The products of the order's goods that were used, with the document that used them. */
+  usedProducts(executor: Db | Tx, orderId: number): Promise<Map<number, string>>;
+}
+
+export const DELIVERED_GOODS_USE = Symbol('DELIVERED_GOODS_USE');

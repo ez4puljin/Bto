@@ -153,6 +153,8 @@ export {
   salesOrderLoads,
   repVisitPlans,
   repVisits,
+  salesTransferCorrectionLines,
+  salesTransferCorrections,
   salesStageMoves,
   salesStageRoles,
   salesStages,

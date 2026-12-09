@@ -7,6 +7,7 @@ import { ReorderNavBadge } from '@/features/procurement/reorder-alerts';
 import {
   Activity,
   ArrowLeftRight,
+  ArrowRightLeft,
   BadgePercent,
   BellRing,
   BookOpenText,
@@ -234,6 +235,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'nav.transfers',
         icon: ArrowLeftRight,
         permission: 'inventory.transfers.manage',
+      },
+      {
+        // A transfer order's moved quantities, corrected after the goods reached the hall (ADR-0314).
+        to: '/inventory/transfer-corrections',
+        label: 'nav.transferCorrections',
+        icon: ArrowRightLeft,
+        permission: 'sales.transfers.correct',
       },
       {
         to: '/inventory/counts',

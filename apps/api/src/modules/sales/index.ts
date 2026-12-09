@@ -9,6 +9,8 @@ export {
   CREDIT_CHECKER,
   type CreditChecker,
   type CreditCheckInput,
+  DELIVERED_GOODS_USE,
+  type DeliveredGoodsUse,
   type CreditDecision,
   ORDER_LISTENER,
   type OrderCancelledNotice,

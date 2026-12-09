@@ -40,6 +40,8 @@ import { AppSettingsService } from './services/app-settings.service';
 import { AppSettingsController } from './controllers/app-settings.controller';
 import { SalesRepLiveStockController } from './controllers/live-stock.controller';
 import { LiveStockHub } from './services/live-stock.hub';
+import { SalesTransferCorrectionsController } from './controllers/sales-transfer-corrections.controller';
+import { SalesTransferCorrectionsService } from './services/sales-transfer-corrections.service';
 
 /**
  * Sales (docs/modules/sales.md, ADR-0055, ADR-0056, ADR-0057): customer orders on boards,
@@ -62,6 +64,7 @@ import { LiveStockHub } from './services/live-stock.hub';
     SalesPicksService,
     SalesBatchesService,
     SalesLoadingService,
+    SalesTransferCorrectionsService,
     RepVisitsService,
     SalesRepOrdersService,
     SalesRepShopService,
@@ -82,6 +85,7 @@ import { LiveStockHub } from './services/live-stock.hub';
     SalesPicksService,
     SalesBatchesService,
     SalesLoadingService,
+    SalesTransferCorrectionsService,
     RepVisitsService,
     SalesRepOrdersService,
     SalesRepShopService,
@@ -117,6 +121,7 @@ export class SalesLiveModule {}
     SalesRepController,
     SalesRepLiveStockController,
     SalesPicksController,
+    SalesTransferCorrectionsController,
     SalesBatchesController,
     SalesLoadingController,
     SalesRepVisitsController,

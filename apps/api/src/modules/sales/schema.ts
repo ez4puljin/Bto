@@ -43,7 +43,7 @@ import {
 import { coordinate, factor, jsonValue, money, qty } from '../../common/db/types';
 import { productUnits, products } from '../catalog/schema';
 import { branches, customerUsers, roles, users, warehouses } from '../identity/schema';
-import { bins } from '../inventory/schema';
+import { bins, transfers } from '../inventory/schema';
 import { customerAddresses, customers } from '../partners/schema';
 
 // The tables owned by the sales module (docs/modules/sales.md, ADR-0055, ADR-0056, ADR-0057).
@@ -914,5 +914,62 @@ export const repVisits = pgTable(
     index('rep_visits_customer_idx').on(t.customerId, t.visitedOn),
     check('rep_visits_result', inList(t.result, VISIT_RESULTS)),
     check('rep_visits_note', sql`${t.note} IS NULL OR char_length(${t.note}) BETWEEN 1 AND 500`),
+  ],
+);
+
+/**
+ * A correction of a transfer order's moved quantities (ADR-0314): the order's push from one source
+ * warehouse (`transfer_id`) is never changed; what was moved too much goes back in a push of its
+ * own (`return_transfer_id`, the store to the source) and what was moved too little follows in
+ * another (`extra_transfer_id`). Written once, never changed or removed.
+ */
+export const salesTransferCorrections = pgTable(
+  'sales_transfer_corrections',
+  {
+    id: id(),
+    orderId: ref('order_id')
+      .notNull()
+      .references(() => salesOrders.id),
+    transferId: ref('transfer_id')
+      .notNull()
+      .references(() => transfers.id),
+    returnTransferId: ref('return_transfer_id').references(() => transfers.id),
+    extraTransferId: ref('extra_transfer_id').references(() => transfers.id),
+    note: text('note').notNull(),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('sales_transfer_corrections_order_idx').on(t.orderId, t.id),
+    index('sales_transfer_corrections_transfer_idx').on(t.transferId),
+    check('sales_transfer_corrections_note', sql`char_length(${t.note}) BETWEEN 1 AND 300`),
+    check(
+      'sales_transfer_corrections_moves',
+      sql`${t.returnTransferId} IS NOT NULL OR ${t.extraTransferId} IS NOT NULL`,
+    ),
+  ],
+);
+
+/** A product of a correction, in base units: what the transfer held before and holds after. */
+export const salesTransferCorrectionLines = pgTable(
+  'sales_transfer_correction_lines',
+  {
+    id: id(),
+    correctionId: ref('correction_id')
+      .notNull()
+      .references(() => salesTransferCorrections.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    qtyBefore: qty('qty_before').notNull(),
+    qtyAfter: qty('qty_after').notNull(),
+  },
+  (t) => [
+    unique('sales_transfer_correction_lines_key').on(t.correctionId, t.productId),
+    index('sales_transfer_correction_lines_product_idx').on(t.productId),
+    check(
+      'sales_transfer_correction_lines_qty',
+      sql`${t.qtyBefore} >= 0 AND ${t.qtyAfter} >= 0 AND ${t.qtyBefore} <> ${t.qtyAfter}`,
+    ),
   ],
 );

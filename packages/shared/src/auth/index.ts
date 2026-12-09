@@ -97,6 +97,9 @@ export const PERMISSIONS = [
   // The warehouse lead (ADR-0126 #2): sees every warehouse's part of the orders with its picker,
   // hands a part to another picker and opens a picked part again.
   'sales.orders.pickLead',
+  // «Хөдөлгөөний засвар» (ADR-0314): correcting the moved quantities of a transfer order after its
+  // goods reached the store; the difference moves as a transfer of its own.
+  'sales.transfers.correct',
   // ADR-0129: moves a card over stages and into another pipeline's stage (the admin always).
   'sales.orders.moveAny',
   // ADR-0180: the accountant changes an order's customer and payment method before it leaves.
@@ -329,6 +332,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'sales.orders.read',
     // The order's customer and payment method, until the goods leave (ADR-0180).
     'sales.orders.party',
+    // A transfer order's moved quantities, corrected after the goods reached the store (ADR-0314).
+    'sales.transfers.correct',
     // Finance I (ADR-0060): invoices, payments, credit notes and the journal are the accountant's.
     'finance.read',
     'finance.payments.record',
