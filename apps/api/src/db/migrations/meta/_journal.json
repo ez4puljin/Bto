@@ -1156,6 +1156,13 @@
       "when": 1796787517574,
       "tag": "0173_store_receiving_unassigned",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1796789767736,
+      "tag": "0174_loose_price_no_markup",
+      "breakpoints": true
     }
   ]
 }

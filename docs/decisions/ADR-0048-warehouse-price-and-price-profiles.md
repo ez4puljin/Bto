@@ -115,6 +115,10 @@ On 2026-10-14 the owner described how prices are really set (three rounds of str
 - Promotions, loyalty cards, vouchers and coupons, each after an interview.
 - An attention count for products whose whole unit no longer resolves.
 
+## Amendment 2026-12-09
+
+A loose piece with a 0 % loose markup costs W, half up to a whole tugrik; the profile's rounding applies only when there is a markup. Every live profile had 0 % with UP_50, so one piece of a 3,060₮ product sold at 3,100₮ while the box sold at 3,060₮ a piece (owner: «ХТ захиалга дээр барааны үнэ өөрчлөгдөөд байгаа ноцтой алдаа»). `ai.product_prices_today` follows (migration 0174).
+
 ## Related
 
 ADR-0010, ADR-0037, ADR-0041, ADR-0044, ADR-0045, SPEC §5.6, §6.1, architecture §5.4, `docs/modules/pricing.md`.
