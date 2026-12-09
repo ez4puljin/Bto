@@ -46,6 +46,7 @@ import { OrderProducts } from './order-products';
 import { OrderProperties } from './order-properties';
 import {
   openPrint,
+  orderReprintPath,
   orderPrintPath,
   placeName,
   usePipeline,
@@ -56,6 +57,7 @@ import { PrintFormatToggle } from '@/components/print-format-toggle';
 import { useMover } from './use-mover';
 
 const MANAGE = 'sales.orders.manage';
+const REPRINT = 'sales.orders.reprint';
 
 /**
  * The order (ADR-0059, erxes's deal view): a wide panel from the right with the order's number,
@@ -306,6 +308,7 @@ function PanelBody({
 function PanelActions({ order }: { order: SalesOrder }) {
   const { t } = useTranslation();
   const canManage = useHasPermission(MANAGE);
+  const canReprint = useHasPermission(REPRINT);
   const [format, setFormat] = usePrintFormat();
   const mutations = useSalesMutations();
   const orderMutations = useSalesOrderMutations();
@@ -336,6 +339,12 @@ function PanelActions({ order }: { order: SalesOrder }) {
         <Button variant="outline" onClick={() => print('DELIVERY_NOTE')}>
           <Printer />
           {t('sales.printKinds.DELIVERY_NOTE')}
+        </Button>
+      ) : null}
+      {canReprint ? (
+        <Button variant="outline" onClick={() => openPrint(orderReprintPath(order.id, format))}>
+          <Printer />
+          {t('sales.print.reprint')}
         </Button>
       ) : null}
       {canSubmit || canArchive || canRestore || canCancel ? (

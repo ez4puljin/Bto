@@ -1,6 +1,6 @@
 {
-  "id": "7a6aa498-c6fd-45a4-b585-3c6bdf413884",
-  "prevId": "a3206d70-c9ca-4511-9fcb-3d91f1c91055",
+  "id": "87b926d8-5efc-4d0c-beea-52a149c34342",
+  "prevId": "8b098375-128b-4274-b155-f77012bcc4ed",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -14376,6 +14376,20 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "media": {
+          "name": "media",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'IMAGE'"
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -14514,6 +14528,14 @@
         "facility_photos_kind": {
           "name": "facility_photos_kind",
           "value": "\"facility_photos\".\"kind\" IN ('CLEANING', 'SHELF', 'REVIEW')"
+        },
+        "facility_photos_media": {
+          "name": "facility_photos_media",
+          "value": "\"facility_photos\".\"media\" = 'IMAGE' OR (\"facility_photos\".\"media\" = 'VIDEO' AND \"facility_photos\".\"kind\" = 'SHELF')"
+        },
+        "facility_photos_size": {
+          "name": "facility_photos_size",
+          "value": "\"facility_photos\".\"size_bytes\" >= 0"
         },
         "facility_photos_task": {
           "name": "facility_photos_task",
@@ -20700,6 +20722,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "return_unit_price": {
+          "name": "return_unit_price",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "return_amount": {
+          "name": "return_amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -20854,6 +20888,10 @@
         "goods_issue_lines_sale": {
           "name": "goods_issue_lines_sale",
           "value": "(\"goods_issue_lines\".\"sale_unit_price\" IS NULL) = (\"goods_issue_lines\".\"sale_amount\" IS NULL)\n        AND (\"goods_issue_lines\".\"sale_unit_price\" IS NULL OR (\"goods_issue_lines\".\"sale_unit_price\" >= 0 AND \"goods_issue_lines\".\"sale_amount\" >= 0))"
+        },
+        "goods_issue_lines_return": {
+          "name": "goods_issue_lines_return",
+          "value": "(\"goods_issue_lines\".\"return_unit_price\" IS NULL) = (\"goods_issue_lines\".\"return_amount\" IS NULL)\n        AND (\"goods_issue_lines\".\"return_unit_price\" IS NULL OR (\"goods_issue_lines\".\"return_unit_price\" >= 0 AND \"goods_issue_lines\".\"return_amount\" >= 0))"
         },
         "goods_issue_lines_posted_bin": {
           "name": "goods_issue_lines_posted_bin",

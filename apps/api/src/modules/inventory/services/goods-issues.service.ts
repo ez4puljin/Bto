@@ -36,7 +36,15 @@ import {
   type StockBooks,
   type SupplierReturnFacts,
 } from '../hooks';
-import { bins, binStock, goodsIssueConfirmations, goodsIssueLines, goodsIssues } from '../schema';
+import {
+  bins,
+  binStock,
+  goodsIssueConfirmations,
+  goodsIssueLines,
+  goodsIssues,
+  goodsReceiptLines,
+  goodsReceipts,
+} from '../schema';
 import { BinsService } from './bins.service';
 import { IssueExpenseTypesService } from './issue-expense-types.service';
 import { ProductLocationsService } from './product-locations.service';
@@ -114,6 +122,11 @@ export interface IssueLine {
   /** Cost data: the average it left at (null until its warehouse's part posted). */
   unitCost: Decimal | null;
   amount: Decimal | null;
+  /** A supplier return: the price per entered unit the supplier credits, VAT included. */
+  returnUnitPrice: Decimal | null;
+  returnAmount: Decimal | null;
+  /** A supplier return: the supplier's last receipt price per entered unit (the hint). */
+  lastReceiptPrice: Decimal | null;
 }
 
 export interface IssueConfirmation {
@@ -323,6 +336,29 @@ export class GoodsIssuesService implements OnModuleInit {
           updatedAt: sql`now()`,
         })
         .where(eq(goodsIssues.id, id));
+      // Another party: the return prices were the old supplier's; a supplier's come back from its
+      // last receipts (owner 2026-12-08).
+      if (
+        patch.recipient !== undefined &&
+        (patch.recipient.kind !== header.recipientKind ||
+          (patch.recipient.supplierId ?? null) !== header.recipientSupplierId)
+      ) {
+        await tx
+          .update(goodsIssueLines)
+          .set({ returnUnitPrice: null, returnAmount: null, updatedAt: sql`now()` })
+          .where(eq(goodsIssueLines.issueId, id));
+        if (patch.recipient.kind === 'SUPPLIER' && patch.recipient.supplierId) {
+          await this.fillReturnPrices(
+            tx,
+            patch.recipient.supplierId,
+            (await this.linesOf(tx, id)).map((line) => ({
+              ...line,
+              returnUnitPrice: null,
+              returnAmount: null,
+            })),
+          );
+        }
+      }
       return this.get(header.id, tx);
     });
   }
@@ -347,10 +383,20 @@ export class GoodsIssuesService implements OnModuleInit {
   updateLine(
     ctx: AuthContext,
     lineId: number,
-    patch: { enteredQty?: Decimal; warehouseId?: number },
+    patch: { enteredQty?: Decimal; warehouseId?: number; returnUnitPrice?: Decimal | null },
   ): Promise<IssueDetail> {
     return inTransaction(this.db, async (tx) => {
       const { header, line } = await this.lockEditableLine(tx, lineId);
+      if (patch.returnUnitPrice !== undefined && header.recipientKind !== 'SUPPLIER') {
+        throw invalid('returnUnitPrice', 'supplier', 'only a supplier return has a return price');
+      }
+      if (patch.returnUnitPrice?.isNegative()) {
+        throw invalid('returnUnitPrice', 'min', 'a return price is zero or more');
+      }
+      const returnUnitPrice =
+        patch.returnUnitPrice === undefined
+          ? line.returnUnitPrice
+          : (patch.returnUnitPrice?.toDecimalPlaces(2) ?? null);
       const enteredQty = patch.enteredQty ?? line.enteredQty;
       const converted = await this.units.toBase(line.productUnitId, enteredQty, tx);
       const warehouseId = patch.warehouseId ?? line.warehouseId;
@@ -372,6 +418,9 @@ export class GoodsIssuesService implements OnModuleInit {
           ...(changed && line.saleUnitPrice
             ? { saleAmount: toWholeMnt(line.saleUnitPrice.times(converted.qtyBase)) }
             : {}),
+          returnUnitPrice,
+          returnAmount:
+            returnUnitPrice === null ? null : toMoney(returnUnitPrice.times(enteredQty)),
           updatedAt: sql`now()`,
         })
         .where(eq(goodsIssueLines.id, lineId));
@@ -412,6 +461,9 @@ export class GoodsIssuesService implements OnModuleInit {
           });
         }
         await this.priceLines(tx, lines);
+      }
+      if (header.recipientKind === 'SUPPLIER' && header.recipientSupplierId !== null) {
+        await this.fillReturnPrices(tx, header.recipientSupplierId, lines);
       }
       for (const line of lines) {
         // A unit superseded since the line was entered refuses the send (UNIT_SUPERSEDED).
@@ -503,6 +555,8 @@ export class GoodsIssuesService implements OnModuleInit {
             qtyBase: line.qtyBase,
             lotId: line.lotId,
             binId: line.binId,
+            returnUnitPrice: line.returnUnitPrice,
+            returnAmount: line.returnAmount,
           })),
         );
       }
@@ -702,10 +756,24 @@ export class GoodsIssuesService implements OnModuleInit {
     let cost = new Decimal(0);
     let vat = new Decimal(0);
     let vatBase = new Decimal(0);
+    let difference = new Decimal(0);
     for (const line of lines) {
       const amount = toMoney((line.unitCost ?? new Decimal(0)).times(line.qtyBase));
       const lineRate = rates.get(line.id) ?? new Decimal(0);
       cost = cost.plus(amount);
+      if (line.returnAmount !== null) {
+        // A priced return (owner 2026-12-08): the supplier credits the return price, VAT inside
+        // it; what the price without VAT differs from the cost goes to the cost of sales.
+        const lineVat = lineRate.isZero()
+          ? new Decimal(0)
+          : toMoney(line.returnAmount.times(lineRate).dividedBy(lineRate.plus(100)));
+        const net = line.returnAmount.minus(lineVat);
+        difference = difference.plus(net.minus(amount));
+        if (lineRate.isZero()) continue;
+        vat = vat.plus(lineVat);
+        vatBase = vatBase.plus(net);
+        continue;
+      }
       if (lineRate.isZero()) continue;
       vat = vat.plus(toMoney(amount.times(lineRate).dividedBy(100)));
       vatBase = vatBase.plus(amount);
@@ -721,6 +789,7 @@ export class GoodsIssuesService implements OnModuleInit {
       cost,
       vat,
       vatBase,
+      difference,
       warehouseIds: [warehouseId ?? header.warehouseId],
     };
   }
@@ -763,7 +832,12 @@ export class GoodsIssuesService implements OnModuleInit {
       ]),
     ].sort((a, b) => a - b);
     const names = await this.warehouseNames(executor, warehouseIds);
-    const lines = await this.describeLines(executor, rawLines, names);
+    const lines = await this.describeLines(
+      executor,
+      rawLines,
+      names,
+      header.recipientKind === 'SUPPLIER' ? header.recipientSupplierId : null,
+    );
     const confirmedSet = new Set(confirmationRows.map((row) => row.warehouseId));
     const userNames = await this.users.summariesOf(
       confirmationRows.flatMap((row) => (row.confirmedBy === null ? [] : [row.confirmedBy])),
@@ -1246,7 +1320,97 @@ export class GoodsIssuesService implements OnModuleInit {
       factorSnapshot: converted.factorSnapshot,
       qtyBase: converted.qtyBase,
       binId: line.binId ?? null,
+      ...(header.recipientKind === 'SUPPLIER' && header.recipientSupplierId !== null
+        ? await this.startReturnPrice(
+            tx,
+            header.recipientSupplierId,
+            converted.productId,
+            converted.factorSnapshot,
+            line.enteredQty,
+          )
+        : {}),
     });
+  }
+
+  /**
+   * The supplier's last receipt price per base unit of each product (owner 2026-12-08): the latest
+   * posted receipt of that supplier with a priced, not free line of it; the delivery note's amount
+   * (VAT included as printed) over its base quantity.
+   */
+  async lastReceiptPrices(
+    executor: Db | Tx,
+    supplierId: number,
+    productIds: readonly number[],
+  ): Promise<Map<number, Decimal>> {
+    if (productIds.length === 0) return new Map();
+    const rows = await executor
+      .selectDistinctOn([goodsReceiptLines.productId], {
+        productId: goodsReceiptLines.productId,
+        docAmount: goodsReceiptLines.docAmount,
+        qtyBase: goodsReceiptLines.qtyBase,
+      })
+      .from(goodsReceiptLines)
+      .innerJoin(goodsReceipts, eq(goodsReceipts.id, goodsReceiptLines.receiptId))
+      .where(
+        and(
+          eq(goodsReceipts.supplierId, supplierId),
+          eq(goodsReceipts.status, 'POSTED'),
+          inArray(goodsReceiptLines.productId, [...productIds]),
+          eq(goodsReceiptLines.freeGoods, false),
+          sql`${goodsReceiptLines.docAmount} IS NOT NULL`,
+          sql`${goodsReceiptLines.qtyBase} > 0`,
+        ),
+      )
+      .orderBy(
+        goodsReceiptLines.productId,
+        desc(goodsReceipts.effectiveDate),
+        desc(goodsReceipts.id),
+        desc(goodsReceiptLines.id),
+      );
+    return new Map(
+      rows.flatMap((row) =>
+        row.docAmount === null ? [] : [[row.productId, row.docAmount.dividedBy(row.qtyBase)]],
+      ),
+    );
+  }
+
+  /** A new line's return price from the supplier's last receipt, when there is one. */
+  private async startReturnPrice(
+    tx: Tx,
+    supplierId: number,
+    productId: number,
+    factor: Decimal,
+    enteredQty: Decimal,
+  ): Promise<{ returnUnitPrice: Decimal; returnAmount: Decimal } | Record<string, never>> {
+    const base = (await this.lastReceiptPrices(tx, supplierId, [productId])).get(productId);
+    if (base === undefined) return {};
+    const price = toMoney(base.times(factor));
+    return { returnUnitPrice: price, returnAmount: toMoney(price.times(enteredQty)) };
+  }
+
+  /** At the send: a supplier return's lines without a price take the last receipt price. */
+  private async fillReturnPrices(
+    tx: Tx,
+    supplierId: number,
+    lines: readonly LineRow[],
+  ): Promise<void> {
+    const open = lines.filter((line) => line.returnUnitPrice === null);
+    const prices = await this.lastReceiptPrices(tx, supplierId, [
+      ...new Set(open.map((line) => line.productId)),
+    ]);
+    for (const line of open) {
+      const base = prices.get(line.productId);
+      if (base === undefined) continue;
+      const price = toMoney(base.times(line.factorSnapshot));
+      await tx
+        .update(goodsIssueLines)
+        .set({
+          returnUnitPrice: price,
+          returnAmount: toMoney(price.times(line.enteredQty)),
+          updatedAt: sql`now()`,
+        })
+        .where(eq(goodsIssueLines.id, line.id));
+    }
   }
 
   /**
@@ -1372,7 +1536,14 @@ export class GoodsIssuesService implements OnModuleInit {
     executor: Db | Tx,
     lines: readonly LineRow[],
     warehouseNames: ReadonlyMap<number, string>,
+    supplierId: number | null,
   ): Promise<IssueLine[]> {
+    const lastPrices =
+      supplierId === null
+        ? new Map<number, Decimal>()
+        : await this.lastReceiptPrices(executor, supplierId, [
+            ...new Set(lines.map((line) => line.productId)),
+          ]);
     const products = new Map(
       (await this.catalog.getMany([...new Set(lines.map((line) => line.productId))], executor)).map(
         (product) => [product.id, product],
@@ -1412,6 +1583,11 @@ export class GoodsIssuesService implements OnModuleInit {
       saleAmount: line.saleAmount,
       unitCost: line.unitCost,
       amount: line.unitCost ? line.unitCost.times(line.qtyBase).toDecimalPlaces(2) : null,
+      returnUnitPrice: line.returnUnitPrice,
+      returnAmount: line.returnAmount,
+      lastReceiptPrice: lastPrices.has(line.productId)
+        ? toMoney((lastPrices.get(line.productId) ?? new Decimal(0)).times(line.factorSnapshot))
+        : null,
     }));
   }
 

@@ -445,6 +445,11 @@ export function orderPrintPath(orderId: number, kind: PrintKind, format: PrintFo
   return `/sales/orders/${orderId}/print/${kind}?format=${printFormatParam(format)}`;
 }
 
+/** The order's sales document again from the prepared quantities (ADR-0313). */
+export function orderReprintPath(orderId: number, format: PrintFormat): string {
+  return `${orderPrintPath(orderId, 'DELIVERY_NOTE', format)}&reprint=1`;
+}
+
 /** The printable page of several orders, one per sheet (ADR-0057 #7, ADR-0058). */
 export function batchPrintPath(
   kind: PrintKind,

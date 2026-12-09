@@ -79,6 +79,9 @@ function toIssueDto(issue: IssueDetail, withCosts: boolean): IssueDetailDto {
         ? {
             unitCost: line.unitCost?.toFixed() ?? null,
             amount: line.amount?.toFixed(2) ?? null,
+            returnUnitPrice: line.returnUnitPrice?.toFixed(2) ?? null,
+            returnAmount: line.returnAmount?.toFixed(2) ?? null,
+            lastReceiptPrice: line.lastReceiptPrice?.toFixed(2) ?? null,
           }
         : {}),
     })),
@@ -296,6 +299,12 @@ export class IssueLinesController {
       await this.issues.updateLine(ctx, id, {
         ...(body.enteredQty === undefined ? {} : { enteredQty: new Decimal(body.enteredQty) }),
         ...(body.warehouseId === undefined ? {} : { warehouseId: body.warehouseId }),
+        ...(body.returnUnitPrice === undefined
+          ? {}
+          : {
+              returnUnitPrice:
+                body.returnUnitPrice === null ? null : new Decimal(body.returnUnitPrice),
+            }),
       }),
     );
   }

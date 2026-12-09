@@ -42,7 +42,8 @@ export const receiptGroupRef = (receiptId: number): string => `receipt:${receipt
  *   settles it first, then the receipt's open bills), a credit settling the receipt's open bill
  *   when it takes only a debit, a journal when only the stock, the cost of sales and the VAT move;
  * - a supplier return `BTO/SUPPLIER_RETURN/<id>`: Dr payable / Cr stock, Cr input VAT, left open
- *   for the accountant to pair (TODO-VERIFY D8).
+ *   for the accountant to pair (TODO-VERIFY D8); a line priced by the return (owner 2026-12-08)
+ *   credits the payable its price, VAT inside, the difference to its cost on the cost of sales.
  * Both receipt entries are dated the receipt's date, or today when that month is closed. The
  * confirmation of a receipt books nothing (its quantities only); goods received 310201 is no longer
  * used, except to clear what a receipt confirmed before ADR-0233 had credited there.
@@ -210,7 +211,7 @@ export class SupplierBillsService implements PurchaseBooks {
 
   /** One confirmed part of a supplier return (ADR-0117 #2), `BTO/SUPPLIER_RETURN/<issue>:<warehouse>`. */
   async supplierReturnPostedInTx(tx: Tx, actor: Actor, facts: SupplierReturnFacts): Promise<void> {
-    const payable = facts.cost.plus(facts.vat);
+    const payable = facts.cost.plus(facts.vat).plus(facts.difference);
     if (!payable.gt(0)) return;
     await this.post(tx, actor, facts.supplierId, {
       docType: FIN_DOC_TYPES.SUPPLIER_RETURN.docType,
@@ -223,6 +224,8 @@ export class SupplierBillsService implements PurchaseBooks {
         { role: 'AP', debit: payable, credit: ZERO },
         { role: 'INVENTORY', debit: ZERO, credit: facts.cost },
         { role: 'VAT_INPUT', debit: ZERO, credit: facts.vat, taxBase: facts.vatBase },
+        // A return priced above its cost lowers the cost of sales, below it raises it.
+        signed('COGS', facts.difference.negated()),
       ],
     });
   }

@@ -1,5 +1,6 @@
 import {
   isRep,
+  mayConvert,
   mayCountStockProblems,
   mayRecordFacility,
   mayTakeCleaningPhotos,
@@ -24,6 +25,7 @@ export type MenuKey =
   | 'loading'
   | 'transfers'
   | 'receivings'
+  | 'conversions'
   | 'expiry'
   | 'counts'
   | 'stockProblems'
@@ -80,6 +82,8 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayRequestTransfers(me) ? [{ key: 'transfers' as const, href: '/transfers' }] : []),
         // «Бараа хүлээн авалт» (ADR-0272): the supermarket's delivery notes and their review.
         ...(mayStoreReceive(me) ? [{ key: 'receivings' as const, href: '/receivings' }] : []),
+        // «Хөрвүүлэлт» (ADR-0309): the hall's orders to the warehouse and what they became.
+        ...(mayConvert(me) ? [{ key: 'conversions' as const, href: '/conversions' }] : []),
         { key: 'expiry', href: '/expiry' },
         { key: 'counts', href: '/counts' },
         // «Асуудалтай бараа» (ADR-0230): the product specialist's morning sheet.

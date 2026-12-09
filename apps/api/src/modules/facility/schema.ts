@@ -1,4 +1,9 @@
-import { FACILITY_PHOTO_KINDS, FACILITY_POINT_KINDS, FACILITY_RATINGS } from '@tugeel/shared';
+import {
+  FACILITY_MEDIA,
+  FACILITY_PHOTO_KINDS,
+  FACILITY_POINT_KINDS,
+  FACILITY_RATINGS,
+} from '@tugeel/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -122,6 +127,10 @@ export const facilityPhotos = pgTable(
     ratedAt: at('rated_at'),
     ratedBy: userRef('rated_by'),
     purgedAt: at('purged_at'),
+    /** IMAGE (a stamped photo) or VIDEO (a seller's counter video, SHELF only; ADR-0312). */
+    media: text('media', { enum: FACILITY_MEDIA }).notNull().default('IMAGE'),
+    /** The kept file's bytes: what «Зураг, бичлэгийн хэмжээ» adds up by month. */
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull().default(0),
   },
   (t) => [
     unique('facility_photos_file').on(t.fileId),
@@ -131,6 +140,11 @@ export const facilityPhotos = pgTable(
       .where(sql`${t.rating} IS NULL`),
     index('facility_photos_review_idx').on(t.reviewId),
     check('facility_photos_kind', sql`${t.kind} IN ('CLEANING', 'SHELF', 'REVIEW')`),
+    check(
+      'facility_photos_media',
+      sql`${t.media} = 'IMAGE' OR (${t.media} = 'VIDEO' AND ${t.kind} = 'SHELF')`,
+    ),
+    check('facility_photos_size', sql`${t.sizeBytes} >= 0`),
     check(
       'facility_photos_task',
       sql`(${t.kind} = 'CLEANING') = (${t.taskId} IS NOT NULL) AND (${t.kind} = 'REVIEW' OR ${t.reviewId} IS NULL)`,

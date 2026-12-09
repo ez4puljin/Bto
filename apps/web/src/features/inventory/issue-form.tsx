@@ -35,6 +35,7 @@ import {
 } from '@/components/document-layout';
 import { FormField } from '@/components/form';
 import { EmptyState, RowAction, RowActions } from '@/components/list';
+import { MoneyInput } from '@/components/money-input';
 import { NativeSelect } from '@/components/native-select';
 import { ProblemAlert } from '@/components/problem-alert';
 import { ScanBox } from '@/components/scan-box';
@@ -1184,6 +1185,15 @@ function DraftEditor(props: {
                       }}
                     />
                   ),
+                  returnPrice:
+                    locked || line.returnUnitPrice === undefined ? undefined : (
+                      <ReturnPriceInput
+                        key={line.returnUnitPrice ?? ''}
+                        label={t('inventory.issues.returnPriceLabel', { product: name })}
+                        value={line.returnUnitPrice}
+                        onSave={(returnUnitPrice) => saveLine(line.id, { returnUnitPrice })}
+                      />
+                    ),
                   qty: locked ? (
                     <span className="font-mono">{formatQty(line.enteredQty)}</span>
                   ) : (
@@ -1294,5 +1304,34 @@ function DraftEditor(props: {
         onClose={() => setConfirm(null)}
       />
     </DocumentWindow>
+  );
+}
+
+/**
+ * A supplier return's price per unit on its row (owner 2026-12-08): saved when the field is left
+ * or Enter is pressed and it changed; emptied, the price is cleared and the books take the cost.
+ */
+function ReturnPriceInput(props: {
+  label: string;
+  value: string | null;
+  onSave: (price: string | null) => void;
+}) {
+  const start = props.value === null ? '' : new Decimal(props.value).toString();
+  const [text, setText] = useState(start);
+  const save = () => {
+    if (text === start) return;
+    props.onSave(text === '' ? null : text);
+  };
+  return (
+    <MoneyInput
+      aria-label={props.label}
+      value={text}
+      onValueChange={setText}
+      onBlur={save}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') save();
+      }}
+      className="h-8 w-full min-w-0"
+    />
   );
 }

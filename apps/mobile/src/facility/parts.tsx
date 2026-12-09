@@ -1,6 +1,6 @@
 import { FACILITY_RATINGS, type FacilityRating } from '@tugeel/shared';
 import { Image } from 'expo-image';
-import { Clock3 } from 'lucide-react-native';
+import { Clock3, Play } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -12,6 +12,8 @@ import { ChoiceChip } from '../ui/controls';
 import { Pill, type Tone } from '../ui/staff-kit';
 import { Text } from '../ui/text';
 import { PhotoViewer } from './photo-viewer';
+import { megabytes } from './video-rules';
+import { VideoViewer } from './video-viewer';
 
 /** «Сайн» green, «Дунд» orange, «Муу» red, none yet grey. */
 export const RATING_TONE: Record<FacilityRating, Tone> = {
@@ -52,6 +54,8 @@ export function PhotoRow({
   const { server } = useSignedIn();
   const [viewing, setViewing] = useState(false);
   const uri = photo.url ? `${server}${photo.url}` : null;
+  const video = photo.media === 'VIDEO';
+  const caption = `${photo.checkDate} ${ubTime(photo.takenAt)} · ${photo.taskName} · ${photo.takenByName}`;
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
@@ -62,19 +66,29 @@ export function PhotoRow({
       {uri ? (
         <Pressable
           accessibilityRole="imagebutton"
-          accessibilityLabel={t('mobile.facility.viewer.open')}
+          accessibilityLabel={t(
+            video ? 'mobile.facility.shelf.play' : 'mobile.facility.viewer.open',
+          )}
           onPress={() => setViewing(true)}
         >
-          <Image
-            source={{ uri }}
-            style={styles.thumb}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-          />
+          {video ? (
+            <View style={[styles.thumb, styles.video]}>
+              <Play size={32} strokeWidth={2.2} color={colors.primaryForeground} />
+            </View>
+          ) : (
+            <Image
+              source={{ uri }}
+              style={styles.thumb}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+            />
+          )}
         </Pressable>
       ) : (
         <View style={[styles.thumb, styles.gone]}>
-          <Text style={type.caption}>{t('mobile.facility.photoGone')}</Text>
+          <Text style={type.caption}>
+            {t(video ? 'mobile.facility.shelf.videoGone' : 'mobile.facility.photoGone')}
+          </Text>
         </View>
       )}
       <View style={styles.text}>
@@ -83,7 +97,9 @@ export function PhotoRow({
           <Text style={[type.heading, tabular]}>{ubTime(photo.takenAt)}</Text>
         </View>
         <Text style={type.body} numberOfLines={1}>
-          {photo.taskName}
+          {video
+            ? t('mobile.facility.shelf.videoLabel', { size: megabytes(photo.sizeBytes) })
+            : photo.taskName}
         </Text>
         {showWho ? (
           <Text style={type.secondary} numberOfLines={1}>
@@ -112,11 +128,19 @@ export function PhotoRow({
           <RatingPill rating={photo.rating} />
         )}
       </View>
-      <PhotoViewer
-        uri={viewing ? uri : null}
-        caption={`${photo.checkDate} ${ubTime(photo.takenAt)} · ${photo.taskName} · ${photo.takenByName}`}
-        onClose={() => setViewing(false)}
-      />
+      {video ? (
+        <VideoViewer
+          uri={viewing ? uri : null}
+          caption={caption}
+          onClose={() => setViewing(false)}
+        />
+      ) : (
+        <PhotoViewer
+          uri={viewing ? uri : null}
+          caption={caption}
+          onClose={() => setViewing(false)}
+        />
+      )}
     </Pressable>
   );
 }
@@ -132,6 +156,7 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: colors.accent },
   thumb: { width: 84, height: 112, borderRadius: radii.control, backgroundColor: colors.fill },
   gone: { alignItems: 'center', justifyContent: 'center', padding: spacing.xs },
+  video: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.foreground },
   text: { flex: 1, gap: spacing.xs, alignItems: 'flex-start' },
   time: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   warn: { color: colors.warningText },

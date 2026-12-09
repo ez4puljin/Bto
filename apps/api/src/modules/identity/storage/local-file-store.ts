@@ -105,8 +105,9 @@ export class LocalFileStore {
     }
   }
 
-  read(visibility: Visibility, name: string): Readable {
-    return createReadStream(this.path(visibility, name));
+  /** The object's bytes; `range` (both ends included) reads a part of it. */
+  read(visibility: Visibility, name: string, range?: { start: number; end: number }): Readable {
+    return createReadStream(this.path(visibility, name), range);
   }
 
   async remove(visibility: Visibility, name: string): Promise<void> {

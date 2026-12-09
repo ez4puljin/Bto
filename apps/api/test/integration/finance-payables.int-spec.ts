@@ -912,6 +912,96 @@ describe('finance payables', () => {
     });
   });
 
+  it('prices a supplier return from the last receipt and lowers the payable by that price (owner 2026-12-08)', async () => {
+    const types = (await http().get('/api/v1/issues/expense-types').set(bearer(worker)).expect(200))
+      .body as { id: number; code: string | null }[];
+    const returned = types.find((type) => type.code === 'SUPPLIER_RETURN');
+    const shop = await supplier('Буцаалтын үнэ АП', true);
+    await billed(shop, [
+      { productUnitId: unitOf(water, 'PCS').id, enteredQty: '10', docAmount: '11000' },
+    ]);
+    const before = await balance(shop);
+    type Line = {
+      id: number;
+      returnUnitPrice: string | null;
+      returnAmount: string | null;
+      lastReceiptPrice: string | null;
+    };
+    const draft = (
+      await http()
+        .post('/api/v1/issues')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({
+          warehouseId: wh.id,
+          expenseTypeId: returned?.id,
+          recipient: { kind: 'SUPPLIER', supplierId: shop },
+          lines: [{ productUnitId: unitOf(water, 'PCS').id, enteredQty: '2' }],
+        })
+        .expect(201)
+    ).body as { id: number; lines: Line[] };
+    // The line starts from the supplier's last receipt price per piece, the hint beside it.
+    expect(draft.lines[0]).toMatchObject({
+      returnUnitPrice: '1100.00',
+      returnAmount: '2200.00',
+      lastReceiptPrice: '1100.00',
+    });
+    const lineId = draft.lines[0]?.id ?? 0;
+    const changed = (
+      await http()
+        .patch(`/api/v1/issue-lines/${lineId}`)
+        .set(bearer(admin))
+        .send({ returnUnitPrice: '1320' })
+        .expect(200)
+    ).body as { lines: Line[] };
+    expect(changed.lines[0]).toMatchObject({
+      returnUnitPrice: '1320.00',
+      returnAmount: '2640.00',
+      lastReceiptPrice: '1100.00',
+    });
+    const posted = (await postIssue(app, admin, draft.id)).body as { id: number };
+    const lines = await linesOf('SUPPLIER_RETURN', `${posted.id}:${wh.id}`);
+    // The payable falls by the typed price, VAT inside it; the stock leaves at its cost and the
+    // difference lands on the cost of sales; the entry balances.
+    expect(lines['310101']).toBe('2640.00');
+    expect(lines['130301']).toBe('-240.00');
+    const total = Object.values(lines).reduce((sum, amount) => sum + Number.parseFloat(amount), 0);
+    expect(total).toBeCloseTo(0, 2);
+    expect(Object.keys(lines).length).toBe(4);
+    const after = await balance(shop);
+    expect(Number.parseFloat(before.balance) - Number.parseFloat(after.balance)).toBeCloseTo(
+      2640,
+      2,
+    );
+  });
+
+  it('refuses a return price on an issue that is not a supplier return', async () => {
+    const types = (await http().get('/api/v1/issues/expense-types').set(bearer(worker)).expect(200))
+      .body as { id: number; code: string | null }[];
+    const other = types.find(
+      (type) => type.code !== 'SUPPLIER_RETURN' && type.code !== 'DAMAGE_CHARGE',
+    );
+    const draft = (
+      await http()
+        .post('/api/v1/issues')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({
+          warehouseId: wh.id,
+          expenseTypeId: other?.id,
+          recipient: { kind: 'OTHER', name: 'Хэн нэгэн' },
+          lines: [{ productUnitId: unitOf(water, 'PCS').id, enteredQty: '1' }],
+        })
+        .expect(201)
+    ).body as { lines: { id: number; returnUnitPrice: string | null }[] };
+    expect(draft.lines[0]?.returnUnitPrice).toBeNull();
+    await http()
+      .patch(`/api/v1/issue-lines/${draft.lines[0]?.id ?? 0}`)
+      .set(bearer(admin))
+      .send({ returnUnitPrice: '100' })
+      .expect(422);
+  });
+
   it('keeps the supplier’s party in step with its name', async () => {
     await http()
       .patch(`/api/v1/suppliers/${plainSupplier}`)

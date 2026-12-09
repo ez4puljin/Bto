@@ -23,6 +23,7 @@ import { SalesSettingsController } from './controllers/sales-settings.controller
 import { SalesAccessService } from './services/sales-access.service';
 import { SalesBoardsService } from './services/sales-boards.service';
 import { SalesOrderExportService } from './services/sales-order-export.service';
+import { SalesReprintService } from './services/sales-reprint.service';
 import { SalesOrderQueryService } from './services/sales-order-query.service';
 import { SalesEbarimtBuyerFlowService } from './services/sales-ebarimt-buyer-flow.service';
 import { SalesOrdersService } from './services/sales-orders.service';
@@ -60,6 +61,7 @@ import { SalesTransferCorrectionsService } from './services/sales-transfer-corre
     StaffAppAssortmentsService,
     SalesOrderQueryService,
     SalesOrderExportService,
+    SalesReprintService,
     SalesOrdersService,
     SalesPicksService,
     SalesBatchesService,
@@ -81,6 +83,7 @@ import { SalesTransferCorrectionsService } from './services/sales-transfer-corre
     StaffAppAssortmentsService,
     SalesOrderQueryService,
     SalesOrderExportService,
+    SalesReprintService,
     SalesOrdersService,
     SalesPicksService,
     SalesBatchesService,
