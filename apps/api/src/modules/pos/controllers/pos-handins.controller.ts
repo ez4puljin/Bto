@@ -75,6 +75,7 @@ function dayDto(day: HandinDay): HandinDayDto {
     ...day,
     salesTotal: money(day.salesTotal),
     sold: amounts(day.sold),
+    tillSold: amounts(day.tillSold),
     handedIn: maybe(day.handedIn),
     difference: maybe(day.difference),
     shifts: day.shifts.map((shift) => ({

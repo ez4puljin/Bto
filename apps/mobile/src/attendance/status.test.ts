@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { blockerOf, isWorkdayFlag, liveWorkedMinutes, nearestSite, nextKind } from './status';
+import {
+  blockerOf,
+  coordinateText,
+  isWorkdayFlag,
+  liveWorkedMinutes,
+  nearestSite,
+  nextKind,
+} from './status';
 
 const orgil = { id: 1, name: 'Оргил', lat: '49.634000', lng: '100.162000', radiusM: 150 };
 const shop = { id: 2, name: 'Супермаркет', lat: '49.640000', lng: '100.170000', radiusM: 100 };
@@ -64,5 +71,12 @@ describe('workdays and the month', () => {
     expect(isWorkdayFlag('1111110', '2026-10-31')).toBe(true);
     expect(isWorkdayFlag('1111110', '2026-11-01')).toBe(false);
     expect(isWorkdayFlag('1111100', '2026-10-31')).toBe(false);
+  });
+});
+
+describe('coordinateText', () => {
+  it('sends a browser’s fifteen-digit position in the server’s nine decimals at most', () => {
+    expect(coordinateText(49.63456789012345)).toBe('49.6345679');
+    expect(coordinateText(-100.1)).toBe('-100.1000000');
   });
 });

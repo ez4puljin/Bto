@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { describe, expect, it } from 'vitest';
@@ -421,6 +421,8 @@ describe('supermarket pages (ADR-0063 #8)', () => {
       salesCount: 2,
       salesTotal: '5200.00',
       sold: { CASH: '3600.00', TRANSFER: '0.00', CARD: '1600.00', CREDIT: '0.00' },
+      tillSold: { CASH: '3600.00', TRANSFER: '0.00', CARD: '1600.00', CREDIT: '0.00' },
+      sharedWith: [],
       handedIn: { CASH: '3000.00', TRANSFER: '0.00', CARD: null, CREDIT: '0.00' },
       difference: { CASH: '-600.00', TRANSFER: '0.00', CARD: null, CREDIT: '0.00' },
       cashConfirmed: false,
@@ -461,7 +463,15 @@ describe('supermarket pages (ADR-0063 #8)', () => {
         }),
       'PUT /api/v1/pos/handins/amount': () => new Response(null, { status: 204 }),
     });
-    renderApp('/pos/sales?from=2026-12-08&to=2026-12-08', fetchMock);
+    // Without a till: the totals only (owner 2026-12-09), no difference by kind.
+    const first = renderApp('/pos/sales?from=2026-12-08&to=2026-12-08', fetchMock);
+    const totalsOnly = within(await screen.findByRole('region', { name: mn.pos.handins.label }));
+    expect(await totalsOnly.findByText(mn.pos.handins.pickTill)).toBeInTheDocument();
+    expect(totalsOnly.getByText('5,200₮')).toBeInTheDocument();
+    expect(totalsOnly.queryByText('-600₮')).toBeNull();
+    await act(() =>
+      first.router.navigate(`/pos/sales?from=2026-12-08&to=2026-12-08&tillId=${TILL.id}`),
+    );
     const section = within(await screen.findByRole('region', { name: mn.pos.handins.label }));
     const handed = (kind: 'CASH' | 'CARD') =>
       section.getByRole('button', {

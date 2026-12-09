@@ -192,7 +192,15 @@ export function PosSalesPage() {
         />
       </FilterBar>
       <SalesTotals summary={summary.data} />
-      <HandinTiles from={from} to={to} tillId={tillId} cashierUserId={cashierUserId} />
+      <HandinTiles
+        from={from}
+        to={to}
+        tillId={tillId}
+        cashierUserId={cashierUserId}
+        cashierName={
+          (cashiers.data ?? []).find((cashier) => cashier.userId === cashierUserId)?.fullName
+        }
+      />
       <ProblemAlert problem={problemFromError(sales.error)} onRetry={sales.refetch} />
       <ProblemAlert problem={problemFromError(summary.error)} onRetry={summary.refetch} />
       <ListCard scroll>

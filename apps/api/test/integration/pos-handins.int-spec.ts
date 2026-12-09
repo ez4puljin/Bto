@@ -16,6 +16,8 @@ interface HandinDayJson {
   day: string;
   salesCount: number;
   sold: Amounts;
+  tillSold: Amounts;
+  sharedWith: string[];
   handedIn: Amounts;
   difference: Amounts;
   cashConfirmed: boolean;
@@ -92,6 +94,27 @@ describe('pos hand-ins (ADR-0310)', () => {
       salesCount: 1,
       sold: { CASH: '1300.00', CARD: '1300.00', TRANSFER: '0.00', CREDIT: '0.00' },
       handedIn: { CASH: null, CARD: null, TRANSFER: '0.00', CREDIT: '0.00' },
+    });
+    // A cashier's filter (owner 2026-12-09) counts that cashier's sales; alone at the till, the
+    // till-day's amounts are theirs too.
+    const mine = (
+      await accountant
+        .http()
+        .get('/api/v1/pos/handins')
+        .query({
+          from: store.today,
+          to: store.today,
+          tillId: store.till.id,
+          cashierUserId: store.cashierId,
+        })
+        .set(accountant.auth)
+        .expect(200)
+    ).body as HandinViewJson;
+    expect(mine.days[0]).toMatchObject({
+      salesCount: 1,
+      sold: { CASH: '1300.00', CARD: '1300.00' },
+      tillSold: { CASH: '1300.00', CARD: '1300.00' },
+      sharedWith: [],
     });
 
     // Closed 1000 short: counted 50300 with 50000 kept hands in 300.
