@@ -2,7 +2,7 @@ import { Decimal } from '@tugeel/shared/money';
 import { Check, ExternalLink } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
@@ -78,7 +78,6 @@ export function HandinTiles(props: {
   cashierName?: string | undefined;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const ok = within(props.from, props.to);
   const filter: HandinFilter | null = ok
     ? {
@@ -102,19 +101,7 @@ export function HandinTiles(props: {
     ? HANDIN_KINDS.reduce((sum, kind) => sum.plus(totals.handedIn[kind]), new Decimal(0))
     : null;
   const handedMissing = totals ? HANDIN_KINDS.some((kind) => totals.missing[kind] > 0) : false;
-  const onTile = (kind: HandinKind) => {
-    const only = days.length === 1 ? days[0] : undefined;
-    if (
-      kind === 'TRANSFER' &&
-      only &&
-      only.handedIn.TRANSFER === null &&
-      only.sharedWith.length === 0
-    ) {
-      void navigate(statementHref(only));
-      return;
-    }
-    setOpen(true);
-  };
+  const onTile = () => setOpen(true);
   const handedText = (kind: HandinKind) => {
     if (!totals) return '—';
     if (days.length > 0 && totals.missing[kind] === days.length) return null;
@@ -152,7 +139,7 @@ export function HandinTiles(props: {
               type="button"
               className={tile}
               aria-label={t('pos.handins.handedOf', { kind: t(`pos.handins.kinds.${kind}`) })}
-              onClick={() => onTile(kind)}
+              onClick={onTile}
             >
               <div className="text-[0.75rem] leading-tight text-muted-foreground">
                 {t('pos.handins.handedOf', { kind: t(`pos.handins.kinds.${kind}`) })}
@@ -195,7 +182,7 @@ export function HandinTiles(props: {
             type="button"
             className={tile}
             aria-label={t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
-            onClick={() => onTile(kind)}
+            onClick={onTile}
           >
             <div className="text-[0.75rem] leading-tight text-muted-foreground">
               {t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
@@ -324,18 +311,33 @@ function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: str
 
 function HandinRow({ day, kind }: { day: HandinDay; kind: HandinKind }) {
   const { t } = useTranslation();
-  const handed = day.handedIn[kind];
-  const shared = kind !== 'CASH' && day.sharedWith.length > 0;
+  // Under a cashier's filter on a day others worked the till too, the transfer, card and credit
+  // rows are the whole till's (they are typed and matched by till and day).
+  const whole = kind !== 'CASH' && day.sharedWith.length > 0;
+  const sold = whole ? day.tillSold[kind] : day.sold[kind];
+  const handed = whole ? day.tillHandedIn[kind] : day.handedIn[kind];
+  const difference = whole
+    ? handed === null
+      ? null
+      : new Decimal(handed).minus(sold).toFixed(2)
+    : day.difference[kind];
+  const provisional =
+    kind === 'TRANSFER' && handed !== null && day.transferLines === 0 && day.transferTyped !== null;
   return (
     <div className="grid gap-2 px-3 py-2 @container sm:grid-cols-[8rem_repeat(3,minmax(0,8rem))_minmax(0,1fr)] sm:items-center">
-      <div className="text-sm font-medium">{t(`pos.handins.kinds.${kind}`)}</div>
-      <Figure label={t('pos.handins.sold')} value={formatTugrik(day.sold[kind])} />
+      <div className="text-sm font-medium">
+        {t(`pos.handins.kinds.${kind}`)}
+        {whole ? (
+          <div className="text-[0.75rem] font-normal text-muted-foreground">
+            {t('pos.handins.wholeTill')}
+          </div>
+        ) : null}
+      </div>
+      <Figure label={t('pos.handins.sold')} value={formatTugrik(sold)} />
       <Figure
-        label={t('pos.handins.handed')}
+        label={provisional ? t('pos.handins.handedProvisional') : t('pos.handins.handed')}
         value={
-          shared ? (
-            '—'
-          ) : handed === null ? (
+          handed === null ? (
             <span className="text-warning">
               {kind === 'TRANSFER' ? t('pos.handins.notMatched') : t('pos.handins.notEntered')}
             </span>
@@ -344,16 +346,10 @@ function HandinRow({ day, kind }: { day: HandinDay; kind: HandinKind }) {
           )
         }
       />
-      <Figure
-        label={t('pos.handins.difference')}
-        value={<DifferenceText value={day.difference[kind]} />}
-      />
-      <div className="min-w-0">
-        {kind === 'CASH' ? <CashShifts day={day} /> : null}
-        {kind === 'TRANSFER' && !shared ? <TransferLink day={day} /> : null}
-        {(kind === 'CARD' || kind === 'CREDIT') && !shared ? (
-          <TypedAmount day={day} kind={kind} />
-        ) : null}
+      <Figure label={t('pos.handins.difference')} value={<DifferenceText value={difference} />} />
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {kind === 'CASH' ? <CashShifts day={day} /> : <TypedAmount day={day} kind={kind} />}
+        {kind === 'TRANSFER' ? <TransferLink day={day} /> : null}
       </div>
     </div>
   );
@@ -376,6 +372,9 @@ function TransferLink({ day }: { day: HandinDay }) {
         <span className="text-muted-foreground">
           {t('pos.handins.transferLines', { count: day.transferLines })}
         </span>
+      ) : null}
+      {day.transferLines > 0 && day.transferTyped !== null ? (
+        <span className="text-xs text-muted-foreground">{t('pos.handins.statementWins')}</span>
       ) : null}
       <Link
         to={statementHref(day)}
@@ -483,13 +482,24 @@ function CashShift({ shift }: { shift: HandinShift }) {
   );
 }
 
-function TypedAmount({ day, kind }: { day: HandinDay; kind: 'CARD' | 'CREDIT' }) {
+function TypedAmount({ day, kind }: { day: HandinDay; kind: 'CARD' | 'CREDIT' | 'TRANSFER' }) {
   const { t } = useTranslation();
   const canConfirm = useHasPermission('pos.handins.confirm');
   const mutations = useHandinMutations();
-  const confirmedBy = kind === 'CARD' ? day.cardConfirmedBy : day.creditConfirmedBy;
-  const confirmedAt = kind === 'CARD' ? day.cardConfirmedAt : day.creditConfirmedAt;
-  const typed = confirmedAt !== null ? day.handedIn[kind] : null;
+  const confirmedBy =
+    kind === 'CARD'
+      ? day.cardConfirmedBy
+      : kind === 'CREDIT'
+        ? day.creditConfirmedBy
+        : day.transferConfirmedBy;
+  const confirmedAt =
+    kind === 'CARD'
+      ? day.cardConfirmedAt
+      : kind === 'CREDIT'
+        ? day.creditConfirmedAt
+        : day.transferConfirmedAt;
+  const typed =
+    confirmedAt === null ? null : kind === 'TRANSFER' ? day.transferTyped : day.tillHandedIn[kind];
   const [amount, setAmount] = useState(typed ?? '');
   const valid = MONEY.test(amount);
   const stamp =

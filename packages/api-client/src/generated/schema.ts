@@ -28916,10 +28916,14 @@ export interface components {
             /** @description a cashier's filter: the till-day's other cashiers */
             sharedWith: string[];
             handedIn: components["schemas"]["PosHandinMaybeAmounts"];
+            tillHandedIn: components["schemas"]["PosHandinMaybeAmounts"];
             difference: components["schemas"]["PosHandinMaybeAmounts"];
             cashConfirmed: boolean;
             shifts: components["schemas"]["PosHandinShift"][];
             transferLines: number;
+            transferTyped: string | null;
+            transferConfirmedBy: string | null;
+            transferConfirmedAt: string | null;
             transferStatement: components["schemas"]["PosHandinStatement"] | null;
             transferMoneyAccountId: number | null;
             cardConfirmedBy: string | null;
@@ -28993,7 +28997,7 @@ export interface components {
             tillNames: components["schemas"]["PosHandinTillAccount"][];
         };
         /** @enum {string} */
-        PosHandinTypedKind: "CARD" | "CREDIT";
+        PosHandinTypedKind: "CARD" | "CREDIT" | "TRANSFER";
         PosHandinAmountRequest: {
             tillId: number;
             /** @example 2026-12-08 */

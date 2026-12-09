@@ -81,7 +81,7 @@ export function useHandinMutations() {
       mutationFn: async (body: {
         tillId: number;
         day: string;
-        kind: 'CARD' | 'CREDIT';
+        kind: 'CARD' | 'CREDIT' | 'TRANSFER';
         amount: string | null;
       }) => unwrap(await api.PUT('/api/v1/pos/handins/amount', { body })),
       onSuccess: done,

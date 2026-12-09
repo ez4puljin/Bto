@@ -1138,6 +1138,13 @@ export const posTillHandins = pgTable(
     creditAmount: money('credit_amount'),
     creditConfirmedBy: userRef('credit_confirmed_by'),
     creditConfirmedAt: timestamp('credit_confirmed_at', { withTimezone: true }),
+    /**
+     * The transfers the floor organiser typed before the bank statement came (0178, owner
+     * 2026-12-09): a provisional amount; the statement's lines marked with the till win over it.
+     */
+    transferAmount: money('transfer_amount'),
+    transferConfirmedBy: userRef('transfer_confirmed_by'),
+    transferConfirmedAt: timestamp('transfer_confirmed_at', { withTimezone: true }),
     note: text('note'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1152,6 +1159,10 @@ export const posTillHandins = pgTable(
     check(
       'pos_till_handins_credit',
       sql`(${t.creditAmount} IS NULL) = (${t.creditConfirmedAt} IS NULL) AND (${t.creditAmount} IS NULL OR ${t.creditAmount} >= 0)`,
+    ),
+    check(
+      'pos_till_handins_transfer',
+      sql`(${t.transferAmount} IS NULL) = (${t.transferConfirmedAt} IS NULL) AND (${t.transferAmount} IS NULL OR ${t.transferAmount} >= 0)`,
     ),
     check('pos_till_handins_note', sql`${textLength(t.note, POS_LIMITS.maxNote)}`),
   ],

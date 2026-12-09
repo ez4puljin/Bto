@@ -424,6 +424,7 @@ describe('supermarket pages (ADR-0063 #8)', () => {
       tillSold: { CASH: '3600.00', TRANSFER: '0.00', CARD: '1600.00', CREDIT: '0.00' },
       sharedWith: [],
       handedIn: { CASH: '3000.00', TRANSFER: '0.00', CARD: null, CREDIT: '0.00' },
+      tillHandedIn: { CASH: '3000.00', TRANSFER: '0.00', CARD: null, CREDIT: '0.00' },
       difference: { CASH: '-600.00', TRANSFER: '0.00', CARD: null, CREDIT: '0.00' },
       cashConfirmed: false,
       shifts: [
@@ -440,6 +441,9 @@ describe('supermarket pages (ADR-0063 #8)', () => {
         },
       ],
       transferLines: 0,
+      transferTyped: null,
+      transferConfirmedBy: null,
+      transferConfirmedAt: null,
       transferStatement: null,
       transferMoneyAccountId: null,
       cardConfirmedBy: null,

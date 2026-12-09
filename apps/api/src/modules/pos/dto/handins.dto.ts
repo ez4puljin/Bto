@@ -88,10 +88,14 @@ export class HandinDayDto {
   @ApiProperty({ type: [String], description: "a cashier's filter: the till-day's other cashiers" })
   sharedWith: string[];
   @ApiProperty({ type: HandinMaybeAmountsDto }) handedIn: HandinMaybeAmountsDto;
+  @ApiProperty({ type: HandinMaybeAmountsDto }) tillHandedIn: HandinMaybeAmountsDto;
   @ApiProperty({ type: HandinMaybeAmountsDto }) difference: HandinMaybeAmountsDto;
   @ApiProperty() cashConfirmed: boolean;
   @ApiProperty({ type: [HandinShiftDto] }) shifts: HandinShiftDto[];
   @ApiProperty() transferLines: number;
+  @ApiProperty({ type: String, nullable: true }) transferTyped: string | null;
+  @ApiProperty({ type: String, nullable: true }) transferConfirmedBy: string | null;
+  @ApiProperty({ type: String, nullable: true }) transferConfirmedAt: string | null;
   @ApiProperty({ type: HandinStatementDto, nullable: true })
   transferStatement: HandinStatementDto | null;
   @ApiProperty({ type: Number, nullable: true }) transferMoneyAccountId: number | null;
@@ -112,9 +116,9 @@ export class HandinViewDto {
 export class HandinAmountRequestDto {
   @ApiProperty() @IsInt() @Min(1) tillId: number;
   @ApiProperty({ example: '2026-12-08' }) @IsDateOnly() day: string;
-  @ApiProperty({ enum: ['CARD', 'CREDIT'], enumName: 'PosHandinTypedKind' })
-  @IsIn(['CARD', 'CREDIT'])
-  kind: 'CARD' | 'CREDIT';
+  @ApiProperty({ enum: ['CARD', 'CREDIT', 'TRANSFER'], enumName: 'PosHandinTypedKind' })
+  @IsIn(['CARD', 'CREDIT', 'TRANSFER'])
+  kind: 'CARD' | 'CREDIT' | 'TRANSFER';
   @ApiProperty({
     type: String,
     nullable: true,

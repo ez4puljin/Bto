@@ -77,6 +77,9 @@ function dayDto(day: HandinDay): HandinDayDto {
     sold: amounts(day.sold),
     tillSold: amounts(day.tillSold),
     handedIn: maybe(day.handedIn),
+    tillHandedIn: maybe(day.tillHandedIn),
+    transferTyped: day.transferTyped === null ? null : money(day.transferTyped),
+    transferConfirmedAt: day.transferConfirmedAt?.toISOString() ?? null,
     difference: maybe(day.difference),
     shifts: day.shifts.map((shift) => ({
       ...shift,
