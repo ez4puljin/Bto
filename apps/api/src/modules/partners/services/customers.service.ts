@@ -534,6 +534,33 @@ export class CustomersService implements OnModuleInit {
     return rows.map(toSummary);
   }
 
+  /**
+   * The supplier ↔ buyer-card links (ADR-0306) touching these customers or suppliers, so one
+   * partner's two cards read as one in a report: 120101 on the buyer card, 310101 on the supplier.
+   */
+  async partnerLinks(
+    customerIds: readonly number[],
+    supplierIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<{ customerId: number; supplierId: number }[]> {
+    if (customerIds.length === 0 && supplierIds.length === 0) return [];
+    const rows = await executor
+      .select({ customerId: customers.id, supplierId: customers.supplierId })
+      .from(customers)
+      .where(
+        and(
+          isNotNull(customers.supplierId),
+          or(
+            customerIds.length ? inArray(customers.id, [...customerIds]) : sql`false`,
+            supplierIds.length ? inArray(customers.supplierId, [...supplierIds]) : sql`false`,
+          ),
+        ),
+      );
+    return rows.flatMap((row) =>
+      row.supplierId === null ? [] : [{ customerId: row.customerId, supplierId: row.supplierId }],
+    );
+  }
+
   /** The ids of the customers in a group (a report filter, ADR-0133). */
   async idsInCategory(categoryId: number, executor: Db | Tx = this.db): Promise<number[]> {
     const rows = await executor
