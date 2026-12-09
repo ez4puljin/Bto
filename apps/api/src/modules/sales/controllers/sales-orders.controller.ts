@@ -45,11 +45,13 @@ import { type OrderDetail, SalesOrderQueryService } from '../services/sales-orde
 import { type OrderInput, SalesOrdersService } from '../services/sales-orders.service';
 import { type PickPart, SalesPicksService } from '../services/sales-picks.service';
 import { SalesEbarimtBuyerFlowService } from '../services/sales-ebarimt-buyer-flow.service';
+import { SalesReprintService } from '../services/sales-reprint.service';
 
 const READ = 'sales.orders.read';
 const MANAGE = 'sales.orders.manage';
 const PICK = 'sales.orders.pick';
 const LEAD = 'sales.orders.pickLead';
+const REPRINT = 'sales.orders.reprint';
 
 const partDto = (part: PickPart) => ({
   ...part,
@@ -233,6 +235,7 @@ export class SalesOrdersController {
     private readonly picks: SalesPicksService,
     private readonly exports: SalesOrderExportService,
     private readonly ebarimtBuyers: SalesEbarimtBuyerFlowService,
+    private readonly reprints: SalesReprintService,
   ) {}
 
   /**
@@ -568,6 +571,22 @@ export class SalesOrdersController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<SalesOrderDetailDto> {
     return toDetail(await this.orders.archive(ctx, id));
+  }
+
+  /**
+   * ADR-0313: any order's sales document again, at the quantities prepared for it now and its
+   * frozen prices; lines nothing was prepared for are left out. Reads only (and an audit row): no
+   * sale, no stock, no VAT receipt. 409 `REPRINT_NOTHING_PREPARED` when nothing is prepared.
+   */
+  @Post(':id/reprint')
+  @HttpCode(200)
+  @RequirePermission(REPRINT)
+  @ApiOkResponse({ type: SalesOrderDetailDto })
+  async reprint(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<SalesOrderDetailDto> {
+    return toDetail(await this.reprints.reprint(ctx, id));
   }
 
   @Post(':id/unarchive')
