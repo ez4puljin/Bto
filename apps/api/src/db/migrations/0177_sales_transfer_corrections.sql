@@ -21,6 +21,7 @@ CREATE TABLE "sales_transfer_corrections" (
 	CONSTRAINT "sales_transfer_corrections_moves" CHECK ("sales_transfer_corrections"."return_transfer_id" IS NOT NULL OR "sales_transfer_corrections"."extra_transfer_id" IS NOT NULL)
 );
 --> statement-breakpoint
+ALTER TABLE "sales_order_lines" DROP CONSTRAINT "sales_order_lines_picked";--> statement-breakpoint
 ALTER TABLE "sales_transfer_correction_lines" ADD CONSTRAINT "sales_transfer_correction_lines_correction_id_sales_transfer_corrections_id_fk" FOREIGN KEY ("correction_id") REFERENCES "public"."sales_transfer_corrections"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sales_transfer_correction_lines" ADD CONSTRAINT "sales_transfer_correction_lines_product_id_products_id_fk" FOREIGN KEY ("product_id") REFERENCES "public"."products"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sales_transfer_corrections" ADD CONSTRAINT "sales_transfer_corrections_order_id_sales_orders_id_fk" FOREIGN KEY ("order_id") REFERENCES "public"."sales_orders"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -31,6 +32,7 @@ ALTER TABLE "sales_transfer_corrections" ADD CONSTRAINT "sales_transfer_correcti
 CREATE INDEX "sales_transfer_correction_lines_product_idx" ON "sales_transfer_correction_lines" USING btree ("product_id");--> statement-breakpoint
 CREATE INDEX "sales_transfer_corrections_order_idx" ON "sales_transfer_corrections" USING btree ("order_id","id");--> statement-breakpoint
 CREATE INDEX "sales_transfer_corrections_transfer_idx" ON "sales_transfer_corrections" USING btree ("transfer_id");--> statement-breakpoint
+ALTER TABLE "sales_order_lines" ADD CONSTRAINT "sales_order_lines_picked" CHECK (("sales_order_lines"."qty_picked" IS NULL OR "sales_order_lines"."qty_picked" >= 0) AND ("sales_order_lines"."qty_delivered" IS NULL OR ("sales_order_lines"."qty_picked" IS NOT NULL AND "sales_order_lines"."qty_delivered" >= 0)));--> statement-breakpoint
 -- Written once, never changed or removed (ADR-0314).
 REVOKE UPDATE, DELETE, TRUNCATE ON "sales_transfer_corrections" FROM app;--> statement-breakpoint
 REVOKE UPDATE, DELETE, TRUNCATE ON "sales_transfer_correction_lines" FROM app;

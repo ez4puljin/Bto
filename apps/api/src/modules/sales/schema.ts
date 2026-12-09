@@ -267,9 +267,10 @@ export const salesOrderLines = pgTable(
       sql`${t.qtyApproved} >= 0 AND ${t.qtyBackordered} >= 0 AND ${t.qtyApproved} + ${t.qtyBackordered} <= ${t.qtyBase}`,
     ),
     // More may be picked than ordered (owner 2026-12-07, migration 0162).
+    // More may be delivered than picked: a transfer correction raises it (ADR-0314, migration 0177).
     check(
       'sales_order_lines_picked',
-      sql`(${t.qtyPicked} IS NULL OR ${t.qtyPicked} >= 0) AND (${t.qtyDelivered} IS NULL OR (${t.qtyPicked} IS NOT NULL AND ${t.qtyDelivered} >= 0 AND ${t.qtyDelivered} <= ${t.qtyPicked}))`,
+      sql`(${t.qtyPicked} IS NULL OR ${t.qtyPicked} >= 0) AND (${t.qtyDelivered} IS NULL OR (${t.qtyPicked} IS NOT NULL AND ${t.qtyDelivered} >= 0))`,
     ),
     check(
       'sales_order_lines_totals',

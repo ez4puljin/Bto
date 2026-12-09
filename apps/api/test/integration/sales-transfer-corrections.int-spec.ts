@@ -292,7 +292,14 @@ describe('sales transfer corrections', () => {
     if (!detail) throw new Error('the transferred order was not found');
     const original = detail.transfers[0];
     if (!original) throw new Error('the order has no transfer');
-    const shelfBag = await onHand(bag.id, wh.id, 'A-01-01');
+    const inWarehouse = async (productId: number) =>
+      (
+        await sql.query<{ on_hand: string }>(
+          `SELECT coalesce(sum(on_hand), 0)::text AS on_hand FROM bin_stock WHERE product_id = $1 AND warehouse_id = $2`,
+          [productId, wh.id],
+        )
+      ).rows[0]?.on_hand ?? '0';
+    const warehouseBag = await inWarehouse(bag.id);
     const shelfJuice = await onHand(juice.id, wh.id, 'A-01-01');
     const floorBag = await onHand(bag.id, store.id, 'SALESFLOOR');
     const floorJuice = await onHand(juice.id, store.id, 'SALESFLOOR');
@@ -345,13 +352,7 @@ describe('sales transfer corrections', () => {
     const plus = (value: string, delta: number) => (Number.parseFloat(value) + delta).toFixed(3);
     expect(await onHand(bag.id, store.id, 'SALESFLOOR')).toBe(plus(floorBag, -5));
     expect(await onHand(juice.id, store.id, 'SALESFLOOR')).toBe(plus(floorJuice, 2));
-    const bagInWarehouse = (
-      await sql.query<{ on_hand: string }>(
-        `SELECT sum(on_hand)::text AS on_hand FROM bin_stock WHERE product_id = $1 AND warehouse_id = $2`,
-        [bag.id, wh.id],
-      )
-    ).rows[0]?.on_hand;
-    expect(bagInWarehouse).toBe(plus(shelfBag, 5));
+    expect(await inWarehouse(bag.id)).toBe(plus(warehouseBag, 5));
     expect(await onHand(juice.id, wh.id, 'A-01-01')).toBe(plus(shelfJuice, -2));
 
     // The original push is untouched; the two new ones are received pushes that name it.

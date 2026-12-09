@@ -1,5 +1,5 @@
 {
-  "id": "87b926d8-5efc-4d0c-beea-52a149c34342",
+  "id": "872e131e-42f3-4dbd-bc6b-71475676f67f",
   "prevId": "8b098375-128b-4274-b155-f77012bcc4ed",
   "version": "7",
   "dialect": "postgresql",
@@ -44992,7 +44992,7 @@
         },
         "sales_order_lines_picked": {
           "name": "sales_order_lines_picked",
-          "value": "(\"sales_order_lines\".\"qty_picked\" IS NULL OR \"sales_order_lines\".\"qty_picked\" >= 0) AND (\"sales_order_lines\".\"qty_delivered\" IS NULL OR (\"sales_order_lines\".\"qty_picked\" IS NOT NULL AND \"sales_order_lines\".\"qty_delivered\" >= 0 AND \"sales_order_lines\".\"qty_delivered\" <= \"sales_order_lines\".\"qty_picked\"))"
+          "value": "(\"sales_order_lines\".\"qty_picked\" IS NULL OR \"sales_order_lines\".\"qty_picked\" >= 0) AND (\"sales_order_lines\".\"qty_delivered\" IS NULL OR (\"sales_order_lines\".\"qty_picked\" IS NOT NULL AND \"sales_order_lines\".\"qty_delivered\" >= 0))"
         },
         "sales_order_lines_totals": {
           "name": "sales_order_lines_totals",
