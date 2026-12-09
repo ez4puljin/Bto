@@ -60,44 +60,46 @@ export function TransferCorrectionsPage() {
   const order = found.data?.order ?? null;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div>
       <PageHeader
         title={t('transferCorrections.title')}
         description={t('transferCorrections.description')}
       />
-      <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
-        <label className="flex min-w-0 grow flex-col gap-1 text-sm sm:max-w-sm">
-          <span className="text-muted-foreground">{t('transferCorrections.number')}</span>
-          <Input
-            autoFocus
-            value={typed}
-            placeholder={t('transferCorrections.numberHint')}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-        </label>
-        <Button type="submit" disabled={typed.trim() === ''}>
-          <Search />
-          {t('transferCorrections.call')}
-        </Button>
-      </form>
-      <ProblemAlert problem={problemFromError(found.error)} onRetry={found.refetch} />
-      {number !== '' && found.isSuccess && order === null ? (
-        <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          {t('transferCorrections.notFound', { number })}
-        </p>
-      ) : null}
-      {order ? (
-        <CorrectionBody key={`${order.orderId}:${order.corrections.length}`} order={order} />
-      ) : null}
-      {number === '' ? (
-        <PanelSection title={t('transferCorrections.recent')}>
-          <ProblemAlert problem={problemFromError(recent.error)} onRetry={recent.refetch} />
-          {recent.data && recent.data.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t('transferCorrections.noRecent')}</p>
-          ) : null}
-          <HistoryList rows={recent.data ?? []} onOpen={call} />
-        </PanelSection>
-      ) : null}
+      <div className="flex flex-col gap-5">
+        <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
+          <label className="flex min-w-0 grow flex-col gap-1 text-sm sm:max-w-sm">
+            <span className="text-muted-foreground">{t('transferCorrections.number')}</span>
+            <Input
+              autoFocus
+              value={typed}
+              placeholder={t('transferCorrections.numberHint')}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </label>
+          <Button type="submit" disabled={typed.trim() === ''}>
+            <Search />
+            {t('transferCorrections.call')}
+          </Button>
+        </form>
+        <ProblemAlert problem={problemFromError(found.error)} onRetry={found.refetch} />
+        {number !== '' && found.isSuccess && order === null ? (
+          <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
+            {t('transferCorrections.notFound', { number })}
+          </p>
+        ) : null}
+        {order ? (
+          <CorrectionBody key={`${order.orderId}:${order.corrections.length}`} order={order} />
+        ) : null}
+        {number === '' ? (
+          <PanelSection title={t('transferCorrections.recent')}>
+            <ProblemAlert problem={problemFromError(recent.error)} onRetry={recent.refetch} />
+            {recent.data && recent.data.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t('transferCorrections.noRecent')}</p>
+            ) : null}
+            <HistoryList rows={recent.data ?? []} onOpen={call} />
+          </PanelSection>
+        ) : null}
+      </div>
     </div>
   );
 }
