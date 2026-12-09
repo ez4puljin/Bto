@@ -7,7 +7,7 @@ import { IdentityModule } from '../identity';
 import { InventoryModule } from '../inventory';
 import { PartnersModule } from '../partners';
 import { PricingModule } from '../pricing';
-import { SalesModule } from '../sales';
+import { DELIVERED_GOODS_USE, SalesModule } from '../sales';
 import {
   PosCashiersController,
   PosEdgeLinkController,
@@ -115,8 +115,13 @@ const SERVICES = [
     SalesModule,
     EbarimtModule,
   ],
-  providers: [...SERVICES, EdgeTokenGuard],
-  exports: SERVICES,
+  providers: [
+    ...SERVICES,
+    EdgeTokenGuard,
+    // ADR-0314: a posted conversion used its goods; a transfer correction never lowers them.
+    { provide: DELIVERED_GOODS_USE, useExisting: PosConversionsService },
+  ],
+  exports: [...SERVICES, DELIVERED_GOODS_USE],
 })
 export class PosModule {}
 

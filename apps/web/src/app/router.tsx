@@ -68,6 +68,7 @@ import { DocumentTemplatesPage } from '@/features/sales/document-templates-page'
 import { SalesSettingsPage } from '@/features/sales/settings-page';
 import { SalesWorkPage } from '@/features/sales/work-page';
 import { SegmentEditorPage, SegmentPage, SegmentsPage } from '@/features/segments/segment-pages';
+import { TransferCorrectionsPage } from '@/features/inventory/transfer-corrections-page';
 import { TransferPage, TransfersPage } from '@/features/inventory/transfers-pages';
 import { CustomerCreatePage } from '@/features/partners/customer-create-page';
 import { CustomerPage } from '@/features/partners/customer-page';
@@ -993,6 +994,16 @@ export const routes: RouteObject[] = [
           },
           { path: 'inventory/transfers', handle: { width: 'wide' }, element: <TransfersPage /> },
           { path: 'inventory/transfers/:id', handle: { width: 'wide' }, element: <TransferPage /> },
+          // «Хөдөлгөөний засвар» (ADR-0314).
+          {
+            path: 'inventory/transfer-corrections',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="sales.transfers.correct">
+                <TransferCorrectionsPage />
+              </RequirePermission>
+            ),
+          },
           { path: 'inventory/moves', handle: { width: 'wide' }, element: <BinMovesPage /> },
           {
             path: 'inventory/adjustments',

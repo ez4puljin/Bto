@@ -1,6 +1,6 @@
 {
-  "id": "49404ce6-099e-488f-ae08-651850daf774",
-  "prevId": "5b0e65f1-f93c-40ed-bd23-a6aedd03a3db",
+  "id": "872e131e-42f3-4dbd-bc6b-71475676f67f",
+  "prevId": "8b098375-128b-4274-b155-f77012bcc4ed",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -14376,6 +14376,20 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "media": {
+          "name": "media",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'IMAGE'"
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -14514,6 +14528,14 @@
         "facility_photos_kind": {
           "name": "facility_photos_kind",
           "value": "\"facility_photos\".\"kind\" IN ('CLEANING', 'SHELF', 'REVIEW')"
+        },
+        "facility_photos_media": {
+          "name": "facility_photos_media",
+          "value": "\"facility_photos\".\"media\" = 'IMAGE' OR (\"facility_photos\".\"media\" = 'VIDEO' AND \"facility_photos\".\"kind\" = 'SHELF')"
+        },
+        "facility_photos_size": {
+          "name": "facility_photos_size",
+          "value": "\"facility_photos\".\"size_bytes\" >= 0"
         },
         "facility_photos_task": {
           "name": "facility_photos_task",
@@ -20700,6 +20722,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "return_unit_price": {
+          "name": "return_unit_price",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "return_amount": {
+          "name": "return_amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -20854,6 +20888,10 @@
         "goods_issue_lines_sale": {
           "name": "goods_issue_lines_sale",
           "value": "(\"goods_issue_lines\".\"sale_unit_price\" IS NULL) = (\"goods_issue_lines\".\"sale_amount\" IS NULL)\n        AND (\"goods_issue_lines\".\"sale_unit_price\" IS NULL OR (\"goods_issue_lines\".\"sale_unit_price\" >= 0 AND \"goods_issue_lines\".\"sale_amount\" >= 0))"
+        },
+        "goods_issue_lines_return": {
+          "name": "goods_issue_lines_return",
+          "value": "(\"goods_issue_lines\".\"return_unit_price\" IS NULL) = (\"goods_issue_lines\".\"return_amount\" IS NULL)\n        AND (\"goods_issue_lines\".\"return_unit_price\" IS NULL OR (\"goods_issue_lines\".\"return_unit_price\" >= 0 AND \"goods_issue_lines\".\"return_amount\" >= 0))"
         },
         "goods_issue_lines_posted_bin": {
           "name": "goods_issue_lines_posted_bin",
@@ -31627,6 +31665,724 @@
         "pos_cashiers_failed": {
           "name": "pos_cashiers_failed",
           "value": "\"pos_cashiers\".\"failed_count\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pos_conversion_groups": {
+      "name": "pos_conversion_groups",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pos_conversion_groups_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "conversion_id": {
+          "name": "conversion_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "pos_conversion_groups_position": {
+          "name": "pos_conversion_groups_position",
+          "columns": [
+            {
+              "expression": "conversion_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pos_conversion_groups_conversion_id_pos_conversions_id_fk": {
+          "name": "pos_conversion_groups_conversion_id_pos_conversions_id_fk",
+          "tableFrom": "pos_conversion_groups",
+          "tableTo": "pos_conversions",
+          "columnsFrom": [
+            "conversion_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.pos_conversion_inputs": {
+      "name": "pos_conversion_inputs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pos_conversion_inputs_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "conversion_id": {
+          "name": "conversion_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_base": {
+          "name": "qty_base",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unit_cost": {
+          "name": "unit_cost",
+          "type": "numeric(14, 4)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "pos_conversion_inputs_product": {
+          "name": "pos_conversion_inputs_product",
+          "columns": [
+            {
+              "expression": "conversion_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pos_conversion_inputs_group_idx": {
+          "name": "pos_conversion_inputs_group_idx",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pos_conversion_inputs_conversion_id_pos_conversions_id_fk": {
+          "name": "pos_conversion_inputs_conversion_id_pos_conversions_id_fk",
+          "tableFrom": "pos_conversion_inputs",
+          "tableTo": "pos_conversions",
+          "columnsFrom": [
+            "conversion_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversion_inputs_group_id_pos_conversion_groups_id_fk": {
+          "name": "pos_conversion_inputs_group_id_pos_conversion_groups_id_fk",
+          "tableFrom": "pos_conversion_inputs",
+          "tableTo": "pos_conversion_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversion_inputs_product_id_products_id_fk": {
+          "name": "pos_conversion_inputs_product_id_products_id_fk",
+          "tableFrom": "pos_conversion_inputs",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pos_conversion_inputs_qty": {
+          "name": "pos_conversion_inputs_qty",
+          "value": "\"pos_conversion_inputs\".\"qty_base\" IS NULL OR \"pos_conversion_inputs\".\"qty_base\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pos_conversion_locations": {
+      "name": "pos_conversion_locations",
+      "schema": "",
+      "columns": {
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "pipeline_id": {
+          "name": "pipeline_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stage_id": {
+          "name": "stage_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "pos_conversion_locations_warehouse_id_warehouses_id_fk": {
+          "name": "pos_conversion_locations_warehouse_id_warehouses_id_fk",
+          "tableFrom": "pos_conversion_locations",
+          "tableTo": "warehouses",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversion_locations_pipeline_id_sales_pipelines_id_fk": {
+          "name": "pos_conversion_locations_pipeline_id_sales_pipelines_id_fk",
+          "tableFrom": "pos_conversion_locations",
+          "tableTo": "sales_pipelines",
+          "columnsFrom": [
+            "pipeline_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversion_locations_stage_id_sales_stages_id_fk": {
+          "name": "pos_conversion_locations_stage_id_sales_stages_id_fk",
+          "tableFrom": "pos_conversion_locations",
+          "tableTo": "sales_stages",
+          "columnsFrom": [
+            "stage_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversion_locations_customer_id_customers_id_fk": {
+          "name": "pos_conversion_locations_customer_id_customers_id_fk",
+          "tableFrom": "pos_conversion_locations",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversion_locations_updated_by_users_id_fk": {
+          "name": "pos_conversion_locations_updated_by_users_id_fk",
+          "tableFrom": "pos_conversion_locations",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.pos_conversion_outputs": {
+      "name": "pos_conversion_outputs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pos_conversion_outputs_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "conversion_id": {
+          "name": "conversion_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_base": {
+          "name": "qty_base",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_cost": {
+          "name": "unit_cost",
+          "type": "numeric(14, 4)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "pos_conversion_outputs_product": {
+          "name": "pos_conversion_outputs_product",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pos_conversion_outputs_conversion_idx": {
+          "name": "pos_conversion_outputs_conversion_idx",
+          "columns": [
+            {
+              "expression": "conversion_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pos_conversion_outputs_conversion_id_pos_conversions_id_fk": {
+          "name": "pos_conversion_outputs_conversion_id_pos_conversions_id_fk",
+          "tableFrom": "pos_conversion_outputs",
+          "tableTo": "pos_conversions",
+          "columnsFrom": [
+            "conversion_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversion_outputs_group_id_pos_conversion_groups_id_fk": {
+          "name": "pos_conversion_outputs_group_id_pos_conversion_groups_id_fk",
+          "tableFrom": "pos_conversion_outputs",
+          "tableTo": "pos_conversion_groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversion_outputs_product_id_products_id_fk": {
+          "name": "pos_conversion_outputs_product_id_products_id_fk",
+          "tableFrom": "pos_conversion_outputs",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pos_conversion_outputs_qty": {
+          "name": "pos_conversion_outputs_qty",
+          "value": "\"pos_conversion_outputs\".\"qty_base\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.pos_conversions": {
+      "name": "pos_conversions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "pos_conversions_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "number": {
+          "name": "number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sales_order_id": {
+          "name": "sales_order_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'OPEN'"
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "posted_by": {
+          "name": "posted_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "posted_at": {
+          "name": "posted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_by": {
+          "name": "cancelled_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "pos_conversions_sales_order": {
+          "name": "pos_conversions_sales_order",
+          "columns": [
+            {
+              "expression": "sales_order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pos_conversions_number": {
+          "name": "pos_conversions_number",
+          "columns": [
+            {
+              "expression": "number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "pos_conversions_list_idx": {
+          "name": "pos_conversions_list_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "pos_conversions_warehouse_id_warehouses_id_fk": {
+          "name": "pos_conversions_warehouse_id_warehouses_id_fk",
+          "tableFrom": "pos_conversions",
+          "tableTo": "warehouses",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversions_sales_order_id_sales_orders_id_fk": {
+          "name": "pos_conversions_sales_order_id_sales_orders_id_fk",
+          "tableFrom": "pos_conversions",
+          "tableTo": "sales_orders",
+          "columnsFrom": [
+            "sales_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversions_created_by_users_id_fk": {
+          "name": "pos_conversions_created_by_users_id_fk",
+          "tableFrom": "pos_conversions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversions_posted_by_users_id_fk": {
+          "name": "pos_conversions_posted_by_users_id_fk",
+          "tableFrom": "pos_conversions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "posted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_conversions_cancelled_by_users_id_fk": {
+          "name": "pos_conversions_cancelled_by_users_id_fk",
+          "tableFrom": "pos_conversions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "cancelled_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "pos_conversions_status": {
+          "name": "pos_conversions_status",
+          "value": "\"pos_conversions\".\"status\" IN ('OPEN', 'POSTED', 'CANCELLED')"
+        },
+        "pos_conversions_posted": {
+          "name": "pos_conversions_posted",
+          "value": "(\"pos_conversions\".\"status\" = 'POSTED') = (\"pos_conversions\".\"posted_at\" IS NOT NULL AND \"pos_conversions\".\"number\" IS NOT NULL)"
+        },
+        "pos_conversions_cancelled": {
+          "name": "pos_conversions_cancelled",
+          "value": "(\"pos_conversions\".\"status\" = 'CANCELLED') = (\"pos_conversions\".\"cancelled_at\" IS NOT NULL)"
+        },
+        "pos_conversions_note": {
+          "name": "pos_conversions_note",
+          "value": "\"pos_conversions\".\"note\" IS NULL OR length(\"pos_conversions\".\"note\") BETWEEN 1 AND 500"
         }
       },
       "isRLSEnabled": false
@@ -44236,7 +44992,7 @@
         },
         "sales_order_lines_picked": {
           "name": "sales_order_lines_picked",
-          "value": "(\"sales_order_lines\".\"qty_picked\" IS NULL OR \"sales_order_lines\".\"qty_picked\" >= 0) AND (\"sales_order_lines\".\"qty_delivered\" IS NULL OR (\"sales_order_lines\".\"qty_picked\" IS NOT NULL AND \"sales_order_lines\".\"qty_delivered\" >= 0 AND \"sales_order_lines\".\"qty_delivered\" <= \"sales_order_lines\".\"qty_picked\"))"
+          "value": "(\"sales_order_lines\".\"qty_picked\" IS NULL OR \"sales_order_lines\".\"qty_picked\" >= 0) AND (\"sales_order_lines\".\"qty_delivered\" IS NULL OR (\"sales_order_lines\".\"qty_picked\" IS NOT NULL AND \"sales_order_lines\".\"qty_delivered\" >= 0))"
         },
         "sales_order_lines_totals": {
           "name": "sales_order_lines_totals",
@@ -46085,6 +46841,302 @@
         "sales_stages_card_sort": {
           "name": "sales_stages_card_sort",
           "value": "\"sales_stages\".\"card_sort\" IN ('NEWEST', 'OLDEST', 'DELIVERY', 'TOTAL', 'WAITING')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sales_transfer_correction_lines": {
+      "name": "sales_transfer_correction_lines",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "sales_transfer_correction_lines_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "correction_id": {
+          "name": "correction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_before": {
+          "name": "qty_before",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_after": {
+          "name": "qty_after",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "sales_transfer_correction_lines_product_idx": {
+          "name": "sales_transfer_correction_lines_product_idx",
+          "columns": [
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_transfer_correction_lines_correction_id_sales_transfer_corrections_id_fk": {
+          "name": "sales_transfer_correction_lines_correction_id_sales_transfer_corrections_id_fk",
+          "tableFrom": "sales_transfer_correction_lines",
+          "tableTo": "sales_transfer_corrections",
+          "columnsFrom": [
+            "correction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_correction_lines_product_id_products_id_fk": {
+          "name": "sales_transfer_correction_lines_product_id_products_id_fk",
+          "tableFrom": "sales_transfer_correction_lines",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sales_transfer_correction_lines_key": {
+          "name": "sales_transfer_correction_lines_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "correction_id",
+            "product_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sales_transfer_correction_lines_qty": {
+          "name": "sales_transfer_correction_lines_qty",
+          "value": "\"sales_transfer_correction_lines\".\"qty_before\" >= 0 AND \"sales_transfer_correction_lines\".\"qty_after\" >= 0 AND \"sales_transfer_correction_lines\".\"qty_before\" <> \"sales_transfer_correction_lines\".\"qty_after\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sales_transfer_corrections": {
+      "name": "sales_transfer_corrections",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "sales_transfer_corrections_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "transfer_id": {
+          "name": "transfer_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "return_transfer_id": {
+          "name": "return_transfer_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "extra_transfer_id": {
+          "name": "extra_transfer_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sales_transfer_corrections_order_idx": {
+          "name": "sales_transfer_corrections_order_idx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sales_transfer_corrections_transfer_idx": {
+          "name": "sales_transfer_corrections_transfer_idx",
+          "columns": [
+            {
+              "expression": "transfer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_transfer_corrections_order_id_sales_orders_id_fk": {
+          "name": "sales_transfer_corrections_order_id_sales_orders_id_fk",
+          "tableFrom": "sales_transfer_corrections",
+          "tableTo": "sales_orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_corrections_transfer_id_transfers_id_fk": {
+          "name": "sales_transfer_corrections_transfer_id_transfers_id_fk",
+          "tableFrom": "sales_transfer_corrections",
+          "tableTo": "transfers",
+          "columnsFrom": [
+            "transfer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_corrections_return_transfer_id_transfers_id_fk": {
+          "name": "sales_transfer_corrections_return_transfer_id_transfers_id_fk",
+          "tableFrom": "sales_transfer_corrections",
+          "tableTo": "transfers",
+          "columnsFrom": [
+            "return_transfer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_corrections_extra_transfer_id_transfers_id_fk": {
+          "name": "sales_transfer_corrections_extra_transfer_id_transfers_id_fk",
+          "tableFrom": "sales_transfer_corrections",
+          "tableTo": "transfers",
+          "columnsFrom": [
+            "extra_transfer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_corrections_created_by_users_id_fk": {
+          "name": "sales_transfer_corrections_created_by_users_id_fk",
+          "tableFrom": "sales_transfer_corrections",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "sales_transfer_corrections_note": {
+          "name": "sales_transfer_corrections_note",
+          "value": "char_length(\"sales_transfer_corrections\".\"note\") BETWEEN 1 AND 300"
+        },
+        "sales_transfer_corrections_moves": {
+          "name": "sales_transfer_corrections_moves",
+          "value": "\"sales_transfer_corrections\".\"return_transfer_id\" IS NOT NULL OR \"sales_transfer_corrections\".\"extra_transfer_id\" IS NOT NULL"
         }
       },
       "isRLSEnabled": false
@@ -48909,7 +49961,7 @@
         },
         "stock_reservations_doc_type": {
           "name": "stock_reservations_doc_type",
-          "value": "\"stock_reservations\".\"doc_type\" IN ('GR', 'BM', 'TR', 'ADJ', 'ST', 'PK', 'TRIP', 'SO', 'POS', 'CN', 'GI')"
+          "value": "\"stock_reservations\".\"doc_type\" IN ('GR', 'BM', 'TR', 'ADJ', 'ST', 'PK', 'TRIP', 'SO', 'POS', 'CN', 'GI', 'CV')"
         },
         "stock_reservations_status": {
           "name": "stock_reservations_status",
@@ -50212,7 +51264,7 @@
           "name": "supplier_id",
           "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "status": {
           "name": "status",
@@ -50364,6 +51416,22 @@
           ],
           "isUnique": true,
           "where": "\"store_receivings\".\"batch_id\" IS NOT NULL AND \"store_receivings\".\"status\" = 'OPEN'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "store_receivings_batch_open_unassigned": {
+          "name": "store_receivings_batch_open_unassigned",
+          "columns": [
+            {
+              "expression": "batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"store_receivings\".\"batch_id\" IS NOT NULL AND \"store_receivings\".\"status\" = 'OPEN' AND \"store_receivings\".\"supplier_id\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -50543,6 +51611,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "store_receivings_supplier": {
+          "name": "store_receivings_supplier",
+          "value": "\"store_receivings\".\"supplier_id\" IS NOT NULL OR (\"store_receivings\".\"batch_id\" IS NOT NULL AND \"store_receivings\".\"status\" IN ('OPEN', 'CANCELLED'))"
+        },
         "store_receivings_status": {
           "name": "store_receivings_status",
           "value": "\"store_receivings\".\"status\" IN ('OPEN', 'SUBMITTED', 'APPROVED', 'CANCELLED')"

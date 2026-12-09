@@ -181,6 +181,19 @@ export class PosConversionsService {
     private readonly bins: BinsService,
   ) {}
 
+  /**
+   * `DeliveredGoodsUse` (sales' hook, ADR-0314): the goods of the order a POSTED conversion turned
+   * into other products, with that conversion's number.
+   */
+  async usedProducts(executor: Db | Tx, orderId: number): Promise<Map<number, string>> {
+    const rows = await executor
+      .select({ productId: posConversionInputs.productId, number: posConversions.number })
+      .from(posConversionInputs)
+      .innerJoin(posConversions, eq(posConversions.id, posConversionInputs.conversionId))
+      .where(and(eq(posConversions.salesOrderId, orderId), eq(posConversions.status, 'POSTED')));
+    return new Map(rows.map((row) => [row.productId, row.number ?? '']));
+  }
+
   // ------------------------------------------------------------------------------ settings
 
   async locations(): Promise<ConversionLocation[]> {

@@ -30948,6 +30948,157 @@
         ]
       }
     },
+    "/api/v1/sales-transfer-corrections": {
+      "get": {
+        "operationId": "SalesTransferCorrections_recent",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesTransferCorrectionHistory"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The latest corrections, newest first.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-corrections/find": {
+      "get": {
+        "operationId": "SalesTransferCorrections_find",
+        "parameters": [
+          {
+            "name": "number",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTransferCorrectionFound"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The transferred order of a document number, among the TRANSFER pipelines only.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-corrections/{orderId}": {
+      "post": {
+        "operationId": "SalesTransferCorrections_post",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesTransferCorrectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTransferCorrectionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Гүйлгээ хийх»: the changed quantities move as transfers of their own.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-batches/work": {
       "get": {
         "operationId": "SalesBatches_work",
@@ -64487,6 +64638,7 @@
           "sales.boards.manage",
           "sales.orders.pick",
           "sales.orders.pickLead",
+          "sales.transfers.correct",
           "sales.orders.moveAny",
           "sales.orders.party",
           "sales.orders.rep",
@@ -94437,6 +94589,284 @@
         "required": [
           "id",
           "fullName"
+        ]
+      },
+      "SalesTransferCorrectionHistoryLine": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "qtyBefore": {
+            "type": "string"
+          },
+          "qtyAfter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "qtyBefore",
+          "qtyAfter"
+        ]
+      },
+      "SalesTransferCorrectionHistory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "transferNumber": {
+            "type": "string"
+          },
+          "returnNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "The store back to the source"
+          },
+          "extraNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "The source to the store"
+          },
+          "note": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionHistoryLine"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "transferNumber",
+          "returnNumber",
+          "extraNumber",
+          "note",
+          "createdByName",
+          "createdAt",
+          "lines"
+        ]
+      },
+      "SalesTransferCorrectionLine": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "movedQty": {
+            "type": "string",
+            "description": "What the transfer itself moved, base units"
+          },
+          "qty": {
+            "type": "string",
+            "description": "What it holds now, with every correction"
+          },
+          "usedBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "The posted conversion that used the good: it cannot be lowered"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "movedQty",
+          "qty",
+          "usedBy"
+        ]
+      },
+      "SalesTransferCorrectionTransfer": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "sourceWarehouseId": {
+            "type": "number"
+          },
+          "sourceWarehouseName": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionLine"
+            }
+          }
+        },
+        "required": [
+          "transferId",
+          "number",
+          "sourceWarehouseId",
+          "sourceWarehouseName",
+          "receivedAt",
+          "lines"
+        ]
+      },
+      "SalesTransferCorrectionDetail": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "destWarehouseId": {
+            "type": "number"
+          },
+          "destWarehouseName": {
+            "type": "string"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionTransfer"
+            }
+          },
+          "corrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionHistory"
+            }
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "pipelineName",
+          "destWarehouseId",
+          "destWarehouseName",
+          "deliveredAt",
+          "transfers",
+          "corrections"
+        ]
+      },
+      "SalesTransferCorrectionFound": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "nullable": true,
+            "description": "Null: no transferred order of a transfer pipeline carries the number",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesTransferCorrectionDetail"
+              }
+            ]
+          }
+        },
+        "required": [
+          "order"
+        ]
+      },
+      "SalesTransferCorrectionRequestLine": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "expectedQty": {
+            "type": "string",
+            "description": "The quantity the window showed, base units"
+          },
+          "qty": {
+            "type": "string",
+            "description": "The corrected quantity, base units"
+          }
+        },
+        "required": [
+          "transferId",
+          "productId",
+          "expectedQty",
+          "qty"
+        ]
+      },
+      "SalesTransferCorrectionRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Why the transfer is corrected"
+          },
+          "lines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionRequestLine"
+            }
+          }
+        },
+        "required": [
+          "note",
+          "lines"
         ]
       },
       "SalesBatchWork": {
@@ -133080,6 +133510,8 @@
           "CONVERSION_LOCATION_MISSING",
           "CONVERSION_STATE_INVALID",
           "CONVERSION_GOODS_NOT_ARRIVED",
+          "TRANSFER_CORRECTION_STALE",
+          "TRANSFER_CORRECTION_CONVERTED",
           "POS_TOTALS_MISMATCH",
           "POS_TAX_MISMATCH",
           "POS_SHIFT_STATE_INVALID",

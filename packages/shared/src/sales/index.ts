@@ -307,6 +307,9 @@ export function renderOrderNumber(
   return formatOrderNumber(orderNumberPrefix(pattern, isoDate), digits, value);
 }
 
+/** «Хөдөлгөөний засвар» (ADR-0314): the note that says why a transfer is corrected. */
+export const TRANSFER_CORRECTION_LIMITS = { maxNote: 300, maxLines: 500 } as const;
+
 export const ORDER_LIMITS = {
   maxLines: 200,
   maxNote: 500,

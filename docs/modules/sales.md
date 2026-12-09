@@ -96,6 +96,8 @@ ADR-0217 (migration `0110_sales_free_qty`): `sales_order_lines.free_qty_base` an
 
 ADR-0179 (migration `0096_sales_loading`): `sales_order_loads` is a driver's loading of an order (`driver_id`, `loaded_at`, `from_stage_id` / `to_stage_id` when the card moved, `undone_at` / `undone_by` when taken back; one live row per order by a partial unique index; `REVOKE DELETE, TRUNCATE`). `sales_pipelines.loaded_stage_id` (composite FK to the pipeline's own stage) is the stage a loaded, sold order moves into; the migration set it on SALES pipelines with a no-action stage named «Ачигдсан…».
 
+ADR-0314 (migration `0177_sales_transfer_corrections`): `sales_transfer_corrections` is one correction of one of a transfer order's pushes (`order_id`, `transfer_id` the original, `return_transfer_id` the store back to the source, `extra_transfer_id` the source to the store, `note`, `created_by`), with `sales_transfer_correction_lines` (product, `qty_before`, `qty_after`, base units). Written once: UPDATE, DELETE and TRUNCATE are revoked from `app`.
+
 ## 3. Public API (`modules/sales/index.ts`)
 
 | Export | Use |
@@ -197,6 +199,7 @@ ADR-0179 (`SalesLoadingService`, the staff app's «Ачилт»): `GET /sales-lo
 
 ## 5. Rules worth knowing
 
+- **«Хөдөлгөөний засвар» (ADR-0314, `SalesTransferCorrectionsService`).** `GET /sales-transfer-corrections/find?number=` [`sales.transfers.correct`] finds a DELIVERED order of a TRANSFER pipeline by its own number, one of its transfers' or a correction's transfer's; `POST /sales-transfer-corrections/:orderId` (idempotent) posts the changed quantities: per original push a return push (store's SALESFLOOR → source) and an extra push (source shelf → store), noted with the original's number; the bins' lack is adjusted in as a SURPLUS first; `qty_delivered` follows; a good a POSTED conversion used (`DELIVERED_GOODS_USE`, bound by pos) is never lowered (`TRANSFER_CORRECTION_CONVERTED`); a changed quantity since the read refuses (`TRANSFER_CORRECTION_STALE`); `GET /sales-transfer-corrections` the latest thirty. Lock order: the order row FOR UPDATE, then stock as the picking takes it.
 - **The apps' stock (ADR-0173).** Both apps show one number per product, the home warehouse's available (sellable on hand less reserved), and only when that warehouse is ticked for the app on «Апп → Аппын бараа» (`ShopScope.countedWarehouseIds`, none ticked = all); otherwise 0, «Дууссан», `stockBlocked`, and both apps' order routes refuse it. `PUT /app-settings` takes `stockWarehouses { customer, staff }` and `customerStockDisplay`, both optional (left out = unchanged). The phones hear every change through `…/stock/live` within about a second of the commit.
 
 - **Rights (ADR-0057 #2).**
