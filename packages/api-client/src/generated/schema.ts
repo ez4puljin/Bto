@@ -30489,6 +30489,12 @@ export interface components {
             versionCode: number;
             /** @example 78500000 */
             sizeBytes: number;
+            /**
+             * @description The same APK on the store's LAN (ADR-0166, docs/modules/mobile.md §9): a phone that reaches it downloads from there, at
+             *     LAN speed; any other phone uses the public address. Null when the centre has no LAN address set.
+             * @example http://192.168.1.250/api/v1/app-releases/staff/apk/bto-staff-0.28.6-493000.apk
+             */
+            lanUrl: string | null;
         };
         AppReleaseLookup: {
             release: components["schemas"]["AppRelease"] | null;

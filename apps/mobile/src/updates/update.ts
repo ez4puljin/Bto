@@ -4,6 +4,8 @@ export interface AppRelease {
   version: string;
   versionCode: number;
   sizeBytes: number;
+  /** The same APK on the store's LAN (ADR-0166, docs/modules/mobile.md §9); null or absent when the server names none. */
+  lanUrl?: string | null;
 }
 
 /** `[major, minor, patch]` of a version like `0.28.0`; null for anything else. */
@@ -55,6 +57,32 @@ export function percentOf(written: number, total: number): number {
 /** The server's address of an app's APK. */
 export function apkUrlOf(server: string, variant: string): string {
   return `${server}/api/v1/app-releases/${variant}/apk`;
+}
+
+/**
+ * The LAN copy's server, whose GET /health tells whether this phone is on the store's Wi-Fi:
+ * «http://192.168.1.250/api/v1/…» → «http://192.168.1.250». Null for no copy or an odd address.
+ */
+export function lanHealthUrlOf(lanUrl: string | null | undefined): string | null {
+  const match = /^(https?:\/\/[^/?#]+)\/api\//i.exec(lanUrl ?? '');
+  return match ? `${match[1]}/health` : null;
+}
+
+/**
+ * Where an update is downloaded from, in order (ADR-0166, docs/modules/mobile.md §9): the store's LAN copy first when this
+ * phone reaches it (a 77 MB file in seconds instead of a minute and more over the store's internet
+ * line), then the public address, which also answers when the LAN copy breaks off.
+ */
+export function downloadSourcesOf(
+  server: string,
+  variant: string,
+  release: AppRelease,
+  lanReachable: boolean,
+): string[] {
+  const sources: string[] = [];
+  if (lanReachable && release.lanUrl) sources.push(release.lanUrl);
+  sources.push(apkUrlOf(server, variant));
+  return sources;
 }
 
 /** What a press of «Шинэчлэл шалгах» found (ADR-0174 #10). */

@@ -3,6 +3,7 @@ import { Controller, Get, Param, Req, Res } from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiOkResponse, ApiParam, ApiProduces, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Public } from '../../../common/auth/public.decorator';
+import { AppConfig } from '../../../common/config/app-config';
 import { AppError } from '../../../common/errors/app-error';
 import { AppReleaseLookupDto } from '../dto/app-releases.dto';
 import {
@@ -24,7 +25,14 @@ const variantOf = (value: string): AppReleaseVariant => {
 @ApiTags('app-releases')
 @Controller('app-releases')
 export class AppReleasesController {
-  constructor(private readonly releases: AppReleasesService) {}
+  private readonly lanOrigin: string | null;
+
+  constructor(
+    private readonly releases: AppReleasesService,
+    config: AppConfig,
+  ) {
+    this.lanOrigin = config.get('APP_RELEASE_LAN_ORIGIN')?.replace(/\/+$/, '') ?? null;
+  }
 
   @Public()
   @Get(':variant')
@@ -38,6 +46,9 @@ export class AppReleasesController {
             version: release.version,
             versionCode: release.versionCode,
             sizeBytes: release.sizeBytes,
+            lanUrl: this.lanOrigin
+              ? `${this.lanOrigin}/api/v1/app-releases/${variant}/apk/${release.fileName}`
+              : null,
           }
         : null,
     };

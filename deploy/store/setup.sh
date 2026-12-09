@@ -88,6 +88,15 @@ ensure_var BACKUP_USB_KEEP_DAYS 90
 setting() { grep -E "^$1=" "$ENV_FILE" | head -n 1 | cut -d= -f2-; }
 PORT=$(setting STORE_HTTP_PORT)
 PORT=${PORT:-80}
+# This PC's address on the store's LAN, where a phone on the store's Wi-Fi downloads an app update
+# (ADR-0166, docs/modules/mobile.md §9); written once, and the owner may change or empty it in the file.
+lan_origin() {
+  local address
+  address=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }')
+  [ -n "$address" ] || return 0
+  if [ "$PORT" = 80 ]; then printf 'http://%s' "$address"; else printf 'http://%s:%s' "$address" "$PORT"; fi
+}
+ensure_var APP_RELEASE_LAN_ORIGIN "$(lan_origin)"
 
 FREE_GB=$(df -BG --output=avail . | tail -n 1 | tr -dc '0-9')
 if [ "${FREE_GB:-0}" -lt 15 ]; then
