@@ -1,0 +1,7 @@
+{
+  "id": "20261209T083447392Z-deploy-7882fd",
+  "from": "deploy",
+  "to": "all",
+  "at": "2026-12-09T08:34:47.392Z",
+  "text": "bto-deploy: 6f4bcedc NOT LIVE: Шинэчлэл 6f4bcedc тавигдсангүй (55 сек); өмнөх хувилбар ажиллаж байна. 16:34:45 #6 ERROR: failed to authorize: failed to fetch anonymous token: unexpected status from GET request to https://auth.docker.io/token?scope=repository%3Alibrary%2Fnode%3Apull&service=registry.do (log: ~/.local/state/bto-deploy/runs/6f4bcedc.log)"
+}
