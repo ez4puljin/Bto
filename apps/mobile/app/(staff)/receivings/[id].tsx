@@ -245,7 +245,7 @@ export default function ReceivingScreen() {
   };
 
   const again = () => {
-    if (!data) return;
+    if (!data || data.supplierId === null) return;
     router.push(
       `/receivings/new?supplier=${data.supplierId}&name=${encodeURIComponent(data.supplierName)}&store=${data.warehouseId}`,
     );
@@ -268,7 +268,7 @@ export default function ReceivingScreen() {
           },
         ]
       : []),
-    ...(mayManage || mayApprove
+    ...((mayManage || mayApprove) && !inDay
       ? [{ label: t('mobile.receivings.again'), onPress: () => (setAsking(null), again()) }]
       : []),
   ];
@@ -293,7 +293,7 @@ export default function ReceivingScreen() {
   return (
     <Page edges={[]}>
       <StoreHeader
-        title={data.supplierName}
+        title={data.supplierId === null ? t('mobile.receivings.unassigned') : data.supplierName}
         subtitle={[
           t(`pos.receivings.statuses.${data.status}`),
           data.supplierDocNo,
@@ -345,6 +345,11 @@ export default function ReceivingScreen() {
         ) : null}
         <ProblemText problem={problem} />
 
+        {inDay && data.status === 'OPEN' && data.supplierId === null ? (
+          <Notice icon={TriangleAlert} tone="warn">
+            {t('mobile.receivings.unassignedHint')}
+          </Notice>
+        ) : null}
         {data.batchId != null && data.status === 'OPEN' && !mayApprove ? (
           <Notice icon={TriangleAlert} tone="info">
             {t('mobile.receivings.dayHint')}
@@ -475,7 +480,7 @@ export default function ReceivingScreen() {
         )}
       </ScrollView>
 
-      {data.batchId != null && data.status === 'OPEN' && mayApprove ? (
+      {data.batchId != null && data.status === 'OPEN' && mayApprove && data.supplierId !== null ? (
         <FooterBar>
           <PillButton
             title={t('pos.receivingDays.match')}
@@ -549,6 +554,18 @@ export default function ReceivingScreen() {
         }
         footer={
           <View style={styles.sheetButtons}>
+            {inDay && data.status === 'OPEN' && editing?.lineId != null ? (
+              <PillButton
+                title={t('mobile.receivings.moveLine')}
+                variant="soft"
+                style={styles.fill}
+                onPress={() => {
+                  const lineId = editing.lineId;
+                  setEditing(null);
+                  router.push(`/receivings/new?day=${data.batchId}&moveLine=${lineId}`);
+                }}
+              />
+            ) : null}
             {editing?.lineId !== null && editing?.lineId !== undefined ? (
               <PillButton
                 title={t('mobile.receivings.remove')}

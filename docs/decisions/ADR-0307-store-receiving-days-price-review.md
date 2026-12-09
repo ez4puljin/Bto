@@ -25,3 +25,9 @@ ADR-0272 lets one seller write one supplier's delivery note in the staff app, su
 
 - ADR-0272's single notes stay as they were (photo, submit, return) for notes outside a day.
 - Prices no longer fall by themselves; the price clerk must work the review list.
+
+## Amendment 2026-12-09 (owner «Одоо болохоор хүлээн авалт руу ороод нийлүүлэгч сонгож байгаа нь буруу байна. Уншсан бараанууд нь автоматаар нийлүүлэгчээр ангилагдаад явна»)
+
+- #2 changes: the seller does not choose a supplier. In the staff app the day itself is the scan screen; `POST /store-receiving-batches/:id/lines` puts the line under the supplier the product is already under in this day, else its main (active) supplier, else the day's «Нийлүүлэгч тодорхойгүй» goods: a store receiving with `supplier_id` NULL (migration 0173; at most one OPEN per day; only a day's receiving may lack a supplier, and it cannot be matched, `STORE_RECEIVING_NO_SUPPLIER`).
+- A line of an OPEN supplier moves to another supplier (`POST /store-receiving-batches/:id/lines/:lineId/move`, sellers and the organizer, app and web); a product with no supplier links at all gets the chosen one as its main supplier, so its next delivery groups by itself. A move is not a correction.
+

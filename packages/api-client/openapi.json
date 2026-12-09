@@ -14789,6 +14789,126 @@
         ]
       }
     },
+    "/api/v1/store-receiving-batches/{id}/lines": {
+      "post": {
+        "operationId": "StoreReceivingBatches_scanLine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutStoreReceivingLineDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchScan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A seller scans a product straight into the day: the line goes to the product's supplier (the\none it is already under in this day, else its main supplier, else «Нийлүүлэгч тодорхойгүй»).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/lines/{lineId}/move": {
+      "post": {
+        "operationId": "StoreReceivingBatches_moveLine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveStoreReceivingLineDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchScan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Moves a line of the day to another supplier.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/store-receiving-batches/{id}/close": {
       "post": {
         "operationId": "StoreReceivingBatches_close",
@@ -76481,7 +76601,9 @@
             "type": "string"
           },
           "supplierId": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "Null: a day's goods without a supplier"
           },
           "supplierName": {
             "type": "string"
@@ -76719,7 +76841,9 @@
             "type": "string"
           },
           "supplierId": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "Null: a day's goods without a supplier"
           },
           "supplierName": {
             "type": "string"
@@ -77109,7 +77233,9 @@
             "type": "number"
           },
           "supplierId": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "Null: goods without a supplier yet"
           },
           "supplierName": {
             "type": "string"
@@ -77180,6 +77306,41 @@
           "receiptNumber"
         ]
       },
+      "StoreReceivingBatchLine": {
+        "type": "object",
+        "properties": {
+          "receivingId": {
+            "type": "number"
+          },
+          "lineId": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "productUnitId": {
+            "type": "number"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "enteredQty": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "receivingId",
+          "lineId",
+          "productId",
+          "productUnitId",
+          "unitName",
+          "enteredQty",
+          "unitPrice"
+        ]
+      },
       "StoreReceivingBatchDetail": {
         "type": "object",
         "properties": {
@@ -77238,6 +77399,13 @@
             "items": {
               "$ref": "#/components/schemas/StoreReceivingBatchSupplier"
             }
+          },
+          "lines": {
+            "description": "The OPEN suppliers' lines",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingBatchLine"
+            }
           }
         },
         "required": [
@@ -77254,7 +77422,8 @@
           "matchedCount",
           "lineCount",
           "totalAmount",
-          "suppliers"
+          "suppliers",
+          "lines"
         ]
       },
       "CreateStoreReceivingBatchDto": {
@@ -77304,6 +77473,39 @@
         },
         "required": [
           "receivingId"
+        ]
+      },
+      "StoreReceivingBatchScan": {
+        "type": "object",
+        "properties": {
+          "receivingId": {
+            "type": "number"
+          },
+          "supplierId": {
+            "type": "number",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string",
+            "description": "Empty when the product has no supplier yet"
+          }
+        },
+        "required": [
+          "receivingId",
+          "supplierId",
+          "supplierName"
+        ]
+      },
+      "MoveStoreReceivingLineDto": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "supplierId"
         ]
       },
       "TransferRequestContext": {
@@ -132368,6 +132570,7 @@
           "STORE_RECEIVING_PHOTO_MISSING",
           "STORE_RECEIVING_BATCH_STATUS",
           "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS",
+          "STORE_RECEIVING_NO_SUPPLIER",
           "PRICE_REVIEW_STALE",
           "RECEIPT_NOTE_QTY_MISMATCH",
           "RECEIPT_NOTHING_ARRIVED",

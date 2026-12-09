@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { type AppProblem, problemFrom } from '../../../src/api/problem';
 import {
+  useDayLineWrites,
   useOpenDaySupplier,
   useReceivingSuppliers,
   useStoreReceivingContext,
@@ -19,6 +20,7 @@ import { Page } from '../../../src/ui/layout';
 import { FooterBar } from '../../../src/ui/staff-kit';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { Text, TextInput } from '../../../src/ui/text';
+import { useToast } from '../../../src/ui/toast';
 
 interface Chosen {
   id: number;
@@ -40,9 +42,14 @@ export default function NewReceivingScreen() {
     name?: string;
     store?: string;
     day?: string;
+    /** A line of the day to move to the supplier picked (owner 2026-12-09). */
+    moveLine?: string;
   }>();
   const dayId = params.day ? Number.parseInt(params.day, 10) : null;
+  const moveLineId = params.moveLine ? Number.parseInt(params.moveLine, 10) : null;
   const openDaySupplier = useOpenDaySupplier();
+  const { move } = useDayLineWrites();
+  const toast = useToast();
   const context = useStoreReceivingContext();
   const stores = useMemo(() => context.data?.storeWarehouses ?? [], [context.data]);
   const [storeId, setStoreId] = useState<number | null>(
@@ -93,6 +100,16 @@ export default function NewReceivingScreen() {
       return;
     }
     setProblem(null);
+    if (moveLineId !== null) {
+      try {
+        await move.mutateAsync({ dayId, lineId: moveLineId, supplierId: chosen.id });
+        toast.show({ message: t('mobile.receivings.movedTo', { supplier: chosen.name }) });
+        router.back();
+      } catch (error) {
+        setProblem(problemFrom(error));
+      }
+      return;
+    }
     try {
       const opened = await openDaySupplier.mutateAsync({ dayId, supplierId: chosen.id });
       router.replace(`/receivings/${opened.receivingId}`);
@@ -104,7 +121,13 @@ export default function NewReceivingScreen() {
   return (
     <Page edges={[]}>
       <StoreHeader
-        title={dayId === null ? t('mobile.receivings.newNote') : t('mobile.receivings.daySupplier')}
+        title={
+          moveLineId !== null
+            ? t('mobile.receivings.moveTitle')
+            : dayId === null
+              ? t('mobile.receivings.newNote')
+              : t('mobile.receivings.daySupplier')
+        }
         subtitle={stores.length === 1 ? (stores[0]?.name ?? null) : null}
         onBack={() => router.back()}
       />
@@ -168,7 +191,7 @@ export default function NewReceivingScreen() {
                 {index > 0 ? <Separator /> : null}
                 <Pressable
                   accessibilityRole="button"
-                  disabled={openDaySupplier.isPending}
+                  disabled={openDaySupplier.isPending || move.isPending}
                   onPress={() => void pick({ id: item.id, name: item.name })}
                   style={({ pressed }) => [styles.row, pressed && styles.pressed]}
                 >

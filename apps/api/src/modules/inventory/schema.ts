@@ -601,9 +601,11 @@ export const storeReceivings = pgTable(
     warehouseId: ref('warehouse_id')
       .notNull()
       .references(() => warehouses.id),
-    supplierId: ref('supplier_id')
-      .notNull()
-      .references(() => suppliers.id),
+    /**
+     * Null only in a day's receiving (ADR-0307 as amended 2026-12-09): the goods scanned whose
+     * product has no main supplier wait there until someone moves them to a supplier.
+     */
+    supplierId: ref('supplier_id').references(() => suppliers.id),
     status: text('status', { enum: STORE_RECEIVING_STATUSES }).notNull().default('OPEN'),
     /** The supplier's delivery note (падаан) number, when it has one. */
     supplierDocNo: text('supplier_doc_no'),
@@ -636,6 +638,13 @@ export const storeReceivings = pgTable(
     uniqueIndex('store_receivings_batch_open_supplier')
       .on(t.batchId, t.supplierId)
       .where(sql`${t.batchId} IS NOT NULL AND ${t.status} = 'OPEN'`),
+    uniqueIndex('store_receivings_batch_open_unassigned')
+      .on(t.batchId)
+      .where(sql`${t.batchId} IS NOT NULL AND ${t.status} = 'OPEN' AND ${t.supplierId} IS NULL`),
+    check(
+      'store_receivings_supplier',
+      sql`${t.supplierId} IS NOT NULL OR (${t.batchId} IS NOT NULL AND ${t.status} IN ('OPEN', 'CANCELLED'))`,
+    ),
     index('store_receivings_warehouse_idx').on(t.warehouseId, t.status, t.id),
     index('store_receivings_supplier_idx').on(t.supplierId, t.id),
     uniqueIndex('store_receivings_receipt_key')

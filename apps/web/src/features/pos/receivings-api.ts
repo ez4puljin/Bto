@@ -120,6 +120,25 @@ export function useStoreReceivingMutations() {
         ),
       onSuccess: done,
     }),
+    /** Moves a line of the day to another supplier (owner 2026-12-09). */
+    move: useMutation({
+      mutationFn: async ({
+        id,
+        lineId,
+        supplierId,
+      }: {
+        id: number;
+        lineId: number;
+        supplierId: number;
+      }) =>
+        unwrap(
+          await api.POST('/api/v1/store-receiving-batches/{id}/lines/{lineId}/move', {
+            params: { path: { id, lineId } },
+            body: { supplierId },
+          }),
+        ),
+      onSuccess: done,
+    }),
   };
 }
 

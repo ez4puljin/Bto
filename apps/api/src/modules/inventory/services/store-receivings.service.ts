@@ -117,7 +117,8 @@ export interface StoreReceivingSummary {
   id: number;
   warehouseId: number;
   warehouseName: string;
-  supplierId: number;
+  /** Null: the day's goods whose supplier is not known yet (ADR-0307). */
+  supplierId: number | null;
   supplierName: string;
   status: StoreReceivingStatus;
   supplierDocNo: string | null;
@@ -370,79 +371,90 @@ export class StoreReceivingsService implements OnModuleInit {
     id: number,
     input: StoreReceivingLineInput,
   ): Promise<StoreReceivingDetail> {
-    if (!input.qty.gt(0)) throw invalid('qty', 'positive', 'the quantity must be above zero');
-    if (input.unitPrice.isNegative() || input.unitPrice.decimalPlaces() > 2) {
-      throw invalid('unitPrice', 'money', 'a non-negative amount with at most two decimals');
-    }
+    checkLineInput(input);
     return inTransaction(this.db, async (tx) => {
-      const row = await this.lockEditable(tx, ctx, id);
-      if (row.batchId !== null) await this.assertBatchOpen(tx, row.batchId);
-      const converted = await this.units.toBase(input.productUnitId, input.qty, tx);
-      const values = {
-        productUnitId: converted.unitId,
-        enteredQty: input.qty,
-        factorSnapshot: converted.factorSnapshot,
-        qtyBase: converted.qtyBase,
-        unitPrice: input.unitPrice,
-        amount: input.unitPrice.times(input.qty).toDecimalPlaces(2),
-      };
-      const [existing] = await tx
-        .select()
-        .from(storeReceivingLines)
-        .where(
-          and(
-            eq(storeReceivingLines.receivingId, id),
-            eq(storeReceivingLines.productId, converted.productId),
-          ),
-        );
-      if (existing) {
-        const changed =
-          existing.productUnitId !== values.productUnitId ||
-          !existing.enteredQty.eq(values.enteredQty) ||
-          !existing.unitPrice.eq(values.unitPrice);
-        const corrected = changed && this.isCorrection(ctx, existing);
-        if (corrected) {
-          await tx.insert(storeReceivingLineCorrections).values({
-            receivingId: id,
-            lineId: existing.id,
-            productId: existing.productId,
-            kind: 'CHANGE',
-            enteredBy: existing.enteredBy,
-            correctedBy: actorUserId(ctx),
-            beforeQty: existing.enteredQty,
-            beforeUnitPrice: existing.unitPrice,
-            afterQty: values.enteredQty,
-            afterUnitPrice: values.unitPrice,
-          });
-        }
-        await tx
-          .update(storeReceivingLines)
-          .set({
-            ...values,
-            ...(corrected
-              ? { correctionCount: sql`${storeReceivingLines.correctionCount} + 1` }
-              : {}),
-            updatedAt: sql`now()`,
-          })
-          .where(eq(storeReceivingLines.id, existing.id));
-      } else {
-        const [{ lines } = { lines: 0 }] = await tx
-          .select({ lines: count() })
-          .from(storeReceivingLines)
-          .where(eq(storeReceivingLines.receivingId, id));
-        if (lines >= MAX_STORE_RECEIVING_LINES) {
-          throw invalid('lines', 'tooMany', `at most ${MAX_STORE_RECEIVING_LINES} products`);
-        }
-        await tx.insert(storeReceivingLines).values({
-          receivingId: id,
-          productId: converted.productId,
-          ...values,
-          enteredBy: actorUserId(ctx),
-        });
-      }
-      await this.touch(tx, id);
+      await this.putLineInTx(tx, ctx, id, input);
       return this.get(ctx, id, tx);
     });
+  }
+
+  /**
+   * `putLine` inside the caller's transaction (the day's scan, ADR-0307, puts the line into the
+   * supplier the product belongs to); the quantity and price are checked by the caller.
+   */
+  async putLineInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    input: StoreReceivingLineInput,
+  ): Promise<void> {
+    checkLineInput(input);
+    const row = await this.lockEditable(tx, ctx, id);
+    if (row.batchId !== null) await this.assertBatchOpen(tx, row.batchId);
+    const converted = await this.units.toBase(input.productUnitId, input.qty, tx);
+    const values = {
+      productUnitId: converted.unitId,
+      enteredQty: input.qty,
+      factorSnapshot: converted.factorSnapshot,
+      qtyBase: converted.qtyBase,
+      unitPrice: input.unitPrice,
+      amount: input.unitPrice.times(input.qty).toDecimalPlaces(2),
+    };
+    const [existing] = await tx
+      .select()
+      .from(storeReceivingLines)
+      .where(
+        and(
+          eq(storeReceivingLines.receivingId, id),
+          eq(storeReceivingLines.productId, converted.productId),
+        ),
+      );
+    if (existing) {
+      const changed =
+        existing.productUnitId !== values.productUnitId ||
+        !existing.enteredQty.eq(values.enteredQty) ||
+        !existing.unitPrice.eq(values.unitPrice);
+      const corrected = changed && this.isCorrection(ctx, existing);
+      if (corrected) {
+        await tx.insert(storeReceivingLineCorrections).values({
+          receivingId: id,
+          lineId: existing.id,
+          productId: existing.productId,
+          kind: 'CHANGE',
+          enteredBy: existing.enteredBy,
+          correctedBy: actorUserId(ctx),
+          beforeQty: existing.enteredQty,
+          beforeUnitPrice: existing.unitPrice,
+          afterQty: values.enteredQty,
+          afterUnitPrice: values.unitPrice,
+        });
+      }
+      await tx
+        .update(storeReceivingLines)
+        .set({
+          ...values,
+          ...(corrected
+            ? { correctionCount: sql`${storeReceivingLines.correctionCount} + 1` }
+            : {}),
+          updatedAt: sql`now()`,
+        })
+        .where(eq(storeReceivingLines.id, existing.id));
+    } else {
+      const [{ lines } = { lines: 0 }] = await tx
+        .select({ lines: count() })
+        .from(storeReceivingLines)
+        .where(eq(storeReceivingLines.receivingId, id));
+      if (lines >= MAX_STORE_RECEIVING_LINES) {
+        throw invalid('lines', 'tooMany', `at most ${MAX_STORE_RECEIVING_LINES} products`);
+      }
+      await tx.insert(storeReceivingLines).values({
+        receivingId: id,
+        productId: converted.productId,
+        ...values,
+        enteredBy: actorUserId(ctx),
+      });
+    }
+    await this.touch(tx, id);
   }
 
   async deleteLine(ctx: AuthContext, id: number, lineId: number): Promise<StoreReceivingDetail> {
@@ -572,6 +584,9 @@ export class StoreReceivingsService implements OnModuleInit {
       if (lines.length === 0) throw invalid('lines', 'empty', 'a receiving needs a product');
       // Compared before the receipt exists, so the previous price is never its own.
       const described = await this.describeLines(tx, row, lines, null);
+      if (row.supplierId === null) {
+        throw new AppError('STORE_RECEIVING_NO_SUPPLIER', `store receiving ${id} has no supplier`);
+      }
       const supplier = (await this.suppliers.getMany([row.supplierId], tx))[0];
       const receipt = await this.receipts.createStoreReceiptInTx(tx, ctx, {
         supplierId: row.supplierId,
@@ -861,9 +876,12 @@ export class StoreReceivingsService implements OnModuleInit {
           ).map((row) => [row.id, row.number]),
     );
     const suppliers = new Map(
-      (await this.suppliers.getMany([...new Set(rows.map((row) => row.supplierId))], executor)).map(
-        (supplier) => [supplier.id, supplier.name],
-      ),
+      (
+        await this.suppliers.getMany(
+          [...new Set(rows.flatMap((row) => (row.supplierId === null ? [] : [row.supplierId])))],
+          executor,
+        )
+      ).map((supplier) => [supplier.id, supplier.name]),
     );
     const warehouseNames = new Map<number, string>();
     for (const warehouseId of new Set(rows.map((row) => row.warehouseId))) {
@@ -884,7 +902,7 @@ export class StoreReceivingsService implements OnModuleInit {
         warehouseId: row.warehouseId,
         warehouseName: warehouseNames.get(row.warehouseId) ?? '',
         supplierId: row.supplierId,
-        supplierName: suppliers.get(row.supplierId) ?? '',
+        supplierName: row.supplierId === null ? '' : (suppliers.get(row.supplierId) ?? ''),
         status: row.status,
         supplierDocNo: row.supplierDocNo,
         note: row.note,
@@ -1006,4 +1024,12 @@ function textOf(field: string, value: string | null | undefined, max: number): s
     throw invalid(field, 'tooLong', `at most ${max} characters`);
   }
   return text;
+}
+
+/** A line's quantity is above zero and its price a non-negative amount in tugrik and möngö. */
+export function checkLineInput(input: StoreReceivingLineInput): void {
+  if (!input.qty.gt(0)) throw invalid('qty', 'positive', 'the quantity must be above zero');
+  if (input.unitPrice.isNegative() || input.unitPrice.decimalPlaces() > 2) {
+    throw invalid('unitPrice', 'money', 'a non-negative amount with at most two decimals');
+  }
 }
