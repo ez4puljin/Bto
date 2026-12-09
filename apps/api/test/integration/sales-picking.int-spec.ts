@@ -463,6 +463,51 @@ describe('sales picking by warehouse', () => {
     expect(changes).toHaveLength(3);
   });
 
+  it('is packed and sells when the last unfinished warehouse leaves the order (owner 2026-12-09)', async () => {
+    const orders = salesApi(app, admin);
+    const draft = await orders.draft(
+      orderBody(
+        shop.id,
+        [
+          { productUnitId: pcs(cola), qty: '2' },
+          { productUnitId: pcs(beer), qty: '1' },
+        ],
+        { pipelineId: pipeline.id },
+      ),
+    );
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    let order = await detail(admin, draft.id);
+    const lineOf = (productId: number) => order.lines.find((line) => line.productId === productId);
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: lineOf(cola.id)?.id, qty: '2', binId: shelfA }],
+    }).expect(200);
+    order = await detail(admin, draft.id);
+    expect(order.status).toBe('PICKING');
+    // Warehouse B's only line is taken off: its part goes, every part left is done.
+    await http()
+      .patch(`/api/v1/sales-orders/${draft.id}/lines`)
+      .set(bearer(admin))
+      .send({
+        expectedUpdatedAt: (order as unknown as { updatedAt: string }).updatedAt,
+        lines: [],
+        exclude: [lineOf(beer.id)?.id],
+        restore: [],
+        add: [],
+      })
+      .expect(200);
+    order = await detail(admin, draft.id);
+    expect(order.picks.map((entry) => [entry.warehouseId, entry.status])).toEqual([
+      [whA.id, 'DONE'],
+    ]);
+    expect(order.status).toBe('PACKED');
+    const sold = (await move(admin, draft.id, 'Борлуулалт').expect(200)).body as {
+      order: OrderJson;
+    };
+    expect(['DELIVERED', 'INVOICED']).toContain(sold.order.status);
+  });
+
   it('picks and sells more than the shelves hold, with no shelf named (owner 2026-12-08)', async () => {
     const orders = salesApi(app, admin);
     const draft = await orders.draft(

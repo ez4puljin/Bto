@@ -142,6 +142,30 @@ export class SalesPicksService {
     }
   }
 
+  /**
+   * A picking order whose every part is done is PACKED. An edit can take the last unfinished
+   * warehouse off the order (its part goes with its lines), which no pick follows, so the edit and
+   * the sale's gate settle the status here. True when the order is PACKED afterwards.
+   */
+  async settleInTx(tx: Tx, actor: AuditActor, order: OrderRow): Promise<boolean> {
+    if (order.status === 'PACKED') return true;
+    if (order.status !== 'PICKING') return false;
+    const parts = await this.partsOf(tx, order.id);
+    if (parts.length === 0 || parts.some((part) => part.status !== 'DONE')) return false;
+    await tx
+      .update(salesOrders)
+      .set({
+        status: 'PACKED',
+        pickedAt: sql`now()`,
+        pickedBy: actorUserId(actor),
+        updatedAt: sql`now()`,
+      })
+      .where(eq(salesOrders.id, order.id));
+    await this.event(tx, actor, order.id, 'PICKING', 'PACKED');
+    order.status = 'PACKED';
+    return true;
+  }
+
   /** The warehouses whose part is not done, with their names (the gate of a sale or a transfer). */
   async missingInTx(tx: Tx, orderId: number): Promise<{ id: number; name: string }[]> {
     const parts = (await this.partsOf(tx, orderId)).filter((part) => part.status !== 'DONE');
