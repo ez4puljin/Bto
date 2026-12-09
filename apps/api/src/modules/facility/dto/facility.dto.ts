@@ -1,19 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  FACILITY_MEDIA,
   FACILITY_NAME_MAX,
   FACILITY_NOTE_MAX,
   FACILITY_PHOTO_KINDS,
   FACILITY_POINT_KINDS,
   FACILITY_RATINGS,
   FACILITY_VALUE_PATTERN,
+  type FacilityMedia,
   type FacilityPhotoKind,
   type FacilityPointKind,
   type FacilityRating,
 } from '@tugeel/shared';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsIn,
@@ -93,9 +96,15 @@ export class FacilityPhotoDto {
   @ApiProperty({ type: Number, nullable: true, description: 'The review it documents' })
   reviewId: number | null;
   @ApiProperty({
+    enum: FACILITY_MEDIA,
+    description: 'IMAGE: `url` is a stamped picture; VIDEO: a seller’s counter video (MP4)',
+  })
+  media: FacilityMedia;
+  @ApiProperty({ description: 'The kept file’s bytes' }) sizeBytes: number;
+  @ApiProperty({
     type: String,
     nullable: true,
-    description: 'The stamped picture; null once it was removed after its days',
+    description: 'The stamped picture or the video; null once it was removed',
   })
   url: string | null;
   @ApiProperty({ description: 'The server’s time the photo arrived: the time stamped on it' })
@@ -183,6 +192,11 @@ export class FacilityHandoverDto {
   criteria: FacilityCriterionDto[];
   @ApiProperty({ type: [FacilitySellerDto] }) sellers: FacilitySellerDto[];
   @ApiProperty({ type: [FacilityReviewDto] }) reviews: FacilityReviewDto[];
+  @ApiProperty({
+    type: [FacilityPhotoDto],
+    description: 'Every seller’s counter videos and photos of the day, oldest first',
+  })
+  shelf: FacilityPhotoDto[];
 }
 
 export class FacilityCleanerDto {
@@ -282,7 +296,9 @@ export class FacilityReadingsRequestDto {
 }
 
 export class FacilityPhotoRequestDto {
-  @ApiProperty({ description: 'The upload of kind facility.photo_upload' })
+  @ApiProperty({
+    description: 'The upload: facility.photo_upload, or facility.shelf_video for a VIDEO',
+  })
   @IsInt()
   @IsPositive()
   fileId: number;
@@ -299,6 +315,54 @@ export class FacilityPhotoRequestDto {
   @IsOptional()
   @IsISO8601({ strict: true })
   deviceTakenAt?: string;
+  @ApiPropertyOptional({
+    enum: FACILITY_MEDIA,
+    description: 'IMAGE when left out; VIDEO only with kind SHELF',
+  })
+  @IsOptional()
+  @IsIn(FACILITY_MEDIA)
+  media?: FacilityMedia;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The days and kinds of a cleanup, as a query (the preview) or a body (the cleanup itself). */
+export class FacilityMediaRangeDto {
+  @ApiProperty({ description: 'The first day, YYYY-MM-DD' })
+  @IsISO8601({ strict: true })
+  @Matches(DAY)
+  from: string;
+  @ApiProperty({ description: 'The last day, YYYY-MM-DD' })
+  @IsISO8601({ strict: true })
+  @Matches(DAY)
+  to: string;
+  @ApiProperty({ enum: FACILITY_PHOTO_KINDS, isArray: true })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? [value] : value))
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayUnique()
+  @IsIn(FACILITY_PHOTO_KINDS, { each: true })
+  kinds: FacilityPhotoKind[];
+}
+
+export class FacilityMediaMonthDto {
+  @ApiProperty({ description: 'YYYY-MM' }) month: string;
+  @ApiProperty({ enum: FACILITY_PHOTO_KINDS }) kind: FacilityPhotoKind;
+  @ApiProperty({ enum: FACILITY_MEDIA }) media: FacilityMedia;
+  @ApiProperty() count: number;
+  @ApiProperty() bytes: number;
+}
+
+export class FacilityMediaUsageDto {
+  @ApiProperty({ type: [FacilityMediaMonthDto], description: 'Newest month first' })
+  rows: FacilityMediaMonthDto[];
+  @ApiProperty() count: number;
+  @ApiProperty() bytes: number;
+}
+
+export class FacilityMediaTotalDto {
+  @ApiProperty({ description: 'Pictures and videos' }) count: number;
+  @ApiProperty() bytes: number;
 }
 
 export class FacilityRatingRequestDto {

@@ -174,6 +174,18 @@ export const FILE_KINDS = {
     permissions: ['facility.settings.manage'],
   },
   /**
+   * A seller's video of their counter for the shift review (ADR-0312): recorded by the staff app's
+   * own camera at 480p and a low bitrate, any length up to ten minutes; public under its random
+   * name like the stamped photos, so the app plays it without a token. 95 MiB: one request through
+   * the tunnel carries at most 100 MB.
+   */
+  'facility.shelf_video': {
+    contentTypes: [MP4_CONTENT_TYPE],
+    maxBytes: 95 * 1024 * 1024,
+    visibility: 'public',
+    permissions: ['facility.shelf.photos'],
+  },
+  /**
    * A counter's short clip of a product being counted (ADR-0282): recorded in the staff app without
    * sound, 480p at a low bitrate, attached to its count entry; public under its random name like
    * the cleaning photos, so the count window plays it without a token.
