@@ -4061,7 +4061,12 @@
         "issuedBy": "Зарлагадсан",
         "keeper": "Нярав"
       },
-      "addFromOther": "{{product}}: өөр агуулахаас нэмэх"
+      "addFromOther": "{{product}}: өөр агуулахаас нэмэх",
+      "returnPrice": "Буцаах үнэ",
+      "returnAmount": "Буцаах дүн",
+      "returnTotal": "Нийт буцаах дүн",
+      "lastReceiptPrice": "Сүүлийн орлогын үнэ: {{price}}",
+      "returnPriceLabel": "{{product}}: буцаах үнэ"
     },
     "counts": {
       "title": "Тооллого",
