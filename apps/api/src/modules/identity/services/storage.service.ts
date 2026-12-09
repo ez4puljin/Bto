@@ -297,13 +297,25 @@ export class StorageService {
     return new Map(rows.map((row) => [row.id, this.publicUrl(row)]));
   }
 
-  /** The bytes of a READY file of a public kind, or null; used by the public route. */
+  /** The bytes of a READY file of a public kind, or null. */
   async openPublic(key: string): Promise<{ file: StoredFile; body: Readable } | null> {
+    const found = await this.findPublic(key);
+    return found ? { file: found.file, body: found.read() } : null;
+  }
+
+  /**
+   * A READY file of a public kind, or null; used by the public route. `read` opens its bytes, the
+   * whole file or a part of it (both ends included): a video is played and sought by byte ranges.
+   */
+  async findPublic(key: string): Promise<{
+    file: StoredFile;
+    read: (range?: { start: number; end: number }) => Readable;
+  } | null> {
     const file = await this.findByKey(key);
     if (!file || file.status !== 'READY' || !isFileKind(file.kind)) return null;
     if (fileKind(file.kind).visibility !== 'public') return null;
     if ((await this.store.size('public', file.key)) === null) return null;
-    return { file, body: this.store.read('public', file.key) };
+    return { file, read: (range) => this.store.read('public', file.key, range) };
   }
 
   /**

@@ -7,6 +7,7 @@ import {
   FACILITY_PHOTO_SIDE,
   FACILITY_RATE_DAYS,
   FACILITY_SHELF_HOUR,
+  type FacilityMedia,
   type FacilityPhotoKind,
   type FacilityPointKind,
   type FacilityRating,
@@ -39,6 +40,7 @@ import {
 
 const UPLOAD = 'facility.photo_upload';
 const PHOTO = 'facility.cleaning_photo';
+const VIDEO = 'facility.shelf_video';
 const RECORD: Permission = 'facility.checks.record';
 const TAKE: Permission = 'facility.photos.take';
 const SHELF: Permission = 'facility.shelf.photos';
@@ -89,7 +91,11 @@ export interface PhotoView {
   /** The task's name, or what the photo is («Лангууны зураг», «Ээлжийн үнэлгээ»). */
   taskName: string;
   reviewId: number | null;
-  /** Null once the picture was purged after its days. */
+  /** IMAGE: `url` is a stamped picture; VIDEO: a seller's counter video (ADR-0312). */
+  media: FacilityMedia;
+  /** The kept file's bytes. */
+  sizeBytes: number;
+  /** Null once the picture or video was purged after its days, or cleaned by the admin. */
   url: string | null;
   takenAt: Date;
   takenById: number;
@@ -185,6 +191,28 @@ export interface CleaningMonthView {
   month: string;
   daysInMonth: number;
   rows: CleaningMonthRow[];
+}
+
+/** What the kept pictures and videos of one month and kind weigh (purged ones are not counted). */
+export interface MediaMonthRow {
+  month: string;
+  kind: FacilityPhotoKind;
+  media: FacilityMedia;
+  count: number;
+  bytes: number;
+}
+
+export interface MediaUsageView {
+  /** Newest month first. */
+  rows: MediaMonthRow[];
+  count: number;
+  bytes: number;
+}
+
+export interface MediaRange {
+  from: string;
+  to: string;
+  kinds: readonly FacilityPhotoKind[];
 }
 
 export interface ReadingInput {
@@ -497,12 +525,17 @@ export class FacilityService {
       fileId: number;
       taskId: number | null;
       deviceTakenAt: Date | null;
+      media?: FacilityMedia;
     },
   ): Promise<PhotoView> {
     if (!ctx.permissions.has(PHOTO_RIGHT[input.kind])) {
       throw new AppError('FORBIDDEN', `no right to take ${input.kind} photos`, {
         reason: 'PERMISSION',
       });
+    }
+    if (input.media === 'VIDEO') {
+      if (input.kind !== 'SHELF') throw invalid('media', 'kind', 'only a counter takes a video');
+      return this.addVideo(ctx, input.fileId, input.deviceTakenAt);
     }
     let label: string = mn.mobile.facility.kinds[input.kind];
     let taskId: number | null = null;
@@ -554,6 +587,7 @@ export class FacilityService {
           takenAt,
           takenBy: ctx.userId,
           deviceTakenAt: input.deviceTakenAt,
+          sizeBytes: stamped.length,
         })
         .returning();
       if (!row) throw new Error('facility photo insert returned no row');
@@ -562,6 +596,56 @@ export class FacilityService {
         entity: 'facility_photos',
         entityId: row.id,
         after: { checkDate, kind: input.kind, taskId, fileId: kept.id, bytes: stamped.length },
+      });
+      return row.id;
+    });
+    return this.photo(id);
+  }
+
+  /**
+   * A seller's video of their counter (ADR-0312): the staff app's camera recorded it at 480p and
+   * sent it whole; the server does no video work, it keeps the bytes as they came and the row
+   * carries the server's clock, since nothing can be stamped on a video. It belongs to today in
+   * Ulaanbaatar.
+   */
+  private async addVideo(
+    ctx: AuthContext,
+    fileId: number,
+    deviceTakenAt: Date | null,
+  ): Promise<PhotoView> {
+    const upload = await this.storage.verifyUploaded(fileId, VIDEO);
+    if (upload.ownerId !== ctx.userId) {
+      throw new AppError('FORBIDDEN', 'the upload is another user’s', { reason: 'OWNER' });
+    }
+    const takenAt = new Date();
+    const checkDate = businessDate(takenAt);
+    const id = await inTransaction(this.db, async (tx) => {
+      await this.storage.confirm(tx, upload.id, VIDEO);
+      const [row] = await tx
+        .insert(facilityPhotos)
+        .values({
+          checkDate,
+          kind: 'SHELF',
+          media: 'VIDEO',
+          fileId: upload.id,
+          takenAt,
+          takenBy: ctx.userId,
+          deviceTakenAt,
+          sizeBytes: upload.sizeBytes,
+        })
+        .returning();
+      if (!row) throw new Error('facility photo insert returned no row');
+      await this.audit.record(tx, ctx, {
+        action: 'CREATE',
+        entity: 'facility_photos',
+        entityId: row.id,
+        after: {
+          checkDate,
+          kind: 'SHELF',
+          media: 'VIDEO',
+          fileId: upload.id,
+          bytes: upload.sizeBytes,
+        },
       });
       return row.id;
     });
@@ -766,6 +850,90 @@ export class FacilityService {
     });
   }
 
+  /**
+   * «Зураг, бичлэгийн хэмжээ» (ADR-0312): what the kept pictures and videos weigh, by the month of
+   * their day, kind and media; what was purged or cleaned is no longer counted.
+   */
+  async mediaUsage(): Promise<MediaUsageView> {
+    const month = sql<string>`to_char(${facilityPhotos.checkDate}, 'YYYY-MM')`;
+    const rows = await this.db
+      .select({
+        month,
+        kind: facilityPhotos.kind,
+        media: facilityPhotos.media,
+        count: sql<number>`count(*)::int`,
+        bytes: sql<string>`coalesce(sum(${facilityPhotos.sizeBytes}), 0)::text`,
+      })
+      .from(facilityPhotos)
+      .where(isNull(facilityPhotos.purgedAt))
+      .groupBy(month, facilityPhotos.kind, facilityPhotos.media)
+      .orderBy(sql`1 DESC`, facilityPhotos.kind, facilityPhotos.media);
+    const months = rows.map((row) => ({ ...row, bytes: Number.parseInt(row.bytes, 10) }));
+    return {
+      rows: months,
+      count: months.reduce((sum, row) => sum + row.count, 0),
+      bytes: months.reduce((sum, row) => sum + row.bytes, 0),
+    };
+  }
+
+  /** What a cleanup of these days and kinds would let go: the admin reads it before confirming. */
+  async mediaInRange(range: MediaRange): Promise<{ count: number; bytes: number }> {
+    checkRange(range);
+    const [total] = await this.db
+      .select({
+        count: sql<number>`count(*)::int`,
+        bytes: sql<string>`coalesce(sum(${facilityPhotos.sizeBytes}), 0)::text`,
+      })
+      .from(facilityPhotos)
+      .where(inMediaRange(range));
+    return { count: total?.count ?? 0, bytes: Number.parseInt(total?.bytes ?? '0', 10) };
+  }
+
+  /**
+   * The admin's cleanup (ADR-0312): the pictures and videos of the chosen days and kinds let their
+   * files go, and the bytes leave the disk at once, not at the night's housekeeping; the rows, the
+   * ratings and the reviews stay. Nothing brings a cleaned file back.
+   */
+  async purgeMedia(ctx: AuthContext, range: MediaRange): Promise<{ count: number; bytes: number }> {
+    checkRange(range);
+    const freed = await inTransaction(this.db, async (tx) => {
+      const rows = await tx
+        .select({
+          id: facilityPhotos.id,
+          fileId: facilityPhotos.fileId,
+          sizeBytes: facilityPhotos.sizeBytes,
+        })
+        .from(facilityPhotos)
+        .where(inMediaRange(range))
+        .for('update');
+      if (rows.length === 0) return { count: 0, bytes: 0 };
+      for (const row of rows) await this.storage.markDeleted(tx, row.fileId);
+      await tx
+        .update(facilityPhotos)
+        .set({ purgedAt: sql`now()` })
+        .where(
+          inArray(
+            facilityPhotos.id,
+            rows.map((row) => row.id),
+          ),
+        );
+      const outcome = {
+        count: rows.length,
+        bytes: rows.reduce((sum, row) => sum + row.sizeBytes, 0),
+      };
+      await this.audit.record(tx, ctx, {
+        action: 'PURGE',
+        entity: 'facility_photos',
+        entityId: `${range.from}..${range.to}`,
+        after: { ...range, ...outcome },
+      });
+      return outcome;
+    });
+    // Outside the transaction: the bytes go now. A failure here is finished by housekeeping.
+    if (freed.count > 0) await this.storage.purgeDeleted();
+    return freed;
+  }
+
   // ------------------------------------------------------------------------------ cleaning
 
   /**
@@ -879,7 +1047,7 @@ export class FacilityService {
   }
 
   /** A seller's counter photos of a day, oldest first: the organiser looks at them at the handover. */
-  async shelfPhotos(date: string, sellerId: number): Promise<PhotoView[]> {
+  async shelfPhotos(date: string, sellerId: number | null): Promise<PhotoView[]> {
     const rows = await this.db
       .select()
       .from(facilityPhotos)
@@ -887,7 +1055,7 @@ export class FacilityService {
         and(
           eq(facilityPhotos.checkDate, date),
           eq(facilityPhotos.kind, 'SHELF'),
-          eq(facilityPhotos.takenBy, sellerId),
+          sellerId === null ? undefined : eq(facilityPhotos.takenBy, sellerId),
         ),
       )
       .orderBy(asc(facilityPhotos.takenAt), asc(facilityPhotos.id));
@@ -928,8 +1096,14 @@ export class FacilityService {
       kind: row.kind,
       taskId: row.taskId,
       taskName:
-        row.taskId === null ? mn.mobile.facility.kinds[row.kind] : (taskName.get(row.taskId) ?? ''),
+        row.media === 'VIDEO'
+          ? mn.mobile.facility.shelf.videoName
+          : row.taskId === null
+            ? mn.mobile.facility.kinds[row.kind]
+            : (taskName.get(row.taskId) ?? ''),
       reviewId: row.reviewId,
+      media: row.media,
+      sizeBytes: row.sizeBytes,
       url: urls.get(row.fileId) ?? null,
       takenAt: row.takenAt,
       takenById: row.takenBy,
@@ -944,6 +1118,21 @@ export class FacilityService {
       rateable: rateable(row, today),
     }));
   }
+}
+
+/** The kept media of the days and kinds a cleanup names. */
+function inMediaRange(range: MediaRange) {
+  return and(
+    gte(facilityPhotos.checkDate, range.from),
+    lte(facilityPhotos.checkDate, range.to),
+    inArray(facilityPhotos.kind, [...range.kinds]),
+    isNull(facilityPhotos.purgedAt),
+  );
+}
+
+function checkRange(range: MediaRange): void {
+  if (range.to < range.from) throw invalid('to', 'range', 'the last day is before the first');
+  if (range.kinds.length === 0) throw invalid('kinds', 'required', 'no kind chosen');
 }
 
 /** A photo whose picture is still there, taken within the last FACILITY_RATE_DAYS days. */

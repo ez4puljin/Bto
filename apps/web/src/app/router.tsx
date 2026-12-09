@@ -148,6 +148,8 @@ import { AttendanceSetupPage } from '@/features/hr/setup-page';
 import { DivisionsPage } from '@/features/hr/divisions-page';
 import { HrReportPage } from '@/features/hr/report-page';
 import { CleaningMonthPage } from '@/features/facility/cleaning-month-page';
+import { HandoverPage } from '@/features/facility/handover-page';
+import { FacilityMediaPage } from '@/features/facility/media-page';
 import { RequestsPage } from '@/features/hr/requests-page';
 import { SchedulesPage } from '@/features/hr/schedules-page';
 import { StaffPage } from '@/features/hr/staff-page';
@@ -1380,6 +1382,26 @@ function hrRoutes(): RouteObject[] {
       element: (
         <RequirePermission permission="facility.checks.record">
           <CleaningMonthPage />
+        </RequirePermission>
+      ),
+    },
+    // «Ээлжийн үнэлгээ» (owner 2026-12-09): any day's reviews with the videos and photos.
+    {
+      path: 'hr/handover',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="facility.checks.record">
+          <HandoverPage />
+        </RequirePermission>
+      ),
+    },
+    // «Зураг, бичлэгийн хэмжээ» (ADR-0312): the month's storage and the admin's cleanup.
+    {
+      path: 'hr/media',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="facility.settings.manage">
+          <FacilityMediaPage />
         </RequirePermission>
       ),
     },

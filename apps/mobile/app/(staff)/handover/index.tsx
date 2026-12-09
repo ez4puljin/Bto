@@ -1,7 +1,7 @@
 import { addDays } from '@tugeel/shared/time';
 import { useRouter } from 'expo-router';
 import { ChevronLeft, ChevronRight, Store } from 'lucide-react-native';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -11,8 +11,9 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { useHandover } from '../../../src/api/facility';
+import { type FacilityPhoto, type FacilityReview, useHandover } from '../../../src/api/facility';
 import { problemFrom } from '../../../src/api/problem';
+import { PhotoRow } from '../../../src/facility/parts';
 import { ReviewCard } from '../../../src/facility/review-card';
 import { colors, spacing, tabular, TOUCH, type } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
@@ -23,10 +24,37 @@ import { Notice, Pill } from '../../../src/ui/staff-kit';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { Text } from '../../../src/ui/text';
 
+/** A past day by seller: the review given, if any, and their counter videos and photos. */
+function sellersOfDay(reviews: readonly FacilityReview[], shelf: readonly FacilityPhoto[]) {
+  const sellers = new Map<
+    number,
+    { sellerId: number; name: string; review: FacilityReview | null; shelf: FacilityPhoto[] }
+  >();
+  for (const review of reviews) {
+    sellers.set(review.sellerId, {
+      sellerId: review.sellerId,
+      name: review.sellerName,
+      review,
+      shelf: [],
+    });
+  }
+  for (const photo of shelf) {
+    const seller = sellers.get(photo.takenById) ?? {
+      sellerId: photo.takenById,
+      name: photo.takenByName,
+      review: null,
+      shelf: [],
+    };
+    seller.shelf.push(photo);
+    sellers.set(photo.takenById, seller);
+  }
+  return [...sellers.values()];
+}
+
 /**
  * «Ээлжийн үнэлгээ» (ADR-0273): at the 16:00 handover the floor organiser rates each seller on the
  * criteria. Today lists every seller with whether they were rated and their counter photos; a past
- * day shows the reviews given then.
+ * day (any day, ADR-0312) shows the reviews given then and each seller's counter videos and photos.
  */
 export default function HandoverScreen() {
   const { t } = useTranslation();
@@ -36,6 +64,7 @@ export default function HandoverScreen() {
   const data = handover.data;
   const shown = data?.date ?? date;
   const isToday = data ? data.date === data.today : date === null;
+  const past = useMemo(() => sellersOfDay(data?.reviews ?? [], data?.shelf ?? []), [data]);
 
   return (
     <Page edges={[]}>
@@ -137,14 +166,31 @@ export default function HandoverScreen() {
         ) : (
           <>
             <Notice>{t('mobile.facility.handover.pastDay')}</Notice>
-            {data.reviews.length === 0 ? (
+            {past.length === 0 ? (
               <EmptyState
                 icon={<Store size={40} strokeWidth={1.5} color={colors.input} />}
-                title={t('mobile.facility.shelf.noReviews')}
+                title={t('mobile.facility.handover.nothingThatDay')}
               />
             ) : (
-              data.reviews.map((review) => (
-                <ReviewCard key={review.id} review={review} title={review.sellerName} />
+              past.map((one) => (
+                <View key={one.sellerId} style={styles.seller}>
+                  {one.review ? (
+                    <ReviewCard review={one.review} title={one.name} />
+                  ) : (
+                    <>
+                      <SectionHeader>{one.name}</SectionHeader>
+                      <Text style={type.secondary}>{t('mobile.facility.handover.noReview')}</Text>
+                    </>
+                  )}
+                  {one.shelf.length > 0 ? (
+                    <>
+                      <Text style={type.secondary}>{t('mobile.facility.handover.shelfOf')}</Text>
+                      {one.shelf.map((photo) => (
+                        <PhotoRow key={photo.id} photo={photo} showWho={false} />
+                      ))}
+                    </>
+                  ) : null}
+                </View>
               ))
             )}
           </>
@@ -158,6 +204,7 @@ const styles = StyleSheet.create({
   body: { padding: spacing.lg, gap: spacing.md, flexGrow: 1 },
   loading: { marginTop: spacing.xl },
   failed: { gap: spacing.md },
+  seller: { gap: spacing.sm },
   dayBar: {
     flexDirection: 'row',
     alignItems: 'center',

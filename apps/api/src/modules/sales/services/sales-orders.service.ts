@@ -421,6 +421,8 @@ export class SalesOrdersService implements OnModuleInit {
           backordered: reserved.filter((entry) => entry.backordered.gt(0)).length,
         };
         await this.picks.syncInTx(tx, id);
+        // The last unfinished warehouse may have left the order: its other parts are all done.
+        await this.picks.settleInTx(tx, ctx, order);
       }
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
@@ -819,6 +821,7 @@ export class SalesOrdersService implements OnModuleInit {
           .where(eq(salesOrderLines.id, entry.lineId));
       }
       await this.picks.syncInTx(tx, id);
+      await this.picks.settleInTx(tx, ctx, order);
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
         entity: 'sales_orders',
@@ -1104,12 +1107,12 @@ export class SalesOrdersService implements OnModuleInit {
         case 'SALE':
           // Owner 2026-12-08: a card already sold only moves; its sale is not made again.
           if (SOLD_STATUSES.includes(order.status)) break;
-          await this.assertPacked(tx, order);
+          await this.assertPacked(tx, ctx, order);
           await this.saleInTx(tx, ctx, order, stage.ebarimt, buyerFor(stage, input.ebarimtBuyer));
           break;
         case 'TRANSFER':
           if (SOLD_STATUSES.includes(order.status)) break;
-          await this.assertPacked(tx, order);
+          await this.assertPacked(tx, ctx, order);
           if (pipeline.transferWarehouseId === null) {
             throw new AppError(
               'PIPELINE_NO_TRANSFER_WAREHOUSE',
@@ -2226,10 +2229,12 @@ export class SalesOrdersService implements OnModuleInit {
   }
 
   /** A sale or a transfer needs a packed order; while picking, the missing warehouses are named. */
-  private async assertPacked(tx: Tx, order: OrderRow): Promise<void> {
+  private async assertPacked(tx: Tx, actor: AuthContext, order: OrderRow): Promise<void> {
     if (order.status === 'PACKED') return;
     if (order.status === 'CONFIRMED' || order.status === 'PICKING') {
       await this.picks.assertCompleteInTx(tx, order.id);
+      // Every part done and still PICKING: an edit took the last unfinished warehouse off.
+      if (await this.picks.settleInTx(tx, actor, order)) return;
     }
     throw stateError(order, 'PACKED');
   }
