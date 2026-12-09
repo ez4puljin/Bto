@@ -36,6 +36,7 @@ import {
   Gauge,
   GitCompareArrows,
   HandCoins,
+  HardDrive,
   History,
   Hourglass,
   House,
@@ -502,6 +503,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'nav.facilityCleaning',
         icon: SprayCan,
         permission: 'facility.checks.record',
+      },
+      {
+        to: '/hr/media',
+        label: 'nav.facilityMedia',
+        icon: HardDrive,
+        permission: 'facility.settings.manage',
       },
       {
         to: '/hr/attendance/days',

@@ -29,6 +29,9 @@ import {
   FacilityDayDto,
   FacilityDayQueryDto,
   FacilityHandoverDto,
+  FacilityMediaRangeDto,
+  FacilityMediaTotalDto,
+  FacilityMediaUsageDto,
   FacilityMonthQueryDto,
   FacilityPhotoDto,
   FacilityPhotoRequestDto,
@@ -161,8 +164,40 @@ export class FacilityController {
         fileId: dto.fileId,
         taskId: dto.taskId ?? null,
         deviceTakenAt: dto.deviceTakenAt ? new Date(dto.deviceTakenAt) : null,
+        media: dto.media ?? 'IMAGE',
       }),
     );
+  }
+
+  /** «Зураг, бичлэгийн хэмжээ»: what the kept pictures and videos weigh, by month (ADR-0312). */
+  @Get('media/usage')
+  @RequirePermission(SETTINGS)
+  @ApiOkResponse({ type: FacilityMediaUsageDto })
+  mediaUsage(): Promise<FacilityMediaUsageDto> {
+    return this.facility.mediaUsage();
+  }
+
+  /** What a cleanup of these days and kinds would let go. */
+  @Get('media/range')
+  @RequirePermission(SETTINGS)
+  @ApiOkResponse({ type: FacilityMediaTotalDto })
+  mediaInRange(@Query() query: FacilityMediaRangeDto): Promise<FacilityMediaTotalDto> {
+    return this.facility.mediaInRange(query);
+  }
+
+  /**
+   * The admin's cleanup: the pictures and videos of the days and kinds leave the disk at once; the
+   * rows, ratings and reviews stay. It cannot be taken back.
+   */
+  @Post('media/purge')
+  @HttpCode(200)
+  @RequirePermission(SETTINGS)
+  @ApiOkResponse({ type: FacilityMediaTotalDto })
+  purgeMedia(
+    @CurrentUser() ctx: AuthContext,
+    @Body() dto: FacilityMediaRangeDto,
+  ): Promise<FacilityMediaTotalDto> {
+    return this.facility.purgeMedia(ctx, dto);
   }
 
   /** The person's own photos of a day (today when left out). */

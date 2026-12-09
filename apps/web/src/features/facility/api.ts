@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@tugeel/api-client';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
@@ -17,5 +17,46 @@ export function useCleaningMonth(month: string) {
       unwrap(
         await api.GET('/api/v1/facility/cleaning/month', { params: { query: { month } }, signal }),
       ),
+  });
+}
+
+export type MediaUsage = components['schemas']['FacilityMediaUsageDto'];
+export type MediaMonth = components['schemas']['FacilityMediaMonthDto'];
+export type MediaRange = components['schemas']['FacilityMediaRangeDto'];
+
+/** What the kept pictures and videos weigh, by month (ADR-0312). */
+export function useMediaUsage() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['facility', 'media', 'usage'],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/facility/media/usage', { signal })),
+  });
+}
+
+/** What a cleanup of these days and kinds would let go; asked only for a whole range. */
+export function useMediaInRange(range: MediaRange | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['facility', 'media', 'range', range],
+    enabled: range !== null,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/facility/media/range', {
+          params: { query: range ?? { from: '', to: '', kinds: [] } },
+          signal,
+        }),
+      ),
+  });
+}
+
+/** The admin's cleanup: the files of the days and kinds leave the server's disk at once. */
+export function usePurgeMedia() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (range: MediaRange) =>
+      unwrap(await api.POST('/api/v1/facility/media/purge', { body: range })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['facility', 'media'] }),
   });
 }

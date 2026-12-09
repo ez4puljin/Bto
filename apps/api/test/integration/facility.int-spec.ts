@@ -611,4 +611,113 @@ describe('«Ээлжийн үнэлгээ»: sellers’ shelf photos and the 16:
     ).body as unknown[];
     expect(all).toHaveLength(3);
   });
+
+  it('takes a seller’s counter video, plays it by byte ranges, adds up the month and cleans it (ADR-0312)', async () => {
+    // What a phone's camera writes: an ISO media file, «ftyp» after its four size bytes.
+    const body = Buffer.concat([
+      Buffer.from([0, 0, 0, 24]),
+      Buffer.from('ftypmp42', 'latin1'),
+      Buffer.alloc(4000, 7),
+    ]);
+    const presign = (token: string) =>
+      http()
+        .post('/api/v1/files/presign')
+        .set(bearer(token))
+        .send({ kind: 'facility.shelf_video', contentType: 'video/mp4', sizeBytes: body.length });
+    await presign(cleaner).expect(403);
+    const issued = (await presign(seller).expect(201)).body as {
+      fileId: number;
+      uploadUrl: string;
+    };
+    await http().put(issued.uploadUrl).set('Content-Type', 'video/mp4').send(body).expect(204);
+
+    const send = (token: string, payload: Record<string, unknown>) =>
+      http().post('/api/v1/facility/photos').set(bearer(token)).set(idempotency()).send(payload);
+    // Another seller cannot attach this upload; a video is a counter's only.
+    await send(otherSeller, { fileId: issued.fileId, kind: 'SHELF', media: 'VIDEO' }).expect(403);
+    await send(seller, { fileId: issued.fileId, kind: 'REVIEW', media: 'VIDEO' }).expect(403);
+    await send(organiser, { fileId: issued.fileId, kind: 'REVIEW', media: 'VIDEO' }).expect(422);
+    const video = (
+      await send(seller, { fileId: issued.fileId, kind: 'SHELF', media: 'VIDEO' }).expect(201)
+    ).body as { id: number; media: string; sizeBytes: number; url: string; taskName: string };
+    expect(video).toMatchObject({
+      media: 'VIDEO',
+      sizeBytes: body.length,
+      taskName: 'Лангууны бичлэг',
+    });
+
+    // The player asks for parts of the file.
+    const whole = await http().get(video.url).responseType('blob').expect(200);
+    expect(whole.headers['accept-ranges']).toBe('bytes');
+    expect((whole.body as Buffer).length).toBe(body.length);
+    const part = await http()
+      .get(video.url)
+      .set('Range', 'bytes=4-11')
+      .responseType('blob')
+      .expect(206);
+    expect(part.headers['content-range']).toBe(`bytes 4-11/${body.length}`);
+    expect((part.body as Buffer).toString('latin1')).toBe('ftypmp42');
+    const end = await http()
+      .get(video.url)
+      .set('Range', 'bytes=-10')
+      .responseType('blob')
+      .expect(206);
+    expect((end.body as Buffer).length).toBe(10);
+    await http().get(video.url).set('Range', `bytes=${body.length}-`).expect(416);
+
+    // The month's storage: the admin alone.
+    await http().get('/api/v1/facility/media/usage').set(bearer(organiser)).expect(403);
+    const usage = async () =>
+      (await http().get('/api/v1/facility/media/usage').set(bearer(admin)).expect(200)).body as {
+        rows: { month: string; kind: string; media: string; count: number; bytes: number }[];
+        bytes: number;
+      };
+    const before = await usage();
+    const today = businessDate();
+    expect(before.rows).toContainEqual({
+      month: today.slice(0, 7),
+      kind: 'SHELF',
+      media: 'VIDEO',
+      count: 1,
+      bytes: body.length,
+    });
+    expect(before.rows.some((row) => row.kind === 'SHELF' && row.media === 'IMAGE')).toBe(true);
+
+    // The cleanup: a preview, then the files leave the disk at once; rows and ratings stay.
+    const range = { from: today, to: today, kinds: ['SHELF'] };
+    await http()
+      .post('/api/v1/facility/media/purge')
+      .set(bearer(organiser))
+      .send(range)
+      .expect(403);
+    await http()
+      .post('/api/v1/facility/media/purge')
+      .set(bearer(admin))
+      .send({ ...range, from: addDays(today, 1) })
+      .expect(422);
+    const preview = (
+      await http()
+        .get(`/api/v1/facility/media/range?from=${today}&to=${today}&kinds=SHELF`)
+        .set(bearer(admin))
+        .expect(200)
+    ).body as { count: number; bytes: number };
+    expect(preview.count).toBeGreaterThanOrEqual(2);
+    const freed = (
+      await http().post('/api/v1/facility/media/purge').set(bearer(admin)).send(range).expect(200)
+    ).body as { count: number; bytes: number };
+    expect(freed).toEqual(preview);
+    await http().get(video.url).expect(404);
+    const mine = (await http().get('/api/v1/facility/photos/mine').set(bearer(seller)).expect(200))
+      .body as { id: number; url: string | null; media: string }[];
+    expect(mine.find((one) => one.id === video.id)).toMatchObject({ url: null, media: 'VIDEO' });
+    const after = await usage();
+    expect(after.rows.some((row) => row.kind === 'SHELF')).toBe(false);
+    expect(after.bytes).toBe(before.bytes - freed.bytes);
+    // The review's own evidence photos were not asked for and stay.
+    expect(after.rows.some((row) => row.kind === 'REVIEW')).toBe(true);
+    expect(
+      (await http().post('/api/v1/facility/media/purge').set(bearer(admin)).send(range).expect(200))
+        .body,
+    ).toEqual({ count: 0, bytes: 0 });
+  });
 });

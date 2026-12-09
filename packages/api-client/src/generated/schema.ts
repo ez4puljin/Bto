@@ -15485,6 +15485,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facility/media/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Зураг, бичлэгийн хэмжээ»: what the kept pictures and videos weigh, by month (ADR-0312). */
+        get: operations["Facility_mediaUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/media/range": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a cleanup of these days and kinds would let go. */
+        get: operations["Facility_mediaInRange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/media/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The admin's cleanup: the pictures and videos of the days and kinds leave the disk at once; the
+         *     rows, ratings and reviews stay. It cannot be taken back.
+         */
+        post: operations["Facility_purgeMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/facility/photos/mine": {
         parameters: {
             query?: never;
@@ -17023,7 +17077,7 @@ export interface components {
         };
         FileUploadRequest: {
             /** @enum {string} */
-            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "facility.photo_upload" | "facility.cleaning_photo" | "inventory.count_video" | "finance.bank_statement" | "ebarimt.source" | "imports.source" | "facebook.attachment";
+            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "facility.photo_upload" | "facility.cleaning_photo" | "facility.shelf_video" | "inventory.count_video" | "finance.bank_statement" | "ebarimt.source" | "imports.source" | "facebook.attachment";
             /** @example image/jpeg */
             contentType: string;
             sizeBytes: number;
@@ -35020,7 +35074,14 @@ export interface components {
             taskName: string;
             /** @description The review it documents */
             reviewId: number | null;
-            /** @description The stamped picture; null once it was removed after its days */
+            /**
+             * @description IMAGE: `url` is a stamped picture; VIDEO: a seller’s counter video (MP4)
+             * @enum {string}
+             */
+            media: "IMAGE" | "VIDEO";
+            /** @description The kept file’s bytes */
+            sizeBytes: number;
+            /** @description The stamped picture or the video; null once it was removed */
             url: string | null;
             /** @description The server’s time the photo arrived: the time stamped on it */
             takenAt: string;
@@ -35061,7 +35122,7 @@ export interface components {
             readings: components["schemas"]["FacilityReadingInputDto"][];
         };
         FacilityPhotoRequestDto: {
-            /** @description The upload of kind facility.photo_upload */
+            /** @description The upload: facility.photo_upload, or facility.shelf_video for a VIDEO */
             fileId: number;
             /**
              * @description CLEANING when left out
@@ -35072,6 +35133,39 @@ export interface components {
             taskId?: number;
             /** @description The phone’s clock at the shutter, ISO 8601 */
             deviceTakenAt?: string;
+            /**
+             * @description IMAGE when left out; VIDEO only with kind SHELF
+             * @enum {string}
+             */
+            media?: "IMAGE" | "VIDEO";
+        };
+        FacilityMediaMonthDto: {
+            /** @description YYYY-MM */
+            month: string;
+            /** @enum {string} */
+            kind: "CLEANING" | "SHELF" | "REVIEW";
+            /** @enum {string} */
+            media: "IMAGE" | "VIDEO";
+            count: number;
+            bytes: number;
+        };
+        FacilityMediaUsageDto: {
+            /** @description Newest month first */
+            rows: components["schemas"]["FacilityMediaMonthDto"][];
+            count: number;
+            bytes: number;
+        };
+        FacilityMediaTotalDto: {
+            /** @description Pictures and videos */
+            count: number;
+            bytes: number;
+        };
+        FacilityMediaRangeDto: {
+            /** @description The first day, YYYY-MM-DD */
+            from: string;
+            /** @description The last day, YYYY-MM-DD */
+            to: string;
+            kinds: ("CLEANING" | "SHELF" | "REVIEW")[];
         };
         FacilityRatingRequestDto: {
             /** @enum {string} */
@@ -71633,6 +71727,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FacilityPhotoDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_mediaUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMediaUsageDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_mediaInRange: {
+        parameters: {
+            query: {
+                /** @description The first day, YYYY-MM-DD */
+                from: string;
+                /** @description The last day, YYYY-MM-DD */
+                to: string;
+                kinds: ("CLEANING" | "SHELF" | "REVIEW")[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMediaTotalDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_purgeMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityMediaRangeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMediaTotalDto"];
                 };
             };
             /** @description RFC 9457 problem details */

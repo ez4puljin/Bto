@@ -53,6 +53,25 @@ export function facilityOutOfRange(value: string, min: string | null, max: strin
 export const FACILITY_PHOTO_KINDS = ['CLEANING', 'SHELF', 'REVIEW'] as const;
 export type FacilityPhotoKind = (typeof FACILITY_PHOTO_KINDS)[number];
 
+/** What a facility photo row holds: a stamped picture, or a seller's counter video (ADR-0312). */
+export const FACILITY_MEDIA = ['IMAGE', 'VIDEO'] as const;
+export type FacilityMedia = (typeof FACILITY_MEDIA)[number];
+
+/**
+ * A seller's counter video (ADR-0312): 480p, the picture at 600 kbit/s and the sound at 64 kbit/s,
+ * so a minute weighs about 5 MB; it may be stopped after `minSeconds` and stops by itself at
+ * `maxSeconds` (ten minutes, about 50 MB: one upload must stay under the 100 MB a request may
+ * carry through the tunnel). A longer round of the counters is two videos.
+ */
+export const FACILITY_VIDEO = {
+  height: 480,
+  width: 854,
+  videoBitrate: 600_000,
+  audioBitrate: 64_000,
+  minSeconds: 3,
+  maxSeconds: 600,
+} as const;
+
 /** The sellers change shift at 16:00 (owner 2026-12-02): from then the organiser's review is due. */
 export const FACILITY_HANDOVER_HOUR = 16;
 /** From 18:00 a seller without today's shelf photo is reminded. */
