@@ -8,6 +8,7 @@ import { type SalesOrder, useSalesOrder, useSalesOrderReprint } from './api';
 import { useDocumentLayouts } from './document-templates-api';
 import { DocumentView } from './document-view';
 import { useOrderBatch } from './pipelines-api';
+import { atPrepared } from './prepared';
 import { PrintFrame as SharedPrintFrame } from '@/components/print-frame';
 import { useCompany, useCompanyName } from '@/features/company/api';
 
@@ -17,7 +18,9 @@ const isKind = (value: string | undefined): value is PrintKind =>
 /**
  * A document of an order on paper (ADR-0056 #7): the pick list (no prices, per warehouse with the
  * shelf) or the delivery note (prices, totals, signatures), rendered without the shell and sent to
- * the browser's print dialog once loaded. Nothing is generated on the server. `?reprint=1` on a
+ * the browser's print dialog once loaded. Nothing is generated on the server. A delivery note
+ * prints every line at its prepared quantity and that quantity's amount, and sums those (owner
+ * 2026-12-09); a pick list keeps the ordered quantities. `?reprint=1` on a
  * delivery note asks the server for the document at the prepared quantities (ADR-0313) and marks
  * the sheet as printed again.
  */
@@ -101,31 +104,33 @@ function PrintFrame({
       printLabel={t('sales.print.print')}
     >
       {(narrow) =>
-        (orders ?? []).map((order, index, all) => (
-          <section
-            key={order.id}
-            className={
-              index < all.length - 1
-                ? cn('break-after-page print:mb-0', narrow ? 'mb-6' : 'mb-10')
-                : undefined
-            }
-          >
-            <DocumentView
-              kind={kind}
-              reprint={reprint}
-              order={order}
-              layout={layouts.layoutOf(kind, order.pipelineId)}
-              narrow={narrow}
-              company={{
-                name: companyName,
-                tin: company.data?.tin ?? null,
-                registerNo: company.data?.registerNo ?? null,
-              }}
-              printedAt={printedAt}
-              warehouseName={warehouseName}
-            />
-          </section>
-        ))
+        (orders ?? [])
+          .map((order) => (kind === 'DELIVERY_NOTE' && !reprint ? atPrepared(order) : order))
+          .map((order, index, all) => (
+            <section
+              key={order.id}
+              className={
+                index < all.length - 1
+                  ? cn('break-after-page print:mb-0', narrow ? 'mb-6' : 'mb-10')
+                  : undefined
+              }
+            >
+              <DocumentView
+                kind={kind}
+                reprint={reprint}
+                order={order}
+                layout={layouts.layoutOf(kind, order.pipelineId)}
+                narrow={narrow}
+                company={{
+                  name: companyName,
+                  tin: company.data?.tin ?? null,
+                  registerNo: company.data?.registerNo ?? null,
+                }}
+                printedAt={printedAt}
+                warehouseName={warehouseName}
+              />
+            </section>
+          ))
       }
     </SharedPrintFrame>
   );
