@@ -51,6 +51,13 @@ export function mayReviewVoids(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(VOID_REVIEW_RIGHT);
 }
 
+/** «Хөрвүүлэлт» (ADR-0309): the hall's orders to the warehouse and their conversions. */
+export const CONVERSIONS_RIGHT = 'pos.conversions.manage';
+
+export function mayConvert(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(CONVERSIONS_RIGHT);
+}
+
 export function mayTakeShelfPhotos(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(FACILITY_SHELF_RIGHT);
 }

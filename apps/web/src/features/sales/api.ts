@@ -67,6 +67,25 @@ export function useSalesOrder(id: number, options: { enabled?: boolean } = {}) {
   });
 }
 
+/**
+ * An order's sales document again at the quantities prepared for it now (ADR-0313): asked once
+ * per printed page (the server notes every reprint), never refetched.
+ */
+export function useSalesOrderReprint(id: number, options: { enabled?: boolean } = {}) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.orders, id, 'reprint'],
+    enabled: options.enabled ?? true,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async () =>
+      unwrap(await api.POST('/api/v1/sales-orders/{id}/reprint', { params: { path: { id } } })),
+  });
+}
+
 /** Home warehouse, whether it may be sold and the stock available there, per product. */
 export function useProductOrderInfo(productIds: readonly number[]) {
   const api = useApiClient();

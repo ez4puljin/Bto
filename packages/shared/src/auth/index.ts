@@ -105,6 +105,8 @@ export const PERMISSIONS = [
   'sales.orders.rep',
   // ADR-0179: a driver marks the picked orders they loaded onto their truck in the staff app.
   'sales.orders.load',
+  // ADR-0313: prints an order's sales document again from the quantities prepared for it now.
+  'sales.orders.reprint',
   // Finance (ADR-0060): reading invoices, balances and books; recording money; voiding invoices
   // and crediting returns; manual journal entries and accounts; numbering, money accounts, roles.
   'finance.read',

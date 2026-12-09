@@ -28021,6 +28021,52 @@
         ]
       }
     },
+    "/api/v1/sales-orders/{id}/reprint": {
+      "post": {
+        "operationId": "SalesOrders_reprint",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0313: any order's sales document again, at the quantities prepared for it now and its\nfrozen prices; lines nothing was prepared for are left out. Reads only (and an audit row): no\nsale, no stock, no VAT receipt. 409 `REPRINT_NOTHING_PREPARED` when nothing is prepared.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-orders/{id}/unarchive": {
       "post": {
         "operationId": "SalesOrders_unarchive",
@@ -60447,6 +60493,164 @@
         ]
       }
     },
+    "/api/v1/facility/media/usage": {
+      "get": {
+        "operationId": "Facility_mediaUsage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityMediaUsageDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Зураг, бичлэгийн хэмжээ»: what the kept pictures and videos weigh, by month (ADR-0312).",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/media/range": {
+      "get": {
+        "operationId": "Facility_mediaInRange",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "The first day, YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "The last day, YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kinds",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minItems": 1,
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "CLEANING",
+                  "SHELF",
+                  "REVIEW"
+                ]
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityMediaTotalDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What a cleanup of these days and kinds would let go.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/media/purge": {
+      "post": {
+        "operationId": "Facility_purgeMedia",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityMediaRangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityMediaTotalDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The admin's cleanup: the pictures and videos of the days and kinds leave the disk at once; the\nrows, ratings and reviews stay. It cannot be taken back.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
     "/api/v1/facility/photos/mine": {
       "get": {
         "operationId": "Facility_myPhotos",
@@ -60805,7 +61009,7 @@
             "bearer": []
           }
         ],
-        "summary": "A day's handover sheet: the criteria, the sellers and the reviews given.",
+        "summary": "A day's handover sheet, any day: the criteria, the sellers, the reviews given and every\nseller's counter videos and photos of that day (the organiser looks a past day up, ADR-0312).",
         "tags": [
           "facility"
         ]
@@ -64287,6 +64491,7 @@
           "sales.orders.party",
           "sales.orders.rep",
           "sales.orders.load",
+          "sales.orders.reprint",
           "finance.read",
           "finance.payments.record",
           "finance.invoices.manage",
@@ -65887,6 +66092,7 @@
               "hr.message_image",
               "facility.photo_upload",
               "facility.cleaning_photo",
+              "facility.shelf_video",
               "inventory.count_video",
               "finance.bank_statement",
               "ebarimt.source",
@@ -65903,7 +66109,7 @@
           "sizeBytes": {
             "type": "number",
             "minimum": 1,
-            "maximum": 26214400
+            "maximum": 99614720
           }
         },
         "required": [
@@ -129394,10 +129600,22 @@
             "nullable": true,
             "description": "The review it documents"
           },
+          "media": {
+            "enum": [
+              "IMAGE",
+              "VIDEO"
+            ],
+            "type": "string",
+            "description": "IMAGE: `url` is a stamped picture; VIDEO: a seller’s counter video (MP4)"
+          },
+          "sizeBytes": {
+            "type": "number",
+            "description": "The kept file’s bytes"
+          },
           "url": {
             "type": "string",
             "nullable": true,
-            "description": "The stamped picture; null once it was removed after its days"
+            "description": "The stamped picture or the video; null once it was removed"
           },
           "takenAt": {
             "type": "string",
@@ -129446,6 +129664,8 @@
           "taskId",
           "taskName",
           "reviewId",
+          "media",
+          "sizeBytes",
           "url",
           "takenAt",
           "takenById",
@@ -129560,7 +129780,7 @@
           "fileId": {
             "type": "number",
             "minimum": 1,
-            "description": "The upload of kind facility.photo_upload"
+            "description": "The upload: facility.photo_upload, or facility.shelf_video for a VIDEO"
           },
           "kind": {
             "enum": [
@@ -129579,10 +129799,125 @@
           "deviceTakenAt": {
             "type": "string",
             "description": "The phone’s clock at the shutter, ISO 8601"
+          },
+          "media": {
+            "enum": [
+              "IMAGE",
+              "VIDEO"
+            ],
+            "type": "string",
+            "description": "IMAGE when left out; VIDEO only with kind SHELF"
           }
         },
         "required": [
           "fileId"
+        ]
+      },
+      "FacilityMediaMonthDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM"
+          },
+          "kind": {
+            "enum": [
+              "CLEANING",
+              "SHELF",
+              "REVIEW"
+            ],
+            "type": "string"
+          },
+          "media": {
+            "enum": [
+              "IMAGE",
+              "VIDEO"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "bytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "kind",
+          "media",
+          "count",
+          "bytes"
+        ]
+      },
+      "FacilityMediaUsageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "description": "Newest month first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityMediaMonthDto"
+            }
+          },
+          "count": {
+            "type": "number"
+          },
+          "bytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "count",
+          "bytes"
+        ]
+      },
+      "FacilityMediaTotalDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "description": "Pictures and videos"
+          },
+          "bytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "bytes"
+        ]
+      },
+      "FacilityMediaRangeDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The first day, YYYY-MM-DD"
+          },
+          "to": {
+            "type": "string",
+            "description": "The last day, YYYY-MM-DD"
+          },
+          "kinds": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "CLEANING",
+                "SHELF",
+                "REVIEW"
+              ]
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kinds"
         ]
       },
       "FacilityRatingRequestDto": {
@@ -129917,6 +130252,13 @@
             "items": {
               "$ref": "#/components/schemas/FacilityReviewDto"
             }
+          },
+          "shelf": {
+            "description": "Every seller’s counter videos and photos of the day, oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityPhotoDto"
+            }
           }
         },
         "required": [
@@ -129924,7 +130266,8 @@
           "today",
           "criteria",
           "sellers",
-          "reviews"
+          "reviews",
+          "shelf"
         ]
       },
       "FacilityScoreInputDto": {
@@ -132668,6 +133011,7 @@
           "ORDER_ALREADY_LOADED",
           "ORDER_NOT_LOADABLE",
           "LOAD_UNDO_FORBIDDEN",
+          "REPRINT_NOTHING_PREPARED",
           "EBARIMT_FILE_UNREADABLE",
           "EBARIMT_FILE_COLUMNS",
           "EBARIMT_FILE_EMPTY",
