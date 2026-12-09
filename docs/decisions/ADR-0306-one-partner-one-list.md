@@ -24,7 +24,7 @@ Erkhet keeps one list of partners; Bto has customers and suppliers. The migratio
 
 - The existing 493 pairs are linked once on the live database: the 425 empty customer cards linked and INACTIVE, the 68 with a balance linked and ACTIVE. Only after the owner's typed go-ahead.
 - A new Erkhet partner still comes in as a customer; the owner's «310101 balance → supplier» rule for new partners needs Erkhet's party balances in the nightly run and is left for the accountant's «Нийлүүлэгч болгох» until then.
-- The customer and supplier parties of one partner stay two parties in the Finance Core; barter nets them by entry, not by merging.
+- The customer and supplier parties of one partner stay two parties in the Finance Core; barter nets them by entry, not by merging. Picking either card in «Авлага өглөгийн тайлан» filters by both parties, so the partner's 120101 and 310101 show together (2026-12-09).
 
 ## Related
 
