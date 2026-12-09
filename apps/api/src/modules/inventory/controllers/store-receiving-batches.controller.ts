@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Decimal } from '@tugeel/shared/money';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { AppError } from '../../../common/errors/app-error';
 import {
@@ -10,11 +11,14 @@ import {
 } from '../../identity';
 import {
   CreateStoreReceivingBatchDto,
+  MoveStoreReceivingLineDto,
   OpenBatchSupplierDto,
+  PutStoreReceivingLineDto,
   StoreReceivingBatchDetailDto,
   StoreReceivingBatchListQueryDto,
   StoreReceivingBatchOpenedDto,
   StoreReceivingBatchPageDto,
+  StoreReceivingBatchScanDto,
   type StoreReceivingBatchSummaryDto,
   StoreReceivingStatsDto,
   StoreReceivingStatsQueryDto,
@@ -117,6 +121,42 @@ export class StoreReceivingBatchesController {
     return this.batches.openSupplier(ctx, id, body.supplierId);
   }
 
+  /**
+   * A seller scans a product straight into the day: the line goes to the product's supplier (the
+   * one it is already under in this day, else its main supplier, else «Нийлүүлэгч тодорхойгүй»).
+   */
+  @Post(':id/lines')
+  @HttpCode(200)
+  @Authenticated()
+  @ApiOkResponse({ type: StoreReceivingBatchScanDto })
+  scanLine(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: PutStoreReceivingLineDto,
+  ): Promise<StoreReceivingBatchScanDto> {
+    assertAny(ctx, [MANAGE, APPROVE]);
+    return this.batches.scanLine(ctx, id, {
+      productUnitId: body.productUnitId,
+      qty: new Decimal(body.qty),
+      unitPrice: new Decimal(body.unitPrice),
+    });
+  }
+
+  /** Moves a line of the day to another supplier. */
+  @Post(':id/lines/:lineId/move')
+  @HttpCode(200)
+  @Authenticated()
+  @ApiOkResponse({ type: StoreReceivingBatchScanDto })
+  moveLine(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('lineId', ParseIntPipe) lineId: number,
+    @Body() body: MoveStoreReceivingLineDto,
+  ): Promise<StoreReceivingBatchScanDto> {
+    assertAny(ctx, [MANAGE, APPROVE]);
+    return this.batches.moveLine(ctx, id, lineId, body.supplierId);
+  }
+
   @Post(':id/close')
   @HttpCode(200)
   @RequirePermission(APPROVE)
@@ -176,6 +216,15 @@ function toDetailDto(detail: StoreReceivingBatchDetail): StoreReceivingBatchDeta
       approvedByName: row.approvedByName,
       receiptId: row.receiptId,
       receiptNumber: row.receiptNumber,
+    })),
+    lines: detail.lines.map((line) => ({
+      receivingId: line.receivingId,
+      lineId: line.lineId,
+      productId: line.productId,
+      productUnitId: line.productUnitId,
+      unitName: line.unitName,
+      enteredQty: line.enteredQty.toFixed(),
+      unitPrice: line.unitPrice.toFixed(2),
     })),
   };
 }

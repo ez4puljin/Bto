@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import type { StoreReceivingBatchStatus } from '@tugeel/shared/inventory';
-import { and, desc, eq, gte, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -15,7 +15,8 @@ import {
   ScopeService,
   UserNamesService,
 } from '../../identity';
-import { SuppliersService } from '../../partners';
+import { UnitConversionService } from '../../catalog';
+import { ProductSuppliersService, SuppliersService } from '../../partners';
 import {
   goodsReceipts,
   storeReceivingBatches,
@@ -24,6 +25,11 @@ import {
   storeReceivingStaffDaily,
   storeReceivings,
 } from '../schema';
+import {
+  checkLineInput,
+  type StoreReceivingLineInput,
+  StoreReceivingsService,
+} from './store-receivings.service';
 import { optionalText } from './support';
 
 const MANAGE = 'inventory.store_receivings.manage';
@@ -63,7 +69,8 @@ export interface StoreReceivingBatchSummary {
 export interface StoreReceivingBatchSupplier {
   /** The store receiving holding this supplier's goods. */
   receivingId: number;
-  supplierId: number;
+  /** Null: the goods whose product has no main supplier yet (moved to one before matching). */
+  supplierId: number | null;
   supplierName: string;
   status: 'OPEN' | 'SUBMITTED' | 'APPROVED' | 'CANCELLED';
   supplierDocNo: string | null;
@@ -79,8 +86,28 @@ export interface StoreReceivingBatchSupplier {
   receiptNumber: string | null;
 }
 
+/** A line of the day, for the seller's scan screen: what is already entered for a product. */
+export interface StoreReceivingBatchLine {
+  receivingId: number;
+  lineId: number;
+  productId: number;
+  productUnitId: number;
+  unitName: string;
+  enteredQty: Decimal;
+  unitPrice: Decimal;
+}
+
 export interface StoreReceivingBatchDetail extends StoreReceivingBatchSummary {
   suppliers: StoreReceivingBatchSupplier[];
+  /** The OPEN suppliers' lines (ADR-0307 as amended 2026-12-09). */
+  lines: StoreReceivingBatchLine[];
+}
+
+/** Where a scanned line went: the supplier its product belongs to, or none yet. */
+export interface StoreReceivingBatchScan {
+  receivingId: number;
+  supplierId: number | null;
+  supplierName: string;
 }
 
 export interface StoreReceivingBatchQuery {
@@ -123,6 +150,9 @@ export class StoreReceivingBatchesService {
     private readonly scope: ScopeService,
     private readonly suppliers: SuppliersService,
     private readonly userNames: UserNamesService,
+    private readonly units: UnitConversionService,
+    private readonly productSuppliers: ProductSuppliersService,
+    private readonly receivings: StoreReceivingsService,
   ) {}
 
   async list(
@@ -159,7 +189,11 @@ export class StoreReceivingBatchesService {
     this.assertVisible(ctx, row);
     const [summary] = await this.summaries(executor, [row]);
     if (!summary) throw notFound('store receiving batch', id);
-    return { ...summary, suppliers: await this.suppliersOf(executor, id) };
+    return {
+      ...summary,
+      suppliers: await this.suppliersOf(executor, id),
+      lines: await this.linesOf(executor, id),
+    };
   }
 
   async create(
@@ -212,46 +246,213 @@ export class StoreReceivingBatchesService {
     id: number,
     supplierId: number,
   ): Promise<{ receivingId: number }> {
+    this.assertMayEnter(ctx);
+    return inTransaction(this.db, async (tx) => {
+      const batch = await this.lock(tx, id);
+      this.scope.assertCanWriteWarehouse(ctx, batch.warehouseId);
+      assertOpen(batch);
+      const receivingId = await this.receivingFor(tx, ctx, batch, supplierId);
+      await this.touch(tx, id);
+      return { receivingId };
+    });
+  }
+
+  /**
+   * The OPEN receiving of a supplier (null: the goods without one) in a locked, open batch, made
+   * the first time; two sellers on the same supplier land in one (the batch row is locked).
+   */
+  private async receivingFor(
+    tx: Tx,
+    ctx: AuthContext,
+    batch: BatchRow,
+    supplierId: number | null,
+  ): Promise<number> {
+    const [existing] = await tx
+      .select({ id: storeReceivings.id })
+      .from(storeReceivings)
+      .where(
+        and(
+          eq(storeReceivings.batchId, batch.id),
+          supplierId === null
+            ? isNull(storeReceivings.supplierId)
+            : eq(storeReceivings.supplierId, supplierId),
+          eq(storeReceivings.status, 'OPEN'),
+        ),
+      );
+    if (existing) return existing.id;
+    if (supplierId !== null) await this.suppliers.assertActive(tx, supplierId);
+    const [row] = await tx
+      .insert(storeReceivings)
+      .values({
+        warehouseId: batch.warehouseId,
+        supplierId,
+        batchId: batch.id,
+        note: batch.note,
+        createdBy: actorUserId(ctx),
+      })
+      .returning();
+    if (!row) throw new Error('store receiving insert returned no row');
+    await this.audit.record(tx, ctx, {
+      action: 'CREATE',
+      entity: 'store_receivings',
+      entityId: row.id,
+      after: row,
+    });
+    return row.id;
+  }
+
+  private assertMayEnter(ctx: AuthContext): void {
     if (!ctx.permissions.has(MANAGE) && !ctx.permissions.has(APPROVE)) {
       throw new AppError('FORBIDDEN', 'store receivings are the sellers’ and organizers’', {
         permission: MANAGE,
       });
     }
+  }
+
+  /** The OPEN suppliers' lines with their unit's name. */
+  private async linesOf(executor: Db | Tx, batchId: number): Promise<StoreReceivingBatchLine[]> {
+    const rows = await executor
+      .select({
+        receivingId: storeReceivingLines.receivingId,
+        lineId: storeReceivingLines.id,
+        productId: storeReceivingLines.productId,
+        productUnitId: storeReceivingLines.productUnitId,
+        enteredQty: storeReceivingLines.enteredQty,
+        unitPrice: storeReceivingLines.unitPrice,
+      })
+      .from(storeReceivingLines)
+      .innerJoin(storeReceivings, eq(storeReceivings.id, storeReceivingLines.receivingId))
+      .where(and(eq(storeReceivings.batchId, batchId), eq(storeReceivings.status, 'OPEN')))
+      .orderBy(storeReceivingLines.id);
+    const units = await this.units.describe(
+      [...new Set(rows.map((row) => row.productUnitId))],
+      executor,
+    );
+    return rows.map((row) => ({ ...row, unitName: units.get(row.productUnitId)?.uomName ?? '' }));
+  }
+
+  /**
+   * The seller scans a product straight into the day (owner 2026-12-09): the line goes to the
+   * supplier the product was already put under in this day, else to its main (active) supplier,
+   * else to the day's «Нийлүүлэгч тодорхойгүй» goods; that supplier's receiving is made the first
+   * time. The line itself is `StoreReceivingsService.putLineInTx` (one line per product).
+   */
+  async scanLine(
+    ctx: AuthContext,
+    id: number,
+    input: StoreReceivingLineInput,
+  ): Promise<StoreReceivingBatchScan> {
+    this.assertMayEnter(ctx);
+    checkLineInput(input);
     return inTransaction(this.db, async (tx) => {
       const batch = await this.lock(tx, id);
       this.scope.assertCanWriteWarehouse(ctx, batch.warehouseId);
       assertOpen(batch);
-      const [existing] = await tx
-        .select({ id: storeReceivings.id })
-        .from(storeReceivings)
+      const { productId } = await this.units.toBase(input.productUnitId, input.qty, tx);
+      const [already] = await tx
+        .select({ receivingId: storeReceivings.id, supplierId: storeReceivings.supplierId })
+        .from(storeReceivingLines)
+        .innerJoin(storeReceivings, eq(storeReceivings.id, storeReceivingLines.receivingId))
         .where(
           and(
             eq(storeReceivings.batchId, id),
-            eq(storeReceivings.supplierId, supplierId),
             eq(storeReceivings.status, 'OPEN'),
+            eq(storeReceivingLines.productId, productId),
           ),
         );
-      if (existing) return { receivingId: existing.id };
-      await this.suppliers.assertActive(tx, supplierId);
-      const [row] = await tx
-        .insert(storeReceivings)
-        .values({
-          warehouseId: batch.warehouseId,
-          supplierId,
-          batchId: id,
-          note: batch.note,
-          createdBy: actorUserId(ctx),
-        })
-        .returning();
-      if (!row) throw new Error('store receiving insert returned no row');
-      await this.audit.record(tx, ctx, {
-        action: 'CREATE',
-        entity: 'store_receivings',
-        entityId: row.id,
-        after: row,
-      });
+      let supplierId: number | null;
+      let receivingId: number;
+      if (already) {
+        supplierId = already.supplierId;
+        receivingId = already.receivingId;
+      } else {
+        const links = await this.productSuppliers.ofProductIds([productId], tx);
+        const main = links.find((link) => link.isMain && link.supplier.status === 'ACTIVE');
+        supplierId = main?.supplier.id ?? null;
+        receivingId = await this.receivingFor(tx, ctx, batch, supplierId);
+      }
+      await this.receivings.putLineInTx(tx, ctx, receivingId, input);
       await this.touch(tx, id);
-      return { receivingId: row.id };
+      const supplierName =
+        supplierId === null
+          ? ''
+          : ((await this.suppliers.getMany([supplierId], tx))[0]?.name ?? '');
+      return { receivingId, supplierId, supplierName };
+    });
+  }
+
+  /**
+   * Moves a line of an OPEN supplier of the day to another supplier (a product that had none, or
+   * was grouped under the wrong one). A product with no supplier at all is linked to the chosen one,
+   * which becomes its main supplier, so its next delivery groups by itself.
+   */
+  async moveLine(
+    ctx: AuthContext,
+    id: number,
+    lineId: number,
+    supplierId: number,
+  ): Promise<StoreReceivingBatchScan> {
+    this.assertMayEnter(ctx);
+    return inTransaction(this.db, async (tx) => {
+      const batch = await this.lock(tx, id);
+      this.scope.assertCanWriteWarehouse(ctx, batch.warehouseId);
+      assertOpen(batch);
+      const [line] = await tx
+        .select({
+          id: storeReceivingLines.id,
+          productId: storeReceivingLines.productId,
+          receivingId: storeReceivingLines.receivingId,
+          fromSupplierId: storeReceivings.supplierId,
+        })
+        .from(storeReceivingLines)
+        .innerJoin(storeReceivings, eq(storeReceivings.id, storeReceivingLines.receivingId))
+        .where(
+          and(
+            eq(storeReceivingLines.id, lineId),
+            eq(storeReceivings.batchId, id),
+            eq(storeReceivings.status, 'OPEN'),
+          ),
+        )
+        .for('update');
+      if (!line) throw notFound('store receiving line', lineId);
+      await this.suppliers.assertActive(tx, supplierId);
+      const supplierName = (await this.suppliers.getMany([supplierId], tx))[0]?.name ?? '';
+      if (line.fromSupplierId === supplierId) {
+        return { receivingId: line.receivingId, supplierId, supplierName };
+      }
+      const receivingId = await this.receivingFor(tx, ctx, batch, supplierId);
+      const [taken] = await tx
+        .select({ id: storeReceivingLines.id })
+        .from(storeReceivingLines)
+        .where(
+          and(
+            eq(storeReceivingLines.receivingId, receivingId),
+            eq(storeReceivingLines.productId, line.productId),
+          ),
+        );
+      if (taken)
+        throw invalid('supplierId', 'productTaken', 'the supplier already has this product');
+      await tx
+        .update(storeReceivingLines)
+        .set({ receivingId, updatedAt: sql`now()` })
+        .where(eq(storeReceivingLines.id, line.id));
+      await tx
+        .update(storeReceivings)
+        .set({ updatedAt: sql`now()` })
+        .where(inArray(storeReceivings.id, [line.receivingId, receivingId]));
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'store_receiving_lines',
+        entityId: line.id,
+        before: { receivingId: line.receivingId, supplierId: line.fromSupplierId },
+        after: { receivingId, supplierId },
+      });
+      const links = await this.productSuppliers.ofProductIds([line.productId], tx);
+      if (links.length === 0) {
+        await this.productSuppliers.linkInTx(tx, ctx, line.productId, supplierId);
+      }
+      await this.touch(tx, id);
+      return { receivingId, supplierId, supplierName };
     });
   }
 
@@ -601,9 +802,12 @@ export class StoreReceivingBatchesService {
           ).map((row) => [row.id, row.number]),
     );
     const supplierNames = new Map(
-      (await this.suppliers.getMany([...new Set(rows.map((row) => row.supplierId))], executor)).map(
-        (supplier) => [supplier.id, supplier.name],
-      ),
+      (
+        await this.suppliers.getMany(
+          [...new Set(rows.flatMap((row) => (row.supplierId === null ? [] : [row.supplierId])))],
+          executor,
+        )
+      ).map((supplier) => [supplier.id, supplier.name]),
     );
     const enteredIds = (id: number): number[] =>
       (totals.get(id)?.enteredBy ?? []).map((value) => Number.parseInt(String(value), 10));
@@ -618,7 +822,7 @@ export class StoreReceivingBatchesService {
       return {
         receivingId: row.id,
         supplierId: row.supplierId,
-        supplierName: supplierNames.get(row.supplierId) ?? '',
+        supplierName: row.supplierId === null ? '' : (supplierNames.get(row.supplierId) ?? ''),
         status: row.status,
         supplierDocNo: row.supplierDocNo,
         lineCount: total?.lines ?? 0,

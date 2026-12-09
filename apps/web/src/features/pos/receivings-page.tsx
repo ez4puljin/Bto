@@ -1,5 +1,5 @@
 import { STORE_RECEIVING_STATUSES } from '@tugeel/shared/inventory';
-import { ImageIcon, PackageCheck, Pencil, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, ImageIcon, PackageCheck, Pencil, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -44,6 +44,7 @@ import { problemFromError } from '@/lib/problem';
 import { hrefWithParam, useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { type PickedSupplier, SupplierPicker } from '@/features/partners/supplier-picker';
 import {
   type StoreReceivingDetail,
   type StoreReceivingLine,
@@ -257,7 +258,10 @@ export function ReceivingPanel(props: {
       title={detail ? t('pos.receivings.panelTitle', { id: detail.id }) : ''}
       description={
         detail
-          ? [detail.supplierName, formatUbDateTime(Date.parse(detail.createdAt))]
+          ? [
+              detail.supplierId === null ? t('pos.receivingDays.unassigned') : detail.supplierName,
+              formatUbDateTime(Date.parse(detail.createdAt)),
+            ]
               .filter(Boolean)
               .join(' · ')
           : ''
@@ -297,6 +301,9 @@ function ReceivingBody(props: {
   const showPrevious = detail.lines.some((line) => line.previous !== null);
   const showEntered = detail.lines.some((line) => line.enteredByName !== null);
   const [editing, setEditing] = useState<StoreReceivingLine | null>(null);
+  const [moving, setMoving] = useState<StoreReceivingLine | null>(null);
+  const unassigned = detail.supplierId === null;
+  const mayMove = inBatch && detail.status === 'OPEN' && (props.mayManage || props.mayApprove);
 
   const viewPhoto = () =>
     void action.run(async () => {
@@ -400,7 +407,10 @@ function ReceivingBody(props: {
                 {t('pos.receivings.return')}
               </Button>
             )}
-            <Button onClick={() => setAsking('approve')} disabled={detail.lines.length === 0}>
+            <Button
+              onClick={() => setAsking('approve')}
+              disabled={detail.lines.length === 0 || unassigned}
+            >
               {inBatch ? t('pos.receivingDays.match') : t('pos.receivings.approve')}
             </Button>
           </>
@@ -411,6 +421,11 @@ function ReceivingBody(props: {
           </Button>
         ) : null}
       </div>
+      {unassigned && detail.status === 'OPEN' ? (
+        <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
+          {t('pos.receivingDays.unassignedHint')}
+        </p>
+      ) : null}
       <ProblemAlert problem={asking === null ? action.problem : null} />
       <PanelSection title={t('pos.receivings.fields.lines')}>
         <div className="overflow-x-auto rounded-lg border border-border">
@@ -475,6 +490,17 @@ function ReceivingBody(props: {
                   ) : null}
                   {editable ? (
                     <TableCell className="whitespace-nowrap">
+                      {mayMove ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t('pos.receivingDays.moveLine')}
+                          title={t('pos.receivingDays.moveLine')}
+                          onClick={() => setMoving(line)}
+                        >
+                          <ArrowRightLeft />
+                        </Button>
+                      ) : null}
                       {props.mayApprove ? (
                         <Button
                           variant="ghost"
@@ -563,6 +589,18 @@ function ReceivingBody(props: {
           <LineEditDialog receivingId={detail.id} line={editing} onClose={() => setEditing(null)} />
         ) : null}
       </Dialog>
+      <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
+        {moving && detail.batchId !== null ? (
+          <MoveLineDialog
+            batchId={detail.batchId}
+            line={moving}
+            onClose={(movedTo) => {
+              setMoving(null);
+              if (movedTo !== null && detail.lines.length <= 1) props.onClose();
+            }}
+          />
+        ) : null}
+      </Dialog>
     </div>
   );
 }
@@ -628,6 +666,51 @@ function LineEditDialog(props: {
           disabled={qty.trim() === '' || price.trim() === ''}
           submitLabel={t('common.save')}
           onCancel={props.onClose}
+        />
+      </form>
+    </DialogContent>
+  );
+}
+
+/** Moves a line of the day to the supplier it really came from (owner 2026-12-09). */
+function MoveLineDialog(props: {
+  batchId: number;
+  line: StoreReceivingLine;
+  onClose: (movedTo: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  const mutations = useStoreReceivingMutations();
+  const action = useAction();
+  const [supplier, setSupplier] = useState<PickedSupplier | null>(null);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (supplier === null) return;
+    void action.run(async () => {
+      await mutations.move.mutateAsync({
+        id: props.batchId,
+        lineId: props.line.id,
+        supplierId: supplier.id,
+      });
+      toast.success(t('pos.receivingDays.movedTo', { supplier: supplier.name }));
+      props.onClose(supplier.id);
+    });
+  };
+  return (
+    <DialogContent size="sm" closeLabel={t('common.close')}>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <DialogHeader>
+          <DialogTitle>{t('pos.receivingDays.moveTitle')}</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">{props.line.productName}</p>
+        <ProblemAlert problem={action.problem} />
+        <FormField label={t('pos.receivingDays.moveSupplier')} htmlFor="move-supplier">
+          <SupplierPicker id="move-supplier" value={supplier} onChange={setSupplier} />
+        </FormField>
+        <DialogFormFooter
+          pending={mutations.move.isPending}
+          disabled={supplier === null}
+          submitLabel={t('pos.receivingDays.moveLine')}
+          onCancel={() => props.onClose(null)}
         />
       </form>
     </DialogContent>

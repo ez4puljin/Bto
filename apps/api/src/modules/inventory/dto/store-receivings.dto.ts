@@ -169,7 +169,12 @@ export class StoreReceivingSummaryDto {
   @ApiProperty() id: number;
   @ApiProperty() warehouseId: number;
   @ApiProperty() warehouseName: string;
-  @ApiProperty() supplierId: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "Null: a day's goods without a supplier",
+  })
+  supplierId: number | null;
   @ApiProperty() supplierName: string;
   @ApiProperty({ enum: STORE_RECEIVING_STATUSES }) status: StoreReceivingStatus;
   @ApiProperty({ type: String, nullable: true }) supplierDocNo: string | null;
@@ -265,7 +270,8 @@ export class StoreReceivingBatchSummaryDto {
 @ApiSchema({ name: 'StoreReceivingBatchSupplier' })
 export class StoreReceivingBatchSupplierDto {
   @ApiProperty() receivingId: number;
-  @ApiProperty() supplierId: number;
+  @ApiProperty({ type: Number, nullable: true, description: 'Null: goods without a supplier yet' })
+  supplierId: number | null;
   @ApiProperty() supplierName: string;
   @ApiProperty({ enum: STORE_RECEIVING_STATUSES }) status: StoreReceivingStatus;
   @ApiProperty({ type: String, nullable: true }) supplierDocNo: string | null;
@@ -280,10 +286,34 @@ export class StoreReceivingBatchSupplierDto {
   @ApiProperty({ type: String, nullable: true }) receiptNumber: string | null;
 }
 
+@ApiSchema({ name: 'StoreReceivingBatchLine' })
+export class StoreReceivingBatchLineDto {
+  @ApiProperty() receivingId: number;
+  @ApiProperty() lineId: number;
+  @ApiProperty() productId: number;
+  @ApiProperty() productUnitId: number;
+  @ApiProperty() unitName: string;
+  @ApiProperty() enteredQty: string;
+  @ApiProperty() unitPrice: string;
+}
+
 @ApiSchema({ name: 'StoreReceivingBatchDetail' })
 export class StoreReceivingBatchDetailDto extends StoreReceivingBatchSummaryDto {
   @ApiProperty({ type: [StoreReceivingBatchSupplierDto] })
   suppliers: StoreReceivingBatchSupplierDto[];
+  @ApiProperty({ type: [StoreReceivingBatchLineDto], description: "The OPEN suppliers' lines" })
+  lines: StoreReceivingBatchLineDto[];
+}
+
+export class MoveStoreReceivingLineDto {
+  @ApiProperty() @IsInt() @Min(1) supplierId: number;
+}
+
+@ApiSchema({ name: 'StoreReceivingBatchScan' })
+export class StoreReceivingBatchScanDto {
+  @ApiProperty() receivingId: number;
+  @ApiProperty({ type: Number, nullable: true }) supplierId: number | null;
+  @ApiProperty({ description: 'Empty when the product has no supplier yet' }) supplierName: string;
 }
 
 @ApiSchema({ name: 'StoreReceivingBatchPage' })

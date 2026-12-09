@@ -255,3 +255,48 @@ export function useOpenDaySupplier() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
   });
 }
+
+/**
+ * A product scanned straight into an open day (owner 2026-12-09): the server puts it under its
+ * supplier (or «Нийлүүлэгч тодорхойгүй») and answers where it went.
+ */
+export function useDayLineWrites() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  const done = () => void queryClient.invalidateQueries({ queryKey: KEY });
+  const scan = useMutation({
+    mutationFn: async ({
+      dayId,
+      body,
+    }: {
+      dayId: number;
+      body: { productUnitId: number; qty: string; unitPrice: string };
+    }) =>
+      unwrap(
+        await session.client.POST('/api/v1/store-receiving-batches/{id}/lines', {
+          params: { path: { id: dayId } },
+          body,
+        }),
+      ),
+    onSuccess: done,
+  });
+  const move = useMutation({
+    mutationFn: async ({
+      dayId,
+      lineId,
+      supplierId,
+    }: {
+      dayId: number;
+      lineId: number;
+      supplierId: number;
+    }) =>
+      unwrap(
+        await session.client.POST('/api/v1/store-receiving-batches/{id}/lines/{lineId}/move', {
+          params: { path: { id: dayId, lineId } },
+          body: { supplierId },
+        }),
+      ),
+    onSuccess: done,
+  });
+  return { scan, move };
+}

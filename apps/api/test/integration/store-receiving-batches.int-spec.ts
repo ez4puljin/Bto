@@ -21,7 +21,7 @@ interface BatchJson {
   totalAmount: string;
   suppliers: {
     receivingId: number;
-    supplierId: number;
+    supplierId: number | null;
     status: string;
     lineCount: number;
     totalQtyBase: string;
@@ -30,6 +30,7 @@ interface BatchJson {
     corrections: number;
     receiptNumber: string | null;
   }[];
+  lines?: { lineId: number; productId: number }[];
 }
 interface ReceivingJson {
   id: number;
@@ -68,6 +69,8 @@ describe('store receiving batches', () => {
   let sellerAId: number;
   let sellerBId: number;
   let store: WarehouseJson;
+  let homeId: number;
+  let categoryId: number;
   let ruled: number;
   let plain: number;
   let cola: ProductJson;
@@ -122,6 +125,7 @@ describe('store receiving batches', () => {
     store = await inventory.warehouse('SRB', 'STORE');
     // The wholesale warehouse is the products' home: where an office receipt lands.
     const home = await inventory.warehouse('SRBW');
+    homeId = home.id;
     const a = await seedUser(app, { roles: ['POS_CASHIER'], warehouseIds: [store.id] });
     const b = await seedUser(app, { roles: ['POS_CASHIER'], warehouseIds: [store.id] });
     sellerAId = a.id;
@@ -147,6 +151,7 @@ describe('store receiving batches', () => {
     plain = (await partners.supplier({ name: 'SRB дүрэмгүй' })).id;
     const catalog = catalogApi(app, admin);
     const category = await catalog.category('SRB ундаа');
+    categoryId = category;
     const boxUom = await catalog.uomId('BOX');
     const base = await catalog.uomId('PCS');
     const product = async (sku: string, name: string) => {
@@ -409,5 +414,122 @@ describe('store receiving batches', () => {
 
     // A seller cannot read or answer the review.
     await http().get('/api/v1/pricing/reviews').set(bearer(sellerA)).expect(403);
+  });
+
+  it('a seller scans straight into the day; goods group by supplier and move to another', async () => {
+    const catalog = catalogApi(app, admin);
+    const inventory = inventoryApi(app, admin);
+    const make = async (sku: string, name: string) => {
+      const made = await catalog.product({
+        sku,
+        name,
+        categoryId,
+        baseUomId: await catalog.uomId('PCS'),
+        units: [{ uomId: await catalog.uomId('BOX'), factorToBase: '12' }],
+      });
+      await inventory.setHome(made.id, homeId);
+      return made;
+    };
+    const known = await make('9933', 'Пиво SRB');
+    const stray = await make('9934', 'Чихэр SRB');
+    await http()
+      .post('/api/v1/product-suppliers')
+      .set(bearer(admin))
+      .send({ productId: known.id, supplierId: ruled })
+      .expect(201);
+    const openDay = async (date: string) =>
+      (
+        (
+          await http()
+            .post('/api/v1/store-receiving-batches')
+            .set(bearer(organizer))
+            .set(idempotency())
+            .send({ warehouseId: store.id, businessDate: date })
+            .expect(201)
+        ).body as BatchJson
+      ).id;
+    const scan = (token: string, dayId: number, body: Record<string, unknown>) =>
+      http().post(`/api/v1/store-receiving-batches/${dayId}/lines`).set(bearer(token)).send(body);
+    const dayId = await openDay('2026-12-10');
+
+    const first = (
+      await scan(sellerA, dayId, {
+        productUnitId: box(known),
+        qty: '1',
+        unitPrice: '24000',
+      }).expect(200)
+    ).body as { receivingId: number; supplierId: number | null; supplierName: string };
+    expect(first.supplierId).toBe(ruled);
+    expect(first.supplierName).toBe('SRB дүрэмтэй');
+    const loose = (
+      await scan(sellerB, dayId, { productUnitId: pcs(stray), qty: '30', unitPrice: '200' }).expect(
+        200,
+      )
+    ).body as { receivingId: number; supplierId: number | null };
+    expect(loose.supplierId).toBeNull();
+    // A second product without a supplier joins the same group.
+    let day = await batchGet(dayId);
+    expect(day.suppliers.map((row) => row.supplierId).sort()).toEqual([ruled, null].sort());
+    const lines = day.lines ?? [];
+    expect(lines).toHaveLength(2);
+    const strayLine = lines.find((line) => line.productId === stray.id);
+
+    // The goods without a supplier cannot be matched, and the day cannot close.
+    await http()
+      .post(`/api/v1/store-receivings/${loose.receivingId}/approve`)
+      .set(bearer(organizer))
+      .expect(409)
+      .expect((res) =>
+        expect((res.body as { code: string }).code).toBe('STORE_RECEIVING_NO_SUPPLIER'),
+      );
+    await http()
+      .post(`/api/v1/store-receiving-batches/${dayId}/close`)
+      .set(bearer(organizer))
+      .expect(409);
+
+    // A seller moves it to its supplier; the product gets that supplier as its main one.
+    const moved = (
+      await http()
+        .post(`/api/v1/store-receiving-batches/${dayId}/lines/${strayLine?.lineId}/move`)
+        .set(bearer(sellerB))
+        .send({ supplierId: plain })
+        .expect(200)
+    ).body as { receivingId: number; supplierId: number };
+    expect(moved.supplierId).toBe(plain);
+    // Scanned again, it lands where it was moved to and replaces the line.
+    const again = (
+      await scan(sellerA, dayId, { productUnitId: pcs(stray), qty: '36', unitPrice: '200' }).expect(
+        200,
+      )
+    ).body as { receivingId: number };
+    expect(again.receivingId).toBe(moved.receivingId);
+    day = await batchGet(dayId);
+    const plainRow = day.suppliers.find((row) => row.supplierId === plain);
+    expect(plainRow?.lineCount).toBe(1);
+    expect(plainRow?.totalAmount).toBe('7200.00');
+
+    for (const row of day.suppliers.filter((item) => item.supplierId !== null)) {
+      await http()
+        .post(`/api/v1/store-receivings/${row.receivingId}/approve`)
+        .set(bearer(organizer))
+        .expect(200);
+    }
+    await http()
+      .post(`/api/v1/store-receiving-batches/${dayId}/close`)
+      .set(bearer(organizer))
+      .expect(200);
+
+    // Next day the product groups under that supplier by itself.
+    const next = await openDay('2026-12-11');
+    const later = (
+      await scan(sellerA, next, { productUnitId: pcs(stray), qty: '12', unitPrice: '200' }).expect(
+        200,
+      )
+    ).body as { supplierId: number | null };
+    expect(later.supplierId).toBe(plain);
+    await http()
+      .post(`/api/v1/store-receiving-batches/${next}/cancel`)
+      .set(bearer(organizer))
+      .expect(200);
   });
 });

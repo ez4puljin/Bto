@@ -62,7 +62,8 @@ export function ReceivingDayPage() {
   const [asking, setAsking] = useState<'close' | 'cancel' | null>(null);
   const day = batch.data;
   const suppliers = (day?.suppliers ?? []).filter(
-    (row) => row.status !== 'CANCELLED' || row.lineCount > 0,
+    // An empty OPEN group (its goods moved away) is not shown.
+    (row) => (row.status !== 'CANCELLED' && row.status !== 'OPEN') || row.lineCount > 0,
   );
 
   const confirm = async () => {
@@ -137,7 +138,9 @@ export function ReceivingDayPage() {
                 <LinkRow key={row.receivingId} to={href}>
                   <TableCell className="min-w-48 whitespace-normal">
                     <Link to={href} className="font-medium underline-offset-4 hover:underline">
-                      {row.supplierName}
+                      {row.supplierId === null
+                        ? t('pos.receivingDays.unassigned')
+                        : row.supplierName}
                     </Link>
                     {row.approvedAt ? (
                       <span className="block text-xs text-muted-foreground">
