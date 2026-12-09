@@ -13,6 +13,7 @@ import { OutboxProvider } from '../../src/state/outbox';
 import { useLiveStock } from '../../src/state/live-stock';
 import {
   isRep,
+  mayConvert,
   mayCountStockProblems,
   mayRecordFacility,
   mayTakeCleaningPhotos,
@@ -53,6 +54,7 @@ export default function StaffLayout() {
   const cleaner = mayTakeCleaningPhotos(me);
   const codeShower = mayShowApprovalCode(me);
   const camera = mayReviewVoids(me);
+  const converter = mayConvert(me);
   const shelfSeller = mayTakeShelfPhotos(me);
   return (
     // The rep's orders wait in the outbox (owner 2026-11-19): nothing locks the cart any more.
@@ -152,6 +154,12 @@ export default function StaffLayout() {
                   </Stack.Protected>
                   <Stack.Protected guard={camera}>
                     <Stack.Screen name="void-reviews" />
+                  </Stack.Protected>
+                  {/* «Хөрвүүлэлт» (ADR-0309): the hall's orders and their conversions. */}
+                  <Stack.Protected guard={converter}>
+                    <Stack.Screen name="conversions/index" />
+                    <Stack.Screen name="conversions/new" />
+                    <Stack.Screen name="conversions/[id]" />
                   </Stack.Protected>
                   {/* «Ирц» (ADR-0131): everyone's. */}
                   <Stack.Screen name="attendance/index" />

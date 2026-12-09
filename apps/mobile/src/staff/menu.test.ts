@@ -55,6 +55,11 @@ describe('the staff menu', () => {
     expect(keysOf(['catalog.products.manage'])).not.toContain('productNew');
   });
 
+  it('shows «Хөрвүүлэлт» only to who may convert (ADR-0309)', () => {
+    expect(keysOf([])).not.toContain('conversions');
+    expect(keysOf(['pos.conversions.manage'])).toContain('conversions');
+  });
+
   it('shows «Асуудалтай бараа» only to who may count the stock problems (ADR-0230)', () => {
     expect(keysOf([])).not.toContain('stockProblems');
     expect(keysOf(['problems.count'])).toContain('stockProblems');
