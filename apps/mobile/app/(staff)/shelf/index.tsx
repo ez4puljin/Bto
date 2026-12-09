@@ -84,9 +84,12 @@ export default function ShelfScreen() {
                 <ActivityIndicator color={colors.primary} />
                 <View style={styles.sendingText}>
                   <Text style={type.body}>
-                    {t('mobile.facility.shelf.uploading', {
-                      size: video.size === null ? '…' : megabytes(video.size),
-                    })}
+                    {video.size === null
+                      ? t('mobile.facility.shelf.uploading', { size: '…' })
+                      : t('mobile.facility.shelf.uploadingPart', {
+                          sent: megabytes(video.sent),
+                          size: megabytes(video.size),
+                        })}
                   </Text>
                   <Text style={type.secondary}>{t('mobile.facility.shelf.uploadNote')}</Text>
                 </View>

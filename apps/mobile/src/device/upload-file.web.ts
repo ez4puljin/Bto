@@ -1,4 +1,4 @@
-import type { LocalUpload } from './upload-file';
+import { type LocalUpload, putBytes } from './upload-file';
 
 /**
  * The web copy of the app (`pnpm mobile:web`): a picked or resized image is a blob or data URL of
@@ -12,6 +12,8 @@ export async function localUpload(uri: string): Promise<LocalUpload> {
       const response = await fetch(url, { method: 'PUT', headers, body: blob });
       return { status: response.status, body: await response.text() };
     },
+    putPart: (url, offset, length, timeoutMs) =>
+      putBytes(url, blob.slice(offset, offset + length), timeoutMs),
   };
 }
 
