@@ -1160,6 +1160,14 @@ export const goodsIssueLines = pgTable(
     saleUnitPrice: money('sale_unit_price'),
     /** The line's charge: sale price × base quantity, whole MNT. */
     saleAmount: money('sale_amount'),
+    /**
+     * A supplier return (owner 2026-12-08): the price per entered unit the supplier credits, VAT
+     * included as on its delivery notes; starts from the supplier's last receipt price, editable
+     * until the line's warehouse confirms. NULL: the books credit the cost (the old way).
+     */
+    returnUnitPrice: money('return_unit_price'),
+    /** The return price × the entered quantity, 2 decimals. */
+    returnAmount: money('return_amount'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1172,6 +1180,11 @@ export const goodsIssueLines = pgTable(
       'goods_issue_lines_sale',
       sql`(${t.saleUnitPrice} IS NULL) = (${t.saleAmount} IS NULL)
         AND (${t.saleUnitPrice} IS NULL OR (${t.saleUnitPrice} >= 0 AND ${t.saleAmount} >= 0))`,
+    ),
+    check(
+      'goods_issue_lines_return',
+      sql`(${t.returnUnitPrice} IS NULL) = (${t.returnAmount} IS NULL)
+        AND (${t.returnUnitPrice} IS NULL OR (${t.returnUnitPrice} >= 0 AND ${t.returnAmount} >= 0))`,
     ),
     /** A posted line (it has its cost) knows the shelf it left. */
     check('goods_issue_lines_posted_bin', sql`${t.unitCost} IS NULL OR ${t.binId} IS NOT NULL`),

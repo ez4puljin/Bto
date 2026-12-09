@@ -22,6 +22,8 @@ import {
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/page';
 import { QTY, trimmed } from './bins.dto';
+
+const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
 import { ISO_DATE } from './receipts.dto';
 
 @ApiSchema({ name: 'IssueExpenseType' })
@@ -91,6 +93,20 @@ export class IssueLineDto {
   unitCost?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, description: 'Cost holders only' })
   amount?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Cost holders only: a supplier return’s price per entered unit, VAT included',
+  })
+  returnUnitPrice?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Cost holders only' })
+  returnAmount?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Cost holders only: the supplier’s last receipt price per entered unit',
+  })
+  lastReceiptPrice?: string | null;
 }
 
 @ApiSchema({ name: 'IssueWarehouse' })
@@ -318,6 +334,14 @@ export class UpdateIssueLineDto {
   @IsInt()
   @Min(1)
   warehouseId?: number;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'A supplier return’s price per entered unit, VAT included; null clears it',
+  })
+  @IsOptional()
+  @Matches(MONEY)
+  returnUnitPrice?: string | null;
 }
 
 @ApiSchema({ name: 'IssueLineCheckRequest' })

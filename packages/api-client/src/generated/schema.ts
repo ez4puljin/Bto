@@ -18299,6 +18299,12 @@ export interface components {
             unitCost?: string | null;
             /** @description Cost holders only */
             amount?: string | null;
+            /** @description Cost holders only: a supplier return’s price per entered unit, VAT included */
+            returnUnitPrice?: string | null;
+            /** @description Cost holders only */
+            returnAmount?: string | null;
+            /** @description Cost holders only: the supplier’s last receipt price per entered unit */
+            lastReceiptPrice?: string | null;
         };
         IssueWarehouse: {
             warehouseId: number;
@@ -18417,6 +18423,8 @@ export interface components {
             enteredQty?: string;
             /** @description Move the line to another warehouse */
             warehouseId?: number;
+            /** @description A supplier return’s price per entered unit, VAT included; null clears it */
+            returnUnitPrice?: string | null;
         };
         IssueLineCheckRequest: {
             checked: boolean;

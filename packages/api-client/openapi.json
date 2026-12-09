@@ -70335,6 +70335,21 @@
             "type": "string",
             "nullable": true,
             "description": "Cost holders only"
+          },
+          "returnUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cost holders only: a supplier return’s price per entered unit, VAT included"
+          },
+          "returnAmount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cost holders only"
+          },
+          "lastReceiptPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cost holders only: the supplier’s last receipt price per entered unit"
           }
         },
         "required": [
@@ -70757,6 +70772,11 @@
             "type": "number",
             "minimum": 1,
             "description": "Move the line to another warehouse"
+          },
+          "returnUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "A supplier return’s price per entered unit, VAT included; null clears it"
           }
         }
       },

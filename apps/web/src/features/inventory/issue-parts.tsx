@@ -1,4 +1,5 @@
 import { BINS_SOON } from '@/lib/features';
+import { Decimal } from '@tugeel/shared/money';
 import { Check, Lock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +15,7 @@ import { useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
 import type { IssueDetail, IssueLine } from './api';
 import { BELOW_LAPTOP, BELOW_TILL_PC } from './helpers';
-import { hasCosts, isDamageCharge, postedWarehouses } from './issue-helpers';
+import { hasCosts, hasReturnPrices, isDamageCharge, postedWarehouses } from './issue-helpers';
 
 /**
  * The lines table: №, product, warehouse, unit, shelf, quantity, the sale price and charge of a
@@ -34,7 +35,7 @@ export function LinesTable(props: {
   cells: (
     line: IssueLine,
     name: string,
-  ) => { warehouse?: ReactNode; qty: ReactNode; actions?: ReactNode };
+  ) => { warehouse?: ReactNode; qty: ReactNode; returnPrice?: ReactNode; actions?: ReactNode };
 }) {
   const { t } = useTranslation();
   const none = t('common.none');
@@ -46,7 +47,9 @@ export function LinesTable(props: {
   // a tablet upright also gives the code's column up. `max-width`: a test sees a laptop's table.
   const compact = useMediaQuery(BELOW_LAPTOP) && entry !== undefined;
   const tablet = useMediaQuery(BELOW_TILL_PC) && entry !== undefined;
-  const costs = hasCosts(props.detail) && !compact;
+  // A supplier return shows the price the supplier credits in place of the costs (owner 2026-12-08).
+  const returning = hasReturnPrices(props.detail) && !compact;
+  const costs = hasCosts(props.detail) && !compact && !returning;
   const sale = isDamageCharge(props.detail) && !compact;
   const code = entry !== undefined && !tablet;
   // One entry per cell, under the same conditions as the header cells (ADR-0119). While the lines
@@ -82,6 +85,17 @@ export function LinesTable(props: {
           { key: 'saleAmount', kind: 'money' } as const,
         ]
       : []),
+    ...(returning
+      ? [
+          {
+            key: 'returnPrice',
+            kind: 'money',
+            width: props.actions ? 9 : undefined,
+            drop: entry ? undefined : 3,
+          } as const,
+          { key: 'returnAmount', kind: 'money' } as const,
+        ]
+      : []),
     ...(costs
       ? [
           { key: 'unitCost', kind: 'money', drop: entry ? undefined : 3 } as const,
@@ -92,7 +106,7 @@ export function LinesTable(props: {
   ];
   // The columns on either side of «Тоо», for the entry's cells.
   const before = (code ? 5 : 4) + (BINS_SOON ? 0 : 1);
-  const after = (sale ? 2 : 0) + (costs ? 2 : 0) + (props.actions ? 1 : 0);
+  const after = (sale ? 2 : 0) + (returning ? 2 : 0) + (costs ? 2 : 0) + (props.actions ? 1 : 0);
   return (
     <ListTable columns={columns}>
       <TableHeader
@@ -113,6 +127,12 @@ export function LinesTable(props: {
             <>
               <TableHead className="text-right">{t('inventory.issues.salePrice')}</TableHead>
               <TableHead className="text-right">{t('inventory.issues.saleAmount')}</TableHead>
+            </>
+          ) : null}
+          {returning ? (
+            <>
+              <TableHead className="text-right">{t('inventory.issues.returnPrice')}</TableHead>
+              <TableHead className="text-right">{t('inventory.issues.returnAmount')}</TableHead>
             </>
           ) : null}
           {costs ? (
@@ -205,6 +225,21 @@ export function LinesTable(props: {
                   </TableCell>
                 </>
               ) : null}
+              {returning ? (
+                <>
+                  <TableCell className="text-right">
+                    {cells.returnPrice ?? (
+                      <span className="font-mono">
+                        {line.returnUnitPrice ? formatTugrik(line.returnUnitPrice) : none}
+                      </span>
+                    )}
+                    <LastReceiptHint line={line} />
+                  </TableCell>
+                  <TableCell className="text-right font-mono">
+                    {line.returnAmount ? formatTugrik(line.returnAmount) : none}
+                  </TableCell>
+                </>
+              ) : null}
               {costs ? (
                 <>
                   <TableCell className="text-right font-mono">
@@ -221,6 +256,26 @@ export function LinesTable(props: {
         })}
       </TableBody>
     </ListTable>
+  );
+}
+
+/**
+ * Under a supplier return's price: the supplier's last receipt price, when the line's price is not
+ * that one (owner 2026-12-08), or when the line has none yet.
+ */
+function LastReceiptHint({ line }: { line: IssueLine }) {
+  const { t } = useTranslation();
+  const last = line.lastReceiptPrice;
+  if (!last) return null;
+  const same =
+    line.returnUnitPrice !== null &&
+    line.returnUnitPrice !== undefined &&
+    new Decimal(line.returnUnitPrice).eq(last);
+  if (same) return null;
+  return (
+    <span className="block text-xs leading-tight whitespace-nowrap text-muted-foreground">
+      {t('inventory.issues.lastReceiptPrice', { price: formatTugrik(last) })}
+    </span>
   );
 }
 
@@ -247,6 +302,18 @@ export function IssueTotals({ detail, inline }: { detail: IssueDetail; inline?: 
             {t('inventory.issues.salePending')}
           </p>
         )
+      ) : null}
+      {hasReturnPrices(detail) ? (
+        <p>
+          {t('inventory.issues.returnTotal')}:{' '}
+          <span className="font-mono font-medium">
+            {formatTugrik(
+              detail.lines
+                .reduce((sum, line) => sum.plus(line.returnAmount ?? 0), new Decimal(0))
+                .toString(),
+            )}
+          </span>
+        </p>
       ) : null}
       {hasCosts(detail) ? (
         detail.total ? (
