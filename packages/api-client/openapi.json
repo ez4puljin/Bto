@@ -107058,6 +107058,9 @@
           "handedIn": {
             "$ref": "#/components/schemas/PosHandinMaybeAmounts"
           },
+          "tillHandedIn": {
+            "$ref": "#/components/schemas/PosHandinMaybeAmounts"
+          },
           "difference": {
             "$ref": "#/components/schemas/PosHandinMaybeAmounts"
           },
@@ -107072,6 +107075,18 @@
           },
           "transferLines": {
             "type": "number"
+          },
+          "transferTyped": {
+            "type": "string",
+            "nullable": true
+          },
+          "transferConfirmedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "transferConfirmedAt": {
+            "type": "string",
+            "nullable": true
           },
           "transferStatement": {
             "nullable": true,
@@ -107118,10 +107133,14 @@
           "tillSold",
           "sharedWith",
           "handedIn",
+          "tillHandedIn",
           "difference",
           "cashConfirmed",
           "shifts",
           "transferLines",
+          "transferTyped",
+          "transferConfirmedBy",
+          "transferConfirmedAt",
           "transferStatement",
           "transferMoneyAccountId",
           "cardConfirmedBy",
@@ -107402,7 +107421,8 @@
         "type": "string",
         "enum": [
           "CARD",
-          "CREDIT"
+          "CREDIT",
+          "TRANSFER"
         ]
       },
       "PosHandinAmountRequest": {

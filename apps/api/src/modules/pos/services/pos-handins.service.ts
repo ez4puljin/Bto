@@ -59,12 +59,18 @@ export interface HandinDay {
   sharedWith: string[];
   /** What it handed in; null: not known yet (a shift still open, the card not typed, …). */
   handedIn: MaybeAmounts;
+  /** The whole till-day's hand-in, whatever the cashier's filter: what the organiser types. */
+  tillHandedIn: MaybeAmounts;
   /** Handed in less sold, where handed in is known. */
   difference: MaybeAmounts;
   /** Every shift's cash handed over (the floor organiser confirmed it). */
   cashConfirmed: boolean;
   shifts: HandinShift[];
   transferLines: number;
+  /** The organiser's provisional transfer (0178); the statement's marked lines win over it. */
+  transferTyped: Decimal | null;
+  transferConfirmedBy: string | null;
+  transferConfirmedAt: Date | null;
   /** The statement of the till's bank account that holds the day, for «Шилжүүлэг» to open. */
   transferStatement: { id: number; statementDate: string } | null;
   transferMoneyAccountId: number | null;
@@ -254,6 +260,7 @@ export class PosHandinsService {
     for (const row of handins) {
       if (row.cardConfirmedBy) userIds.add(row.cardConfirmedBy);
       if (row.creditConfirmedBy) userIds.add(row.creditConfirmedBy);
+      if (row.transferConfirmedBy) userIds.add(row.transferConfirmedBy);
     }
     const names = await this.names.namesOf([...userIds]);
     const accounts = await this.moneyAccounts.list();
@@ -304,12 +311,20 @@ export class PosHandinsService {
       const cash = shifts.some((shift) => shift.cash === null)
         ? null
         : shifts.reduce((sum, shift) => sum.plus(shift.cash ?? ZERO), ZERO);
-      const handedIn: MaybeAmounts = {
-        CASH: shifts.length === 0 && sold.CASH.isZero() ? ZERO : shifts.length === 0 ? null : cash,
-        TRANSFER: shared ? null : transfer ? transfer.amount : sold.TRANSFER.isZero() ? ZERO : null,
-        CARD: shared ? null : (handin?.cardAmount ?? (sold.CARD.isZero() ? ZERO : null)),
-        CREDIT: shared ? null : (handin?.creditAmount ?? (sold.CREDIT.isZero() ? ZERO : null)),
+      const handedCash =
+        shifts.length === 0 && sold.CASH.isZero() ? ZERO : shifts.length === 0 ? null : cash;
+      // The whole till-day's: the statement's lines marked with the till win over the organiser's
+      // provisional transfer (0178); the card and the credit as typed.
+      const tillHandedIn: MaybeAmounts = {
+        CASH: handedCash,
+        TRANSFER:
+          transfer?.amount ?? handin?.transferAmount ?? (tillSold.TRANSFER.isZero() ? ZERO : null),
+        CARD: handin?.cardAmount ?? (tillSold.CARD.isZero() ? ZERO : null),
+        CREDIT: handin?.creditAmount ?? (tillSold.CREDIT.isZero() ? ZERO : null),
       };
+      const handedIn: MaybeAmounts = shared
+        ? { CASH: handedCash, TRANSFER: null, CARD: null, CREDIT: null }
+        : tillHandedIn;
       const transferMoneyAccountId = till.transferMoneyAccountId ?? firstBank;
       const transferStatement =
         transfer || transferMoneyAccountId === null || tillSold.TRANSFER.isZero()
@@ -326,10 +341,16 @@ export class PosHandinsService {
         tillSold,
         sharedWith: others.map((id) => names.get(id) ?? `#${id}`),
         handedIn,
+        tillHandedIn,
         difference: differenceOf(handedIn, sold),
         cashConfirmed: shifts.length > 0 && shifts.every((shift) => shift.status === 'HANDED_OVER'),
         shifts,
         transferLines: transfer?.lineCount ?? 0,
+        transferTyped: handin?.transferAmount ?? null,
+        transferConfirmedBy: handin?.transferConfirmedBy
+          ? (names.get(handin.transferConfirmedBy) ?? null)
+          : null,
+        transferConfirmedAt: handin?.transferConfirmedAt ?? null,
         transferStatement,
         transferMoneyAccountId,
         cardConfirmedBy: handin?.cardConfirmedBy
@@ -353,7 +374,12 @@ export class PosHandinsService {
    */
   async setAmount(
     ctx: AuthContext,
-    input: { tillId: number; day: string; kind: 'CARD' | 'CREDIT'; amount: Decimal | null },
+    input: {
+      tillId: number;
+      day: string;
+      kind: 'CARD' | 'CREDIT' | 'TRANSFER';
+      amount: Decimal | null;
+    },
   ): Promise<void> {
     assertDay(input.day);
     if (input.day > businessDate()) throw invalid('day', 'past', 'today or earlier');
@@ -377,11 +403,17 @@ export class PosHandinsService {
               cardConfirmedBy: confirmed.by,
               cardConfirmedAt: confirmed.at,
             }
-          : {
-              creditAmount: confirmed.amount,
-              creditConfirmedBy: confirmed.by,
-              creditConfirmedAt: confirmed.at,
-            };
+          : input.kind === 'CREDIT'
+            ? {
+                creditAmount: confirmed.amount,
+                creditConfirmedBy: confirmed.by,
+                creditConfirmedAt: confirmed.at,
+              }
+            : {
+                transferAmount: confirmed.amount,
+                transferConfirmedBy: confirmed.by,
+                transferConfirmedAt: confirmed.at,
+              };
       const [before] = await tx
         .select()
         .from(posTillHandins)
@@ -406,7 +438,12 @@ export class PosHandinsService {
         if (!row) throw new Error('pos_till_handins upsert returned no row');
         id = row.id;
       }
-      const field = input.kind === 'CARD' ? 'cardAmount' : 'creditAmount';
+      const field =
+        input.kind === 'CARD'
+          ? 'cardAmount'
+          : input.kind === 'CREDIT'
+            ? 'creditAmount'
+            : 'transferAmount';
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
         entity: 'pos_till_handins',

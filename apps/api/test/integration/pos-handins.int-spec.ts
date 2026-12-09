@@ -137,6 +137,25 @@ describe('pos hand-ins (ADR-0310)', () => {
     const typed = await view();
     expect(typed.days[0]?.difference.CARD).toBe('0.00');
     expect(typed.totals.totalDifference).toBe('-1000.00');
+    // A provisional transfer before the bank statement comes (0178), then taken back.
+    const amount = (body: object) =>
+      accountant.http().put('/api/v1/pos/handins/amount').set(accountant.auth).send(body);
+    await amount({
+      tillId: store.till.id,
+      day: store.today,
+      kind: 'TRANSFER',
+      amount: '500',
+    }).expect(204);
+    const provisional = (await view()).days[0];
+    expect(provisional?.handedIn.TRANSFER).toBe('500.00');
+    expect(provisional?.difference.TRANSFER).toBe('500.00');
+    await amount({
+      tillId: store.till.id,
+      day: store.today,
+      kind: 'TRANSFER',
+      amount: null,
+    }).expect(204);
+    expect((await view()).days[0]?.handedIn.TRANSFER).toBe('0.00');
     // A warehouse user may not type it.
     const warehouse = posApi(app, actors.warehouse);
     await warehouse
