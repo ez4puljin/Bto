@@ -106187,6 +106187,16 @@
           "sold": {
             "$ref": "#/components/schemas/PosHandinAmounts"
           },
+          "tillSold": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "sharedWith": {
+            "description": "a cashier's filter: the till-day's other cashiers",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "handedIn": {
             "$ref": "#/components/schemas/PosHandinMaybeAmounts"
           },
@@ -106247,6 +106257,8 @@
           "salesCount",
           "salesTotal",
           "sold",
+          "tillSold",
+          "sharedWith",
           "handedIn",
           "difference",
           "cashConfirmed",

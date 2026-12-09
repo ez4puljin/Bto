@@ -84,6 +84,9 @@ export class HandinDayDto {
   @ApiProperty() salesCount: number;
   @ApiProperty() salesTotal: string;
   @ApiProperty({ type: HandinAmountsDto }) sold: HandinAmountsDto;
+  @ApiProperty({ type: HandinAmountsDto }) tillSold: HandinAmountsDto;
+  @ApiProperty({ type: [String], description: "a cashier's filter: the till-day's other cashiers" })
+  sharedWith: string[];
   @ApiProperty({ type: HandinMaybeAmountsDto }) handedIn: HandinMaybeAmountsDto;
   @ApiProperty({ type: HandinMaybeAmountsDto }) difference: HandinMaybeAmountsDto;
   @ApiProperty() cashConfirmed: boolean;
