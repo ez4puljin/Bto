@@ -8,6 +8,7 @@ import type { AuthContext } from '../auth-context';
 import { Authenticated, CurrentUser } from '../decorators/access.decorators';
 import { PresignedUploadDto, PresignUploadDto } from '../dto/files.dto';
 import { StorageService } from '../services/storage.service';
+import { byteRange } from '../storage/byte-range';
 import { StorageUrlSigner } from '../storage/url-signer';
 
 const notFound = () => new AppError('NOT_FOUND', 'no such file');
@@ -85,17 +86,41 @@ export class FilesController {
     await this.storage.receiveUpload(file, request);
   }
 
-  /** Public files (product images): immutable, so browsers and the future CDN cache them forever. */
+  /**
+   * Public files (product images, stamped photos, videos): immutable, so browsers and the future
+   * CDN cache them forever. One byte range is served (206) for a video's player, which seeks by
+   * ranges and, on an iPhone, plays nothing without them (ADR-0312).
+   */
   @Public()
   @Get('public/:name')
   @ApiExcludeEndpoint()
-  async publicFile(@Param('name') name: string, @Res() response: Response): Promise<void> {
-    const found = await this.storage.openPublic(name);
+  async publicFile(
+    @Param('name') name: string,
+    @Req() request: Request,
+    @Res() response: Response,
+  ): Promise<void> {
+    const found = await this.storage.findPublic(name);
     if (!found) throw notFound();
-    response.status(200);
+    const size = found.file.sizeBytes;
     response.setHeader('Content-Type', found.file.contentType);
-    response.setHeader('Content-Length', String(found.file.sizeBytes));
+    response.setHeader('Accept-Ranges', 'bytes');
     response.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    await pipeline(found.body, response);
+    const range = byteRange(request.headers.range, size);
+    if (range === 'UNSATISFIABLE') {
+      response.status(416);
+      response.setHeader('Content-Range', `bytes */${size}`);
+      response.end();
+      return;
+    }
+    if (range === null) {
+      response.status(200);
+      response.setHeader('Content-Length', String(size));
+      await pipeline(found.read(), response);
+      return;
+    }
+    response.status(206);
+    response.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+    response.setHeader('Content-Length', String(range.end - range.start + 1));
+    await pipeline(found.read(range), response);
   }
 }

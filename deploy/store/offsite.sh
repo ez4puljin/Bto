@@ -146,10 +146,24 @@ cmd_push() {
   stamp=$(basename "$night")
   log "Drive: sending $stamp"
   rc copy "$night" "${REMOTE}daily/$stamp" --transfers 2 --retries 5 --low-level-retries 20
-  # Uploaded files are written once under a random name and never changed or deleted by Bto:
-  # copy, never sync, so a file lost on the box is never removed from the Drive.
+  # Uploaded files are written once under a random name and never changed: copy, never sync, so a
+  # file lost on the box is never removed from the Drive.
   if [ -d "$BACKUP_DIR/storage" ]; then
     rc copy "$BACKUP_DIR/storage" "${REMOTE}storage" --transfers 4 --retries 5 --low-level-retries 20
+  fi
+  # What Bto itself let go (ADR-0312; backup.sh wrote the names) leaves the Drive too, one named
+  # file at a time, into the Drive's trash where Google keeps it 30 more days. A name that is not
+  # there (another folder, already gone) is nothing to do.
+  if [ -s "$BACKUP_DIR/purged-keys.txt" ]; then
+    local key gone=0
+    while IFS= read -r key; do
+      case "$key" in *[!0-9a-z.-]*|'') continue ;; esac
+      if rc deletefile "${REMOTE}storage/public/$key" >/dev/null 2>&1 \
+        || rc deletefile "${REMOTE}storage/private/$key" >/dev/null 2>&1; then
+        gone=$((gone + 1))
+      fi
+    done <"$BACKUP_DIR/purged-keys.txt"
+    log "Drive: $gone purged files removed"
   fi
   # Readable back: every file of the night is listed with its size on the Drive.
   rc check -q "$night" "${REMOTE}daily/$stamp" --size-only --one-way >/dev/null

@@ -345,6 +345,8 @@ export const ROUTES = [
   { area: 'hr', name: 'schedules', path: '/hr/schedules' },
   { area: 'hr', name: 'schedules-list', path: '/hr/schedules?view=list' },
   { area: 'hr', name: 'requests', path: '/hr/requests' },
+  { area: 'hr', name: 'media', path: '/hr/media' },
+  { area: 'hr', name: 'handover', path: '/hr/handover' },
   { area: 'hr', name: 'report', path: '/hr/report' },
   { area: 'hr', name: 'report-employees', path: '/hr/report?tab=employees' },
   { area: 'hr', name: 'report-grid', path: '/hr/report?tab=grid' },

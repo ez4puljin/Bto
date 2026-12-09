@@ -81,6 +81,34 @@ else
   log "WARNING: $STORAGE_NOTE"
 fi
 
+# What Bto itself let go (an admin's cleanup of the evaluation videos and photos, the photos past
+# their days, uploads nobody attached; ADR-0312) leaves the mirror too, by name: never a sync, so a
+# file merely lost on the box stays in the backup. The names of the last days are kept for the USB
+# disk and the Drive push. A failure here only leaves the copies a night longer.
+PURGED="$BACKUP_DIR/purged-keys.txt"
+PURGED_NOTE="purged files: none"
+: >"$PURGED.new"
+if centre_pg psql -U "$CENTRE_USER" -d "$CENTRE_DB" -At -v ON_ERROR_STOP=1 -c \
+  "SELECT key FROM files WHERE purged_at > now() - interval '3 days'" >"$PURGED.new" 2>/dev/null; then
+  # Only server-made object names ever reach rm.
+  grep -E '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z]{3,4}$' "$PURGED.new" >"$PURGED" || true
+  PURGED_COUNT=0
+  while IFS= read -r key; do
+    for place in public private; do
+      if [ -f "$BACKUP_DIR/storage/$place/$key" ]; then
+        rm -f -- "$BACKUP_DIR/storage/$place/$key"
+        PURGED_COUNT=$((PURGED_COUNT + 1))
+      fi
+    done
+  done <"$PURGED"
+  PURGED_NOTE="purged files: $PURGED_COUNT removed from the mirror"
+else
+  : >"$PURGED"
+  PURGED_NOTE="purged files: NOT read (the copies stay a night longer)"
+  log "WARNING: $PURGED_NOTE"
+fi
+rm -f "$PURGED.new"
+
 # Old days go only after today's is safely written. The paths are fixed below BACKUP_DIR.
 prune_days() {
   local dir=$1 days=$2
@@ -99,6 +127,9 @@ if mountpoint -q "$USB_DIR" 2>/dev/null; then
     cp -a "$OUT" "$USB_DIR/daily/"
     cp -a -u "$BACKUP_DIR/storage/." "$USB_DIR/storage/"
   fi
+  while IFS= read -r key; do
+    rm -f -- "$USB_DIR/storage/public/$key" "$USB_DIR/storage/private/$key"
+  done <"$PURGED"
   (cd "$USB_DIR/daily/$STAMP" && sha256sum --quiet -c SHA256SUMS)
   prune_days "$USB_DIR/daily" "$USB_KEEP_DAYS"
 else
@@ -157,6 +188,7 @@ fi
   echo "centre: $(du -h "$OUT/centre.dump" | cut -f1), $(wc -l <"$OUT/counts-centre.tsv") tables"
   echo "$EDGE_NOTE"
   echo "$STORAGE_NOTE"
+  echo "$PURGED_NOTE"
   echo "$USB_NOTE"
   echo "$DRIVE_NOTE"
   echo "$DISK_NOTE"
