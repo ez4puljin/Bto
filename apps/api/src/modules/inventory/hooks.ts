@@ -182,6 +182,8 @@ export interface SupplierReturnFacts {
   difference: Decimal;
   /** The document's warehouses: the books tag it with their branch when they share one (ADR-0106 #4). */
   warehouseIds: number[];
+  /** The book's revision (ADR-0335): an edit of the posted issue books the part again; default 1. */
+  revision?: number;
 }
 
 /**
@@ -193,8 +195,19 @@ export interface SupplierReturnFacts {
  */
 export interface PurchaseBooks {
   receiptCostedInTx(tx: Tx, actor: Actor, facts: ReceiptBookFacts): Promise<void>;
-  supplierReturnPostedInTx(tx: Tx, actor: Actor, facts: SupplierReturnFacts): Promise<void>;
-  supplierReturnReversedInTx(tx: Tx, actor: Actor, docId: string, reason: string): Promise<void>;
+  /** True when a credit was booked (a part with nothing payable books none). */
+  supplierReturnPostedInTx(tx: Tx, actor: Actor, facts: SupplierReturnFacts): Promise<boolean>;
+  /**
+   * Reverses the part's live credit of that revision (default 1), on `date` when its month is open
+   * (default today); false when there was none to reverse.
+   */
+  supplierReturnReversedInTx(
+    tx: Tx,
+    actor: Actor,
+    docId: string,
+    reason: string,
+    options?: { revision?: number; date?: string },
+  ): Promise<boolean>;
 }
 
 export const PURCHASE_BOOKS = Symbol('PURCHASE_BOOKS');

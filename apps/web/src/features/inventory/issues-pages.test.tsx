@@ -565,7 +565,30 @@ describe('issue lines and costs', () => {
     ).toBeInTheDocument();
   });
 
-  it('lets the accountant start a correction of a posted issue (ADR-0117 #5)', async () => {
+  it('lets the accountant edit a posted issue in place (ADR-0335)', async () => {
+    const edited: Detail = { ...POSTED, lines: POSTED.lines.map((line) => ({ ...line, id: 99 })) };
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...editorRoutes,
+      'GET /api/v1/issues/7': () => json(POSTED),
+      'POST /api/v1/issues/7/revise': () => json(edited),
+    });
+    renderApp('/inventory/issues/7', fetchMock);
+    const user = userEvent.setup();
+    expect(screen.queryByRole('button', { name: issues.createCorrection })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: mn.inventory.revision.edit }));
+    await user.click(await screen.findByRole('button', { name: mn.inventory.revision.save }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/issues/7/revise')).toHaveLength(1),
+    );
+    const post = calls(fetchMock, 'POST', '/api/v1/issues/7/revise')[0]!;
+    expect(post.headers.get('Idempotency-Key')).toMatch(UUID);
+    expect(await post.json()).toMatchObject({
+      lines: POSTED.lines.map((line) => ({ lineId: line.id, enteredQty: line.enteredQty })),
+    });
+  });
+
+  it('lets the accountant start a correction of a posted «Хүнд тооцох» issue (ADR-0117 #5)', async () => {
+    const damaged: Detail = { ...POSTED, expenseTypeCode: 'DAMAGE_CHARGE' };
     const child: Detail = {
       ...DRAFT,
       id: 8,
@@ -574,7 +597,7 @@ describe('issue lines and costs', () => {
     };
     const fetchMock = signedIn(ACCOUNTANT_ME, {
       ...editorRoutes,
-      'GET /api/v1/issues/7': () => json(POSTED),
+      'GET /api/v1/issues/7': () => json(damaged),
       'GET /api/v1/issues/8': () => json(child),
       'POST /api/v1/issues/7/corrections': () => json(child, 201),
     });

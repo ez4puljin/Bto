@@ -34,6 +34,8 @@ import {
   UpdateSupplierReturnDto,
   UpdateSupplierReturnLineDto,
 } from '../dto/supplier-returns.dto';
+import { ReviseIssueDto } from '../dto/issues.dto';
+import { revisionInput } from './issues.controller';
 import {
   mayEnter,
   type SupplierReturnDetail,
@@ -76,6 +78,10 @@ export function toSupplierReturnDto(row: SupplierReturnDetail): SupplierReturnDe
     correctsIssueNumber: row.correctsIssueNumber,
     correctedByIssueId: row.correctedByIssueId,
     correctedByIssueNumber: row.correctedByIssueNumber,
+    revisions: row.revisions.map((revision) => ({
+      ...revision,
+      createdAt: revision.createdAt.toISOString(),
+    })),
     lines: row.lines.map((line) => ({
       id: line.id,
       productId: line.productId,
@@ -264,6 +270,23 @@ export class SupplierReturnsController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<SupplierReturnDetailDto> {
     return toSupplierReturnDto(await this.returns.approve(ctx, id));
+  }
+
+  /**
+   * ADR-0335: the approver edits an approved return in place (quantities, prices, lines); the
+   * changed locations post again and the supplier's credit follows; the edit is kept in its history.
+   */
+  @Post(':id/revise')
+  @HttpCode(200)
+  @RequirePermission(APPROVE)
+  @Idempotent()
+  @ApiOkResponse({ type: SupplierReturnDetailDto })
+  async revise(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReviseIssueDto,
+  ): Promise<SupplierReturnDetailDto> {
+    return toSupplierReturnDto(await this.returns.revise(ctx, id, revisionInput(body)));
   }
 
   @Post(':id/cancel')

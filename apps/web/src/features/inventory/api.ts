@@ -29,6 +29,8 @@ export type MovementDocType = NonNullable<
   >
 >;
 export type LocationRequest = Schemas['ProductLocationRequest'];
+export type IssueRevise = Schemas['IssueReviseRequest'];
+export type IssueRevision = Schemas['IssueRevision'];
 export type ReceiptSummary = Schemas['ReceiptSummary'];
 export type ReceiptDetail = Schemas['ReceiptDetail'];
 export type ReceiptLine = Schemas['ReceiptLine'] & {
@@ -1445,6 +1447,20 @@ export function useIssueMutations() {
       onSuccess: issueChanged,
     }),
     /** A correction of a posted issue: a child draft with the parent's lines (ADR-0117 #5). */
+    /** ADR-0335: a posted issue edited in place, the whole new content at once. */
+    revise: useMutation({
+      mutationFn: async ({ id, key, body }: { id: number; key: string; body: IssueRevise }) =>
+        unwrap(
+          await api.POST('/api/v1/issues/{id}/revise', {
+            params: { path: { id }, header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: async (issue) => {
+        await issueChanged(issue);
+        await invalidate(KEYS.stock);
+      },
+    }),
     createCorrection: useMutation({
       mutationFn: async ({ id, key }: { id: number; key: string }) =>
         unwrap(

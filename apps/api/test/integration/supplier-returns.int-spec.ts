@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Client } from 'pg';
 import request from 'supertest';
+import { Decimal } from '@tugeel/shared/money';
 import { FIN_DB, type FinDb, reconcileBooks } from '../../src/finance-core';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
@@ -359,6 +360,123 @@ describe('supplier returns', () => {
     ).body as ReturnJson;
     expect(approved).toMatchObject({ status: 'POSTED', total: '3000.00' });
     expect(approved.lines[0]).toMatchObject({ enteredQty: '2', unitPrice: '1500.00' });
+  });
+
+  it('lets the approver edit an approved return in place, the credit following (ADR-0335)', async () => {
+    const made = (
+      await http()
+        .post('/api/v1/supplier-returns')
+        .set(bearer(seller))
+        .set(idempotency())
+        .send({ supplierId })
+        .expect(201)
+    ).body as ReturnJson;
+    await addLine(seller, made.id, unitOf(juice, 'PCS').id, '2').expect(201);
+    await addLine(keeper, made.id, unitOf(milk, 'PCS').id, '3').expect(201);
+    const approved = (
+      await http()
+        .post(`/api/v1/supplier-returns/${made.id}/approve`)
+        .set(bearer(organiser))
+        .set(idempotency())
+        .expect(200)
+    ).body as ReturnJson;
+    const milkLine = approved.lines.find((line) => line.productId === milk.id);
+    if (!milkLine) throw new Error('a milk line');
+    const juiceBefore = new Decimal((await onHand(wh1.id, juice.id)) ?? 0);
+    const milkBefore = new Decimal((await onHand(wh2.id, milk.id)) ?? 0);
+    const credit = async () =>
+      (
+        await sql.query<{ amount: string }>(
+          `SELECT coalesce(sum(l.debit) - sum(l.credit), 0)::text AS amount
+             FROM fin.documents d
+             JOIN fin.journal_entries e ON e.company_id = d.company_id AND e.document_id = d.id
+             JOIN fin.journal_lines l ON l.company_id = e.company_id AND l.entry_id = e.id
+             JOIN fin.accounts a ON a.company_id = l.company_id AND a.id = l.account_id
+            WHERE d.source_doc_type = 'SUPPLIER_RETURN' AND d.source_doc_id LIKE $1
+              AND a.code = '310101'`,
+          [`${made.id}:%`],
+        )
+      ).rows[0]?.amount;
+    expect(await credit()).toBe('5400.00');
+
+    // Milk 3 → 2 at 900, the seller's two juices out, one juice in at the last receipt price.
+    const body = {
+      lines: [
+        {
+          lineId: milkLine.id,
+          productUnitId: unitOf(milk, 'PCS').id,
+          warehouseId: wh2.id,
+          enteredQty: '2',
+          returnUnitPrice: '900',
+        },
+        { productUnitId: unitOf(juice, 'PCS').id, warehouseId: wh1.id, enteredQty: '1' },
+      ],
+    };
+    await http()
+      .post(`/api/v1/supplier-returns/${made.id}/revise`)
+      .set(bearer(seller))
+      .set(idempotency())
+      .send(body)
+      .expect(403);
+    const edited = (
+      await http()
+        .post(`/api/v1/supplier-returns/${made.id}/revise`)
+        .set(bearer(organiser))
+        .set(idempotency())
+        .send(body)
+        .expect(200)
+    ).body as ReturnJson & { revisions: { changes: { kind: string }[] }[] };
+    expect(edited).toMatchObject({ status: 'POSTED', number: approved.number, total: '3300.00' });
+    expect(edited.revisions[0]?.changes.map((change) => change.kind).sort()).toEqual([
+      'ADDED',
+      'CHANGED',
+      'REMOVED',
+    ]);
+    expect(new Decimal((await onHand(wh1.id, juice.id)) ?? 0).minus(juiceBefore).toFixed(3)).toBe(
+      '1.000',
+    );
+    expect(new Decimal((await onHand(wh2.id, milk.id)) ?? 0).minus(milkBefore).toFixed(3)).toBe(
+      '1.000',
+    );
+    expect(await credit()).toBe('3300.00');
+
+    // A second edit of the same part books its third revision.
+    const juiceLine = edited.lines.find((line) => line.productId === juice.id);
+    const milkNow = edited.lines.find((line) => line.productId === milk.id);
+    if (!juiceLine || !milkNow) throw new Error('two lines');
+    const second = (
+      await http()
+        .post(`/api/v1/supplier-returns/${made.id}/revise`)
+        .set(bearer(organiser))
+        .set(idempotency())
+        .send({
+          lines: [
+            {
+              lineId: milkNow.id,
+              productUnitId: unitOf(milk, 'PCS').id,
+              warehouseId: wh2.id,
+              enteredQty: '2',
+            },
+            {
+              lineId: juiceLine.id,
+              productUnitId: unitOf(juice, 'PCS').id,
+              warehouseId: wh1.id,
+              enteredQty: '1',
+              returnUnitPrice: '1400',
+            },
+          ],
+        })
+        .expect(200)
+    ).body as ReturnJson & { revisions: unknown[] };
+    expect(second.total).toBe('3200.00');
+    expect(second.revisions).toHaveLength(2);
+    expect(await credit()).toBe('3200.00');
+    const parts = await sql.query<{ warehouse_id: string; book_revision: number }>(
+      `SELECT warehouse_id::text, book_revision FROM goods_issue_confirmations
+        WHERE issue_id = $1 ORDER BY warehouse_id`,
+      [made.id],
+    );
+    expect(parts.rows.map((row) => row.book_revision)).toEqual([3, 2]);
   });
 
   it('lets the maker cancel an own return nobody else added to', async () => {

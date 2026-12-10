@@ -1233,6 +1233,13 @@
       "when": 1796918833212,
       "tag": "0184_hall_min_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1796931756144,
+      "tag": "0185_issue_revisions",
+      "breakpoints": true
     }
   ]
 }

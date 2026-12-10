@@ -45,6 +45,7 @@ import {
   binStock,
   goodsIssueConfirmations,
   goodsIssueLines,
+  goodsIssueRevisions,
   goodsIssues,
   goodsReceiptLines,
   goodsReceipts,
@@ -141,6 +142,41 @@ export interface IssueLine {
   createdAt: Date;
 }
 
+/** One line of a posted issue's edit (ADR-0335): an existing line kept or changed, or a new one. */
+export interface IssueRevisionLineInput {
+  /** The live line this one keeps or changes; absent: a new line. */
+  lineId?: number | null;
+  productUnitId: number;
+  warehouseId: number;
+  enteredQty: Decimal;
+  /** A supplier return's price per entered unit; undefined keeps the line's (a new one starts from the last receipt). */
+  returnUnitPrice?: Decimal | null;
+}
+
+/** What one edit did to one line, with the names as they were (ADR-0335). */
+export interface IssueRevisionChange {
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED';
+  productSku: string;
+  productName: string;
+  unitName: string;
+  warehouseName: string;
+  /** Set when the edit moved the line to another warehouse. */
+  warehouseNameBefore: string | null;
+  qtyBefore: string | null;
+  qtyAfter: string | null;
+  priceBefore: string | null;
+  priceAfter: string | null;
+}
+
+/** One saved edit of a posted issue: «Засварын түүх». */
+export interface IssueRevision {
+  revision: number;
+  createdAt: Date;
+  createdByName: string | null;
+  reason: string | null;
+  changes: IssueRevisionChange[];
+}
+
 export interface IssueConfirmation {
   warehouseId: number;
   warehouseName: string;
@@ -197,6 +233,8 @@ export interface IssueDetail {
   saleTotal: Decimal | null;
   /** Cost data: Σ line amounts of the posted parts. */
   total: Decimal | null;
+  /** The edits of the posted issue, oldest first (ADR-0335). */
+  revisions: IssueRevision[];
 }
 
 export interface IssueSummary {
@@ -931,6 +969,339 @@ export class GoodsIssuesService implements OnModuleInit {
     return states;
   }
 
+  // ------------------------------------------------------------------ the edit of a posted issue
+
+  /**
+   * ADR-0335 (owner 2026-12-11, «Шууд засдаг байна. Нэмэлт засварын гүйлгээ бусад зүйлс хийхгүй,
+   * харин тухайн баримт доторхи түүх дотроо хэн яаж зассан нь харагддаг байна»): a POSTED issue is
+   * edited in place under its own number. `lines` is the whole new content; every warehouse whose
+   * lines changed is posted again in one transaction — its old lines come back into stock at the
+   * cost they left at and are kept as history (`superseded_at`), the new lines leave at today's
+   * average, and a supplier's credit of that part is reversed on the part's own date and booked
+   * again as the next revision. One `goods_issue_revisions` row says who changed what.
+   */
+  revise(
+    ctx: AuthContext,
+    id: number,
+    input: { lines: readonly IssueRevisionLineInput[]; reason?: string | null },
+    options: { supplierReturn?: boolean } = {},
+  ): Promise<IssueDetail> {
+    return inTransaction(this.db, async (tx) => {
+      const header = await this.lockHeader(tx, id);
+      if (options.supplierReturn) await this.assertSupplierReturn(tx, header);
+      if (header.status !== 'POSTED') throw stateError(header);
+      if (header.number === null) throw new Error(`posted issue ${id} has no number`);
+      if (await this.correctionOf(tx, id, true)) {
+        throw new AppError('ISSUE_CORRECTED', `issue ${id} has a correction`, { issueId: id });
+      }
+      const type = await this.expenseTypes.get(header.expenseTypeId, tx);
+      if (type.code === DAMAGE_CHARGE_TYPE) {
+        throw new AppError('ISSUE_REVISE_NOT_ALLOWED', 'a «Хүнд тооцох» issue is corrected', {
+          issueId: id,
+        });
+      }
+      if (input.lines.length === 0) {
+        throw invalid('lines', 'empty', 'an issue needs at least one line');
+      }
+      if (input.lines.length > MAX_ISSUE_LINES) {
+        throw invalid('lines', 'max', `at most ${MAX_ISSUE_LINES} lines`);
+      }
+      const supplier = header.recipientKind === 'SUPPLIER' ? header.recipientSupplierId : null;
+      const live = await this.linesOf(tx, id);
+      const liveById = new Map(live.map((line) => [line.id, line]));
+      const kept = new Set<number>();
+      const wanted: { source: LineRow | null; input: IssueRevisionLineInput }[] = [];
+      for (const line of input.lines) {
+        if (!line.enteredQty.gt(0)) throw invalid('enteredQty', 'min', 'more than zero');
+        if (line.returnUnitPrice?.isNegative()) {
+          throw invalid('returnUnitPrice', 'min', 'a return price is zero or more');
+        }
+        if (line.returnUnitPrice != null && supplier === null) {
+          throw invalid('returnUnitPrice', 'supplier', 'only a supplier return has a return price');
+        }
+        const source = line.lineId == null ? null : (liveById.get(line.lineId) ?? null);
+        if (line.lineId != null && (source === null || kept.has(line.lineId))) {
+          throw invalid('lineId', 'exists', `line ${line.lineId} is not a line of this issue`);
+        }
+        if (source) kept.add(source.id);
+        wanted.push({ source, input: line });
+      }
+      const priceOf = (entry: (typeof wanted)[number]) =>
+        entry.input.returnUnitPrice === undefined
+          ? (entry.source?.returnUnitPrice ?? null)
+          : (entry.input.returnUnitPrice?.toDecimalPlaces(2) ?? null);
+      const same = (entry: (typeof wanted)[number]) =>
+        entry.source !== null &&
+        entry.source.productUnitId === entry.input.productUnitId &&
+        entry.source.warehouseId === entry.input.warehouseId &&
+        entry.source.enteredQty.equals(entry.input.enteredQty) &&
+        (entry.source.returnUnitPrice?.toFixed(2) ?? null) === (priceOf(entry)?.toFixed(2) ?? null);
+      // The warehouses whose part changes: a line removed, changed, moved or added there.
+      const touched = new Set<number>();
+      for (const line of live) if (!kept.has(line.id)) touched.add(line.warehouseId);
+      for (const entry of wanted) {
+        if (same(entry)) continue;
+        touched.add(entry.input.warehouseId);
+        if (entry.source) touched.add(entry.source.warehouseId);
+      }
+      if (touched.size === 0) return this.get(id, tx);
+      const warehouseIds = [...touched].sort((a, b) => a - b);
+      for (const warehouseId of warehouseIds) {
+        await this.assertIssueWarehouse(tx, warehouseId);
+        // The approver of a supplier return answers for every location (ADR-0328 #4).
+        if (!options.supplierReturn) this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+      }
+
+      // The history row, with the names as they are now.
+      const names = await this.warehouseNames(tx, [
+        ...new Set([...warehouseIds, ...live.map((line) => line.warehouseId)]),
+      ]);
+      const before = await this.describeLines(tx, live, names, null);
+      const beforeById = new Map(before.map((line) => [line.id, line]));
+      const changes: IssueRevisionChange[] = [];
+      for (const line of before) {
+        if (kept.has(line.id)) continue;
+        changes.push({
+          kind: 'REMOVED',
+          productSku: line.productSku,
+          productName: line.productName,
+          unitName: line.unitName,
+          warehouseName: line.warehouseName,
+          warehouseNameBefore: null,
+          qtyBefore: `${line.enteredQty.toFixed()} ${line.unitName}`,
+          qtyAfter: null,
+          priceBefore: line.returnUnitPrice?.toFixed(2) ?? null,
+          priceAfter: null,
+        });
+      }
+
+      const now = new Date();
+      const by = actorUserId(ctx);
+      for (const warehouseId of warehouseIds) {
+        const old = live.filter((line) => line.warehouseId === warehouseId);
+        if (old.length > 0) {
+          await tx
+            .update(goodsIssueLines)
+            .set({ supersededAt: now, supersededBy: by, updatedAt: now })
+            .where(
+              inArray(
+                goodsIssueLines.id,
+                old.map((line) => line.id),
+              ),
+            );
+        }
+        const fresh: LineRow[] = [];
+        for (const entry of wanted.filter((one) => one.input.warehouseId === warehouseId)) {
+          const converted = await this.units.toBase(
+            entry.input.productUnitId,
+            entry.input.enteredQty,
+            tx,
+          );
+          let price = priceOf(entry);
+          if (entry.source === null && entry.input.returnUnitPrice === undefined && supplier) {
+            const start = await this.startReturnPrice(
+              tx,
+              supplier,
+              converted.productId,
+              converted.factorSnapshot,
+              entry.input.enteredQty,
+            );
+            price = 'returnUnitPrice' in start ? start.returnUnitPrice : null;
+          }
+          const sameShelf =
+            entry.source !== null &&
+            entry.source.warehouseId === warehouseId &&
+            entry.source.productId === converted.productId;
+          const [row] = await tx
+            .insert(goodsIssueLines)
+            .values({
+              issueId: id,
+              warehouseId,
+              productId: converted.productId,
+              productUnitId: converted.unitId,
+              enteredQty: entry.input.enteredQty,
+              factorSnapshot: converted.factorSnapshot,
+              qtyBase: converted.qtyBase,
+              binId: sameShelf ? (entry.source?.binId ?? null) : null,
+              checkedAt: now,
+              returnUnitPrice: supplier === null ? null : price,
+              returnAmount:
+                supplier === null || price === null
+                  ? null
+                  : toMoney(price.times(entry.input.enteredQty)),
+              createdBy: entry.source?.createdBy ?? by,
+            })
+            .returning();
+          if (!row) throw new Error('issue line insert returned no row');
+          fresh.push(row);
+          if (same(entry)) continue;
+          const was = entry.source ? beforeById.get(entry.source.id) : undefined;
+          const [now_] = await this.describeLines(tx, [row], names, null);
+          if (!now_) continue;
+          changes.push({
+            kind: was ? 'CHANGED' : 'ADDED',
+            productSku: now_.productSku,
+            productName: now_.productName,
+            unitName: now_.unitName,
+            warehouseName: now_.warehouseName,
+            warehouseNameBefore:
+              was && was.warehouseId !== now_.warehouseId ? was.warehouseName : null,
+            qtyBefore: was ? `${was.enteredQty.toFixed()} ${was.unitName}` : null,
+            qtyAfter: `${now_.enteredQty.toFixed()} ${now_.unitName}`,
+            priceBefore: was?.returnUnitPrice?.toFixed(2) ?? null,
+            priceAfter: now_.returnUnitPrice?.toFixed(2) ?? null,
+          });
+        }
+        await this.repostPart(tx, ctx, header, warehouseId, old, fresh);
+      }
+
+      const [last] = await tx
+        .select({ revision: sql<number>`coalesce(max(${goodsIssueRevisions.revision}), 0)::int` })
+        .from(goodsIssueRevisions)
+        .where(eq(goodsIssueRevisions.issueId, id));
+      const revision = (last?.revision ?? 0) + 1;
+      const reason = optionalText(input.reason) ?? null;
+      await tx.insert(goodsIssueRevisions).values({
+        issueId: id,
+        revision,
+        changes,
+        reason,
+        createdBy: by,
+      });
+      await tx.update(goodsIssues).set({ updatedAt: now }).where(eq(goodsIssues.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'REVISE',
+        entity: 'goods_issues',
+        entityId: id,
+        before: { lines: live.map((line) => line.id) },
+        after: { revision, warehouseIds, changes: changes.length, reason },
+      });
+      return this.get(id, tx);
+    });
+  }
+
+  /**
+   * One warehouse's part posted again (ADR-0335): the old lines come back at the cost they left at
+   * and the new ones leave, in one posting under the issue's number; a supplier's credit of the
+   * part is reversed on the part's date and the new one booked as the next revision.
+   */
+  private async repostPart(
+    tx: Tx,
+    ctx: AuthContext,
+    header: IssueRow,
+    warehouseId: number,
+    old: readonly LineRow[],
+    fresh: readonly LineRow[],
+  ): Promise<void> {
+    const movements: Movement[] = [];
+    for (const line of old) {
+      if (line.unitCost === null || line.binId === null) {
+        throw new Error(`issue line ${line.id} was never posted`);
+      }
+      movements.push({
+        docType: 'GI',
+        docId: header.id,
+        docLineId: line.id,
+        movementType: 'GOODS_ISSUE_REVERSAL',
+        leg: 1,
+        warehouseId,
+        binId: line.binId,
+        productId: line.productId,
+        lotId: line.lotId,
+        qtyBase: line.qtyBase,
+        enteredQty: line.enteredQty,
+        productUnitId: line.productUnitId,
+        factorSnapshot: line.factorSnapshot,
+        unitCost: line.unitCost,
+      });
+    }
+    const binOf = new Map<number, number>();
+    for (const line of fresh) {
+      const binId = line.binId ?? (await this.sourceBin(tx, warehouseId, line.productId));
+      await this.assertBin(tx, warehouseId, binId);
+      binOf.set(line.id, binId);
+      movements.push({
+        docType: 'GI',
+        docId: header.id,
+        docLineId: line.id,
+        movementType: 'GOODS_ISSUE',
+        leg: 1,
+        warehouseId,
+        binId,
+        productId: line.productId,
+        lotId: line.lotId,
+        qtyBase: line.qtyBase.negated(),
+        enteredQty: line.enteredQty,
+        productUnitId: line.productUnitId,
+        factorSnapshot: line.factorSnapshot,
+      });
+    }
+    if (movements.length > 0) {
+      const result = await this.posting.post(tx, ctx, {
+        docs: [
+          {
+            docType: 'GI',
+            docId: header.id,
+            expectedStatus: 'POSTED',
+            nextStatus: 'POSTED',
+            partial: true,
+          },
+        ],
+        movements,
+      });
+      for (const line of fresh) {
+        const unitCost = result.unitCosts.get(`${line.id}:GOODS_ISSUE:1`);
+        if (unitCost === undefined) continue;
+        await tx
+          .update(goodsIssueLines)
+          .set({ unitCost, binId: binOf.get(line.id) ?? line.binId, updatedAt: sql`now()` })
+          .where(eq(goodsIssueLines.id, line.id));
+      }
+    }
+    const [part] = await tx
+      .select()
+      .from(goodsIssueConfirmations)
+      .where(
+        and(
+          eq(goodsIssueConfirmations.issueId, header.id),
+          eq(goodsIssueConfirmations.warehouseId, warehouseId),
+        ),
+      );
+    if (!part) {
+      await tx
+        .insert(goodsIssueConfirmations)
+        .values({ issueId: header.id, warehouseId, confirmedBy: actorUserId(ctx) });
+    }
+    if (header.recipientKind !== 'SUPPLIER') return;
+    // The supplier's credit of the part (ADR-0305): reversed on the part's own date, so the pair
+    // hides itself (ADR-0326), and booked again as the next revision with the new lines.
+    const docId = partDocId(header.id, warehouseId);
+    let revision = part?.bookRevision ?? 1;
+    if (part) {
+      const reversed = await this.purchases.supplierReturnReversedInTx(
+        tx,
+        ctx,
+        docId,
+        `${header.number ?? `#${header.id}`} edited`,
+        { revision, date: header.effectiveDate ?? header.issuedOn },
+      );
+      if (reversed) revision += 1;
+    }
+    if (fresh.length > 0) {
+      const facts = await this.supplierReturnFacts(header.id, warehouseId, tx);
+      await this.purchases.supplierReturnPostedInTx(tx, ctx, { ...facts, revision });
+    }
+    await tx
+      .update(goodsIssueConfirmations)
+      .set({ bookRevision: revision })
+      .where(
+        and(
+          eq(goodsIssueConfirmations.issueId, header.id),
+          eq(goodsIssueConfirmations.warehouseId, warehouseId),
+        ),
+      );
+  }
+
   // ------------------------------------------------------------------------------- reads
 
   async get(id: number, executor: Db | Tx = this.db): Promise<IssueDetail> {
@@ -1024,7 +1395,28 @@ export class GoodsIssuesService implements OnModuleInit {
         posted.length > 0
           ? posted.reduce((sum, line) => sum.plus(line.amount ?? 0), new Decimal(0))
           : null,
+      revisions: await this.revisionsOf(executor, id),
     };
+  }
+
+  /** The saved edits of an issue, oldest first, with their makers' names. */
+  private async revisionsOf(executor: Db | Tx, issueId: number): Promise<IssueRevision[]> {
+    const rows = await executor
+      .select()
+      .from(goodsIssueRevisions)
+      .where(eq(goodsIssueRevisions.issueId, issueId))
+      .orderBy(goodsIssueRevisions.revision);
+    if (rows.length === 0) return [];
+    const people = await this.users.summariesOf(
+      rows.flatMap((row) => (row.createdBy === null ? [] : [row.createdBy])),
+    );
+    return rows.map((row) => ({
+      revision: row.revision,
+      createdAt: row.createdAt,
+      createdByName: row.createdBy === null ? null : (people.get(row.createdBy)?.fullName ?? null),
+      reason: row.reason,
+      changes: row.changes as IssueRevisionChange[],
+    }));
   }
 
   async list(query: IssueQuery): Promise<{ data: IssueSummary[]; nextCursor: string | null }> {
@@ -1034,7 +1426,8 @@ export class GoodsIssuesService implements OnModuleInit {
       filters.push(
         sql`(${goodsIssues.warehouseId} = ${query.warehouseId} OR EXISTS (
           SELECT 1 FROM goods_issue_lines l
-           WHERE l.issue_id = goods_issues.id AND l.warehouse_id = ${query.warehouseId}))`,
+           WHERE l.issue_id = goods_issues.id AND l.warehouse_id = ${query.warehouseId}
+             AND l.superseded_at IS NULL))`,
       );
     }
     if (query.status) filters.push(eq(goodsIssues.status, query.status));
@@ -1083,10 +1476,10 @@ export class GoodsIssuesService implements OnModuleInit {
         effectiveDate: goodsIssues.effectiveDate,
         createdAt: goodsIssues.createdAt,
         // Spelled out: a bare "id" inside the subquery would mean the line's own id.
-        lineCount: sql<string>`(SELECT count(*) FROM goods_issue_lines l WHERE l.issue_id = goods_issues.id)`,
+        lineCount: sql<string>`(SELECT count(*) FROM goods_issue_lines l WHERE l.issue_id = goods_issues.id AND l.superseded_at IS NULL)`,
         warehouseIds: sql<
           number[]
-        >`(SELECT coalesce(array_agg(DISTINCT l.warehouse_id ORDER BY l.warehouse_id), '{}') FROM goods_issue_lines l WHERE l.issue_id = goods_issues.id)`,
+        >`(SELECT coalesce(array_agg(DISTINCT l.warehouse_id ORDER BY l.warehouse_id), '{}') FROM goods_issue_lines l WHERE l.issue_id = goods_issues.id AND l.superseded_at IS NULL)`,
         confirmedWarehouseIds: sql<
           number[]
         >`(SELECT coalesce(array_agg(c.warehouse_id ORDER BY c.warehouse_id), '{}') FROM goods_issue_confirmations c WHERE c.issue_id = goods_issues.id)`,
@@ -1215,7 +1608,19 @@ export class GoodsIssuesService implements OnModuleInit {
       const parentDocId = partDocId(header.correctsIssueId, warehouseId);
       const reason = `${number ?? `#${header.id}`} corrects the part`;
       if (header.recipientKind === 'SUPPLIER') {
-        await this.purchases.supplierReturnReversedInTx(tx, ctx, parentDocId, reason);
+        // The parent's part may have been edited since (ADR-0335): its live revision is reversed.
+        const [parentPart] = await tx
+          .select({ bookRevision: goodsIssueConfirmations.bookRevision })
+          .from(goodsIssueConfirmations)
+          .where(
+            and(
+              eq(goodsIssueConfirmations.issueId, header.correctsIssueId),
+              eq(goodsIssueConfirmations.warehouseId, warehouseId),
+            ),
+          );
+        await this.purchases.supplierReturnReversedInTx(tx, ctx, parentDocId, reason, {
+          revision: parentPart?.bookRevision ?? 1,
+        });
       } else if (typeCode === DAMAGE_CHARGE_TYPE) {
         await this.books?.damageReversedInTx(tx, ctx, parentDocId, reason);
       }
@@ -1602,11 +2007,14 @@ export class GoodsIssuesService implements OnModuleInit {
   }
 
   private async linesOf(executor: Db | Tx, issueId: number): Promise<LineRow[]> {
-    return executor
-      .select()
-      .from(goodsIssueLines)
-      .where(eq(goodsIssueLines.issueId, issueId))
-      .orderBy(goodsIssueLines.id);
+    return (
+      executor
+        .select()
+        .from(goodsIssueLines)
+        // A line an edit replaced is history only (ADR-0335).
+        .where(and(eq(goodsIssueLines.issueId, issueId), isNull(goodsIssueLines.supersededAt)))
+        .orderBy(goodsIssueLines.id)
+    );
   }
 
   private async confirmationsOf(executor: Db | Tx, issueId: number): Promise<ConfirmationRow[]> {

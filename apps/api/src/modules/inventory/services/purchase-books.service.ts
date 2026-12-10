@@ -74,8 +74,12 @@ export class PurchaseBooksService implements OnModuleInit {
     await this.books?.receiptCostedInTx(tx, actor, facts);
   }
 
-  async supplierReturnPostedInTx(tx: Tx, actor: Actor, facts: SupplierReturnFacts): Promise<void> {
-    await this.books?.supplierReturnPostedInTx(tx, actor, facts);
+  async supplierReturnPostedInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: SupplierReturnFacts,
+  ): Promise<boolean> {
+    return (await this.books?.supplierReturnPostedInTx(tx, actor, facts)) ?? false;
   }
 
   async supplierReturnReversedInTx(
@@ -83,7 +87,10 @@ export class PurchaseBooksService implements OnModuleInit {
     actor: Actor,
     docId: string,
     reason: string,
-  ): Promise<void> {
-    await this.books?.supplierReturnReversedInTx(tx, actor, docId, reason);
+    options?: { revision?: number; date?: string },
+  ): Promise<boolean> {
+    return (
+      (await this.books?.supplierReturnReversedInTx(tx, actor, docId, reason, options)) ?? false
+    );
   }
 }

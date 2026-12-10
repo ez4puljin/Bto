@@ -136,6 +136,32 @@ export class IssueConfirmationDto {
   unchanged: boolean;
 }
 
+@ApiSchema({ name: 'IssueRevisionChange' })
+export class IssueRevisionChangeDto {
+  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED'] }) kind: 'ADDED' | 'REMOVED' | 'CHANGED';
+  @ApiProperty() productSku: string;
+  @ApiProperty() productName: string;
+  @ApiProperty() unitName: string;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty({ type: String, nullable: true, description: 'Set when the line moved' })
+  warehouseNameBefore: string | null;
+  @ApiProperty({ type: String, nullable: true, example: '4 ш' }) qtyBefore: string | null;
+  @ApiProperty({ type: String, nullable: true, example: '3 ш' }) qtyAfter: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'A supplier return’s price' })
+  priceBefore: string | null;
+  @ApiProperty({ type: String, nullable: true }) priceAfter: string | null;
+}
+
+/** One saved edit of a posted issue (ADR-0335). */
+@ApiSchema({ name: 'IssueRevision' })
+export class IssueRevisionDto {
+  @ApiProperty() revision: number;
+  @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
+  @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({ type: String, nullable: true }) reason: string | null;
+  @ApiProperty({ type: [IssueRevisionChangeDto] }) changes: IssueRevisionChangeDto[];
+}
+
 @ApiSchema({ name: 'IssueDetail' })
 export class IssueDetailDto {
   @ApiProperty() id: number;
@@ -181,6 +207,8 @@ export class IssueDetailDto {
   saleTotal: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, description: 'Cost holders only' })
   total?: string | null;
+  @ApiProperty({ type: [IssueRevisionDto], description: 'The edits of the posted issue' })
+  revisions: IssueRevisionDto[];
 }
 
 @ApiSchema({ name: 'IssueSummary' })
@@ -396,4 +424,45 @@ export class ReturnIssueDto {
   @IsString()
   @MaxLength(500)
   note: string;
+}
+
+/** One line of the new content of a posted issue (ADR-0335). */
+@ApiSchema({ name: 'IssueReviseLine' })
+export class ReviseIssueLineDto {
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'The live line kept or changed',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  lineId?: number | null;
+  @ApiProperty() @IsInt() @Min(1) productUnitId: number;
+  @ApiProperty() @IsInt() @Min(1) warehouseId: number;
+  @ApiProperty({ example: '3' }) @Matches(QTY) enteredQty: string;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'A supplier return’s price per entered unit; absent keeps the line’s',
+  })
+  @IsOptional()
+  @Matches(MONEY)
+  returnUnitPrice?: string | null;
+}
+
+/** The whole new content of a posted issue, saved at once (ADR-0335). */
+@ApiSchema({ name: 'IssueReviseRequest' })
+export class ReviseIssueDto {
+  @ApiProperty({ type: [ReviseIssueLineDto] })
+  @IsArray()
+  @ArrayMaxSize(MAX_ISSUE_LINES)
+  @ValidateNested({ each: true })
+  @Type(() => ReviseIssueLineDto)
+  lines: ReviseIssueLineDto[];
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Why it was edited' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string | null;
 }

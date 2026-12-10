@@ -30,6 +30,7 @@ import {
   IssueListQueryDto,
   IssuePageDto,
   ReturnIssueDto,
+  ReviseIssueDto,
   SetIssueLineBinDto,
   UpdateIssueDto,
   UpdateIssueExpenseTypeDto,
@@ -93,8 +94,32 @@ function toIssueDto(issue: IssueDetail, withCosts: boolean): IssueDetailDto {
     saleTotal: issue.saleTotal?.toFixed(0) ?? null,
     total: undefined,
     ...(withCosts ? { total: issue.total?.toFixed(2) ?? null } : {}),
+    revisions: issue.revisions.map((row) => ({
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+      // A return price is cost data on the issue's screens (ADR-0033 #8).
+      changes: row.changes.map((change) =>
+        withCosts ? change : { ...change, priceBefore: null, priceAfter: null },
+      ),
+    })),
   };
 }
+
+/** The new content of a posted issue (ADR-0335) as the service takes it. */
+export const revisionInput = (body: ReviseIssueDto) => ({
+  lines: body.lines.map((line) => ({
+    lineId: line.lineId ?? null,
+    productUnitId: line.productUnitId,
+    warehouseId: line.warehouseId,
+    enteredQty: new Decimal(line.enteredQty),
+    ...(line.returnUnitPrice === undefined
+      ? {}
+      : {
+          returnUnitPrice: line.returnUnitPrice === null ? null : new Decimal(line.returnUnitPrice),
+        }),
+  })),
+  reason: body.reason ?? null,
+});
 
 const detail = (ctx: AuthContext) => (issue: IssueDetail) =>
   toIssueDto(issue, ctx.permissions.has(COSTS));
@@ -281,6 +306,23 @@ export class IssuesController {
     @Body() body: ReturnIssueDto,
   ): Promise<IssueDetailDto> {
     return detail(ctx)(await this.issues.return(ctx, id, body.note));
+  }
+
+  /**
+   * ADR-0335: a posted issue edited in place, the whole new content at once; the changed
+   * warehouses post again under the issue's number and the edit is kept in its history.
+   */
+  @Post(':id/revise')
+  @HttpCode(200)
+  @RequirePermission(MANAGE)
+  @Idempotent()
+  @ApiOkResponse({ type: IssueDetailDto })
+  async revise(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReviseIssueDto,
+  ): Promise<IssueDetailDto> {
+    return detail(ctx)(await this.issues.revise(ctx, id, revisionInput(body)));
   }
 
   /** A correction of a posted issue: a child draft with the parent's lines (ADR-0117 #5). */

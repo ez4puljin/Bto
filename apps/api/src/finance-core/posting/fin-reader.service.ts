@@ -426,14 +426,23 @@ export class FinReader {
   /** The live documents of these source keys (a source's own ids), by source doc id. */
   async documentsOfSource(
     ctx: FinCallContext,
-    query: { company: string; system: string; docType: string; docIds: readonly string[] },
+    query: {
+      company: string;
+      system: string;
+      docType: string;
+      docIds: readonly string[];
+      /** Only this revision of each key (a source that books a document again, ADR-0335). */
+      revision?: number;
+    },
     executor: FinExecutor = this.db,
   ): Promise<Map<string, FinDocumentRow>> {
     if (query.docIds.length === 0) return new Map();
     const scope = await this.scope(executor, ctx, query.company);
+    const revision =
+      query.revision === undefined ? sql`` : sql` AND d.source_revision = ${query.revision}`;
     const result = await executor.execute<Row>(sql`
       ${this.documentSelect()}
-       WHERE d.company_id = ${scope.companyId} AND d.reverses_document_id IS NULL
+       WHERE d.company_id = ${scope.companyId} AND d.reverses_document_id IS NULL${revision}
          AND s.code = ${query.system} AND d.source_doc_type = ${query.docType}
          AND d.source_doc_id IN (${sql.join(
            query.docIds.map((id) => sql`${id}`),
