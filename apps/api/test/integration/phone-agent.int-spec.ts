@@ -244,7 +244,11 @@ describe('the phone AI order line (ADR-0232)', () => {
       [lineId],
     );
     expect(stored.rows[0]?.key_hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(stored.rows[0]?.key_hash).not.toContain(key.split('_')[2]);
+    // The key is `bpl_<id>_<secret>` and the secret may hold «_» itself: compare the whole secret,
+    // never an empty piece of it (an empty string is "contained" in everything).
+    const secret = key.split('_').slice(2).join('_');
+    expect(secret.length).toBeGreaterThanOrEqual(32);
+    expect(stored.rows[0]?.key_hash).not.toContain(secret);
     await setLine({ schedule: { week: { '1': [['18:00', '09:00']] } } }).expect(422);
     await setLine({ schedule: { week: { '8': [] } } }).expect(422);
     otherKey = (
