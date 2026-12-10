@@ -325,7 +325,7 @@ describe('Erkhet items against Bto products (ADR-0203 #4)', () => {
     expect(itemLookupKeys([item('25Q4002', [], null)])).toContain('25Q4002');
   });
 
-  it('keeps items that share a barcode apart by their old codes (ADR-0316)', () => {
+  it('keeps items that share a barcode apart by their old codes (ADR-0318)', () => {
     // Erkhet: 26Q1312 and 26Q1313 both bear EAN_A; Bto holds each under its old code, EAN_A on one.
     const two = [
       product({ id: 11, sku: '905998', name: 'Цув үнэтэй' }),
@@ -353,7 +353,7 @@ describe('Erkhet items against Bto products (ADR-0203 #4)', () => {
     expect(items).toEqual([]);
   });
 
-  it('brings in an item with an old code that nothing pairs, the code as its barcode (ADR-0316)', () => {
+  it('brings in an item with an old code that nothing pairs, the code as its barcode (ADR-0318)', () => {
     const erkhet = [
       { ...item('26Q4072', [], '100'), name: 'Бороо саа' },
       // Its only barcode is another item's too: never the way to a Bto product.

@@ -1,4 +1,4 @@
-# ADR-0316: Erkhet items with old codes are their own products: found by the code, never by a shared barcode, and brought in by the sync
+# ADR-0318: Erkhet items with old codes are their own products: found by the code, never by a shared barcode, and brought in by the sync
 
 | | |
 |---|---|

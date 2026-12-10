@@ -267,7 +267,7 @@ function repeatedBarcodes(erkhet: readonly ErkhetItemRow[]): ReadonlySet<string>
 
 /**
  * What «Bto-д нэмэх» needs of Erkhet's list beyond the row's columns (ADR-0222); `barcodes`, when
- * given, are the ones the new product takes in place of the row's own (ADR-0316).
+ * given, are the ones the new product takes in place of the row's own (ADR-0318).
  */
 function planOf(row: ErkhetItemRow, barcodes: string[] | null) {
   return {
@@ -362,7 +362,7 @@ export function compareProducts(
     seen.add(row.code);
     const side = sideOf(row);
     let product: BtoProduct | undefined;
-    // ADR-0316: an old code kept as a Bto barcode is the item's pair before any barcode, and an item
+    // ADR-0318: an old code kept as a Bto barcode is the item's pair before any barcode, and an item
     // with such a code is never found by a barcode another Erkhet item repeats.
     const coded = byCodeBarcode(row, ownerOf, byId);
     if (coded) {
@@ -436,7 +436,7 @@ export function compareProducts(
       continue;
     }
     const sameCode = bySku.get(row.code);
-    // ADR-0316: an item with an old code that nothing pairs comes in with the code as its barcode,
+    // ADR-0318: an item with an old code that nothing pairs comes in with the code as its barcode,
     // unless Bto products not paired yet bear its name: those stay for a person, never doubled.
     if (erkhetCodeAsBarcode(row.code) && !sameCode && !byName.has(key)) {
       items.push({

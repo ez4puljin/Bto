@@ -1116,7 +1116,7 @@ describe('Erkhet sync check', () => {
         barcodes: '8690002770029',
         price: 1100,
       },
-      // ADR-0316: an old code that nothing pairs comes in under a Bto code, the old one its barcode.
+      // ADR-0318: an old code that nothing pairs comes in under a Bto code, the old one its barcode.
       { code: '26Q4072', name: 'Бороо саа', category: 'Ундаа', barcodes: '', price: 900 },
       // Bto's 100001 is another product with barcodes of its own: left for a person.
       { code: '100001', name: 'Өөр нэр', category: 'Ундаа', barcodes: '8690002770036', price: 300 },
