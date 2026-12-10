@@ -895,6 +895,9 @@ function CardMoney({ card }: { card: OrderCard }) {
   if (card.total === null) return null;
   const discount = card.discountTotal === null ? null : new Decimal(card.discountTotal);
   const discounted = discount !== null && discount.gt(0);
+  // Owner 2026-12-10: goods cut (or added) while preparing show by how much the total moved.
+  const change =
+    card.preparedTotal === null ? null : new Decimal(card.preparedTotal).minus(card.total);
   return (
     <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
       {discounted && card.subtotal !== null ? (
@@ -907,9 +910,26 @@ function CardMoney({ card }: { card: OrderCard }) {
           <dd className="text-right font-mono text-destructive">{`−${formatTugrik(card.discountTotal ?? '0')}`}</dd>
         </>
       ) : null}
+      {change !== null && !change.isZero() ? (
+        <>
+          <dt className="text-muted-foreground">{t('sales.boards.card.ordered')}</dt>
+          <dd className="text-right font-mono text-muted-foreground">{formatTugrik(card.total)}</dd>
+          <dt className={cn('font-semibold', change.lt(0) ? 'text-destructive' : 'text-success')}>
+            {t(change.lt(0) ? 'sales.boards.card.cut' : 'sales.boards.card.added')}
+          </dt>
+          <dd
+            className={cn(
+              'text-right font-mono font-semibold',
+              change.lt(0) ? 'text-destructive' : 'text-success',
+            )}
+          >
+            {`${change.lt(0) ? '−' : '+'}${formatTugrik(change.abs().toFixed(0))}`}
+          </dd>
+        </>
+      ) : null}
       <dt className="self-end text-muted-foreground">{t('sales.boards.card.total')}</dt>
       <dd className="text-right font-mono text-sm font-semibold text-foreground">
-        {formatTugrik(card.total)}
+        {formatTugrik(card.preparedTotal ?? card.total)}
       </dd>
     </dl>
   );
