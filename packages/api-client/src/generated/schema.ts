@@ -1945,7 +1945,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The chart accounts an issue may be booked to (ADR-0333), by code. */
+        /** The chart accounts an issue may be booked to (ADR-0327), by code. */
         get: operations["Issues_accounts"];
         put?: never;
         post?: never;
@@ -2031,7 +2031,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The issuer posts the issue at once, every warehouse of it (ADR-0333): no keeper confirms;
+         * The issuer posts the issue at once, every warehouse of it (ADR-0327): no keeper confirms;
          *     idempotent so a retried click never posts twice.
          */
         post: operations["Issues_post"];
@@ -18686,7 +18686,7 @@ export interface components {
             expenseTypeId: number;
             expenseTypeName: string;
             expenseTypeCode: string | null;
-            /** @description The chart account chosen on the issue (ADR-0333); null: the expense type’s own */
+            /** @description The chart account chosen on the issue (ADR-0327); null: the expense type’s own */
             accountCode: string | null;
             /** @enum {string} */
             recipientKind: "USER" | "CUSTOMER" | "SUPPLIER" | "OTHER";
@@ -18758,7 +18758,7 @@ export interface components {
             recipient: components["schemas"]["IssueRecipientRequest"];
             note?: string | null;
             lines?: components["schemas"]["IssueLineRequest"][];
-            /** @description The chart account the issue books to (ADR-0333); null: the expense type’s own */
+            /** @description The chart account the issue books to (ADR-0327); null: the expense type’s own */
             accountCode?: string | null;
         };
         IssueUpdateRequest: {
@@ -18769,7 +18769,7 @@ export interface components {
             warehouseId?: number;
             recipient?: components["schemas"]["IssueRecipientRequest"];
             note?: string | null;
-            /** @description The chart account the issue books to (ADR-0333); null: the expense type’s own */
+            /** @description The chart account the issue books to (ADR-0327); null: the expense type’s own */
             accountCode?: string | null;
         };
         IssueReturnRequest: {

@@ -63,7 +63,7 @@ export function TransactionsPage() {
   const journal: AccountJournal = TABS.find((tab) => tab === requested) ?? 'CASH';
   const from = params.get('from') ?? undefined;
   const to = params.get('to') ?? undefined;
-  // ADR-0326/0327: a corrected or same-day reversed transaction is one line, never three.
+  // ADR-0326/0333: a corrected or same-day reversed transaction is one line, never three.
   const entries = useJournal({ from, to, journal, hideCancelled: true });
   const rows = entries.data?.pages.flatMap((page) => page.data) ?? [];
   const postable = journal !== 'INVENTORY';
