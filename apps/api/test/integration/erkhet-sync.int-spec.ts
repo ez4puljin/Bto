@@ -746,7 +746,8 @@ describe('Erkhet sync check', () => {
     expect(units.rows).toEqual([
       { product: cup?.id, uom: 'PCS', factor: '1.000000', codes: '8690000000012,8690000000029' },
       { product: cup?.id, uom: 'BOX', factor: '12.000000', codes: '' },
-      { product: jar?.id, uom: 'KG', factor: '1.000000', codes: '8690000000036' },
+      // ADR-0318: a code that is not all digits is kept as a barcode of the new product.
+      { product: jar?.id, uom: 'KG', factor: '1.000000', codes: '8690000000036,A-77' },
     ]);
     // Erkhet's price from today with the chosen profile, the box counted whole.
     const terms = await sql.query<{ price: string; profile: string; whole: string | null }>(
