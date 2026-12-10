@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0185",
+  "who": "claude-cloud",
+  "slug": "issue-revisions",
+  "at": "2026-12-10T19:41:05.941Z"
+}
