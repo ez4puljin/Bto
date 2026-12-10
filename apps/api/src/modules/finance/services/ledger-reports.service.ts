@@ -112,17 +112,41 @@ export class LedgerReportsService {
       byParty: query.kind === 'PARTY',
       withEmpty: query.withEmpty,
     });
-    const known = await this.partiesOf(found.flatMap((row) => (row.partyId ? [row] : [])));
-    const rows = found.map(({ partyId, partyName, ...row }): LedgerReportRow => {
+    // ADR-0306: a supplier and its buyer card are one partner, so their rows on one account merge
+    // into the supplier's row.
+    const partnerOf = await this.partnersOf(
+      found.flatMap((row) => (row.partyId ? [row.partyId] : [])),
+    );
+    const canonical = (partyId: string | null) =>
+      partyId === null ? null : (partnerOf.get(partyId)?.supplierParty ?? partyId);
+    const known = await this.partiesOf(
+      found.flatMap((row) => {
+        const own = canonical(row.partyId);
+        return own === null ? [] : [{ partyId: own, partyName: row.partyName }];
+      }),
+    );
+    const merged = new Map<string, LedgerReportRow>();
+    for (const { partyId: found_party, partyName, ...row } of found) {
       totals.opening = totals.opening.plus(row.opening);
       totals.debit = totals.debit.plus(row.debit);
       totals.credit = totals.credit.plus(row.credit);
       totals.closing = totals.closing.plus(row.closing);
-      return {
+      const partyId = canonical(found_party);
+      const key = `${row.accountId}:${partyId ?? ''}`;
+      const same = merged.get(key);
+      if (same) {
+        same.opening = same.opening.plus(row.opening);
+        same.debit = same.debit.plus(row.debit);
+        same.credit = same.credit.plus(row.credit);
+        same.closing = same.closing.plus(row.closing);
+        continue;
+      }
+      merged.set(key, {
         ...row,
         party: partyId === null ? null : (known.get(partyId) ?? other(partyId, partyName)),
-      };
-    });
+      });
+    }
+    const rows = [...merged.values()];
     return { kind: query.kind, from: query.from, to: query.to, rows, totals };
   }
 
@@ -134,10 +158,17 @@ export class LedgerReportsService {
     const filter = await this.filterOf(query);
     if (filter === null)
       return { opening: new Decimal(0), rows: [], truncated: false, parties: new Map() };
+    // A merged partner row (ADR-0306) opens the lines of both of its cards.
+    const pair =
+      query.partyId === undefined || query.partyId === 'none'
+        ? undefined
+        : (await this.partnersOf([query.partyId])).get(query.partyId);
     const found = await this.reports.ledgerLines(this.books.user(ctx), {
       ...filter,
       accountId: query.accountId,
-      partyId: query.partyId === 'none' ? null : query.partyId,
+      ...(pair
+        ? { partyIds: [pair.supplierParty, pair.customerParty] }
+        : { partyId: query.partyId === 'none' ? null : query.partyId }),
     });
     const parties = await this.partiesOf(found.rows.flatMap((row) => (row.partyId ? [row] : [])));
     return { ...found, parties };
@@ -229,6 +260,40 @@ export class LedgerReportsService {
       counterAccount: query.counterAccount,
       withCancelled: query.withCancelled === true,
     };
+  }
+
+  /**
+   * The supplier ↔ buyer-card pairs (ADR-0306) among these core parties, by either party's id:
+   * the supplier's party and the buyer card's party.
+   */
+  private async partnersOf(
+    partyIds: readonly string[],
+  ): Promise<Map<string, { supplierParty: string; customerParty: string }>> {
+    const out = new Map<string, { supplierParty: string; customerParty: string }>();
+    const ids = [...new Set(partyIds)];
+    if (ids.length === 0) return out;
+    const [customerOf, supplierOf] = await Promise.all([
+      this.parties.customersOfParties(ids),
+      this.parties.suppliersOfParties(ids),
+    ]);
+    const links = await this.customers.partnerLinks(
+      [...new Set(customerOf.values())],
+      [...new Set(supplierOf.values())],
+    );
+    if (links.length === 0) return out;
+    const [ofCustomers, ofSuppliers] = await Promise.all([
+      this.parties.partiesOfCustomers(links.map((link) => link.customerId)),
+      this.parties.partiesOfSuppliers(links.map((link) => link.supplierId)),
+    ]);
+    for (const link of links) {
+      const customerParty = ofCustomers.get(link.customerId);
+      const supplierParty = ofSuppliers.get(link.supplierId);
+      if (customerParty === undefined || supplierParty === undefined) continue;
+      const pair = { supplierParty, customerParty };
+      out.set(customerParty, pair);
+      out.set(supplierParty, pair);
+    }
+    return out;
   }
 
   /** Bto's customers and suppliers behind the core's parties of these rows. */

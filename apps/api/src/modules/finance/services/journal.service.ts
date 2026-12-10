@@ -427,14 +427,15 @@ export class JournalService {
       if (line.customerId != null && line.supplierId != null) {
         throw invalid(`lines[${index}].supplierId`, 'oneParty', 'a customer or a supplier');
       }
-      if (line.customerId != null) {
-        await this.parties.customerPartyInTx(tx, ctx, line.customerId);
-        party = await this.parties.customerPartyIn(tx, line.customerId);
+      const side = await this.partnerSide(tx, account.role, line);
+      if (side.customerId !== null) {
+        await this.parties.customerPartyInTx(tx, ctx, side.customerId);
+        party = await this.parties.customerPartyIn(tx, side.customerId);
       }
-      if (line.supplierId != null) {
-        await this.suppliers.get(line.supplierId, tx);
-        await this.parties.supplierPartyInTx(tx, ctx, line.supplierId);
-        party = await this.parties.supplierPartyIn(tx, line.supplierId);
+      if (side.supplierId !== null) {
+        await this.suppliers.get(side.supplierId, tx);
+        await this.parties.supplierPartyInTx(tx, ctx, side.supplierId);
+        party = await this.parties.supplierPartyIn(tx, side.supplierId);
       }
       lines.push({
         lineNo: index + 1,
@@ -481,6 +482,29 @@ export class JournalService {
       },
     });
     return posted;
+  }
+
+  /**
+   * ADR-0306: a supplier and its buyer card are one partner whose payable (role AP, 310101) lives
+   * on the supplier and whose receivable (role AR, 120101) on the buyer card. A line on either
+   * account that names the other card goes to the right card, so the partner never shows twice.
+   */
+  private async partnerSide(
+    tx: Tx,
+    role: string | null,
+    line: { customerId?: number | null; supplierId?: number | null },
+  ): Promise<{ customerId: number | null; supplierId: number | null }> {
+    const customerId = line.customerId ?? null;
+    const supplierId = line.supplierId ?? null;
+    if (role === 'AP' && customerId !== null) {
+      const [link] = await this.customers.partnerLinks([customerId], [], tx);
+      if (link) return { customerId: null, supplierId: link.supplierId };
+    }
+    if (role === 'AR' && supplierId !== null) {
+      const [link] = await this.customers.partnerLinks([], [supplierId], tx);
+      if (link) return { customerId: link.customerId, supplierId: null };
+    }
+    return { customerId, supplierId };
   }
 
   /** Reverses a manual entry by hand (the intake's REVERSE); automatic ones go through their document. */
