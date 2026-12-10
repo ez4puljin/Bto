@@ -893,6 +893,12 @@ export const routes: RouteObject[] = [
               </RequirePermission>
             ),
           },
+          // «Erxes-ээс ирсэн» was taken out (ADR-0324): an old link or bookmark opens the boards.
+          {
+            path: 'sales/erxes',
+            handle: { width: 'full' },
+            element: <Navigate to="/sales/boards" replace />,
+          },
           // The order list lives in the work page's list view (ADR-0057 #7).
           {
             path: 'sales/orders',
