@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0187",
+  "who": "claude-stockouts",
+  "slug": "stock-out-rules",
+  "at": "2026-12-10T21:02:59.218Z"
+}
