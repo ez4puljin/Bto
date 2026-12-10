@@ -45,3 +45,18 @@ export function markupPercent(cost: string | null, price: string | null): string
   const pct = new Decimal(price).minus(base).times(100).div(base).toDecimalPlaces(1);
   return `${pct.gt(0) ? '+' : ''}${pct.toString()}%`;
 }
+
+/**
+ * A cost raised by a percent, in whole MNT, HALF_UP ("4000", "15" → "4600"). Null when either
+ * side is missing or not a number.
+ */
+export function priceFromMarkup(cost: string | null, percent: string): string | null {
+  if (cost === null || !/^-?\d+(\.\d+)?$/.test(percent)) return null;
+  const base = new Decimal(cost);
+  if (base.lte(0)) return null;
+  return base
+    .times(new Decimal(100).plus(percent))
+    .div(100)
+    .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+    .toFixed(0);
+}
