@@ -311,7 +311,7 @@ describe('pos till tools', () => {
           edgeNodeId: store.node.id,
           code: 'КА',
           name: 'Архины касс',
-          warehouseId: store.till.warehouseId,
+          warehouseId: store.store.id,
         })
         .expect(201)
     ).body as { id: number };
