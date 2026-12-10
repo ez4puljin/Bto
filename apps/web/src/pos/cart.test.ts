@@ -16,8 +16,8 @@ describe('expiry variants in a POS basket', () => {
     });
     expect(result.current.wire).toEqual([
       { productUnitId: 11, qty: '1' },
-      { productUnitId: 11, qty: '2', expiryBarcode: 'BTOEXP-7' },
       { productUnitId: 11, qty: '1', expiryBarcode: 'BTOEXP-8' },
+      { productUnitId: 11, qty: '2', expiryBarcode: 'BTOEXP-7' },
     ]);
     act(() => result.current.setQty('11:BTOEXP-7', '5'));
     act(() => result.current.remove('11:BTOEXP-8'));
@@ -46,6 +46,22 @@ describe('expiry variants in a POS basket', () => {
     expect(kioskKeys.quote(1, result.current.wire)).not.toEqual(
       kioskKeys.quote(1, [{ productUnitId: 11, qty: '2' }]),
     );
+  });
+});
+
+describe('a product scanned again (owner 2026-12-11)', () => {
+  it('moves its line last, which the till shows on top, adds one and selects it', () => {
+    const { result } = renderHook(() => useCart());
+    act(() => {
+      result.current.add(MILK, 11);
+      result.current.add(MILK, 11, null, 'BTOEXP-7');
+      result.current.add(MILK, 11);
+    });
+    expect(result.current.lines.map((line) => [cartKey(line), line.qty])).toEqual([
+      ['11:BTOEXP-7', '1'],
+      [11, '2'],
+    ]);
+    expect(result.current.selected).toBe(11);
   });
 });
 
