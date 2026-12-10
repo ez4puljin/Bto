@@ -69,6 +69,7 @@ SELECT to_regclass(t) FROM unnest(ARRAY[
   'public.pos_loyalty_entries', 'public.pos_shifts', 'public.pos_sales', 'public.pos_sale_lines',
   'public.pos_sale_loyalty', 'public.pos_sale_vouchers', 'public.pos_tenders', 'public.pos_voids',
   'public.pos_void_lines', 'public.pos_day_counts', 'public.pos_shortfalls',
+  'public.pos_stock_out_charges',
   'public.pos_sync_rejections', 'public.pos_voucher_batches', 'public.pos_vouchers',
   'public.pos_qpay_invoices',
   -- payroll (it posts to the books)

@@ -1247,6 +1247,13 @@
       "when": 1796934017612,
       "tag": "0186_receipt_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1796936624127,
+      "tag": "0187_stock_out_rules",
+      "breakpoints": true
     }
   ]
 }

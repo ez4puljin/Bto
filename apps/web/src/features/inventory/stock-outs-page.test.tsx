@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { describe, expect, it } from 'vitest';
 import { ADMIN_ME, json, renderApp, signedIn } from '@/test/render-app';
@@ -20,6 +21,9 @@ const ROW = {
   minQty: '3',
   orderedQty: '6',
   homeOnHand: '24',
+  peak: true,
+  late: false,
+  charges: [{ id: 5, userId: 7, name: 'Сараа' }],
 };
 
 const REPORT = {
@@ -46,5 +50,41 @@ describe('«Агуулах → Тасарсан бараа» (ADR-0334)', () => 
     expect(screen.getByText(mn.inventory.movements.docTypes.POS)).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Үндсэн заал (1)' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: s.views.history })).toBeInTheDocument();
+    // ADR-0337: a hall's outage in its peak hours, already charged to a person.
+    expect(screen.getAllByText(s.times.peak).length).toBeGreaterThan(0);
+    expect(screen.getByText('Сараа')).toBeInTheDocument();
+  });
+
+  it('charges a hall’s outage to the staff chosen by hand (ADR-0337)', async () => {
+    const user = userEvent.setup();
+    let sent: unknown = null;
+    renderApp(
+      '/inventory/stock-outs',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/reports/stock-outs': () =>
+          json({ ...REPORT, rows: [{ ...ROW, charges: [] }] }),
+        'GET /api/v1/pos/stock-outs/staff': () =>
+          json([
+            { id: 7, fullName: 'Сараа' },
+            { id: 8, fullName: 'Бат' },
+          ]),
+        'POST /api/v1/pos/stock-outs/charges': async (request) => {
+          sent = await request.json();
+          return json({ ids: [9] });
+        },
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: s.charge.open }));
+    await user.click(await screen.findByLabelText('Бат'));
+    await user.click(screen.getByRole('button', { name: '1 ажилтанд тооцох' }));
+    await waitFor(() =>
+      expect(sent).toEqual({
+        warehouseId: 3,
+        productId: 10,
+        outAt: ROW.outAt,
+        userIds: [8],
+        note: null,
+      }),
+    );
   });
 });

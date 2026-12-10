@@ -150,6 +150,8 @@ export const PERMISSIONS = [
   // ADR-0310: confirming what a till handed in on a day: the shifts' cash (its hand-over voucher),
   // the card terminal's and the credit sales' amounts; reading the tills' sales and shifts with it.
   'pos.handins.confirm',
+  // ADR-0337: charging a hall's outage («Тасарсан бараа») to the staff chosen by hand.
+  'pos.stockouts.charge',
   // The bonus card (ADR-0112): registering members, their PINs, blocks and hand adjustments.
   'pos.loyalty.manage',
   // App notices (ADR-0062 #5): writing, listing and withdrawing the notices the rep app shows.
@@ -435,6 +437,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     // What the tills handed in, checked against their sales (ADR-0310).
     'pos.read',
     'pos.handins.confirm',
+    // «Тасарсан бараа»: a hall's outage charged to the staff chosen by hand (ADR-0337).
+    'pos.stockouts.charge',
   ],
   // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
   CCTV_OPERATOR: ['pos.voids.review'],

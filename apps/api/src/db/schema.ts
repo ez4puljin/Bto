@@ -205,6 +205,8 @@ export {
   posSettings,
   posShifts,
   posShortfalls,
+  posStockOutCharges,
+  posStockOutRules,
   posSyncRejections,
   posTenders,
   posTillDevices,

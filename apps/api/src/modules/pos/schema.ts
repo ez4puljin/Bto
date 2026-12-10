@@ -1605,6 +1605,88 @@ export const posConversionLocations = pgTable('pos_conversion_locations', {
   updatedAt: updatedAt(),
 });
 
+/** One peak window of a hall (ADR-0337): ISO weekdays (1 = Monday) and a start and end time. */
+export interface StockOutPeakWindow {
+  days: number[];
+  /** «HH:MM», Ulaanbaatar time; the end is not included. */
+  from: string;
+  to: string;
+}
+
+/**
+ * A hall's rules for «Тасарсан бараа» (ADR-0337, owner 2026-12-11): its peak hours and the hours a
+ * product may stay out before it is late. An outage that began in a peak window, or lasted past
+ * `restock_hours`, may be charged to staff (`pos_stock_out_charges`). Set by the admin.
+ */
+export const posStockOutRules = pgTable(
+  'pos_stock_out_rules',
+  {
+    warehouseId: ref('warehouse_id')
+      .primaryKey()
+      .references(() => warehouses.id),
+    peakWindows: jsonValue('peak_windows').$type<StockOutPeakWindow[]>().notNull().default([]),
+    /** Hours a product may stay out; null: never late. */
+    restockHours: integer('restock_hours'),
+    updatedBy: userRef('updated_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check(
+      'pos_stock_out_rules_restock',
+      sql`${t.restockHours} IS NULL OR ${t.restockHours} BETWEEN 1 AND 720`,
+    ),
+    check('pos_stock_out_rules_windows', sql`jsonb_typeof(${t.peakWindows}) = 'array'`),
+  ],
+);
+
+/**
+ * A hall's outage charged to a person (ADR-0337, owner 2026-12-11: «Заалны зохион байгуулагч +
+ * эрхтэй хүмүүс гараар ажилтан сонгож хариуцлага тооцдог»): the outage is the hall, the product and
+ * the moment it reached zero (the ledger's time, ADR-0334); why it was held against them is fixed
+ * when charged. Taken back by cancelling, never deleted.
+ */
+export const posStockOutCharges = pgTable(
+  'pos_stock_out_charges',
+  {
+    id: id(),
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    outAt: timestamp('out_at', { withTimezone: true }).notNull(),
+    /** The outage began in a peak window. */
+    peak: boolean('peak').notNull(),
+    /** The outage lasted past the hall's `restock_hours`. */
+    late: boolean('late').notNull(),
+    userId: ref('user_id')
+      .notNull()
+      .references(() => users.id),
+    note: text('note'),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: userRef('cancelled_by'),
+  },
+  (t) => [
+    uniqueIndex('pos_stock_out_charges_active_key')
+      .on(t.warehouseId, t.productId, t.outAt, t.userId)
+      .where(sql`${t.cancelledAt} IS NULL`),
+    index('pos_stock_out_charges_user_idx').on(t.userId, t.outAt),
+    index('pos_stock_out_charges_out_idx').on(t.warehouseId, t.productId, t.outAt),
+    check('pos_stock_out_charges_reason', sql`${t.peak} OR ${t.late}`),
+    check(
+      'pos_stock_out_charges_note',
+      sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 500`,
+    ),
+    check(
+      'pos_stock_out_charges_cancel',
+      sql`(${t.cancelledAt} IS NULL) = (${t.cancelledBy} IS NULL)`,
+    ),
+  ],
+);
+
 /**
  * One conversion order: the sales order it made on the board and the hall it converts in. OPEN
  * while its conversions are entered; POSTED once the goods were converted (the CV stock document,

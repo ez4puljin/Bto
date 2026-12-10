@@ -45116,6 +45116,245 @@
         ]
       }
     },
+    "/api/v1/pos/stock-outs/rules": {
+      "get": {
+        "operationId": "PosStockOuts_rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockOutRules"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/stock-outs/rules/{warehouseId}": {
+      "put": {
+        "operationId": "PosStockOuts_setRules",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockOutRulesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockOutRules"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/stock-outs/staff": {
+      "get": {
+        "operationId": "PosStockOuts_staff",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockOutStaff"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/stock-outs/charges": {
+      "post": {
+        "operationId": "PosStockOuts_charge",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockOutChargeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOutChargeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/stock-outs/charges/{id}/cancel": {
+      "post": {
+        "operationId": "PosStockOuts_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/dev/shifts/open": {
       "post": {
         "operationId": "PosDev_openShift",
@@ -51317,6 +51556,28 @@
             }
           },
           {
+            "name": "time",
+            "required": false,
+            "in": "query",
+            "description": "ADR-0337: halls only",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "peak",
+                "normal"
+              ]
+            }
+          },
+          {
+            "name": "liable",
+            "required": false,
+            "in": "query",
+            "description": "ADR-0337: only outages that may be charged",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "days",
             "required": false,
             "in": "query",
@@ -51380,6 +51641,85 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/api/v1/reports/stock-outs/charges": {
+      "get": {
+        "operationId": "StockOuts_charges",
+        "parameters": [
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 30,
+              "type": "number",
+              "enum": [
+                7,
+                30,
+                90
+              ]
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOutCharges"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хариуцлага» (ADR-0337): the halls' outages charged to staff over the last days.",
         "tags": [
           "reports"
         ]
@@ -66039,6 +66379,7 @@
           "pos.voids.review",
           "pos.conversions.manage",
           "pos.handins.confirm",
+          "pos.stockouts.charge",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -111534,6 +111875,153 @@
           "groups"
         ]
       },
+      "StockOutPeakWindow": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "minItems": 1,
+            "maxItems": 7,
+            "description": "ISO weekdays, 1 = Monday",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 7,
+              "minimum": 1
+            }
+          },
+          "from": {
+            "type": "string",
+            "example": "17:00"
+          },
+          "to": {
+            "type": "string",
+            "example": "20:00",
+            "description": "Not included"
+          }
+        },
+        "required": [
+          "days",
+          "from",
+          "to"
+        ]
+      },
+      "StockOutRules": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "peakWindows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutPeakWindow"
+            }
+          },
+          "restockHours": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "peakWindows",
+          "restockHours"
+        ]
+      },
+      "StockOutRulesRequest": {
+        "type": "object",
+        "properties": {
+          "peakWindows": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutPeakWindow"
+            }
+          },
+          "restockHours": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 720,
+            "description": "Hours out before it is late"
+          }
+        },
+        "required": [
+          "peakWindows",
+          "restockHours"
+        ]
+      },
+      "StockOutStaff": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fullName"
+        ]
+      },
+      "StockOutChargeRequest": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "outAt": {
+            "type": "string",
+            "description": "outAt of the «Тасарсан бараа» row"
+          },
+          "userIds": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "warehouseId",
+          "productId",
+          "outAt",
+          "userIds"
+        ]
+      },
+      "StockOutChargeResult": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "description": "The new charges (people already charged skipped)",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
       "PosDevOpenShiftRequest": {
         "type": "object",
         "properties": {
@@ -119346,6 +119834,25 @@
           }
         }
       },
+      "StockOutRowCharge": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "name"
+        ]
+      },
       "StockOutRow": {
         "type": "object",
         "properties": {
@@ -119401,6 +119908,21 @@
             "type": "string",
             "nullable": true,
             "description": "A hall row: free stock at the product’s home warehouse"
+          },
+          "peak": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "A hall: began in its peak hours"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Lasted past the hall’s restock hours"
+          },
+          "charges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutRowCharge"
+            }
           }
         },
         "required": [
@@ -119417,7 +119939,10 @@
           "hoursOut",
           "minQty",
           "orderedQty",
-          "homeOnHand"
+          "homeOnHand",
+          "peak",
+          "late",
+          "charges"
         ]
       },
       "StockOutLocationTotal": {
@@ -119483,6 +120008,115 @@
           "rows",
           "nextOffset",
           "locations"
+        ]
+      },
+      "StockOutChargeRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outAt": {
+            "type": "string"
+          },
+          "peak": {
+            "type": "boolean"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "userId": {
+            "type": "number"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseName",
+          "productId",
+          "sku",
+          "name",
+          "outAt",
+          "peak",
+          "late",
+          "userId",
+          "userName",
+          "note",
+          "createdByName",
+          "createdAt"
+        ]
+      },
+      "StockOutChargePerson": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "userId",
+          "userName",
+          "count"
+        ]
+      },
+      "StockOutCharges": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutChargeRow"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutChargePerson"
+            }
+          }
+        },
+        "required": [
+          "days",
+          "rows",
+          "people"
         ]
       },
       "PurchaseOrderInvoiceCheckLine": {
@@ -136043,6 +136677,8 @@
           "PICK_INCOMPLETE",
           "HALL_ALREADY_ORDERED",
           "HALL_NOTHING_TO_ORDER",
+          "STOCK_OUT_NOT_FOUND",
+          "STOCK_OUT_NOT_LIABLE",
           "COUNT_SESSIONS_OPEN",
           "COUNT_SESSION_REQUIRED",
           "COUNT_BARCODE_REQUIRED",
