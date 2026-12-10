@@ -1,9 +1,9 @@
 // `pnpm --filter @tugeel/mobile web:export [-- --variant customer]`: the app built for the browser,
-// served by the office's web: the staff app under `/m/` (the iPhones' copy, ADR-0301) or «Bto300»
-// under `/bto300/` (the stores' copy, ADR-0303); apps/web/Dockerfile copies each output to /srv.
+// served by the office's web: the staff app under `/m/` (the iPhones' copy, ADR-0301) or the stores'
+// app «Оргил» (code name bto300) under `/orgil/` (ADR-0303; `/bto300/` until 2026-12-10); apps/web/Dockerfile copies each output to /srv.
 // The same screens as the APK; the browser's own places are the `*.web.ts` files.
 //
-// Env: BTO_WEB_BASE (`/m` or `/bto300`), OUT (`dist-web` or `dist-web-bto300`).
+// Env: BTO_WEB_BASE (`/m` or `/orgil`), OUT (`dist-web` or `dist-web-bto300`).
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,7 +19,7 @@ if (variant !== 'staff' && variant !== 'customer') {
   process.exit(64);
 }
 const customer = variant === 'customer';
-const base = process.env.BTO_WEB_BASE ?? (customer ? '/bto300' : '/m');
+const base = process.env.BTO_WEB_BASE ?? (customer ? '/orgil' : '/m');
 const out = process.env.OUT ?? (customer ? 'dist-web-bto300' : 'dist-web');
 
 const result = spawnSync(
@@ -44,7 +44,7 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 
 const outDir = path.join(appRoot, out);
 
-// «Bto300»'s own name, icons and manifest over the staff app's (`public/` is the staff app's, and
+// «Оргил»'s own name, icons and manifest over the staff app's (`public/` is the staff app's, and
 // Expo copies it into every export): the page's links point at its own path.
 if (customer) {
   const own = path.join(appRoot, 'public-bto300');
@@ -54,9 +54,9 @@ if (customer) {
     .replaceAll('href="/m/', `href="${base}/`)
     .replace(
       'name="apple-mobile-web-app-title" content="Bto"',
-      'name="apple-mobile-web-app-title" content="Bto300"',
+      'name="apple-mobile-web-app-title" content="Оргил"',
     )
-    .replace('Bto-г ашиглахын', 'Bto300-г ашиглахын');
+    .replace('Bto-г ашиглахын', '«Оргил» аппыг ашиглахын');
   if (html.includes('href="/m/')) throw new Error('index.html still links into /m/');
   writeFileSync(page, html);
 }

@@ -10,7 +10,7 @@
     "selfUpdate": true
   },
   "customer": {
-    "name": "Bto300",
+    "name": "Оргил",
     "slug": "bto300",
     "version": "0.8.0",
     "package": "mn.butenorgil.bto300",

@@ -36,7 +36,7 @@ function loginResponseOf(issued: IssuedCustomerSession): CustomerWebLoginRespons
 }
 
 /**
- * «Bto300» in a browser (ADR-0303, the store's copy at `/bto300/`): the same accounts, limits, locks
+ * «Bto300» in a browser (ADR-0303, the store's copy at `/orgil/`): the same accounts, limits, locks
  * and sessions as the native routes (`CustomerAuthService`), but the refresh token never reaches the
  * page: it lives in an httpOnly, SameSite=Strict cookie of its own, sent only to these routes. Every
  * route here answers only a same-origin call (Origin's host equal to Host), so another site can
