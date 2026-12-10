@@ -14,7 +14,7 @@ ADR-0326 hid a corrected entry and its same-day reversal from the ledger reports
 ## Decision
 
 1. The books stay append-only (ADR-0060 #7): a correction still reverses the original on its date and posts the new version (ADR-0323). What the person sees changes.
-2. **Never shown.** An entry and its same-day reversal are left out of every list a person reads: the ledger reports (ADR-0326, the tick boxes removed), «Санхүү → Гүйлгээ» and «Журнал» (`hideCancelled` always), a party's ledger and statement (`partyLinesSql`), the supplier report and the expense board. Both halves share the date, so no balance moves.
+2. **Never shown.** An entry and its same-day reversal are left out of every list a person reads: the ledger reports (ADR-0326, the tick boxes removed), «Санхүү → Гүйлгээ» and «Журнал» (`hideCancelled` always) and a party's ledger and statement (`partyLinesSql`). The supplier report and the expense board read the `reporting` views, which carry no `reverses_id`; they follow with a migration that adds it. Both halves share the date, so no balance moves.
 3. **Same number.** An entry written by a correction carries, on screen and in the API, the number of the transaction's first version (`JournalService.correctionChains` over `journal_corrections`); corrected again, it still does.
 4. **History inside.** The entry's panel has «Засварын түүх»: every earlier version, newest first, with the time, the person and the reason, each openable. An old version opened from there says it is an earlier version and links to the current one.
 5. Nothing is deleted: the earlier versions are the history the owner asked for, and the core's ledger cannot lose rows.
