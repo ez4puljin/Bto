@@ -45,6 +45,7 @@ import {
   DetailRow,
   DetailSkeleton,
   DrillCell,
+  DetailCapRow,
   DrillRow,
   EmptyRow,
   GroupRow,
@@ -58,7 +59,14 @@ import {
   TotalRow,
 } from './book-kit';
 import { stockDocHref, stockDocPeek } from './book-links';
-import { idParamOf, idsParam, useBookParams, useDrill, usePromptDates } from './book-state';
+import {
+  detailParam,
+  idParamOf,
+  idsParam,
+  useBookParams,
+  useDrill,
+  usePromptDates,
+} from './book-state';
 
 type Grouping = 'product' | 'warehouse' | 'category';
 const GROUPINGS: readonly Grouping[] = ['product', 'warehouse', 'category'];
@@ -219,8 +227,9 @@ function StockBalancePrompt(props: {
     () => categoryOptions(props.options?.categories ?? []),
     [props.options?.categories],
   );
-  const submit = () => {
+  const submit = (detail: boolean) => {
     props.state.apply({
+      ...detailParam(detail),
       from: dates.start,
       to: dates.end,
       p: precision === '2' ? null : precision,
@@ -380,6 +389,12 @@ function StockBalanceHead({ values }: { values: boolean }) {
   );
 }
 
+/** A row's key in the address (`?o=`). */
+const balanceRowKey = (row: StockBalanceRow) => `${row.productId}:${row.warehouseId ?? ''}`;
+
+/** Whether a row moved in the period (so it has lines to open). */
+const balanceMoved = (row: StockBalanceRow) => !isZero(row.inQty) || !isZero(row.outQty);
+
 function StockBalanceTable(props: {
   rows: readonly StockBalanceRow[] | null;
   totals: ValueTotals | null;
@@ -390,7 +405,6 @@ function StockBalanceTable(props: {
   onPrompt: () => void;
 }) {
   const { t } = useTranslation();
-  const drill = useDrill();
   const values = props.totals ? props.totals.closingValue !== null : true;
   const span = values ? 11 : 7;
   const groups = useMemo(() => {
@@ -406,6 +420,11 @@ function StockBalanceTable(props: {
     }
     return [...map.entries()];
   }, [props.rows, props.grouping, t]);
+  const order = useMemo(
+    () => groups.flatMap(([, rows]) => rows.filter(balanceMoved).map(balanceRowKey)),
+    [groups],
+  );
+  const drill = useDrill(order);
   const columns = stockBalanceColumns(values);
   if (props.rows === null || props.totals === null) {
     return (
@@ -458,6 +477,7 @@ function StockBalanceTable(props: {
     <BookTable columns={columns}>
       <StockBalanceHead values={values} />
       <TableBody>
+        <DetailCapRow colSpan={span} hidden={drill.hidden} />
         {groups.map(([groupName, rows]) => (
           <Fragment key={groupName}>
             {props.grouping !== 'product' ? (
@@ -467,10 +487,10 @@ function StockBalanceTable(props: {
               </GroupRow>
             ) : null}
             {rows.map((row) => {
-              const key = `${row.productId}:${row.warehouseId ?? ''}`;
+              const key = balanceRowKey(row);
               const expanded = drill.open.has(key);
               const toggle = () => drill.toggle(key);
-              const drillable = !isZero(row.inQty) || !isZero(row.outQty);
+              const drillable = balanceMoved(row);
               return (
                 <Fragment key={key}>
                   <DrillRow expanded={expanded} onToggle={toggle} drillable={drillable}>

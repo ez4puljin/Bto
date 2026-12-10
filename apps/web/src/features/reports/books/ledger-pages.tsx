@@ -48,6 +48,7 @@ import {
   CheckField,
   DetailLabel,
   DetailRow,
+  DetailCapRow,
   DetailSkeleton,
   DrillCell,
   DrillRow,
@@ -64,7 +65,14 @@ import {
   TotalRow,
 } from './book-kit';
 import { ledgerLineHref, ledgerLinePeek } from './book-links';
-import { idParamOf, idsParam, useBookParams, useDrill, usePromptDates } from './book-state';
+import {
+  detailParam,
+  idParamOf,
+  idsParam,
+  useBookParams,
+  useDrill,
+  usePromptDates,
+} from './book-state';
 
 type Grouping = 'ACCOUNT_PARTY' | 'PARTY_ACCOUNT';
 const GROUPINGS: readonly Grouping[] = ['ACCOUNT_PARTY', 'PARTY_ACCOUNT'];
@@ -307,8 +315,9 @@ function LedgerPrompt(props: {
   ];
   const customerId = customer?.id ?? (customerLabel ? idParamOf(search, 'c') : undefined);
   const supplierId = supplier?.id ?? (supplierLabel ? idParamOf(search, 's') : undefined);
-  const submit = () => {
+  const submit = (detail: boolean) => {
     props.state.apply({
+      ...detailParam(detail),
       from: dates.start,
       to: dates.end,
       p: precision === '2' ? null : precision,
@@ -491,6 +500,9 @@ function sumOf(rows: readonly LedgerRow[]): Totals {
   );
 }
 
+/** A party report row's key in the address (`?o=`). */
+const partyRowKey = (row: LedgerRow) => `${row.accountId}:${row.party?.partyId ?? 'none'}`;
+
 /** Whether a row moved in the period (so it has lines to open). */
 const moved = (row: Totals) => !isZero(row.debit) || !isZero(row.credit);
 
@@ -569,7 +581,6 @@ function PartyTable(props: {
   onPrompt: () => void;
 }) {
   const { t } = useTranslation();
-  const drill = useDrill();
   const prefetch = usePrefetchLedgerLines(props.query);
   const byAccount = props.grouping === 'ACCOUNT_PARTY';
   const groups = useMemo(() => {
@@ -580,6 +591,11 @@ function PartyTable(props: {
     }
     return [...map.entries()];
   }, [props.rows, byAccount]);
+  const order = useMemo(
+    () => groups.flatMap(([, rows]) => rows.filter(moved).map(partyRowKey)),
+    [groups],
+  );
+  const drill = useDrill(order);
   if (props.rows === null || props.totals === null) {
     return (
       <BookTable columns={PARTY_COLUMNS}>
@@ -600,6 +616,7 @@ function PartyTable(props: {
     <BookTable columns={PARTY_COLUMNS}>
       <SixHead />
       <TableBody>
+        <DetailCapRow colSpan={8} hidden={drill.hidden} />
         {groups.map(([key, rows]) => {
           const first = rows[0];
           if (!first) return null;
@@ -617,7 +634,7 @@ function PartyTable(props: {
                 <SixCells totals={sumOf(rows)} precision={props.precision} sum />
               </GroupRow>
               {rows.map((row) => {
-                const rowKey = `${row.accountId}:${row.party?.partyId ?? 'none'}`;
+                const rowKey = partyRowKey(row);
                 const expanded = drill.open.has(rowKey);
                 const toggle = () => drill.toggle(rowKey);
                 const drillable = moved(row);
@@ -702,7 +719,11 @@ function MoneyTable(props: {
   precision: Precision;
   onPrompt: () => void;
 }) {
-  const drill = useDrill();
+  const order = useMemo(
+    () => (props.rows ?? []).filter(moved).map((row) => String(row.accountId)),
+    [props.rows],
+  );
+  const drill = useDrill(order);
   const prefetch = usePrefetchLedgerLines(props.query);
   if (props.rows === null || props.totals === null) {
     return (
@@ -737,6 +758,7 @@ function MoneyTable(props: {
     <BookTable columns={MONEY_COLUMNS}>
       <MoneyHead />
       <TableBody>
+        <DetailCapRow colSpan={6} hidden={drill.hidden} />
         {props.rows.map((row) => {
           const key = String(row.accountId);
           const expanded = drill.open.has(key);

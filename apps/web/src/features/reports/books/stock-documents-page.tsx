@@ -44,6 +44,7 @@ import {
   DetailRow,
   DetailSkeleton,
   DrillCell,
+  DetailCapRow,
   DrillRow,
   EmptyRow,
   MultiPick,
@@ -57,7 +58,14 @@ import {
   TotalRow,
 } from './book-kit';
 import { stockDocHref, stockDocPeek } from './book-links';
-import { idParamOf, idsParam, useBookParams, useDrill, usePromptDates } from './book-state';
+import {
+  detailParam,
+  idParamOf,
+  idsParam,
+  useBookParams,
+  useDrill,
+  usePromptDates,
+} from './book-state';
 
 const DOC_TYPES: readonly StockDocType[] = ['GR', 'GI', 'TR', 'ADJ', 'ST', 'SO', 'POS', 'CN'];
 
@@ -218,8 +226,9 @@ function StockDocumentsPrompt(props: {
   }, [props.open, search]);
   const customerId = customer?.id ?? (customerLabel ? idParamOf(search, 'c') : undefined);
   const supplierId = supplier?.id ?? (supplierLabel ? idParamOf(search, 's') : undefined);
-  const submit = () => {
+  const submit = (detail: boolean) => {
     props.state.apply({
+      ...detailParam(detail),
       from: dates.start,
       to: dates.end,
       p: precision === '2' ? null : precision,
@@ -370,7 +379,11 @@ function StockDocumentsTable(props: {
   onPrompt: () => void;
 }) {
   const { t } = useTranslation();
-  const drill = useDrill();
+  const order = useMemo(
+    () => (props.report?.rows ?? []).map((row) => `${row.docType}:${row.docId}`),
+    [props.report?.rows],
+  );
+  const drill = useDrill(order);
   const describe = useDescription();
   const values = props.report ? props.report.totals.inValue !== null : true;
   const span = values ? 10 : 9;
@@ -396,6 +409,7 @@ function StockDocumentsTable(props: {
     <BookTable columns={columns}>
       <StockDocumentsHead values={values} />
       <TableBody>
+        <DetailCapRow colSpan={span} hidden={drill.hidden} />
         {props.report.rows.map((row) => {
           const key = `${row.docType}:${row.docId}`;
           const expanded = drill.open.has(key);

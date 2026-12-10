@@ -17,7 +17,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import type { LucideIcon } from 'lucide-react';
 import { Combobox, type ComboboxOption } from '@/components/combobox';
 import { DialogFormFooter, FormField } from '@/components/form';
@@ -55,7 +55,7 @@ import {
   presetRange,
   tableMinRem,
 } from './book-format';
-import type { usePromptDates } from './book-state';
+import { DETAIL_PARAM, DETAIL_ROWS, type usePromptDates } from './book-state';
 import { DateInput } from '@/components/date-input';
 
 /**
@@ -69,16 +69,23 @@ export function PromptDialog(props: {
   open: boolean;
   title: string;
   onOpenChange: (open: boolean) => void;
-  onSubmit: () => void;
+  /** `detail`: «Дэлгэрэнгүй харах» is ticked; the prompt puts `detailParam(detail)` in the address. */
+  onSubmit: (detail: boolean) => void;
   valid: boolean;
   dates: ReturnType<typeof usePromptDates>;
   filters: ReactNode;
   view: ReactNode;
 }) {
   const { t } = useTranslation();
+  const [search] = useSearchParams();
+  const [detail, setDetail] = useState(search.get(DETAIL_PARAM) === '1');
+  // Opening the prompt again starts from what the report shows.
+  useEffect(() => {
+    if (props.open) setDetail(search.get(DETAIL_PARAM) === '1');
+  }, [props.open, search]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (props.valid) props.onSubmit();
+    if (props.valid) props.onSubmit(detail);
   };
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -117,6 +124,12 @@ export function PromptDialog(props: {
             >
               <div className="grid items-end gap-x-6 gap-y-3 @xl:grid-cols-3 @3xl:grid-cols-[repeat(2,10rem)] @3xl:gap-x-3">
                 {props.view}
+                <CheckField
+                  id="book-detail"
+                  label={t('reports.prompt.detail')}
+                  checked={detail}
+                  onChange={setDetail}
+                />
               </div>
             </PromptSection>
           </div>
@@ -918,6 +931,20 @@ export function DetailLabel(props: {
       ) : null}
       {parts.length > 0 ? `${props.number ? ' · ' : ''}${parts.join(' · ')}` : null}
     </TableCell>
+  );
+}
+
+/**
+ * The first row of a report with «Дэлгэрэнгүй харах» whose rows with detail are more than it opens
+ * by itself (`useDrill().hidden`): how many were left closed and what to do.
+ */
+export function DetailCapRow({ colSpan, hidden }: { colSpan: number; hidden: number }) {
+  const { t } = useTranslation();
+  if (hidden <= 0) return null;
+  return (
+    <NoteRow colSpan={colSpan}>
+      {t('reports.prompt.detailCapped', { shown: DETAIL_ROWS, rest: hidden })}
+    </NoteRow>
   );
 }
 
