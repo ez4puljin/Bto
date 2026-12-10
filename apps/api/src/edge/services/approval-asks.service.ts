@@ -25,6 +25,10 @@ interface Ask {
   approver: EdgeApprover | null;
 }
 
+/** Which tills' requests an approver answers (ADR-0332). */
+export type TillFilter = (tillCode: string) => boolean;
+const everyTill: TillFilter = () => true;
+
 const notFound = (id: string) =>
   new AppError('POS_APPROVAL_ASK_NOT_FOUND', `approval request ${id} is gone`, { id });
 
@@ -77,20 +81,29 @@ export class ApprovalAsksService {
     if (row && row.tillCode === tillCode && row.status !== 'USED') this.asks.delete(id);
   }
 
-  /** What a senior cashier's till shows: every till's open requests but their own. */
-  pending(approver: EdgeCashier): EdgeApprovalAskView[] {
+  /**
+   * What a senior cashier's till shows: the open requests of the tills they approve at
+   * (`approvesAt`, ADR-0332: their own tills; every till for the floor organiser), but their own.
+   */
+  pending(approver: EdgeCashier, approvesAt: TillFilter = everyTill): EdgeApprovalAskView[] {
     assertSenior(approver);
     this.sweep();
     return [...this.asks.values()]
       .filter((row) => row.status === 'PENDING' && row.cashierUserId !== approver.userId)
+      .filter((row) => approvesAt(row.tillCode))
       .map(view);
   }
 
-  decide(id: string, approver: EdgeCashier, approve: boolean): EdgeApprovalAskView {
+  decide(
+    id: string,
+    approver: EdgeCashier,
+    approve: boolean,
+    approvesAt: TillFilter = everyTill,
+  ): EdgeApprovalAskView {
     assertSenior(approver);
     this.sweep();
     const row = this.asks.get(id);
-    if (!row) throw notFound(id);
+    if (!row || !approvesAt(row.tillCode)) throw notFound(id);
     if (row.cashierUserId === approver.userId) {
       throw new AppError('FORBIDDEN', 'a cashier does not approve their own void');
     }

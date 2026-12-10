@@ -295,6 +295,40 @@ describe('pos till tools', () => {
     expect(session.cashier.approvalCodes).toBe(false);
   });
 
+  it('takes a senior cashier’s code only at their own tills; the floor organiser’s everywhere (ADR-0332)', async () => {
+    const http = () => request(central.getHttpServer());
+    const seniorUser = await seedUser(central, { roles: ['POS_SUPERVISOR'] });
+    await store.pos.setPin(seniorUser.id, '246810').expect(200);
+    const senior = await login(central, seniorUser);
+    const codeOf = async (token: string) =>
+      (
+        (await http().get('/api/v1/pos/approval-codes/current').set(bearer(token)).expect(200))
+          .body as { code: string }
+      ).code;
+    const other = (
+      await store.pos
+        .createTill({ edgeNodeId: store.node.id, code: 'КА', name: 'Архины касс' })
+        .expect(201)
+    ).body as { id: number };
+    await store.pos.setCashierTills(seniorUser.id, [other.id]).expect(200);
+    const lines = [{ productUnitId: colaUnit(), qty: '1' }];
+
+    // Another till's senior cashier: refused here, and the code is not spent.
+    const code = await codeOf(senior.accessToken);
+    const refused = await voidOf(lines, { code });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'POS_APPROVAL_CODE_NOT_HERE' });
+    expect(await codeOf(senior.accessToken)).toBe(code);
+
+    // Their own till: taken.
+    await store.pos.setCashierTills(seniorUser.id, [other.id, store.till.id]).expect(200);
+    await voidOf(lines, { code }).expect(200);
+
+    // The floor organiser, tied to no till, approves at every till.
+    const organizer = await login(central, await seedUser(central, { roles: ['FLOOR_ORGANIZER'] }));
+    await voidOf(lines, { code: await codeOf(organizer.accessToken) }).expect(200);
+  });
+
   it('parks baskets on their till, resumes one and cancels the other as a void', async () => {
     const first = (
       await kiosk

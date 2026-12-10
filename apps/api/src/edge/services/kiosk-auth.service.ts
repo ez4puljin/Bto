@@ -104,6 +104,18 @@ export class KioskAuthService {
     return list && list.length > 0 ? new Set(list) : null;
   }
 
+  /**
+   * Owner 2026-12-11 (ADR-0332): whether this approver answers the voids of this till. A senior
+   * cashier with their own tills («Кассчид») approves only there; one without (the floor organiser,
+   * the admin) approves at every till.
+   */
+  approvesAt(userId: number, tillCode: string): boolean {
+    const own = this.store.get().cashiers.get(userId)?.tillIds ?? [];
+    if (own.length === 0) return true;
+    const tillId = this.tillIdOf(tillCode);
+    return tillId !== null && own.includes(tillId);
+  }
+
   async approve(
     approval: EdgeApproval | null,
     tillCode?: string,
@@ -182,6 +194,11 @@ export class KioskAuthService {
           lockedUntil: count >= MAX_FAILURES ? now + LOCK_MS : 0,
         });
         throw new AppError('POS_APPROVAL_CODE_INVALID', 'the code is wrong, used or expired');
+      }
+      if (error instanceof CentralError && error.code === 'POS_APPROVAL_CODE_NOT_HERE') {
+        throw new AppError('POS_APPROVAL_CODE_NOT_HERE', 'a code of another till', {
+          tillCode: key,
+        });
       }
       throw new AppError('POS_APPROVAL_CODE_OFFLINE', 'the centre did not check the code');
     }

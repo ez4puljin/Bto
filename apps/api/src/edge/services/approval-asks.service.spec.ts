@@ -41,4 +41,15 @@ describe('ApprovalAsksService (owner 2026-12-08)', () => {
     const second = asks.create('К2', cashier, { purpose: 'LINE_REMOVED', items: [item] });
     expect(asks.pending(senior).map((one) => one.id)).toEqual([second.id]);
   });
+
+  it('shows a till senior cashier only their own tills, the floor organiser every till (ADR-0332)', () => {
+    const asks = new ApprovalAsksService();
+    const main = asks.create('К1', cashier, { purpose: 'LINE_REMOVED', items: [item] });
+    const drinks = asks.create('К2', cashier, { purpose: 'LINE_REMOVED', items: [item] });
+    const onlyK1 = (till: string) => till === 'К1';
+    expect(asks.pending(senior, onlyK1).map((one) => one.id)).toEqual([main.id]);
+    expect(() => asks.decide(drinks.id, senior, true, onlyK1)).toThrow();
+    expect(asks.pending(senior).map((one) => one.id)).toEqual([main.id, drinks.id]);
+    expect(asks.decide(drinks.id, senior, true).status).toBe('APPROVED');
+  });
 });
