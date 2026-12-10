@@ -88,3 +88,39 @@ export class StockOutChargeResultDto {
   @ApiProperty({ type: [Number], description: 'The new charges (people already charged skipped)' })
   ids: number[];
 }
+
+@ApiSchema({ name: 'StockOutOrderLine' })
+export class StockOutOrderLineDto {
+  @ApiProperty() @IsInt() @Min(1) productId: number;
+  @ApiProperty({ example: '12', description: 'Base units' })
+  @IsString()
+  @Matches(/^\d{1,11}(\.\d{1,3})?$/)
+  qty: string;
+}
+
+@ApiSchema({ name: 'StockOutOrderRequest' })
+export class StockOutOrderRequestDto {
+  @ApiProperty() @IsInt() @Min(1) warehouseId: number;
+  @ApiProperty({ type: [StockOutOrderLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => StockOutOrderLineDto)
+  lines: StockOutOrderLineDto[];
+}
+
+@ApiSchema({ name: 'StockOutOrderMade' })
+export class StockOutOrderMadeDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ type: String, nullable: true }) number: string | null;
+  @ApiProperty() lines: number;
+}
+
+@ApiSchema({ name: 'StockOutOrderResult' })
+export class StockOutOrderResultDto {
+  @ApiProperty({ type: [StockOutOrderMadeDto] }) orders: StockOutOrderMadeDto[];
+  @ApiProperty() alreadyOrdered: number;
+  @ApiProperty() nothingFree: number;
+  @ApiProperty() notSellable: number;
+}

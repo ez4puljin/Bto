@@ -94,6 +94,22 @@ export function useStockOutMutations() {
         ),
       onSuccess: done,
     }),
+    order: useMutation({
+      mutationFn: async ({
+        key,
+        body,
+      }: {
+        key: string;
+        body: components['schemas']['StockOutOrderRequest'];
+      }) =>
+        unwrap(
+          await api.POST('/api/v1/pos/stock-outs/orders', {
+            params: { header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: done,
+    }),
     cancel: useMutation({
       mutationFn: async ({ key, id }: { key: string; id: number }) =>
         unwrap(

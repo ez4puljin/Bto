@@ -21,6 +21,8 @@ const ROW = {
   minQty: '3',
   orderedQty: '6',
   homeOnHand: '24',
+  orders: [{ kind: 'SALES', id: 41, number: 'ХШ-0041' }],
+  suggestQty: '6',
   peak: true,
   late: false,
   charges: [{ id: 5, userId: 7, name: 'Сараа' }],
@@ -36,6 +38,7 @@ const REPORT = {
     { warehouseId: 3, warehouseName: 'Үндсэн заал', warehouseKind: 'STORE', count: 1 },
     { warehouseId: 1, warehouseName: 'Төв агуулах', warehouseKind: 'WHOLESALE', count: 0 },
   ],
+  unsetHalls: [],
 };
 
 describe('«Агуулах → Тасарсан бараа» (ADR-0334)', () => {
@@ -85,6 +88,44 @@ describe('«Агуулах → Тасарсан бараа» (ADR-0334)', () => 
         userIds: [8],
         note: null,
       }),
+    );
+  });
+
+  it('opens the order behind «Захиалсан» and orders the outages nobody ordered', async () => {
+    const user = userEvent.setup();
+    let sent: unknown = null;
+    renderApp(
+      '/inventory/stock-outs',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/reports/stock-outs': () =>
+          json({
+            ...REPORT,
+            unsetHalls: [{ warehouseId: 4, warehouseName: 'Заалны архи' }],
+            rows: [
+              ROW,
+              { ...ROW, productId: 11, sku: 'B2', name: 'Тараг', orderedQty: null, orders: [] },
+            ],
+          }),
+        'POST /api/v1/pos/stock-outs/orders': async (request) => {
+          sent = await request.json();
+          return json({
+            orders: [{ id: 42, number: 'ХШ-0042', lines: 1 }],
+            alreadyOrdered: 0,
+            nothingFree: 0,
+            notSellable: 0,
+          });
+        },
+      }),
+    );
+    expect(await screen.findByRole('link', { name: '6 ш' })).toHaveAttribute(
+      'href',
+      '/sales/orders/41',
+    );
+    expect(screen.getByText(/Заалны архи: оргил цаг/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: s.order.selectAll }));
+    await user.click(screen.getByRole('button', { name: 'Захиалга үүсгэх (1)' }));
+    await waitFor(() =>
+      expect(sent).toEqual({ warehouseId: 3, lines: [{ productId: 11, qty: '6' }] }),
     );
   });
 });

@@ -61,6 +61,19 @@ export class StockOutRowChargeDto {
   @ApiProperty() name: string;
 }
 
+@ApiSchema({ name: 'StockOutRowOrder' })
+export class StockOutRowOrderDto {
+  @ApiProperty({ enum: ['SALES', 'PURCHASE'] }) kind: 'SALES' | 'PURCHASE';
+  @ApiProperty() id: number;
+  @ApiProperty({ type: String, nullable: true }) number: string | null;
+}
+
+@ApiSchema({ name: 'StockOutUnsetHall' })
+export class StockOutUnsetHallDto {
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+}
+
 @ApiSchema({ name: 'StockOutRow' })
 export class StockOutRowDto {
   @ApiProperty() warehouseId: number;
@@ -90,6 +103,14 @@ export class StockOutRowDto {
     description: 'A hall row: free stock at the product’s home warehouse',
   })
   homeOnHand: string | null;
+  @ApiProperty({ type: [StockOutRowOrderDto], description: 'The open orders behind orderedQty' })
+  orders: StockOutRowOrderDto[];
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'A hall row: the quantity «Захиалга үүсгэх» asks for',
+  })
+  suggestQty: string | null;
   @ApiProperty({ type: Boolean, nullable: true, description: 'A hall: began in its peak hours' })
   peak: boolean | null;
   @ApiProperty({ description: 'Lasted past the hall’s restock hours' }) late: boolean;
@@ -112,6 +133,8 @@ export class StockOutReportDto {
   @ApiProperty({ type: [StockOutRowDto] }) rows: StockOutRowDto[];
   @ApiProperty({ type: Number, nullable: true }) nextOffset: number | null;
   @ApiProperty({ type: [StockOutLocationTotalDto] }) locations: StockOutLocationTotalDto[];
+  @ApiProperty({ type: [StockOutUnsetHallDto], description: 'Halls without peak or restock hours' })
+  unsetHalls: StockOutUnsetHallDto[];
 }
 
 @ApiSchema({ name: 'StockOutChargesQuery' })
