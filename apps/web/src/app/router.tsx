@@ -111,6 +111,7 @@ import {
 import { EbarimtPage } from '@/features/ebarimt-check/ebarimt-page';
 import { ErkhetSyncPage } from '@/features/erkhet/erkhet-sync-page';
 import { ErkhetStockPage } from '@/features/erkhet-stock/erkhet-stock-page';
+import { ErxesPage } from '@/features/erxes/erxes-page';
 import { FinanceSettingsPage } from '@/features/finance/finance-settings-page';
 import { InvoicesPage } from '@/features/finance/invoices-page';
 import { BankStatementsPage } from '@/features/finance/bank-statements-page';
@@ -885,6 +886,15 @@ export const routes: RouteObject[] = [
             ),
           },
           {
+            path: 'sales/erxes',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="sales.orders.manage">
+                <ErxesPage />
+              </RequirePermission>
+            ),
+          },
+          {
             path: 'sales/boards/settings',
             handle: { width: 'full' },
             element: (
@@ -892,12 +902,6 @@ export const routes: RouteObject[] = [
                 <SalesSettingsPage />
               </RequirePermission>
             ),
-          },
-          // «Erxes-ээс ирсэн» was taken out (ADR-0324): an old link or bookmark opens the boards.
-          {
-            path: 'sales/erxes',
-            handle: { width: 'full' },
-            element: <Navigate to="/sales/boards" replace />,
           },
           // The order list lives in the work page's list view (ADR-0057 #7).
           {

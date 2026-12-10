@@ -1,13 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
-import type { Db } from '../../../common/db/db.types';
+import type { Db, Tx } from '../../../common/db/db.types';
+import { inTransaction } from '../../../common/db/transaction';
+import { AppError, invalid, notFound } from '../../../common/errors/app-error';
+import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagination/page';
 import { CatalogService, UnitConversionService } from '../../catalog';
-import { type AuthContext, UserNamesService } from '../../identity';
+import { AuditService, type AuthContext, UserNamesService } from '../../identity';
 import { CustomersService } from '../../partners';
 import { SalesOrderQueryService } from '../../sales';
 import { attachmentUrl, dealUrl, personName, readDeal } from '../erxes-wire';
 import {
+  type ErxesDealChoices,
   type ErxesDealStatus,
   erxesDeals,
   erxesPipelines,
@@ -18,7 +22,7 @@ import { ERXES_DEFAULT_URL } from './erxes-settings-flow.service';
 
 type DealRow = typeof erxesDeals.$inferSelect;
 
-/** The Bto unit a deal's line became. */
+/** A Bto unit as the waiting list names it. */
 export interface ErxesUnitChoice {
   productUnitId: number;
   productId: number;
@@ -56,7 +60,7 @@ export interface ErxesDealRow {
   copiedAt: Date | null;
 }
 
-/** A deal whole, for the order panel's «Erxes» section. */
+/** A deal whole, for the waiting list's dialog and the order panel's «Erxes» section. */
 export interface ErxesDealView extends ErxesDealRow {
   /** Where the deal opens in erxes. */
   url: string;
@@ -85,20 +89,62 @@ export interface ErxesDealView extends ErxesDealRow {
   raw: unknown;
 }
 
+export interface ErxesChoiceInput {
+  /** null takes the choice back. */
+  customerId?: number | null;
+  units?: { erxesProductId: string; productUnitId: number | null }[];
+}
+
+export interface ErxesDealQuery {
+  status?: ErxesDealStatus;
+  cursor?: string;
+  limit?: number;
+}
+
 /**
- * The deals the copy made while it ran (ADR-0218; stopped by ADR-0324): the deal an order was
- * copied from, whole, for the order panel. Read from Bto's rows only; erxes is never asked.
+ * The deals a pull has seen (ADR-0218 #4, #6): the list «Erxes-ээс ирсэн», a deal whole for its
+ * dialog and for the order panel, and what a person does with a waiting one: choose its customer
+ * or a line's product, set it aside, take it back. The copy itself is `ErxesCopyService`.
  */
 @Injectable()
 export class ErxesDealsService {
   constructor(
     @Inject(DB) private readonly db: Db,
+    private readonly audit: AuditService,
     private readonly names: UserNamesService,
     private readonly customers: CustomersService,
     private readonly catalog: CatalogService,
     private readonly units: UnitConversionService,
     private readonly orders: SalesOrderQueryService,
   ) {}
+
+  async list(query: ErxesDealQuery): Promise<{ data: ErxesDealRow[]; nextCursor: string | null }> {
+    const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
+    const after = decodeCursor(query.cursor);
+    const rows = await this.db
+      .select({ deal: erxesDeals, pipelineName: erxesPipelines.name })
+      .from(erxesDeals)
+      .leftJoin(erxesPipelines, eq(erxesPipelines.erxesId, erxesDeals.pipelineErxesId))
+      .where(
+        and(
+          eq(erxesDeals.status, query.status ?? 'WAITING'),
+          typeof after?.id === 'number' ? lt(erxesDeals.id, after.id) : undefined,
+        ),
+      )
+      .orderBy(desc(erxesDeals.id))
+      .limit(limit + 1);
+    const page = toPage(rows, limit, (row) => ({ id: row.deal.id }));
+    return {
+      data: page.data.map((row) => rowOf(row.deal, row.pipelineName)),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  async get(id: number): Promise<ErxesDealView> {
+    const [deal] = await this.db.select().from(erxesDeals).where(eq(erxesDeals.id, id));
+    if (!deal) throw notFound('erxes deal', id);
+    return this.view(deal);
+  }
 
   /**
    * The deal an order was copied from, for the order panel; null for an order made in Bto. The
@@ -109,6 +155,73 @@ export class ErxesDealsService {
     if (!deal) return null;
     await this.orders.detail(ctx, orderId);
     return this.view(deal);
+  }
+
+  /** A person's choice of the customer, or of the Bto unit of a line's product, for a waiting deal. */
+  async choose(ctx: AuthContext, id: number, input: ErxesChoiceInput): Promise<ErxesDealView> {
+    if (typeof input.customerId === 'number') await this.customers.get(input.customerId);
+    const unitIds = (input.units ?? []).flatMap((entry) =>
+      entry.productUnitId === null ? [] : [entry.productUnitId],
+    );
+    const known = await this.units.describe(unitIds);
+    for (const unitId of unitIds) {
+      if (!known.get(unitId)?.current) throw invalid('units', 'current', 'a current product unit');
+    }
+    await inTransaction(this.db, async (tx) => {
+      const deal = await lockWaiting(tx, id);
+      const choices: ErxesDealChoices = { ...deal.choices, units: { ...deal.choices.units } };
+      if (input.customerId === null) delete choices.customerId;
+      else if (input.customerId !== undefined) choices.customerId = input.customerId;
+      for (const entry of input.units ?? []) {
+        if (entry.productUnitId === null) delete choices.units?.[entry.erxesProductId];
+        else if (choices.units) choices.units[entry.erxesProductId] = entry.productUnitId;
+      }
+      await tx
+        .update(erxesDeals)
+        .set({ choices, updatedAt: sql`now()` })
+        .where(eq(erxesDeals.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'erxes_deals',
+        entityId: id,
+        before: { choices: deal.choices },
+        after: { choices },
+      });
+    });
+    return this.get(id);
+  }
+
+  /** Sets a waiting deal aside: it is tried no more, and stays in the list of set-aside ones. */
+  async dismiss(ctx: AuthContext, id: number): Promise<ErxesDealView> {
+    await inTransaction(this.db, async (tx) => {
+      await lockWaiting(tx, id);
+      await tx
+        .update(erxesDeals)
+        .set({
+          status: 'DISMISSED',
+          dismissedAt: sql`now()`,
+          dismissedBy: ctx.userId,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(erxesDeals.id, id));
+      await this.audit.record(tx, ctx, { action: 'DISMISS', entity: 'erxes_deals', entityId: id });
+    });
+    return this.get(id);
+  }
+
+  /** Takes a set-aside deal back among the waiting ones. */
+  async restore(ctx: AuthContext, id: number): Promise<ErxesDealView> {
+    await inTransaction(this.db, async (tx) => {
+      const [deal] = await tx.select().from(erxesDeals).where(eq(erxesDeals.id, id)).for('update');
+      if (!deal) throw notFound('erxes deal', id);
+      if (deal.status !== 'DISMISSED') throw notWaiting(deal);
+      await tx
+        .update(erxesDeals)
+        .set({ status: 'WAITING', dismissedAt: null, dismissedBy: null, updatedAt: sql`now()` })
+        .where(eq(erxesDeals.id, id));
+      await this.audit.record(tx, ctx, { action: 'RESTORE', entity: 'erxes_deals', entityId: id });
+    });
+    return this.get(id);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -211,4 +324,15 @@ function rowOf(deal: DealRow, pipelineName: string | null): ErxesDealRow {
     lastTriedAt: deal.lastTriedAt,
     copiedAt: deal.copiedAt,
   };
+}
+
+function notWaiting(deal: DealRow): AppError {
+  return new AppError('DOC_STATE_INVALID', `the deal is ${deal.status}`, { status: deal.status });
+}
+
+async function lockWaiting(tx: Tx, id: number) {
+  const [deal] = await tx.select().from(erxesDeals).where(eq(erxesDeals.id, id)).for('update');
+  if (!deal) throw notFound('erxes deal', id);
+  if (deal.status !== 'WAITING') throw notWaiting(deal);
+  return deal;
 }
