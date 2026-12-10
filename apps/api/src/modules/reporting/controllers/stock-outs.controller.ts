@@ -2,7 +2,12 @@ import { Controller, Get, Query, UseInterceptors } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { ReportGateInterceptor } from '../../../common/reports/report-gate.interceptor';
 import { Authenticated } from '../../identity';
-import { StockOutReportDto, StockOutsQueryDto } from '../dto/stock-outs.dto';
+import {
+  StockOutChargesDto,
+  StockOutChargesQueryDto,
+  StockOutReportDto,
+  StockOutsQueryDto,
+} from '../dto/stock-outs.dto';
 import { StockOutsService } from '../services/stock-outs.service';
 
 /**
@@ -21,5 +26,13 @@ export class StockOutsController {
   @ApiOkResponse({ type: StockOutReportDto })
   list(@Query() query: StockOutsQueryDto): Promise<StockOutReportDto> {
     return this.stockOuts.report(query);
+  }
+
+  /** «Хариуцлага» (ADR-0337): the halls' outages charged to staff over the last days. */
+  @Get('charges')
+  @Authenticated()
+  @ApiOkResponse({ type: StockOutChargesDto })
+  charges(@Query() query: StockOutChargesQueryDto): Promise<StockOutChargesDto> {
+    return this.stockOuts.charges(query);
   }
 }

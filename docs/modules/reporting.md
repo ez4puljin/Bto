@@ -68,6 +68,7 @@ Job: `reporting.refresh`, cron `*/15 * * * *` (Ulaanbaatar time), the scheduled 
 | `GET product-sales/data?from&to` | reports.view | the period's every sales line for the browser to work the report out (ADR-0135): lines as parallel columns (cost only with margins), documents with tenders, products with brand and segments, customers' groups, group names; `truncated` and empty over 200,000 lines |
 | `GET stock-documents?from&to&docTypes&warehouseIds&productId&customerId&supplierId&userId` (+ `.xlsx`), `GET stock-documents/lines?docType&docId&warehouseIds` | reports.view | «Бараа материалын тайлан /баримтаар/»: one row per stock document; 3,000 rows |
 | `GET stock-outs?view=current|history&warehouseId&q&days&offset&limit` | signed in | «Тасарсан бараа» (ADR-0334): home-warehouse and hall locations at zero, since the emptying ledger movement; `history` the periods begun in the last 7/30/90 days with their return; no costs |
+| `GET stock-outs/charges?days&warehouseId&userId&q` | signed in | ADR-0337: the halls' outages charged to staff (not cancelled), with a count per person; `stock-outs` rows carry `peak`, `late`, `charges` and filter by `time`, `liable` |
 | `GET views?page=`, `POST views`, `PATCH views/:id`, `DELETE views/:id` | signed in; the page's own right is asked for | Saved views (ADR-0194): own and shared; only the author changes one; `identity.settings.manage` deletes another person's shared view; outside the reports' gate |
 
 Without `reports.margins.view` every cost, profit, margin and stock value comes back null.

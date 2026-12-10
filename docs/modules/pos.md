@@ -205,3 +205,9 @@ Tables: `pos_conversion_locations` (per STORE warehouse: the transfer pipeline, 
 - `PosHallOrdersService` (api and worker; the worker's `PosWorkerModule` runs `pos.hallMin` hourly 09:05–21:05 Ulaanbaatar time) and «Одоо шалгах» (`POST /pos/conversions/settings/hall-min/run`, `pos.manage`, Idempotency-Key).
 - A hall orders when its conversion settings exist and `pos_conversion_locations.auto_min` is on (default true; the switch in «Тохиргоо»): products with a minimum above 0 in the hall (`ProductLocationsService.minLevelsIn`), available there ≤ the minimum, not on an open order of the hall (`SalesOrdersService.openHallDemand`), on sale, with stock free at home. Quantity: the hall's maximum (when above the minimum), else 2 × minimum, less available, rounded up, ≥ 1, ≤ the home's free. One order per 200 lines, as the system actor `hall-min`, `autoReason: 'HALL_MIN'`.
 - The answer per hall: low, already ordered, nothing free, not sellable, the orders made, a refusal code (a failed hall does not stop the others).
+
+## 11. Outages at the halls (ADR-0337, migration `0187_stock_out_rules`)
+
+- `pos_stock_out_rules` (one row per STORE warehouse): `peak_windows` jsonb `[{days, from, to}]`, `restock_hours`; `GET /pos/stock-outs/rules` (signed in), `PUT /pos/stock-outs/rules/:warehouseId` [pos.manage].
+- `pos_stock_out_charges`: an outage (hall, product, `out_at` to the microsecond) charged to one person, reasons `peak`/`late` frozen; `POST /pos/stock-outs/charges` [pos.stockouts.charge, idempotent] checks the ledger and the rules (`STOCK_OUT_NOT_FOUND`, `STOCK_OUT_NOT_LIABLE`), skips a person already charged; `POST /pos/stock-outs/charges/:id/cancel`; `GET /pos/stock-outs/staff` (active staff). No DELETE for `app`.
+- The report (`/reports/stock-outs`, reporting) reads both tables.

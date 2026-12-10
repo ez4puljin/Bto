@@ -206,6 +206,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
 
   // --- the supermarket's tills
   'public.pos_settings': copy(),
+  'public.pos_stock_out_rules': copy(),
   'public.pos_edge_nodes': copy('without its token, link code and last-seen facts: linked anew', {
     set: {
       token_hash: null,
@@ -257,6 +258,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.pos_void_lines': empty(DOCUMENT),
   'public.pos_day_counts': empty(DOCUMENT),
   'public.pos_shortfalls': empty(DOCUMENT),
+  'public.pos_stock_out_charges': empty(DOCUMENT),
   'public.pos_sync_rejections': empty(DOCUMENT),
   'public.pos_voucher_batches': empty(DOCUMENT),
   'public.pos_vouchers': empty(DOCUMENT),

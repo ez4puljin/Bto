@@ -1,14 +1,21 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import {
   STOCK_OUT_DAY_OPTIONS,
+  STOCK_OUT_TIMES,
   STOCK_OUT_VIEWS,
+  type StockOutTime,
   type StockOutView,
 } from '../services/stock-outs.service';
 
 const trimmed = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+const queryBoolean = ({ value }: { value: unknown }) => {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return value;
+};
 
 @ApiSchema({ name: 'StockOutsQuery' })
 export class StockOutsQueryDto {
@@ -18,6 +25,15 @@ export class StockOutsQueryDto {
   view?: StockOutView;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) warehouseId?: number;
   @ApiPropertyOptional() @IsOptional() @Transform(trimmed) @IsString() @MaxLength(100) q?: string;
+  @ApiPropertyOptional({ enum: STOCK_OUT_TIMES, description: 'ADR-0337: halls only' })
+  @IsOptional()
+  @IsIn(STOCK_OUT_TIMES)
+  time?: StockOutTime;
+  @ApiPropertyOptional({ description: 'ADR-0337: only outages that may be charged' })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  liable?: boolean;
   @ApiPropertyOptional({ enum: STOCK_OUT_DAY_OPTIONS, default: 30, description: 'History window' })
   @IsOptional()
   @Type(() => Number)
@@ -36,6 +52,13 @@ export class StockOutsQueryDto {
   @Min(1)
   @Max(500)
   limit?: number;
+}
+
+@ApiSchema({ name: 'StockOutRowCharge' })
+export class StockOutRowChargeDto {
+  @ApiProperty() id: number;
+  @ApiProperty() userId: number;
+  @ApiProperty() name: string;
 }
 
 @ApiSchema({ name: 'StockOutRow' })
@@ -67,6 +90,10 @@ export class StockOutRowDto {
     description: 'A hall row: free stock at the product’s home warehouse',
   })
   homeOnHand: string | null;
+  @ApiProperty({ type: Boolean, nullable: true, description: 'A hall: began in its peak hours' })
+  peak: boolean | null;
+  @ApiProperty({ description: 'Lasted past the hall’s restock hours' }) late: boolean;
+  @ApiProperty({ type: [StockOutRowChargeDto] }) charges: StockOutRowChargeDto[];
 }
 
 @ApiSchema({ name: 'StockOutLocationTotal' })
@@ -85,4 +112,48 @@ export class StockOutReportDto {
   @ApiProperty({ type: [StockOutRowDto] }) rows: StockOutRowDto[];
   @ApiProperty({ type: Number, nullable: true }) nextOffset: number | null;
   @ApiProperty({ type: [StockOutLocationTotalDto] }) locations: StockOutLocationTotalDto[];
+}
+
+@ApiSchema({ name: 'StockOutChargesQuery' })
+export class StockOutChargesQueryDto {
+  @ApiPropertyOptional({ enum: STOCK_OUT_DAY_OPTIONS, default: 30 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsIn(STOCK_OUT_DAY_OPTIONS)
+  days?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) warehouseId?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) userId?: number;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimmed) @IsString() @MaxLength(100) q?: string;
+}
+
+@ApiSchema({ name: 'StockOutChargeRow' })
+export class StockOutChargeRowDto {
+  @ApiProperty() id: number;
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty() outAt: string;
+  @ApiProperty() peak: boolean;
+  @ApiProperty() late: boolean;
+  @ApiProperty() userId: number;
+  @ApiProperty() userName: string;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty() createdAt: string;
+}
+
+@ApiSchema({ name: 'StockOutChargePerson' })
+export class StockOutChargePersonDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() userName: string;
+  @ApiProperty() count: number;
+}
+
+@ApiSchema({ name: 'StockOutCharges' })
+export class StockOutChargesDto {
+  @ApiProperty() days: number;
+  @ApiProperty({ type: [StockOutChargeRowDto] }) rows: StockOutChargeRowDto[];
+  @ApiProperty({ type: [StockOutChargePersonDto] }) people: StockOutChargePersonDto[];
 }
