@@ -157,4 +157,42 @@ describe('partner links', () => {
       supplierId: null,
     });
   });
+
+  it('moves an amount between the two cards when one entry names both', async () => {
+    const supplier = await api.supplier({ code: '7760001', name: 'Залруулах түнш' });
+    const on = await api
+      .http()
+      .put(`/api/v1/suppliers/${supplier.id}/buyer`)
+      .set(bearer(accountant))
+      .send({ on: true })
+      .expect(200);
+    const customerId = (on.body as { buyer: { customerId: number } }).buyer.customerId;
+    const accounts = (await api.http().get('/api/v1/gl-accounts').set(api.auth).expect(200))
+      .body as { id: number; role: string | null }[];
+    const payable = accounts.find((row) => row.role === 'AP');
+    if (!payable) throw new Error('the seeded AP account is missing');
+    const posted = await api
+      .http()
+      .post('/api/v1/journal-entries')
+      .set(api.auth)
+      .set('Idempotency-Key', crypto.randomUUID())
+      .send({
+        entryDate: businessDate(),
+        description: 'Карт хооронд шилжүүлэг',
+        lines: [
+          { accountId: payable.id, debit: '500.00', supplierId: supplier.id },
+          { accountId: payable.id, credit: '500.00', customerId },
+        ],
+      })
+      .expect(201);
+    const lines = (
+      posted.body as { lines: { customerId: number | null; supplierId: number | null }[] }
+    ).lines;
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ supplierId: supplier.id, customerId: null }),
+        expect.objectContaining({ customerId, supplierId: null }),
+      ]),
+    );
+  });
 });
