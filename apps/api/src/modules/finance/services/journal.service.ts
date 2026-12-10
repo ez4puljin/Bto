@@ -5,12 +5,13 @@ import {
   FINANCE_LIMITS,
   type GlRole,
   JOURNAL_SOURCE_DOC_TYPES,
+  type JournalCorrectable,
   type JournalSource,
   type JournalSourceDocType,
 } from '@tugeel/shared/finance';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray, or } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -35,7 +36,7 @@ import {
 } from '../../fin-bridge';
 import { type Actor, AuditService, type AuthContext, UserNamesService } from '../../identity';
 import { CustomersService, SuppliersService } from '../../partners';
-import { creditNotes, invoices } from '../schema';
+import { bankStatementLines, creditNotes, invoices, journalCorrections } from '../schema';
 import { FinBooks, staffContext } from './fin-books';
 import { FinPosting, translated } from './fin-posting';
 import { GlAccountsService } from './gl-accounts.service';
@@ -113,8 +114,23 @@ export interface JournalLineView {
   description: string | null;
 }
 
+/** The other entry of a correction (ADR-0323), with why it was corrected and by whom. */
+export interface JournalCorrectionLink {
+  id: number;
+  number: string;
+  reason: string;
+  byName: string | null;
+  at: Date;
+}
+
 export interface JournalEntryDetail extends JournalEntrySummary {
   lines: JournalLineView[];
+  /** Whether «Гүйлгээ засах» takes this entry, or why not (ADR-0323). */
+  correctable: JournalCorrectable;
+  /** The entry this one was written in place of. */
+  corrects: JournalCorrectionLink | null;
+  /** The entry written in place of this one. */
+  correctedBy: JournalCorrectionLink | null;
 }
 
 export interface JournalQuery {
@@ -372,6 +388,8 @@ export class JournalService {
     ctx: AuthContext,
     input: { entryDate: string; description: string; lines: readonly JournalLineInput[] },
     key?: string | null,
+    /** Who the core sees posting it; the staff member with their own rights when left out. */
+    as?: FinCallContext,
   ): Promise<number> {
     assertNotFuture(input.entryDate);
     checkLines(input.lines);
@@ -433,7 +451,7 @@ export class JournalService {
         accounts.get(ids[index] ?? 0)?.role === 'AP' ? [index] : [],
       ),
     );
-    const result = await this.submitManual(tx, ctx, payableLines, {
+    const result = await this.submitManual(tx, ctx, payableLines, as, {
       source: { system: FIN_SOURCE, docType: MANUAL_DOC_TYPE, docId: key ?? randomUUID() },
       body: {
         action: 'POST',
@@ -480,7 +498,9 @@ export class JournalService {
     tx: Tx,
     ctx: AuthContext,
     entryId: number,
-    input: { description: string },
+    /** `accountingDate`: the reversal's date, today when left out (a correction: the original's). */
+    input: { description: string; accountingDate?: string },
+    as?: FinCallContext,
   ): Promise<number> {
     const reason = checkedDescription(input.description);
     const company = await this.books.company();
@@ -491,13 +511,13 @@ export class JournalService {
       throw invalid('entryId', 'manual', 'only a manual or opening entry is reversed by hand');
     }
     await this.assertNotReversed(tx, company, entryId, original.number);
-    const result = await this.submitManual(tx, ctx, new Set(), {
+    const result = await this.submitManual(tx, ctx, new Set(), as, {
       source: {
         system: FIN_SOURCE,
         docType: original.sourceDocType ?? MANUAL_DOC_TYPE,
         docId: original.sourceDocId ?? '',
       },
-      body: { action: 'REVERSE', accountingDate: businessDate(), reason },
+      body: { action: 'REVERSE', accountingDate: input.accountingDate ?? businessDate(), reason },
     });
     const reversed = Number.parseInt(result.document?.journalEntryId ?? '0', 10);
     await this.audit.record(tx, ctx, {
@@ -550,8 +570,31 @@ export class JournalService {
     const customerNames = await this.customerNames([...customerOf.values()]);
     const supplierOf = await this.parties.suppliersOfParties(partyIds);
     const supplierNames = await this.supplierNames([...supplierOf.values()]);
+    const [link] = await this.db
+      .select()
+      .from(journalCorrections)
+      .where(or(eq(journalCorrections.originalEntryId, id), eq(journalCorrections.newEntryId, id)));
+    const linkBy = link
+      ? ((await this.names.namesOf([link.createdBy])).get(link.createdBy) ?? null)
+      : null;
+    const linkOf = (other: 'original' | 'new'): JournalCorrectionLink | null =>
+      link === undefined
+        ? null
+        : {
+            id: other === 'original' ? link.originalEntryId : link.newEntryId,
+            number: other === 'original' ? link.originalNumber : link.newNumber,
+            reason: link.reason,
+            byName: linkBy,
+            at: link.createdAt,
+          };
     return {
       ...summary,
+      correctable: correctableOf(entry, {
+        reversed: summary.reversedById !== null,
+        onBankStatement: await this.onBankStatement(id),
+      }),
+      corrects: link?.newEntryId === id ? linkOf('original') : null,
+      correctedBy: link?.originalEntryId === id ? linkOf('new') : null,
       lines: entry.lines.map((line) => {
         const customerId = line.partyId === null ? null : (customerOf.get(line.partyId) ?? null);
         const supplierId = line.partyId === null ? null : (supplierOf.get(line.partyId) ?? null);
@@ -573,6 +616,16 @@ export class JournalService {
         };
       }),
     };
+  }
+
+  /** Whether a bank statement's line wrote this entry: it is then corrected on the statement. */
+  async onBankStatement(entryId: number, executor: Db | Tx = this.db): Promise<boolean> {
+    const [line] = await executor
+      .select({ id: bankStatementLines.id })
+      .from(bankStatementLines)
+      .where(eq(bankStatementLines.journalEntryId, entryId))
+      .limit(1);
+    return line !== undefined;
   }
 
   /** The numbers of these entries (a document's «Ж-…» fact), by id. */
@@ -657,10 +710,11 @@ export class JournalService {
     tx: Tx,
     ctx: AuthContext,
     payableLines: ReadonlySet<number>,
+    as: FinCallContext | undefined,
     command: Parameters<FinPosting['submitInTx']>[2],
   ) {
     try {
-      return await this.intake.submitInTx(tx, this.books.user(staffContext(ctx)), command);
+      return await this.intake.submitInTx(tx, as ?? this.books.user(staffContext(ctx)), command);
     } catch (error) {
       throw manualRefusal(error, payableLines);
     }
@@ -831,6 +885,28 @@ function manualRefusal(error: unknown, payableLines: ReadonlySet<number>): unkno
     return invalid(`lines[${index}].accountId`, 'active', 'the account is inactive');
   }
   return translated(error);
+}
+
+/**
+ * Whether «Гүйлгээ засах» takes an entry (ADR-0323): only a manual entry of the core's own screens
+ * (source FIN, a JOURNAL document) that still stands and that no bank statement's line wrote.
+ * Everything else is corrected where it was made.
+ */
+export function correctableOf(
+  row: Pick<FinEntrySummary, 'system' | 'sourceDocType' | 'reversesId' | 'documentId'>,
+  state: { reversed: boolean; onBankStatement: boolean },
+): JournalCorrectable {
+  if (row.reversesId !== null) return 'REVERSAL';
+  if (
+    row.system !== FIN_SOURCE ||
+    row.sourceDocType !== MANUAL_DOC_TYPE ||
+    row.documentId === null
+  ) {
+    return 'SOURCE';
+  }
+  if (state.reversed) return 'REVERSED';
+  if (state.onBankStatement) return 'BANK_STATEMENT';
+  return 'YES';
 }
 
 /** Today's `source` of an entry, from where the core says it came from (ADR-0089 #3, ADR-0090). */

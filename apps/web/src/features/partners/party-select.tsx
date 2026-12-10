@@ -15,7 +15,9 @@ interface PartyProps<T> {
   invalid?: boolean;
 }
 
-const labelOf = (party: { code: string; name: string }) => `${party.name} · ${party.code}`;
+/** A party named by an entry's line comes without its code (ADR-0323): the name alone. */
+const labelOf = (party: { code: string; name: string }) =>
+  party.code ? `${party.name} · ${party.code}` : party.name;
 
 /**
  * An active customer typed straight into the field, like an account (owner 2026-11-05, ADR-0152):

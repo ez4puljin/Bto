@@ -192,6 +192,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.bank_statement_settings': copy(),
   'public.customer_counter_accounts': copy("each customer's counter account of a VAT waiver"),
   'public.vat_waivers': empty(DOCUMENT),
+  'public.journal_corrections': empty(DOCUMENT),
   'public.invoices': empty(DOCUMENT),
   'public.invoice_lines': empty(DOCUMENT),
   'public.credit_notes': empty(DOCUMENT),

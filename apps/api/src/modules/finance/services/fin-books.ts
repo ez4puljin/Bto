@@ -37,6 +37,18 @@ export class FinBooks {
     return this.contexts.forUser(ctx);
   }
 
+  /**
+   * ADR-0323: the holder of `finance.journal.correct` correcting a manual entry. The core knows a
+   * manual entry and its reversal as `finance.journal.manage`, so that one right is lent for this
+   * call alone; the route has already asked for the correction right.
+   */
+  async corrector(ctx: AuthContext): Promise<FinCallContext> {
+    const company = await this.company();
+    const rights = new Map<string, ReadonlySet<string>>(ctx.companyPermissions);
+    rights.set(company, new Set([...(rights.get(company) ?? []), 'finance.journal.manage']));
+    return this.contexts.forStaff(ctx, rights);
+  }
+
   /** A transaction for the core, or undefined to let the core read with its own handle. */
   executor(executor: Db | Tx | undefined): Tx | undefined {
     return executor === undefined || executor === this.db ? undefined : (executor as Tx);

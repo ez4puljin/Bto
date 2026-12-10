@@ -1,0 +1,218 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { businessDate } from '@tugeel/shared/time';
+import request from 'supertest';
+import { DB } from '../../src/common/db/db.tokens';
+import type { Db } from '../../src/common/db/db.types';
+import { inTransaction } from '../../src/common/db/transaction';
+import { userRoles } from '../../src/modules/identity/schema';
+import { mirrorCompanyRoles } from '../../src/modules/identity/services/company-roles';
+import { createHttpApp } from '../harness/apps';
+import { idempotency } from '../harness/catalog';
+import { bearer, login, seedUser } from '../harness/identity';
+
+interface AccountJson {
+  id: number;
+  code: string;
+  balance: string;
+}
+interface LinkJson {
+  id: number;
+  number: string;
+  reason: string;
+}
+interface EntryJson {
+  id: number;
+  number: string;
+  entryDate: string;
+  reversesId: number | null;
+  reversedById: number | null;
+  correctable: string;
+  corrects: LinkJson | null;
+  correctedBy: LinkJson | null;
+  lines: { accountId: number; debit: string; credit: string; customerId: number | null }[];
+}
+
+/**
+ * «Гүйлгээ засах» (ADR-0323): a posted manual entry is reversed on its own date and written again
+ * in one step, the three entries tied together; what is refused leaves the books untouched; the
+ * right is its own and does not need the journal's. Synthetic data.
+ */
+describe('finance journal correction', () => {
+  let app: NestExpressApplication;
+  let admin: string;
+  let office: string;
+  let corrector: string;
+  let debt: AccountJson;
+  let other: AccountJson;
+  let first: number;
+  let second: number;
+  const today = businessDate();
+  const http = () => request(app.getHttpServer());
+  const entryOf = async (id: number) =>
+    (await http().get(`/api/v1/journal-entries/${id}`).set(bearer(admin)).expect(200))
+      .body as EntryJson;
+  const balanceOf = async (id: number) => {
+    const all = (await http().get('/api/v1/gl-accounts').set(bearer(admin)).expect(200))
+      .body as AccountJson[];
+    return Number(all.find((row) => row.id === id)?.balance);
+  };
+  const customer = async (code: string) =>
+    (
+      (
+        await http()
+          .post('/api/v1/customers')
+          .set(bearer(admin))
+          .set(idempotency())
+          .send({
+            kind: 'COMPANY',
+            code,
+            name: `Засварын харилцагч ${code}`,
+            settlementGroup: 'MONTH_END',
+          })
+          .expect(201)
+      ).body as { id: number }
+    ).id;
+  const post = async (customerId: number, amount: string) =>
+    (
+      await http()
+        .post('/api/v1/journal-entries/by-account')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({
+          journal: 'RECEIVABLE_PAYABLE',
+          entryDate: today,
+          description: 'Буруу бичсэн авлага',
+          accountId: debt.id,
+          counterAccountId: other.id,
+          side: 'DEBIT',
+          amount,
+          party: { customerId },
+        })
+        .expect(201)
+    ).body as EntryJson;
+  const corrected = (customerId: number, amount: string, reason = 'Дүн, харилцагч буруу') => ({
+    reason,
+    entryDate: today,
+    description: 'Зөв бичсэн авлага',
+    lines: [
+      { accountId: debt.id, debit: amount, customerId },
+      { accountId: other.id, credit: amount },
+    ],
+  });
+  const correct = (id: number, body: object, token = admin) =>
+    http()
+      .post(`/api/v1/journal-entries/${id}/correct`)
+      .set(bearer(token))
+      .set(idempotency())
+      .send(body);
+
+  beforeAll(async () => {
+    app = await createHttpApp();
+    admin = (await login(app, await seedUser(app, { roles: ['ADMIN'] }))).accessToken;
+    office = (await login(app, await seedUser(app, { roles: ['OFFICE'] }))).accessToken;
+    // A position's role with the correction right and reading, without the journal's own right.
+    const role = await http()
+      .post('/api/v1/roles')
+      .set(bearer(admin))
+      .send({ name: 'Гүйлгээ засагч', permissions: ['finance.read', 'finance.journal.correct'] })
+      .expect(201);
+    const holder = await seedUser(app);
+    const db = app.get<Db>(DB);
+    await db
+      .insert(userRoles)
+      .values({ userId: holder.id, roleId: (role.body as { id: number }).id });
+    await inTransaction(db, (tx) => mirrorCompanyRoles(tx, holder.id));
+    corrector = (await login(app, holder)).accessToken;
+
+    debt = (
+      await http()
+        .post('/api/v1/gl-accounts')
+        .set(bearer(admin))
+        .send({ code: '122778', name: 'Засварын авлага', journal: 'RECEIVABLE_PAYABLE' })
+        .expect(201)
+    ).body as AccountJson;
+    const all = (await http().get('/api/v1/gl-accounts').set(bearer(admin)).expect(200))
+      .body as AccountJson[];
+    const found = all.find((row) => row.code === '730101');
+    if (!found) throw new Error('the seeded expense account is missing');
+    other = found;
+    first = await customer('0781');
+    second = await customer('0782');
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('reverses the entry on its own date and writes the corrected one, tied together', async () => {
+    const original = await post(first, '5000');
+    expect((await entryOf(original.id)).correctable).toBe('YES');
+    expect(await balanceOf(debt.id)).toBe(5000);
+
+    const done = await correct(original.id, corrected(second, '7000')).expect(200);
+    const entry = done.body as EntryJson;
+    expect(entry.id).not.toBe(original.id);
+    expect(entry.corrects).toMatchObject({ id: original.id, number: original.number });
+    expect(entry.corrects?.reason).toBe('Дүн, харилцагч буруу');
+    expect(entry.correctable).toBe('YES');
+    const line = entry.lines.find((row) => row.accountId === debt.id);
+    expect(Number(line?.debit)).toBe(7000);
+    expect(line?.customerId).toBe(second);
+
+    const before = await entryOf(original.id);
+    expect(before.correctable).toBe('REVERSED');
+    expect(before.correctedBy).toMatchObject({ id: entry.id, number: entry.number });
+    expect(before.reversedById).toEqual(expect.any(Number));
+    const reversal = await entryOf(before.reversedById ?? 0);
+    expect(reversal.reversesId).toBe(original.id);
+    expect(reversal.entryDate).toBe(original.entryDate);
+    expect(reversal.correctable).toBe('REVERSAL');
+    // 5000 − 5000 + 7000: only the corrected amount is left on the account.
+    expect(await balanceOf(debt.id)).toBe(7000);
+
+    // An entry is corrected once; the corrected one is corrected next.
+    const again = await correct(original.id, corrected(second, '8000')).expect(409);
+    expect(again.body).toMatchObject({
+      code: 'JOURNAL_NOT_CORRECTABLE',
+      params: { state: 'REVERSED' },
+    });
+    const reversed = await correct(reversal.id, corrected(second, '8000')).expect(409);
+    expect(reversed.body).toMatchObject({ params: { state: 'REVERSAL' } });
+    await correct(entry.id, corrected(first, '6000', 'Дахин засав')).expect(200);
+    expect(await balanceOf(debt.id)).toBe(6000);
+  });
+
+  it('writes nothing when the corrected entry is refused', async () => {
+    const original = await post(first, '1000');
+    const balance = await balanceOf(debt.id);
+    // Unbalanced; a future date; no reason.
+    await correct(original.id, {
+      ...corrected(first, '2000'),
+      lines: [
+        { accountId: debt.id, debit: '2000', customerId: first },
+        { accountId: other.id, credit: '1500' },
+      ],
+    }).expect(422);
+    await correct(original.id, { ...corrected(first, '2000'), entryDate: '2099-01-01' }).expect(
+      422,
+    );
+    await correct(original.id, { ...corrected(first, '2000'), reason: ' ' }).expect(422);
+    const still = await entryOf(original.id);
+    expect(still.reversedById).toBeNull();
+    expect(still.correctable).toBe('YES');
+    expect(await balanceOf(debt.id)).toBe(balance);
+  });
+
+  it('asks its own right, and that right is enough without the journal’s', async () => {
+    const original = await post(first, '3000');
+    await correct(original.id, corrected(first, '3500'), office).expect(403);
+    const done = await correct(original.id, corrected(first, '3500'), corrector).expect(200);
+    expect((done.body as EntryJson).corrects?.id).toBe(original.id);
+    // The correction right posts no entry of its own.
+    await http()
+      .post('/api/v1/journal-entries')
+      .set(bearer(corrector))
+      .set(idempotency())
+      .send({ entryDate: today, description: 'Шинэ бичилт', lines: corrected(first, '100').lines })
+      .expect(403);
+  });
+});

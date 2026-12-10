@@ -183,6 +183,9 @@ export const journalEntryDetailDto = (entry: JournalEntryDetail): JournalEntryDe
     debit: money(line.debit),
     credit: money(line.credit),
   })),
+  correctable: entry.correctable,
+  corrects: entry.corrects ? { ...entry.corrects, at: iso(entry.corrects.at) } : null,
+  correctedBy: entry.correctedBy ? { ...entry.correctedBy, at: iso(entry.correctedBy.at) } : null,
 });
 
 export const accountLedgerLineDto = (line: AccountLedgerLine): AccountLedgerLineDto => ({
