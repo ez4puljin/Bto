@@ -34,6 +34,7 @@ import {
   UsersRound,
   Vote,
   Megaphone,
+  SquareKanban,
   ShieldCheck,
   Video,
 } from 'lucide-react-native';
@@ -66,6 +67,7 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   rep: { Icon: ShoppingBag, color: colors.tint.blue },
   picking: { Icon: PackageCheck, color: colors.tint.orange },
   loading: { Icon: Truck, color: colors.tint.brown },
+  board: { Icon: SquareKanban, color: colors.tint.indigo },
   visits: { Icon: MapPinned, color: colors.tint.green },
   transfers: { Icon: ArrowLeftRight, color: colors.tint.teal },
   receivings: { Icon: PackageSearch, color: colors.tint.green },

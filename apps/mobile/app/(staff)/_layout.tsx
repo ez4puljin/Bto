@@ -19,6 +19,7 @@ import {
   mayTakeCleaningPhotos,
   mayTakeShelfPhotos,
   mayLoad,
+  mayMoveStages,
   mayPick,
   mayRequestTransfers,
   mayStoreReceive,
@@ -48,6 +49,7 @@ export default function StaffLayout() {
   const picker = mayPick(me);
   const seller = mayRequestTransfers(me);
   const driver = mayLoad(me);
+  const boardMover = mayMoveStages(me);
   const specialist = mayCountStockProblems(me);
   const receiver = mayStoreReceive(me);
   const organiser = mayRecordFacility(me);
@@ -105,6 +107,10 @@ export default function StaffLayout() {
                   {/* The driver's loading (ADR-0179). */}
                   <Stack.Protected guard={driver}>
                     <Stack.Screen name="loading/index" />
+                  </Stack.Protected>
+                  {/* «Захиалгын шат» (owner 2026-12-10): a board's card one stage on. */}
+                  <Stack.Protected guard={boardMover}>
+                    <Stack.Screen name="board/index" />
                   </Stack.Protected>
                   {/* The transfers (ADR-0116). */}
                   <Stack.Protected guard={rep || seller}>
