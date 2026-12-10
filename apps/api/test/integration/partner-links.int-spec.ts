@@ -1,3 +1,4 @@
+import { businessDate } from '@tugeel/shared/time';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Client } from 'pg';
 import { connectAs, createHttpApp } from '../harness/apps';
@@ -110,6 +111,50 @@ describe('partner links', () => {
     expect(supplier.body).toMatchObject({
       code: '7740001',
       buyer: { customerId: customer.id, active: true },
+    });
+  });
+
+  it('keeps the payable on the supplier and the receivable on its buyer card', async () => {
+    const supplier = await api.supplier({ code: '7750001', name: 'Нэг түнш' });
+    const on = await api
+      .http()
+      .put(`/api/v1/suppliers/${supplier.id}/buyer`)
+      .set(bearer(accountant))
+      .send({ on: true })
+      .expect(200);
+    const customerId = (on.body as { buyer: { customerId: number } }).buyer.customerId;
+    const accounts = (await api.http().get('/api/v1/gl-accounts').set(api.auth).expect(200))
+      .body as { id: number; role: string | null }[];
+    const payable = accounts.find((row) => row.role === 'AP');
+    const receivable = accounts.find((row) => row.role === 'AR');
+    if (!payable || !receivable) throw new Error('the seeded AP and AR accounts are missing');
+    // Each line names the other card, as a bank line matched to the wrong card would.
+    const posted = await api
+      .http()
+      .post('/api/v1/journal-entries')
+      .set(api.auth)
+      .set('Idempotency-Key', crypto.randomUUID())
+      .send({
+        entryDate: businessDate(),
+        description: 'Бартер',
+        lines: [
+          { accountId: payable.id, debit: '1000.00', customerId },
+          { accountId: receivable.id, credit: '1000.00', supplierId: supplier.id },
+        ],
+      })
+      .expect(201);
+    const lines = (
+      posted.body as {
+        lines: { accountId: number; customerId: number | null; supplierId: number | null }[];
+      }
+    ).lines;
+    expect(lines.find((line) => line.accountId === payable.id)).toMatchObject({
+      supplierId: supplier.id,
+      customerId: null,
+    });
+    expect(lines.find((line) => line.accountId === receivable.id)).toMatchObject({
+      customerId,
+      supplierId: null,
     });
   });
 });

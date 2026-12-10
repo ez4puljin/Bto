@@ -274,7 +274,15 @@ export class PaymentsService implements OnModuleInit {
     }
     const otherCustomerId = customerKind ? null : (input.otherCustomerId ?? null);
     let otherParty: Awaited<ReturnType<FinPartiesBridge['customerPartyIn']>> | null = null;
-    if (otherCustomerId !== null) {
+    // ADR-0306: on the payable (role AP, 310101) a buyer card's money is its supplier's.
+    const [otherLink] =
+      otherCustomerId !== null && other?.role === 'AP'
+        ? await this.customers.partnerLinks([otherCustomerId], [], tx)
+        : [];
+    if (otherLink) {
+      await this.parties.supplierPartyInTx(tx, ctx, otherLink.supplierId);
+      otherParty = await this.parties.supplierPartyIn(tx, otherLink.supplierId);
+    } else if (otherCustomerId !== null) {
       // The party exists before the core's screens name it (a USER never creates one).
       await this.parties.customerPartyInTx(tx, ctx, otherCustomerId);
       otherParty = await this.parties.customerPartyIn(tx, otherCustomerId);
