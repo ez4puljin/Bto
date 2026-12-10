@@ -65,6 +65,11 @@ chmod 600 "$ENV_FILE"
 ensure_var STORE_HTTP_PORT 80
 ensure_var STORE_PG_PORT 15433
 ensure_var STORE_PUBLIC_HOST ""
+# The company's own outside names (ADR-0329); they answer once the owner's Cloudflare tunnel routes
+# them here. Not secrets. An installation for another company empties them in its .env.
+ensure_var STORE_PUBLIC_HOST_WEB app.bto.mn
+ensure_var STORE_PUBLIC_HOST_ORGIL orgil.bto.mn
+ensure_var STORE_PUBLIC_HOST_STAFF staff.bto.mn
 ensure_var STORE_PUBLIC_COUNTRIES MN
 ensure_var LOG_LEVEL info
 ensure_var POSTGRES_PASSWORD "$(random_hex 24)"

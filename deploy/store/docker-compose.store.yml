@@ -214,6 +214,10 @@ services:
       # The name the staff app and the office's web use from outside (ADR-0188, ADR-0189); none = a
       # name no request carries. Only callers from these countries are answered under it.
       STORE_PUBLIC_HOST: ${STORE_PUBLIC_HOST:-outside.invalid}
+      # The company's own names (ADR-0329): the office's web, the stores' app «Оргил», the staff app.
+      STORE_PUBLIC_HOST_WEB: ${STORE_PUBLIC_HOST_WEB:-outside-web.invalid}
+      STORE_PUBLIC_HOST_ORGIL: ${STORE_PUBLIC_HOST_ORGIL:-outside-orgil.invalid}
+      STORE_PUBLIC_HOST_STAFF: ${STORE_PUBLIC_HOST_STAFF:-outside-staff.invalid}
       STORE_PUBLIC_COUNTRIES: ${STORE_PUBLIC_COUNTRIES:-MN}
       # true when the PC runs api replicas (ADR-0192): the apps' and the reports' routes go to them.
       STORE_API_REPLICA_ROUTES: ${STORE_API_REPLICA_ROUTES:-false}
