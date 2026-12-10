@@ -89,6 +89,8 @@ export interface OrderLine {
   qtyBackordered: Decimal;
   /** The picked counts (ADR-0056 #5); null until picked. */
   qtyPicked: Decimal | null;
+  /** The count confirmed before the part was opened again; null when never confirmed. */
+  qtyPickedBefore: Decimal | null;
   pickBinId: number | null;
   pickBinCode: string | null;
   qtyDelivered: Decimal | null;
@@ -950,6 +952,7 @@ function lineView(
     qtyApproved: line.qtyApproved,
     qtyBackordered: line.qtyBackordered,
     qtyPicked: line.qtyPicked,
+    qtyPickedBefore: line.qtyPickedBefore,
     pickBinId: line.pickBinId,
     pickBinCode: line.pickBinId === null ? null : (pickBins.get(line.pickBinId) ?? null),
     qtyDelivered: line.qtyDelivered,

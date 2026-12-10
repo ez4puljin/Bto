@@ -236,6 +236,12 @@ export const salesOrderLines = pgTable(
       .default(sql`0`),
     /** Base units the picker confirmed, moved to STAGING (ADR-0056 #5); null until picked. */
     qtyPicked: qty('qty_picked'),
+    /**
+     * The count confirmed before the part was opened again (owner 2026-12-10: a reopened part
+     * shows the counts it was confirmed with, the system never changes them); null when never
+     * confirmed. Only the pick screens' first figure: nothing is posted or billed from it.
+     */
+    qtyPickedBefore: qty('qty_picked_before'),
     pickBinId: ref('pick_bin_id').references(() => bins.id),
     /** Base units issued by the main sale; null until sold. */
     qtyDelivered: qty('qty_delivered'),
