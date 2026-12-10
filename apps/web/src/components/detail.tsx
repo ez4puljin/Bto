@@ -88,7 +88,7 @@ export interface Field {
 
 /**
  * The reading side of a DetailCard: label-and-value pairs inside a hairline box. Where its box is
- * at least 48rem wide (a record's main column, a card on a PC screen) the pairs are tiles, the
+ * at least 36rem wide (a record's main column, a card on a PC screen) the pairs are tiles, the
  * label over the value, as many to a line as fit at 14rem or more (the PC review, 2026-12-11: a
  * label on the left with its value 50rem away and every pair a whole line tall read badly on a
  * 1920px or wider screen, and a long label broke over two lines in its 11rem). Narrower, each
@@ -121,7 +121,7 @@ export function FieldList(props: {
       <dl
         className={cn(
           'grid overflow-hidden rounded-xl border border-border/90',
-          tiles && '@min-[48rem]:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]',
+          tiles && '@min-[36rem]:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]',
         )}
       >
         {props.items.map((item) => (
@@ -133,13 +133,13 @@ export function FieldList(props: {
               // lines run between the lines of tiles and the box keeps its own edge, however few
               // tiles the last line holds (no vertical lines: an empty end of a line reads as a cell).
               tiles &&
-                '@min-[48rem]:-mb-px @min-[48rem]:grid-cols-1 @min-[48rem]:gap-0.5 @min-[48rem]:py-2 @min-[48rem]:last:border-b',
+                '@min-[36rem]:-mb-px @min-[36rem]:grid-cols-1 @min-[36rem]:gap-0.5 @min-[36rem]:py-2 @min-[36rem]:last:border-b',
             )}
           >
             <dt
               className={cn(
                 'text-[0.8125rem] leading-snug text-muted-foreground',
-                tiles && '@min-[48rem]:text-xs',
+                tiles && '@min-[36rem]:text-xs',
               )}
             >
               {item.label}
