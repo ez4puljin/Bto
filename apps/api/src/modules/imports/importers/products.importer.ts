@@ -195,6 +195,14 @@ export class ProductsImporter implements Importer<ProductPlan> {
       parsed.flatMap((entry) => keysOf([...entry.barcodes, ...entry.boxBarcodes])),
       executor,
     );
+    // A category with subcategories holds no products (owner 2026-12-10): a new product and a
+    // changed category take one of its subcategories; a product already there keeps it.
+    const parents = new Set(reference.categories.map((category) => category.parentId));
+    for (const entry of parsed) {
+      if (entry.categoryId === null || !parents.has(entry.categoryId)) continue;
+      const product = entry.sku ? existing.get(entry.sku) : undefined;
+      if (product?.categoryId !== entry.categoryId) entry.check.error('category', 'NOT_ALLOWED');
+    }
     const existingIds = [...existing.values()].map((product) => product.id);
     const locations = await this.locations.ofProducts(existingIds, executor);
     const homeOf = new Map(

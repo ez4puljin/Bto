@@ -27,9 +27,9 @@ const CATEGORIES: BtoCategory[] = [
   { id: 5, parentId: null, name: 'Төрөл бүрийн бараа', skuFrom: '900000' },
   { id: 6, parentId: 5, name: 'Хүүхдийн Бүтээгдэхүүн', skuFrom: null },
   { id: 7, parentId: 5, name: '905 Хятад бараа', skuFrom: '905000' },
-  { id: 8, parentId: 2, name: 'Савалгаатай чихэр', skuFrom: '215000' },
-  { id: 9, parentId: 2, name: '504 Саван', skuFrom: null },
-  { id: 10, parentId: 2, name: '508 Саван', skuFrom: null },
+  { id: 8, parentId: 5, name: 'Савалгаатай чихэр', skuFrom: '215000' },
+  { id: 9, parentId: 5, name: '504 Саван', skuFrom: null },
+  { id: 10, parentId: 5, name: '508 Саван', skuFrom: null },
 ];
 
 describe('the Bto category of an erxes category (ADR-0223)', () => {
@@ -47,6 +47,9 @@ describe('the Bto category of an erxes category (ADR-0223)', () => {
     expect(placeErxesCategory('+Тамхи', CATEGORIES)).toBe(4);
     expect(placeErxesCategory('Шингэн Бүтээгдэхүүн', CATEGORIES)).toBe(2);
     expect(placeErxesCategory('Хүүхдийн бүтээгдэхүүн ', CATEGORIES)).toBe(6);
+    // A group holds no products of its own (owner 2026-12-10): without an «Ангилаагүй», none.
+    expect(placeErxesCategory('Төрөл бүрийн бараа', CATEGORIES)).toBeNull();
+    expect(placeErxesCategory('+Төрөл бүрийн бараа', CATEGORIES)).toBeNull();
   });
 
   it('settles nothing Bto has no counterpart for', () => {

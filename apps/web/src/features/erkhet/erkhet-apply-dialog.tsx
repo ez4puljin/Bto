@@ -93,7 +93,11 @@ export function ErkhetApplyDialog(props: {
               >
                 <option value="">{t('erkhet.apply.noCategory')}</option>
                 {tree.map((node) => (
-                  <option key={node.category.id} value={String(node.category.id)}>
+                  <option
+                    key={node.category.id}
+                    value={String(node.category.id)}
+                    disabled={node.category.childCount > 0}
+                  >
                     {node.path}
                   </option>
                 ))}

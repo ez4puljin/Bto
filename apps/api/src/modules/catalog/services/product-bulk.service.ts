@@ -8,6 +8,7 @@ import { notFound } from '../../../common/errors/app-error';
 import { type Actor, AuditService } from '../../identity';
 import { categories, products } from '../schema';
 import type { ProductStatus } from './products.service';
+import { assertHoldsProducts } from './support';
 
 /** What a bulk change did (ADR-0051 #1). */
 export interface BulkChange {
@@ -83,6 +84,7 @@ export class ProductBulkService {
         .from(categories)
         .where(eq(categories.id, categoryId));
       if (!category) throw notFound('category', categoryId);
+      await assertHoldsProducts(tx, [categoryId]);
       const rows = await this.lockRows(tx, productIds);
       return this.apply(
         tx,

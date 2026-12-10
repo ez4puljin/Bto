@@ -36,6 +36,8 @@ describe('sales rep shop filters', () => {
   let unpriced: ProductJson;
   let juice: ProductJson;
   let parent: number;
+  /** A group holds no products of its own: what is not a drink sits in its other subgroup. */
+  let rest: number;
   let child: number;
   let food: number;
   let w1: { id: number; branchId: number };
@@ -116,6 +118,7 @@ describe('sales rep shop filters', () => {
     const catalog = catalogApi(app, admin);
     parent = await catalog.category('Зүмбэрийн бараа');
     child = await catalog.category('Зүмбэрийн ундаа', parent);
+    rest = await catalog.category('Зүмбэрийн бусад', parent);
     food = await catalog.category('Зүмбэрийн хүнс');
     const pcs = await catalog.uomId('PCS');
     const box = await catalog.uomId('BOX');
@@ -130,7 +133,7 @@ describe('sales rep shop filters', () => {
     cola = await product('7981', 'Зүмбэр кола', child);
     water = await product('7982', 'Зүмбэр ус', child);
     flour = await product('7983', 'Зүмбэр гурил', food);
-    unpriced = await product('7984', 'Зүмбэр үнэгүй', parent, false);
+    unpriced = await product('7984', 'Зүмбэр үнэгүй', rest, false);
     juice = await product('7985', 'Зүмбэр шүүс', child, false);
 
     const inventory = inventoryApi(app, admin);
@@ -412,7 +415,7 @@ describe('sales rep shop filters', () => {
     const waiting = await catalog.product({
       sku: '7986',
       name: 'Зүмбэр хүлээгдэж буй',
-      categoryId: parent,
+      categoryId: rest,
       baseUomId: await catalog.uomId('PCS'),
     });
     await picture(juice.id);

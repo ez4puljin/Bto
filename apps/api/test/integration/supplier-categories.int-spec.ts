@@ -192,12 +192,14 @@ describe('supplier categories', () => {
     const pcs = await catalog.uomId('PCS');
     const flour = await catalog.category('Гурил будаа');
     const fine = await catalog.category('Нарийн гурил', flour);
+    // A group holds no products of its own: the rice sits in its other subgroup.
+    const grain = await catalog.category('Будаа', flour);
     const sweets = await catalog.category('Амттан');
     const empty = await catalog.category('Хоосон');
     const product = (sku: string, name: string, categoryId: number) =>
       catalog.product({ sku, name, categoryId, baseUomId: pcs });
     const wheat = await product('9101', 'Улаан буудайн гурил', fine);
-    const rice = await product('9102', 'Будаа', flour);
+    const rice = await product('9102', 'Будаа', grain);
     const candy = await product('9103', 'Чихэр', sweets);
     const miller = await supplier('Тээрэм ХХК', '99220101');
     const confectioner = await supplier('Амттан ХХК', '99220102');

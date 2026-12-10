@@ -187,7 +187,7 @@ describe('the phone’s registration form (ADR-0199)', () => {
     expect(isTyped(EMPTY, PICTURE)).toBe(true);
   });
 
-  it('lists the categories with their paths, parents before children', () => {
+  it('lists the categories a product may take with their paths, never a group with subgroups', () => {
     const category = (id: number, name: string, parentId: number | null) =>
       ({ id, name, parentId }) as Schemas['Category'];
     expect(
@@ -199,7 +199,6 @@ describe('the phone’s registration form (ADR-0199)', () => {
       ]),
     ).toEqual([
       { id: 20, path: 'Бусад' },
-      { id: 12, path: 'Ундаа' },
       { id: 14, path: 'Ундаа / Жүүс' },
       { id: 13, path: 'Ундаа / Ус' },
     ]);

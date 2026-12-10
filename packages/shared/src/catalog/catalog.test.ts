@@ -13,6 +13,8 @@ import {
   MAX_EXPORT_ROWS,
   MAX_SELECTED_PRODUCTS,
   nextAfter,
+  parentCategoryIds,
+  productCategoryOf,
   type RangedCategory,
   rangeConflict,
   rangeOwner,
@@ -148,5 +150,23 @@ describe('product stage, list columns and category paths (ADR-0044, ADR-0049)', 
       [1, 'Хүнс / Гурил'],
     ]);
     expect(categoryPaths(categories).get(2)).toBe('Хүнс / Гурил');
+  });
+  it('files a product only under a category without subcategories (owner 2026-12-10)', () => {
+    const categories = [
+      { id: 1, parentId: null, name: 'Шингэн Бүтээгдэхүүн' },
+      { id: 2, parentId: 1, name: 'Ангилаагүй' },
+      { id: 3, parentId: 1, name: '101 Дарс виски' },
+      { id: 4, parentId: null, name: 'Амттан' },
+      { id: 5, parentId: 4, name: '202 Вафли' },
+      { id: 6, parentId: null, name: 'Тамхи' },
+    ];
+    expect([...parentCategoryIds(categories)].sort()).toEqual([1, 4]);
+    // A category without subcategories is taken as it is.
+    expect(productCategoryOf(categories, 3)).toBe(3);
+    expect(productCategoryOf(categories, 6)).toBe(6);
+    // A group stands for its «Ангилаагүй»; without one a person chooses.
+    expect(productCategoryOf(categories, 1)).toBe(2);
+    expect(productCategoryOf(categories, 4)).toBeNull();
+    expect(productCategoryOf(categories, 99)).toBeNull();
   });
 });

@@ -140,7 +140,8 @@ describe('discount plans', () => {
     const base = await catalog.uomId('PCS');
     const product = (sku: string, name: string, categoryId: number) =>
       catalog.product({ sku, name, categoryId, baseUomId: base });
-    milk = await product('8801', 'Сүү', dairy);
+    // A group holds no products of its own: the milk sits in its other subgroup.
+    milk = await product('8801', 'Сүү', await catalog.category('Цагаан сүү', dairy));
     kefir = await product('8802', 'Тараг', cultured);
     soap = await product('8803', 'Саван', home);
     const pricing = pricingApi(app, admin);
