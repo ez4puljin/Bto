@@ -18875,6 +18875,12 @@ export interface components {
             postedAt: string | null;
             /** Format: date */
             effectiveDate: string | null;
+            /** @description The posted return it corrects */
+            correctsIssueId: number | null;
+            correctsIssueNumber: string | null;
+            /** @description Its correction (ADR-0117 #5) */
+            correctedByIssueId: number | null;
+            correctedByIssueNumber: string | null;
             lines: components["schemas"]["SupplierReturnLine"][];
         };
         SupplierReturnPrice: {

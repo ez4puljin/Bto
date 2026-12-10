@@ -8,6 +8,7 @@ import { formatMnt, formatQty } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { type IssueDetail, useIssue } from './api';
 import { parsePrice, startPrice } from './issue-helpers';
+import { unnumberedTitle } from './next-step';
 
 type Line = IssueDetail['lines'][number];
 
@@ -35,7 +36,7 @@ export function IssuePrintPage() {
   const id = Number.parseInt(useParams().id ?? '', 10);
   const issue = useIssue(id, id > 0);
   const number = issue.data
-    ? (issue.data.number ?? t('inventory.draftNo', { id: issue.data.id }))
+    ? (issue.data.number ?? unnumberedTitle(t, issue.data.status, issue.data.id))
     : '';
   return (
     <PrintFrame

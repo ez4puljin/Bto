@@ -72409,6 +72409,24 @@
             "nullable": true,
             "format": "date"
           },
+          "correctsIssueId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The posted return it corrects"
+          },
+          "correctsIssueNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "correctedByIssueId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Its correction (ADR-0117 #5)"
+          },
+          "correctedByIssueNumber": {
+            "type": "string",
+            "nullable": true
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -72433,6 +72451,10 @@
           "postedByName",
           "postedAt",
           "effectiveDate",
+          "correctsIssueId",
+          "correctsIssueNumber",
+          "correctedByIssueId",
+          "correctedByIssueNumber",
           "lines"
         ]
       },
