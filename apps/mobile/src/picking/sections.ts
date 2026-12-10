@@ -44,11 +44,12 @@ export type LineCountState =
  * «Дутуу n», the rest «Бүтэн».
  */
 export function lineCountState(
-  line: Pick<PickLine, 'id' | 'qtyBase' | 'qtyPicked'>,
+  line: Pick<PickLine, 'id' | 'qtyBase' | 'qtyPicked'> & { qtyPickedBefore?: string | null },
   counts: Counts,
 ): LineCountState {
   const typed = counts[line.id];
-  const picked = typed !== undefined ? typed : line.qtyPicked;
+  // A part opened again starts from the counts it was confirmed with (owner 2026-12-10).
+  const picked = typed !== undefined ? typed : (line.qtyPicked ?? line.qtyPickedBefore);
   if (picked === null || picked === undefined) return { kind: 'uncounted' };
   const count = new Decimal(picked);
   if (count.isZero()) return { kind: 'out' };
@@ -122,11 +123,12 @@ export interface ConfirmLine {
 
 /**
  * The confirmation (`POST …/picks/:warehouseId/pick`): every line of the part once, an uncounted
- * line at its ordered quantity (owner 2026-12-10: never lowered by the system), each with its shelf; `missingBins` counts the lines without one
+ * line at the count it was confirmed with before a reopen, else at its ordered quantity (owner
+ * 2026-12-10: never changed by the system), each with its shelf; `missingBins` counts the lines without one
  * (the server would refuse the whole part).
  */
 export function confirmBody(
-  lines: readonly Pick<PickLine, 'id' | 'qtyBase'>[],
+  lines: readonly (Pick<PickLine, 'id' | 'qtyBase'> & { qtyPickedBefore?: string | null })[],
   counts: Counts,
   infos: readonly Pick<PickLineInfo, 'lineId' | 'proposedBinId' | 'bins'>[],
   bins: Readonly<Record<number, number>>,
@@ -135,13 +137,14 @@ export function confirmBody(
   let missingBins = 0;
   const body = lines.map((line) => {
     const typed = counts[line.id];
-    if (typed === undefined) uncounted += 1;
+    const before = line.qtyPickedBefore ?? null;
+    if (typed === undefined && before === null) uncounted += 1;
     const binId = binOf(
       infos.find((info) => info.lineId === line.id),
       bins[line.id],
     );
     if (binId === null) missingBins += 1;
-    return { lineId: line.id, qty: typed ?? line.qtyBase, binId: binId ?? 0 };
+    return { lineId: line.id, qty: typed ?? before ?? line.qtyBase, binId: binId ?? 0 };
   });
   return { lines: body, uncounted, missingBins };
 }

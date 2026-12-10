@@ -2305,6 +2305,7 @@ export class SalesOrdersService implements OnModuleInit {
         .update(salesOrderLines)
         .set({
           qtyPicked: old.qtyPicked,
+          qtyPickedBefore: old.qtyPickedBefore,
           pickBinId: old.pickBinId,
           qtyApproved: old.qtyApproved,
           qtyBackordered: old.qtyBackordered,

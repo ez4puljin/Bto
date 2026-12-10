@@ -839,7 +839,12 @@ export class SalesPicksService {
     if (lines.length > 0) {
       await tx
         .update(salesOrderLines)
-        .set({ qtyPicked: null, pickBinId: null })
+        .set({
+          // The count taken back stays as the next pick's first figure (owner 2026-12-10).
+          qtyPickedBefore: sql`coalesce(${salesOrderLines.qtyPicked}, ${salesOrderLines.qtyPickedBefore})`,
+          qtyPicked: null,
+          pickBinId: null,
+        })
         .where(
           idIn(
             salesOrderLines.id,

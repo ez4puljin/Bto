@@ -24127,6 +24127,8 @@ export interface components {
             qtyBackordered: string;
             /** @description Base units picked; null until picked */
             qtyPicked: string | null;
+            /** @description Base units confirmed before the part was opened again: the first figure of the next pick; null when never confirmed */
+            qtyPickedBefore?: string | null;
             pickBinId: number | null;
             pickBinCode: string | null;
             /** @description Base units issued by the sale */
@@ -25497,6 +25499,8 @@ export interface components {
             /** @description Reserved, base units */
             qtyApproved: string;
             qtyPicked: string | null;
+            /** @description Confirmed before the part was opened again; the next pick starts from it */
+            qtyPickedBefore?: string | null;
             /** @description Ordered, in the ordered unit */
             qty: string;
             unitName: string;

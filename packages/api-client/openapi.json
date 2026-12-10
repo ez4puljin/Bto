@@ -90294,6 +90294,11 @@
             "nullable": true,
             "description": "Base units picked; null until picked"
           },
+          "qtyPickedBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units confirmed before the part was opened again: the first figure of the next pick; null when never confirmed"
+          },
           "pickBinId": {
             "type": "number",
             "nullable": true
@@ -95244,6 +95249,11 @@
           "qtyPicked": {
             "type": "string",
             "nullable": true
+          },
+          "qtyPickedBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "Confirmed before the part was opened again; the next pick starts from it"
           },
           "qty": {
             "type": "string",

@@ -62,6 +62,13 @@ export class SalesBatchShareDto {
   @ApiProperty({ description: 'Ordered, base units' }) qtyBase: string;
   @ApiProperty({ description: 'Reserved, base units' }) qtyApproved: string;
   @ApiProperty({ type: String, nullable: true }) qtyPicked: string | null;
+  @ApiProperty({
+    required: false,
+    type: String,
+    nullable: true,
+    description: 'Confirmed before the part was opened again; the next pick starts from it',
+  })
+  qtyPickedBefore?: string | null;
   @ApiProperty({ description: 'Ordered, in the ordered unit' }) qty: string;
   @ApiProperty() unitName: string;
   @ApiProperty({ type: String, nullable: true }) freeQtyBase: string | null;
