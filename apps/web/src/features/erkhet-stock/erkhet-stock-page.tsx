@@ -102,6 +102,16 @@ export function ErkhetStockPage() {
   const group: ErkhetStockGroup = isGroup(groupParam) ? groupParam : 'MATCHED';
   const onlyDifferent = params.get('all') !== '1';
   const compare = useErkhetStockCompare({ warehouseId, group, onlyDifferent, q });
+  // A linked location erxes's remainder settings do not read shows every Erkhet quantity as 0:
+  // the page says so instead of listing false differences.
+  const unread = (locations.data ?? []).filter(
+    (location) => location.warehouseId === warehouseId && !location.read,
+  );
+  const allUnread =
+    unread.length > 0 &&
+    !(locations.data ?? []).some(
+      (location) => location.warehouseId === warehouseId && location.read,
+    );
   const first = compare.data?.pages[0];
   const rows = compare.data?.pages.flatMap((page) => page.data) ?? [];
 
@@ -290,6 +300,15 @@ export function ErkhetStockPage() {
               }}
             />
           </FilterBar>
+          {unread.length > 0 ? (
+            <Alert className="mb-3">
+              <AlertDescription>
+                {t(allUnread ? 'erkhetStock.compare.unreadAll' : 'erkhetStock.compare.unreadSome', {
+                  list: unread.map((location) => `${location.code} ${location.name}`).join(', '),
+                })}
+              </AlertDescription>
+            </Alert>
+          ) : null}
           {first && first.locations.length > 0 ? (
             <p className="mb-2 text-sm text-muted-foreground">
               {t('erkhetStock.compare.locationsOf', {
@@ -299,39 +318,43 @@ export function ErkhetStockPage() {
               })}
             </p>
           ) : null}
-          <ListCard scroll>
-            <ListTable columns={COLUMNS}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('erkhetStock.column.code')}</TableHead>
-                  <TableHead>{t('erkhetStock.column.name')}</TableHead>
-                  <TableHead className="text-right">{t('erkhetStock.column.erkhet')}</TableHead>
-                  <TableHead className="text-right">{t('erkhetStock.column.bto')}</TableHead>
-                  <TableHead className="text-right">{t('erkhetStock.column.difference')}</TableHead>
-                  <TableHead>{t('erkhetStock.column.note')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {compare.isPending && warehouseId !== null ? (
-                  <SkeletonRows columns={COLUMNS.length} />
-                ) : null}
-                {rows.map((row) => (
-                  <StockRow key={row.key} row={row} />
-                ))}
-              </TableBody>
-            </ListTable>
-            {!compare.isPending && rows.length === 0 ? (
-              <EmptyState
-                icon={PackageSearch}
-                title={
-                  first?.runId === null
-                    ? t('erkhetStock.compare.noRun')
-                    : t(`erkhetStock.empty.${group}`)
-                }
-              />
-            ) : null}
-            <LoadMore query={compare} />
-          </ListCard>
+          {allUnread ? null : (
+            <ListCard scroll>
+              <ListTable columns={COLUMNS}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('erkhetStock.column.code')}</TableHead>
+                    <TableHead>{t('erkhetStock.column.name')}</TableHead>
+                    <TableHead className="text-right">{t('erkhetStock.column.erkhet')}</TableHead>
+                    <TableHead className="text-right">{t('erkhetStock.column.bto')}</TableHead>
+                    <TableHead className="text-right">
+                      {t('erkhetStock.column.difference')}
+                    </TableHead>
+                    <TableHead>{t('erkhetStock.column.note')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {compare.isPending && warehouseId !== null ? (
+                    <SkeletonRows columns={COLUMNS.length} />
+                  ) : null}
+                  {rows.map((row) => (
+                    <StockRow key={row.key} row={row} />
+                  ))}
+                </TableBody>
+              </ListTable>
+              {!compare.isPending && rows.length === 0 ? (
+                <EmptyState
+                  icon={PackageSearch}
+                  title={
+                    first?.runId === null
+                      ? t('erkhetStock.compare.noRun')
+                      : t(`erkhetStock.empty.${group}`)
+                  }
+                />
+              ) : null}
+              <LoadMore query={compare} />
+            </ListCard>
+          )}
         </>
       )}
     </div>

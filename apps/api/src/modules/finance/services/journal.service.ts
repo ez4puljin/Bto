@@ -493,7 +493,20 @@ export class JournalService {
     return this.get(reversalId);
   }
 
-  /** The same inside the caller's transaction: the reversing entry's id. */
+  /** The day of the live opening, the day the books start from; null while there is none. */
+  async openingDay(): Promise<string | null> {
+    const live = await this.documents.documents(this.books.source(), {
+      company: await this.books.company(),
+      typeCodes: [FIN_DOC_TYPES.OPENING.code],
+      reversed: false,
+      limit: 1,
+    });
+    return live.rows[0]?.accountingDate ?? null;
+  }
+
+  /**
+   * The same inside the caller's transaction: the reversing entry's id.
+   */
   async reverseManualInTx(
     tx: Tx,
     ctx: AuthContext,

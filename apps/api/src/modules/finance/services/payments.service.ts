@@ -430,7 +430,14 @@ export class PaymentsService implements OnModuleInit {
   }
 
   /** The same inside the caller's transaction (a bank statement's line taken back, ADR-0169). */
-  async voidInTx(tx: Tx, ctx: AuthContext, id: number, reason: string): Promise<void> {
+  async voidInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    reason: string,
+    /** The reversal's day when it is not today (a bank line of before the opening, ADR-0325). */
+    on?: string,
+  ): Promise<void> {
     const trimmed = reason.trim();
     if (trimmed.length === 0 || trimmed.length > FINANCE_LIMITS.maxReason) {
       throw invalid('reason', 'length', `1 to ${FINANCE_LIMITS.maxReason} characters`);
@@ -446,7 +453,7 @@ export class PaymentsService implements OnModuleInit {
     if (customerId !== null) await this.customers.lockForUpdate(tx, customerId);
     const result = await this.posting.submitInTx(tx, this.books.user(ctx), {
       source: { system: FIN_SOURCE, docType: voucher.sourceDocType, docId: voucher.sourceDocId },
-      body: { action: 'REVERSE', accountingDate: businessDate(), reason: trimmed },
+      body: { action: 'REVERSE', accountingDate: on ?? businessDate(), reason: trimmed },
     });
     await this.audit.record(tx, ctx, {
       action: 'VOID',
