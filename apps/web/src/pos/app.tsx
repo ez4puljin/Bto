@@ -1,7 +1,9 @@
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { EdgeSession, EdgeShiftSummary } from '@tugeel/shared/pos';
+import dayjs from 'dayjs';
 import { useCallback, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
+import { BUSINESS_TZ } from '@/lib/dayjs';
 import { i18n } from '@/lib/i18n';
 import { type Cart, useCart } from './cart';
 import { ErrorScreen, LoadingScreen } from './components/layout';
@@ -69,6 +71,11 @@ function KioskRoot() {
   return <SessionGate cart={cart} onSignOut={signOut} />;
 }
 
+/** The business day a shift was opened on, in Ulaanbaatar. */
+function shiftDayOf(shift: EdgeShiftSummary): string {
+  return dayjs(shift.openedAt).tz(BUSINESS_TZ).format('YYYY-MM-DD');
+}
+
 function SessionGate(props: { cart: Cart; onSignOut: () => void }) {
   const session = useSession();
   const problemText = useProblemText();
@@ -98,11 +105,15 @@ function SessionGate(props: { cart: Cart; onSignOut: () => void }) {
   const current = session.data;
   const shift = current.shift?.status === 'OPEN' ? current.shift : null;
   if (!shift) return <ShiftOpenScreen session={current} onSignOut={props.onSignOut} />;
-  if (view === 'close') {
+  // Owner 2026-12-10 (ADR-0331): a close counts one till's one day. A shift left open from an
+  // earlier day is closed before today's first sale; a cart still being paid is finished first.
+  const staleDay = shiftDayOf(shift) < current.businessDate ? shiftDayOf(shift) : null;
+  if (view === 'close' || (staleDay !== null && props.cart.lines.length === 0)) {
     return (
       <ShiftCloseScreen
         session={current}
         shift={shift}
+        staleDay={staleDay}
         cartCount={props.cart.lines.length}
         onCancel={() => setView('sale')}
         onClosed={(summary, print) => setClosed({ session: current, summary, print })}

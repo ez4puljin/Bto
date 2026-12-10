@@ -464,3 +464,6 @@ export * from './till-settings';
 
 // The supermarket's conversions (ADR-0309).
 export * from './conversions';
+
+// The till's transfer code of the day, read back from bank statements (ADR-0331).
+export * from './transfer-code';
