@@ -100,7 +100,6 @@ function useLedgerQuery(kind: LedgerKind) {
       ...(search.get('d') ? { description: search.get('d') ?? '' } : {}),
       ...(search.get('x') ? { counterAccount: search.get('x') ?? '' } : {}),
       ...(search.get('e') === '1' ? { withEmpty: true } : {}),
-      ...(search.get('v') === '1' ? { withCancelled: true } : {}),
     };
   }, [kind, params.ready, params.from, params.to, search]);
   const grouping: Grouping =
@@ -278,7 +277,6 @@ function LedgerPrompt(props: {
   const [supplier, setSupplier] = useState<PickedSupplier | null>(null);
   const [supplierLabel, setSupplierLabel] = useState(search.get('sn'));
   const [withEmpty, setWithEmpty] = useState(search.get('e') === '1');
-  const [withCancelled, setWithCancelled] = useState(search.get('v') === '1');
   const [description, setDescription] = useState(search.get('d') ?? '');
   const [counter, setCounter] = useState(search.get('x') ?? '');
   const [grouping, setGrouping] = useState<Grouping>(props.state.grouping);
@@ -295,7 +293,6 @@ function LedgerPrompt(props: {
     setSupplier(null);
     setSupplierLabel(search.get('sn'));
     setWithEmpty(search.get('e') === '1');
-    setWithCancelled(search.get('v') === '1');
     setDescription(search.get('d') ?? '');
     setCounter(search.get('x') ?? '');
   }, [props.open, search]);
@@ -329,7 +326,6 @@ function LedgerPrompt(props: {
       s: supplierId,
       sn: supplierId ? (supplier ? `${supplier.name} · ${supplier.code}` : supplierLabel) : null,
       e: withEmpty ? '1' : null,
-      v: withCancelled ? '1' : null,
       d: description.trim(),
       x: counter.trim(),
       by: props.kind === 'PARTY' && grouping !== 'ACCOUNT_PARTY' ? grouping : null,
@@ -468,12 +464,6 @@ function LedgerPrompt(props: {
             label={t('reports.ledger.prompt.withEmpty')}
             checked={withEmpty}
             onChange={setWithEmpty}
-          />
-          <CheckField
-            id="book-with-cancelled"
-            label={t('reports.ledger.prompt.withCancelled')}
-            checked={withCancelled}
-            onChange={setWithCancelled}
           />
         </>
       }

@@ -285,6 +285,7 @@ export const ENTRY: Schemas['JournalEntryDetail'] = {
   correctable: 'SOURCE',
   corrects: null,
   correctedBy: null,
+  history: [],
   lines: [
     {
       id: 1,

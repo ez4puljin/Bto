@@ -27140,6 +27140,8 @@ export interface components {
             correctable: components["schemas"]["JournalCorrectable"];
             corrects: components["schemas"]["JournalCorrectionLink"] | null;
             correctedBy: components["schemas"]["JournalCorrectionLink"] | null;
+            /** @description Earlier versions, newest first: the correction history (ADR-0333) */
+            history: components["schemas"]["JournalCorrectionLink"][];
         };
         JournalEntry: {
             id: number;

@@ -28,6 +28,7 @@ interface EntryJson {
   reversedById: number | null;
   correctable: string;
   corrects: LinkJson | null;
+  history: LinkJson[];
   correctedBy: LinkJson | null;
   lines: { accountId: number; debit: string; credit: string; customerId: number | null }[];
 }
@@ -151,6 +152,9 @@ describe('finance journal correction', () => {
     const done = await correct(original.id, corrected(second, '7000')).expect(200);
     const entry = done.body as EntryJson;
     expect(entry.id).not.toBe(original.id);
+    // ADR-0333: it is the same transaction on screen, its first version in the history.
+    expect(entry.number).toBe(original.number);
+    expect(entry.history).toEqual([expect.objectContaining({ id: original.id })]);
     expect(entry.corrects).toMatchObject({ id: original.id, number: original.number });
     expect(entry.corrects?.reason).toBe('Дүн, харилцагч буруу');
     expect(entry.correctable).toBe('YES');
@@ -177,8 +181,11 @@ describe('finance journal correction', () => {
     });
     const reversed = await correct(reversal.id, corrected(second, '8000')).expect(409);
     expect(reversed.body).toMatchObject({ params: { state: 'REVERSAL' } });
-    await correct(entry.id, corrected(first, '6000', 'Дахин засав')).expect(200);
+    const twice = (await correct(entry.id, corrected(first, '6000', 'Дахин засав')).expect(200))
+      .body as EntryJson;
     expect(await balanceOf(debt.id)).toBe(6000);
+    expect(twice.number).toBe(original.number);
+    expect(twice.history.map((row) => row.id)).toEqual([entry.id, original.id]);
   });
 
   it('writes nothing when the corrected entry is refused', async () => {

@@ -761,6 +761,21 @@ export function notCancelled(entry: SQL): SQL {
        AND (r.reverses_id = ${entry}.id OR r.id = ${entry}.reverses_id))`;
 }
 
+/**
+ * ADR-0333: like `notCancelled`, but only for a typed (manual, FIN JOURNAL) entry taken back on its
+ * own day, as a correction does: a party's ledger keeps a document's same-day reversal (a voided
+ * invoice, a cancelled voucher) in sight.
+ */
+export function notCorrected(entry: SQL): SQL {
+  return sql`NOT EXISTS (
+    SELECT 1 FROM fin.journal_entries r
+      JOIN fin.journal_entries o ON o.company_id = r.company_id AND o.id = r.reverses_id
+      JOIN fin.source_systems s ON s.id = o.source_system_id
+     WHERE r.company_id = ${entry}.company_id AND r.entry_date = o.entry_date
+       AND (r.id = ${entry}.id OR o.id = ${entry}.id)
+       AND s.code = 'FIN' AND o.source_doc_type = 'JOURNAL')`;
+}
+
 /** A document's `attributes` (jsonb of strings) as a plain map, `{}` when absent. */
 function textAttributes(value: unknown): Record<string, string> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};

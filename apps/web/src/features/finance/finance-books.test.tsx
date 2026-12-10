@@ -115,7 +115,8 @@ describe('finance books (ADR-0060 #7, #8)', () => {
     const corrected = {
       ...manual,
       id: 41,
-      number: 'Ж-20261016-0004',
+      // ADR-0333: the corrected entry carries the first version's number.
+      number: 'Ж-20261016-0001',
       corrects: {
         id: 31,
         number: 'Ж-20261016-0001',
@@ -123,6 +124,15 @@ describe('finance books (ADR-0060 #7, #8)', () => {
         byName: 'Нягтлан',
         at: ENTRY.createdAt,
       },
+      history: [
+        {
+          id: 31,
+          number: 'Ж-20261016-0001',
+          reason: 'Дүн буруу',
+          byName: 'Нягтлан',
+          at: ENTRY.createdAt,
+        },
+      ],
     };
     const fetchMock = signedIn(ADMIN_ME, {
       ...routes(),
@@ -166,13 +176,13 @@ describe('finance books (ADR-0060 #7, #8)', () => {
     expect(body.lines).toHaveLength(ENTRY.lines.length);
     expect(body.lines[0]).toMatchObject({ accountId: 3, debit: '150000', customerId: 9 });
     expect(request?.headers.get('Idempotency-Key')).toMatch(UUID);
-    // The panel moves to the corrected entry, which names the one it replaced.
-    const next = within(
-      await screen.findByRole('dialog', {
-        name: mn.finance.journal.panelTitle.replace('{{number}}', 'Ж-20261016-0004'),
-      }),
-    );
-    expect(next.getByRole('link', { name: 'Ж-20261016-0001' })).toBeInTheDocument();
+    // The panel moves to the corrected entry: same number, its earlier version in the history.
+    // The panel loads the corrected entry after the save: give a slow runner time for both.
+    expect(
+      await screen.findByText(mn.finance.journal.correct.history, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ж-20261016-0001' })).toBeInTheDocument();
+    expect(screen.getByText(/Дүн буруу/)).toBeInTheDocument();
   });
 
   it('lets an admin move a role and shows the refusal when another account holds it', async () => {

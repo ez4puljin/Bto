@@ -717,6 +717,11 @@ export class JournalEntryDetailDto extends JournalEntryDto {
   corrects: JournalCorrectionLinkDto | null;
   @ApiProperty({ type: JournalCorrectionLinkDto, nullable: true })
   correctedBy: JournalCorrectionLinkDto | null;
+  @ApiProperty({
+    type: [JournalCorrectionLinkDto],
+    description: 'Earlier versions, newest first: the correction history (ADR-0333)',
+  })
+  history: JournalCorrectionLinkDto[];
 }
 
 @ApiSchema({ name: 'JournalListQuery' })

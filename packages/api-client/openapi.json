@@ -101294,6 +101294,13 @@
                 "$ref": "#/components/schemas/JournalCorrectionLink"
               }
             ]
+          },
+          "history": {
+            "description": "Earlier versions, newest first: the correction history (ADR-0333)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalCorrectionLink"
+            }
           }
         },
         "required": [
@@ -101316,7 +101323,8 @@
           "lines",
           "correctable",
           "corrects",
-          "correctedBy"
+          "correctedBy",
+          "history"
         ]
       },
       "JournalEntry": {
