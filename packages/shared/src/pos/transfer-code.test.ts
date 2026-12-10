@@ -46,10 +46,15 @@ describe('till transfer code', () => {
     expect(tillOfTransferText(`${cyrillic}Сараа`)).toBe(2);
   });
 
-  it('does not read a code inside a word or plain text', () => {
+  it('finds a code anywhere in the text, even inside a word', () => {
     const code = tillTransferCode(4) ?? '';
-    expect(tillOfTransferText(`Бат${code}`)).toBeNull();
+    expect(tillOfTransferText(`Бат${code}`)).toBe(4);
+    expect(tillOfTransferText(`Худалдан авалт ${code} Бат 99112233`)).toBe(4);
+  });
+
+  it('reads nothing from plain text', () => {
     expect(tillOfTransferText('Цалин 2026 оны 12 сар')).toBeNull();
+    expect(tillOfTransferText('Бат-Эрдэнэ 99112233 барааны төлбөр')).toBeNull();
     expect(tillOfTransferText('')).toBeNull();
   });
 

@@ -1,7 +1,7 @@
 /**
  * The till's transfer code (owner 2026-12-10, ADR-0331): four characters a customer who pays a
- * supermarket till by bank transfer writes at the start of the transaction's description, then
- * their name («K7M3Бат»). The bank statement reads the code back and marks the line with the till
+ * supermarket till by bank transfer writes in the transaction's description before their name, with
+ * a space between («K7M3 Бат»). The bank statement reads the code back and marks the line with the till
  * by itself, so the floor organiser's «Кассын тайлан» counts it without anyone choosing the till.
  *
  * The code says the till, nothing else: each till keeps its own code for good (owner
@@ -87,19 +87,16 @@ function decode(code: string): number | null {
 const normalise = (text: string) =>
   [...text.toUpperCase()].map((char) => LOOKALIKES[char] ?? char).join('');
 
-/** Any letter or digit, Latin or Cyrillic: a code starts where none stands before it. */
-const WORD_CHAR = /[\p{L}\p{N}]/u;
-
 /**
- * The till a bank transfer's description names by its code. Null when no code, or codes of two
- * tills, are found.
+ * The till a bank transfer's description names by its code, wherever the code stands in it
+ * (owner 2026-12-11 «тухайн код агуулсан байвал шууд таньдаг байх»). Null when no code, or codes
+ * of two tills, are found.
  */
 export function tillOfTransferText(description: string): number | null {
   if (description === '') return null;
   const text = normalise(description);
   const found = new Set<number>();
   for (let index = 0; index + 4 <= text.length; index += 1) {
-    if (index > 0 && WORD_CHAR.test(text[index - 1] ?? '')) continue;
     const tillId = decode(text.slice(index, index + 4));
     if (tillId !== null) found.add(tillId);
   }
