@@ -449,7 +449,7 @@ export function SupplierReturnPage() {
   const canRemove = (line: SupplierReturnLine) => open && (mayApprove || line.createdById === me);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div>
       <PageHeader
         title={title}
         meta={<ReturnStatus status={data.status} />}
@@ -485,267 +485,271 @@ export function SupplierReturnPage() {
           </>
         }
       />
-      <ProblemAlert problem={action.problem} />
-      <Card>
-        <CardContent className="@container">
-          <FieldList
-            columns={2}
-            items={[
-              { label: t('inventory.supplierReturns.supplier'), value: data.supplierName },
-              { label: t('inventory.supplierReturns.createdOn'), value: data.issuedOn },
-              {
-                label: t('inventory.supplierReturns.account'),
-                value: t('inventory.supplierReturns.accountValue'),
-              },
-              { label: t('inventory.supplierReturns.maker'), value: data.createdByName },
-              {
-                label: t('inventory.supplierReturns.note'),
-                value:
-                  open && noteText !== null ? (
-                    <span className="flex gap-2">
-                      <Input
-                        aria-label={t('inventory.supplierReturns.note')}
-                        value={noteText}
-                        maxLength={500}
-                        onChange={(event) => setNoteText(event.target.value)}
-                      />
-                      <Button type="button" size="sm" onClick={saveNote}>
-                        {t('common.save')}
-                      </Button>
-                    </span>
-                  ) : (
-                    <span className="flex items-center gap-2">
-                      <span>{data.note ?? ''}</span>
-                      {open ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-label={t('common.edit')}
-                          onClick={() => setNoteText(data.note ?? '')}
-                        >
-                          <Pencil />
-                        </Button>
-                      ) : null}
-                    </span>
-                  ),
-              },
-              ...(data.status === 'POSTED'
-                ? [
-                    {
-                      label: t('inventory.supplierReturns.approvedBy'),
-                      value: [
-                        data.postedByName,
-                        data.postedAt ? formatUbDateTime(Date.parse(data.postedAt)) : null,
-                      ]
-                        .filter(Boolean)
-                        .join(', '),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </CardContent>
-      </Card>
-
-      {open ? (
+      <div className="flex flex-col gap-4">
+        <ProblemAlert problem={action.problem} />
         <Card>
-          <CardHeader>
-            <CardTitle>{t('inventory.supplierReturns.addTitle')}</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            {location ? (
-              <p className="text-sm text-muted-foreground">
-                {t('inventory.supplierReturns.addFrom', { name: location })}
-              </p>
-            ) : (
-              <p className="text-sm text-warning">{t('inventory.supplierReturns.noLocation')}</p>
-            )}
-            {location ? (
-              <form onSubmit={add} className="flex flex-wrap items-end gap-3">
-                {entry ? (
-                  <div className="flex min-w-60 flex-1 items-center gap-2 rounded-md border px-3 py-2">
-                    <span className="min-w-0 flex-1 truncate font-medium">{entry.productName}</span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label={t('common.clear')}
-                      onClick={() => setEntry(null)}
-                    >
-                      <X />
-                    </Button>
+          <CardContent className="@container">
+            <FieldList
+              columns={2}
+              items={[
+                { label: t('inventory.supplierReturns.supplier'), value: data.supplierName },
+                { label: t('inventory.supplierReturns.createdOn'), value: data.issuedOn },
+                {
+                  label: t('inventory.supplierReturns.account'),
+                  value: t('inventory.supplierReturns.accountValue'),
+                },
+                { label: t('inventory.supplierReturns.maker'), value: data.createdByName },
+                {
+                  label: t('inventory.supplierReturns.note'),
+                  value:
+                    open && noteText !== null ? (
+                      <span className="flex gap-2">
+                        <Input
+                          aria-label={t('inventory.supplierReturns.note')}
+                          value={noteText}
+                          maxLength={500}
+                          onChange={(event) => setNoteText(event.target.value)}
+                        />
+                        <Button type="button" size="sm" onClick={saveNote}>
+                          {t('common.save')}
+                        </Button>
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-2">
+                        <span>{data.note ?? ''}</span>
+                        {open ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={t('common.edit')}
+                            onClick={() => setNoteText(data.note ?? '')}
+                          >
+                            <Pencil />
+                          </Button>
+                        ) : null}
+                      </span>
+                    ),
+                },
+                ...(data.status === 'POSTED'
+                  ? [
+                      {
+                        label: t('inventory.supplierReturns.approvedBy'),
+                        value: [
+                          data.postedByName,
+                          data.postedAt ? formatUbDateTime(Date.parse(data.postedAt)) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(', '),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </CardContent>
+        </Card>
+
+        {open ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('inventory.supplierReturns.addTitle')}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              {location ? (
+                <p className="text-sm text-muted-foreground">
+                  {t('inventory.supplierReturns.addFrom', { name: location })}
+                </p>
+              ) : (
+                <p className="text-sm text-warning">{t('inventory.supplierReturns.noLocation')}</p>
+              )}
+              {location ? (
+                <form onSubmit={add} className="flex flex-wrap items-end gap-3">
+                  {entry ? (
+                    <div className="flex min-w-60 flex-1 items-center gap-2 rounded-md border px-3 py-2">
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {entry.productName}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={t('common.clear')}
+                        onClick={() => setEntry(null)}
+                      >
+                        <X />
+                      </Button>
+                    </div>
+                  ) : (
+                    <ProductSearch
+                      className="min-w-60 flex-1"
+                      pickLabel={t('inventory.supplierReturns.choose')}
+                      onScan={onScan}
+                      onPick={(product) =>
+                        setEntry({
+                          productUnitId: product.baseUnit.id,
+                          productName: product.name,
+                          unitName: product.baseUnit.uomName,
+                        })
+                      }
+                    />
+                  )}
+                  <FormField
+                    label={entry ? `${t('inventory.qty')} (${entry.unitName})` : t('inventory.qty')}
+                    htmlFor="sr-qty"
+                  >
+                    <Input
+                      id="sr-qty"
+                      inputMode="decimal"
+                      className="w-28 text-right font-mono"
+                      value={qty}
+                      onChange={(event) => setQty(event.target.value)}
+                    />
+                  </FormField>
+                  <div className="flex min-w-40 flex-col gap-1 text-sm">
+                    <span className="text-muted-foreground">
+                      {t('inventory.supplierReturns.unitPrice')}
+                      {': '}
+                      <span className="font-mono text-foreground">
+                        {entry === null
+                          ? ''
+                          : entryPrice === null
+                            ? t('inventory.supplierReturns.noPrice')
+                            : formatMnt(entryPrice)}
+                      </span>
+                    </span>
+                    <span className="text-muted-foreground">
+                      {t('inventory.supplierReturns.lineTotal')}
+                      {': '}
+                      <span className="font-mono font-semibold text-foreground">
+                        {entryAmount ? formatMnt(entryAmount) : ''}
+                      </span>
+                    </span>
                   </div>
-                ) : (
-                  <ProductSearch
-                    className="min-w-60 flex-1"
-                    pickLabel={t('inventory.supplierReturns.choose')}
-                    onScan={onScan}
-                    onPick={(product) =>
-                      setEntry({
-                        productUnitId: product.baseUnit.id,
-                        productName: product.name,
-                        unitName: product.baseUnit.uomName,
-                      })
-                    }
-                  />
-                )}
-                <FormField
-                  label={entry ? `${t('inventory.qty')} (${entry.unitName})` : t('inventory.qty')}
-                  htmlFor="sr-qty"
-                >
-                  <Input
-                    id="sr-qty"
-                    inputMode="decimal"
-                    className="w-28 text-right font-mono"
-                    value={qty}
-                    onChange={(event) => setQty(event.target.value)}
-                  />
-                </FormField>
-                <div className="flex min-w-40 flex-col gap-1 text-sm">
-                  <span className="text-muted-foreground">
+                  <Button type="submit" disabled={!entry || mutations.addLine.isPending}>
+                    <Plus />
+                    {t('inventory.add')}
+                  </Button>
+                </form>
+              ) : null}
+            </CardContent>
+          </Card>
+        ) : null}
+
+        <Card>
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-right">{t('inventory.receipt.form.lineNo')}</TableHead>
+                  <TableHead>{t('inventory.product')}</TableHead>
+                  <TableHead>{t('inventory.supplierReturns.location')}</TableHead>
+                  <TableHead className="text-right">{t('inventory.qty')}</TableHead>
+                  <TableHead className="text-right">
                     {t('inventory.supplierReturns.unitPrice')}
-                    {': '}
-                    <span className="font-mono text-foreground">
-                      {entry === null
-                        ? ''
-                        : entryPrice === null
-                          ? t('inventory.supplierReturns.noPrice')
-                          : formatMnt(entryPrice)}
-                    </span>
-                  </span>
-                  <span className="text-muted-foreground">
-                    {t('inventory.supplierReturns.lineTotal')}
-                    {': '}
-                    <span className="font-mono font-semibold text-foreground">
-                      {entryAmount ? formatMnt(entryAmount) : ''}
-                    </span>
-                  </span>
-                </div>
-                <Button type="submit" disabled={!entry || mutations.addLine.isPending}>
-                  <Plus />
-                  {t('inventory.add')}
-                </Button>
-              </form>
+                  </TableHead>
+                  <TableHead className="text-right">
+                    {t('inventory.supplierReturns.amount')}
+                  </TableHead>
+                  <TableHead>{t('inventory.supplierReturns.enteredBy')}</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.lines.map((line, index) => (
+                  <TableRow key={line.id}>
+                    <TableCell className="text-right font-mono">{index + 1}</TableCell>
+                    <TableCell>
+                      <span className="block font-medium">{line.productName}</span>
+                      <span className="block font-mono text-xs text-muted-foreground">
+                        {line.productSku}
+                      </span>
+                    </TableCell>
+                    <TableCell>{line.warehouseName}</TableCell>
+                    <TableCell className="text-right font-mono">
+                      {`${formatQty(line.enteredQty)} ${line.unitName}`}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {line.unitPrice === null ? '' : formatMnt(line.unitPrice)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {line.amount === null ? '' : formatMnt(line.amount)}
+                    </TableCell>
+                    <TableCell>
+                      <span className="block">{line.createdByName ?? ''}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {formatUbDateTime(Date.parse(line.createdAt))}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <RowActions>
+                        {open && mayApprove ? (
+                          <RowAction
+                            label={t('inventory.supplierReturns.editLine', {
+                              product: line.productName,
+                            })}
+                            icon={Pencil}
+                            onClick={() => setEditing(line)}
+                          />
+                        ) : null}
+                        {canRemove(line) ? (
+                          <RowAction
+                            label={t('inventory.supplierReturns.removeLine', {
+                              product: line.productName,
+                            })}
+                            icon={Trash2}
+                            onClick={() =>
+                              void action.run(() => mutations.removeLine.mutateAsync(line.id))
+                            }
+                          />
+                        ) : null}
+                      </RowActions>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={5} className="text-right font-semibold">
+                    {t('inventory.supplierReturns.total')}
+                  </TableCell>
+                  <TableCell className="text-right font-mono font-semibold">
+                    {formatMnt(data.total)}
+                  </TableCell>
+                  <TableCell colSpan={2} />
+                </TableRow>
+              </TableFooter>
+            </Table>
+            {data.lines.length === 0 ? (
+              <EmptyState icon={PackageMinus} title={t('inventory.supplierReturns.noLines')} />
             ) : null}
           </CardContent>
         </Card>
-      ) : null}
 
-      <Card>
-        <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-right">{t('inventory.receipt.form.lineNo')}</TableHead>
-                <TableHead>{t('inventory.product')}</TableHead>
-                <TableHead>{t('inventory.supplierReturns.location')}</TableHead>
-                <TableHead className="text-right">{t('inventory.qty')}</TableHead>
-                <TableHead className="text-right">
-                  {t('inventory.supplierReturns.unitPrice')}
-                </TableHead>
-                <TableHead className="text-right">
-                  {t('inventory.supplierReturns.amount')}
-                </TableHead>
-                <TableHead>{t('inventory.supplierReturns.enteredBy')}</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.lines.map((line, index) => (
-                <TableRow key={line.id}>
-                  <TableCell className="text-right font-mono">{index + 1}</TableCell>
-                  <TableCell>
-                    <span className="block font-medium">{line.productName}</span>
-                    <span className="block font-mono text-xs text-muted-foreground">
-                      {line.productSku}
-                    </span>
-                  </TableCell>
-                  <TableCell>{line.warehouseName}</TableCell>
-                  <TableCell className="text-right font-mono">
-                    {`${formatQty(line.enteredQty)} ${line.unitName}`}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {line.unitPrice === null ? '' : formatMnt(line.unitPrice)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {line.amount === null ? '' : formatMnt(line.amount)}
-                  </TableCell>
-                  <TableCell>
-                    <span className="block">{line.createdByName ?? ''}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {formatUbDateTime(Date.parse(line.createdAt))}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <RowActions>
-                      {open && mayApprove ? (
-                        <RowAction
-                          label={t('inventory.supplierReturns.editLine', {
-                            product: line.productName,
-                          })}
-                          icon={Pencil}
-                          onClick={() => setEditing(line)}
-                        />
-                      ) : null}
-                      {canRemove(line) ? (
-                        <RowAction
-                          label={t('inventory.supplierReturns.removeLine', {
-                            product: line.productName,
-                          })}
-                          icon={Trash2}
-                          onClick={() =>
-                            void action.run(() => mutations.removeLine.mutateAsync(line.id))
-                          }
-                        />
-                      ) : null}
-                    </RowActions>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell colSpan={5} className="text-right font-semibold">
-                  {t('inventory.supplierReturns.total')}
-                </TableCell>
-                <TableCell className="text-right font-mono font-semibold">
-                  {formatMnt(data.total)}
-                </TableCell>
-                <TableCell colSpan={2} />
-              </TableRow>
-            </TableFooter>
-          </Table>
-          {data.lines.length === 0 ? (
-            <EmptyState icon={PackageMinus} title={t('inventory.supplierReturns.noLines')} />
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <LineDialog line={editing} onClose={() => setEditing(null)} />
-      <ConfirmDialog
-        open={asking === 'approve'}
-        variant="default"
-        title={t('inventory.supplierReturns.approveTitle')}
-        description={t('inventory.supplierReturns.approveHint', {
-          supplier: data.supplierName,
-          total: formatMnt(data.total),
-        })}
-        confirmLabel={t('inventory.supplierReturns.approve')}
-        pending={mutations.approve.isPending}
-        problem={action.problem}
-        onConfirm={approve}
-        onClose={() => setAsking(null)}
-      />
-      <ConfirmDialog
-        open={asking === 'cancel'}
-        title={t('inventory.supplierReturns.cancelTitle')}
-        confirmLabel={t('inventory.supplierReturns.cancel')}
-        pending={mutations.cancel.isPending}
-        problem={action.problem}
-        onConfirm={cancel}
-        onClose={() => setAsking(null)}
-      />
+        <LineDialog line={editing} onClose={() => setEditing(null)} />
+        <ConfirmDialog
+          open={asking === 'approve'}
+          variant="default"
+          title={t('inventory.supplierReturns.approveTitle')}
+          description={t('inventory.supplierReturns.approveHint', {
+            supplier: data.supplierName,
+            total: formatMnt(data.total),
+          })}
+          confirmLabel={t('inventory.supplierReturns.approve')}
+          pending={mutations.approve.isPending}
+          problem={action.problem}
+          onConfirm={approve}
+          onClose={() => setAsking(null)}
+        />
+        <ConfirmDialog
+          open={asking === 'cancel'}
+          title={t('inventory.supplierReturns.cancelTitle')}
+          confirmLabel={t('inventory.supplierReturns.cancel')}
+          pending={mutations.cancel.isPending}
+          problem={action.problem}
+          onConfirm={cancel}
+          onClose={() => setAsking(null)}
+        />
+      </div>
     </div>
   );
 }
