@@ -113,6 +113,11 @@ export default function StaffLayout() {
                     <Stack.Screen name="transfers/[id]/index" />
                     <Stack.Screen name="transfers/[id]/receive" />
                   </Stack.Protected>
+                  {/* «Үлдэгдэл» (owner 2026-12-10): the seller's own location. */}
+                  <Stack.Protected guard={seller}>
+                    <Stack.Screen name="stock/index" />
+                    <Stack.Screen name="stock/[productId]" />
+                  </Stack.Protected>
                   {/* «Харилцагчийн чат» (ADR-0224): who has `chat.answer` or `chat.answer_own`. */}
                   <Stack.Protected guard={receiver}>
                     <Stack.Screen name="receivings/index" />

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeftRight,
+  Boxes,
   Bell,
   CalendarCheck,
   CalendarClock,
@@ -79,6 +80,7 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   handover: { Icon: ClipboardCheck, color: colors.tint.purple },
   shelfPhotos: { Icon: Store, color: colors.tint.green },
   labels: { Icon: Tag, color: colors.tint.orange },
+  stock: { Icon: Boxes, color: colors.tint.blue },
   productNew: { Icon: PackagePlus, color: colors.tint.blue },
   attendance: { Icon: CalendarCheck, color: colors.tint.green },
   attendanceRequests: { Icon: ClipboardPen, color: colors.tint.orange },

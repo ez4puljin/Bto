@@ -46,6 +46,15 @@ describe('the staff menu', () => {
     expect(keysOf(['inventory.transfers.manage'])).not.toContain('picking');
   });
 
+  it('shows «Үлдэгдэл» only to a store seller (owner 2026-12-10)', () => {
+    expect(keysOf([])).not.toContain('stock');
+    expect(keysOf(['sales.orders.pick'])).not.toContain('stock');
+    const item = menuOf(person(['inventory.transfers.manage']))
+      .flatMap((group) => group.items)
+      .find((one) => one.key === 'stock');
+    expect(item).toEqual({ key: 'stock', href: '/stock' });
+  });
+
   it('shows «Бараа нэмэх» only to who may register products (ADR-0199)', () => {
     const item = menuOf(person(['catalog.products.register']))
       .flatMap((group) => group.items)
