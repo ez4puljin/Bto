@@ -10,6 +10,7 @@ import {
 } from '@tugeel/shared/finance';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
+import { tillOfTransferText } from '@tugeel/shared/pos';
 import {
   and,
   asc,
@@ -494,6 +495,12 @@ export class BankStatementsService {
               customerId: suggested.customerId,
               supplierId: suggested.supplierId,
               counterAccountId: fill.counterAccountId ?? suggested.counterAccountId,
+              // ADR-0331: money in whose description starts with a till's transfer code is that
+              // till's; the accountant may still change or clear the mark.
+              posTillId:
+                line.kind === 'NORMAL' && line.credit.gt(0)
+                  ? tillOfTransferText(line.bankDescription, line.businessDate)
+                  : null,
             };
           }),
         )

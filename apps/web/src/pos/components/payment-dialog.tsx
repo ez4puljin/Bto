@@ -17,6 +17,7 @@ import type {
   SnapshotPaymentType,
   TenderKind,
 } from '@tugeel/shared/pos';
+import { tillTransferCode } from '@tugeel/shared/pos';
 import { cn } from 'cn';
 import {
   ArrowLeft,
@@ -226,6 +227,35 @@ function usePayTypes(): PayType[] {
     name: t(`pos.tenderKinds.${kind}`),
     kind,
   }));
+}
+
+/**
+ * ADR-0331: what the customer writes as the transfer's description, the till's code of the day
+ * and their name; the bank statement reads the code back and marks the line with this till.
+ */
+function TransferCodeNote() {
+  const { t } = useTranslation();
+  const session = useSession();
+  const till = session.data?.till;
+  const code =
+    till?.id && session.data ? tillTransferCode(till.id, session.data.businessDate) : null;
+  if (!code) return null;
+  return (
+    <div
+      role="note"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-info-soft px-4 py-3"
+    >
+      <div className="min-w-0">
+        <p className="text-[0.9375rem] font-semibold">{t('posKiosk.pay.transferCode.title')}</p>
+        <p className="text-sm text-muted-foreground">
+          {t('posKiosk.pay.transferCode.hint', { code })}
+        </p>
+      </div>
+      <p className="font-mono text-2xl font-bold tracking-[0.2em]" data-testid="transfer-code">
+        {code}
+      </p>
+    </div>
+  );
 }
 
 function PaymentForm(props: {
@@ -1159,6 +1189,9 @@ function PaymentForm(props: {
                 ))}
               </ul>
             )}
+            {rows.some((row) => row.type.kind === 'TRANSFER' && !qpayType(row.type)) ? (
+              <TransferCodeNote />
+            ) : null}
             {nonCashOver ? <KioskAlert>{t('posKiosk.pay.rows.over')}</KioskAlert> : null}
           </>
         ) : (

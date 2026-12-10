@@ -227,3 +227,20 @@ describe('kiosk: closing the shift', () => {
     expect(edge.callsTo('POST /shifts/close')).toHaveLength(0);
   });
 });
+
+describe('kiosk: a shift left open from an earlier day (ADR-0331)', () => {
+  it('opens on its close, without «Болих», naming the till and its own day', async () => {
+    const edge = fakeEdge(
+      storeRoutes({
+        'GET /session': () => json({ ...SESSION, businessDate: '2026-10-18' }),
+      }),
+    );
+    renderKiosk(edge, { device: 'device-1', session: 'session-1', cashierId: CASHIER.userId });
+    await screen.findByRole('heading', { name: k.shiftClose.title, level: 1 });
+    expect(
+      screen.getByText(k.shiftClose.staleDay.replace('{{day}}', '2026-10-17')),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('close-scope')).toHaveTextContent('2026-10-17');
+    expect(screen.queryByRole('button', { name: mn.common.cancel })).not.toBeInTheDocument();
+  });
+});

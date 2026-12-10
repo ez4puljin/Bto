@@ -198,6 +198,11 @@ function TransferReminder({ transfers }: { transfers: ShiftTransfer[] }) {
 export function ShiftCloseScreen(props: {
   session: EdgeSession;
   shift: EdgeShiftSummary;
+  /**
+   * ADR-0331: the earlier business day this still open shift was opened on; it is closed before
+   * today's first sale, so the screen cannot be left. Null: a shift of today.
+   */
+  staleDay?: string | null;
   cartCount: number;
   onCancel: () => void;
   onClosed: (summary: EdgeShiftSummary, print: ShiftClosePrint) => void;
@@ -224,7 +229,7 @@ export function ShiftCloseScreen(props: {
         summary,
         tillCode: props.session.till.code,
         tillName: props.session.till.name,
-        day: props.session.businessDate,
+        day: props.staleDay ?? props.session.businessDate,
         paymentTypes: props.session.paymentTypes ?? [],
         counts: rows,
         note: body.note,
@@ -255,7 +260,7 @@ export function ShiftCloseScreen(props: {
   const transfers = transfersOf({
     summary: shift,
     tillCode: props.session.till.code,
-    day: props.session.businessDate,
+    day: props.staleDay ?? props.session.businessDate,
     paymentTypes: props.session.paymentTypes ?? [],
   });
   // ADR-0208: a till whose card type drives the bank's terminal closes the terminal's day here.
@@ -287,7 +292,18 @@ export function ShiftCloseScreen(props: {
             <p className="text-[0.8125rem] text-muted-foreground">
               {t('posKiosk.shiftClose.description', { number: shift.number })}
             </p>
+            <p className="text-[0.9375rem] font-medium" data-testid="close-scope">
+              {t('posKiosk.shiftClose.scope', {
+                till: props.session.till.name,
+                day: props.staleDay ?? props.session.businessDate,
+              })}
+            </p>
           </div>
+          {props.staleDay ? (
+            <KioskAlert tone="warning">
+              {t('posKiosk.shiftClose.staleDay', { day: props.staleDay })}
+            </KioskAlert>
+          ) : null}
           {blocked ? (
             <KioskAlert tone="warning">
               {t('posKiosk.shiftClose.cartNotEmpty', { count: props.cartCount })}
@@ -405,15 +421,17 @@ export function ShiftCloseScreen(props: {
               </div>
               <VarianceTile variance={variance} />
               <div className="flex justify-end gap-2 border-t border-border/80 pt-4">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="lg"
-                  className="h-12"
-                  onClick={props.onCancel}
-                >
-                  {t('common.cancel')}
-                </Button>
+                {props.staleDay ? null : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="lg"
+                    className="h-12"
+                    onClick={props.onCancel}
+                  >
+                    {t('common.cancel')}
+                  </Button>
+                )}
                 <Button type="submit" size="lg" className="h-12 px-6 text-base" disabled={blocked}>
                   {t('posKiosk.shiftClose.submit')}
                 </Button>

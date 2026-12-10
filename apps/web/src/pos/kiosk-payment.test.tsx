@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
 import type { EdgeCustomer, EdgeSaleRequest, SnapshotPaymentType } from '@tugeel/shared/pos';
+import { tillTransferCode } from '@tugeel/shared/pos';
 import { describe, expect, it } from 'vitest';
 import { wedgeScan } from '@/test/scan';
 import {
@@ -14,6 +15,7 @@ import {
   problem,
   receiptOf,
   SESSION,
+  TILL,
   storeRoutes,
 } from './test/fake-edge';
 import { renderKiosk } from './test/render-kiosk';
@@ -94,6 +96,19 @@ async function openPayment(routes: Record<string, EdgeHandler> = {}) {
 const typeButton = (pay: HTMLElement, name: string) =>
   // A type's button reads its place and its name ("4 Зээл"); a row's remove button differs.
   within(pay).getByRole('button', { name: new RegExp(`^[0-9]+ ?${name}$`) });
+
+describe("kiosk: the till's transfer code (ADR-0331)", () => {
+  it("shows the code of the till's day once a transfer row is added", async () => {
+    const { user, pay } = await openPayment({
+      'GET /session': () => json({ ...SESSION, till: { ...TILL, id: 1 }, paymentTypes: TYPES }),
+    });
+    expect(within(pay).queryByTestId('transfer-code')).toBeNull();
+    await user.click(typeButton(pay, 'Шилжүүлэг'));
+    expect(within(pay).getByTestId('transfer-code')).toHaveTextContent(
+      tillTransferCode(1, SESSION.businessDate) ?? 'none',
+    );
+  });
+});
 
 describe('kiosk: the payment rows (ADR-0111)', () => {
   it('opens on cash for the whole amount; a tapped type takes what is left, «Хольсон» is gone', async () => {
