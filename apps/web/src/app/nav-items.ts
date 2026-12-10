@@ -69,6 +69,7 @@ import {
   PackageOpen,
   PackagePlus,
   PackageSearch,
+  PackageX,
   Palette,
   Percent,
   Phone,
@@ -272,6 +273,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: 'inventory.adjustments.manage',
       },
       { to: '/inventory/low-stock', label: 'nav.lowStock', icon: PackageMinus },
+      // What ran out where it had been in stock, and for how long (ADR-0334).
+      { to: '/inventory/stock-outs', label: 'nav.stockOuts', icon: PackageX },
       // Open to everyone: the person at the shelf finds the goods (ADR-0172 #4).
       { to: '/inventory/expiry', label: 'nav.expiry', icon: CalendarX2 },
       {
