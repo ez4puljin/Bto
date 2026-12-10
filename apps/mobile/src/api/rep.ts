@@ -117,6 +117,7 @@ function productParams(query: ShopQuery) {
     ...(query.supplierIds.length > 0 ? { supplierIds: [...query.supplierIds] } : {}),
     ...(query.inStock ? { inStock: true } : {}),
     ...(query.bonus ? { bonus: true } : {}),
+    ...(query.ownOut ? { ownOut: true } : {}),
     sort: query.sort,
   };
 }

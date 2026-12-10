@@ -30479,6 +30479,15 @@
             }
           },
           {
+            "name": "ownOut",
+            "required": false,
+            "in": "query",
+            "description": "Only products the caller's own STORE warehouses hold none of while the home warehouse has stock free; ignored for a caller without an own warehouse",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "bonus",
             "required": false,
             "in": "query",
@@ -93107,6 +93116,21 @@
           "branchName"
         ]
       },
+      "SalesRepOwnStore": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "SalesRepContext": {
         "type": "object",
         "properties": {
@@ -93141,6 +93165,13 @@
               "type": "string"
             }
           },
+          "ownStores": {
+            "description": "The caller's own location: the active STORE warehouses of their write scope; empty for a rep or the office",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesRepOwnStore"
+            }
+          },
           "appName": {
             "type": "string",
             "nullable": true,
@@ -93158,6 +93189,7 @@
           "defaultStageId",
           "warehouses",
           "branchNames",
+          "ownStores",
           "appName",
           "appColor"
         ]
@@ -94096,6 +94128,11 @@
             "type": "boolean",
             "description": "The staff app does not count the home warehouse (ADR-0173 #1): «Дууссан», an app order refuses it"
           },
+          "ownStock": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units on hand in the caller's own STORE warehouses (a hall's seller); null without one"
+          },
           "basePrice": {
             "type": "string",
             "nullable": true,
@@ -94140,6 +94177,7 @@
           "homeWarehouseId",
           "available",
           "stockBlocked",
+          "ownStock",
           "basePrice",
           "basePriceBefore",
           "dealPrice",
@@ -94219,6 +94257,11 @@
             "type": "boolean",
             "description": "The staff app does not count the home warehouse (ADR-0173 #1): «Дууссан», an app order refuses it"
           },
+          "ownStock": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units on hand in the caller's own STORE warehouses (a hall's seller); null without one"
+          },
           "basePrice": {
             "type": "string",
             "nullable": true,
@@ -94268,6 +94311,7 @@
           "homeWarehouseId",
           "available",
           "stockBlocked",
+          "ownStock",
           "basePrice",
           "basePriceBefore",
           "dealPrice",

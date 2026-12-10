@@ -137,6 +137,16 @@ export function keptProducts(data: KeptData, query: ShopQuery): KeptProduct[] {
     // The last known stock: never a live claim.
     if (query.inStock && (product.stockBlocked || !new Decimal(product.available).gt(0))) continue;
     if (query.bonus && product.deal?.effect !== 'BONUS') continue;
+    // «Заалд дууссан» from the last known stocks: none of the seller's own, free at home.
+    if (
+      query.ownOut &&
+      product.ownStock !== null &&
+      (new Decimal(product.ownStock).gt(0) ||
+        product.stockBlocked ||
+        !new Decimal(product.available).gt(0))
+    ) {
+      continue;
+    }
     let rank = 0;
     if (text !== '') {
       const found = rankOf(index, product, text, terms);
