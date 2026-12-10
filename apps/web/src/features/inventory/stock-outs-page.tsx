@@ -27,6 +27,7 @@ import { formatQty } from '@/lib/money';
 import { problemFromError, unwrap } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { useDebounced } from '@/lib/use-debounced';
+import type { StockMovement } from './api';
 
 type Report =
   paths['/api/v1/reports/stock-outs']['get']['responses'][200]['content']['application/json'];
@@ -242,7 +243,9 @@ function StockOutRow(props: { row: Row; allPlaces: boolean; history: boolean }) 
           {duration}
         </Badge>
       </TableCell>
-      <TableCell>{t(`inventory.movements.docTypes.${row.outDocType}`)}</TableCell>
+      <TableCell>
+        {t(`inventory.movements.docTypes.${row.outDocType as StockMovement['docType']}`)}
+      </TableCell>
       <TableCell className="text-right font-mono">
         {row.minQty === null ? t('common.none') : formatQty(row.minQty)}
       </TableCell>

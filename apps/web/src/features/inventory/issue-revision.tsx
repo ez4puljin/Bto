@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { History, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -289,11 +290,7 @@ export function RevisionHistory({ revisions }: { revisions: readonly IssueRevisi
   );
 }
 
-function changeTexts(
-  t: ReturnType<typeof useTranslation>['t'],
-  change: IssueRevision['changes'][number],
-  index: number,
-) {
+function changeTexts(t: TFunction, change: IssueRevision['changes'][number], index: number) {
   const product = `${change.productName} (${change.productSku})`;
   const item = (suffix: string, text: string) => (
     <li key={`${index}-${suffix}`} className="list-disc">
