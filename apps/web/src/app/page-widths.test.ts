@@ -31,4 +31,8 @@ describe('page widths (ADR-0119, ADR-0158)', () => {
   it('keeps short pages in one centred column, with equal margins', () => {
     expect(PAGE_WIDTHS.reading).toBe('mx-auto max-w-[60rem]');
   });
+
+  it('keeps a record of cards in one centred column on a wide screen (PC review)', () => {
+    expect(PAGE_WIDTHS.record).toBe('mx-auto max-w-[72rem]');
+  });
 });
