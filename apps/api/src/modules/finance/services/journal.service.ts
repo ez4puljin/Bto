@@ -427,7 +427,7 @@ export class JournalService {
       if (line.customerId != null && line.supplierId != null) {
         throw invalid(`lines[${index}].supplierId`, 'oneParty', 'a customer or a supplier');
       }
-      const side = await this.partnerSide(tx, account.role, line);
+      const side = await this.partnerSide(tx, account.role, line, input.lines);
       if (side.customerId !== null) {
         await this.parties.customerPartyInTx(tx, ctx, side.customerId);
         party = await this.parties.customerPartyIn(tx, side.customerId);
@@ -493,16 +493,23 @@ export class JournalService {
     tx: Tx,
     role: string | null,
     line: { customerId?: number | null; supplierId?: number | null },
+    all: readonly { customerId?: number | null; supplierId?: number | null }[],
   ): Promise<{ customerId: number | null; supplierId: number | null }> {
     const customerId = line.customerId ?? null;
     const supplierId = line.supplierId ?? null;
+    // An entry naming both cards of one partner moves an amount between them on purpose (the
+    // accountant's correction of a line booked on the wrong card): it posts as written.
     if (role === 'AP' && customerId !== null) {
       const [link] = await this.customers.partnerLinks([customerId], [], tx);
-      if (link) return { customerId: null, supplierId: link.supplierId };
+      if (link && !all.some((other) => other.supplierId === link.supplierId)) {
+        return { customerId: null, supplierId: link.supplierId };
+      }
     }
     if (role === 'AR' && supplierId !== null) {
       const [link] = await this.customers.partnerLinks([], [supplierId], tx);
-      if (link) return { customerId: link.customerId, supplierId: null };
+      if (link && !all.some((other) => other.customerId === link.customerId)) {
+        return { customerId: link.customerId, supplierId: null };
+      }
     }
     return { customerId, supplierId };
   }
