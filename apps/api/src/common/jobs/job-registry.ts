@@ -56,8 +56,6 @@ declare module './job-catalog' {
     'erkhet.opening': { runId: number };
     /** Nights: the opening tie-out, after the check of 04:40 (ADR-0297). */
     'erkhet.openingNightly': ScheduledPayload;
-    /** Every minute: the new deals of erxes's ticked pipelines as draft orders (ADR-0218 #8). */
-    'erxes.pull': ScheduledPayload;
     /** One read of Erkhet's balances by location through erxes (ADR-0221). */
     'erxes.stockRead': { runId: number };
     /** Nights at 01:30: a month's purchase receipts from e-Barimt's API, when switched on (ADR-0228). */
@@ -135,16 +133,6 @@ const BTO_JOB_QUEUES = {
     deleteAfterSeconds: 7 * 86_400,
   },
   'erkhet.openingNightly': scheduledQueue(),
-  // Every minute, one run at a time. No retry: the next minute reads what this one missed, and a
-  // run not started within ten minutes is dropped.
-  'erxes.pull': {
-    policy: 'exclusive',
-    retryLimit: 0,
-    expireInSeconds: 600,
-    heartbeatSeconds: 60,
-    retentionSeconds: 3_600,
-    deleteAfterSeconds: 86_400,
-  },
   // One job per read (singletonKey = the run id). No retry: a refused call is counted on the run,
   // and a run stopped by a restart is closed INTERRUPTED by the next start (ADR-0221).
   'erxes.stockRead': {
@@ -197,3 +185,10 @@ export const JOB_QUEUES: Readonly<Record<JobName, QueueOptions>> = {
   ...COMMON_JOB_QUEUES,
   ...BTO_JOB_QUEUES,
 };
+
+/**
+ * Scheduled jobs that no longer exist. pg-boss keeps a schedule's row until it is taken off, and
+ * would go on sending a job nobody works every time it is due, so the worker takes these off at
+ * each start. `erxes.pull`: the copy of erxes's deals, stopped on the owner's word (ADR-0324).
+ */
+export const RETIRED_SCHEDULES: readonly string[] = ['erxes.pull'];

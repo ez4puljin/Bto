@@ -491,12 +491,6 @@ describe('nightly jobs', () => {
           missed: 'once',
         },
         {
-          name: 'erxes.pull',
-          cron: '* * * * *',
-          timezone: 'Asia/Ulaanbaatar',
-          missed: 'once',
-        },
-        {
           name: 'facility.purgePhotos',
           cron: '40 3 * * *',
           timezone: 'Asia/Ulaanbaatar',
