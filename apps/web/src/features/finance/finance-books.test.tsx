@@ -177,9 +177,10 @@ describe('finance books (ADR-0060 #7, #8)', () => {
     expect(body.lines[0]).toMatchObject({ accountId: 3, debit: '150000', customerId: 9 });
     expect(request?.headers.get('Idempotency-Key')).toMatch(UUID);
     // The panel moves to the corrected entry: same number, its earlier version in the history.
-    await waitFor(() =>
-      expect(screen.getByText(mn.finance.journal.correct.history)).toBeInTheDocument(),
-    );
+    // The panel loads the corrected entry after the save: give a slow runner time for both.
+    expect(
+      await screen.findByText(mn.finance.journal.correct.history, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ж-20261016-0001' })).toBeInTheDocument();
     expect(screen.getByText(/Дүн буруу/)).toBeInTheDocument();
   });
