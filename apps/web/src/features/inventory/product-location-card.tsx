@@ -51,6 +51,7 @@ export function ProductLocationCard({
   const mutations = useInventoryMutations();
   const action = useAction();
   const [editing, setEditing] = useState(false);
+  const [editingLevels, setEditingLevels] = useState(false);
   const rows = locations.data ?? [];
   const home = rows.find((row) => row.isHome);
   const placed = rows.filter((row) => row.defaultBinId !== null || row.minQty || row.maxQty);
@@ -118,7 +119,14 @@ export function ProductLocationCard({
         </div>
         {levelRows.length > 0 ? (
           <div className="flex flex-col gap-1">
-            <span className="font-medium">{t('inventory.location.levelsTitle')}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">{t('inventory.location.levelsTitle')}</span>
+              {canLocate ? (
+                <Button size="sm" variant="outline" onClick={() => setEditingLevels(true)}>
+                  {t('inventory.location.levelsEdit')}
+                </Button>
+              ) : null}
+            </div>
             <ul className="flex flex-col divide-y">
               {levelRows.map((entry) => {
                 const level = levelOf(entry.warehouseId);
@@ -177,10 +185,155 @@ export function ProductLocationCard({
           ))}
         </ul>
       </CardContent>
+      {editingLevels ? (
+        <LevelsDialog
+          productId={productId}
+          locations={rows}
+          entries={levelRows}
+          unit={unit}
+          onClose={() => setEditingLevels(false)}
+        />
+      ) : null}
       {editing ? (
         <LocationDialog productId={productId} locations={rows} onClose={() => setEditing(false)} />
       ) : null}
     </Card>
+  );
+}
+
+type LevelEntry = { warehouseId: number; kind: 'HOME' | 'STORE' };
+
+/**
+ * The home's and every hall's minimum and maximum in one form (ADR-0330, owner 2026-12-11): an
+ * empty minimum orders nothing; the home's levels follow the product when its home changes.
+ */
+function LevelsDialog(props: {
+  productId: number;
+  locations: readonly ProductLocation[];
+  entries: readonly LevelEntry[];
+  unit: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const warehouseName = useWarehouseName();
+  const mutations = useInventoryMutations();
+  const action = useAction();
+  const [values, setValues] = useState(() =>
+    props.entries.map((entry) => {
+      const row = props.locations.find((location) => location.warehouseId === entry.warehouseId);
+      return { ...entry, minQty: row?.minQty ?? '', maxQty: row?.maxQty ?? '' };
+    }),
+  );
+  const valid = values.every((value) =>
+    [value.minQty, value.maxQty].every((qty) => !qty.trim() || isQty(qty.trim())),
+  );
+  const change = (warehouseId: number, field: 'minQty' | 'maxQty', value: string) =>
+    setValues((current) =>
+      current.map((entry) =>
+        entry.warehouseId === warehouseId ? { ...entry, [field]: value } : entry,
+      ),
+    );
+  const save = () =>
+    void action.run(async () => {
+      await mutations.setLevels.mutateAsync({
+        productId: props.productId,
+        levels: values.map((value) => ({
+          warehouseId: value.warehouseId,
+          minQty: value.minQty.trim() || null,
+          maxQty: value.maxQty.trim() || null,
+        })),
+      });
+      props.onClose();
+    });
+
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : props.onClose())}>
+      <DialogContent closeLabel={t('common.close')} size="md">
+        <form
+          className="space-y-4"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (valid && !mutations.setLevels.isPending) save();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('inventory.location.levelsTitle')}</DialogTitle>
+          </DialogHeader>
+          <ProblemAlert problem={action.problem} />
+          <div className="grid grid-cols-[minmax(0,1fr)_7rem_7rem] items-center gap-x-3 gap-y-2">
+            <span />
+            <span className="text-xs font-medium text-muted-foreground">
+              {t('inventory.location.min')}
+            </span>
+            <span className="text-xs font-medium text-muted-foreground">
+              {t('inventory.location.max')}
+            </span>
+            {values.map((value, index) => (
+              <LevelInputs
+                key={value.warehouseId}
+                autoFocus={index === 0}
+                name={warehouseName(value.warehouseId)}
+                kind={t(`inventory.location.levelKind.${value.kind}`)}
+                unit={props.unit}
+                id={`level-${value.warehouseId}`}
+                minQty={value.minQty}
+                maxQty={value.maxQty}
+                onMin={(qty) => change(value.warehouseId, 'minQty', qty)}
+                onMax={(qty) => change(value.warehouseId, 'maxQty', qty)}
+              />
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{t('inventory.location.levelsFormHint')}</p>
+          <DialogFormFooter
+            pending={mutations.setLevels.isPending}
+            disabled={!valid}
+            onCancel={props.onClose}
+          />
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function LevelInputs(props: {
+  id: string;
+  name: string;
+  kind: string;
+  unit: string;
+  autoFocus: boolean;
+  minQty: string;
+  maxQty: string;
+  onMin: (value: string) => void;
+  onMax: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Label htmlFor={`${props.id}-min`} className="flex min-w-0 flex-col items-start gap-0">
+        <span className="truncate">{props.name}</span>
+        <span className="text-xs font-normal text-muted-foreground">
+          {props.unit ? `${props.kind} · ${props.unit}` : props.kind}
+        </span>
+      </Label>
+      <Input
+        id={`${props.id}-min`}
+        inputMode="decimal"
+        className="font-mono"
+        autoFocus={props.autoFocus}
+        placeholder={t('inventory.location.noMin')}
+        value={props.minQty}
+        onChange={(event) => props.onMin(event.target.value)}
+      />
+      <Input
+        id={`${props.id}-max`}
+        aria-label={`${props.name} ${t('inventory.location.max')}`}
+        inputMode="decimal"
+        className="font-mono"
+        value={props.maxQty}
+        onChange={(event) => props.onMax(event.target.value)}
+      />
+    </>
   );
 }
 

@@ -299,3 +299,5 @@ Unit (Jest): `services/product-ai.spec.ts` (the answer as form values: ids outsi
 - Changed 2026-12-10 (ADR-0316, owner): a reservation is the line's WHOLE quantity whatever the stock (`reserved` may stand above `sellable_on_hand`; a zero `warehouse_stock` row is written for a product never received in the warehouse); the answer's `reserved` / `backordered` split still says what the free stock covered at that moment, as information for the order line, and nothing reserves less than was ordered.
 - Cost-of-goods / variance report from `stock_valuation_adjustments`: delivery 10.
 - Lots and FEFO (ADR-0019): later, unscheduled.
+
+**Levels in one form and the home's levels following the home (ADR-0330 #6–#7, 2026-12-11).** `PUT /product-locations/levels` writes one product's home and hall levels in one transaction; `ProductLocationsService.carryHomeLevelsInTx` runs inside every home change (`setHomeInTx`, `setHomeMany`, `setManyInTx`) and moves the old home's min/max onto the new home row, clearing the old one (audit `carriedWithHome`).

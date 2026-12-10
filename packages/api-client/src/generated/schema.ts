@@ -2328,6 +2328,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product-locations/levels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The home's and the halls' minimum and maximum of one product in one save (ADR-0330). */
+        put: operations["ProductLocations_setLevels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product-locations/bulk/home": {
         parameters: {
             query?: never;
@@ -18913,6 +18930,17 @@ export interface components {
             minQty?: string | null;
             /** @description Base units */
             maxQty?: string | null;
+        };
+        ProductLevelInput: {
+            warehouseId: number;
+            /** @description Base units; null clears it */
+            minQty: string | null;
+            /** @description Base units; null clears it */
+            maxQty: string | null;
+        };
+        ProductLevelsRequest: {
+            productId: number;
+            levels: components["schemas"]["ProductLevelInput"][];
         };
         BulkHomeRequest: {
             /** @description 1–500 products, no repeats */
@@ -42426,6 +42454,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductLocation"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ProductLocations_setLevels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductLevelsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductLocationList"];
                 };
             };
             /** @description RFC 9457 problem details */
