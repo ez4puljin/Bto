@@ -24905,6 +24905,10 @@ export interface components {
             branchId: number;
             branchName: string;
         };
+        SalesRepOwnStore: {
+            id: number;
+            name: string;
+        };
         SalesRepContext: {
             /**
              * Format: date
@@ -24919,6 +24923,8 @@ export interface components {
             warehouses: components["schemas"]["SalesRepWarehouse"][];
             /** @description The branches of the rep's write scope; empty when the rep is not scoped */
             branchNames: string[];
+            /** @description The caller's own location: the active STORE warehouses of their write scope; empty for a rep or the office */
+            ownStores: components["schemas"]["SalesRepOwnStore"][];
             /** @description The name the office set for the app (ADR-0127 #4) */
             appName: string | null;
             /** @description #RRGGBB the office set for the app */
@@ -25200,6 +25206,8 @@ export interface components {
             available: string;
             /** @description The staff app does not count the home warehouse (ADR-0173 #1): «Дууссан», an app order refuses it */
             stockBlocked: boolean;
+            /** @description Base units on hand in the caller's own STORE warehouses (a hall's seller); null without one */
+            ownStock: string | null;
             /** @description MNT, one base unit in whole packs (the warehouse price); null without terms */
             basePrice: string | null;
             /** @description The base price on `priceBefore`; null without it */
@@ -25234,6 +25242,8 @@ export interface components {
             available: string;
             /** @description The staff app does not count the home warehouse (ADR-0173 #1): «Дууссан», an app order refuses it */
             stockBlocked: boolean;
+            /** @description Base units on hand in the caller's own STORE warehouses (a hall's seller); null without one */
+            ownStock: string | null;
             /** @description MNT, one base unit in whole packs (the warehouse price); null without terms */
             basePrice: string | null;
             /** @description The base price on `priceBefore`; null without it */
@@ -54825,6 +54835,8 @@ export interface operations {
                 supplierIds?: number[];
                 /** @description Only products with stock free in their home warehouse */
                 inStock?: boolean;
+                /** @description Only products the caller's own STORE warehouses hold none of while the home warehouse has stock free; ignored for a caller without an own warehouse */
+                ownOut?: boolean;
                 /** @description «Бонустай бараа» (ADR-0217): only products an N+M program marks today for the staff app */
                 bonus?: boolean;
                 /** @description NEW when left out: the latest to become sale-ready first */

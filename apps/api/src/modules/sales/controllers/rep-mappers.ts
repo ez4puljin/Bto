@@ -23,6 +23,7 @@ export function toRepProductDto(product: RepShopProduct): SalesRepProductDto {
     homeWarehouseId: product.homeWarehouseId,
     available: product.available.toString(),
     stockBlocked: product.stockBlocked,
+    ownStock: product.ownOnHand === null ? null : product.ownOnHand.toString(),
     basePrice: repMoney(product.basePrice),
     basePriceBefore: repMoney(product.basePriceBefore),
     dealPrice: repMoney(product.dealPrice),

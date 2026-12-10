@@ -55,6 +55,7 @@ const product = (id: number, extra: Partial<KeptProduct> = {}): KeptProduct => (
   homeWarehouseId: 1,
   available: '10',
   stockBlocked: false,
+  ownStock: null,
   basePrice: '1000',
   basePriceBefore: null,
   dealPrice: null,
@@ -96,6 +97,7 @@ const CONTEXT = {
   defaultStageId: null,
   warehouses: [],
   branchNames: [],
+  ownStores: [],
   appName: null,
   appColor: null,
 };

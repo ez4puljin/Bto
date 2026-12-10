@@ -1,4 +1,4 @@
-import { Gift, Package, Truck, Warehouse } from 'lucide-react-native';
+import { Gift, Package, Store, Truck, Warehouse } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -54,6 +54,8 @@ export function FilterSheet({
   const count = useProductCount({ ...draft, q }, visible);
   const top = useMemo(() => topCategories(categories.data ?? []), [categories.data]);
   const warehouses = context.data?.warehouses ?? [];
+  // «Заалд дууссан» is a hall seller's: only who has an own location sees it.
+  const hasOwn = (context.data?.ownStores ?? []).length > 0;
   const branches = [...new Set(warehouses.map((warehouse) => warehouse.branchName))];
   const total = count.data;
 
@@ -196,6 +198,23 @@ export function FilterSheet({
                 />
               }
             />
+            {hasOwn ? (
+              <Row
+                icon={
+                  <IconTile color={colors.tint.orange}>
+                    <Store size={17} color={colors.primaryForeground} />
+                  </IconTile>
+                }
+                title={t('mobile.filter.ownOut')}
+                right={
+                  <Toggle
+                    value={draft.ownOut === true}
+                    onChange={(ownOut) => setDraft({ ...draft, ownOut })}
+                    label={t('mobile.filter.ownOut')}
+                  />
+                }
+              />
+            ) : null}
           </Group>
         </ScrollView>
       </Sheet>

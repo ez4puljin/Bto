@@ -86,6 +86,12 @@ export class SalesRepWarehouseDto {
   @ApiProperty() branchName: string;
 }
 
+@ApiSchema({ name: 'SalesRepOwnStore' })
+export class SalesRepOwnStoreDto {
+  @ApiProperty() id: number;
+  @ApiProperty() name: string;
+}
+
 @ApiSchema({ name: 'SalesRepContext' })
 export class SalesRepContextDto {
   @ApiProperty({ format: 'date', description: "The server's business date (Ulaanbaatar)" })
@@ -104,6 +110,12 @@ export class SalesRepContextDto {
     description: "The branches of the rep's write scope; empty when the rep is not scoped",
   })
   branchNames: string[];
+  @ApiProperty({
+    type: [SalesRepOwnStoreDto],
+    description:
+      "The caller's own location: the active STORE warehouses of their write scope; empty for a rep or the office",
+  })
+  ownStores: SalesRepOwnStoreDto[];
   @ApiProperty({
     type: String,
     nullable: true,
@@ -377,6 +389,15 @@ export class SalesRepProductQueryDto extends PageQueryDto {
 
   @ApiPropertyOptional({
     description:
+      "Only products the caller's own STORE warehouses hold none of while the home warehouse has stock free; ignored for a caller without an own warehouse",
+  })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  ownOut?: boolean;
+
+  @ApiPropertyOptional({
+    description:
       '«Бонустай бараа» (ADR-0217): only products an N+M program marks today for the staff app',
   })
   @IsOptional()
@@ -503,6 +524,13 @@ export class SalesRepProductDto {
       'The staff app does not count the home warehouse (ADR-0173 #1): «Дууссан», an app order refuses it',
   })
   stockBlocked: boolean;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Base units on hand in the caller's own STORE warehouses (a hall's seller); null without one",
+  })
+  ownStock: string | null;
   @ApiProperty({
     type: String,
     nullable: true,

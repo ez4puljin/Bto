@@ -492,4 +492,45 @@ describe('sales rep shop filters', () => {
     expect(context.branchNames).toEqual([]);
     expect((await repApi(app, scopedRep).context()).branchNames).toEqual(['Зүмбэрийн салбар']);
   });
+
+  it('shows a hall seller their own stock beside the home warehouse’s, and what the hall is out of', async () => {
+    // A hall of w1's branch; its seller is scoped to it (owner 2026-12-10).
+    const hall = (
+      await http()
+        .post('/api/v1/warehouses')
+        .set(bearer(admin))
+        .send({ code: 'ZFH', name: 'Зүмбэрийн заал', kind: 'STORE', branchId: w1.branchId })
+        .expect(201)
+    ).body as { id: number };
+    const floor = (await inventoryApi(app, admin).bin(hall.id, 'H-01-01')).id;
+    await stock(hall.id, floor, cola, '4');
+    const seller = (
+      await login(app, await seedUser(app, { roles: ['SALES_REP'], warehouseIds: [hall.id] }))
+    ).accessToken;
+
+    const own = (await http().get('/api/v1/sales-rep/context').set(bearer(seller)).expect(200))
+      .body as { ownStores: { id: number; name: string }[] };
+    expect(own.ownStores).toEqual([{ id: hall.id, name: 'Зүмбэрийн заал' }]);
+
+    const page = await repApi(app, seller).productPage({ ...Q, limit: 50 });
+    const stockOf = Object.fromEntries(
+      page.data.map((row) => [row.id, [row.available, row.ownStock]]),
+    );
+    // The home warehouse's free stock is as every rep sees it; the hall's own is beside it.
+    expect(stockOf[cola.id]).toEqual(['30', '4']);
+    expect(stockOf[flour.id]).toEqual(['5', '0']);
+    expect(stockOf[water.id]).toEqual(['0', '0']);
+
+    // «Заалд дууссан»: free at home and none in the hall. The cola is in the hall, the water's
+    // six are reserved, the juice and the unpriced one hold nothing anywhere.
+    expect(await repApi(app, seller).allIds({ ...Q, ownOut: 'true' }, 50)).toEqual([flour.id]);
+
+    // A rep without a hall has no own stock, and the filter narrows nothing for them.
+    const plain = await repApi(app, rep).productPage({ ...Q, ownOut: 'true', limit: 50 });
+    expect(plain.total).toBe(5);
+    expect(plain.data.every((row) => row.ownStock === null)).toBe(true);
+    const context = (await http().get('/api/v1/sales-rep/context').set(bearer(rep)).expect(200))
+      .body as { ownStores: unknown[] };
+    expect(context.ownStores).toEqual([]);
+  });
 });

@@ -747,6 +747,26 @@ export class StockQueryService {
     return result.rows.map((row) => Number.parseInt(row.product_id, 10));
   }
 
+  /**
+   * The products holding stock (on hand above zero, lots summed) in any of these warehouses,
+   * ascending: what a hall's seller already has on the floor (the rep shop's «own location»
+   * filter, owner 2026-12-10). No warehouse holds nothing.
+   */
+  async productIdsHeldIn(
+    warehouseIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<number[]> {
+    if (warehouseIds.length === 0) return [];
+    const result = await executor.execute<{ product_id: string }>(sql`
+      SELECT ws.product_id::text AS product_id
+        FROM warehouse_stock ws
+       WHERE ${idIn(sql`ws.warehouse_id`, warehouseIds)}
+       GROUP BY ws.product_id
+      HAVING sum(ws.on_hand) > 0
+       ORDER BY ws.product_id`);
+    return result.rows.map((row) => Number.parseInt(row.product_id, 10));
+  }
+
   /** Warehouse balances per product, lots summed; the value is Σ on hand × average per row. */
   private async balances(
     productIds: readonly number[],

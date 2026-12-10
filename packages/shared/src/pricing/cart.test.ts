@@ -329,19 +329,65 @@ describe('the product’s programs on parts', () => {
     ]);
   });
 
-  it('takes tugriks per unit only off the parts in that unit', () => {
+  it('takes a pack program only off the parts in that pack', () => {
+    const offBoxes = program({
+      id: 1,
+      scope: 'PRODUCT',
+      effect: 'AMOUNT',
+      productId: COLA,
+      productUnitId: colaBox.unitId,
+      steps: steps([0, 500]),
+    });
+    const result = resolveQuote([line(COLA, colaPcs, 25)], context([offBoxes]));
+    expect(partsOf(result, 0)).toEqual([
+      '1×12 WAREHOUSE 20000→19500 = 19500',
+      '5×11 LOOSE 1150→1150 = 5750',
+    ]);
+  });
+
+  // ADR-0322 (owner 2026-12-10): «үндсэн үнэ 30% хямдарч үнэ өөрчлөгдөх ёстой».
+  it('takes a base unit’s percentage off every part, the whole packs too', () => {
+    const thirtyPercent = program({
+      id: 1,
+      scope: 'PRODUCT',
+      effect: 'PERCENT',
+      productId: COLA,
+      productUnitId: colaPcs.unitId,
+      steps: steps([0, 30]),
+    });
+    const result = resolveQuote([line(COLA, colaPcs, 25)], context([thirtyPercent]));
+    expect(partsOf(result, 0)).toEqual([
+      '1×12 WAREHOUSE 20000→14000 = 14000',
+      '5×11 LOOSE 1150→805 = 4025',
+    ]);
+    const boxes = resolveQuote([line(COLA, colaBox, 2)], context([thirtyPercent]));
+    expect(partsOf(boxes, 0)).toEqual(['2×12 WAREHOUSE 20000→14000 = 28000']);
+  });
+
+  it('takes a base unit’s tugriks and new price per base unit off every part', () => {
     const offPieces = program({
       id: 1,
       scope: 'PRODUCT',
       effect: 'AMOUNT',
       productId: COLA,
       productUnitId: colaPcs.unitId,
-      steps: steps([0, 500]),
+      steps: steps([0, 100]),
     });
-    const result = resolveQuote([line(COLA, colaPcs, 25)], context([offPieces]));
-    expect(partsOf(result, 0)).toEqual([
-      '1×12 WAREHOUSE 20000→20000 = 20000',
-      '5×11 LOOSE 1150→650 = 3250',
+    expect(partsOf(resolveQuote([line(COLA, colaPcs, 25)], context([offPieces])), 0)).toEqual([
+      '1×12 WAREHOUSE 20000→18000 = 18000',
+      '5×11 LOOSE 1150→1050 = 5250',
+    ]);
+    const piecePrice = program({
+      id: 2,
+      scope: 'PRODUCT',
+      effect: 'PRICE',
+      productId: COLA,
+      productUnitId: colaPcs.unitId,
+      steps: steps([0, 900]),
+    });
+    expect(partsOf(resolveQuote([line(COLA, colaPcs, 25)], context([piecePrice])), 0)).toEqual([
+      '1×12 WAREHOUSE 20000→18000 = 18000',
+      '5×11 LOOSE 1150→900 = 4500',
     ]);
   });
 });

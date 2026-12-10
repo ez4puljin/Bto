@@ -20,7 +20,7 @@ import {
   ProductQueryService,
   UnitConversionService,
 } from '../../catalog';
-import { type AuthContext, actorUserId } from '../../identity';
+import { type AuthContext, actorUserId, OrgService } from '../../identity';
 import { ProductLocationsService, StockQueryService } from '../../inventory';
 import { CustomersService, ProductSuppliersService } from '../../partners';
 import {
@@ -43,10 +43,14 @@ import { StaffAppAssortmentsService } from './staff-app-assortments.service';
  * settings name (ADR-0164). Required on every read, so none can forget it. `countedWarehouseIds`
  * is the app's stock setting (ADR-0173 #1): a product whose home warehouse is not among them shows
  * nothing available and cannot be ordered from the app; null or empty counts every warehouse.
+ * `ownWarehouseIds` are the STORE warehouses of a staff member's own write scope (a hall's seller
+ * ordering for their hall, owner 2026-12-10): the shop shows what they hold beside the home
+ * warehouse's stock; null or absent for who has none (a rep, the office, «Bto300»).
  */
 export interface ShopScope {
   segmentIds: readonly number[] | null;
   countedWarehouseIds: readonly number[] | null;
+  ownWarehouseIds?: readonly number[] | null;
 }
 
 /** An app's stock setting as a scope holds it: null when it counts every warehouse. */
@@ -93,6 +97,11 @@ export interface RepProduct {
    * refused by the app's order (409 PRODUCT_OUT_OF_APP_STOCK).
    */
   stockBlocked: boolean;
+  /**
+   * Base units on hand in the caller's own STORE warehouses, summed (owner 2026-12-10); null for
+   * a caller without one.
+   */
+  ownOnHand: Decimal | null;
   /** The home warehouse's minimum level (ADR-0039); null when none is set. */
   minLevel: Decimal | null;
   /** Base units of one whole pack, the unit the warehouse price is set in; null without one. */
@@ -140,6 +149,11 @@ export interface RepProductQuery {
   supplierIds?: readonly number[];
   /** Only products with stock free in their home warehouse. */
   inStock?: boolean;
+  /**
+   * Only products the caller's own STORE warehouses hold none of while the home warehouse has
+   * stock free (owner 2026-12-10); nothing narrows for a caller without an own warehouse.
+   */
+  ownOut?: boolean;
   /** Only these products (the customer app's favourites, ADR-0079 #4). */
   onlyIds?: readonly number[];
   /** Only products with a home warehouse (the customer app's shop, ADR-0079 #4). */
@@ -255,6 +269,7 @@ export class SalesRepShopService {
     private readonly staffAssortments: StaffAppAssortmentsService,
     private readonly units: UnitConversionService,
     private readonly pipelines: SalesPipelinesService,
+    private readonly org: OrgService,
   ) {}
 
   /** «Bto300»'s shop: the one segment of «Апп → Бараа», or everything (ADR-0127 #1). */
@@ -273,7 +288,20 @@ export class SalesRepShopService {
     return {
       segmentIds: userId === null ? null : await this.staffAssortments.segmentIdsOf(userId),
       countedWarehouseIds: counted((await this.settings.stockWarehouses()).STAFF),
+      ownWarehouseIds: (await this.ownStores(ctx)).map((store) => store.id),
     };
+  }
+
+  /**
+   * The caller's own location (owner 2026-12-10): the active STORE warehouses of their write
+   * scope. Nobody unscoped has one: the office and the admin write everywhere.
+   */
+  async ownStores(ctx: AuthContext): Promise<{ id: number; name: string }[]> {
+    const writable = ctx.writableWarehouseIds;
+    if (writable === null) return [];
+    return (await this.org.listWarehouses({ kind: 'STORE' }))
+      .filter((warehouse) => warehouse.status === 'ACTIVE' && writable.has(warehouse.id))
+      .map((warehouse) => ({ id: warehouse.id, name: warehouse.name }));
   }
 
   /** The WHOLESALE programs in force on `today` and the products they mark (one read per request). */
@@ -325,10 +353,16 @@ export class SalesRepShopService {
   ): Promise<{ data: RepProduct[]; nextCursor: string | null; total: number | null }> {
     const today = businessDate();
     const where = shopWhere(query);
-    const inStock = query.inStock
-      ? await this.stock.productIdsAvailableAtHome(undefined, scope.countedWarehouseIds)
-      : undefined;
-    const onlyIds = common([query.onlyIds, inStock, await this.scopeIds(scope)]);
+    const own = scope.ownWarehouseIds ?? [];
+    const ownOut = query.ownOut === true && own.length > 0;
+    const inStock =
+      query.inStock || ownOut
+        ? await this.stock.productIdsAvailableAtHome(undefined, scope.countedWarehouseIds)
+        : undefined;
+    // «Заалд дууссан»: free at home, none on the caller's own floor.
+    const held = ownOut ? new Set(await this.stock.productIdsHeldIn(own)) : null;
+    const wanted = inStock && held ? inStock.filter((id) => !held.has(id)) : inStock;
+    const onlyIds = common([query.onlyIds, wanted, await this.scopeIds(scope)]);
     const base: ProductListQuery = {
       ...(query.q ? { q: query.q } : {}),
       status: 'ACTIVE',
@@ -641,6 +675,8 @@ export class SalesRepShopService {
         .filter((location) => location.isHome)
         .map((location) => [location.productId, location.minQty]),
     );
+    const ownIds = new Set(scope.ownWarehouseIds ?? []);
+    const balances = ownIds.size > 0 ? await this.stock.balancesOf(ids) : null;
     const newSince = Date.now() - NEW_PRODUCT_DAYS * DAY_MS;
     return rows.map((row) => {
       const own = info.get(row.id);
@@ -663,6 +699,12 @@ export class SalesRepShopService {
         homeWarehouseId,
         available: stockBlocked ? new Decimal(0) : (own?.available ?? new Decimal(0)),
         stockBlocked,
+        ownOnHand:
+          balances === null
+            ? null
+            : (balances.get(row.id) ?? [])
+                .filter((balance) => ownIds.has(balance.warehouseId))
+                .reduce((sum, balance) => sum.plus(balance.onHand), new Decimal(0)),
         minLevel: minLevels.get(row.id) ?? null,
         packBase: packBaseOf(row, terms.get(row.id)?.wholeUomId ?? null),
         basePrice: priced?.locationPrice ?? priced?.basePrice ?? null,

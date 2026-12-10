@@ -36,20 +36,43 @@ function packTextOf(
 export function useStockLine() {
   const { t } = useTranslation();
   const words = useUnitWords();
-  return (product: RepProduct): { text: string; count: string; out: boolean } => {
+  return (
+    product: RepProduct,
+  ): { text: string; count: string; out: boolean; own: string | null } => {
+    // A hall's seller sees two stocks (owner 2026-12-10): the home warehouse's and their own.
+    const ownStock = product.ownStock ?? null;
+    const baseUnit = baseUnitOf(product.units);
+    const own =
+      ownStock === null
+        ? null
+        : t('mobile.shop.cardOwn', {
+            n: formatQty(ownStock),
+            unit: baseUnit ? words(baseUnit).short : '',
+          }).trim();
+    const home = (count: string) => (own === null ? count : t('mobile.shop.cardHome', { count }));
     if (!product.sellable) {
-      return { text: t('mobile.shop.notSellable'), count: t('mobile.shop.cardBlocked'), out: true };
+      return {
+        text: t('mobile.shop.notSellable'),
+        count: t('mobile.shop.cardBlocked'),
+        out: true,
+        own,
+      };
     }
     // A home warehouse the staff app does not count reads «Дууссан» (ADR-0173 #1).
     if (product.stockBlocked || new Decimal(product.available).lte(0)) {
-      return { text: t('mobile.shop.outOfStock'), count: t('mobile.shop.cardOut'), out: true };
+      return {
+        text: t('mobile.shop.outOfStock'),
+        count: home(t('mobile.shop.cardOut')),
+        out: true,
+        own,
+      };
     }
     const n = formatQty(product.available);
     const stock = t('mobile.shop.stock', { n });
     const base = baseUnitOf(product.units);
     const count = base ? t('mobile.shop.cardStock', { n, unit: words(base).short }) : stock;
     const pack = packTextOf(product.units, words, t);
-    return { text: pack ? `${stock} · ${pack}` : stock, count, out: false };
+    return { text: pack ? `${stock} · ${pack}` : stock, count: home(count), out: false, own };
   };
 }
 
@@ -150,6 +173,7 @@ export function ProductCard({
       noPrice={t('mobile.shop.noPrice')}
       stock={{
         text: stock.count,
+        sub: stock.own,
         dot: stock.out ? colors.destructive : colors.success,
         color: stock.out ? colors.destructive : colors.success,
       }}
