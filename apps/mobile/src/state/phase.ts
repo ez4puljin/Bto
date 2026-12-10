@@ -82,6 +82,13 @@ export function mayLoad(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(LOAD_RIGHT);
 }
 
+/** Who reads the office's boards (owner 2026-12-10): «Захиалгын шат» moves a card a stage on. */
+export const BOARD_RIGHT = 'sales.orders.read';
+
+export function mayMoveStages(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes(BOARD_RIGHT);
+}
+
 /** Who may register products (ADR-0199): «Бараа нэмэх» is theirs. */
 export function mayRegisterProducts(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(PRODUCT_REGISTER_RIGHT);
