@@ -103,7 +103,7 @@ export default function PickingBatchScreen() {
     if (typed === undefined) uncounted += 1;
     const bin = shelfOf(product.productId);
     if (!bin) missingBins += 1;
-    return { lineId: share.lineId, qty: typed ?? share.qtyApproved, binId: bin?.id ?? 0 };
+    return { lineId: share.lineId, qty: typed ?? share.qtyBase, binId: bin?.id ?? 0 };
   });
   const counted = products.filter((product) =>
     product.shares.every((share) => share.qtyPicked !== null || counts[share.lineId] !== undefined),

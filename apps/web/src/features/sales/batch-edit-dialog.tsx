@@ -142,7 +142,7 @@ function WarehouseEditor({
         .map(({ product, open }) => [
           product.productId,
           // Plain digits in the field: a grouped «1,200» was read back as 1.2 (owner 2026-12-07).
-          open.reduce((sum, share) => sum.plus(share.qtyApproved), new Decimal(0)).toFixed(),
+          open.reduce((sum, share) => sum.plus(share.qtyBase), new Decimal(0)).toFixed(),
         ]),
     ),
   );
