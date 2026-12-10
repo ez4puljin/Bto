@@ -411,6 +411,13 @@ export class SalesOrderCardDto {
   picks: SalesOrderCardPickDto[];
   @ApiProperty({ type: SalesOrderCardExcludedDto }) excluded: SalesOrderCardExcludedDto;
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The total at the prepared quantities, what the sale bills; null while no counted line differs from its order (owner 2026-12-10)',
+  })
+  preparedTotal: string | null;
+  @ApiProperty({
     type: SalesOrderLoadingDto,
     nullable: true,
     description: 'Who loaded the order onto a truck and when (ADR-0179)',
