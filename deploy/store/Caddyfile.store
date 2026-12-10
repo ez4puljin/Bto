@@ -22,7 +22,9 @@
 }
 
 :80 {
-	# The outside name (ADR-0189). Unset, the name is one no request carries.
+	# The outside names (ADR-0189, ADR-0329): the first one (app.puljika.site) and the company's own
+	# (app.bto.mn for the office, orgil.bto.mn for the stores' app, staff.bto.mn for the staff app).
+	# Unset, a name is one no request carries.
 	# Only callers Cloudflare places in an allowed country are answered: the header is Cloudflare's
 	# (`CF-IPCountry`, two letters; XX unknown, T1 Tor), a list is written MN|KR. A request without
 	# the header did not come through Cloudflare and is refused too.
@@ -30,7 +32,7 @@
 	# and data deletion page when the app is published. The webhook trusts nothing but the app
 	# secret's signature; the page is static. Nothing else is answered outside the countries.
 	@outsideForeign {
-		host {$STORE_PUBLIC_HOST:outside.invalid}
+		host {$STORE_PUBLIC_HOST:outside.invalid} {$STORE_PUBLIC_HOST_WEB:outside-web.invalid} {$STORE_PUBLIC_HOST_ORGIL:outside-orgil.invalid} {$STORE_PUBLIC_HOST_STAFF:outside-staff.invalid}
 		not header_regexp CF-IPCountry ^({$STORE_PUBLIC_COUNTRIES:MN})$
 		not path /api/v1/facebook/webhook /privacy.html
 	}
@@ -40,11 +42,29 @@
 
 	# Plain HTTP at Cloudflare's edge is sent to HTTPS: the web's sign-in cookie is `Secure` there.
 	@outsideHttp {
-		host {$STORE_PUBLIC_HOST:outside.invalid}
+		host {$STORE_PUBLIC_HOST:outside.invalid} {$STORE_PUBLIC_HOST_WEB:outside-web.invalid} {$STORE_PUBLIC_HOST_ORGIL:outside-orgil.invalid} {$STORE_PUBLIC_HOST_STAFF:outside-staff.invalid}
 		header X-Forwarded-Proto http
 	}
 	handle @outsideHttp {
 		redir https://{host}{uri} 308
+	}
+
+	# ADR-0329: the stores' app and the staff app have names of their own. Under them every page
+	# that is not the app's goes to the app, so the bare name opens it; /api, /health and the
+	# privacy page answer as under any name.
+	@orgilHostPage {
+		host {$STORE_PUBLIC_HOST_ORGIL:outside-orgil.invalid}
+		not path /orgil/* /api/* /health /health/* /privacy.html
+	}
+	handle @orgilHostPage {
+		redir * /orgil/ 302
+	}
+	@staffHostPage {
+		host {$STORE_PUBLIC_HOST_STAFF:outside-staff.invalid}
+		not path /m/* /api/* /health /health/* /privacy.html
+	}
+	handle @staffHostPage {
+		redir * /m/ 302
 	}
 
 	# The apps' live stock streams (ADR-0173 #4, text/event-stream) and the chat's (ADR-0224 #7) are
