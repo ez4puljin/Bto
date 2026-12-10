@@ -296,28 +296,29 @@ describe('bulk product edits', () => {
     const applied = (await bulk('product-locations/bulk/home', body)).body;
     expect(applied).toEqual(dry);
     expect(await homesOf()).toEqual([
-      // Stock stays in BK1: the old shelf and minimum stay with it.
+      // Stock stays in BK1: the old shelf stays with it; the home's minimum moves to the new
+      // home (ADR-0330 #7).
       {
         product_id: String(cola.id),
         warehouse_id: String(wh1.id),
         is_home: false,
         default_bin_id: String(shelf.id),
-        min_qty: '5.000',
+        min_qty: null,
       },
       {
         product_id: String(cola.id),
         warehouse_id: String(wh2.id),
         is_home: true,
         default_bin_id: null,
-        min_qty: null,
+        min_qty: '5.000',
       },
-      // Nothing left in BK1: its row goes.
+      // Nothing left in BK1: its row goes, its minimum moved with the home.
       {
         product_id: String(still.id),
         warehouse_id: String(wh2.id),
         is_home: true,
         default_bin_id: null,
-        min_qty: null,
+        min_qty: '5.000',
       },
       {
         product_id: String(rice.id),

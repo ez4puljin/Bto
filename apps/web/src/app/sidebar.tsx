@@ -3,7 +3,7 @@ import { Collapsible } from 'radix-ui';
 import { type Ref, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, useLocation } from 'react-router';
-import { useAuthState } from '@/app/auth-context';
+import { useAuthState, useIsAdmin } from '@/app/auth-context';
 import { type NavGroup, navTrail, visibleModules } from '@/app/nav-items';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -36,7 +36,11 @@ export function Sidebar(props: {
   const { collapsed, setOpen } = useCollapsedGroups(
     state.status === 'authenticated' ? state.me.id : null,
   );
-  const modules = visibleModules(state.status === 'authenticated' ? state.me.permissions : []);
+  const admin = useIsAdmin();
+  const modules = visibleModules(
+    state.status === 'authenticated' ? state.me.permissions : [],
+    admin,
+  );
   const trail = navTrail(pathname);
   const current = trail?.group.label;
   const activeTo = trail?.item.to;
@@ -173,16 +177,27 @@ function GroupLinks({
     <ul className="mt-0.5 mb-1 flex flex-col gap-0.5">
       {group.items.map((item) => (
         <li key={item.to}>
-          <Link
-            to={item.to}
-            data-active={item.to === activeTo ? 'true' : undefined}
-            aria-current={item.to === activeTo && exact ? 'page' : undefined}
-            className={itemClass({ isActive: item.to === activeTo })}
-          >
-            <item.icon aria-hidden className="size-4 shrink-0 text-primary" />
-            {t(item.label)}
-            {item.badge ? <item.badge /> : null}
-          </Link>
+          {item.locked ? (
+            // On hold for everyone but the admin: greyed, nothing to open.
+            <span
+              aria-disabled="true"
+              className={cn(itemClass({ isActive: false }), 'pointer-events-none opacity-50')}
+            >
+              <item.icon aria-hidden className="size-4 shrink-0" />
+              {t(item.label)}
+            </span>
+          ) : (
+            <Link
+              to={item.to}
+              data-active={item.to === activeTo ? 'true' : undefined}
+              aria-current={item.to === activeTo && exact ? 'page' : undefined}
+              className={itemClass({ isActive: item.to === activeTo })}
+            >
+              <item.icon aria-hidden className="size-4 shrink-0 text-primary" />
+              {t(item.label)}
+              {item.badge ? <item.badge /> : null}
+            </Link>
+          )}
         </li>
       ))}
     </ul>

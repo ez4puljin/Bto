@@ -41,7 +41,8 @@ import {
 import { useWarehouseOptions, wantsScanFocus } from './helpers';
 import { ReceiptForm } from './receipt-form';
 import { useReceiptNoteReading } from './receipt-notes-api';
-import { DocStatusBadge, ProductSearch, WarehouseSelect } from './shared';
+import { receiptNextStep, unnumberedTitle } from './next-step';
+import { DocStatusBadge, NextStep, ProductSearch, WarehouseSelect } from './shared';
 
 const RECEIPT_STATUSES: readonly ReceiptStatus[] = ['DRAFT', 'POSTED', 'CANCELLED'];
 const WHOLESALE = ['WHOLESALE'] as const;
@@ -247,7 +248,7 @@ export function ReceiptsPage() {
                     to={`/inventory/receipts/${receipt.id}`}
                     className="font-medium underline-offset-4 hover:underline"
                   >
-                    {receipt.number ?? t('inventory.draftNo', { id: receipt.id })}
+                    {receipt.number ?? unnumberedTitle(t, receipt.status, receipt.id)}
                   </Link>
                 </TableCell>
                 <TableCell className="font-mono">
@@ -364,7 +365,7 @@ function ReceiptScreen(props: {
       title={
         detail === null
           ? t('inventory.receipt.newTitle')
-          : (detail.number ?? t('inventory.draftNo', { id: detail.id }))
+          : (detail.number ?? unnumberedTitle(t, detail.status, detail.id))
       }
       actions={extra?.actions}
       meta={
@@ -379,6 +380,7 @@ function ReceiptScreen(props: {
             {detail.effectiveDate ? (
               <span>{t('inventory.postedOn', { date: detail.effectiveDate })}</span>
             ) : null}
+            <NextStep step={receiptNextStep(t, detail)} />
             <NoteReadingLink receiptId={detail.id} />
             {extra?.meta}
           </>

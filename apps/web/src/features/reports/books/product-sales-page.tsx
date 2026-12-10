@@ -59,6 +59,7 @@ import {
   DetailLabel,
   DetailRow,
   DrillCell,
+  DetailCapRow,
   DrillRow,
   EmptyRow,
   GroupRow,
@@ -74,7 +75,14 @@ import {
   TotalRow,
 } from './book-kit';
 import { salesDocHref, salesDocPeek } from './book-links';
-import { idParamOf, idsParam, useBookParams, useDrill, usePromptDates } from './book-state';
+import {
+  detailParam,
+  idParamOf,
+  idsParam,
+  useBookParams,
+  useDrill,
+  usePromptDates,
+} from './book-state';
 import {
   buildCube,
   categoryTree,
@@ -537,8 +545,9 @@ function ProductSalesPrompt(props: {
     [props.options?.categories],
   );
   const customerId = customer?.id ?? (customerLabel ? idParamOf(search, 'c') : undefined);
-  const submit = () => {
+  const submit = (detail: boolean) => {
     props.state.apply({
+      ...detailParam(detail),
       from: dates.start,
       to: dates.end,
       p: precision === '2' ? null : precision,
@@ -782,6 +791,9 @@ type DocumentsOf = (
   group: string | null,
 ) => { rows: ProductSalesDocument[]; truncated: boolean };
 
+/** A row's key in the address (`?o=`). */
+const salesRowKey = (row: ProductSalesRow) => `${row.productId}|${row.group ?? ''}`;
+
 function ProductSalesTable(props: {
   report: SalesReport | null;
   grouping: Grouping;
@@ -791,7 +803,6 @@ function ProductSalesTable(props: {
   onPrompt: () => void;
 }) {
   const { t } = useTranslation();
-  const drill = useDrill();
   const { costs } = props;
   const payments = props.report?.payments ?? [];
   const span = (costs ? 10 : 7) + payments.length;
@@ -809,6 +820,8 @@ function ProductSalesTable(props: {
       (a, b) => groupRank(a.key) - groupRank(b.key) || a.name.localeCompare(b.name, 'mn'),
     );
   }, [props.report?.rows, props.grouping]);
+  const order = useMemo(() => groups.flatMap((group) => group.rows.map(salesRowKey)), [groups]);
+  const drill = useDrill(order);
   const columns = productSalesColumns(costs, payments.length);
   const head = <ProductSalesHead costs={costs} payments={payments} />;
   if (props.report === null) {
@@ -871,6 +884,7 @@ function ProductSalesTable(props: {
     <BookTable columns={columns}>
       {head}
       <TableBody>
+        <DetailCapRow colSpan={span} hidden={drill.hidden} />
         {groups.map((group) => (
           <Fragment key={group.key}>
             {props.grouping !== 'none' ? (
@@ -880,7 +894,7 @@ function ProductSalesTable(props: {
               </GroupRow>
             ) : null}
             {group.rows.map((row) => {
-              const key = `${row.productId}|${row.group ?? ''}`;
+              const key = salesRowKey(row);
               const expanded = drill.open.has(key);
               const toggle = () => drill.toggle(key);
               return (

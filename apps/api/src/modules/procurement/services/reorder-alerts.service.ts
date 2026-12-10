@@ -184,6 +184,8 @@ const TRANSFERS = 'inventory.transfers.manage';
 export class ReorderAlertsService {
   /** One answer per category for every viewer: the viewer's rights are applied after reading it. */
   private cache = new Map<string, { at: number; core: Core }>();
+  /** The computation under way per key, which a caller that may reuse an answer joins. */
+  private running = new Map<string, { generation: number; core: Promise<Core> }>();
   private planCache: { at: number; month: string; rows: AlertPlan[] } | null = null;
   /**
    * Raised by `forget()`: a computation that started before it may answer its own caller but never
@@ -270,10 +272,24 @@ export class ReorderAlertsService {
     const key = categoryId === undefined ? 'all' : `category:${categoryId}`;
     const cached = this.cache.get(key);
     if (cached && maxAgeMs !== undefined && Date.now() - cached.at < maxAgeMs) return cached.core;
+    // One computation at a time per key (2026-12-11): the badge of every open tab asks within the
+    // same moments, and each read of the whole window takes about two seconds of this process; a
+    // caller that may reuse an answer waits for the one already running instead of starting another.
+    const running = this.running.get(key);
+    if (running && maxAgeMs !== undefined && running.generation === this.generation) {
+      return running.core;
+    }
     const generation = this.generation;
-    const core = await this.compute(categoryId, now);
-    if (generation === this.generation) this.cache.set(key, { at: Date.now(), core });
-    return core;
+    const core = this.compute(categoryId, now);
+    const entry = { generation, core };
+    this.running.set(key, entry);
+    try {
+      const result = await core;
+      if (generation === this.generation) this.cache.set(key, { at: Date.now(), core: result });
+      return result;
+    } finally {
+      if (this.running.get(key) === entry) this.running.delete(key);
+    }
   }
 
   private async compute(categoryId: number | undefined, now: Date): Promise<Core> {

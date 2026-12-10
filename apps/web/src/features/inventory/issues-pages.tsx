@@ -59,7 +59,8 @@ import {
 } from './api';
 import { useWarehouseName, useWarehouseOptions, wantsScanFocus } from './helpers';
 import { IssueForm } from './issue-form';
-import { DocStatusBadge, WarehouseSelect } from './shared';
+import { issueNextStep, unnumberedTitle } from './next-step';
+import { DocStatusBadge, NextStep, WarehouseSelect } from './shared';
 
 const ISSUE_STATUSES: readonly IssueStatus[] = ['DRAFT', 'SENT', 'RETURNED', 'POSTED', 'CANCELLED'];
 const ISSUE_WAREHOUSES = ['WHOLESALE', 'STORE'] as const;
@@ -211,7 +212,7 @@ export function IssuesPage() {
                     to={`/inventory/issues/${issue.id}`}
                     className="font-medium underline-offset-4 hover:underline"
                   >
-                    {issue.number ?? t('inventory.draftNo', { id: issue.id })}
+                    {issue.number ?? unnumberedTitle(t, issue.status, issue.id)}
                   </Link>
                 </TableCell>
                 <TableCell className="font-mono">{issue.issuedOn}</TableCell>
@@ -506,7 +507,7 @@ function IssueScreen(props: {
       title={
         detail === null
           ? t('inventory.issues.newTitle')
-          : (detail.number ?? t('inventory.draftNo', { id: detail.id }))
+          : (detail.number ?? unnumberedTitle(t, detail.status, detail.id))
       }
       actions={
         detail ? (
@@ -536,6 +537,7 @@ function IssueScreen(props: {
             ) : detail.effectiveDate ? (
               <span>{t('inventory.postedOn', { date: detail.effectiveDate })}</span>
             ) : null}
+            <NextStep step={issueNextStep(t, detail)} />
             {extra?.meta}
           </>
         ) : undefined

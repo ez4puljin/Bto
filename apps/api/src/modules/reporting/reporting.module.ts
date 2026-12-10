@@ -5,6 +5,7 @@ import { IdentityModule } from '../identity';
 import { BookReportsController } from './controllers/book-reports.controller';
 import { ReportViewsController } from './controllers/report-views.controller';
 import { ReportsController } from './controllers/reports.controller';
+import { StockOutsController } from './controllers/stock-outs.controller';
 import { ReportingRefreshJob } from './jobs/refresh.job';
 import { AgingService } from './services/aging.service';
 import { BoardLedgerService } from './services/board-ledger.service';
@@ -19,6 +20,7 @@ import { ReportContext } from './services/report-context';
 import { ReportViewsService } from './services/report-views.service';
 import { StockBalanceService } from './services/stock-balance.service';
 import { StockDocumentsService } from './services/stock-documents.service';
+import { StockOutsService } from './services/stock-outs.service';
 import { StockReportService } from './services/stock-report.service';
 import { SupplierReportService } from './services/supplier-report.service';
 
@@ -36,6 +38,7 @@ const SERVICES = [
   ProfitBoardService,
   BoardLedgerService,
   StockReportService,
+  StockOutsService,
   SupplierReportService,
   PriceGainService,
   BookOptionsService,
@@ -51,7 +54,12 @@ export class ReportingModule {}
 /** The HTTP side of the reports. */
 @Module({
   imports: [ReportingModule],
-  controllers: [ReportsController, BookReportsController, ReportViewsController],
+  controllers: [
+    ReportsController,
+    BookReportsController,
+    ReportViewsController,
+    StockOutsController,
+  ],
 })
 export class ReportingHttpModule {}
 

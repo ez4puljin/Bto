@@ -68,13 +68,39 @@ export function usePromptDates(from: string, to: string) {
   return { start, setStart, end, setEnd, valid };
 }
 
+/** How many rows «Дэлгэрэнгүй харах» opens by itself; the rest open on a click. */
+export const DETAIL_ROWS = 100;
+
+/** The prompt's «Дэлгэрэнгүй харах» in the address (`?dt=1`): every row shows its detail. */
+export const DETAIL_PARAM = 'dt';
+
+/** The address parameters of «Дэлгэрэнгүй харах» for a prompt's `apply`. */
+export function detailParam(detail: boolean): Record<string, string | null> {
+  return { [DETAIL_PARAM]: detail ? '1' : null };
+}
+
 /**
  * Which rows show their detail (a row's key in the set), kept in the address (`?o=`, replaced in
  * place): coming back to the report from a document shows it as it was left. A new prompt drops it.
+ *
+ * With «Дэлгэрэнгүй харах» (`?dt=1`) the first `DETAIL_ROWS` keys of `order` (the rows that have
+ * detail, as the table shows them) are open without a click; `?o=` then lists the rows whose state
+ * the person flipped, so a click still closes an open one or opens one past the limit. `hidden` is
+ * how many rows with detail were left closed by the limit.
  */
-export function useDrill() {
+export function useDrill(order: readonly string[] = NONE) {
   const [search, setSearch] = useSearchParams();
-  const open = useMemo<ReadonlySet<string>>(() => new Set(search.getAll(DRILL)), [search]);
+  const all = search.get(DETAIL_PARAM) === '1';
+  const flipped = useMemo<ReadonlySet<string>>(() => new Set(search.getAll(DRILL)), [search]);
+  const open = useMemo<ReadonlySet<string>>(() => {
+    if (!all) return flipped;
+    const auto = new Set(order.slice(0, DETAIL_ROWS));
+    const out = new Set<string>();
+    for (const key of auto) if (!flipped.has(key)) out.add(key);
+    for (const key of flipped) if (!auto.has(key)) out.add(key);
+    return out;
+  }, [all, flipped, order]);
+  const hidden = all ? Math.max(0, order.length - DETAIL_ROWS) : 0;
   const toggle = useCallback(
     (key: string) => {
       setSearch(
@@ -104,7 +130,8 @@ export function useDrill() {
       ),
     [setSearch],
   );
-  return { open, toggle, reset };
+  return { open, toggle, reset, all, hidden };
 }
 
+const NONE: readonly string[] = [];
 const DRILL = 'o';

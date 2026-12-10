@@ -309,6 +309,15 @@ export class ProductLocationsService {
           ON CONFLICT (warehouse_id, product_id) DO UPDATE SET is_home = true, updated_at = now()`);
       }
     }
+    await this.carryHomeLevelsInTx(
+      tx,
+      actor,
+      homes.map((home) => ({
+        productId: home.productId,
+        from: before.get(home.productId)?.homeWarehouseId ?? null,
+        to: home.warehouseId,
+      })),
+    );
     // A moved home changes which warehouse the apps count (ADR-0173 #4).
     await notifyStockChanged(
       tx,
@@ -470,6 +479,42 @@ export class ProductLocationsService {
     return inTransaction(this.db, (tx) => this.setInTx(tx, ctx, input));
   }
 
+  /**
+   * The home's and the halls' levels of one product in one transaction (ADR-0330): each listed
+   * warehouse gets exactly the given minimum and maximum (null clears one); others stay.
+   */
+  async setLevels(
+    ctx: AuthContext,
+    productId: number,
+    levels: readonly { warehouseId: number; minQty: Decimal | null; maxQty: Decimal | null }[],
+  ): Promise<ProductLocation[]> {
+    const seen = new Set<number>();
+    for (const level of levels) {
+      if (seen.has(level.warehouseId)) {
+        throw invalid('levels', 'unique', 'one entry per warehouse');
+      }
+      seen.add(level.warehouseId);
+      this.scope.assertCanWriteWarehouse(ctx, level.warehouseId);
+    }
+    return inTransaction(this.db, async (tx) => {
+      await advisoryLock(tx, LOCKS.productHome, productId);
+      for (const level of [...levels].sort((a, b) => a.warehouseId - b.warehouseId)) {
+        const row = await this.find(tx, level.warehouseId, productId);
+        const same = (a: Decimal | null | undefined, b: Decimal | null) =>
+          a === null || a === undefined || b === null ? (a ?? null) === b : a.equals(b);
+        if (row && same(row.minQty, level.minQty) && same(row.maxQty, level.maxQty)) continue;
+        if (!row && level.minQty === null && level.maxQty === null) continue;
+        await this.setInTx(tx, ctx, {
+          warehouseId: level.warehouseId,
+          productId,
+          minQty: level.minQty,
+          maxQty: level.maxQty,
+        });
+      }
+      return this.ofProduct(productId, tx);
+    });
+  }
+
   /** `set` in the caller's transaction (a registration, ADR-0044 #5); the caller checks the scope. */
   async setInTx(tx: Tx, actor: Actor, input: LocationInput): Promise<ProductLocation> {
     await this.assertProduct(input.productId, tx);
@@ -595,6 +640,15 @@ export class ProductLocationsService {
           target: [productLocations.warehouseId, productLocations.productId],
           set: { isHome: true, updatedAt: sql`now()` },
         });
+      await this.carryHomeLevelsInTx(
+        tx,
+        ctx,
+        changed.map((productId) => ({
+          productId,
+          from: homes.get(productId)?.warehouseId ?? null,
+          to: input.warehouseId,
+        })),
+      );
       // A moved home changes which warehouse the apps count (ADR-0173 #4).
       await notifyStockChanged(tx, changed);
       const stocked = new Set(withStock.map((row) => levelKey(row.warehouseId, row.productId)));
@@ -639,6 +693,94 @@ export class ProductLocationsService {
       );
       return { changed, unchanged, withStock };
     });
+  }
+
+  /**
+   * A home's levels follow the product to its new home (ADR-0330, owner 2026-12-11): the old
+   * home's minimum and maximum move onto the new home's row, over what that row held, and leave
+   * the old row empty. Called after the new home row exists; a product whose old home had no level
+   * keeps the new row's own.
+   */
+  private async carryHomeLevelsInTx(
+    tx: Tx,
+    actor: Actor,
+    moves: readonly { productId: number; from: number | null; to: number | null }[],
+  ): Promise<void> {
+    const real = moves.filter(
+      (move): move is { productId: number; from: number; to: number } =>
+        move.from !== null && move.to !== null && move.from !== move.to,
+    );
+    const carried: {
+      productId: number;
+      from: number;
+      to: number;
+      minQty: string | null;
+      maxQty: string | null;
+    }[] = [];
+    for (let start = 0; start < real.length; start += CHUNK) {
+      const part = real.slice(start, start + CHUNK);
+      const rows = await tx.execute<{
+        product_id: string;
+        from_wh: string;
+        to_wh: string;
+        min_qty: string | null;
+        max_qty: string | null;
+      }>(sql`
+        WITH v (product_id, from_wh, to_wh) AS (VALUES ${sql.join(
+          part.map(
+            (move) => sql`(${move.productId}::bigint, ${move.from}::bigint, ${move.to}::bigint)`,
+          ),
+          sql`, `,
+        )}),
+        src AS (
+          SELECT v.product_id, v.from_wh, v.to_wh, o.min_qty, o.max_qty
+            FROM v JOIN product_locations o
+              ON o.product_id = v.product_id AND o.warehouse_id = v.from_wh
+           WHERE o.min_qty IS NOT NULL OR o.max_qty IS NOT NULL),
+        moved AS (
+          UPDATE product_locations n
+             SET min_qty = src.min_qty, max_qty = src.max_qty, updated_at = now()
+            FROM src
+           WHERE n.product_id = src.product_id AND n.warehouse_id = src.to_wh
+          RETURNING n.product_id)
+        UPDATE product_locations o
+           SET min_qty = NULL, max_qty = NULL, updated_at = now()
+          FROM src
+         WHERE o.product_id = src.product_id AND o.warehouse_id = src.from_wh
+           AND src.product_id IN (SELECT product_id FROM moved)
+        RETURNING src.product_id, src.from_wh, src.to_wh,
+                  src.min_qty::text AS min_qty, src.max_qty::text AS max_qty`);
+      for (const row of rows.rows) {
+        carried.push({
+          productId: Number.parseInt(row.product_id, 10),
+          from: Number.parseInt(row.from_wh, 10),
+          to: Number.parseInt(row.to_wh, 10),
+          minQty: row.min_qty,
+          maxQty: row.max_qty,
+        });
+      }
+    }
+    if (carried.length === 0) return;
+    await notifyStockChanged(
+      tx,
+      carried.map((row) => row.productId),
+    );
+    await this.audit.recordMany(
+      tx,
+      actor,
+      carried.map((row) => ({
+        action: 'UPDATE',
+        entity: 'product_locations',
+        entityId: row.productId,
+        before: { warehouseId: row.from, minQty: row.minQty, maxQty: row.maxQty },
+        after: {
+          warehouseId: row.to,
+          minQty: row.minQty,
+          maxQty: row.maxQty,
+          carriedWithHome: true,
+        },
+      })),
+    );
   }
 
   /** Makes a WHOLESALE warehouse the product's home (null: no home); one home per product. */
@@ -691,6 +833,9 @@ export class ProductLocationsService {
           set: { isHome: true, updatedAt: sql`now()` },
         });
     }
+    await this.carryHomeLevelsInTx(tx, actor, [
+      { productId, from: before.find((row) => row.isHome)?.warehouseId ?? null, to: warehouseId },
+    ]);
     await notifyStockChanged(tx, [productId]);
     await this.audit.record(tx, actor, {
       action: 'UPDATE',

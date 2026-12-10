@@ -17,6 +17,12 @@ const ENTER = 'inventory.supplier_returns.enter';
 const APPROVE = 'inventory.supplier_returns.approve';
 /** A supplier return's lines leave from a warehouse or a store (as every goods issue). */
 const LOCATION_KINDS = ['WHOLESALE', 'STORE'];
+/**
+ * Still being recorded: a DRAFT, or a return sent through «Зарлага» before ADR-0327/ADR-0328
+ * (SENT, or RETURNED by a keeper) that nobody can finish otherwise (owner 2026-12-11).
+ */
+const OPEN: readonly IssueStatus[] = ['DRAFT', 'SENT', 'RETURNED'];
+const isOpen = (detail: IssueDetail) => OPEN.includes(detail.status);
 
 export type SupplierReturnFilter = 'OPEN' | 'POSTED' | 'ALL';
 
@@ -116,7 +122,7 @@ export class SupplierReturnsService {
     ];
     const filter = query.filter ?? 'ALL';
     if (filter === 'OPEN') {
-      filters.push(inArray(goodsIssues.status, ['DRAFT', 'SENT', 'RETURNED']));
+      filters.push(inArray(goodsIssues.status, [...OPEN]));
     } else if (filter === 'POSTED') {
       filters.push(eq(goodsIssues.status, 'POSTED'));
     }
@@ -205,8 +211,15 @@ export class SupplierReturnsService {
     );
     const nameOf = (one: number | null | undefined) =>
       one == null ? null : (people.get(one)?.fullName ?? null);
+    // A line added before lines kept their maker (migration 0183) is shown as the return's maker's.
+    const makerName = nameOf(row?.createdBy);
     return {
       ...detail,
+      lines: detail.lines.map((line) =>
+        line.createdById === null
+          ? { ...line, createdById: row?.createdBy ?? null, createdByName: makerName }
+          : line,
+      ),
       createdById: row?.createdBy ?? null,
       createdByName: nameOf(row?.createdBy),
       postedByName: nameOf(row?.postedBy),
@@ -234,7 +247,7 @@ export class SupplierReturnsService {
   ): Promise<SupplierReturnDetail> {
     const location = await this.requireLocation(ctx);
     const detail = await this.get(id);
-    if (detail.status !== 'DRAFT') throw stateError(detail);
+    if (!isOpen(detail)) throw stateError(detail);
     return this.describe(await this.issues.addLine(ctx, id, { ...line, warehouseId: location }));
   }
 
@@ -246,7 +259,7 @@ export class SupplierReturnsService {
   ): Promise<SupplierReturnDetail> {
     const owner = await this.lineOf(lineId);
     const detail = await this.get(owner.issueId);
-    if (detail.status !== 'DRAFT') throw stateError(detail);
+    if (!isOpen(detail)) throw stateError(detail);
     const own = owner.createdBy === ctx.userId;
     if (!ctx.permissions.has(APPROVE) && (!own || patch.returnUnitPrice !== undefined)) {
       throw new AppError('FORBIDDEN', 'only the approver changes another line or a price', {
@@ -260,7 +273,7 @@ export class SupplierReturnsService {
   async removeLine(ctx: AuthContext, lineId: number): Promise<SupplierReturnDetail> {
     const owner = await this.lineOf(lineId);
     const detail = await this.get(owner.issueId);
-    if (detail.status !== 'DRAFT') throw stateError(detail);
+    if (!isOpen(detail)) throw stateError(detail);
     if (!ctx.permissions.has(APPROVE) && owner.createdBy !== ctx.userId) {
       throw new AppError('FORBIDDEN', 'only the approver removes another line', {
         reason: 'SUPPLIER_RETURN_APPROVER',
@@ -276,7 +289,7 @@ export class SupplierReturnsService {
     patch: { note?: string | null; issuedOn?: string },
   ): Promise<SupplierReturnDetail> {
     const detail = await this.get(id);
-    if (detail.status !== 'DRAFT') throw stateError(detail);
+    if (!isOpen(detail)) throw stateError(detail);
     await this.assertMakerOrApprover(ctx, id);
     return this.describe(await this.issues.update(ctx, id, patch));
   }
@@ -292,7 +305,7 @@ export class SupplierReturnsService {
   /** Cancelled by the approver, or by its maker while no one else has a line on it. */
   async cancel(ctx: AuthContext, id: number): Promise<SupplierReturnDetail> {
     const detail = await this.get(id);
-    if (detail.status !== 'DRAFT') throw stateError(detail);
+    if (!isOpen(detail)) throw stateError(detail);
     if (!ctx.permissions.has(APPROVE)) {
       await this.assertMakerOrApprover(ctx, id);
       if (detail.lines.some((line) => line.createdById !== ctx.userId)) {

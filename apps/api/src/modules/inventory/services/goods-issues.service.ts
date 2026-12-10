@@ -526,6 +526,17 @@ export class GoodsIssuesService implements OnModuleInit {
         header = await this.lockHeader(tx, id);
       } else if (header.status !== 'SENT') {
         throw stateError(header);
+      } else if (header.recipientKind === 'SUPPLIER' && header.recipientSupplierId !== null) {
+        // A return sent before its lines took a price (ADR-0305): the parts still to post take the
+        // last receipt price now, as the send would have given them.
+        const confirmed = new Set(
+          (await this.confirmationsOf(tx, id)).map((row) => row.warehouseId),
+        );
+        await this.fillReturnPrices(
+          tx,
+          header.recipientSupplierId,
+          (await this.linesOf(tx, id)).filter((line) => !confirmed.has(line.warehouseId)),
+        );
       }
       await this.confirmLocked(tx, ctx, header, options.anyWarehouse ? 'approver' : 'issuer');
       await this.completeIfPosted(tx, ctx, id);

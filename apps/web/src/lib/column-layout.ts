@@ -160,3 +160,43 @@ export function fitColumns(columns: readonly ColumnSpec[], available: number): F
     fits: layout.minWidth <= available,
   };
 }
+
+/** The kinds whose cells are short values that must read whole (never cut with «…»). */
+const MEASURED_KINDS: ReadonlySet<ColumnKind> = new Set([
+  'code',
+  'number',
+  'date',
+  'datetime',
+  'money',
+  'qty',
+  'count',
+  'percent',
+  'status',
+]);
+
+/** The widest a measured column grows, in rem: a long document number or status pill, no more. */
+export const MEASURED_MAX = 18;
+
+/** Whether a column's width follows what its cells hold (docs/ui.md §0, the PC review 2026-12-11). */
+export function isMeasured(column: ColumnSpec): boolean {
+  return MEASURED_KINDS.has(column.kind);
+}
+
+/**
+ * The columns with each measured column widened to what its cells need (`needs[i]` in rem, from
+ * the rendered rows), never narrower than its spec and never wider than `MEASURED_MAX`. A guessed
+ * width cut «R-20261210-0084», «Үнэ шалгаж байна» and «Харилцагчийн төлбөр» on a 2400px screen
+ * while a name column beside them stood half empty; the text columns now share what is left.
+ */
+export function withMeasuredWidths(
+  columns: readonly ColumnSpec[],
+  needs: readonly (number | undefined)[],
+): ColumnSpec[] {
+  return columns.map((column, index) => {
+    const need = needs[index];
+    if (!isMeasured(column) || need === undefined) return column;
+    const base = fixedWidth(column);
+    const width = Math.min(Math.max(base, need), Math.max(base, MEASURED_MAX));
+    return width === base ? column : { ...column, width: round(width) };
+  });
+}

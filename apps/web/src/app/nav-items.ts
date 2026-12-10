@@ -4,6 +4,7 @@ import type { ComponentType } from 'react';
 import { ChatNavBadge } from '@/features/chat/nav-badge';
 import { FacebookNavBadge } from '@/features/facebook/nav-badge';
 import { ReorderNavBadge } from '@/features/procurement/reorder-alerts';
+import { BINS_SOON } from '@/lib/features';
 import {
   Activity,
   ArrowLeftRight,
@@ -68,6 +69,7 @@ import {
   PackageOpen,
   PackagePlus,
   PackageSearch,
+  PackageX,
   Palette,
   Percent,
   Phone,
@@ -131,6 +133,13 @@ export interface NavItem {
   devOnly?: boolean;
   /** A small component drawn at the end of the entry (the chat's waiting count). */
   badge?: ComponentType;
+  /**
+   * On hold (the shelves, owner 2026-12-10): listed under «Тун удахгүй», open to the admin only;
+   * everyone else sees it greyed and cannot open it, by the menu or by its address.
+   */
+  soon?: boolean;
+  /** Set by `visibleNav` on a `soon` entry for a user who is not the admin: drawn greyed, no link. */
+  locked?: boolean;
 }
 
 export interface NavGroup {
@@ -258,24 +267,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: 'inventory.stocktakes.manage',
       },
       {
-        to: '/inventory/stocktakes',
-        label: 'nav.stocktakes',
-        icon: ClipboardCheck,
-        permission: 'inventory.stocktakes.manage',
-      },
-      {
         to: '/inventory/adjustments',
         label: 'nav.adjustments',
         icon: SlidersHorizontal,
         permission: 'inventory.adjustments.manage',
       },
-      {
-        to: '/inventory/moves',
-        label: 'nav.binMoves',
-        icon: Move,
-        permission: 'inventory.moves.manage',
-      },
       { to: '/inventory/low-stock', label: 'nav.lowStock', icon: PackageMinus },
+      // What ran out where it had been in stock, and for how long (ADR-0334).
+      { to: '/inventory/stock-outs', label: 'nav.stockOuts', icon: PackageX },
       // Open to everyone: the person at the shelf finds the goods (ADR-0172 #4).
       { to: '/inventory/expiry', label: 'nav.expiry', icon: CalendarX2 },
       {
@@ -292,11 +291,32 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: GitCompareArrows,
         permission: 'inventory.stocktakes.manage',
       },
+    ],
+  },
+  {
+    // The shelves are on hold (owner 2026-12-10): their pages wait here, open to the admin only.
+    label: 'nav.groups.inventorySoon',
+    items: [
+      {
+        to: '/inventory/stocktakes',
+        label: 'nav.stocktakes',
+        icon: ClipboardCheck,
+        permission: 'inventory.stocktakes.manage',
+        soon: true,
+      },
+      {
+        to: '/inventory/moves',
+        label: 'nav.binMoves',
+        icon: Move,
+        permission: 'inventory.moves.manage',
+        soon: true,
+      },
       {
         to: '/inventory/bins',
         label: 'nav.bins',
         icon: LayoutGrid,
         permission: 'inventory.setup.manage',
+        soon: true,
       },
     ],
   },
@@ -1007,17 +1027,27 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
 ];
 
-/** The groups and entries a user with these permissions sees. */
-export function visibleNav(permissions: readonly Permission[]): NavGroup[] {
+/**
+ * The groups and entries a user with these permissions sees; a `soon` entry comes `locked` unless
+ * the user is the admin.
+ */
+export function visibleNav(permissions: readonly Permission[], admin = false): NavGroup[] {
   return NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter(
-      (item) =>
-        (!item.permission ||
-          [item.permission].flat().some((permission) => permissions.includes(permission))) &&
-        (!item.devOnly || import.meta.env.DEV),
-    ),
+    items: group.items
+      .filter(
+        (item) =>
+          (!item.permission ||
+            [item.permission].flat().some((permission) => permissions.includes(permission))) &&
+          (!item.devOnly || import.meta.env.DEV),
+      )
+      .map((item) => (isLocked(item, admin) ? { ...item, locked: true } : item)),
   })).filter((group) => group.items.length > 0);
+}
+
+/** A `soon` entry is shut to everyone but the admin while the shelves are on hold (`BINS_SOON`). */
+export function isLocked(item: NavItem, admin: boolean): boolean {
+  return item.soon === true && BINS_SOON && !admin;
 }
 
 export type ModuleKey =
@@ -1057,7 +1087,7 @@ export const NAV_MODULES: readonly NavModule[] = [
     key: 'inventory',
     label: 'nav.modules.inventory',
     icon: Warehouse,
-    groups: ['nav.groups.inventory', 'nav.groups.procurement'],
+    groups: ['nav.groups.inventory', 'nav.groups.procurement', 'nav.groups.inventorySoon'],
   },
   {
     key: 'catalog',
@@ -1119,8 +1149,8 @@ export interface VisibleModule extends NavModule {
 }
 
 /** The modules a user sees: those with at least one permitted page. */
-export function visibleModules(permissions: readonly Permission[]): VisibleModule[] {
-  const groups = visibleNav(permissions);
+export function visibleModules(permissions: readonly Permission[], admin = false): VisibleModule[] {
+  const groups = visibleNav(permissions, admin);
   return NAV_MODULES.map((module) => ({
     ...module,
     sections: groups.filter((group) => module.groups.includes(group.label)),

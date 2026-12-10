@@ -76,6 +76,12 @@ export class SupplierReturnDetailDto {
   @ApiProperty({ type: String, nullable: true }) postedByName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) postedAt: string | null;
   @ApiProperty({ type: String, format: 'date', nullable: true }) effectiveDate: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'The posted return it corrects' })
+  correctsIssueId: number | null;
+  @ApiProperty({ type: String, nullable: true }) correctsIssueNumber: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Its correction (ADR-0117 #5)' })
+  correctedByIssueId: number | null;
+  @ApiProperty({ type: String, nullable: true }) correctedByIssueNumber: string | null;
   @ApiProperty({ type: [SupplierReturnLineDto] }) lines: SupplierReturnLineDto[];
 }
 

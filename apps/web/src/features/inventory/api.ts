@@ -597,6 +597,14 @@ export function useInventoryMutations() {
         unwrap(await api.PUT('/api/v1/product-locations', { body })),
       onSuccess: () => invalidate(KEYS.locations),
     }),
+    // ADR-0330: the home's and the halls' levels of one product in one save.
+    setLevels: useMutation({
+      mutationFn: async (body: {
+        productId: number;
+        levels: { warehouseId: number; minQty: string | null; maxQty: string | null }[];
+      }) => unwrap(await api.PUT('/api/v1/product-locations/levels', { body })),
+      onSuccess: () => invalidate(KEYS.locations),
+    }),
     setHome: useMutation({
       mutationFn: async (body: { productId: number; warehouseId: number | null }) =>
         unwrap(await api.PUT('/api/v1/product-locations/home', { body })),

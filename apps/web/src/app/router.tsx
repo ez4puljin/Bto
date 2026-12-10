@@ -33,6 +33,7 @@ import { StockProblemSheetPrintPage } from '@/features/stock-problems/sheet-prin
 import { StockProblemsPage } from '@/features/stock-problems/stock-problems-page';
 import { StockCountPrintPage } from '@/features/inventory/stock-count-print-page';
 import { LowStockPage } from '@/features/inventory/low-stock-page';
+import { StockOutsPage } from '@/features/inventory/stock-outs-page';
 import { BinMovesPage } from '@/features/inventory/moves-page';
 import { IssueConfirmPage } from '@/features/inventory/issue-confirm-page';
 import { IssuePrintPage } from '@/features/inventory/issue-print-page';
@@ -564,7 +565,7 @@ export const routes: RouteObject[] = [
           },
           {
             path: 'partners/customers/:id',
-            handle: { width: 'wide' },
+            handle: { width: 'record' },
             element: (
               <RequirePermission permission="partners.customers.read">
                 <CustomerPage />
@@ -586,11 +587,16 @@ export const routes: RouteObject[] = [
               </RequirePermission>
             ),
           },
-          { path: 'partners/suppliers/:id', handle: { width: 'wide' }, element: <SupplierPage /> },
+          {
+            path: 'partners/suppliers/:id',
+            handle: { width: 'record' },
+            element: <SupplierPage />,
+          },
           { path: 'inventory/stock', handle: { width: 'wide' }, element: <StockPage /> },
           { path: 'inventory/stock/:id', handle: { width: 'wide' }, element: <StockProductPage /> },
           { path: 'inventory/movements', handle: { width: 'wide' }, element: <MovementsPage /> },
           { path: 'inventory/low-stock', handle: { width: 'wide' }, element: <LowStockPage /> },
+          { path: 'inventory/stock-outs', handle: { width: 'wide' }, element: <StockOutsPage /> },
           // The register of expiry dates: open to every signed-in person (ADR-0172 #4, #8).
           { path: 'inventory/expiry', handle: { width: 'wide' }, element: <ExpiryPage /> },
           {
@@ -1248,7 +1254,7 @@ function posRoutes(): RouteObject[] {
       handle: { width: 'wide' },
       element: read(<ReceiptTemplateEditorPage />),
     },
-    { path: 'pos/settings', handle: { width: 'wide' }, element: manage(<PosSettingsPage />) },
+    { path: 'pos/settings', handle: { width: 'record' }, element: manage(<PosSettingsPage />) },
     // ADR-0289: one till's own settings, opened from its card on «Посын тохиргоо».
     {
       path: 'pos/settings/tills/:id',
@@ -1421,7 +1427,7 @@ function hrRoutes(): RouteObject[] {
         </RequirePermission>
       ),
     },
-    { path: 'hr/staff/:id', handle: { width: 'wide' }, element: view(<EmployeePage />) },
+    { path: 'hr/staff/:id', handle: { width: 'record' }, element: view(<EmployeePage />) },
     { path: 'hr/divisions', handle: { width: 'reading' }, element: view(<DivisionsPage />) },
     { path: 'hr/schedules', handle: { width: 'wide' }, element: view(<SchedulesPage />) },
     { path: 'hr/requests', handle: { width: 'wide' }, element: view(<RequestsPage />) },

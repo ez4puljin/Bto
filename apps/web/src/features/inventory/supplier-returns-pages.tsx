@@ -53,7 +53,8 @@ import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
-import { DocStatusBadge, ProductSearch } from './shared';
+import { supplierReturnNextStep, unnumberedTitle } from './next-step';
+import { DocStatusBadge, NextStep, ProductSearch } from './shared';
 import {
   type SupplierReturnContext,
   type SupplierReturnDetail,
@@ -182,7 +183,7 @@ export function SupplierReturnsPage() {
                     to={`/inventory/supplier-returns/${row.id}`}
                     className="font-medium underline-offset-4 hover:underline"
                   >
-                    {row.number ?? t('inventory.draftNo', { id: row.id })}
+                    {row.number ?? unnumberedTitle(t, row.status, row.id)}
                   </Link>
                 </TableCell>
                 <TableCell className="font-mono">{row.issuedOn}</TableCell>
@@ -372,8 +373,9 @@ export function SupplierReturnPage() {
   const data = detail.data;
   const mayApprove = context.data?.mayApprove ?? false;
   const location = locationName(context.data);
-  const open = data?.status === 'DRAFT';
-  const title = data ? (data.number ?? t('inventory.draftNo', { id: data.id })) : '';
+  // A return sent through «Зарлага» before ADR-0328 (SENT, RETURNED) is still finished here.
+  const open = data?.status === 'DRAFT' || data?.status === 'SENT' || data?.status === 'RETURNED';
+  const title = data ? (data.number ?? unnumberedTitle(t, data.status, data.id)) : '';
 
   const entryPrice = price.data?.unitPrice ?? null;
   const entryAmount =
@@ -452,20 +454,23 @@ export function SupplierReturnPage() {
     <div>
       <PageHeader
         title={title}
-        meta={<ReturnStatus status={data.status} />}
+        meta={
+          <>
+            <ReturnStatus status={data.status} />
+            <NextStep step={supplierReturnNextStep(t, data)} />
+          </>
+        }
         crumbs={[
           { label: t('inventory.supplierReturns.title'), to: '/inventory/supplier-returns' },
         ]}
         actions={
           <>
-            {data.status === 'POSTED' ? (
-              <Button asChild variant="outline">
-                <Link to={`/inventory/supplier-returns/${data.id}/print`} target="_blank">
-                  <Printer />
-                  {t('inventory.supplierReturns.printButton')}
-                </Link>
-              </Button>
-            ) : null}
+            <Button asChild variant="outline">
+              <Link to={`/inventory/supplier-returns/${data.id}/print`} target="_blank">
+                <Printer />
+                {t('inventory.supplierReturns.printButton')}
+              </Link>
+            </Button>
             {open && mayCancel ? (
               <Button type="button" variant="outline" onClick={() => setAsking('cancel')}>
                 <X />
@@ -669,7 +674,16 @@ export function SupplierReturnPage() {
                       {`${formatQty(line.enteredQty)} ${line.unitName}`}
                     </TableCell>
                     <TableCell className="text-right font-mono">
-                      {line.unitPrice === null ? '' : formatMnt(line.unitPrice)}
+                      <span className="block">
+                        {line.unitPrice === null ? '' : formatMnt(line.unitPrice)}
+                      </span>
+                      <span className="block font-sans text-xs text-muted-foreground">
+                        {line.lastReceiptPrice
+                          ? t('inventory.supplierReturns.lastPrice', {
+                              price: formatMnt(line.lastReceiptPrice),
+                            })
+                          : ''}
+                      </span>
                     </TableCell>
                     <TableCell className="text-right font-mono">
                       {line.amount === null ? '' : formatMnt(line.amount)}

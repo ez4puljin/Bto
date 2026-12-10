@@ -28,3 +28,9 @@ export function useHasAnyPermission(permissions: Permission | readonly Permissio
     [permissions].flat().some((permission) => state.me.permissions.includes(permission))
   );
 }
+
+/** The admin (role ADMIN): the only one who opens the pages on hold («Тун удахгүй»). */
+export function useIsAdmin(): boolean {
+  const state = useAuthState();
+  return state.status === 'authenticated' && state.me.roles.some((role) => role.code === 'ADMIN');
+}

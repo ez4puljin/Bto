@@ -3,6 +3,7 @@ import { Outlet, useLocation, useMatches } from 'react-router';
 import { useAuthState } from '@/app/auth-context';
 import { CommandPalette } from '@/app/command-palette';
 import { navTrail } from '@/app/nav-items';
+import { SoonGate } from '@/app/soon-gate';
 import { PAGE_WIDTHS, type PageWidth, widthOf } from '@/app/page-width';
 import { Sidebar } from '@/app/sidebar';
 import { TopBar } from '@/app/top-bar';
@@ -110,7 +111,9 @@ export function AppShell() {
           data-width={width}
           className={cn(PAGE_WIDTHS[width], 'page-enter motion-reduce:animate-none')}
         >
-          <Outlet />
+          <SoonGate>
+            <Outlet />
+          </SoonGate>
         </div>
       </main>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />

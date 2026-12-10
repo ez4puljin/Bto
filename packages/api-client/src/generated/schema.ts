@@ -2328,6 +2328,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/product-locations/levels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The home's and the halls' minimum and maximum of one product in one save (ADR-0330). */
+        put: operations["ProductLocations_setLevels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/product-locations/bulk/home": {
         parameters: {
             query?: never;
@@ -12841,6 +12858,22 @@ export interface paths {
         patch: operations["ReportViews_update"];
         trace?: never;
     };
+    "/api/v1/reports/stock-outs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StockOuts_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/invoice-checks": {
         parameters: {
             query?: never;
@@ -18858,6 +18891,12 @@ export interface components {
             postedAt: string | null;
             /** Format: date */
             effectiveDate: string | null;
+            /** @description The posted return it corrects */
+            correctsIssueId: number | null;
+            correctsIssueNumber: string | null;
+            /** @description Its correction (ADR-0117 #5) */
+            correctedByIssueId: number | null;
+            correctedByIssueNumber: string | null;
             lines: components["schemas"]["SupplierReturnLine"][];
         };
         SupplierReturnPrice: {
@@ -18913,6 +18952,17 @@ export interface components {
             minQty?: string | null;
             /** @description Base units */
             maxQty?: string | null;
+        };
+        ProductLevelInput: {
+            warehouseId: number;
+            /** @description Base units; null clears it */
+            minQty: string | null;
+            /** @description Base units; null clears it */
+            maxQty: string | null;
+        };
+        ProductLevelsRequest: {
+            productId: number;
+            levels: components["schemas"]["ProductLevelInput"][];
         };
         BulkHomeRequest: {
             /** @description 1–500 products, no repeats */
@@ -32110,6 +32160,43 @@ export interface components {
             period?: "thisMonth" | "lastMonth" | "thisQuarter" | "thisYear" | null;
             shared?: boolean;
         };
+        StockOutRow: {
+            warehouseId: number;
+            warehouseName: string;
+            warehouseKind: string;
+            productId: number;
+            sku: string;
+            name: string;
+            unit: string | null;
+            /** @description When the stock at the location reached zero */
+            outAt: string;
+            /** @description When it came back (history) */
+            backAt: string | null;
+            /** @description Ledger document type of the movement that emptied it */
+            outDocType: string;
+            /** @description Whole hours out, until it came back or until now */
+            hoursOut: number;
+            minQty: string | null;
+            /** @description Base units on open purchase orders (home) or open hall orders (hall) */
+            orderedQty: string | null;
+            /** @description A hall row: free stock at the product’s home warehouse */
+            homeOnHand: string | null;
+        };
+        StockOutLocationTotal: {
+            warehouseId: number;
+            warehouseName: string;
+            warehouseKind: string;
+            count: number;
+        };
+        StockOutReport: {
+            /** @enum {string} */
+            view: "current" | "history";
+            days: number;
+            at: string;
+            rows: components["schemas"]["StockOutRow"][];
+            nextOffset: number | null;
+            locations: components["schemas"]["StockOutLocationTotal"][];
+        };
         PurchaseOrderInvoiceCheckLine: {
             productId: number | null;
             sku: string | null;
@@ -42426,6 +42513,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductLocation"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ProductLocations_setLevels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductLevelsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductLocationList"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -66689,6 +66808,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportView"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockOuts_list: {
+        parameters: {
+            query?: {
+                view?: "current" | "history";
+                warehouseId?: number;
+                q?: string;
+                /** @description History window */
+                days?: 7 | 30 | 90;
+                /** @description nextOffset of the previous page */
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOutReport"];
                 };
             };
             /** @description RFC 9457 problem details */
