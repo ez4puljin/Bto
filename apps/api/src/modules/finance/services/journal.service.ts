@@ -488,7 +488,7 @@ export class JournalService {
 
   /**
    * The same inside the caller's transaction: the reversing entry's id. `on` dates the reversal
-   * when it is not today (a bank line of before the opening, ADR-0322).
+   * when it is not today (a bank line of before the opening, ADR-0325).
    */
   async reverseManualInTx(
     tx: Tx,

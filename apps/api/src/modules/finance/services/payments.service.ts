@@ -435,7 +435,7 @@ export class PaymentsService implements OnModuleInit {
     ctx: AuthContext,
     id: number,
     reason: string,
-    /** The reversal's day when it is not today (a bank line of before the opening, ADR-0322). */
+    /** The reversal's day when it is not today (a bank line of before the opening, ADR-0325). */
     on?: string,
   ): Promise<void> {
     const trimmed = reason.trim();

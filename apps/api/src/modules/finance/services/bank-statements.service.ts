@@ -999,7 +999,7 @@ export class BankStatementsService {
    * Takes a line back out of the books: its document's own reversal, dated today, and the line (with
    * the fee lines of the same entry) open for editing again. Each later posting has a new source key.
    * A line of a day the opening already holds (not after the live opening's day) is taken back on
-   * its own day, so the balances of the opening day stand as if it had never been written (ADR-0322).
+   * its own day, so the balances of the opening day stand as if it had never been written (ADR-0325).
    */
   async reverseLine(
     ctx: AuthContext,

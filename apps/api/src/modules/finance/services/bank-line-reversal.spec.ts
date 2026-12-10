@@ -1,6 +1,6 @@
 import { reversalDayOfLine } from './bank-line-reversal';
 
-describe('the day a bank line is taken back on (ADR-0322)', () => {
+describe('the day a bank line is taken back on (ADR-0325)', () => {
   it('is today while the books have no opening', () => {
     expect(reversalDayOfLine('2026-12-04', null)).toBeUndefined();
   });

@@ -1,4 +1,4 @@
-# ADR-0322: A bank line of a day the opening holds is taken back on its own day
+# ADR-0325: A bank line of a day the opening holds is taken back on its own day
 
 | | |
 |---|---|

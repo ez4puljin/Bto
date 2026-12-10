@@ -281,8 +281,9 @@ interface PartState {
  * Prices a cart. In order:
  * 1. each line's parts and their list prices (above);
  * 2. the product's programs on each part, reached by the product's quantity in the whole cart (base
- *    units) or its amount at list prices: a program for a unit reaches only the parts in that unit,
- *    one without a unit every part (a set's PRICE and AMOUNT are per base unit); the newest priority
+ *    units) or its amount at list prices: a program for a pack reaches only the parts in that pack,
+ *    one without a unit or for the base unit every part (ADR-0322; a set's and a base unit's PRICE
+ *    and AMOUNT are per base unit); the newest priority
  *    program reached takes the part alone (ADR-0159 #4); PRICE (never above the price so far), then
  *    PERCENT, then AMOUNT per unit, each rounded as its program says but never above the price it
  *    started from, then the unit price rounded to whole MNT and the part's subtotal = unit price ×
@@ -536,13 +537,18 @@ function priceParts(
   const programs = stageOrder(context.programs, 'PRODUCT').filter((program) =>
     targetsProduct(program, line.productId),
   );
+  const baseUnitId =
+    context.products.get(line.productId)?.units.find((unit) => unit.isBase)?.unitId ?? null;
+  // A program on the base unit is the product's price itself (ADR-0322): every pack is made of it.
+  const everyUnit = (program: QuoteProgram) =>
+    program.productUnitId === null || program.productUnitId === baseUnitId;
   return listed.map(({ part, listPrice, factor, minimumUnitPrice, minimumAmount }) => {
     let price = listPrice;
     let bonusSuppressed = false;
     const applied: AppliedDiscount[] = [];
     const bonuses: PartState['bonuses'] = [];
     const reached = programs.flatMap((program) => {
-      if (program.productUnitId !== null && program.productUnitId !== part.unitId) return [];
+      if (!everyUnit(program) && program.productUnitId !== part.unitId) return [];
       const step = productStep(program, productQty, productAmount);
       return step ? [{ program, step }] : [];
     });
@@ -562,8 +568,8 @@ function priceParts(
         continue;
       }
       const before = price;
-      // A set's PRICE and AMOUNT are per base unit, whichever unit the line is in.
-      const perUnit = program.productUnitId === null ? step.value.times(factor) : step.value;
+      // A set's and a base unit's PRICE and AMOUNT are per base unit, whichever unit the line is in.
+      const perUnit = everyUnit(program) ? step.value.times(factor) : step.value;
       if (program.effect === 'PRICE') {
         if (!perUnit.lt(price)) continue;
         price = perUnit;
