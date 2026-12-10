@@ -33,3 +33,15 @@ export function formatQty(value: string): string {
   const grouped = whole.slice(sign.length).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return `${sign}${grouped}${fraction ? `.${fraction}` : ''}`;
 }
+
+/**
+ * By what percent `price` stands above `cost`, for reading: one decimal at most, with its sign
+ * ("5000", "5500" → "+10%"; "3300", "3000" → "-9.1%"). Null when there is no cost to measure from.
+ */
+export function markupPercent(cost: string | null, price: string | null): string | null {
+  if (cost === null || price === null) return null;
+  const base = new Decimal(cost);
+  if (base.lte(0)) return null;
+  const pct = new Decimal(price).minus(base).times(100).div(base).toDecimalPlaces(1);
+  return `${pct.gt(0) ? '+' : ''}${pct.toString()}%`;
+}
