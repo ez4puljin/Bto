@@ -102,6 +102,79 @@ describe('finance books (ADR-0060 #7, #8)', () => {
     ).toBeInTheDocument();
   });
 
+  it('corrects a manual entry from its panel: the form opens filled and asks why (ADR-0323)', async () => {
+    const user = userEvent.setup();
+    const manual = {
+      ...ENTRY,
+      source: 'MANUAL' as const,
+      sourceType: null,
+      sourceId: null,
+      sourceNumber: null,
+      correctable: 'YES' as const,
+    };
+    const corrected = {
+      ...manual,
+      id: 41,
+      number: 'Ж-20261016-0004',
+      corrects: {
+        id: 31,
+        number: 'Ж-20261016-0001',
+        reason: 'Дүн буруу',
+        byName: 'Нягтлан',
+        at: ENTRY.createdAt,
+      },
+    };
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...routes(),
+      'GET /api/v1/journal-entries/31': () => json(manual),
+      'GET /api/v1/journal-entries/41': () => json(corrected),
+      'POST /api/v1/journal-entries/31/correct': () => json(corrected),
+    });
+    renderApp('/finance/journal?entry=31', fetchMock);
+    const panel = within(
+      await screen.findByRole('dialog', {
+        name: mn.finance.journal.panelTitle.replace('{{number}}', 'Ж-20261016-0001'),
+      }),
+    );
+    await user.click(panel.getByRole('button', { name: mn.finance.journal.correct.action }));
+    const dialog = within(
+      await screen.findByRole('dialog', {
+        name: mn.finance.journal.correct.title.replace('{{number}}', 'Ж-20261016-0001'),
+      }),
+    );
+    // The entry's own values stand in the form.
+    expect(dialog.getByLabelText(mn.finance.journal.dialog.descriptionField)).toHaveValue(
+      ENTRY.description,
+    );
+    expect(dialog.getByLabelText(`${mn.finance.journal.dialog.debit} 1`)).toHaveValue('150,000');
+    // Without a reason nothing is sent.
+    await user.click(dialog.getByRole('button', { name: mn.finance.journal.correct.submit }));
+    expect(calls(fetchMock, 'POST', '/api/v1/journal-entries/31/correct')).toHaveLength(0);
+    await user.type(dialog.getByLabelText(mn.finance.journal.correct.reason), 'Дүн буруу');
+    await user.click(dialog.getByRole('button', { name: mn.finance.journal.correct.submit }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/journal-entries/31/correct')).toHaveLength(1),
+    );
+    const request = calls(fetchMock, 'POST', '/api/v1/journal-entries/31/correct')[0];
+    const body = (await bodyOf(request)) as {
+      reason: string;
+      entryDate: string;
+      lines: { accountId: number; debit: string; customerId?: number }[];
+    };
+    expect(body.reason).toBe('Дүн буруу');
+    expect(body.entryDate).toBe(ENTRY.entryDate);
+    expect(body.lines).toHaveLength(ENTRY.lines.length);
+    expect(body.lines[0]).toMatchObject({ accountId: 3, debit: '150000', customerId: 9 });
+    expect(request?.headers.get('Idempotency-Key')).toMatch(UUID);
+    // The panel moves to the corrected entry, which names the one it replaced.
+    const next = within(
+      await screen.findByRole('dialog', {
+        name: mn.finance.journal.panelTitle.replace('{{number}}', 'Ж-20261016-0004'),
+      }),
+    );
+    expect(next.getByRole('link', { name: 'Ж-20261016-0001' })).toBeInTheDocument();
+  });
+
   it('lets an admin move a role and shows the refusal when another account holds it', async () => {
     const user = userEvent.setup();
     const fetchMock = signedIn(ADMIN_ME, {

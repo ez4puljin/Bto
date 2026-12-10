@@ -282,6 +282,9 @@ export const ENTRY: Schemas['JournalEntryDetail'] = {
   lineCount: 3,
   postedByName: 'Оффис Сараа',
   createdAt: STAMP,
+  correctable: 'SOURCE',
+  corrects: null,
+  correctedBy: null,
   lines: [
     {
       id: 1,

@@ -589,3 +589,39 @@ export const vatWaivers = pgTable(
     ),
   ],
 );
+
+/**
+ * «Гүйлгээ засах» (ADR-0323): a posted manual entry corrected. The books keep all three entries:
+ * the original, its reversal dated as the original, and the corrected entry; this row ties them
+ * together with who corrected it and why. The ids and numbers point into `fin.journal_entries`
+ * without an FK (no FK leaves `fin`). An entry is corrected once: a later correction corrects the
+ * corrected entry. Written once, never changed or removed.
+ */
+export const journalCorrections = pgTable(
+  'journal_corrections',
+  {
+    id: id(),
+    originalEntryId: ref('original_entry_id').notNull(),
+    originalNumber: text('original_number').notNull(),
+    reversalEntryId: ref('reversal_entry_id').notNull(),
+    reversalNumber: text('reversal_number').notNull(),
+    newEntryId: ref('new_entry_id').notNull(),
+    newNumber: text('new_number').notNull(),
+    reason: text('reason').notNull(),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('journal_corrections_original_key').on(t.originalEntryId),
+    uniqueIndex('journal_corrections_reversal_key').on(t.reversalEntryId),
+    uniqueIndex('journal_corrections_new_key').on(t.newEntryId),
+    check(
+      'journal_corrections_reason',
+      sql`length(${t.reason}) BETWEEN 1 AND ${lim(FINANCE_LIMITS.maxReason)}`,
+    ),
+    check(
+      'journal_corrections_entries',
+      sql`${t.originalEntryId} <> ${t.reversalEntryId} AND ${t.originalEntryId} <> ${t.newEntryId} AND ${t.reversalEntryId} <> ${t.newEntryId}`,
+    ),
+  ],
+);

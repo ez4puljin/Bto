@@ -1028,7 +1028,7 @@ export class BankStatementsService {
       } else if (line.journalEntryId !== null) {
         await this.journal.reverseManualInTx(tx, ctx, line.journalEntryId, {
           description: reason,
-          ...(on === undefined ? {} : { on }),
+          ...(on === undefined ? {} : { accountingDate: on }),
         });
       }
       await tx

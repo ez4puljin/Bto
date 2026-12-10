@@ -137,6 +137,7 @@ export class SalesPipelinesController {
         total: card.total?.toFixed(0) ?? null,
         subtotal: card.subtotal?.toFixed(0) ?? null,
         discountTotal: card.discountTotal?.toFixed(0) ?? null,
+        preparedTotal: card.preparedTotal?.toFixed(0) ?? null,
         customerOverdue: overdueDto(card.customerOverdue),
         excluded: {
           count: card.excluded.count,

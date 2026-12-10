@@ -1,5 +1,5 @@
 import { JOURNAL_SOURCES } from '@tugeel/shared/finance';
-import { BookOpenText, Ellipsis, Plus } from 'lucide-react';
+import { BookOpenText, Ellipsis, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -243,7 +243,10 @@ export function JournalEntryPanel({
 function EntryActions({ entry }: { entry: JournalEntryDetail }) {
   const { t } = useTranslation();
   const canManage = useHasPermission('finance.journal.manage');
+  const canCorrect = useHasPermission('finance.journal.correct');
+  const setParam = useSetParam();
   const [reversing, setReversing] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
   const mutations = useFinanceMutations();
   const action = useAction();
   const [key, setKey] = useState(randomUuid);
@@ -251,21 +254,43 @@ function EntryActions({ entry }: { entry: JournalEntryDetail }) {
     canManage &&
     (entry.source === 'MANUAL' || entry.source === 'OPENING') &&
     entry.reversedById === null;
-  if (!reversible) return null;
+  // «Гүйлгээ засах» (ADR-0323): its own right; the server says which entries take it.
+  const correctable = canCorrect && entry.correctable === 'YES';
+  if (!reversible && !correctable) return null;
   return (
     <>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" aria-label={t('finance.actions.other')}>
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem variant="destructive" onSelect={() => setReversing(true)}>
-            {t('finance.actions.reverse')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {correctable ? (
+        <Button variant="outline" onClick={() => setCorrecting(true)}>
+          <Pencil />
+          {t('finance.journal.correct.action')}
+        </Button>
+      ) : null}
+      {correcting ? (
+        <JournalEntryDialog
+          open
+          correcting={entry}
+          onClose={() => setCorrecting(false)}
+          onPosted={(id) => {
+            setCorrecting(false);
+            // The panel moves to the corrected entry; the old one is a link from its facts.
+            setParam('entry', String(id));
+          }}
+        />
+      ) : null}
+      {reversible ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" aria-label={t('finance.actions.other')}>
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem variant="destructive" onSelect={() => setReversing(true)}>
+              {t('finance.actions.reverse')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       {reversing ? (
         <VoidDialog
           open
@@ -303,6 +328,17 @@ function EntryActions({ entry }: { entry: JournalEntryDetail }) {
 
 function EntryBody({ entry }: { entry: JournalEntryDetail }) {
   const { t } = useTranslation();
+  const [params] = useSearchParams();
+  const canCorrect = useHasPermission('finance.journal.correct');
+  const entryLink = (link: { id: number; number: string }) => (
+    <Link
+      className="font-mono text-link underline-offset-2 hover:underline"
+      to={hrefWithParam(params, 'entry', String(link.id))}
+    >
+      {link.number}
+    </Link>
+  );
+  const correction = entry.corrects ?? entry.correctedBy;
   const sourceLink =
     entry.sourceType === 'INVOICE'
       ? `/finance/invoices?invoice=${entry.sourceId}`
@@ -344,6 +380,26 @@ function EntryBody({ entry }: { entry: JournalEntryDetail }) {
           },
         ]
       : []),
+    ...(entry.corrects
+      ? [{ label: t('finance.journal.correct.corrects'), value: entryLink(entry.corrects) }]
+      : []),
+    ...(entry.correctedBy
+      ? [{ label: t('finance.journal.correct.correctedBy'), value: entryLink(entry.correctedBy) }]
+      : []),
+    ...(correction
+      ? [
+          {
+            label: t('finance.journal.correct.reason'),
+            value: [
+              correction.reason,
+              correction.byName,
+              formatUbDateTime(Date.parse(correction.at)),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          },
+        ]
+      : []),
     ...(entry.postedByName
       ? [
           {
@@ -356,6 +412,11 @@ function EntryBody({ entry }: { entry: JournalEntryDetail }) {
   return (
     <div className="flex flex-col gap-5">
       <FactChips facts={facts} />
+      {canCorrect && (entry.correctable === 'SOURCE' || entry.correctable === 'BANK_STATEMENT') ? (
+        <p className="rounded-lg bg-info-soft px-3 py-2 text-[0.8125rem]">
+          {t(`finance.journal.correct.notHere.${entry.correctable}`)}
+        </p>
+      ) : null}
       <PanelSection title={t('finance.fields.lines')}>
         <div className="overflow-x-auto rounded-lg border border-border">
           <Table>

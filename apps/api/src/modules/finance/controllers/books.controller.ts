@@ -37,6 +37,7 @@ import {
   GlAccountRequestDto,
   GlAccountRoleRequestDto,
   JournalEntryDetailDto,
+  JournalCorrectRequestDto,
   JournalEntryRequestDto,
   JournalListQueryDto,
   JournalPageDto,
@@ -48,6 +49,7 @@ import {
 import { type GlAccount, GlAccountsService } from '../services/gl-accounts.service';
 import { AccountTransactionsService } from '../services/account-transactions.service';
 import { FinanceImportsService } from '../services/finance-imports.service';
+import { JournalCorrectionsService } from '../services/journal-corrections.service';
 import { JournalService } from '../services/journal.service';
 import { MoneyAccountsService } from '../services/money-accounts.service';
 import { PaymentsService } from '../services/payments.service';
@@ -63,6 +65,7 @@ import {
 
 const READ = 'finance.read';
 const JOURNAL = 'finance.journal.manage';
+const CORRECT = 'finance.journal.correct';
 const SETTINGS = 'finance.settings.manage';
 
 const zero = new Decimal(0);
@@ -287,6 +290,7 @@ export class JournalController {
   constructor(
     private readonly journal: JournalService,
     private readonly transactions: AccountTransactionsService,
+    private readonly corrections: JournalCorrectionsService,
   ) {}
 
   /** A transaction by the account's journal, like Erkhet's forms (ADR-0150). */
@@ -358,5 +362,43 @@ export class JournalController {
     @Body() body: JournalReverseRequestDto,
   ): Promise<JournalEntryDetailDto> {
     return journalEntryDetailDto(await this.journal.reverseManual(ctx, id, body));
+  }
+
+  /**
+   * «Гүйлгээ засах» (ADR-0323): the entry is reversed on its own date and written again as typed,
+   * in one transaction; the answer is the corrected entry.
+   */
+  @Post(':id/correct')
+  @HttpCode(200)
+  @RequirePermission(CORRECT)
+  @Idempotent()
+  @ApiOkResponse({ type: JournalEntryDetailDto })
+  async correct(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: JournalCorrectRequestDto,
+    @IdempotencyKey() key?: string,
+  ): Promise<JournalEntryDetailDto> {
+    return journalEntryDetailDto(
+      await this.corrections.correct(
+        ctx,
+        id,
+        {
+          reason: body.reason,
+          entryDate: body.entryDate,
+          description: body.description,
+          lines: body.lines.map((line) => ({
+            accountId: line.accountId,
+            debit: new Decimal(line.debit ?? '0'),
+            credit: new Decimal(line.credit ?? '0'),
+            customerId: line.customerId ?? null,
+            supplierId: line.supplierId ?? null,
+            moneyAccountId: line.moneyAccountId ?? null,
+            description: line.description ?? null,
+          })),
+        },
+        key ?? null,
+      ),
+    );
   }
 }

@@ -34,6 +34,7 @@ import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import {
   type GlAccount,
+  type JournalEntryDetail,
   type MoneyAccount,
   useFinanceMutations,
   useGlAccounts,
@@ -56,6 +57,39 @@ interface LineDraft {
   debit: string;
   credit: string;
   description: string;
+  /**
+   * The party a corrected entry's line already names (ADR-0323), whatever its account usually asks:
+   * kept until another account is chosen for the line.
+   */
+  partyKind?: 'customer' | 'supplier' | null;
+}
+
+/** An amount as the field shows it: nothing for zero, no «.00». */
+const typedAmount = (value: string) =>
+  /^0+(\.0+)?$/.test(value) ? '' : value.replace(/\.00$/, '');
+
+/** A posted entry's lines as the form's, for «Гүйлгээ засах» (ADR-0323). */
+function draftsOf(entry: JournalEntryDetail): LineDraft[] {
+  return entry.lines.map((line) => {
+    // A party that is both (a supplier that buys from us, ADR-0306) is first of all a supplier.
+    const supplier = line.supplierId !== null;
+    const customer = line.customerId !== null && !supplier;
+    return {
+      id: nextId++,
+      accountId: line.accountId,
+      moneyAccountId: line.moneyAccountId,
+      customer: customer
+        ? { id: line.customerId ?? 0, code: '', name: line.customerName ?? '' }
+        : null,
+      supplier: supplier
+        ? { id: line.supplierId ?? 0, code: '', name: line.supplierName ?? '' }
+        : null,
+      debit: typedAmount(line.debit),
+      credit: typedAmount(line.credit),
+      description: line.description ?? '',
+      partyKind: customer ? 'customer' : supplier ? 'supplier' : null,
+    };
+  });
 }
 
 let nextId = 1;
@@ -108,10 +142,16 @@ export function JournalEntryDialog({
   open,
   onClose,
   onPosted,
+  correcting,
 }: {
   open: boolean;
   onClose: () => void;
   onPosted: (entryId: number) => void;
+  /**
+   * «Гүйлгээ засах» (ADR-0323): the form opens with this posted entry's date, description and
+   * lines and asks why; saving reverses the entry and writes what the form holds in its place.
+   */
+  correcting?: JournalEntryDetail;
 }) {
   const { t } = useTranslation();
   const accounts = useGlAccounts();
@@ -119,9 +159,12 @@ export function JournalEntryDialog({
   const mutations = useFinanceMutations();
   const action = useAction();
   const [key] = useState(randomUuid);
-  const [entryDate, setEntryDate] = useState(businessDate());
-  const [description, setDescription] = useState('');
-  const [lines, setLines] = useState<LineDraft[]>(() => [emptyLine(), emptyLine()]);
+  const [entryDate, setEntryDate] = useState(correcting?.entryDate ?? businessDate());
+  const [description, setDescription] = useState(correcting?.description ?? '');
+  const [reason, setReason] = useState('');
+  const [lines, setLines] = useState<LineDraft[]>(() =>
+    correcting ? draftsOf(correcting) : [emptyLine(), emptyLine()],
+  );
   const [checked, setChecked] = useState(false);
   // The dialog's content mounts after this component: the box is known once it is there.
   const [linesBox, setLinesBox] = useState<HTMLDivElement | null>(null);
@@ -136,11 +179,15 @@ export function JournalEntryDialog({
   // A party's account by its journal (ADR-0149): a customer's on the asset side, else a supplier's.
   const isPartyAccount = (id: number | null) => accountOf(id)?.journal === 'RECEIVABLE_PAYABLE';
   const needsCustomer = (line: LineDraft) =>
-    accountOf(line.accountId)?.role === 'AR' ||
-    (isPartyAccount(line.accountId) && accountOf(line.accountId)?.kind !== 'LIABILITY');
+    line.partyKind
+      ? line.partyKind === 'customer'
+      : accountOf(line.accountId)?.role === 'AR' ||
+        (isPartyAccount(line.accountId) && accountOf(line.accountId)?.kind !== 'LIABILITY');
   const needsSupplier = (line: LineDraft) =>
-    accountOf(line.accountId)?.role === 'AP' ||
-    (isPartyAccount(line.accountId) && accountOf(line.accountId)?.kind === 'LIABILITY');
+    line.partyKind
+      ? line.partyKind === 'supplier'
+      : accountOf(line.accountId)?.role === 'AP' ||
+        (isPartyAccount(line.accountId) && accountOf(line.accountId)?.kind === 'LIABILITY');
   const detailsMissing = (line: LineDraft) =>
     (needsBox(line) && line.moneyAccountId === null) ||
     (needsCustomer(line) && line.customer === null) ||
@@ -182,6 +229,7 @@ export function JournalEntryDialog({
     const active = boxesOf(accountId).filter((box) => box.status === 'ACTIVE');
     patch(id, {
       accountId,
+      partyKind: null,
       // A lone cash box or bank account of the chosen account is chosen already.
       moneyAccountId: active.length === 1 ? (active[0]?.id ?? null) : null,
       ...(accountOf(accountId)?.role === 'AR' ? {} : { customer: null }),
@@ -193,24 +241,33 @@ export function JournalEntryDialog({
     event.preventDefault();
     setChecked(true);
     if (!description.trim() || !complete || !balanced || lines.some(detailsMissing)) return;
+    if (correcting && !reason.trim()) return;
     void action.run(async () => {
-      const entry = await mutations.postEntry.mutateAsync({
-        key,
-        body: {
-          entryDate,
-          description: description.trim(),
-          lines: lines.map((line) => ({
-            accountId: line.accountId ?? 0,
-            debit: line.debit || '0',
-            credit: line.credit || '0',
-            ...(needsBox(line) ? { moneyAccountId: line.moneyAccountId } : {}),
-            ...(needsCustomer(line) ? { customerId: line.customer?.id ?? null } : {}),
-            ...(needsSupplier(line) ? { supplierId: line.supplier?.id ?? null } : {}),
-            description: line.description.trim() || null,
-          })),
-        },
-      });
-      toast.success(t('finance.journal.dialog.posted', { number: entry.number }));
+      const body = {
+        entryDate,
+        description: description.trim(),
+        lines: lines.map((line) => ({
+          accountId: line.accountId ?? 0,
+          debit: line.debit || '0',
+          credit: line.credit || '0',
+          ...(needsBox(line) ? { moneyAccountId: line.moneyAccountId } : {}),
+          ...(needsCustomer(line) ? { customerId: line.customer?.id ?? null } : {}),
+          ...(needsSupplier(line) ? { supplierId: line.supplier?.id ?? null } : {}),
+          description: line.description.trim() || null,
+        })),
+      };
+      const entry = correcting
+        ? await mutations.correctEntry.mutateAsync({
+            id: correcting.id,
+            key,
+            body: { ...body, reason: reason.trim() },
+          })
+        : await mutations.postEntry.mutateAsync({ key, body });
+      toast.success(
+        correcting
+          ? t('finance.journal.correct.done', { number: entry.number })
+          : t('finance.journal.dialog.posted', { number: entry.number }),
+      );
       // The page replaces the address with the new entry, which closes the dialog.
       onPosted(entry.id);
     });
@@ -229,10 +286,33 @@ export function JournalEntryDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogContent closeLabel={t('common.close')} size="xl">
         <DialogHeader>
-          <DialogTitle>{t('finance.journal.dialog.title')}</DialogTitle>
-          <DialogDescription>{t('finance.journal.dialog.description')}</DialogDescription>
+          <DialogTitle>
+            {correcting
+              ? t('finance.journal.correct.title', { number: correcting.number })
+              : t('finance.journal.dialog.title')}
+          </DialogTitle>
+          <DialogDescription>
+            {correcting
+              ? t('finance.journal.correct.description')
+              : t('finance.journal.dialog.description')}
+          </DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+          {correcting ? (
+            <FormField
+              label={t('finance.journal.correct.reason')}
+              htmlFor="entry-correct-reason"
+              error={checked && !reason.trim() ? 'validation.required' : undefined}
+            >
+              <Input
+                id="entry-correct-reason"
+                value={reason}
+                maxLength={300}
+                placeholder={t('finance.journal.correct.reasonHint')}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </FormField>
+          ) : null}
           <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
             <FormField label={t('finance.journal.dialog.date')} htmlFor="entry-date">
               <DateInput
@@ -422,9 +502,11 @@ export function JournalEntryDialog({
           ) : null}
           <ProblemAlert problem={action.problem} />
           <DialogFormFooter
-            pending={mutations.postEntry.isPending}
+            pending={mutations.postEntry.isPending || mutations.correctEntry.isPending}
             onCancel={onClose}
-            submitLabel={t('finance.journal.dialog.submit')}
+            submitLabel={
+              correcting ? t('finance.journal.correct.submit') : t('finance.journal.dialog.submit')
+            }
           />
         </form>
       </DialogContent>
