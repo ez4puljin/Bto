@@ -15,9 +15,39 @@ const STORAGE_KEY = 'tugeel.printFormat.v1';
  * Each format's `@page`: A4 with margins; the roll without margins and without a size, so its
  * width and length come from the receipt printer's own driver (80 × 297 mm sheets or a roll).
  */
+/**
+ * A thermal receipt printer (the tills' Xprinter 80 mm) has no grey: its Windows driver turns any
+ * colour that is not pure black into a pattern of dots, so near-black text, grey hints and the
+ * e-Barimt QR (drawn in the text colour) came out faint and dotted (owner 2026-12-10). On the
+ * roll everything prints pure black on white, one weight heavier, with no tinted backgrounds;
+ * an inverted block keeps its black band with white text.
+ */
+export const THERMAL_INK = `@media print {
+  html, body { background: #fff !important; }
+  body {
+    --font-weight-normal: 600;
+    --font-weight-medium: 700;
+    --font-weight-semibold: 800;
+    --font-weight-bold: 800;
+    font-weight: 600;
+  }
+  body * {
+    color: #000 !important;
+    border-color: #000 !important;
+    background-color: transparent !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    opacity: 1 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body .bg-foreground { background-color: #000 !important; }
+  body .bg-foreground, body .bg-foreground * { color: #fff !important; }
+}`;
+
 export const PAGE_RULES: Record<PrintFormat, string> = {
   A4: '@page { size: A4; margin: 12mm; }',
-  MM80: '@page { margin: 0; }',
+  MM80: `@page { margin: 0; }\n${THERMAL_INK}`,
 };
 
 /** The format a `?format=` value names (`a4`, `80mm`); null for anything else. */
