@@ -140,6 +140,8 @@ export interface JournalQuery {
   accountId?: number;
   customerId?: number;
   journal?: string;
+  /** Leave out an entry taken back on its own day and that reversal (ADR-0326). */
+  hideCancelled?: boolean;
   cursor?: string;
   limit?: number;
 }
@@ -548,6 +550,7 @@ export class JournalService {
       ...(query.accountId ? { accountId: query.accountId } : {}),
       ...(query.journal ? { journal: query.journal } : {}),
       ...(partyId !== undefined ? { partyId } : {}),
+      ...(query.hideCancelled ? { hideCancelled: true } : {}),
       ...(typeof after?.date === 'string' && typeof after?.id === 'number'
         ? { after: { date: after.date, id: after.id } }
         : {}),

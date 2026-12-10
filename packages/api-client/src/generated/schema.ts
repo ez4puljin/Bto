@@ -56761,6 +56761,8 @@ export interface operations {
                 accountId?: number;
                 customerId?: number;
                 journal?: components["schemas"]["AccountJournal"];
+                /** @description Leave out an entry taken back on its own day and that reversal (ADR-0326) */
+                hideCancelled?: boolean;
             };
             header?: never;
             path?: never;
@@ -56972,6 +56974,8 @@ export interface operations {
                 counterAccount?: string;
                 /** @description Also rows without an opening or a turnover */
                 withEmpty?: boolean;
+                /** @description Also an entry taken back on its own day and that reversal (ADR-0326) */
+                withCancelled?: boolean;
             };
             header?: never;
             path?: never;
@@ -57016,6 +57020,8 @@ export interface operations {
                 counterAccount?: string;
                 /** @description Also rows without an opening or a turnover */
                 withEmpty?: boolean;
+                /** @description Also an entry taken back on its own day and that reversal (ADR-0326) */
+                withCancelled?: boolean;
                 accountId: number;
                 /** @description The core's party id, or `none` for lines without one */
                 partyId?: string;
@@ -57063,6 +57069,8 @@ export interface operations {
                 counterAccount?: string;
                 /** @description Also rows without an opening or a turnover */
                 withEmpty?: boolean;
+                /** @description Also an entry taken back on its own day and that reversal (ADR-0326) */
+                withCancelled?: boolean;
             };
             header?: never;
             path?: never;

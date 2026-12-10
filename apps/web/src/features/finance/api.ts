@@ -320,6 +320,8 @@ export interface JournalFilter {
   source?: JournalSource;
   accountId?: number;
   customerId?: number;
+  /** Leave out an entry taken back on its own day and that reversal (ADR-0326). */
+  hideCancelled?: boolean;
 }
 
 export function useJournal(filter: JournalFilter) {

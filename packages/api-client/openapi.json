@@ -34579,6 +34579,15 @@
             "schema": {
               "$ref": "#/components/schemas/AccountJournal"
             }
+          },
+          {
+            "name": "hideCancelled",
+            "required": false,
+            "in": "query",
+            "description": "Leave out an entry taken back on its own day and that reversal (ADR-0326)",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -34998,6 +35007,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "withCancelled",
+            "required": false,
+            "in": "query",
+            "description": "Also an entry taken back on its own day and that reversal (ADR-0326)",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -35150,6 +35168,15 @@
             "required": false,
             "in": "query",
             "description": "Also rows without an opening or a turnover",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "withCancelled",
+            "required": false,
+            "in": "query",
+            "description": "Also an entry taken back on its own day and that reversal (ADR-0326)",
             "schema": {
               "type": "boolean"
             }
@@ -35324,6 +35351,15 @@
             "required": false,
             "in": "query",
             "description": "Also rows without an opening or a turnover",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "withCancelled",
+            "required": false,
+            "in": "query",
+            "description": "Also an entry taken back on its own day and that reversal (ADR-0326)",
             "schema": {
               "type": "boolean"
             }

@@ -731,6 +731,13 @@ export class JournalListQueryDto extends DateRangeQueryDto {
   @IsOptional()
   @IsIn(ACCOUNT_JOURNALS)
   journal?: AccountJournal;
+  @ApiPropertyOptional({
+    description: 'Leave out an entry taken back on its own day and that reversal (ADR-0326)',
+  })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  hideCancelled?: boolean;
 }
 
 @ApiSchema({ name: 'JournalPage' })

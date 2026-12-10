@@ -94,6 +94,14 @@ export class LedgerReportQueryDto {
   @Transform(queryBoolean)
   @IsBoolean()
   withEmpty?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Also an entry taken back on its own day and that reversal (ADR-0326)',
+  })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  withCancelled?: boolean;
 }
 
 @ApiSchema({ name: 'LedgerLinesQuery' })

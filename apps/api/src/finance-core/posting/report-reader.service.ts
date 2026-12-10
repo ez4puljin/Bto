@@ -151,6 +151,11 @@ export interface FinLedgerFilter {
   description?: string;
   /** Lines whose entry has a line on the other side on an account starting with this code. */
   counterAccount?: string;
+  /**
+   * Also an entry taken back on its own day and that reversal (ADR-0326): left out by default, as
+   * the pair moves nothing and a corrected transaction (ADR-0323) then reads as one line.
+   */
+  withCancelled?: boolean;
 }
 
 /** One account (× party) of a ledger report: the opening, the period's turnover, the closing. */
@@ -718,6 +723,7 @@ function accountConditions(filter: FinLedgerFilter): SQL {
 /** The ledger filter's conditions on the lines (alias `l`, the entry `e`). */
 function lineConditions(filter: FinLedgerFilter): SQL {
   const parts: SQL[] = [];
+  if (!filter.withCancelled) parts.push(notCancelled(sql`e`));
   if (filter.partyIds?.length) {
     parts.push(
       sql`l.party_id IN (${sql.join(
@@ -741,6 +747,18 @@ function lineConditions(filter: FinLedgerFilter): SQL {
          AND (o.debit > 0) = (l.credit > 0) AND oa.code LIKE ${`${counter}%`})`);
   }
   return parts.length ? sql.join(parts, sql` AND `) : sql`TRUE`;
+}
+
+/**
+ * ADR-0326: the entry (alias given) is neither taken back on its own day nor such a same-day
+ * reversal. Both halves of a pair share the date, so leaving them out of a period moves no
+ * balance: an opening, a closing and every running balance stay as they were.
+ */
+export function notCancelled(entry: SQL): SQL {
+  return sql`NOT EXISTS (
+    SELECT 1 FROM fin.journal_entries r
+     WHERE r.company_id = ${entry}.company_id AND r.entry_date = ${entry}.entry_date
+       AND (r.reverses_id = ${entry}.id OR r.id = ${entry}.reverses_id))`;
 }
 
 /** A document's `attributes` (jsonb of strings) as a plain map, `{}` when absent. */

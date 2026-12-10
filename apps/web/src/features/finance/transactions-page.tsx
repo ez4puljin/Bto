@@ -19,6 +19,8 @@ import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatMnt } from '@/lib/money';
@@ -63,7 +65,9 @@ export function TransactionsPage() {
   const journal: AccountJournal = TABS.find((tab) => tab === requested) ?? 'CASH';
   const from = params.get('from') ?? undefined;
   const to = params.get('to') ?? undefined;
-  const entries = useJournal({ from, to, journal });
+  // ADR-0326: a corrected or same-day reversed transaction reads as one line unless asked.
+  const withCancelled = params.get('v') === '1';
+  const entries = useJournal({ from, to, journal, hideCancelled: !withCancelled });
   const rows = entries.data?.pages.flatMap((page) => page.data) ?? [];
   const postable = journal !== 'INVENTORY';
 
@@ -115,6 +119,13 @@ export function TransactionsPage() {
           onFrom={(value) => setParam('from', value)}
           onTo={(value) => setParam('to', value)}
         />
+        <Label className="flex h-9 items-center gap-2 font-normal touch:h-11">
+          <Checkbox
+            checked={withCancelled}
+            onCheckedChange={(value) => setParam('v', value === true ? '1' : null)}
+          />
+          {t('finance.transactions.withCancelled')}
+        </Label>
       </FilterBar>
       {postable ? null : (
         <Alert className="mb-3">
