@@ -54,6 +54,10 @@ export const FIN_DOC_TYPES = {
   // receivable of a sale whose customer takes no VAT receipt, a credit on the customer settling
   // that invoice, numbered by the core's series VAT_WAIVER. One document per waiver row.
   VAT_WAIVER: { code: 'BTO.VAT_WAIVER', system: BTO_SOURCE, docType: 'VAT_WAIVER' },
+  // ADR-0300: a till shift's close whose cash or card stands on a party (the chart puts POS_CASH /
+  // CARD_CLEARING on a receivable account): a JOURNAL document through the intake, numbered by the
+  // core in the JOURNAL series. Without a party the close stays a façade entry of the same docType.
+  POS_SHIFT: { code: 'BTO.POS_SHIFT', system: BTO_SOURCE, docType: 'POS_SHIFT' },
 } as const;
 
 /**
@@ -348,6 +352,13 @@ export function btoInstallationSpec(input: {
         class: 'AR_CREDIT',
         numberMode: 'CORE',
         numberSeries: VAT_WAIVER_SERIES,
+      },
+      {
+        code: FIN_DOC_TYPES.POS_SHIFT.code,
+        system: BTO_SOURCE,
+        class: 'JOURNAL',
+        numberMode: 'CORE',
+        numberSeries: 'JOURNAL',
       },
       {
         code: ERKHET_DOC_TYPES.TR.code,

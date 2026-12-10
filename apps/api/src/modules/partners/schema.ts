@@ -100,11 +100,18 @@ export const customers = pgTable(
     categoryId: ref('category_id').references(() => customerCategories.id),
     note: text('note'),
     status: text('status', { enum: PARTNER_STATUSES }).notNull().default('ACTIVE'),
+    /**
+     * The supplier this card is the buying side of (ADR-0306): one partner is a customer or a
+     * supplier, never both; a supplier that buys from us keeps this card, ACTIVE while its
+     * «Бараа худалдан авагч» is on. NULL: a plain customer.
+     */
+    supplierId: ref('supplier_id').references((): AnyPgColumn => suppliers.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique('customers_code_key').on(t.code),
+    unique('customers_supplier_key').on(t.supplierId),
     index('customers_category_idx').on(t.categoryId, t.id),
     index('customers_name_idx').on(t.name, t.id),
     index('customers_search_text_idx').using('gin', t.searchText.op('gin_trgm_ops')),

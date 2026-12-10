@@ -14,7 +14,7 @@ import { inTransaction } from '../../../common/db/transaction';
 import { ErkhetError, ErkhetGateway } from '../../../integrations/erkhet';
 import { CatalogImportService } from '../../catalog';
 import { systemActor } from '../../identity';
-import { CustomerCategoriesService, CustomersService } from '../../partners';
+import { CustomerCategoriesService, CustomersService, SuppliersService } from '../../partners';
 import { ProductPricesService } from '../../pricing';
 import {
   type ErkhetAutoSummary,
@@ -60,6 +60,7 @@ export class ErkhetRunFlowService {
     private readonly gateway: ErkhetGateway,
     private readonly settings: ErkhetSettingsFlowService,
     private readonly customers: CustomersService,
+    private readonly suppliers: SuppliersService,
     private readonly categories: CustomerCategoriesService,
     private readonly catalog: CatalogImportService,
     private readonly prices: ProductPricesService,
@@ -146,6 +147,7 @@ export class ErkhetRunFlowService {
         return category ? { id: category.id, active: category.active } : null;
       },
       heldBack ? { id: heldBack.id, active: heldBack.active } : null,
+      new Set((await this.suppliers.allBrief()).map((supplier) => supplier.code)),
     );
 
     const btoProducts = await this.catalog.directory();

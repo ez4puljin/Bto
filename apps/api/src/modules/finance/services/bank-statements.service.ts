@@ -10,7 +10,19 @@ import {
 } from '@tugeel/shared/finance';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { Readable } from 'node:stream';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -104,6 +116,8 @@ export interface BankLineView {
   description: string;
   action: BankLineAction | null;
   exportType: BankExportType | null;
+  /** ADR-0310: the supermarket till this line is a transfer of; a mark the books do not take. */
+  posTillId: number | null;
   paymentId: number | null;
   journalEntryId: number | null;
   postedAt: Date | null;
@@ -133,6 +147,15 @@ export interface BankLinePatch {
   description?: string;
   action?: BankLineAction | null;
   exportType?: BankExportType | null;
+  posTillId?: number | null;
+}
+
+/** ADR-0310: a till's transfers of a day, from the statement lines marked with it (in less out). */
+export interface TillTransferDay {
+  tillId: number;
+  day: string;
+  amount: Decimal;
+  lineCount: number;
 }
 
 /** One change of a day's lines, newest first (ADR-0252): who, when, which line, what moved. */
@@ -306,6 +329,66 @@ export class BankStatementsService {
       .groupBy(bankStatements.statementDate)
       .orderBy(bankStatements.statementDate);
     return rows.map((row) => ({ date: row.date, count: Number.parseInt(row.count, 10) }));
+  }
+
+  /**
+   * ADR-0310: the tills' transfers by day from the lines marked with a till (money in less money
+   * out), for the POS hand-in; `tillIds` empty or absent: every till.
+   */
+  async tillTransfers(input: {
+    from: string;
+    to: string;
+    tillIds?: readonly number[];
+  }): Promise<TillTransferDay[]> {
+    const filters: SQL[] = [
+      isNotNull(bankStatementLines.posTillId),
+      gte(bankStatementLines.businessDate, input.from),
+      lte(bankStatementLines.businessDate, input.to),
+    ];
+    if (input.tillIds && input.tillIds.length > 0) {
+      filters.push(inArray(bankStatementLines.posTillId, [...input.tillIds]));
+    }
+    const rows = await this.db
+      .select({
+        tillId: bankStatementLines.posTillId,
+        day: bankStatementLines.businessDate,
+        amount: sql<string>`sum(${bankStatementLines.credit} - ${bankStatementLines.debit})`,
+        lineCount: sql<string>`count(*)`,
+      })
+      .from(bankStatementLines)
+      .where(and(...filters))
+      .groupBy(bankStatementLines.posTillId, bankStatementLines.businessDate);
+    return rows.flatMap((row) =>
+      row.tillId === null
+        ? []
+        : [
+            {
+              tillId: row.tillId,
+              day: row.day,
+              amount: new Decimal(row.amount),
+              lineCount: Number.parseInt(row.lineCount, 10),
+            },
+          ],
+    );
+  }
+
+  /**
+   * ADR-0310: the statement of a bank account that holds a day, for «Шилжүүлэг» to open it; null when
+   * none was uploaded yet. The statement's day opens the page's calendar on it.
+   */
+  async statementOf(
+    moneyAccountId: number,
+    day: string,
+  ): Promise<{ id: number; statementDate: string } | null> {
+    const rows = await this.db
+      .select()
+      .from(bankStatements)
+      .where(and(lte(bankStatements.statementDate, day), gte(bankStatements.dateTo, day)))
+      .orderBy(desc(bankStatements.statementDate), asc(bankStatements.id));
+    if (rows.length === 0) return null;
+    const books = await this.books();
+    const found = rows.find((row) => moneyAccountOf(row, books)?.id === moneyAccountId);
+    return found ? { id: found.id, statementDate: found.statementDate } : null;
   }
 
   async byDate(date: string): Promise<BankStatementSummary[]> {
@@ -1520,6 +1603,7 @@ export class BankStatementsService {
       }
       changes.exportType = patch.exportType;
     }
+    if (patch.posTillId !== undefined) changes.posTillId = patch.posTillId;
     return changes;
   }
 
@@ -1571,6 +1655,7 @@ export class BankStatementsService {
         description: line.description,
         action: line.action,
         exportType: line.exportType,
+        posTillId: line.posTillId,
         paymentId: line.paymentId,
         journalEntryId: line.journalEntryId,
         postedAt: line.postedAt,

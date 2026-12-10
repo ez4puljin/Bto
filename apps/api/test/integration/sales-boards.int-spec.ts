@@ -1,4 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Decimal } from '@tugeel/shared/money';
 import { addDays, businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
@@ -45,6 +46,8 @@ interface CardsJson {
     customerName: string;
     paymentMethod: string;
     createdByName: string | null;
+    createdAt: string;
+    stock: string;
   }[];
 }
 interface PageJson {
@@ -470,6 +473,11 @@ describe('sales boards', () => {
       ((await api(admin).move(draft.id, stage('Борлуулалт').id).expect(409)).body as ProblemJson)
         .code,
     ).toBe('PICK_INCOMPLETE');
+    // Owner 2026-12-09: nobody takes an unsold card past the stage that sells it, the admin neither.
+    const unsold = (await api(admin).move(draft.id, stage('Хаалттай').id).expect(409))
+      .body as ProblemJson;
+    expect(unsold.code).toBe('SALE_STAGE_SKIPPED');
+    expect(unsold.params).toEqual({ sale: 'Борлуулалт', to: 'Хаалттай' });
     await api(office).move(draft.id, stage('Бэлдэх').id).expect(403);
     const picking = (await api(picker).move(draft.id, stage('Бэлдэх').id).expect(200)).body as {
       order: OrderJson;
@@ -950,5 +958,162 @@ describe('sales boards', () => {
         ).body as ProblemJson
       ).code,
     ).toBe('PIPELINE_TRANSFER_STAGE_NEEDS_STORE');
+  });
+
+  it('picks more than ordered and more than in stock, adjusting the lack in (owner 2026-12-08)', async () => {
+    const created = await http()
+      .post('/api/v1/adjustments')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        warehouseId: wh.id,
+        reason: 'SURPLUS',
+        lines: [{ productUnitId: pcs(water), enteredQty: '10', binId: shelf, unitCost: '300' }],
+      })
+      .expect(201);
+    const adjustment = (created.body as { id: number }).id;
+    await http().post(`/api/v1/adjustments/${adjustment}/submit`).set(bearer(admin)).expect(200);
+    await http()
+      .post(`/api/v1/adjustments/${adjustment}/post`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({})
+      .expect(200);
+    const orders = salesApi(app, office);
+    // The channel's default pipeline was cleared above: name the board's pipeline.
+    const draft = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(water), qty: '2' }], { pipelineId: pipeline.id }),
+    );
+    await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200);
+    await api(admin).move(draft.id, stage('Бэлдэх').id).expect(200);
+    // Another order holds 3 of the shelf's water.
+    const otherOrder = await orders.draft(
+      orderBody(other.id, [{ productUnitId: pcs(water), qty: '3' }], { pipelineId: pipeline.id }),
+    );
+    await api(admin).move(otherOrder.id, stage('Нярав Хяналт').id).expect(200);
+    const [row] = await stockOf(water.id);
+    const free = new Decimal(row?.ws ?? '0').minus(row?.reserved ?? '0');
+    const shelfHolds = new Decimal(
+      (await stockOf(water.id)).find((entry) => entry.bin === 'A-01-01')?.on_hand ?? '0',
+    );
+    const lineId = (await orders.get(draft.id)).lines[0]?.id;
+    const pick = (qty: Decimal) =>
+      http()
+        .post(`/api/v1/sales-orders/${draft.id}/pick`)
+        .set(bearer(picker))
+        .set(idempotency())
+        .send({ lines: [{ lineId, qty: qty.toFixed(), binId: shelf }] });
+    // The 2 ordered are reserved; one more than what is free would take another's reservation,
+    // and more than the shelf holds would leave it below zero: the keeper's count stands, the
+    // missing part is adjusted in as a SURPLUS, and the other order keeps its 3.
+    const most = new Decimal(2).plus(free);
+    const count = shelfHolds.plus(5);
+    expect(count.gt(most)).toBe(true);
+    const packed = (await pick(count).expect(200)).body as OrderJson;
+    expect(packed.lines[0]).toMatchObject({ qtyPicked: count.toFixed() });
+    const [after] = await stockOf(water.id);
+    expect(new Decimal(after?.ws ?? '0').minus(after?.reserved ?? '0').toFixed()).toBe('0');
+    expect(after?.reserved).toBe('3.000');
+    const { rows: added } = await sql.query<{ reason: string; qty: string }>(
+      `SELECT a.reason, sum(l.qty_base)::text AS qty FROM adjustments a
+         JOIN adjustment_lines l ON l.adjustment_id = a.id
+        WHERE a.note = $1 AND a.status = 'POSTED' GROUP BY a.reason`,
+      [`SO ${draft.number ?? draft.id}`],
+    );
+    expect(added).toEqual([{ reason: 'SURPLUS', qty: count.minus(most).toFixed(3) }]);
+  });
+
+  it('frees a picked order on «Устгах» and labels what each card holds (owner 2026-12-08)', async () => {
+    const created = await http()
+      .post('/api/v1/adjustments')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        warehouseId: wh.id,
+        reason: 'SURPLUS',
+        lines: [{ productUnitId: pcs(water), enteredQty: '5', binId: shelf, unitCost: '300' }],
+      })
+      .expect(201);
+    const adjustment = (created.body as { id: number }).id;
+    await http().post(`/api/v1/adjustments/${adjustment}/submit`).set(bearer(admin)).expect(200);
+    await http()
+      .post(`/api/v1/adjustments/${adjustment}/post`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({})
+      .expect(200);
+    const orders = salesApi(app, office);
+    const body = orderBody(shop.id, [{ productUnitId: pcs(water), qty: '2' }], {
+      pipelineId: pipeline.id,
+    });
+    const reserved = await orders.draft(body);
+    await api(admin).move(reserved.id, stage('Нярав Хяналт').id).expect(200);
+    const picked = await orders.draft(body);
+    await api(admin).move(picked.id, stage('Нярав Хяналт').id).expect(200);
+    await api(admin).move(picked.id, stage('Бэлдэх').id).expect(200);
+    const lineId = (await orders.get(picked.id)).lines[0]?.id;
+    const before = await stockOf(water.id);
+    await http()
+      .post(`/api/v1/sales-orders/${picked.id}/pick`)
+      .set(bearer(picker))
+      .set(idempotency())
+      .send({ lines: [{ lineId, qty: '2', binId: shelf }] })
+      .expect(200);
+    const card = async (id: number) =>
+      (await api(admin).cards(pipeline.id))
+        .flatMap((entry) => entry.cards)
+        .find((entry) => entry.id === id);
+    expect(await card(reserved.id)).toMatchObject({ stock: 'RESERVED' });
+    expect(await card(picked.id)).toMatchObject({ stock: 'PICKED' });
+    expect(Number.isNaN(Date.parse((await card(picked.id))?.createdAt ?? ''))).toBe(false);
+    // «Устгах»: the picked goods go back to their shelf, the reservation is released.
+    for (const id of [picked.id, reserved.id]) {
+      const moved = (await api(admin).move(id, stage('Цуцалсан').id, 'Устгасан').expect(200))
+        .body as { order: OrderJson };
+      expect(moved.order.status).toBe('CANCELLED');
+      expect(await card(id)).toMatchObject({ stock: 'NONE' });
+    }
+    const freed = new Decimal(before[0]?.reserved ?? '0').minus(4).toFixed(3);
+    expect(await stockOf(water.id)).toEqual(before.map((row) => ({ ...row, reserved: freed })));
+    // The holder of sales.orders.party changes the way, the day (a past one too) and the payment.
+    const draft = await orders.draft(body);
+    const yesterday = addDays(businessDate(), -1);
+    const changed = (
+      await http()
+        .patch(`/api/v1/sales-orders/${draft.id}/party`)
+        .set(bearer(admin))
+        .send({
+          expectedUpdatedAt: (draft as OrderJson & { updatedAt: string }).updatedAt,
+          customerId: shop.id,
+          paymentMethod: 'BANK_TRANSFER',
+          fulfilment: 'PICKUP',
+          deliveryDate: yesterday,
+        })
+        .expect(200)
+    ).body as OrderJson;
+    expect(changed).toMatchObject({ paymentMethod: 'BANK_TRANSFER', deliveryDate: yesterday });
+    // A past day never stops the board: the draft is confirmed and reserved.
+    await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200);
+    await orders.cancel(draft.id, 'Тест').expect(200);
+  });
+
+  it('brings a cancelled order back on a confirming stage (owner 2026-12-08)', async () => {
+    const orders = salesApi(app, office);
+    const draft = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(water), qty: '1' }], { pipelineId: pipeline.id }),
+    );
+    await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200);
+    const held = (await stockOf(water.id))[0]?.reserved ?? '0';
+    await api(admin).move(draft.id, stage('Цуцалсан').id, 'Андуурсан').expect(200);
+    const approved = (await orders.get(draft.id)).lines[0]?.qtyApproved ?? '0';
+    expect((await stockOf(water.id))[0]?.reserved).toBe(
+      new Decimal(held).minus(approved).toFixed(3),
+    );
+    const back = (await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200)).body as {
+      order: OrderJson;
+    };
+    expect(back.order).toMatchObject({ status: 'CONFIRMED', cancelReason: null });
+    expect((await stockOf(water.id))[0]?.reserved).toBe(new Decimal(held).toFixed(3));
+    await orders.cancel(draft.id, 'Тест').expect(200);
   });
 });

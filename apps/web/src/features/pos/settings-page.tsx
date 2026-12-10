@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useMoneyAccounts } from '@/features/finance/api';
+import type { PickedCustomer } from '@/features/partners/customer-picker';
+import { CustomerSelect } from '@/features/partners/party-select';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
@@ -57,6 +59,7 @@ function SettingsView({ settings }: { settings: PosSettings }) {
     <FieldList
       items={[
         { label: t('pos.fields.handoverMoneyAccount'), value: settings.handoverMoneyAccountName },
+        { label: t('pos.fields.tillPartyCustomer'), value: settings.tillPartyCustomerName },
         { label: t('pos.fields.returnWindowDays'), value: String(settings.returnWindowDays) },
         { label: t('pos.fields.snapshotIntervalSec'), value: String(settings.snapshotIntervalSec) },
         {
@@ -82,6 +85,15 @@ function SettingsForm({ settings, onClose }: { settings: PosSettings; onClose: (
   const action = useAction();
   const [handoverMoneyAccountId, setHandoverMoneyAccountId] = useState(
     settings.handoverMoneyAccountId,
+  );
+  const [tillParty, setTillParty] = useState<PickedCustomer | null>(
+    settings.tillPartyCustomerId === null
+      ? null
+      : {
+          id: settings.tillPartyCustomerId,
+          code: settings.tillPartyCustomerCode ?? '',
+          name: settings.tillPartyCustomerName ?? '',
+        },
   );
   const [returnWindowDays, setReturnWindowDays] = useState(String(settings.returnWindowDays));
   const [snapshotIntervalSec, setSnapshotIntervalSec] = useState(
@@ -117,6 +129,7 @@ function SettingsForm({ settings, onClose }: { settings: PosSettings; onClose: (
       .run(async () => {
         await mutations.saveSettings.mutateAsync({
           handoverMoneyAccountId,
+          tillPartyCustomerId: tillParty?.id ?? null,
           returnWindowDays: days,
           snapshotIntervalSec: seconds,
           supervisorRequired,
@@ -154,6 +167,13 @@ function SettingsForm({ settings, onClose }: { settings: PosSettings; onClose: (
               </option>
             ))}
           </NativeSelect>
+        </FormRow>
+        <FormRow
+          label={t('pos.fields.tillPartyCustomer')}
+          htmlFor="pos-till-party"
+          hint={t('pos.settings.tillPartyHint')}
+        >
+          <CustomerSelect id="pos-till-party" value={tillParty} onChange={setTillParty} />
         </FormRow>
       </FormSection>
       <FormSection title={t('pos.settings.rules')}>

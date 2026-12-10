@@ -1401,6 +1401,50 @@ describe('product page', () => {
     expect(retired[0]).toMatch(UUID);
   });
 
+  it('changes the base unit, and leaves a product with documents to the admin (ADR-0319)', async () => {
+    const sent: unknown[] = [];
+    const routes = (inUse: boolean) =>
+      productRoutes({
+        'GET /api/v1/products/7/base-unit': () => json({ inUse }),
+        'POST /api/v1/products/7/base-unit': async (request: Request) => {
+          sent.push(await request.json());
+          return json(unit({ id: 70, uomId: 4, isBase: true }));
+        },
+      });
+    const open = async (user: ReturnType<typeof userEvent.setup>) => {
+      const piece = within(await screen.findByRole('region', { name: 'ш' }));
+      await user.click(piece.getByRole('button', { name: unitMenu('ш') }));
+      await user.click(
+        await screen.findByRole('menuitem', { name: mn.catalog.units.baseChange.title }),
+      );
+      return within(await screen.findByRole('dialog'));
+    };
+    // An editor without the right, a product that documents name: told so, nothing to press.
+    const editor = { ...WORKER_ME, permissions: ['catalog.products.manage' as const] };
+    renderApp('/catalog/products/7', signedIn(editor, routes(true)));
+    let user = userEvent.setup();
+    let dialog = await open(user);
+    expect(await dialog.findByText(mn.catalog.units.baseChange.adminOnly)).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: mn.catalog.units.baseChange.confirm })).toBeNull();
+    cleanup();
+
+    renderApp('/catalog/products/7', signedIn(ADMIN_ME, routes(true)));
+    user = userEvent.setup();
+    dialog = await open(user);
+    const choice = await dialog.findByLabelText(mn.catalog.units.baseChange.newUnit);
+    // Neither the unit it has, nor its box, nor any box.
+    expect(within(choice).queryByRole('option', { name: 'ш' })).toBeNull();
+    expect(within(choice).queryByRole('option', { name: 'хайрцаг' })).toBeNull();
+    const confirm = dialog.getByRole('button', { name: mn.catalog.units.baseChange.confirm });
+    expect(confirm).toBeDisabled();
+    await user.selectOptions(choice, '4');
+    // The warning says it in numbers: nothing is converted.
+    expect(dialog.getByText(/10 ш байсан бол 10 кг болно/)).toBeInTheDocument();
+    await user.click(confirm);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent).toEqual([{ uomId: 4 }]);
+  });
+
   it('deletes a barcode only after a question that names it, then says so', async () => {
     const fetchMock = signedIn(
       ADMIN_ME,
@@ -1583,6 +1627,42 @@ describe('product page', () => {
       weightKg: '0.6',
       status: 'INACTIVE',
     });
+  });
+
+  it("fills the code with the new category's next one, and brings it back (owner 2026-12-10)", async () => {
+    let patched: unknown;
+    renderApp(
+      '/catalog/products/7',
+      signedIn(
+        ADMIN_ME,
+        productRoutes({
+          'GET /api/v1/products/7/next-sku': (request: Request) =>
+            json({ sku: `2${new URL(request.url).searchParams.get('categoryId')}00` }),
+          'PATCH /api/v1/products/7': async (request: Request) => {
+            patched = await request.json();
+            return json({ ...COLA, sku: '21100', categoryId: 11 });
+          },
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    const edit = `${mn.common.edit}: ${mn.catalog.product.info}`;
+    await user.click(await screen.findByRole('button', { name: edit }));
+    const code = await screen.findByLabelText(mn.catalog.product.sku);
+    const category = screen.getByLabelText(mn.catalog.product.category);
+    expect(code).toHaveValue('10023');
+    await user.selectOptions(category, '11');
+    await waitFor(() => expect(code).toHaveValue('21100'));
+    expect(screen.getByText(mn.catalog.product.skuFilled)).toBeInTheDocument();
+    // The category it had brings its own code back, without asking.
+    await user.selectOptions(category, '12');
+    await waitFor(() => expect(code).toHaveValue('10023'));
+    expect(screen.queryByText(mn.catalog.product.skuFilled)).toBeNull();
+    await user.selectOptions(category, '11');
+    await waitFor(() => expect(code).toHaveValue('21100'));
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    expect(await screen.findByRole('status')).toHaveTextContent(mn.catalog.product.saved);
+    expect(patched).toMatchObject({ sku: '21100', categoryId: 11 });
   });
 
   it('lets the accountant set the e-Barimt data in its own card', async () => {

@@ -39,6 +39,7 @@ import { creditNotes, invoices } from '../schema';
 import { FinBooks, staffContext } from './fin-books';
 import { FinPosting, translated } from './fin-posting';
 import { GlAccountsService } from './gl-accounts.service';
+import { TAX_CODE_OF_ROLE } from './intake-lines';
 import { MoneyAccountsService } from './money-accounts.service';
 
 /**
@@ -55,6 +56,8 @@ export interface JournalLineInput {
   supplierId?: number | null;
   moneyAccountId?: number | null;
   description?: string | null;
+  /** The taxable base of a tax line (VAT_PAYABLE), as the intake's line carries it (ADR-0300). */
+  taxBase?: Decimal | null;
 }
 
 export interface JournalEntryInput {
@@ -209,6 +212,9 @@ export class JournalService {
    */
   async post(tx: Tx, actor: Actor, input: JournalEntryInput): Promise<JournalEntryRef> {
     checkLines(input.lines);
+    if (input.lines.some((line) => line.customerId != null)) {
+      return this.postWithPartiesInTx(tx, actor, input);
+    }
     const explicit = input.lines.flatMap((line, index) =>
       line.accountId === undefined ? [] : [{ id: line.accountId, index }],
     );
@@ -244,6 +250,75 @@ export class JournalService {
     } catch (error) {
       throw translated(error);
     }
+  }
+
+  /**
+   * ADR-0300: an automatic entry with a line on a customer's party (a till shift's cash and card on
+   * the owner's receivable accounts 120104 / 120105) cannot go through the façade, which posts no
+   * open item: it goes through the intake as a JOURNAL document of the source's own type, its
+   * source document's id its identity (a repeat is the same document). Only a shift close does so.
+   */
+  private async postWithPartiesInTx(
+    tx: Tx,
+    actor: Actor,
+    input: JournalEntryInput,
+  ): Promise<JournalEntryRef> {
+    if (input.sourceType !== 'POS_SHIFT' || input.sourceId == null) {
+      throw new Error('only a till shift close posts an automatic entry with a party');
+    }
+    const description = checkedDescription(input.description);
+    const lines: LineV1[] = [];
+    for (const [index, line] of input.lines.entries()) {
+      if (line.role === undefined || line.accountId !== undefined) {
+        throw new Error('an automatic entry with a party posts by role only');
+      }
+      const debit = line.debit.gt(0);
+      const taxCode = TAX_CODE_OF_ROLE[line.role];
+      lines.push({
+        lineNo: index + 1,
+        key: POSTING_KEY_OF_ROLE[line.role].code,
+        side: debit ? 'DEBIT' : 'CREDIT',
+        amount: (debit ? line.debit : line.credit).toFixed(MONEY_SCALE),
+        ...(taxCode && line.taxBase
+          ? { tax: { code: taxCode, base: line.taxBase.toFixed(MONEY_SCALE), lineCount: 1 } }
+          : {}),
+        ...(line.customerId != null
+          ? { party: await this.partyOfCustomer(tx, actor, line.customerId) }
+          : {}),
+        ...(line.description?.trim() ? { description: line.description.trim() } : {}),
+      });
+    }
+    const total = input.lines.reduce((sum, line) => sum.plus(line.debit), new Decimal(0));
+    const branch = await this.intake.branchRefOfWarehousesInTx(tx, input.warehouseIds ?? []);
+    const result = await this.intake.submitInTx(tx, this.books.source(actor), {
+      source: {
+        system: BTO_SOURCE,
+        docType: FIN_DOC_TYPES.POS_SHIFT.docType,
+        docId: String(input.sourceId),
+      },
+      body: {
+        action: 'POST',
+        documentType: FIN_DOC_TYPES.POS_SHIFT.code,
+        documentDate: input.entryDate,
+        currency: 'MNT',
+        description,
+        controlTotal: total.toFixed(MONEY_SCALE),
+        lines,
+        ...(branch !== null ? { branch } : {}),
+      },
+    });
+    const id = Number.parseInt(result.document?.journalEntryId ?? '', 10);
+    const number = result.document?.journalNo ?? null;
+    if (!Number.isSafeInteger(id) || number === null) {
+      throw new Error('the shift close was not posted');
+    }
+    return { id, number };
+  }
+
+  /** A customer's party as the intake names it, made first when the core has not seen it. */
+  private async partyOfCustomer(tx: Tx, actor: Actor, customerId: number) {
+    await this.parties.customerPartyInTx(tx, actor, customerId);
+    return this.parties.customerPartyIn(tx, customerId);
   }
 
   /**

@@ -23,6 +23,7 @@ export type StageCards = Schemas['SalesStageCards'];
 export type OrderCard = Schemas['SalesOrderCard'];
 export type PickLineInfo = Schemas['SalesOrderPickLineInfo'];
 export type MoveResult = Schemas['SalesOrderMoveResult'];
+export type EbarimtBuyerFound = Schemas['SalesEbarimtBuyer'];
 export type ChannelDefault = Schemas['SalesChannelDefault'];
 export type Numbering = Schemas['SalesNumbering'];
 export type PickPart = Schemas['SalesOrderPickPart'];
@@ -326,16 +327,23 @@ export function useSalesMutations() {
         key,
         stageId,
         reason,
+        ebarimtBuyerNo,
       }: {
         orderId: number;
         key: string;
         stageId: number;
         reason?: string;
+        /** ADR-0302: the organisation's register number for its VAT receipt. */
+        ebarimtBuyerNo?: string;
       }) =>
         unwrap(
           await api.POST('/api/v1/sales-orders/{id}/move', {
             params: { path: { id: orderId }, header: idempotencyKey(key) },
-            body: { stageId, ...(reason ? { reason } : {}) },
+            body: {
+              stageId,
+              ...(reason ? { reason } : {}),
+              ...(ebarimtBuyerNo ? { ebarimtBuyerNo } : {}),
+            },
           }),
         ),
       ...done,
@@ -435,6 +443,11 @@ export function openPrint(path: string): void {
 /** The printable page of one order (ADR-0056 #7) on this computer's paper (ADR-0058). */
 export function orderPrintPath(orderId: number, kind: PrintKind, format: PrintFormat): string {
   return `/sales/orders/${orderId}/print/${kind}?format=${printFormatParam(format)}`;
+}
+
+/** The order's sales document again from the prepared quantities (ADR-0313). */
+export function orderReprintPath(orderId: number, format: PrintFormat): string {
+  return `${orderPrintPath(orderId, 'DELIVERY_NOTE', format)}&reprint=1`;
 }
 
 /** The printable page of several orders, one per sheet (ADR-0057 #7, ADR-0058). */

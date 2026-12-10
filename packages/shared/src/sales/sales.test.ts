@@ -12,6 +12,7 @@ import {
   defaultDeliveryDate,
   isCustomerDeliveryDate,
   formatOrderNumber,
+  cardStockState,
   isCancellable,
   isFinished,
   ORDER_NUMBER_DEFAULTS,
@@ -112,7 +113,13 @@ describe('order header', () => {
   it('cancels before picking only', () => {
     expect(isCancellable('DRAFT')).toBe(true);
     expect(isCancellable('CONFIRMED')).toBe(true);
-    expect(isCancellable('PICKING')).toBe(false);
+    expect(isCancellable('PICKING')).toBe(true);
+    expect(cardStockState('PACKED', { reserved: false, picked: false })).toBe('NONE');
+    expect(cardStockState('PICKING', { reserved: true, picked: true })).toBe('PICKED');
+    expect(cardStockState('CONFIRMED', { reserved: true, picked: false })).toBe('RESERVED');
+    expect(cardStockState('INVOICED', { reserved: false, picked: true })).toBe('SOLD');
+    expect(isCancellable('PACKED')).toBe(true);
+    expect(isCancellable('DELIVERED')).toBe(false);
     expect(isCancellable('CANCELLED')).toBe(false);
   });
 });

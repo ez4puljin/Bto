@@ -272,7 +272,11 @@ export function RegistrationForm(props: { uoms: readonly Uom[]; categories: read
                     <NativeSelect id="registration-category" {...form.register('categoryId')}>
                       <option value="">{t('catalog.product.chooseCategory')}</option>
                       {tree.map((node) => (
-                        <option key={node.category.id} value={String(node.category.id)}>
+                        <option
+                          key={node.category.id}
+                          value={String(node.category.id)}
+                          disabled={node.category.childCount > 0}
+                        >
                           {node.path}
                         </option>
                       ))}

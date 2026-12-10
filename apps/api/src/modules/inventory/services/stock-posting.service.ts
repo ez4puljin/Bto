@@ -82,7 +82,7 @@ export interface PostingDoc {
  * numbers it — the owner holds its header row FOR UPDATE and guards its state in the same
  * transaction.
  */
-export type ExternalDocType = Extract<StockDocType, 'SO' | 'PK' | 'CN' | 'POS'>;
+export type ExternalDocType = Extract<StockDocType, 'SO' | 'PK' | 'CN' | 'POS' | 'CV'>;
 
 export interface ExternalPostingDoc {
   docType: ExternalDocType;
@@ -319,6 +319,7 @@ const DOC_ORDER: Record<PostedDocType | ExternalDocType, number> = {
   CN: 7,
   POS: 8,
   GI: 9,
+  CV: 10,
 };
 const MAX_DIFFS = 100;
 /** Rows per multi-row statement: far below the 65,535 bind parameters of one statement. */
@@ -882,6 +883,31 @@ export class StockPostingService implements OnModuleInit {
     );
   }
 
+  /**
+   * The lines of a document that already have a movement of this type in the ledger: a line whose
+   * pick was posted and then put back cannot be picked again under the same id (stock_ledger_idem).
+   */
+  async linesWithMovementInTx(
+    tx: Tx,
+    doc: { docType: StockDocType; docId: number },
+    docLineIds: readonly number[],
+    movementType: MovementType,
+  ): Promise<Set<number>> {
+    if (docLineIds.length === 0) return new Set();
+    const rows = await tx
+      .selectDistinct({ docLineId: stockLedger.docLineId })
+      .from(stockLedger)
+      .where(
+        and(
+          eq(stockLedger.docType, doc.docType),
+          eq(stockLedger.docId, doc.docId),
+          inArray(stockLedger.docLineId, [...docLineIds]),
+          eq(stockLedger.movementType, movementType),
+        ),
+      );
+    return new Set(rows.flatMap((row) => (row.docLineId === null ? [] : [row.docLineId])));
+  }
+
   /** The newest ledger row: what a count line marks when its product is first counted. */
   async ledgerMark(tx: Tx): Promise<number> {
     const [row] = await tx
@@ -953,6 +979,7 @@ export class StockPostingService implements OnModuleInit {
           WHEN 'CN' THEN (SELECT d.number FROM credit_notes d WHERE d.id = g.doc_id)
           WHEN 'POS' THEN (SELECT d.number FROM pos_sales d WHERE d.id = g.doc_id)
           WHEN 'GI' THEN (SELECT d.number FROM goods_issues d WHERE d.id = g.doc_id)
+          WHEN 'CV' THEN (SELECT d.number FROM pos_conversions d WHERE d.id = g.doc_id)
         END AS number
       FROM stock_count_lines l
       JOIN stocktakes s ON s.id = l.stocktake_id
@@ -1671,6 +1698,7 @@ export class StockPostingService implements OnModuleInit {
           WHEN 'CN' THEN (SELECT d.number FROM credit_notes d WHERE d.id = "stock_ledger"."doc_id")
           WHEN 'POS' THEN (SELECT d.number FROM pos_sales d WHERE d.id = "stock_ledger"."doc_id")
           WHEN 'GI' THEN (SELECT d.number FROM goods_issues d WHERE d.id = "stock_ledger"."doc_id")
+          WHEN 'CV' THEN (SELECT d.number FROM pos_conversions d WHERE d.id = "stock_ledger"."doc_id")
         END`,
         enteredQty: stockLedger.enteredQty,
         productUnitId: stockLedger.productUnitId,

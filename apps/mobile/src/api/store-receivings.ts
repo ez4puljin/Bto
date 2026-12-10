@@ -205,3 +205,98 @@ function jsonOf(text: string): unknown {
     return null;
   }
 }
+
+// The day's receivings (ADR-0307): the floor organizer opens a day on the web; the sellers pick an
+// open day here, choose a supplier in it and scan its goods into that supplier's receiving.
+
+export type StoreReceivingBatchSummary = Schemas['StoreReceivingBatchSummary'];
+export type StoreReceivingBatchDetail = Schemas['StoreReceivingBatchDetail'];
+
+/** The open days of the caller's stores, newest first. */
+export function useOpenReceivingDays() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'days', 'OPEN'],
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/store-receiving-batches', {
+          params: { query: { status: 'OPEN', limit: 20 } },
+        }),
+      ),
+  });
+}
+
+export function useReceivingDay(id: number | null) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...KEY, 'day', id],
+    enabled: id !== null,
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/store-receiving-batches/{id}', {
+          params: { path: { id: id ?? 0 } },
+        }),
+      ),
+  });
+}
+
+/** Starts or joins a supplier in an open day: the receiving its goods go into. */
+export function useOpenDaySupplier() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ dayId, supplierId }: { dayId: number; supplierId: number }) =>
+      unwrap(
+        await session.client.POST('/api/v1/store-receiving-batches/{id}/suppliers', {
+          params: { path: { id: dayId } },
+          body: { supplierId },
+        }),
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/**
+ * A product scanned straight into an open day (owner 2026-12-09): the server puts it under its
+ * supplier (or «Нийлүүлэгч тодорхойгүй») and answers where it went.
+ */
+export function useDayLineWrites() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  const done = () => void queryClient.invalidateQueries({ queryKey: KEY });
+  const scan = useMutation({
+    mutationFn: async ({
+      dayId,
+      body,
+    }: {
+      dayId: number;
+      body: { productUnitId: number; qty: string; unitPrice: string };
+    }) =>
+      unwrap(
+        await session.client.POST('/api/v1/store-receiving-batches/{id}/lines', {
+          params: { path: { id: dayId } },
+          body,
+        }),
+      ),
+    onSuccess: done,
+  });
+  const move = useMutation({
+    mutationFn: async ({
+      dayId,
+      lineId,
+      supplierId,
+    }: {
+      dayId: number;
+      lineId: number;
+      supplierId: number;
+    }) =>
+      unwrap(
+        await session.client.POST('/api/v1/store-receiving-batches/{id}/lines/{lineId}/move', {
+          params: { path: { id: dayId, lineId } },
+          body: { supplierId },
+        }),
+      ),
+    onSuccess: done,
+  });
+  return { scan, move };
+}

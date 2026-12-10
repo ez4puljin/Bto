@@ -73,6 +73,17 @@ export function heldQty(shown: string, entry: PaidEntry | null): string {
   return entry ? bonusTotalFromPaid(new Decimal(shown), entry.n, entry.m).toFixed() : shown;
 }
 
+/**
+ * Whether a typed quantity takes goods off the cart (a void, approved by a code): a lower one
+ * does, except on a line holding at most one unit (owner 2026-12-08). Every scan starts a line at
+ * 1, and only goods sold by weight (kg) take a part of a unit, so 1 → 0.5 kg is the weight
+ * entered, not goods taken off.
+ */
+export function typedQtyIsVoid(held: string, next: string): boolean {
+  const current = new Decimal(held);
+  return current.gt(1) && current.gt(next);
+}
+
 /** Whether − may take one off: the line keeps more than zero. */
 export function canDecrease(qty: string): boolean {
   return new Decimal(qty).minus(1).gt(0);

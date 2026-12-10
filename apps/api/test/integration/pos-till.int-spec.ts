@@ -206,21 +206,39 @@ describe('pos till tools', () => {
     ).body as { data: { id: number; lines: unknown[] }[] };
     const listed = pending.data.find((entry) => entry.id === voided.id);
     expect(listed?.lines).toEqual([expect.objectContaining({ qty: '1' })]);
+    // ADR-0304: a check says what was found and a few words on it; neither may be left out.
+    await http()
+      .post(`/api/v1/pos/void-reviews/${voided.id}`)
+      .set(bearer(camera.accessToken))
+      .send({})
+      .expect(422);
+    await http()
+      .post(`/api/v1/pos/void-reviews/${voided.id}`)
+      .set(bearer(camera.accessToken))
+      .send({ outcome: 'OK', note: '   ' })
+      .expect(422);
     const checked = (
       await http()
         .post(`/api/v1/pos/void-reviews/${voided.id}`)
         .set(bearer(camera.accessToken))
+        .send({ outcome: 'ISSUE', note: ' Бараа сагсанд үлдсэн ' })
         .expect(200)
     ).body as { reviewedBy: number; reviewedByName: string; reviewedAt: string };
     expect(checked).toMatchObject({
       reviewedByName: expect.any(String),
       reviewedAt: expect.any(String),
+      reviewOutcome: 'ISSUE',
+      reviewNote: 'Бараа сагсанд үлдсэн',
     });
-    // Checked once: a second check keeps the first operator; a supervisor may not check.
-    await http()
-      .post(`/api/v1/pos/void-reviews/${voided.id}`)
-      .set(bearer(camera.accessToken))
-      .expect(200);
+    // Checked once: a second check keeps the first operator and words; a supervisor may not check.
+    const repeat = (
+      await http()
+        .post(`/api/v1/pos/void-reviews/${voided.id}`)
+        .set(bearer(camera.accessToken))
+        .send({ outcome: 'OK', note: 'Асуудалгүй' })
+        .expect(200)
+    ).body as { reviewOutcome: string };
+    expect(repeat.reviewOutcome).toBe('ISSUE');
     await http().get('/api/v1/pos/void-reviews').set(bearer(organizer.accessToken)).expect(403);
     const done = (
       await http()

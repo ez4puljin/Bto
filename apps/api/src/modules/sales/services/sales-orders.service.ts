@@ -21,8 +21,8 @@ import {
   type PrintKind,
 } from '@tugeel/shared/sales';
 import { NOTIFIED_BACKORDER_LINES } from '@tugeel/shared/notifications';
-import { businessDate } from '@tugeel/shared/time';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { businessDate, isIsoDate } from '@tugeel/shared/time';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { idIn } from '../../../common/db/days';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -61,6 +61,7 @@ import {
   type OrderListener,
   SALE_LISTENER,
   SALE_SINK,
+  type SaleEbarimtBuyer,
   type SaleListener,
   type SaleSink,
   type SaleSnapshot,
@@ -76,6 +77,7 @@ import {
   salesOrders,
   salesPipelines,
   salesStageMoves,
+  salesStages,
 } from '../schema';
 import { type Access, isContext, SalesAccessService } from './sales-access.service';
 import { type OrderDetail, SalesOrderQueryService } from './sales-order-query.service';
@@ -121,7 +123,14 @@ export interface PartyInput {
   expectedUpdatedAt: string;
   customerId: number;
   paymentMethod: PaymentMethod;
-  /** The delivery address, one of the customer's; required for a delivery when the customer changes. */
+  /** How the goods are taken; unchanged when absent (owner 2026-12-08). */
+  fulfilment?: Fulfilment;
+  /** The delivery day, a past one too; unchanged when absent (owner 2026-12-08). */
+  deliveryDate?: string;
+  /**
+   * The delivery address, one of the customer's: required when a delivery changes customer or a
+   * pickup becomes a delivery.
+   */
   addressId: number | null;
 }
 
@@ -153,6 +162,14 @@ export interface PickLineInfo {
   bins: { id: number; code: string; onHand: Decimal }[];
 }
 
+/** A card's move (ADR-0056 #3): the stage, a CANCEL stage's reason, an organisation (ADR-0302). */
+export interface MoveInput {
+  stageId: number;
+  reason?: string | null;
+  /** ADR-0302: the organisation the board's lookup found for a stage issuing its VAT receipt. */
+  ebarimtBuyer?: { tin: string; name: string } | null;
+}
+
 export interface MoveResult {
   order: OrderDetail;
   /** The documents the stage prints on arrival. */
@@ -173,6 +190,9 @@ export interface ProductOrderInfo {
 export const CUSTOMER_APP_LABEL = 'customer-app';
 /** The label of a status event the phone AI line wrote (ADR-0232 #5). */
 export const PHONE_AI_LABEL = 'phone-ai';
+
+/** The states whose goods have left in a sale (or a transfer): a move only moves them. */
+const SOLD_STATUSES: readonly OrderStatus[] = ['DELIVERED', 'INVOICED', 'CLOSED'];
 
 const text = (value: string | null | undefined): string | null => {
   const trimmed = value?.trim() ?? '';
@@ -401,6 +421,8 @@ export class SalesOrdersService implements OnModuleInit {
           backordered: reserved.filter((entry) => entry.backordered.gt(0)).length,
         };
         await this.picks.syncInTx(tx, id);
+        // The last unfinished warehouse may have left the order: its other parts are all done.
+        await this.picks.settleInTx(tx, ctx, order);
       }
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
@@ -429,27 +451,46 @@ export class SalesOrdersService implements OnModuleInit {
       }
       if (!PARTY_EDIT_STATUSES.includes(order.status)) throw stateError(order, 'PARTY_EDIT');
       const newCustomer = input.customerId !== order.customerId;
-      if (!newCustomer && input.paymentMethod === order.paymentMethod) {
+      const fulfilment = input.fulfilment ?? order.fulfilment;
+      const deliveryDate = input.deliveryDate ?? order.deliveryDate;
+      if (!isIsoDate(deliveryDate)) throw invalid('deliveryDate', 'isDate', 'a date');
+      if (
+        !newCustomer &&
+        input.paymentMethod === order.paymentMethod &&
+        fulfilment === order.fulfilment &&
+        deliveryDate === order.deliveryDate
+      ) {
         throw invalid('customerId', 'unchanged', 'nothing to change');
       }
       const previous = await this.queries.detail(ctx, id, tx);
-      const set: Partial<typeof salesOrders.$inferInsert> = { paymentMethod: input.paymentMethod };
+      // Owner 2026-12-08: the same right changes how the goods are taken and the day, a past day
+      // too (a reminder on the board, never a refusal).
+      const set: Partial<typeof salesOrders.$inferInsert> = {
+        paymentMethod: input.paymentMethod,
+        fulfilment,
+        deliveryDate,
+      };
       if (newCustomer) {
         await this.customers.assertActive(tx, input.customerId);
         set.customerId = input.customerId;
         set.contactName = null;
         set.contactPhone = null;
-        if (order.fulfilment === 'DELIVERY') {
-          const addresses = await this.addresses.ofCustomer(input.customerId, tx);
-          const found = addresses.find((row) => row.id === input.addressId);
-          if (!found) {
-            throw invalid('addressId', 'customerAddress', "not one of the customer's addresses");
-          }
-          set.addressId = found.id;
-          set.addressText = found.address;
-          set.addressLat = found.lat;
-          set.addressLng = found.lng;
+      }
+      const needsAddress =
+        fulfilment === 'DELIVERY' &&
+        (newCustomer || order.fulfilment !== 'DELIVERY' || order.addressId === null);
+      if (needsAddress) {
+        const addresses = await this.addresses.ofCustomer(input.customerId, tx);
+        const found = addresses.find((row) => row.id === input.addressId);
+        if (!found) {
+          throw invalid('addressId', 'customerAddress', "not one of the customer's addresses");
         }
+        set.addressId = found.id;
+        set.addressText = found.address;
+        set.addressLat = found.lat;
+        set.addressLng = found.lng;
+      }
+      if (newCustomer) {
         // A confirmed order's total now weighs on the new customer (ADR-0060 #2).
         if (order.status !== 'DRAFT') {
           const customer = await this.customers.lockForUpdate(tx, input.customerId);
@@ -469,8 +510,18 @@ export class SalesOrdersService implements OnModuleInit {
         action: 'UPDATE',
         entity: 'sales_orders',
         entityId: id,
-        before: { customerId: order.customerId, paymentMethod: order.paymentMethod },
-        after: { customerId: input.customerId, paymentMethod: input.paymentMethod },
+        before: {
+          customerId: order.customerId,
+          paymentMethod: order.paymentMethod,
+          fulfilment: order.fulfilment,
+          deliveryDate: order.deliveryDate,
+        },
+        after: {
+          customerId: input.customerId,
+          paymentMethod: input.paymentMethod,
+          fulfilment,
+          deliveryDate,
+        },
       });
       await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
     });
@@ -502,6 +553,19 @@ export class SalesOrdersService implements OnModuleInit {
         throw new AppError('FORBIDDEN', 'editing lines needs the right to pick', {
           permission: 'sales.orders.pick',
         });
+      }
+      // Owner 2026-12-07: only the warehouse lead (sales.orders.pickLead, the admin too) changes an
+      // order's lines on any stage; everyone else only while it stands on a picking (PICK) stage.
+      if (!ctx.permissions.has('sales.orders.pickLead')) {
+        const action =
+          order.stageId === null
+            ? null
+            : (await this.pipelines.stageFor(ctx, tx, order.stageId)).stage.action;
+        if (action !== 'PICK') {
+          throw new AppError('LINE_EDIT_STAGE', 'lines are changed on a picking stage', {
+            permission: 'sales.orders.pickLead',
+          });
+        }
       }
       const touches =
         input.lines.length + input.exclude.length + input.restore.length + input.add.length;
@@ -757,6 +821,7 @@ export class SalesOrdersService implements OnModuleInit {
           .where(eq(salesOrderLines.id, entry.lineId));
       }
       await this.picks.syncInTx(tx, id);
+      await this.picks.settleInTx(tx, ctx, order);
       await this.audit.record(tx, ctx, {
         action: 'UPDATE',
         entity: 'sales_orders',
@@ -910,11 +975,7 @@ export class SalesOrdersService implements OnModuleInit {
    * TRANSFER moves it into the pipeline's store (ADR-0125), CANCEL cancels with the reason. The order, then the pipeline and the stage FOR SHARE (ADR-0057
    * #4). Returns the documents the stage prints.
    */
-  async move(
-    ctx: AuthContext,
-    id: number,
-    input: { stageId: number; reason?: string | null },
-  ): Promise<MoveResult> {
+  async move(ctx: AuthContext, id: number, input: MoveInput): Promise<MoveResult> {
     const print = await inTransaction(this.db, (tx) => this.moveInTx(tx, ctx, id, input));
     return { order: await this.queries.detail(ctx, id), print };
   }
@@ -928,7 +989,7 @@ export class SalesOrdersService implements OnModuleInit {
     tx: Tx,
     ctx: AuthContext,
     id: number,
-    input: { stageId: number; reason?: string | null },
+    input: MoveInput,
     options: { inBatch?: boolean } = {},
   ): Promise<PrintKind[]> {
     {
@@ -955,12 +1016,41 @@ export class SalesOrdersService implements OnModuleInit {
           throw invalid('stageId', 'salesPipeline', 'a sales pipeline for a customer-app order');
         }
       } else if (!moveAny && stage.action !== 'CANCEL') {
-        const live = pipeline.stages.filter((entry) => entry.archivedAt === null);
+        // ADR-0302: VAT stages side by side are alternatives (an organisation's receipt or a
+        // citizen's): a card steps over the other one, never through it.
+        const live = pipeline.stages.filter(
+          (entry) =>
+            entry.archivedAt === null &&
+            (!isEbarimtStage(entry) || entry.id === stage.id || entry.id === order.stageId),
+        );
         const from = live.findIndex((entry) => entry.id === order.stageId);
         const to = live.findIndex((entry) => entry.id === stage.id);
         if (from >= 0 && to >= 0 && Math.abs(to - from) > 1) {
           throw new AppError('STAGE_SKIP', 'a card moves one stage at a time', {
             from: live[from]?.name ?? '',
+            to: stage.name,
+          });
+        }
+      }
+      // Owner 2026-12-09: a card that was never sold does not pass the stage that sells it, for
+      // anyone (ADR-0129 amended): goods once left as «Ачигдсан» with no sale booked. A cancelled
+      // card and a CANCEL stage are free; a sold card is past it already.
+      if (
+        stage.action !== 'CANCEL' &&
+        stage.action !== 'SALE' &&
+        stage.action !== 'TRANSFER' &&
+        order.status !== 'CANCELLED' &&
+        !SOLD_STATUSES.includes(order.status)
+      ) {
+        const selling = pipeline.stages.find(
+          (entry) =>
+            entry.archivedAt === null &&
+            (entry.action === 'SALE' || entry.action === 'TRANSFER') &&
+            entry.position < stage.position,
+        );
+        if (selling) {
+          throw new AppError('SALE_STAGE_SKIPPED', 'the order is not sold yet', {
+            sale: selling.name,
             to: stage.name,
           });
         }
@@ -971,6 +1061,28 @@ export class SalesOrdersService implements OnModuleInit {
         });
       }
       if (stage.id === order.stageId) return [];
+      // ADR-0302 (owner 2026-12-08): one VAT receipt per order, for everyone (moveAny too). A card
+      // sold on a VAT stage never enters another VAT stage; one that is not sold yet needs its
+      // organisation when the stage issues an organisation's receipt.
+      if (isEbarimtStage(stage)) {
+        if (SOLD_STATUSES.includes(order.status)) {
+          const soldOn = await this.soldStageOf(tx, order);
+          if (soldOn && soldOn.ebarimt && soldOn.id !== stage.id) {
+            throw new AppError('EBARIMT_STAGE_LOCKED', 'the order already has its VAT receipt', {
+              from: soldOn.name,
+              to: stage.name,
+            });
+          }
+        } else if (stage.ebarimtBuyer === 'ORGANIZATION' && !input.ebarimtBuyer) {
+          throw new AppError(
+            'EBARIMT_BUYER_REQUIRED',
+            "the stage needs the organisation's number",
+            {
+              stage: stage.name,
+            },
+          );
+        }
+      }
       if (order.batchId !== null && !options.inBatch) {
         // The cancel below takes it out of the batch.
         if (stage.action !== 'CANCEL') {
@@ -979,11 +1091,34 @@ export class SalesOrdersService implements OnModuleInit {
           });
         }
       }
+      // Owner 2026-12-08: a card moved back to a picking or checking stage before its sale opens
+      // its confirmed warehouses again, their goods back on the shelves, so the keepers correct
+      // the counts and confirm again; the history keeps the counts taken back.
+      if (
+        (stage.action === 'PICK' || stage.action === 'CONFIRM') &&
+        (order.status === 'PICKING' || order.status === 'PACKED') &&
+        stage.pipelineId === order.pipelineId &&
+        isEarlierStage(pipeline.stages, stage.id, order.stageId)
+      ) {
+        const done = await this.picks.doneWarehousesInTx(tx, id);
+        await this.picks.reopenInTx(tx, ctx, order, [...done]);
+      }
       switch (stage.action) {
         case 'CONFIRM':
-          if (order.status === 'DRAFT') await this.submitInTx(tx, ctx, order);
+          // Owner 2026-12-08: a cancelled order brought back to a confirming stage lives again:
+          // confirmed, priced and reserved anew, so the warehouse can pick it.
+          if (order.status === 'CANCELLED') {
+            await this.submitInTx(tx, ctx, await this.reviveInTx(tx, ctx, order));
+          } else if (order.status === 'DRAFT') {
+            await this.submitInTx(tx, ctx, order);
+          }
           break;
         case 'PICK':
+          if (order.status === 'CANCELLED') {
+            // A cancelled card dragged straight to picking is confirmed again first.
+            await this.submitInTx(tx, ctx, await this.reviveInTx(tx, ctx, order));
+            order.status = 'CONFIRMED';
+          }
           if (order.status === 'CONFIRMED') {
             await tx
               .update(salesOrders)
@@ -993,11 +1128,14 @@ export class SalesOrdersService implements OnModuleInit {
           }
           break;
         case 'SALE':
-          await this.assertPacked(tx, order);
-          await this.saleInTx(tx, ctx, order, stage.ebarimt);
+          // Owner 2026-12-08: a card already sold only moves; its sale is not made again.
+          if (SOLD_STATUSES.includes(order.status)) break;
+          await this.assertPacked(tx, ctx, order);
+          await this.saleInTx(tx, ctx, order, stage.ebarimt, buyerFor(stage, input.ebarimtBuyer));
           break;
         case 'TRANSFER':
-          await this.assertPacked(tx, order);
+          if (SOLD_STATUSES.includes(order.status)) break;
+          await this.assertPacked(tx, ctx, order);
           if (pipeline.transferWarehouseId === null) {
             throw new AppError(
               'PIPELINE_NO_TRANSFER_WAREHOUSE',
@@ -1008,7 +1146,12 @@ export class SalesOrdersService implements OnModuleInit {
           await this.transferInTx(tx, ctx, order, pipeline.transferWarehouseId);
           break;
         case 'CANCEL':
-          if (order.status !== 'CANCELLED') await this.cancelInTx(tx, ctx, order, input.reason);
+          // Owner 2026-12-08: «Устгах» frees what the order holds (its reservation, picked goods
+          // back on their shelves); a sold order only moves there, its card labelled «Борлуулсан»
+          // (a sale is undone by a return, not here).
+          if (order.status !== 'CANCELLED' && !SOLD_STATUSES.includes(order.status)) {
+            await this.cancelInTx(tx, ctx, order, input.reason);
+          }
           break;
         case 'NONE':
           break;
@@ -1177,7 +1320,8 @@ export class SalesOrdersService implements OnModuleInit {
           contactPhone: order.contactPhone,
         },
         today,
-      )) {
+        // Owner 2026-12-08: a past delivery date is a reminder on the board, never a refusal.
+      ).filter((entry) => entry.code !== 'notPast')) {
         throw invalid(issue.path, issue.code, `${issue.path}: ${issue.code}`);
       }
       const customer = await this.customers.lockForUpdate(tx, order.customerId);
@@ -1431,7 +1575,13 @@ export class SalesOrdersService implements OnModuleInit {
    * and the order ends INVOICED in the same transaction; the sale listener hears of it last
    * (ADR-0062 #4).
    */
-  private async saleInTx(tx: Tx, actor: Actor, order: OrderRow, ebarimt: boolean): Promise<void> {
+  private async saleInTx(
+    tx: Tx,
+    actor: Actor,
+    order: OrderRow,
+    ebarimt: boolean,
+    ebarimtBuyer: SaleEbarimtBuyer | null = null,
+  ): Promise<void> {
     const id = order.id;
     const lines = await this.linesOf(tx, id);
     if (lines.some((line) => line.expiryBarcode)) await this.expiry().lockInTx(tx);
@@ -1486,7 +1636,7 @@ export class SalesOrdersService implements OnModuleInit {
       })
       .where(eq(salesOrders.id, id));
     await this.event(tx, actor, id, 'PACKED', 'DELIVERED', null);
-    const snapshot = await this.snapshotOf(tx, order, lines, products, ebarimt);
+    const snapshot = await this.snapshotOf(tx, order, lines, products, ebarimt, ebarimtBuyer);
     const invoice = this.saleSink ? await this.saleSink.onSold(tx, actor, snapshot) : null;
     const marked = lines.filter(
       (line) => line.expiryBarcode && (line.qtyPicked ?? new Decimal(0)).gt(0),
@@ -1642,6 +1792,33 @@ export class SalesOrdersService implements OnModuleInit {
     });
   }
 
+  /**
+   * ADR-0302: the stage a sold order was sold on — the move made in the sale's transaction, so it
+   * carries the sale's `now()`; null for an order sold before the boards or without a move.
+   */
+  private async soldStageOf(
+    tx: Tx,
+    order: OrderRow,
+  ): Promise<{ id: number; name: string; ebarimt: boolean } | null> {
+    if (!order.deliveredAt) return null;
+    const [row] = await tx
+      .select({ id: salesStages.id, name: salesStages.name, ebarimt: salesStages.ebarimt })
+      .from(salesStageMoves)
+      .innerJoin(salesStages, eq(salesStages.id, salesStageMoves.toStageId))
+      // Compared in SQL: a JavaScript Date drops the microseconds both columns keep.
+      .innerJoin(salesOrders, eq(salesOrders.id, salesStageMoves.orderId))
+      .where(
+        and(
+          eq(salesStageMoves.orderId, order.id),
+          eq(salesStageMoves.createdAt, salesOrders.deliveredAt),
+          eq(salesStages.action, 'SALE'),
+        ),
+      )
+      .orderBy(desc(salesStageMoves.id))
+      .limit(1);
+    return row ?? null;
+  }
+
   /** The sold order by value for finance (ADR-0060 #1): header, branch, lines with their parts. */
   private async snapshotOf(
     tx: Tx,
@@ -1649,6 +1826,7 @@ export class SalesOrdersService implements OnModuleInit {
     lines: readonly LineRow[],
     products: ReadonlyMap<number, ProductSummary>,
     ebarimt: boolean,
+    ebarimtBuyer: SaleEbarimtBuyer | null,
   ): Promise<SaleSnapshot> {
     const parts =
       lines.length === 0
@@ -1687,6 +1865,7 @@ export class SalesOrdersService implements OnModuleInit {
       paymentMethod: order.paymentMethod,
       note: order.note,
       ebarimt,
+      ebarimtBuyer: ebarimt ? ebarimtBuyer : null,
       lines: lines.map((line) => {
         const product = products.get(line.productId);
         return {
@@ -1811,6 +1990,52 @@ export class SalesOrdersService implements OnModuleInit {
     return this.queries.get(actor, id);
   }
 
+  /**
+   * A cancelled order back to a draft (owner 2026-12-08), for the confirmation that follows in the
+   * same transaction: the cancel and the earlier confirmation's frozen sums cleared, the lines'
+   * prices taken again by the submit. Returns the row as it now stands.
+   */
+  private async reviveInTx(tx: Tx, actor: AuthContext, order: OrderRow): Promise<OrderRow> {
+    const [row] = await tx
+      .update(salesOrders)
+      .set({
+        status: 'DRAFT',
+        cancelledAt: null,
+        cancelledBy: null,
+        cancelReason: null,
+        submittedAt: null,
+        submittedBy: null,
+        confirmedAt: null,
+        priceDate: null,
+        subtotal: null,
+        discountTotal: null,
+        total: null,
+        pickedAt: null,
+        pickedBy: null,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(salesOrders.id, order.id))
+      .returning();
+    if (!row) throw notFound('sales order', order.id);
+    // The confirmation prices the lines again and writes their parts anew.
+    const lines = await this.linesOf(tx, order.id);
+    await tx.delete(salesOrderLineParts).where(
+      idIn(
+        salesOrderLineParts.lineId,
+        lines.map((line) => line.id),
+      ),
+    );
+    await this.event(tx, actor, order.id, 'CANCELLED', 'DRAFT', null);
+    await this.audit.record(tx, actor, {
+      action: 'UPDATE',
+      entity: 'sales_orders',
+      entityId: order.id,
+      before: { status: 'CANCELLED', cancelReason: order.cancelReason },
+      after: { status: 'DRAFT', revived: true },
+    });
+    return row;
+  }
+
   private async cancelInTx(
     tx: Tx,
     actor: Actor,
@@ -1823,6 +2048,12 @@ export class SalesOrdersService implements OnModuleInit {
     if (why.length > ORDER_LIMITS.maxCancelReason) throw invalid('reason', 'maxLength', 'too long');
     {
       if (!isCancellable(order.status)) throw stateError(order, 'CANCELLABLE');
+      // A picked part's goods go back from STAGING to the shelves they left (owner 2026-12-08).
+      if (order.status === 'PICKING' || order.status === 'PACKED') {
+        await this.picks.unpickInTx(tx, actor, order, [
+          ...(await this.picks.doneWarehousesInTx(tx, id)),
+        ]);
+      }
       const released = await this.reservations.releaseInTx(tx, 'SO', id);
       await tx
         .update(salesOrders)
@@ -2021,10 +2252,12 @@ export class SalesOrdersService implements OnModuleInit {
   }
 
   /** A sale or a transfer needs a packed order; while picking, the missing warehouses are named. */
-  private async assertPacked(tx: Tx, order: OrderRow): Promise<void> {
+  private async assertPacked(tx: Tx, actor: AuthContext, order: OrderRow): Promise<void> {
     if (order.status === 'PACKED') return;
     if (order.status === 'CONFIRMED' || order.status === 'PICKING') {
       await this.picks.assertCompleteInTx(tx, order.id);
+      // Every part done and still PICKING: an edit took the last unfinished warehouse off.
+      if (await this.picks.settleInTx(tx, actor, order)) return;
     }
     throw stateError(order, 'PACKED');
   }
@@ -2338,4 +2571,33 @@ function partRow(
     total: new Decimal(part.total),
     applied: part.applied,
   };
+}
+
+/** ADR-0185/0302: a SALE stage that issues a VAT receipt. */
+function isEbarimtStage(stage: { action: string; ebarimt: boolean }): boolean {
+  return stage.action === 'SALE' && stage.ebarimt;
+}
+
+/** ADR-0302: the receipt's buyer the stage asks for, with the organisation found at the move. */
+function buyerFor(
+  stage: { ebarimt: boolean; ebarimtBuyer: string },
+  found: MoveInput['ebarimtBuyer'],
+): SaleEbarimtBuyer | null {
+  if (!stage.ebarimt) return null;
+  if (stage.ebarimtBuyer === 'CITIZEN') return { kind: 'CITIZEN' };
+  if (stage.ebarimtBuyer === 'ORGANIZATION' && found) {
+    return { kind: 'ORGANIZATION', tin: found.tin, name: found.name };
+  }
+  return null;
+}
+
+/** Whether `stageId` stands before `currentId` among the pipeline's stages (board order). */
+function isEarlierStage(
+  stages: readonly { id: number; position: number }[],
+  stageId: number,
+  currentId: number,
+): boolean {
+  const target = stages.find((entry) => entry.id === stageId);
+  const current = stages.find((entry) => entry.id === currentId);
+  return target !== undefined && current !== undefined && target.position < current.position;
 }

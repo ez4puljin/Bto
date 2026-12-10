@@ -199,12 +199,18 @@ export class LedgerReportsService {
       else for (const id of [...customerIds]) if (!inGroup.includes(id)) customerIds.delete(id);
       if (customerIds.size === 0) return null;
     }
-    const supplierIds = query.supplierIds ?? [];
+    const supplierIds = new Set(query.supplierIds ?? []);
     let partyIds: string[] | undefined;
-    if (customerIds.size > 0 || supplierIds.length > 0) {
+    if (customerIds.size > 0 || supplierIds.size > 0) {
+      // ADR-0306: a supplier and its buyer card are one partner, so either brings both sides.
+      const links = await this.customers.partnerLinks([...customerIds], [...supplierIds]);
+      for (const link of links) {
+        customerIds.add(link.customerId);
+        supplierIds.add(link.supplierId);
+      }
       const [ofCustomers, ofSuppliers] = await Promise.all([
         this.parties.partiesOfCustomers([...customerIds]),
-        this.parties.partiesOfSuppliers(supplierIds),
+        this.parties.partiesOfSuppliers([...supplierIds]),
       ]);
       partyIds = [...ofCustomers.values(), ...ofSuppliers.values()];
       if (partyIds.length === 0) return null;

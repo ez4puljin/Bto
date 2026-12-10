@@ -2,7 +2,7 @@ import type { Decimal } from '@tugeel/shared/money';
 import type { ExpirySaleInput, ExpiryReturnInput } from '@tugeel/shared/expiry';
 import type { PriceBasis } from '@tugeel/shared/pricing';
 import type { Fulfilment, OrderChannel, PaymentMethod } from '@tugeel/shared/sales';
-import type { Tx } from '../../common/db/db.types';
+import type { Db, Tx } from '../../common/db/db.types';
 import type { VatType } from '../catalog';
 import type { Actor } from '../identity';
 import type { LockedCustomer } from '../partners';
@@ -79,6 +79,10 @@ export interface SoldLine {
   parts: SoldPart[];
 }
 
+/** ADR-0302: the buyer of a sale's VAT receipt chosen by its stage, by value. */
+export type SaleEbarimtBuyer =
+  { kind: 'CITIZEN' } | { kind: 'ORGANIZATION'; tin: string; name: string };
+
 /** The sold order as finance needs it, by value: finance never reads a sales table. */
 export interface SaleSnapshot {
   orderId: number;
@@ -93,6 +97,11 @@ export interface SaleSnapshot {
   note: string | null;
   /** ADR-0185: the SALE stage asks for the invoice’s e-Barimt receipt («e-Barimt гаргах»). */
   ebarimt: boolean;
+  /**
+   * ADR-0302: whose receipt the stage chose — null: the customer as registered; CITIZEN: a
+   * citizen's (B2C); ORGANIZATION: the organisation the register number typed at the move names.
+   */
+  ebarimtBuyer: SaleEbarimtBuyer | null;
   lines: SoldLine[];
 }
 
@@ -205,3 +214,14 @@ export interface ExpirySalePosting {
   }>;
   recordReturnInTx(tx: Tx, actor: Actor, input: ExpiryReturnInput): Promise<void>;
 }
+
+/**
+ * ADR-0314: who already used a transfer order's delivered goods (pos binds it: a posted conversion
+ * turned them into other products). A correction never lowers such a good.
+ */
+export interface DeliveredGoodsUse {
+  /** The products of the order's goods that were used, with the document that used them. */
+  usedProducts(executor: Db | Tx, orderId: number): Promise<Map<number, string>>;
+}
+
+export const DELIVERED_GOODS_USE = Symbol('DELIVERED_GOODS_USE');

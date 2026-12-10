@@ -61,6 +61,7 @@ const PIPELINE: Schemas['SalesPipeline'] = {
       printPickList: false,
       printDeliveryNote: false,
       ebarimt: false,
+      ebarimtBuyer: 'CUSTOMER',
       cardSort: 'NEWEST',
       archivedAt: null,
       roles: { VIEW: [], EDIT: [], MOVE: [] },

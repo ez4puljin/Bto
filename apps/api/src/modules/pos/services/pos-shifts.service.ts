@@ -402,14 +402,20 @@ export class PosShiftsService {
       }
       const cashierName = (await this.names.namesOf([row.cashierUserId])).get(row.cashierUserId);
       const posCash = await this.accounts.byRole('POS_CASH', tx);
+      const till = await this.tills.get(row.tillId, tx);
+      // ADR-0310 (owner): «<the shift's day> <the till> - тушаасан бэлэн мөнгө».
+      const shiftDay = businessDate(row.closedAt ?? undefined);
+      const paidOn = input.paidOn ?? businessDate();
       const voucher = await this.payments.recordInTx(tx, ctx, {
         kind: 'OTHER_IN',
         moneyAccountId,
         customerId: null,
+        // ADR-0300: the cash leaves the till party's account when the shift's close put it there.
+        otherCustomerId: (await this.settings.get(tx)).tillPartyCustomerId,
         glAccountId: posCash.id,
         amount,
-        paidOn: input.paidOn ?? businessDate(),
-        description: label(row.number, cashierName),
+        paidOn,
+        description: handinText(shiftDay, till.name),
         reference: row.number,
         counterpartyName: cashierName ?? null,
         collectedBy: row.cashierUserId,
@@ -420,6 +426,7 @@ export class PosShiftsService {
           status: 'HANDED_OVER',
           handoverPaymentId: voucher.id,
           handoverNumber: voucher.number,
+          handoverAmount: amount,
           handedOverAt: sql`now()`,
           handedOverBy: ctx.userId,
           updatedAt: sql`now()`,
@@ -627,14 +634,34 @@ export class PosShiftsService {
     closeDay: string,
     booked: ShiftBooked,
   ): Promise<{ id: number; number: string } | null> {
+    // ADR-0300: the cash and card stand on the store's till party when the admin named one (the
+    // chart puts them on receivable accounts, the owner's 120104 / 120105).
+    const tillParty = (await this.settings.get(tx)).tillPartyCustomerId;
     const lines = shiftCloseLines({
       openingFloat: shift.openingFloat,
       countedCash,
       variance,
       totals,
       booked,
-    });
+    }).map((line) =>
+      tillParty !== null && (line.role === 'POS_CASH' || line.role === 'CARD_CLEARING')
+        ? { ...line, customerId: tillParty }
+        : line,
+    );
     if (lines.length === 0) return null;
+    if (tillParty === null) {
+      // Refused (the close waits in the rejections) rather than failing the till's whole batch.
+      for (const role of ['POS_CASH', 'CARD_CLEARING'] as const) {
+        if (!lines.some((line) => line.role === role)) continue;
+        if (await this.accounts.roleIsByParty(role, tx)) {
+          throw new AppError(
+            'POS_TILL_PARTY_MISSING',
+            `the ${role} account is kept by party and the store names no till party`,
+            { role },
+          );
+        }
+      }
+    }
     const till = await this.tills.get(shift.tillId, tx);
     const cashierName = (await this.names.namesOf([shift.cashierUserId])).get(shift.cashierUserId);
     const entry = await this.journal.post(tx, actor, {
@@ -722,13 +749,22 @@ export function shiftCloseLines(input: {
     { role: 'POS_SALES', amount: salesTotal.minus(salesVat).negated() },
     { role: 'VAT_PAYABLE', amount: returnsVat.minus(salesVat) },
   ];
+  // The VAT line's taxable base: the net of VAT the sales less the returns, as a till credit
+  // sale's own invoice carries it (the intake needs a base on a tax line, ADR-0300).
+  const vatBase = salesTotal.minus(salesVat).minus(returnsTotal.minus(returnsVat)).abs();
   return signed
     .filter((entry) => !entry.amount.isZero())
     .map((entry) => ({
       role: entry.role,
       debit: entry.amount.gt(0) ? entry.amount : ZERO,
       credit: entry.amount.lt(0) ? entry.amount.negated() : ZERO,
+      ...(entry.role === 'VAT_PAYABLE' ? { taxBase: vatBase } : {}),
     }));
+}
+
+/** ADR-0310: the hand-over voucher's text, «2026-12-08 Касс 1 - тушаасан бэлэн мөнгө». */
+export function handinText(day: string, tillName: string): string {
+  return `${day} ${tillName} - ${mn.pos.handins.cashText}`.slice(0, 300);
 }
 
 function label(number: string, who: string | null | undefined): string {

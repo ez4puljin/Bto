@@ -36,6 +36,8 @@ describe('sales rep shop filters', () => {
   let unpriced: ProductJson;
   let juice: ProductJson;
   let parent: number;
+  /** A group holds no products of its own: what is not a drink sits in its other subgroup. */
+  let rest: number;
   let child: number;
   let food: number;
   let w1: { id: number; branchId: number };
@@ -116,6 +118,7 @@ describe('sales rep shop filters', () => {
     const catalog = catalogApi(app, admin);
     parent = await catalog.category('Зүмбэрийн бараа');
     child = await catalog.category('Зүмбэрийн ундаа', parent);
+    rest = await catalog.category('Зүмбэрийн бусад', parent);
     food = await catalog.category('Зүмбэрийн хүнс');
     const pcs = await catalog.uomId('PCS');
     const box = await catalog.uomId('BOX');
@@ -130,7 +133,7 @@ describe('sales rep shop filters', () => {
     cola = await product('7981', 'Зүмбэр кола', child);
     water = await product('7982', 'Зүмбэр ус', child);
     flour = await product('7983', 'Зүмбэр гурил', food);
-    unpriced = await product('7984', 'Зүмбэр үнэгүй', parent, false);
+    unpriced = await product('7984', 'Зүмбэр үнэгүй', rest, false);
     juice = await product('7985', 'Зүмбэр шүүс', child, false);
 
     const inventory = inventoryApi(app, admin);
@@ -412,7 +415,7 @@ describe('sales rep shop filters', () => {
     const waiting = await catalog.product({
       sku: '7986',
       name: 'Зүмбэр хүлээгдэж буй',
-      categoryId: parent,
+      categoryId: rest,
       baseUomId: await catalog.uomId('PCS'),
     });
     await picture(juice.id);
@@ -488,5 +491,46 @@ describe('sales rep shop filters', () => {
     });
     expect(context.branchNames).toEqual([]);
     expect((await repApi(app, scopedRep).context()).branchNames).toEqual(['Зүмбэрийн салбар']);
+  });
+
+  it('shows a hall seller their own stock beside the home warehouse’s, and what the hall is out of', async () => {
+    // A hall of w1's branch; its seller is scoped to it (owner 2026-12-10).
+    const hall = (
+      await http()
+        .post('/api/v1/warehouses')
+        .set(bearer(admin))
+        .send({ code: 'ZFH', name: 'Зүмбэрийн заал', kind: 'STORE', branchId: w1.branchId })
+        .expect(201)
+    ).body as { id: number };
+    const floor = (await inventoryApi(app, admin).bin(hall.id, 'H-01-01')).id;
+    await stock(hall.id, floor, cola, '4');
+    const seller = (
+      await login(app, await seedUser(app, { roles: ['SALES_REP'], warehouseIds: [hall.id] }))
+    ).accessToken;
+
+    const own = (await http().get('/api/v1/sales-rep/context').set(bearer(seller)).expect(200))
+      .body as { ownStores: { id: number; name: string }[] };
+    expect(own.ownStores).toEqual([{ id: hall.id, name: 'Зүмбэрийн заал' }]);
+
+    const page = await repApi(app, seller).productPage({ ...Q, limit: 50 });
+    const stockOf = Object.fromEntries(
+      page.data.map((row) => [row.id, [row.available, row.ownStock]]),
+    );
+    // The home warehouse's free stock is as every rep sees it; the hall's own is beside it.
+    expect(stockOf[cola.id]).toEqual(['30', '4']);
+    expect(stockOf[flour.id]).toEqual(['5', '0']);
+    expect(stockOf[water.id]).toEqual(['0', '0']);
+
+    // «Заалд дууссан»: free at home and none in the hall. The cola is in the hall, the water's
+    // six are reserved, the juice and the unpriced one hold nothing anywhere.
+    expect(await repApi(app, seller).allIds({ ...Q, ownOut: 'true' }, 50)).toEqual([flour.id]);
+
+    // A rep without a hall has no own stock, and the filter narrows nothing for them.
+    const plain = await repApi(app, rep).productPage({ ...Q, ownOut: 'true', limit: 50 });
+    expect(plain.total).toBe(5);
+    expect(plain.data.every((row) => row.ownStock === null)).toBe(true);
+    const context = (await http().get('/api/v1/sales-rep/context').set(bearer(rep)).expect(200))
+      .body as { ownStores: unknown[] };
+    expect(context.ownStores).toEqual([]);
   });
 });

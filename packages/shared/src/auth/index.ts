@@ -17,6 +17,8 @@ export const PERMISSIONS = [
   'identity.audit.read',
   'catalog.products.manage',
   'catalog.products.register',
+  // ADR-0319: the base unit of a product that already has documents takes another unit of measure.
+  'catalog.products.base_unit',
   'catalog.ebarimt.manage',
   // The product list's Excel export (ADR-0049 #6): warehouse prices and suppliers leave the system.
   'catalog.products.export',
@@ -97,6 +99,9 @@ export const PERMISSIONS = [
   // The warehouse lead (ADR-0126 #2): sees every warehouse's part of the orders with its picker,
   // hands a part to another picker and opens a picked part again.
   'sales.orders.pickLead',
+  // «Хөдөлгөөний засвар» (ADR-0314): correcting the moved quantities of a transfer order after its
+  // goods reached the store; the difference moves as a transfer of its own.
+  'sales.transfers.correct',
   // ADR-0129: moves a card over stages and into another pipeline's stage (the admin always).
   'sales.orders.moveAny',
   // ADR-0180: the accountant changes an order's customer and payment method before it leaves.
@@ -105,6 +110,8 @@ export const PERMISSIONS = [
   'sales.orders.rep',
   // ADR-0179: a driver marks the picked orders they loaded onto their truck in the staff app.
   'sales.orders.load',
+  // ADR-0313: prints an order's sales document again from the quantities prepared for it now.
+  'sales.orders.reprint',
   // Finance (ADR-0060): reading invoices, balances and books; recording money; voiding invoices
   // and crediting returns; manual journal entries and accounts; numbering, money accounts, roles.
   'finance.read',
@@ -130,6 +137,12 @@ export const PERMISSIONS = [
   // floor organizer); checking each void against the cameras and marking it checked.
   'pos.approval.codes',
   'pos.voids.review',
+  // ADR-0309: the hall's conversion orders (ordering goods from the warehouse and turning them
+  // into other products in the hall).
+  'pos.conversions.manage',
+  // ADR-0310: confirming what a till handed in on a day: the shifts' cash (its hand-over voucher),
+  // the card terminal's and the credit sales' amounts; reading the tills' sales and shifts with it.
+  'pos.handins.confirm',
   // The bonus card (ADR-0112): registering members, their PINs, blocks and hand adjustments.
   'pos.loyalty.manage',
   // App notices (ADR-0062 #5): writing, listing and withdrawing the notices the rep app shows.
@@ -323,6 +336,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'sales.orders.read',
     // The order's customer and payment method, until the goods leave (ADR-0180).
     'sales.orders.party',
+    // A transfer order's moved quantities, corrected after the goods reached the store (ADR-0314).
+    'sales.transfers.correct',
     // Finance I (ADR-0060): invoices, payments, credit notes and the journal are the accountant's.
     'finance.read',
     'finance.payments.record',
@@ -333,8 +348,9 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'finance.periods.reopen',
     // Settlement SMS to the customers (ADR-0216).
     'finance.sms.send',
-    // The supermarket's shifts and their cash (ADR-0064 #3).
+    // The supermarket's shifts and their cash (ADR-0064 #3), and what the tills handed in (ADR-0310).
     'pos.read',
+    'pos.handins.confirm',
     // Management reports with margins (ADR-0108 #5).
     'reports.view',
     'reports.margins.view',
@@ -368,6 +384,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'inventory.transfers.manage',
     'inventory.store_receivings.manage',
     'pos.till.operate',
+    // The hall's conversion orders (ADR-0309).
+    'pos.conversions.manage',
   ],
   // The senior cashier approves returns and drawer opens at the till (owner 2026-10-16).
   POS_SUPERVISOR: [
@@ -375,6 +393,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'inventory.store_receivings.manage',
     'pos.till.operate',
     'pos.till.supervise',
+    'pos.conversions.manage',
     // The one-minute code a cashier's void is approved with (ADR-0270).
     'pos.approval.codes',
     'pos.read',
@@ -388,11 +407,15 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   // sheet (ADR-0271); the supermarket's delivery notes reviewed and approved into a receipt (ADR-0272).
   FLOOR_ORGANIZER: [
     'pos.approval.codes',
+    'pos.conversions.manage',
     'expiry.items.manage',
     'facility.checks.record',
     'inventory.store_receivings.approve',
     // The labels of the products whose price changed (ADR-0288).
     'pricing.labels.followup',
+    // What the tills handed in, checked against their sales (ADR-0310).
+    'pos.read',
+    'pos.handins.confirm',
   ],
   // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
   CCTV_OPERATOR: ['pos.voids.review'],

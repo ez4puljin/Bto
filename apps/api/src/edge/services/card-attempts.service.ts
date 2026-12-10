@@ -171,7 +171,15 @@ export class CardAttemptsService {
   }
 
   /** This till's charges and settlements of a business day, newest first, with their sales. */
-  async ofDay(tillCode: string, day: string): Promise<EdgeCardAttempt[]> {
+  /**
+   * `cashierUserId`: only the charges that cashier made (owner 2026-12-08); null for a
+   * supervisor, who sees the whole till's.
+   */
+  async ofDay(
+    tillCode: string,
+    day: string,
+    cashierUserId: number | null = null,
+  ): Promise<EdgeCardAttempt[]> {
     if (!DAY.test(day)) throw invalid('day', 'date', 'YYYY-MM-DD');
     const rows = await this.db
       .select({ attempt: edgeCardAttempts, saleNumber: edgeSales.number })
@@ -187,6 +195,7 @@ export class CardAttemptsService {
         and(
           eq(edgeCardAttempts.tillCode, tillCode),
           sql`to_char(${edgeCardAttempts.createdAt} AT TIME ZONE 'Asia/Ulaanbaatar', 'YYYY-MM-DD') = ${day}`,
+          ...(cashierUserId === null ? [] : [eq(edgeCardAttempts.cashierUserId, cashierUserId)]),
         ),
       )
       .orderBy(desc(edgeCardAttempts.createdAt))

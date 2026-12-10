@@ -137,12 +137,14 @@ describe('pricing', () => {
     const catalog = catalogApi(app, admin);
     drinks = await catalog.category('Ундаа');
     const juices = await catalog.category('Шүүс', drinks);
+    // A group holds no products of its own: what is not a juice sits in its other subgroup.
+    const soft = await catalog.category('Бусад ундаа', drinks);
     const base = await catalog.uomId('PCS');
     boxUom = await catalog.uomId('BOX');
     cola = await catalog.product({
       sku: '10',
       name: 'Кока кола',
-      categoryId: drinks,
+      categoryId: soft,
       baseUomId: base,
       units: [{ uomId: boxUom, factorToBase: '24' }],
     });
@@ -153,8 +155,8 @@ describe('pricing', () => {
       baseUomId: base,
       units: [{ uomId: boxUom, factorToBase: '12' }],
     });
-    water = await catalog.product({ sku: '12', name: 'Ус', categoryId: drinks, baseUomId: base });
-    fresh = await catalog.product({ sku: '13', name: 'Шинэ', categoryId: drinks, baseUomId: base });
+    water = await catalog.product({ sku: '12', name: 'Ус', categoryId: soft, baseUomId: base });
+    fresh = await catalog.product({ sku: '13', name: 'Шинэ', categoryId: soft, baseUomId: base });
   });
   afterAll(async () => {
     await sql.end();

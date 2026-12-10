@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { Decimal } from '@tugeel/shared/money';
 import { describe, expect, it } from 'vitest';
-import { cartKey, useCart } from './cart';
+import { cartKey, typedQtyIsVoid, useCart } from './cart';
 import { kioskKeys } from './queries';
 import { MILK } from './test/fake-edge';
 
@@ -46,5 +46,22 @@ describe('expiry variants in a POS basket', () => {
     expect(kioskKeys.quote(1, result.current.wire)).not.toEqual(
       kioskKeys.quote(1, [{ productUnitId: 11, qty: '2' }]),
     );
+  });
+});
+
+describe('a typed quantity that takes goods off (owner 2026-12-08)', () => {
+  it('lets a freshly scanned weighed line take its weight without a code', () => {
+    expect(typedQtyIsVoid('1', '0.5')).toBe(false);
+    expect(typedQtyIsVoid('0.5', '0.25')).toBe(false);
+  });
+
+  it('still asks for a code when more than one unit is taken down', () => {
+    expect(typedQtyIsVoid('3', '2')).toBe(true);
+    expect(typedQtyIsVoid('1.5', '0.5')).toBe(true);
+  });
+
+  it('never for a higher or the same quantity', () => {
+    expect(typedQtyIsVoid('3', '5')).toBe(false);
+    expect(typedQtyIsVoid('3', '3')).toBe(false);
   });
 });

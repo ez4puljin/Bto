@@ -120,6 +120,16 @@ export class InvoicingService implements SaleSink {
         openAmount: totals.total,
         note: snapshot.note,
         createdBy: actor.kind === 'STAFF' ? actor.userId : null,
+        // ADR-0302: the buyer the sale's VAT stage chose, kept for «Дахин бэлтгэх».
+        ...(snapshot.ebarimtBuyer?.kind === 'ORGANIZATION'
+          ? {
+              ebarimtBuyer: 'ORGANIZATION' as const,
+              ebarimtBuyerTin: snapshot.ebarimtBuyer.tin,
+              ebarimtBuyerName: snapshot.ebarimtBuyer.name,
+            }
+          : snapshot.ebarimtBuyer?.kind === 'CITIZEN'
+            ? { ebarimtBuyer: 'CITIZEN' as const }
+            : {}),
       })
       .returning({ id: invoices.id });
     if (!invoice) throw new Error('invoices insert returned no row');

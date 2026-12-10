@@ -6,6 +6,7 @@ import {
   type RelayOperation,
   type RelayOutcome,
   type RelayResultWire,
+  relaxRefusedBarcodes,
 } from '@tugeel/shared/mn';
 import type { EdgePrintSecrets } from '@tugeel/shared/pos';
 import { and, asc, eq, isNull } from 'drizzle-orm';
@@ -204,7 +205,14 @@ export class WholesaleRelayService implements OnApplicationBootstrap {
       });
     }
     if (!(await this.markCalling(row.id))) return;
-    const result = await this.posapi.issue(request);
+    let result = await this.posapi.issue(request);
+    // A barcode refusal made no receipt: it goes again with the barcodes relaxed (2026-12-08).
+    for (let relaxed = 0; result.kind === 'REFUSED' && relaxed < 3; relaxed += 1) {
+      const next = relaxRefusedBarcodes(request, result.message);
+      if (!next) break;
+      request = next;
+      result = await this.posapi.issue(request);
+    }
     switch (result.kind) {
       case 'ISSUED':
         this.secrets.set(row.id, {

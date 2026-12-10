@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <!-- viewport-fit=cover: the iPhone's notch and home bar reach the app as env(safe-area-inset-*),
+         which react-native-safe-area-context reads (ADR-0301). No zoom: an app, not a page. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+    />
+    <title>%WEB_TITLE%</title>
+    <!-- Added to an iPhone's home screen, the page opens full screen like an installed app. The
+         paths are the copy's own (`/m`, BTO_WEB_BASE); under `pnpm mobile:web` they are not found,
+         which changes nothing there. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Bto" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="apple-touch-icon" href="/m/apple-touch-icon.png" />
+    <link rel="manifest" href="/m/manifest.webmanifest" />
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+        background-color: #f2f2f7;
+      }
+      body {
+        overflow: hidden;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-text-size-adjust: 100%;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>Bto-г ашиглахын тулд JavaScript-ийг асаана уу.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

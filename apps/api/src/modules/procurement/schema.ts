@@ -4,6 +4,7 @@ import {
   type AnyPgColumn,
   bigint,
   boolean,
+  smallint,
   check,
   date,
   index,
@@ -181,12 +182,15 @@ export const purchaseOrderLoads = pgTable(
     truckId: ref('truck_id')
       .notNull()
       .references(() => trucks.id),
+    /** The truck's trip on this order (ADR-0308): a truck may go back for the rest, 1, 2, … */
+    trip: smallint('trip').notNull().default(1),
     note: text('note'),
     createdBy: userRef('created_by'),
     createdAt: createdAt(),
   },
   (t) => [
-    unique('purchase_order_loads_key').on(t.orderId, t.truckId),
+    unique('purchase_order_loads_trip_key').on(t.orderId, t.truckId, t.trip),
+    check('purchase_order_loads_trip', sql`${t.trip} BETWEEN 1 AND 20`),
     check(
       'purchase_order_loads_note',
       sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 300`,
@@ -272,6 +276,18 @@ export const supplierOrderers = pgTable(
   },
   (t) => [index('supplier_orderers_user_idx').on(t.userId)],
 );
+
+/**
+ * The staff who order from suppliers («Захиалагч ажилтан», ADR-0308): the list a supplier's orderer is
+ * chosen from on the order pages. Empty: every holder of the right to type quantities, as before.
+ */
+export const procurementBuyers = pgTable('procurement_buyers', {
+  userId: ref('user_id')
+    .primaryKey()
+    .references(() => users.id),
+  createdBy: userRef('created_by'),
+  createdAt: createdAt(),
+});
 
 /**
  * Each change of a supplier's orderer from its business date on (ADR-0170): `supplier_orderers` holds

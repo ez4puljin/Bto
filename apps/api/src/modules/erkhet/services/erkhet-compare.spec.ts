@@ -45,6 +45,15 @@ const issuesOf = (items: { issue: string; erkhetCode: string | null; btoCode: st
   items.map((item) => `${item.issue}:${item.erkhetCode ?? item.btoCode}`).sort();
 
 describe('Erkhet customers against Bto (ADR-0203 #3)', () => {
+  it('takes a partner Bto keeps as a supplier as there, never adding it as a customer (ADR-0306)', () => {
+    const bto = [
+      customer({ id: 1, code: '50001', status: 'INACTIVE', supplierId: 7, name: 'Өөр нэр' }),
+    ];
+    const erkhet = [erkhetCustomer('50001'), erkhetCustomer('50002'), erkhetCustomer('50003')];
+    const result = compareCustomers(erkhet, bto, categories, null, new Set(['50001', '50002']));
+    expect(issuesOf(result.items)).toEqual(['MISSING_IN_BTO:50003']);
+  });
+
   it('matches by code and reports what differs on either side', () => {
     const bto = [
       customer({ id: 1, code: '50001' }),
@@ -314,6 +323,55 @@ describe('Erkhet items against Bto products (ADR-0203 #4)', () => {
     expect(pairs.map((pair) => [pair.row.code, pair.productId])).toEqual([['25Q4002', 7]]);
     expect(issuesOf(items)).not.toContain('MISSING_IN_ERKHET:914068');
     expect(itemLookupKeys([item('25Q4002', [], null)])).toContain('25Q4002');
+  });
+
+  it('keeps items that share a barcode apart by their old codes (ADR-0318)', () => {
+    // Erkhet: 26Q1312 and 26Q1313 both bear EAN_A; Bto holds each under its old code, EAN_A on one.
+    const two = [
+      product({ id: 11, sku: '905998', name: 'Цув үнэтэй' }),
+      product({ id: 12, sku: '905999', name: 'Цув хямд' }),
+    ];
+    const ownerOf = new Map<string, number>([
+      [key(EAN_A), 11],
+      ['26Q1312', 11],
+      ['26Q1313', 12],
+      [key(EAN_B), 11],
+    ]);
+    const erkhet = [
+      { ...item('26Q1312', [EAN_A], '100'), name: 'Цув үнэтэй' },
+      { ...item('26Q1313', [EAN_A, EAN_B], '100'), name: 'Цув хямд' },
+    ];
+    const price = new Map([
+      [11, new Decimal('100')],
+      [12, new Decimal('100')],
+    ]);
+    const { items, pairs } = compareProducts(erkhet, two, ownerOf, price);
+    expect(pairs.map((pair) => [pair.row.code, pair.productId])).toEqual([
+      ['26Q1312', 11],
+      ['26Q1313', 12],
+    ]);
+    expect(items).toEqual([]);
+  });
+
+  it('brings in an item with an old code that nothing pairs, the code as its barcode (ADR-0318)', () => {
+    const erkhet = [
+      { ...item('26Q4072', [], '100'), name: 'Бороо саа' },
+      // Its only barcode is another item's too: never the way to a Bto product.
+      { ...item('26Q4073', [EAN_A], '100'), name: 'Шаар' },
+      { ...item('26Q4074', [EAN_A, '5000000000009'], '100'), name: 'Шаар том' },
+      // A numeric code without a barcode stays for a person.
+      { ...item('777001', [], '100'), name: 'Тоон код' },
+    ];
+    const { items } = compareProducts(erkhet, bto, owners, prices);
+    const missing = items.filter((one) => one.issue === 'MISSING_IN_BTO');
+    expect(
+      missing.map((one) => [one.erkhetCode, (one.plan as { barcodes?: string[] }).barcodes]),
+    ).toEqual([
+      ['26Q4074', ['5000000000009', '26Q4074']],
+      ['26Q4072', ['26Q4072']],
+      ['26Q4073', ['26Q4073']],
+    ]);
+    expect(issuesOf(items)).toContain('NO_BARCODE:777001');
   });
 
   it('leaves a price alone when Erkhet has none, and reads a small difference as none', () => {

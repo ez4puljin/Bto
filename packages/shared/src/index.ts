@@ -4,6 +4,7 @@ export { Decimal, type DecimalInput, isDecimal, roundHalfUp, toMoney, toWholeMnt
 export {
   FACILITY_CLOCK_SKEW_MINUTES,
   FACILITY_HANDOVER_HOUR,
+  FACILITY_MEDIA,
   FACILITY_MY_REVIEWS,
   FACILITY_NAME_MAX,
   FACILITY_NOTE_MAX,
@@ -15,6 +16,8 @@ export {
   FACILITY_RATINGS,
   FACILITY_SHELF_HOUR,
   FACILITY_VALUE_PATTERN,
+  FACILITY_VIDEO,
+  type FacilityMedia,
   type FacilityPhotoKind,
   type FacilityPointKind,
   type FacilityRating,

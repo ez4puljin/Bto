@@ -1,7 +1,8 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { Decimal } from '@tugeel/shared/money';
-import { and, count, desc, eq, inArray, isNotNull, lt, type SQL, sql } from 'drizzle-orm';
+import { businessDate } from '@tugeel/shared/time';
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -26,7 +27,10 @@ import {
 import {
   goodsReceipts,
   STORE_RECEIVING_STATUSES,
+  storeReceivingBatches,
+  storeReceivingLineCorrections,
   storeReceivingLines,
+  storeReceivingStaffDaily,
   storeReceivings,
 } from '../schema';
 import { ReceiptsService } from './receipts.service';
@@ -102,13 +106,19 @@ export interface StoreReceivingLine {
   previous: StoreReceivingPrevious | null;
   /** The price differs from the previous one (only when `previous` is shown). */
   priceChanged: boolean;
+  /** Who entered it (ADR-0307); null on lines of the older flow. */
+  enteredById: number | null;
+  enteredByName: string | null;
+  /** How many times the floor organizer corrected it. */
+  correctionCount: number;
 }
 
 export interface StoreReceivingSummary {
   id: number;
   warehouseId: number;
   warehouseName: string;
-  supplierId: number;
+  /** Null: the day's goods whose supplier is not known yet (ADR-0307). */
+  supplierId: number | null;
   supplierName: string;
   status: StoreReceivingStatus;
   supplierDocNo: string | null;
@@ -125,6 +135,8 @@ export interface StoreReceivingSummary {
   receiptId: number | null;
   receiptNumber: string | null;
   updatedAt: Date;
+  /** The day's receiving it belongs to (ADR-0307); null: a seller's own note. */
+  batchId: number | null;
 }
 
 export interface StoreReceivingDetail extends StoreReceivingSummary {
@@ -139,6 +151,8 @@ export interface StoreReceivingQuery {
   supplierId?: number;
   /** Only what the caller created. */
   mine?: boolean;
+  /** Only this batch's suppliers (ADR-0307); without it, only the sellers' own notes. */
+  batchId?: number;
   cursor?: string;
   limit?: number;
 }
@@ -209,7 +223,10 @@ export class StoreReceivingsService implements OnModuleInit {
     const visible = this.visibleWarehouses(ctx);
     const scoped = visible === null ? undefined : await visible;
     if (scoped && scoped.length === 0) return { submitted: 0, returned: 0 };
-    const where = scoped ? inArray(storeReceivings.warehouseId, scoped) : undefined;
+    const where = and(
+      isNull(storeReceivings.batchId),
+      scoped ? inArray(storeReceivings.warehouseId, scoped) : undefined,
+    );
     const rows = await this.db
       .select({
         submitted: sql<number>`count(*) FILTER (WHERE ${storeReceivings.status} = 'SUBMITTED')::int`,
@@ -240,6 +257,11 @@ export class StoreReceivingsService implements OnModuleInit {
     if (query.warehouseId) filters.push(eq(storeReceivings.warehouseId, query.warehouseId));
     if (query.supplierId) filters.push(eq(storeReceivings.supplierId, query.supplierId));
     if (query.mine) filters.push(eq(storeReceivings.createdBy, ctx.userId));
+    filters.push(
+      query.batchId === undefined
+        ? isNull(storeReceivings.batchId)
+        : eq(storeReceivings.batchId, query.batchId),
+    );
     const after = decodeCursor(query.cursor);
     if (typeof after?.id === 'number') filters.push(lt(storeReceivings.id, after.id));
     const rows = await this.db
@@ -349,60 +371,114 @@ export class StoreReceivingsService implements OnModuleInit {
     id: number,
     input: StoreReceivingLineInput,
   ): Promise<StoreReceivingDetail> {
-    if (!input.qty.gt(0)) throw invalid('qty', 'positive', 'the quantity must be above zero');
-    if (input.unitPrice.isNegative() || input.unitPrice.decimalPlaces() > 2) {
-      throw invalid('unitPrice', 'money', 'a non-negative amount with at most two decimals');
-    }
+    checkLineInput(input);
     return inTransaction(this.db, async (tx) => {
-      await this.lockEditable(tx, ctx, id);
-      const converted = await this.units.toBase(input.productUnitId, input.qty, tx);
-      const values = {
-        productUnitId: converted.unitId,
-        enteredQty: input.qty,
-        factorSnapshot: converted.factorSnapshot,
-        qtyBase: converted.qtyBase,
-        unitPrice: input.unitPrice,
-        amount: input.unitPrice.times(input.qty).toDecimalPlaces(2),
-      };
-      const [existing] = await tx
-        .select({ id: storeReceivingLines.id })
-        .from(storeReceivingLines)
-        .where(
-          and(
-            eq(storeReceivingLines.receivingId, id),
-            eq(storeReceivingLines.productId, converted.productId),
-          ),
-        );
-      if (existing) {
-        await tx
-          .update(storeReceivingLines)
-          .set({ ...values, updatedAt: sql`now()` })
-          .where(eq(storeReceivingLines.id, existing.id));
-      } else {
-        const [{ lines } = { lines: 0 }] = await tx
-          .select({ lines: count() })
-          .from(storeReceivingLines)
-          .where(eq(storeReceivingLines.receivingId, id));
-        if (lines >= MAX_STORE_RECEIVING_LINES) {
-          throw invalid('lines', 'tooMany', `at most ${MAX_STORE_RECEIVING_LINES} products`);
-        }
-        await tx
-          .insert(storeReceivingLines)
-          .values({ receivingId: id, productId: converted.productId, ...values });
-      }
-      await this.touch(tx, id);
+      await this.putLineInTx(tx, ctx, id, input);
       return this.get(ctx, id, tx);
     });
   }
 
+  /**
+   * `putLine` inside the caller's transaction (the day's scan, ADR-0307, puts the line into the
+   * supplier the product belongs to); the quantity and price are checked by the caller.
+   */
+  async putLineInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    input: StoreReceivingLineInput,
+  ): Promise<void> {
+    checkLineInput(input);
+    const row = await this.lockEditable(tx, ctx, id);
+    if (row.batchId !== null) await this.assertBatchOpen(tx, row.batchId);
+    const converted = await this.units.toBase(input.productUnitId, input.qty, tx);
+    const values = {
+      productUnitId: converted.unitId,
+      enteredQty: input.qty,
+      factorSnapshot: converted.factorSnapshot,
+      qtyBase: converted.qtyBase,
+      unitPrice: input.unitPrice,
+      amount: input.unitPrice.times(input.qty).toDecimalPlaces(2),
+    };
+    const [existing] = await tx
+      .select()
+      .from(storeReceivingLines)
+      .where(
+        and(
+          eq(storeReceivingLines.receivingId, id),
+          eq(storeReceivingLines.productId, converted.productId),
+        ),
+      );
+    if (existing) {
+      const changed =
+        existing.productUnitId !== values.productUnitId ||
+        !existing.enteredQty.eq(values.enteredQty) ||
+        !existing.unitPrice.eq(values.unitPrice);
+      const corrected = changed && this.isCorrection(ctx, existing);
+      if (corrected) {
+        await tx.insert(storeReceivingLineCorrections).values({
+          receivingId: id,
+          lineId: existing.id,
+          productId: existing.productId,
+          kind: 'CHANGE',
+          enteredBy: existing.enteredBy,
+          correctedBy: actorUserId(ctx),
+          beforeQty: existing.enteredQty,
+          beforeUnitPrice: existing.unitPrice,
+          afterQty: values.enteredQty,
+          afterUnitPrice: values.unitPrice,
+        });
+      }
+      await tx
+        .update(storeReceivingLines)
+        .set({
+          ...values,
+          ...(corrected
+            ? { correctionCount: sql`${storeReceivingLines.correctionCount} + 1` }
+            : {}),
+          updatedAt: sql`now()`,
+        })
+        .where(eq(storeReceivingLines.id, existing.id));
+    } else {
+      const [{ lines } = { lines: 0 }] = await tx
+        .select({ lines: count() })
+        .from(storeReceivingLines)
+        .where(eq(storeReceivingLines.receivingId, id));
+      if (lines >= MAX_STORE_RECEIVING_LINES) {
+        throw invalid('lines', 'tooMany', `at most ${MAX_STORE_RECEIVING_LINES} products`);
+      }
+      await tx.insert(storeReceivingLines).values({
+        receivingId: id,
+        productId: converted.productId,
+        ...values,
+        enteredBy: actorUserId(ctx),
+      });
+    }
+    await this.touch(tx, id);
+  }
+
   async deleteLine(ctx: AuthContext, id: number, lineId: number): Promise<StoreReceivingDetail> {
     return inTransaction(this.db, async (tx) => {
-      await this.lockEditable(tx, ctx, id);
+      const row = await this.lockEditable(tx, ctx, id);
+      if (row.batchId !== null) await this.assertBatchOpen(tx, row.batchId);
       const removed = await tx
         .delete(storeReceivingLines)
         .where(and(eq(storeReceivingLines.id, lineId), eq(storeReceivingLines.receivingId, id)))
-        .returning({ id: storeReceivingLines.id });
-      if (removed.length === 0) throw notFound('store receiving line', lineId);
+        .returning();
+      const [line] = removed;
+      if (!line) throw notFound('store receiving line', lineId);
+      if (this.isCorrection(ctx, line)) {
+        await tx.insert(storeReceivingLineCorrections).values({
+          receivingId: id,
+          lineId: line.id,
+          productId: line.productId,
+          kind: 'DELETE',
+          enteredBy: line.enteredBy,
+          correctedBy: actorUserId(ctx),
+          beforeQty: line.enteredQty,
+          beforeUnitPrice: line.unitPrice,
+        });
+      }
       await this.touch(tx, id);
       return this.get(ctx, id, tx);
     });
@@ -414,6 +490,12 @@ export class StoreReceivingsService implements OnModuleInit {
       const row = await this.lock(tx, id);
       assertStatus(row, ['OPEN']);
       this.assertMayWrite(ctx, row);
+      if (row.batchId !== null) {
+        // A batch's supplier goes straight to the organizer's matching (ADR-0307).
+        throw new AppError('STORE_RECEIVING_STATUS', `receiving ${id} is matched, not submitted`, {
+          status: row.status,
+        });
+      }
       await this.assertHasLines(tx, id);
       if (row.notePhotoFileId === null) {
         throw new AppError('STORE_RECEIVING_PHOTO_MISSING', `receiving ${id} has no photo`);
@@ -494,12 +576,17 @@ export class StoreReceivingsService implements OnModuleInit {
   async approve(ctx: AuthContext, id: number): Promise<StoreReceivingDetail> {
     return inTransaction(this.db, async (tx) => {
       const row = await this.lock(tx, id);
-      assertStatus(row, ['SUBMITTED']);
+      // A batch's supplier is matched straight from OPEN (ADR-0307); a seller's note is reviewed.
+      assertStatus(row, row.batchId === null ? ['SUBMITTED'] : ['OPEN', 'SUBMITTED']);
       this.assertMayApprove(ctx, row);
+      if (row.batchId !== null) await this.assertBatchOpen(tx, row.batchId);
       const lines = await this.linesOf(tx, id);
       if (lines.length === 0) throw invalid('lines', 'empty', 'a receiving needs a product');
       // Compared before the receipt exists, so the previous price is never its own.
       const described = await this.describeLines(tx, row, lines, null);
+      if (row.supplierId === null) {
+        throw new AppError('STORE_RECEIVING_NO_SUPPLIER', `store receiving ${id} has no supplier`);
+      }
       const supplier = (await this.suppliers.getMany([row.supplierId], tx))[0];
       const receipt = await this.receipts.createStoreReceiptInTx(tx, ctx, {
         supplierId: row.supplierId,
@@ -531,6 +618,7 @@ export class StoreReceivingsService implements OnModuleInit {
         before: row,
         after: { receiptId: receipt.id, receiptNumber: receipt.number },
       });
+      await this.recordStaffDayInTx(tx, ctx, id, lines);
       const changes: StoreReceivingPriceChange[] = described.flatMap((line) =>
         line.priceChanged && line.previous
           ? [
@@ -633,6 +721,107 @@ export class StoreReceivingsService implements OnModuleInit {
     return row;
   }
 
+  /**
+   * A change or a delete counts against the seller (ADR-0307) when the floor organizer makes it on
+   * a line someone else entered.
+   */
+  private isCorrection(ctx: AuthContext, line: LineRow): boolean {
+    return ctx.permissions.has(APPROVE) && line.enteredBy !== null && line.enteredBy !== ctx.userId;
+  }
+
+  private async assertBatchOpen(tx: Tx, batchId: number): Promise<void> {
+    const [batch] = await tx
+      .select({ status: storeReceivingBatches.status })
+      .from(storeReceivingBatches)
+      .where(eq(storeReceivingBatches.id, batchId))
+      .for('share');
+    if (batch?.status !== 'OPEN') {
+      throw new AppError('STORE_RECEIVING_BATCH_STATUS', `batch ${batchId} is not open`, {
+        status: batch?.status ?? 'NONE',
+      });
+    }
+  }
+
+  /**
+   * The matched supplier's work, added to each person's day (ADR-0307): the sellers' lines (count,
+   * base quantity, amount) and the organizer's corrections of them, and one matched supplier for
+   * the organizer. Runs inside the approval, so a rerun after a deadlock adds once.
+   */
+  private async recordStaffDayInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    lines: readonly LineRow[],
+  ): Promise<void> {
+    const day = businessDate();
+    interface Work {
+      linesMatched: number;
+      qtyMatched: Decimal;
+      amountMatched: Decimal;
+      linesCorrected: number;
+      corrections: number;
+      suppliersMatched: number;
+    }
+    const work = new Map<number, Work>();
+    const of = (userId: number): Work => {
+      let entry = work.get(userId);
+      if (!entry) {
+        entry = {
+          linesMatched: 0,
+          qtyMatched: new Decimal(0),
+          amountMatched: new Decimal(0),
+          linesCorrected: 0,
+          corrections: 0,
+          suppliersMatched: 0,
+        };
+        work.set(userId, entry);
+      }
+      return entry;
+    };
+    for (const line of lines) {
+      if (line.enteredBy === null) continue;
+      const entry = of(line.enteredBy);
+      entry.linesMatched += 1;
+      entry.qtyMatched = entry.qtyMatched.plus(line.qtyBase);
+      entry.amountMatched = entry.amountMatched.plus(line.amount);
+    }
+    const corrected = await tx
+      .select({
+        enteredBy: storeReceivingLineCorrections.enteredBy,
+        corrections: sql<number>`count(*)::int`,
+        lines: sql<number>`count(DISTINCT ${storeReceivingLineCorrections.lineId})::int`,
+      })
+      .from(storeReceivingLineCorrections)
+      .where(eq(storeReceivingLineCorrections.receivingId, id))
+      .groupBy(storeReceivingLineCorrections.enteredBy);
+    for (const row of corrected) {
+      if (row.enteredBy === null) continue;
+      const entry = of(row.enteredBy);
+      entry.linesCorrected += row.lines;
+      entry.corrections += row.corrections;
+    }
+    const approver = actorUserId(ctx);
+    if (approver !== null) of(approver).suppliersMatched += 1;
+    for (const userId of [...work.keys()].sort((a, b) => a - b)) {
+      const entry = of(userId);
+      await tx
+        .insert(storeReceivingStaffDaily)
+        .values({ userId, workDate: day, ...entry })
+        .onConflictDoUpdate({
+          target: [storeReceivingStaffDaily.userId, storeReceivingStaffDaily.workDate],
+          set: {
+            linesMatched: sql`${storeReceivingStaffDaily.linesMatched} + ${entry.linesMatched}`,
+            qtyMatched: sql`${storeReceivingStaffDaily.qtyMatched} + ${entry.qtyMatched.toFixed()}`,
+            amountMatched: sql`${storeReceivingStaffDaily.amountMatched} + ${entry.amountMatched.toFixed(2)}`,
+            linesCorrected: sql`${storeReceivingStaffDaily.linesCorrected} + ${entry.linesCorrected}`,
+            corrections: sql`${storeReceivingStaffDaily.corrections} + ${entry.corrections}`,
+            suppliersMatched: sql`${storeReceivingStaffDaily.suppliersMatched} + ${entry.suppliersMatched}`,
+            updatedAt: sql`now()`,
+          },
+        });
+    }
+  }
+
   private async assertHasLines(tx: Tx, id: number): Promise<void> {
     const [{ lines } = { lines: 0 }] = await tx
       .select({ lines: count() })
@@ -687,9 +876,12 @@ export class StoreReceivingsService implements OnModuleInit {
           ).map((row) => [row.id, row.number]),
     );
     const suppliers = new Map(
-      (await this.suppliers.getMany([...new Set(rows.map((row) => row.supplierId))], executor)).map(
-        (supplier) => [supplier.id, supplier.name],
-      ),
+      (
+        await this.suppliers.getMany(
+          [...new Set(rows.flatMap((row) => (row.supplierId === null ? [] : [row.supplierId])))],
+          executor,
+        )
+      ).map((supplier) => [supplier.id, supplier.name]),
     );
     const warehouseNames = new Map<number, string>();
     for (const warehouseId of new Set(rows.map((row) => row.warehouseId))) {
@@ -710,7 +902,7 @@ export class StoreReceivingsService implements OnModuleInit {
         warehouseId: row.warehouseId,
         warehouseName: warehouseNames.get(row.warehouseId) ?? '',
         supplierId: row.supplierId,
-        supplierName: suppliers.get(row.supplierId) ?? '',
+        supplierName: row.supplierId === null ? '' : (suppliers.get(row.supplierId) ?? ''),
         status: row.status,
         supplierDocNo: row.supplierDocNo,
         note: row.note,
@@ -726,6 +918,7 @@ export class StoreReceivingsService implements OnModuleInit {
         receiptId: row.receiptId,
         receiptNumber: row.receiptId === null ? null : (receiptNumbers.get(row.receiptId) ?? null),
         updatedAt: row.updatedAt,
+        batchId: row.batchId,
       };
     });
   }
@@ -754,6 +947,10 @@ export class StoreReceivingsService implements OnModuleInit {
         barcodeOf.set(code.productUnitId, code.code);
       }
     }
+    const enteredNames = await this.userNames.namesOf(
+      [...new Set(lines.flatMap((line) => (line.enteredBy === null ? [] : [line.enteredBy])))],
+      executor,
+    );
     const showPrices = ctx === null || maySeePrices(ctx);
     const last = showPrices
       ? new Map(
@@ -793,6 +990,9 @@ export class StoreReceivingsService implements OnModuleInit {
         previous,
         priceChanged:
           previous !== null && previous.unitPrice.minus(line.unitPrice).abs().gte(PRICE_TOLERANCE),
+        enteredById: line.enteredBy,
+        enteredByName: line.enteredBy === null ? null : (enteredNames.get(line.enteredBy) ?? null),
+        correctionCount: line.correctionCount,
       };
     });
   }
@@ -824,4 +1024,12 @@ function textOf(field: string, value: string | null | undefined, max: number): s
     throw invalid(field, 'tooLong', `at most ${max} characters`);
   }
   return text;
+}
+
+/** A line's quantity is above zero and its price a non-negative amount in tugrik and möngö. */
+export function checkLineInput(input: StoreReceivingLineInput): void {
+  if (!input.qty.gt(0)) throw invalid('qty', 'positive', 'the quantity must be above zero');
+  if (input.unitPrice.isNegative() || input.unitPrice.decimalPlaces() > 2) {
+    throw invalid('unitPrice', 'money', 'a non-negative amount with at most two decimals');
+  }
 }

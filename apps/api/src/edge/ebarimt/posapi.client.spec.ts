@@ -120,17 +120,19 @@ describe('PosapiClient', () => {
 describe('PrintableCache', () => {
   const secrets = { lottery: 'TEST-LOT-1', qrData: 'TEST-QR-1' };
 
-  it('reprints a till’s last receipt until its next sale', () => {
+  it('reprints every receipt of a till’s open shift until it closes (ADR-0299)', () => {
     const cache = new PrintableCache();
     cache.rememberLast('К1', 'a', secrets);
+    cache.rememberLast('К1', 'd', { lottery: 'TEST-LOT-2', qrData: 'TEST-QR-2' });
     expect(cache.take('К1', 'a')).toEqual(secrets);
     expect(cache.take('К1', 'a')).toEqual(secrets);
+    expect(cache.take('К1', 'd')).toEqual({ lottery: 'TEST-LOT-2', qrData: 'TEST-QR-2' });
     expect(cache.take('К2', 'a')).toBeNull();
-    cache.newSale('К1');
+    cache.forgetTill('К1');
     expect(cache.take('К1', 'a')).toBeNull();
   });
 
-  it('gives a late receipt once and drops it with its till’s shift', () => {
+  it('offers a late receipt until its first print, then reprints it until its shift closes', () => {
     const cache = new PrintableCache();
     cache.rememberLate('К1', 'b', secrets);
     cache.rememberLate('К2', 'c', secrets);
@@ -139,8 +141,12 @@ describe('PrintableCache', () => {
       { clientId: 'c', tillCode: 'К2' },
     ]);
     expect(cache.take('К2', 'b')).toEqual(secrets);
-    expect(cache.take('К1', 'b')).toBeNull();
+    expect(cache.ready()).toEqual([{ clientId: 'c', tillCode: 'К2' }]);
+    expect(cache.take('К1', 'b')).toEqual(secrets);
+    expect(cache.take('К2', 'b')).toBeNull();
     cache.forgetTill('К2');
     expect(cache.ready()).toEqual([]);
+    cache.forgetTill('К1');
+    expect(cache.take('К1', 'b')).toBeNull();
   });
 });

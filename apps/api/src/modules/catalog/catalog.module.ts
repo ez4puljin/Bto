@@ -25,6 +25,7 @@ import { ProductsService } from './services/products.service';
 import { SkuRangesService } from './services/sku-ranges.service';
 import { TaxService } from './services/tax.service';
 import { UnitConversionService } from './services/unit-conversion.service';
+import { ProductBaseUnitService } from './services/product-base-unit.service';
 import { UnitsService } from './services/units.service';
 import { UomsService } from './services/uoms.service';
 
@@ -47,6 +48,7 @@ const CORE_SERVICES = [
   TaxService,
   UnitConversionService,
   UnitsService,
+  ProductBaseUnitService,
   UomsService,
 ];
 

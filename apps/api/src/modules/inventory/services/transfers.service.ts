@@ -996,6 +996,37 @@ export class TransfersService {
     return { ...headerView(header), lines: await this.describe(executor, header, lines) };
   }
 
+  /**
+   * The received pushes a document noted with its own number (ADR-0125: a transfer order's goods,
+   * one push per source warehouse), oldest first. A correction's pushes carry another note
+   * (ADR-0314), so they are never among these.
+   */
+  async pushesNoted(note: string, executor: Db | Tx = this.db): Promise<TransferDetail[]> {
+    const headers = await executor
+      .select()
+      .from(transfers)
+      .where(
+        and(
+          eq(transfers.origin, 'PUSH'),
+          eq(transfers.status, 'RECEIVED'),
+          eq(transfers.note, note),
+        ),
+      )
+      .orderBy(transfers.id);
+    const result: TransferDetail[] = [];
+    for (const header of headers) {
+      const lines = await this.linesOf(executor, header.id);
+      result.push({ ...headerView(header), lines: await this.describe(executor, header, lines) });
+    }
+    return result;
+  }
+
+  /** A transfer by its number, or null. */
+  async findByNumber(number: string, executor: Db | Tx = this.db): Promise<TransferDetail | null> {
+    const [header] = await executor.select().from(transfers).where(eq(transfers.number, number));
+    return header ? this.get(header.id, executor) : null;
+  }
+
   async list(
     ctx: AuthContext,
     query: TransferQuery,

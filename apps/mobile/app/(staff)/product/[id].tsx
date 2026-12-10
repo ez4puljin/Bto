@@ -2,7 +2,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Decimal } from '@tugeel/shared/money';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { MapPin, Minus, Package, Plus, ShoppingCart, TriangleAlert } from 'lucide-react-native';
+import {
+  MapPin,
+  Minus,
+  Package,
+  Plus,
+  ShoppingCart,
+  Store,
+  TriangleAlert,
+} from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -262,6 +270,15 @@ export default function ProductScreen() {
                 </Text>
               </View>
               {home ? <Pill label={home.name} icon={MapPin} /> : null}
+              {product.ownStock !== null && product.ownStock !== undefined ? (
+                <Pill
+                  label={t('mobile.product.ownStock', {
+                    n: formatQty(product.ownStock),
+                    unit: words(base).name,
+                  })}
+                  icon={Store}
+                />
+              ) : null}
             </View>
             {product.deal ? <DealNote deal={product.deal} /> : null}
           </View>

@@ -259,6 +259,9 @@ export const POS_SETTINGS: Schemas['PosSettings'] = {
   storeWarehouseName: 'Супермаркет',
   handoverMoneyAccountId: 1,
   handoverMoneyAccountName: 'Касс (Оргил Бөөний төв)',
+  tillPartyCustomerId: null,
+  tillPartyCustomerCode: null,
+  tillPartyCustomerName: null,
   returnWindowDays: 14,
   snapshotIntervalSec: 60,
   supervisorRequired: true,
@@ -287,6 +290,8 @@ export const VOID_ROW: Schemas['PosVoid'] = {
   reviewedBy: null,
   reviewedByName: null,
   reviewedAt: null,
+  reviewOutcome: null,
+  reviewNote: null,
   lineCount: 1,
 };
 

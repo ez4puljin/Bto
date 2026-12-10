@@ -60,6 +60,18 @@ export const STAGE_ACTIONS = ['NONE', 'CONFIRM', 'PICK', 'SALE', 'TRANSFER', 'CA
 export type StageAction = (typeof STAGE_ACTIONS)[number];
 
 /**
+ * Whose VAT receipt a SALE stage with «e-Barimt гаргах» issues (ADR-0302, owner 2026-12-08):
+ * CUSTOMER — the order's customer as registered (ADR-0185 #4); CITIZEN — always a citizen's (B2C)
+ * receipt; ORGANIZATION — an organisation's (B2B) receipt on the register number typed at the move.
+ */
+export const EBARIMT_BUYERS = ['CUSTOMER', 'CITIZEN', 'ORGANIZATION'] as const;
+export type EbarimtBuyer = (typeof EBARIMT_BUYERS)[number];
+
+/** The buyer a sale on an e-Barimt stage chose for its receipt (`EBARIMT_BUYERS` but CUSTOMER). */
+export const EBARIMT_BUYER_CHOICES = ['CITIZEN', 'ORGANIZATION'] as const;
+export type EbarimtBuyerChoice = (typeof EBARIMT_BUYER_CHOICES)[number];
+
+/**
  * A pipeline sells to customers or moves goods into its store (ADR-0126 #1): a SALES pipeline
  * ends in the main sale, a TRANSFER pipeline in the transfer to its store.
  */
@@ -145,6 +157,26 @@ export const MANAGER_EDITABLE_STATUSES: readonly OrderStatus[] = [
  * and packed ones for whoever may open a confirmed part again (a lead or the office).
  */
 export const LINE_EDIT_STATUSES: readonly OrderStatus[] = ['CONFIRMED', 'PICKING', 'PACKED'];
+
+/**
+ * What an order holds of the stock, as a board card labels it (owner 2026-12-08): nothing, a
+ * reservation, picked goods waiting in STAGING, or a sale already issued.
+ */
+export const CARD_STOCK_STATES = ['NONE', 'RESERVED', 'PICKED', 'SOLD'] as const;
+export type CardStockState = (typeof CARD_STOCK_STATES)[number];
+
+/**
+ * The card's stock label: sold, else picked goods waiting in STAGING (a partly picked order too,
+ * its other lines still reserved), else a reservation, else nothing.
+ */
+export function cardStockState(
+  status: OrderStatus,
+  held: { reserved: boolean; picked: boolean },
+): CardStockState {
+  if (status === 'DELIVERED' || status === 'INVOICED' || status === 'CLOSED') return 'SOLD';
+  if (held.picked) return 'PICKED';
+  return held.reserved ? 'RESERVED' : 'NONE';
+}
 
 /**
  * Where the accountant (`sales.orders.party`) changes an order's customer and payment method
@@ -275,6 +307,9 @@ export function renderOrderNumber(
   return formatOrderNumber(orderNumberPrefix(pattern, isoDate), digits, value);
 }
 
+/** «Хөдөлгөөний засвар» (ADR-0314): the note that says why a transfer is corrected. */
+export const TRANSFER_CORRECTION_LIMITS = { maxNote: 300, maxLines: 500 } as const;
+
 export const ORDER_LIMITS = {
   maxLines: 200,
   maxNote: 500,
@@ -282,12 +317,17 @@ export const ORDER_LIMITS = {
   maxCancelReason: 500,
 } as const;
 
-/** States an order may be cancelled from today (picking and packing join when they are built). */
+/**
+ * States an order may be cancelled from: until its goods leave. A picked order's goods go back to
+ * their shelves first (owner 2026-12-08: «Устгах» frees whatever the order held).
+ */
 export const CANCELLABLE_STATUSES: readonly OrderStatus[] = [
   'DRAFT',
   'SUBMITTED',
   'APPROVAL_PENDING',
   'CONFIRMED',
+  'PICKING',
+  'PACKED',
 ];
 
 export function isCancellable(status: OrderStatus): boolean {

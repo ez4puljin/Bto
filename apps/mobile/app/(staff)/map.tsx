@@ -1,4 +1,4 @@
-import * as Location from 'expo-location';
+import * as Location from '../../src/device/location';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { LocateFixed, WifiOff } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

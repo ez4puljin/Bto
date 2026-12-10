@@ -13,7 +13,8 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/page';
-import { STORE_RECEIVING_STATUSES } from '../schema';
+import { STORE_RECEIVING_BATCH_STATUSES, STORE_RECEIVING_STATUSES } from '../schema';
+import type { StoreReceivingBatchStatus } from '@tugeel/shared/inventory';
 import type { StoreReceivingStatus } from '../services/store-receivings.service';
 import { QTY, queryBoolean, trimmed } from './bins.dto';
 import { MONEY } from './receipts.dto';
@@ -54,6 +55,14 @@ export class StoreReceivingListQueryDto extends PageQueryDto {
   @Transform(queryBoolean)
   @IsBoolean()
   mine?: boolean;
+  @ApiPropertyOptional({
+    description: 'Only this batch’s suppliers; without it, sellers’ own notes',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  batchId?: number;
 }
 
 export class CreateStoreReceivingDto {
@@ -150,6 +159,9 @@ export class StoreReceivingLineDto {
   @ApiProperty({ type: StoreReceivingPreviousDto, nullable: true })
   previous: StoreReceivingPreviousDto | null;
   @ApiProperty() priceChanged: boolean;
+  @ApiProperty({ type: Number, nullable: true }) enteredById: number | null;
+  @ApiProperty({ type: String, nullable: true }) enteredByName: string | null;
+  @ApiProperty({ description: 'Times the floor organizer corrected it' }) correctionCount: number;
 }
 
 @ApiSchema({ name: 'StoreReceivingSummary' })
@@ -157,7 +169,12 @@ export class StoreReceivingSummaryDto {
   @ApiProperty() id: number;
   @ApiProperty() warehouseId: number;
   @ApiProperty() warehouseName: string;
-  @ApiProperty() supplierId: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "Null: a day's goods without a supplier",
+  })
+  supplierId: number | null;
   @ApiProperty() supplierName: string;
   @ApiProperty({ enum: STORE_RECEIVING_STATUSES }) status: StoreReceivingStatus;
   @ApiProperty({ type: String, nullable: true }) supplierDocNo: string | null;
@@ -174,6 +191,8 @@ export class StoreReceivingSummaryDto {
   @ApiProperty({ type: Number, nullable: true }) receiptId: number | null;
   @ApiProperty({ type: String, nullable: true }) receiptNumber: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) updatedAt: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'The day’s receiving (ADR-0307)' })
+  batchId: number | null;
 }
 
 @ApiSchema({ name: 'StoreReceivingPage' })
@@ -187,4 +206,145 @@ export class StoreReceivingDetailDto extends StoreReceivingSummaryDto {
   @ApiProperty() totalQtyBase: string;
   @ApiProperty() priceChangedCount: number;
   @ApiProperty({ type: [StoreReceivingLineDto] }) lines: StoreReceivingLineDto[];
+}
+
+// ---- The day's receivings (ADR-0307) --------------------------------------------------------
+
+export class StoreReceivingBatchListQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: STORE_RECEIVING_BATCH_STATUSES })
+  @IsOptional()
+  @IsIn(STORE_RECEIVING_BATCH_STATUSES)
+  status?: StoreReceivingBatchStatus;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) warehouseId?: number;
+}
+
+export class CreateStoreReceivingBatchDto {
+  @ApiProperty({ description: 'The STORE warehouse' }) @IsInt() @Min(1) warehouseId: number;
+  @ApiProperty({ type: String, format: 'date', example: '2026-12-09' })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  businessDate: string;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(500)
+  note?: string | null;
+}
+
+export class OpenBatchSupplierDto {
+  @ApiProperty() @IsInt() @Min(1) supplierId: number;
+}
+
+@ApiSchema({ name: 'StoreReceivingBatchOpened' })
+export class StoreReceivingBatchOpenedDto {
+  @ApiProperty({ description: 'The store receiving holding this supplier’s goods' })
+  receivingId: number;
+}
+
+export class StoreReceivingStatsQueryDto {
+  @ApiProperty({ example: '2026-12' })
+  @IsString()
+  @Matches(/^\d{4}-\d{2}$/)
+  month: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingBatchSummary' })
+export class StoreReceivingBatchSummaryDto {
+  @ApiProperty() id: number;
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() warehouseName: string;
+  @ApiProperty({ type: String, format: 'date' }) businessDate: string;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty({ enum: STORE_RECEIVING_BATCH_STATUSES }) status: StoreReceivingBatchStatus;
+  @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) closedAt: string | null;
+  @ApiProperty() supplierCount: number;
+  @ApiProperty() matchedCount: number;
+  @ApiProperty() lineCount: number;
+  @ApiProperty() totalAmount: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingBatchSupplier' })
+export class StoreReceivingBatchSupplierDto {
+  @ApiProperty() receivingId: number;
+  @ApiProperty({ type: Number, nullable: true, description: 'Null: goods without a supplier yet' })
+  supplierId: number | null;
+  @ApiProperty() supplierName: string;
+  @ApiProperty({ enum: STORE_RECEIVING_STATUSES }) status: StoreReceivingStatus;
+  @ApiProperty({ type: String, nullable: true }) supplierDocNo: string | null;
+  @ApiProperty() lineCount: number;
+  @ApiProperty() totalQtyBase: string;
+  @ApiProperty() totalAmount: string;
+  @ApiProperty({ type: [String] }) enteredByNames: string[];
+  @ApiProperty() corrections: number;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) approvedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) approvedByName: string | null;
+  @ApiProperty({ type: Number, nullable: true }) receiptId: number | null;
+  @ApiProperty({ type: String, nullable: true }) receiptNumber: string | null;
+}
+
+@ApiSchema({ name: 'StoreReceivingBatchLine' })
+export class StoreReceivingBatchLineDto {
+  @ApiProperty() receivingId: number;
+  @ApiProperty() lineId: number;
+  @ApiProperty() productId: number;
+  @ApiProperty() productUnitId: number;
+  @ApiProperty() unitName: string;
+  @ApiProperty() enteredQty: string;
+  @ApiProperty() unitPrice: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingBatchDetail' })
+export class StoreReceivingBatchDetailDto extends StoreReceivingBatchSummaryDto {
+  @ApiProperty({ type: [StoreReceivingBatchSupplierDto] })
+  suppliers: StoreReceivingBatchSupplierDto[];
+  @ApiProperty({ type: [StoreReceivingBatchLineDto], description: "The OPEN suppliers' lines" })
+  lines: StoreReceivingBatchLineDto[];
+}
+
+export class MoveStoreReceivingLineDto {
+  @ApiProperty() @IsInt() @Min(1) supplierId: number;
+}
+
+@ApiSchema({ name: 'StoreReceivingBatchScan' })
+export class StoreReceivingBatchScanDto {
+  @ApiProperty() receivingId: number;
+  @ApiProperty({ type: Number, nullable: true }) supplierId: number | null;
+  @ApiProperty({ description: 'Empty when the product has no supplier yet' }) supplierName: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingBatchPage' })
+export class StoreReceivingBatchPageDto {
+  @ApiProperty({ type: [StoreReceivingBatchSummaryDto] }) data: StoreReceivingBatchSummaryDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}
+
+@ApiSchema({ name: 'StoreReceivingStaffStat' })
+export class StoreReceivingStaffStatDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() name: string;
+  @ApiProperty() linesMatched: number;
+  @ApiProperty() qtyMatched: string;
+  @ApiProperty() amountMatched: string;
+  @ApiProperty() linesCorrected: number;
+  @ApiProperty() corrections: number;
+  @ApiProperty() suppliersMatched: number;
+}
+
+@ApiSchema({ name: 'StoreReceivingStatsDay' })
+export class StoreReceivingStatsDayDto {
+  @ApiProperty({ type: String, format: 'date' }) date: string;
+  @ApiProperty() linesMatched: number;
+  @ApiProperty() corrections: number;
+  @ApiProperty() amountMatched: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingStats' })
+export class StoreReceivingStatsDto {
+  @ApiProperty() month: string;
+  @ApiProperty({ type: [StoreReceivingStaffStatDto] }) staff: StoreReceivingStaffStatDto[];
+  @ApiProperty({ type: [StoreReceivingStatsDayDto] }) days: StoreReceivingStatsDayDto[];
 }

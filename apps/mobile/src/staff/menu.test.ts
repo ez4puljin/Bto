@@ -46,6 +46,15 @@ describe('the staff menu', () => {
     expect(keysOf(['inventory.transfers.manage'])).not.toContain('picking');
   });
 
+  it('shows «Үлдэгдэл» only to a store seller (owner 2026-12-10)', () => {
+    expect(keysOf([])).not.toContain('stock');
+    expect(keysOf(['sales.orders.pick'])).not.toContain('stock');
+    const item = menuOf(person(['inventory.transfers.manage']))
+      .flatMap((group) => group.items)
+      .find((one) => one.key === 'stock');
+    expect(item).toEqual({ key: 'stock', href: '/stock' });
+  });
+
   it('shows «Бараа нэмэх» only to who may register products (ADR-0199)', () => {
     const item = menuOf(person(['catalog.products.register']))
       .flatMap((group) => group.items)
@@ -53,6 +62,11 @@ describe('the staff menu', () => {
     expect(item).toEqual({ key: 'productNew', href: '/products/new' });
     expect(keysOf([])).not.toContain('productNew');
     expect(keysOf(['catalog.products.manage'])).not.toContain('productNew');
+  });
+
+  it('shows «Хөрвүүлэлт» only to who may convert (ADR-0309)', () => {
+    expect(keysOf([])).not.toContain('conversions');
+    expect(keysOf(['pos.conversions.manage'])).toContain('conversions');
   });
 
   it('shows «Асуудалтай бараа» only to who may count the stock problems (ADR-0230)', () => {

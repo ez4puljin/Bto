@@ -11,6 +11,7 @@ import {
   QPAY_INVOICE_STATUSES,
   TENDER_KINDS,
   VOID_REASONS,
+  VOID_REVIEW_OUTCOMES,
   VOUCHER_BATCH_STATUSES,
   VOUCHER_EFFECTS,
   VOUCHER_ISSUES,
@@ -26,6 +27,8 @@ import {
   RECEIPT_TEMPLATE_LIMITS,
   type PaymentHandover,
   type ReceiptLayout,
+  CONVERSION_LIMITS,
+  CONVERSION_STATUSES,
 } from '@tugeel/shared/pos';
 import { REG_NO_MAX_LENGTH } from '@tugeel/shared/taxpayer';
 import { PRICE_BASES } from '@tugeel/shared/pricing';
@@ -46,12 +49,13 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { factor, jsonValue, money, percent, qty } from '../../common/db/types';
+import { cost, factor, jsonValue, money, percent, qty } from '../../common/db/types';
 import { categories, productUnits, products, VAT_TYPES } from '../catalog/schema';
 import { creditNotes, invoices } from '../finance/schema';
 import { users, warehouses } from '../identity/schema';
 import { adjustments } from '../inventory/schema';
 import { customers } from '../partners/schema';
+import { salesOrders, salesPipelines, salesStages } from '../sales/schema';
 
 // The tables of the supermarket POS on the centre (docs/modules/pos.md, ADR-0063, ADR-0064). The
 // store's edge replays its documents here with the uuids the tills gave them; the centre is the
@@ -86,6 +90,12 @@ export const posSettings = pgTable(
     storeWarehouseId: ref('store_warehouse_id').references(() => warehouses.id),
     /** The cash box the accountant books a shift's cash into by default (`fin.money_accounts`). */
     handoverMoneyAccountId: ref('handover_money_account_id'),
+    /**
+     * ADR-0300: the customer whose party the till's cash and card takings stand on when the chart
+     * puts POS_CASH / CARD_CLEARING on a receivable account (the owner's 120104 / 120105); null =
+     * no party (the accounts are plain ones).
+     */
+    tillPartyCustomerId: ref('till_party_customer_id').references(() => customers.id),
     returnWindowDays: smallint('return_window_days')
       .notNull()
       .default(POS_LIMITS.defaultReturnWindowDays),
@@ -212,6 +222,11 @@ export const posTills = pgTable(
      * the service checks it is an active cash box.
      */
     handoverMoneyAccountId: ref('handover_money_account_id'),
+    /**
+     * ADR-0310: the bank account (a `fin.money_accounts` id, no foreign key) this till's transfers
+     * arrive in; «Шилжүүлэг» of the hand-in opens its statement of the day. Set on «Кассын тайлан».
+     */
+    transferMoneyAccountId: ref('transfer_money_account_id'),
     returnWindowDays: smallint('return_window_days'),
     supervisorRequired: boolean('supervisor_required'),
     receiptTitle: text('receipt_title'),
@@ -483,6 +498,8 @@ export const posShifts = pgTable(
     /** The hand-over voucher: a Finance Core document id (ADR-0090), no FK leaves `fin`. */
     handoverPaymentId: ref('handover_payment_id'),
     handoverNumber: text('handover_number'),
+    /** ADR-0310: the cash the hand-over voucher took; null on the shifts handed over before it. */
+    handoverAmount: money('handover_amount'),
     handedOverAt: timestamp('handed_over_at', { withTimezone: true }),
     handedOverBy: userRef('handed_over_by'),
     createdAt: createdAt(),
@@ -893,13 +910,29 @@ export const posVoids = pgTable(
  * ADR-0270: a camera operator's check of a void against the cameras — one per void, kept beside
  * the append-only void log, never changed.
  */
-export const posVoidReviews = pgTable('pos_void_reviews', {
-  voidId: ref('void_id')
-    .primaryKey()
-    .references(() => posVoids.id),
-  reviewedBy: userRef('reviewed_by').notNull(),
-  reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const posVoidReviews = pgTable(
+  'pos_void_reviews',
+  {
+    voidId: ref('void_id')
+      .primaryKey()
+      .references(() => posVoids.id),
+    reviewedBy: userRef('reviewed_by').notNull(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * ADR-0304 (owner 2026-12-08): what the camera operator found — an issue or none — and their
+     * few words on what happened; null only on the checks made before it.
+     */
+    outcome: text('outcome', { enum: VOID_REVIEW_OUTCOMES }),
+    note: text('note'),
+  },
+  (t) => [
+    check(
+      'pos_void_reviews_outcome',
+      sql`${t.outcome} IS NULL OR ${inList(t.outcome, VOID_REVIEW_OUTCOMES)}`,
+    ),
+    check('pos_void_reviews_note', sql`(${t.outcome} IS NULL) = (${t.note} IS NULL)`),
+  ],
+);
 
 /**
  * ADR-0270: the one-minute codes a till's void is approved with. A head cashier or a floor
@@ -1081,6 +1114,57 @@ export const posDayCounts = pgTable(
     index('pos_day_counts_till_day_idx').on(t.tillId, t.day, t.id),
     check('pos_day_counts_day', sql`${t.day} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`),
     check('pos_day_counts_total', sql`${t.total} >= 0`),
+  ],
+);
+
+/**
+ * What a till handed in on a day besides its cash (ADR-0310, owner 2026-12-09): the card terminal's
+ * settlement and the credit sales, each typed and confirmed by the floor organiser; they post
+ * nothing. The cash is the shifts' hand-over (`pos_shifts.handover_*`), the transfers the bank
+ * statement's lines marked with the till. One row per till and Ulaanbaatar day; a correction
+ * overwrites it (audited).
+ */
+export const posTillHandins = pgTable(
+  'pos_till_handins',
+  {
+    id: id(),
+    tillId: ref('till_id')
+      .notNull()
+      .references(() => posTills.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    cardAmount: money('card_amount'),
+    cardConfirmedBy: userRef('card_confirmed_by'),
+    cardConfirmedAt: timestamp('card_confirmed_at', { withTimezone: true }),
+    creditAmount: money('credit_amount'),
+    creditConfirmedBy: userRef('credit_confirmed_by'),
+    creditConfirmedAt: timestamp('credit_confirmed_at', { withTimezone: true }),
+    /**
+     * The transfers the floor organiser typed before the bank statement came (0178, owner
+     * 2026-12-09): a provisional amount; the statement's lines marked with the till win over it.
+     */
+    transferAmount: money('transfer_amount'),
+    transferConfirmedBy: userRef('transfer_confirmed_by'),
+    transferConfirmedAt: timestamp('transfer_confirmed_at', { withTimezone: true }),
+    note: text('note'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('pos_till_handins_till_day').on(t.tillId, t.day),
+    index('pos_till_handins_day_idx').on(t.day),
+    check(
+      'pos_till_handins_card',
+      sql`(${t.cardAmount} IS NULL) = (${t.cardConfirmedAt} IS NULL) AND (${t.cardAmount} IS NULL OR ${t.cardAmount} >= 0)`,
+    ),
+    check(
+      'pos_till_handins_credit',
+      sql`(${t.creditAmount} IS NULL) = (${t.creditConfirmedAt} IS NULL) AND (${t.creditAmount} IS NULL OR ${t.creditAmount} >= 0)`,
+    ),
+    check(
+      'pos_till_handins_transfer',
+      sql`(${t.transferAmount} IS NULL) = (${t.transferConfirmedAt} IS NULL) AND (${t.transferAmount} IS NULL OR ${t.transferAmount} >= 0)`,
+    ),
+    check('pos_till_handins_note', sql`${textLength(t.note, POS_LIMITS.maxNote)}`),
   ],
 );
 
@@ -1482,5 +1566,150 @@ export const posQpayInvoices = pgTable(
       sql`(${t.usedBySaleClientId} IS NULL OR ${t.status} = 'PAID') AND (${t.usedBySaleClientId} IS NULL) = (${t.usedAt} IS NULL)`,
     ),
     check('pos_qpay_invoices_made', sql`${t.status} <> 'PAID' OR ${t.qpayInvoiceId} IS NOT NULL`),
+  ],
+);
+
+// ---------------------------------------------------------------- ADR-0309 (migration 0171)
+
+// The supermarket's conversions (ADR-0309, migration 0171): the hall orders goods from the
+// warehouse through a transfer pipeline of the sales boards, and once they are in the hall turns
+// them into other products (a box into pieces, loose goods into a pack, several goods into one
+// gift). The goods leave the hall's floor and the products they became arrive there, at the cost
+// the goods left at (stock document CV).
+
+/**
+ * Where a hall's conversion order goes (one row per STORE warehouse that converts): the transfer
+ * pipeline that brings the goods into this warehouse, the stage an order lands on, and the
+ * customer the board's card names. Set by the supermarket's admin.
+ */
+export const posConversionLocations = pgTable('pos_conversion_locations', {
+  warehouseId: ref('warehouse_id')
+    .primaryKey()
+    .references(() => warehouses.id),
+  pipelineId: ref('pipeline_id')
+    .notNull()
+    .references(() => salesPipelines.id),
+  stageId: ref('stage_id')
+    .notNull()
+    .references(() => salesStages.id),
+  customerId: ref('customer_id')
+    .notNull()
+    .references(() => customers.id),
+  updatedBy: userRef('updated_by'),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * One conversion order: the sales order it made on the board and the hall it converts in. OPEN
+ * while its conversions are entered; POSTED once the goods were converted (the CV stock document,
+ * numbered then); CANCELLED without stock. Never deleted.
+ */
+export const posConversions = pgTable(
+  'pos_conversions',
+  {
+    id: id(),
+    /** CV-YYYY-NNNNNN, drawn when posted. */
+    number: text('number'),
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    salesOrderId: ref('sales_order_id')
+      .notNull()
+      .references(() => salesOrders.id),
+    status: text('status', { enum: CONVERSION_STATUSES }).notNull().default('OPEN'),
+    note: text('note'),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    postedBy: userRef('posted_by'),
+    postedAt: timestamp('posted_at', { withTimezone: true }),
+    cancelledBy: userRef('cancelled_by'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('pos_conversions_sales_order').on(t.salesOrderId),
+    uniqueIndex('pos_conversions_number').on(t.number),
+    index('pos_conversions_list_idx').on(t.status, t.id),
+    check('pos_conversions_status', inList(t.status, CONVERSION_STATUSES)),
+    check(
+      'pos_conversions_posted',
+      sql`(${t.status} = 'POSTED') = (${t.postedAt} IS NOT NULL AND ${t.number} IS NOT NULL)`,
+    ),
+    check(
+      'pos_conversions_cancelled',
+      sql`(${t.status} = 'CANCELLED') = (${t.cancelledAt} IS NOT NULL)`,
+    ),
+    check(
+      'pos_conversions_note',
+      sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND ${lim(CONVERSION_LIMITS.maxNote)}`,
+    ),
+  ],
+);
+
+/**
+ * One conversion of an order: the ordered goods it uses (`pos_conversion_inputs`) become its
+ * products (`pos_conversion_outputs`). An ordered good is in at most one group; one left out of
+ * every group stays as it came.
+ */
+export const posConversionGroups = pgTable(
+  'pos_conversion_groups',
+  {
+    id: id(),
+    conversionId: ref('conversion_id')
+      .notNull()
+      .references(() => posConversions.id),
+    position: smallint('position').notNull(),
+  },
+  (t) => [uniqueIndex('pos_conversion_groups_position').on(t.conversionId, t.position)],
+);
+
+/**
+ * An ordered good a group uses, by product: the whole quantity the order brought into the hall.
+ * `qty_base` and `unit_cost` are what the posting took (null while OPEN).
+ */
+export const posConversionInputs = pgTable(
+  'pos_conversion_inputs',
+  {
+    id: id(),
+    conversionId: ref('conversion_id')
+      .notNull()
+      .references(() => posConversions.id),
+    groupId: ref('group_id')
+      .notNull()
+      .references(() => posConversionGroups.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    qtyBase: qty('qty_base'),
+    unitCost: cost('unit_cost'),
+  },
+  (t) => [
+    uniqueIndex('pos_conversion_inputs_product').on(t.conversionId, t.productId),
+    index('pos_conversion_inputs_group_idx').on(t.groupId),
+    check('pos_conversion_inputs_qty', sql`${t.qtyBase} IS NULL OR ${t.qtyBase} > 0`),
+  ],
+);
+
+/** A product a group makes, in its base unit; `unit_cost` is the cost it arrived at (posted). */
+export const posConversionOutputs = pgTable(
+  'pos_conversion_outputs',
+  {
+    id: id(),
+    conversionId: ref('conversion_id')
+      .notNull()
+      .references(() => posConversions.id),
+    groupId: ref('group_id')
+      .notNull()
+      .references(() => posConversionGroups.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    qtyBase: qty('qty_base').notNull(),
+    unitCost: cost('unit_cost'),
+  },
+  (t) => [
+    uniqueIndex('pos_conversion_outputs_product').on(t.groupId, t.productId),
+    index('pos_conversion_outputs_conversion_idx').on(t.conversionId),
+    check('pos_conversion_outputs_qty', sql`${t.qtyBase} > 0`),
   ],
 );

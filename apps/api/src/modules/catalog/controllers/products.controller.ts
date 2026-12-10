@@ -21,10 +21,13 @@ import {
 import { BulkResultDto } from '../../../common/bulk/bulk.dto';
 import {
   AddBarcodeDto,
+  BaseUnitUseDto,
   BarcodeDto,
   BulkCategoryDto,
   BulkStatusDto,
+  ChangeBaseUnitDto,
   CreateProductDto,
+  MoveSkuQueryDto,
   NewUnitDto,
   NextSkuDto,
   NextSkuQueryDto,
@@ -45,6 +48,7 @@ import {
   UpdateUnitDto,
 } from '../dto/products.dto';
 import { BarcodeService } from '../services/barcode.service';
+import { ProductBaseUnitService } from '../services/product-base-unit.service';
 import { ProductBulkService } from '../services/product-bulk.service';
 import { ProductEbarimtService } from '../services/product-ebarimt.service';
 import { PageQueryDto } from '../../../common/pagination/page';
@@ -206,6 +210,21 @@ export class ProductsController {
     return { sku: await this.ranges.suggest(query.categoryId) };
   }
 
+  /**
+   * The code a product takes when it moves to another category (owner 2026-12-10): its own code
+   * when that already fits the category's range, else the category's next one. The form fills it
+   * in; the save checks it as any changed code.
+   */
+  @Get(':id/next-sku')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: NextSkuDto })
+  async nextSkuOf(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: MoveSkuQueryDto,
+  ): Promise<NextSkuDto> {
+    return { sku: await this.ranges.suggestForMove(id, query.categoryId) };
+  }
+
   @Get(':id')
   @Authenticated()
   @ApiOkResponse({ type: ProductDetailDto })
@@ -266,7 +285,33 @@ export class ProductUnitsController {
     private readonly products: ProductsService,
     private readonly units: UnitsService,
     private readonly barcodes: BarcodeService,
+    private readonly baseUnit: ProductBaseUnitService,
   ) {}
+
+  /** Whether documents name the product: then only the base unit right changes its base unit. */
+  @Get('products/:id/base-unit')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: BaseUnitUseDto })
+  async baseUnitUse(@Param('id', ParseIntPipe) id: number): Promise<BaseUnitUseDto> {
+    return { inUse: await this.baseUnit.inUse(id) };
+  }
+
+  /**
+   * The base unit takes another unit of measure (ADR-0319): numbers stay, the unit they are read
+   * in changes. A product with documents needs `catalog.products.base_unit` (UNIT_BASE_IN_USE).
+   */
+  @Post('products/:id/base-unit')
+  @HttpCode(200)
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: ProductUnitDto })
+  async changeBaseUnit(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ChangeBaseUnitDto,
+  ): Promise<ProductUnitDto> {
+    const row = await this.baseUnit.change(ctx, id, body.uomId);
+    return this.unitView(row.productId, row.id);
+  }
 
   @Post('products/:id/units')
   @RequirePermission(MANAGE)

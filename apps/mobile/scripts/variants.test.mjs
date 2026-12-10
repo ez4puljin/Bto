@@ -19,9 +19,9 @@ describe('the two apps of apps/mobile (ADR-0085)', () => {
     });
   });
 
-  it('builds «Bto300» without location, with its own package, icons and APK name', () => {
+  it('builds «Оргил» (code name bto300) without location, with its own package, icons and APK name', () => {
     expect(variants.customer).toMatchObject({
-      name: 'Bto300',
+      name: 'Оргил',
       package: 'mn.butenorgil.bto300',
       apkPrefix: 'bto300',
       location: false,

@@ -123,7 +123,24 @@ interface PayRow {
   key: number;
   type: PayType;
   amount: string;
+  /**
+   * Owner 2026-12-08: the row this one was split off when nothing was left to pay; what the
+   * cashier keys here comes off that row, so the two keep the amount they paid together.
+   */
+  from?: number;
 }
+
+/**
+ * Owner 2026-12-08: a customer may split the bill over several cards and several transfers, each
+ * its own row (and its own charge on the terminal); cash and credit are used once. A QPay type
+ * keeps one row: its invoice is paid once per sale.
+ */
+const repeatable = (type: PayType): boolean =>
+  !qpayType(type) && (type.kind === 'CARD' || type.kind === 'TRANSFER');
+
+/** The same way to pay: cash is one, whatever cash type; the rest by their type. */
+const sameType = (a: PayType, b: PayType): boolean =>
+  a.kind === 'CASH' ? b.kind === 'CASH' : a.id === b.id && a.kind === b.kind;
 
 /**
  * «Төлбөр (F12)» (ADR-0111, owner 2026-10-27): the admin's payment types as buttons (1–9 add the
@@ -408,15 +425,37 @@ function PaymentForm(props: {
     return { tone: 'ready', text: t('posKiosk.pay.status.ready') };
   })();
 
+  /** A row's name; several rows of one type are numbered («Карт 1», «Карт 2»). */
+  const rowName = (row: PayRow): string => {
+    const alike = rows.filter((other) => sameType(other.type, row.type));
+    if (alike.length < 2) return row.type.name;
+    return `${row.type.name} ${String(alike.indexOf(row) + 1)}`;
+  };
   /** Adds a row of the type (or swaps the lone row); answers the row that now pays it, if any. */
   const addRow = (type: PayType): PayRow | null => {
     if (type.kind === 'CREDIT' && creditRow) return null;
     if (type.kind === 'POINTS' && pointsRow) return null;
     if (driven(type) && !canCharge) return null;
-    // A type already in the payment is not added twice: its row takes what is left.
-    const same = rows.find(
-      (row) => row.type.id === type.id && row.type.kind === type.kind && !locked(row.key),
-    );
+    // Owner 2026-12-08: a card or a transfer pressed again is a row of its own — with what is
+    // left, or split off the row of that type that pays it all.
+    if (repeatable(type) && rows.some((row) => sameType(row.type, type))) {
+      const source = [...rows]
+        .reverse()
+        .find((row) => sameType(row.type, type) && !locked(row.key));
+      const split = remaining.gt(0) ? undefined : source?.key;
+      const added: PayRow = {
+        key: nextKey,
+        type,
+        amount: remaining.gt(0) ? fieldMoney(remaining) : '',
+        ...(split !== undefined ? { from: split } : {}),
+      };
+      setRows((current) => [...current, added]);
+      setNextKey((key) => key + 1);
+      setOverLimit(null);
+      return added;
+    }
+    // Cash, credit and QPay are not added twice: the row of that type takes what is left.
+    const same = rows.find((row) => sameType(row.type, type) && !locked(row.key));
     if (same) {
       const index = rows.indexOf(same);
       if (remaining.gt(0) && type.kind !== 'POINTS') {
@@ -508,7 +547,28 @@ function PaymentForm(props: {
   };
   const updateRow = (key: number, patch: Partial<PayRow>) => {
     if (locked(key)) return;
-    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+    setRows((current) => {
+      const edited = current.find((row) => row.key === key);
+      const from = current.find((row) => row.key === edited?.from);
+      // A split row's amount comes off the row it was split from (never below zero).
+      let fromAmount: string | null = null;
+      if (edited && from && !locked(from.key) && patch.amount !== undefined) {
+        const before = moneyOrZero(edited.amount);
+        const after = moneyOrZero(patch.amount);
+        const was = moneyOrZero(from.amount);
+        if (before && after && was) {
+          const left = Decimal.max(was.plus(before).minus(after), 0);
+          fromAmount = left.gt(0) ? fieldMoney(left) : '';
+        }
+      }
+      return current.map((row) =>
+        row.key === key
+          ? { ...row, ...patch }
+          : fromAmount !== null && row.key === from?.key
+            ? { ...row, amount: fromAmount }
+            : row,
+      );
+    });
   };
   const removeRow = (key: number) => {
     // A paid QPay row stays: its money is in the store's account and pays this sale only.
@@ -524,7 +584,19 @@ function PaymentForm(props: {
     const removed = rows.find((row) => row.key === key);
     if (removed?.type.kind === 'CREDIT') setCustomer(null);
     if (removed?.type.kind === 'POINTS') setPin('');
-    setRows((current) => current.filter((row) => row.key !== key));
+    setRows((current) => {
+      // A split row taken off gives its amount back to the row it was split from.
+      const from = current.find((row) => row.key === removed?.from);
+      const back = moneyOrZero(removed?.amount ?? '');
+      const was = from ? moneyOrZero(from.amount) : null;
+      return current
+        .filter((row) => row.key !== key)
+        .map((row) =>
+          from && row.key === from.key && !locked(row.key) && back && was && back.gt(0)
+            ? { ...row, amount: fieldMoney(was.plus(back)) }
+            : row,
+        );
+    });
     setOverLimit(null);
   };
 
@@ -931,6 +1003,9 @@ function PaymentForm(props: {
                     </Button>
                   ))}
                 </div>
+                <p className="text-[0.8125rem] text-muted-foreground">
+                  {t('posKiosk.pay.rows.repeatHint')}
+                </p>
                 {/* A finger has no hover: why a card type is greyed out is written, not a title. */}
                 {types.some((type) => driven(type) && !canCharge) ? (
                   <p className="text-[0.8125rem] text-muted-foreground">
@@ -957,11 +1032,11 @@ function PaymentForm(props: {
                     <div className="flex items-center gap-2">
                       <span className="flex min-w-0 flex-1 items-center gap-2 text-[0.9375rem] font-semibold">
                         {iconOf(row.type)}
-                        <span className="truncate">{row.type.name}</span>
+                        <span className="truncate">{rowName(row)}</span>
                       </span>
                       <Input
                         autoFocus={index === rows.length - 1 && row.key > 1}
-                        aria-label={t('posKiosk.pay.rows.amount', { name: row.type.name })}
+                        aria-label={t('posKiosk.pay.rows.amount', { name: rowName(row) })}
                         inputMode="decimal"
                         autoComplete="off"
                         placeholder={t('posKiosk.pay.rows.amountHint')}
@@ -997,7 +1072,7 @@ function PaymentForm(props: {
                         variant="ghost"
                         size="icon"
                         className="size-11"
-                        aria-label={t('posKiosk.pay.rows.remove', { name: row.type.name })}
+                        aria-label={t('posKiosk.pay.rows.remove', { name: rowName(row) })}
                         disabled={Boolean(qpays[row.key])}
                         onClick={() => removeRow(row.key)}
                       >
@@ -1434,7 +1509,8 @@ function CustomerSection(props: {
 }
 
 /**
- * A company's receipt (B2B, ADR-0065): its registration number or TIN, the name from the tax
+ * A company's receipt (B2B, ADR-0065), or a citizen's on their own TIN (owner 2026-12-08): the
+ * company's or the citizen's registration number or the TIN, the name from the tax
  * office's lookup; only online (owner 2026-10-26), otherwise the receipt is a citizen's.
  */
 function BuyerSection(props: {
@@ -1481,7 +1557,7 @@ function BuyerSection(props: {
             <Input
               aria-label={t('posKiosk.pay.buyer.number')}
               placeholder={t('posKiosk.pay.buyer.number')}
-              inputMode="numeric"
+              inputMode="text"
               autoComplete="off"
               autoFocus
               maxLength={20}

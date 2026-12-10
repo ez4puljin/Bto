@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { SETTLEMENT_GROUPS } from '@tugeel/shared/finance';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { Ban, CircleCheck, TriangleAlert } from 'lucide-react';
 import { useParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { DetailCard, FieldList } from '@/components/detail';
@@ -19,10 +20,19 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { CustomerBalanceCard } from '@/features/finance/customer-balance-card';
 import { AddressesCard } from './addresses-card';
-import { type CustomerDetail, useCustomer, usePartnersMutations } from './api';
+import {
+  type CustomerDetail,
+  useCustomer,
+  useCustomerCategories,
+  usePartnersMutations,
+} from './api';
 import { CustomerAppCard } from './customer-app-card';
 import { ContactsCard } from './contacts-card';
 import { CustomerFacts, CustomerForm } from './customer-form';
+import { CustomerHistoryCard } from './customer-history-card';
+import { PartnerAvatar, PartnerMeta } from './partner-header';
+import { CustomerSupplierAction } from './partner-link-cards';
+import { StatusSwitch } from './status-switch';
 import {
   type CreditFormValues,
   type CustomerFormValues,
@@ -34,9 +44,11 @@ import {
 } from './partner-schema';
 
 /**
- * One customer: data and delivery addresses, then from `lg` on a side column with the credit
- * terms, the balance («Тооцоо», finance), the customer app («Апп», ADR-0079 #11) and the contacts
- * (SPEC §5.3, ADR-0066). The side is 22rem on a till PC and 26rem from the laptops: in one column
+ * One customer (redesigned 2026-12-08, owner): a header with the kind's square, the code, kind and
+ * category as quiet text and the states as badges; data, delivery addresses and the change history
+ * («Өөрчлөлтийн түүх»), then from `lg` on a side column with the credit and the customer app
+ * («Апп», ADR-0079 #11), each opened or closed by a switch at once, the balance («Тооцоо», finance)
+ * and the contacts (SPEC §5.3, ADR-0066). The side is 22rem on a till PC and 26rem from the laptops: in one column
  * at 1024px three quarters of every row stood empty and the credit was far under the fold
  * (ADR-0201).
  */
@@ -47,11 +59,13 @@ export function CustomerPage() {
   const canCredit = useHasPermission('partners.credit.manage');
   const customer = useCustomer(id);
   const mutations = usePartnersMutations();
+  const categories = useCustomerCategories();
 
   const loadProblem = problemFromError(customer.error);
   if (loadProblem) return <ProblemAlert problem={loadProblem} />;
   if (!customer.data) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>;
   const detail = customer.data;
+  const category = categories.data?.find((entry) => entry.id === detail.categoryId);
 
   const save = async (values: CustomerFormValues, close: () => void) => {
     try {
@@ -68,20 +82,41 @@ export function CustomerPage() {
     <div>
       <PageHeader
         title={detail.name}
+        media={<PartnerAvatar kind={detail.kind} active={detail.status === 'ACTIVE'} />}
+        actions={
+          <CustomerSupplierAction
+            customerId={detail.id}
+            name={detail.name}
+            supplierId={detail.supplierId}
+          />
+        }
         meta={
-          <>
-            <span className="font-mono">{detail.code}</span>
-            <Badge variant="outline">{t(`partners.kinds.${detail.kind}`)}</Badge>
-            <Badge variant={detail.status === 'ACTIVE' ? 'success' : 'secondary'}>
-              {t(`partners.status.${detail.status}`)}
-            </Badge>
-            {detail.tinPending ? (
-              <Badge variant="warning">{t('partners.customer.tinPending')}</Badge>
-            ) : null}
-            {detail.creditHold ? (
-              <Badge variant="destructive">{t('partners.credit.held')}</Badge>
-            ) : null}
-          </>
+          <PartnerMeta
+            code={detail.code}
+            codeLabel={t('partners.customer.code')}
+            kind={t(`partners.kinds.${detail.kind}`)}
+            category={category?.name ?? null}
+            badges={
+              <>
+                <Badge variant={detail.status === 'ACTIVE' ? 'success' : 'secondary'}>
+                  <CircleCheck aria-hidden />
+                  {t(`partners.status.${detail.status}`)}
+                </Badge>
+                {detail.creditHold ? (
+                  <Badge variant="destructive">
+                    <Ban aria-hidden />
+                    {t('partners.credit.held')}
+                  </Badge>
+                ) : null}
+                {detail.tinPending ? (
+                  <Badge variant="warning">
+                    <TriangleAlert aria-hidden />
+                    {t('partners.customer.tinPending')}
+                  </Badge>
+                ) : null}
+              </>
+            }
+          />
         }
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_26rem]">
@@ -102,11 +137,12 @@ export function CustomerPage() {
             )}
           />
           <AddressesCard customer={detail} canManage={canManage} />
+          <CustomerHistoryCard customerId={id} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <CreditCard customer={detail} canEdit={canCredit} />
-          <CustomerBalanceCard customerId={id} />
           <CustomerAppCard customerId={id} />
+          <CustomerBalanceCard customerId={id} />
           <ContactsCard
             contacts={detail.contacts}
             canManage={canManage}
@@ -124,18 +160,51 @@ export function CustomerPage() {
 
 /**
  * Credit terms (SPEC §5.3, §6): the limit (empty = not decided yet), the settlement group its
- * invoices fall due by (ADR-0101) and the hold. Read first; accountants and admins change them
- * with «Засах» (ADR-0042), others only read them.
+ * invoices fall due by (ADR-0101) and the hold. The hold is a switch that saves at once (owner
+ * 2026-12-08); the limit, the group and a hold's reason change with «Засах» (ADR-0042).
+ * Accountants and admins change them, others only read them.
  */
 function CreditCard(props: { customer: CustomerDetail; canEdit: boolean }) {
   const { t } = useTranslation();
   const { customer } = props;
+  const mutations = usePartnersMutations();
+  const action = useAction();
+  const open = !customer.creditHold;
+  // The switch keeps the limit and the group; closing leaves no reason, «Засах» adds one.
+  const turn = (next: boolean) =>
+    void action.run(async () => {
+      await mutations.setCredit.mutateAsync({
+        id: customer.id,
+        body: {
+          creditLimit: customer.creditLimit,
+          settlementGroup: customer.settlementGroup,
+          creditHold: !next,
+          creditHoldReason: null,
+        },
+      });
+      toast.success(next ? t('partners.credit.openedToast') : t('partners.credit.closedToast'));
+    });
   return (
     <DetailCard
       title={t('partners.credit.title')}
       canEdit={props.canEdit}
       view={
         <div className="flex flex-col gap-3">
+          <StatusSwitch
+            label={t('partners.credit.switchLabel')}
+            checked={open}
+            onLabel={t('partners.credit.open')}
+            offLabel={t('partners.credit.closed')}
+            hint={
+              open
+                ? t('partners.credit.switchOnHint')
+                : (customer.creditHoldReason ?? t('partners.credit.switchOffHint'))
+            }
+            canChange={props.canEdit}
+            pending={mutations.setCredit.isPending}
+            onChange={turn}
+          />
+          <ProblemAlert problem={action.problem} />
           <FieldList
             items={[
               {
@@ -152,15 +221,6 @@ function CreditCard(props: { customer: CustomerDetail; canEdit: boolean }) {
                 label: t('partners.settlement.group'),
                 value: t(`partners.settlement.groups.${customer.settlementGroup}`),
                 hint: t(`partners.settlement.rules.${customer.settlementGroup}`),
-              },
-              {
-                label: t('partners.credit.status'),
-                value: customer.creditHold ? (
-                  <Badge variant="destructive">{t('partners.credit.held')}</Badge>
-                ) : (
-                  t('partners.credit.open')
-                ),
-                hint: customer.creditHoldReason,
               },
             ]}
           />

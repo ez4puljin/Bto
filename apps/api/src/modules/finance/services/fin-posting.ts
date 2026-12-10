@@ -119,6 +119,7 @@ export class FinPosting {
     });
     for (const item of items) {
       if (
+        !item.ownParty ||
         item.sourceSystem !== BTO_SOURCE ||
         item.sourceDocType !== FIN_DOC_TYPES.SALES_INVOICE.docType ||
         !/^\d+$/.test(item.sourceDocId)

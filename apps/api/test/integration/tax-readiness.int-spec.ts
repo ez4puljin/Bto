@@ -103,7 +103,9 @@ describe('tax rates and e-Barimt readiness', () => {
       classificationCode: '1111111',
       cityTax: true,
     });
-    await api.product({ sku: '96003', name: 'Хүнсний бусад', categoryId: food, baseUomId: pcs });
+    // A group holds no products of its own: what is not flour sits in its other subgroup.
+    const rest = await api.category('Бусад хүнс', food);
+    await api.product({ sku: '96003', name: 'Хүнсний бусад', categoryId: rest, baseUomId: pcs });
 
     await http().get('/api/v1/catalog/ebarimt-readiness').set(bearer(worker)).expect(403);
     const before = await http()
@@ -152,8 +154,9 @@ describe('tax rates and e-Barimt readiness', () => {
       city: boolean;
     }>(
       `SELECT sku, classification_code AS code, tax_product_code AS tax, city_tax AS city
-         FROM products WHERE category_id IN ($1, $2) ORDER BY sku`,
-      [food, flour],
+         FROM products WHERE category_id IN (SELECT id FROM categories WHERE id = $1 OR parent_id = $1)
+        ORDER BY sku`,
+      [food],
     );
     expect(rows).toEqual([
       { sku: '95002', code: '2222222', tax: '305', city: false },

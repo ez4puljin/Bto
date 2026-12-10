@@ -4,10 +4,11 @@ import { useParams, useSearchParams } from 'react-router';
 import { useWarehouses } from '@/features/identity/api';
 import { useWarehouseName } from '@/features/inventory/helpers';
 import { cn } from '@/lib/utils';
-import { type SalesOrder, useSalesOrder } from './api';
+import { type SalesOrder, useSalesOrder, useSalesOrderReprint } from './api';
 import { useDocumentLayouts } from './document-templates-api';
 import { DocumentView } from './document-view';
 import { useOrderBatch } from './pipelines-api';
+import { atPrepared } from './prepared';
 import { PrintFrame as SharedPrintFrame } from '@/components/print-frame';
 import { useCompany, useCompanyName } from '@/features/company/api';
 
@@ -17,16 +18,25 @@ const isKind = (value: string | undefined): value is PrintKind =>
 /**
  * A document of an order on paper (ADR-0056 #7): the pick list (no prices, per warehouse with the
  * shelf) or the delivery note (prices, totals, signatures), rendered without the shell and sent to
- * the browser's print dialog once loaded. Nothing is generated on the server.
+ * the browser's print dialog once loaded. Nothing is generated on the server. A delivery note
+ * prints every line at its prepared quantity and that quantity's amount, and sums those (owner
+ * 2026-12-09); a pick list keeps the ordered quantities. `?reprint=1` on a
+ * delivery note asks the server for the document at the prepared quantities (ADR-0313) and marks
+ * the sheet as printed again.
  */
 export function SalesOrderPrintPage() {
   const params = useParams();
+  const [search] = useSearchParams();
   const id = Number.parseInt(params.id ?? '', 10);
   const kind = isKind(params.kind) ? params.kind : 'PICK_LIST';
-  const order = useSalesOrder(id);
+  const reprint = kind === 'DELIVERY_NOTE' && search.get('reprint') === '1';
+  const plain = useSalesOrder(id, { enabled: !reprint });
+  const again = useSalesOrderReprint(id, { enabled: reprint });
+  const order = reprint ? again : plain;
   return (
     <PrintFrame
       kind={kind}
+      reprint={reprint}
       orders={order.data ? [order.data] : undefined}
       error={order.error}
       title={order.data ? (order.data.number ?? String(order.data.id)) : ''}
@@ -66,11 +76,13 @@ export function SalesBatchPrintPage() {
  */
 function PrintFrame({
   kind,
+  reprint = false,
   orders,
   error,
   title,
 }: {
   kind: PrintKind;
+  reprint?: boolean;
   orders: SalesOrder[] | undefined;
   error: unknown;
   title: string;
@@ -92,30 +104,33 @@ function PrintFrame({
       printLabel={t('sales.print.print')}
     >
       {(narrow) =>
-        (orders ?? []).map((order, index, all) => (
-          <section
-            key={order.id}
-            className={
-              index < all.length - 1
-                ? cn('break-after-page print:mb-0', narrow ? 'mb-6' : 'mb-10')
-                : undefined
-            }
-          >
-            <DocumentView
-              kind={kind}
-              order={order}
-              layout={layouts.layoutOf(kind, order.pipelineId)}
-              narrow={narrow}
-              company={{
-                name: companyName,
-                tin: company.data?.tin ?? null,
-                registerNo: company.data?.registerNo ?? null,
-              }}
-              printedAt={printedAt}
-              warehouseName={warehouseName}
-            />
-          </section>
-        ))
+        (orders ?? [])
+          .map((order) => (kind === 'DELIVERY_NOTE' && !reprint ? atPrepared(order) : order))
+          .map((order, index, all) => (
+            <section
+              key={order.id}
+              className={
+                index < all.length - 1
+                  ? cn('break-after-page print:mb-0', narrow ? 'mb-6' : 'mb-10')
+                  : undefined
+              }
+            >
+              <DocumentView
+                kind={kind}
+                reprint={reprint}
+                order={order}
+                layout={layouts.layoutOf(kind, order.pipelineId)}
+                narrow={narrow}
+                company={{
+                  name: companyName,
+                  tin: company.data?.tin ?? null,
+                  registerNo: company.data?.registerNo ?? null,
+                }}
+                printedAt={printedAt}
+                warehouseName={warehouseName}
+              />
+            </section>
+          ))
       }
     </SharedPrintFrame>
   );

@@ -2,6 +2,7 @@ import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { setZXingModuleOverrides } from 'barcode-detector';
 import { loadAsync } from 'expo-font';
 import { fonts } from '../theme/tokens';
 
@@ -15,6 +16,17 @@ const NESTED = /cannot (be a descendant of|contain a nested)/;
  * on the web it only covered the tab bar with a red toast.
  */
 export function setUpWeb(): void {
+  // The camera's barcode reader in a browser without its own (Safari on an iPhone): expo-camera
+  // reads codes with ZXing in WebAssembly, whose .wasm the iPhone's copy (`/m`, ADR-0301) serves
+  // itself (`scripts/web-export.mjs` copies it beside the page), never from a CDN (ADR-0031).
+  const base = process.env.EXPO_BASE_URL ?? '';
+  if (base !== '') {
+    setZXingModuleOverrides({
+      locateFile: (path: string, prefix: string) =>
+        path.endsWith('.wasm') ? `${base}/zxing_reader.wasm` : `${prefix}${path}`,
+    });
+  }
+
   void loadAsync({
     [fonts.regular]: Inter_400Regular,
     [fonts.medium]: Inter_500Medium,

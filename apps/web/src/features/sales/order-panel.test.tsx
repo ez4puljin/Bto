@@ -34,6 +34,7 @@ const stage = (
   printPickList: false,
   printDeliveryNote: false,
   ebarimt: false,
+  ebarimtBuyer: 'CUSTOMER',
   cardSort: 'NEWEST',
   archivedAt: null,
   roles: { VIEW: [], EDIT: [], MOVE: [] },
@@ -372,20 +373,25 @@ describe('order panel (ADR-0059)', () => {
     expect(productNames(panel)).toEqual([`1Coca-Cola 0.5л${mn.sales.pick.short}`]);
   });
 
-  it('keeps unsaved quantities while the sections change and asks before closing', async () => {
+  it('keeps unsaved changes while the sections change and asks before closing', async () => {
     renderApp('/sales/boards?order=5&tab=products', signedIn(OFFICE_ME, routes()));
     const user = userEvent.setup();
     const panel = await screen.findByRole('dialog', { name: '20261015_0005' });
-    const qty = await within(panel).findByLabelText(`${mn.sales.order.qty}: Coca-Cola 0.5л`);
-    await user.clear(qty);
-    await user.type(qty, '3');
+    await within(panel).findByText('Coca-Cola 0.5л', { exact: false });
+    // Owner 2026-12-08: a placed order's quantities never change; only the picked count does.
+    expect(within(panel).queryByLabelText(`${mn.sales.order.qty}: Coca-Cola 0.5л`)).toBeNull();
+    await user.click(
+      within(panel).getByRole('button', { name: `${mn.sales.order.remove}: Coca-Cola 0.5л` }),
+    );
     // A confirmed order is priced and reserved again when saved.
     expect(within(panel).getByText(mn.sales.panel.products.repriceHint)).toBeInTheDocument();
     await user.click(within(panel).getByRole('tab', { name: mn.sales.panel.tabs.overview }));
     // The stage waits for the edits to be saved.
     expect(await within(panel).findByText(mn.sales.panel.saveFirst)).toBeInTheDocument();
     await user.click(within(panel).getByRole('tab', { name: mn.sales.panel.tabs.products }));
-    expect(within(panel).getByLabelText(`${mn.sales.order.qty}: Coca-Cola 0.5л`)).toHaveValue('3');
+    expect(
+      within(panel).queryByRole('button', { name: `${mn.sales.order.remove}: Coca-Cola 0.5л` }),
+    ).toBeNull();
     await user.click(within(panel).getByRole('button', { name: mn.common.close }));
     const leave = await screen.findByRole('dialog', { name: mn.sales.panel.leaveTitle });
     await user.click(within(leave).getByRole('button', { name: mn.sales.panel.leave }));

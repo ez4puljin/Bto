@@ -190,6 +190,12 @@ export const MOVEMENT_TYPES = {
   RETURN_IN: { sign: 1, legs: [1] },
   ADJUSTMENT: { sign: 0, legs: [1] },
   COUNT_CORRECTION: { sign: 0, legs: [1] },
+  /**
+   * A supermarket conversion (CV, ADR-0309): the ordered goods leave the hall's floor and what they
+   * were made into arrives there, at the cost the goods left at.
+   */
+  CONVERSION_OUT: { sign: -1, legs: [1] },
+  CONVERSION_IN: { sign: 1, legs: [1] },
 } as const satisfies Record<string, { sign: -1 | 0 | 1; legs: readonly number[] }>;
 export type MovementType = keyof typeof MOVEMENT_TYPES;
 
@@ -206,6 +212,7 @@ export const STOCK_DOC_TYPES = [
   'POS',
   'CN',
   'GI',
+  'CV',
 ] as const;
 export type StockDocType = (typeof STOCK_DOC_TYPES)[number];
 
@@ -549,6 +556,18 @@ export type ReceiptOrigin = (typeof RECEIPT_ORIGINS)[number];
 /** Where a store receiving stands (ADR-0272): entered, waiting for review, approved, cancelled. */
 export const STORE_RECEIVING_STATUSES = ['OPEN', 'SUBMITTED', 'APPROVED', 'CANCELLED'] as const;
 export type StoreReceivingStatus = (typeof STORE_RECEIVING_STATUSES)[number];
+
+/**
+ * Where a store receiving batch stands (ADR-0307): the floor organizer opens one for a day and a
+ * supermarket place, the sellers enter its suppliers' goods while it is OPEN, and the organizer
+ * closes it once every supplier is matched (CLOSED) or drops it (CANCELLED).
+ */
+export const STORE_RECEIVING_BATCH_STATUSES = ['OPEN', 'CLOSED', 'CANCELLED'] as const;
+export type StoreReceivingBatchStatus = (typeof STORE_RECEIVING_BATCH_STATUSES)[number];
+
+/** How the floor organizer corrected a seller's line (ADR-0307): changed it or deleted it. */
+export const STORE_RECEIVING_CORRECTION_KINDS = ['CHANGE', 'DELETE'] as const;
+export type StoreReceivingCorrectionKind = (typeof STORE_RECEIVING_CORRECTION_KINDS)[number];
 
 /**
  * How far the payable may lie from the delivery note's total at the accountant's price check

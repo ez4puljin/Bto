@@ -136,10 +136,14 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
     await user.clear(transfer);
     await user.type(transfer, '1000');
     expect(status()).toHaveTextContent('3,000₮');
-    // Pressed again, the transfer's own row takes what is left: no second transfer row.
-    await user.click(typeButton(pay, 'Шилжүүлэг'));
-    expect(within(pay).getAllByLabelText(amountOf('Шилжүүлэг'))).toHaveLength(1);
-    expect(transfer).toHaveValue('4,000');
+    // Pressed again, cash's own row takes what is left: cash is used once (owner 2026-12-08).
+    await user.click(typeButton(pay, 'Бэлэн'));
+    expect(within(pay).getAllByLabelText(amountOf('Бэлэн'))).toHaveLength(1);
+    expect(cash).toHaveValue('6,000');
+    await user.clear(cash);
+    await user.type(cash, '3000');
+    await user.clear(transfer);
+    await user.type(transfer, '4000');
     // Nothing left: credit opens empty, asks no customer and keeps the VAT receipt.
     await user.click(typeButton(pay, 'Зээл'));
     expect(within(pay).getByLabelText(amountOf('Зээл'))).toHaveValue('');
@@ -169,6 +173,41 @@ describe('kiosk: the payment rows (ADR-0111)', () => {
     const sale = edge.callsTo('POST /sales')[0]?.body as EdgeSaleRequest;
     expect(sale.tenders).toEqual([
       { kind: 'CARD', paymentTypeId: 2, amount: '7000.00', terminalId: null, rrn: null },
+    ]);
+  });
+
+  it('splits the bill over two cards and two transfers; credit stays once (owner 2026-12-08)', async () => {
+    const { edge, user, pay } = await openPayment();
+    // The card pays it all; pressed again, a second card row splits off the first one.
+    await user.click(typeButton(pay, 'Khaanbank terminal'));
+    await user.click(typeButton(pay, 'Khaanbank terminal'));
+    const second = within(pay).getByLabelText(amountOf('Khaanbank terminal 2'));
+    expect(second).toHaveValue('');
+    await user.type(second, '2500');
+    expect(within(pay).getByLabelText(amountOf('Khaanbank terminal 1'))).toHaveValue('4,500');
+    // Lowered by hand, the rest goes to two transfers, each its own row.
+    const first = within(pay).getByLabelText(amountOf('Khaanbank terminal 1'));
+    await user.clear(first);
+    await user.type(first, '1500');
+    expect(within(pay).getByLabelText(amountOf('Khaanbank terminal 2'))).toHaveValue('2,500');
+    await user.click(typeButton(pay, 'Шилжүүлэг'));
+    const transfer = within(pay).getByLabelText(amountOf('Шилжүүлэг'));
+    expect(transfer).toHaveValue('3,000');
+    await user.clear(transfer);
+    await user.type(transfer, '1000');
+    await user.click(typeButton(pay, 'Шилжүүлэг'));
+    expect(within(pay).getByLabelText(amountOf('Шилжүүлэг 2'))).toHaveValue('2,000');
+    await user.click(typeButton(pay, 'Зээл'));
+    expect(typeButton(pay, 'Зээл')).toBeDisabled();
+    await user.click(within(pay).getByRole('button', { name: k.pay.print }));
+    await user.click(within(pay).getByRole('button', { name: k.pay.receiptChoice.B2C }));
+    await screen.findByRole('dialog', { name: k.receipt.title });
+    const sale = edge.callsTo('POST /sales')[0]?.body as EdgeSaleRequest;
+    expect(sale.tenders).toEqual([
+      { kind: 'CARD', paymentTypeId: 2, amount: '1500.00', terminalId: null, rrn: null },
+      { kind: 'CARD', paymentTypeId: 2, amount: '2500.00', terminalId: null, rrn: null },
+      { kind: 'TRANSFER', paymentTypeId: 3, amount: '1000.00' },
+      { kind: 'TRANSFER', paymentTypeId: 3, amount: '2000.00' },
     ]);
   });
 

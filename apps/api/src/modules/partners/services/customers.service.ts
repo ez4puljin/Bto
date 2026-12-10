@@ -38,7 +38,15 @@ import {
 import { customerAddresses, customerContacts, customers, type PARTNER_STATUSES } from '../schema';
 import { type AddressInput, CustomerAddressesService } from './customer-addresses.service';
 import { CustomerCategoriesService } from './customer-categories.service';
-import { advisoryLock, LOCKS, nextNumericCode, optionalText, partnerSearch } from './support';
+import {
+  advisoryLock,
+  codeOnOtherSide,
+  freeOfOtherSide,
+  LOCKS,
+  nextNumericCode,
+  optionalText,
+  partnerSearch,
+} from './support';
 
 type CustomerRow = typeof customers.$inferSelect;
 type AddressRow = typeof customerAddresses.$inferSelect;
@@ -63,6 +71,8 @@ export interface CustomerInput {
   settlementGroup: SettlementGroup;
   /** The first delivery address, created as the default one. */
   address?: AddressInput | null;
+  /** The supplier this card is the buying side of (ADR-0306); only PartnerLinksService sets it. */
+  supplierId?: number;
 }
 
 /** A customer as `directory()` lists it. */
@@ -74,9 +84,13 @@ export interface CustomerDirectoryEntry {
   kind: CustomerKind;
   categoryId: number | null;
   settlementGroup: SettlementGroup;
+  /** The supplier it is the buying side of (ADR-0306). */
+  supplierId: number | null;
 }
 
-export type CustomerPatch = Partial<Omit<CustomerInput, 'address' | 'settlementGroup'>> & {
+export type CustomerPatch = Partial<
+  Omit<CustomerInput, 'address' | 'settlementGroup' | 'supplierId'>
+> & {
   status?: PartnerStatus;
 };
 
@@ -301,10 +315,13 @@ export class CustomersService implements OnModuleInit {
         .orderBy(asc(customers.code))
         .limit(500);
       for (const row of taken) {
-        if (row.code !== text(candidate)) return text(candidate);
+        if (row.code !== text(candidate))
+          return freeOfOtherSide(executor, 'customers', text(candidate));
         candidate += 1n;
       }
-      if (taken.length < 500 && text(candidate).length === width) return text(candidate);
+      if (taken.length < 500 && text(candidate).length === width) {
+        return freeOfOtherSide(executor, 'customers', text(candidate));
+      }
     }
   }
 
@@ -326,6 +343,10 @@ export class CustomersService implements OnModuleInit {
     if (input.categoryId) await this.categories.assertActive(tx, input.categoryId);
     await advisoryLock(tx, LOCKS.customerCode);
     const code = input.code ?? (await this.nextCode(input.categoryId, tx));
+    // One partner is on one list (ADR-0306): a supplier's buying side is made through its link.
+    if (input.supplierId === undefined && (await codeOnOtherSide(tx, 'customers', code))) {
+      throw new AppError('PARTNER_CODE_TAKEN', `code ${code} is a supplier's`, { code });
+    }
     const name = normalizeName(input.name);
     const keys = searchKeys(name, [code]);
     const payerChecked = input.vatPayer !== undefined || input.cityPayer !== undefined;
@@ -350,6 +371,7 @@ export class CustomersService implements OnModuleInit {
         settlementGroup: input.settlementGroup,
         categoryId: input.categoryId ?? null,
         note: optionalText(input.note) ?? null,
+        supplierId: input.supplierId ?? null,
       })
       .returning();
     if (!row) throw new Error('customer insert returned no row');
@@ -386,6 +408,9 @@ export class CustomersService implements OnModuleInit {
       phone: patch.phone === undefined ? before.phone : patch.phone,
     });
     const code = patch.code ?? before.code;
+    if (code !== before.code && (await codeOnOtherSide(tx, 'customers', code))) {
+      throw new AppError('PARTNER_CODE_TAKEN', `code ${code} is a supplier's`, { code });
+    }
     const name = patch.name === undefined ? before.name : normalizeName(patch.name);
     const keys = searchKeys(name, [code]);
     const payerChanged = patch.vatPayer !== undefined || patch.cityPayer !== undefined;
@@ -507,6 +532,33 @@ export class CustomersService implements OnModuleInit {
       .from(customers)
       .where(inArray(customers.id, [...ids]));
     return rows.map(toSummary);
+  }
+
+  /**
+   * The supplier ↔ buyer-card links (ADR-0306) touching these customers or suppliers, so one
+   * partner's two cards read as one in a report: 120101 on the buyer card, 310101 on the supplier.
+   */
+  async partnerLinks(
+    customerIds: readonly number[],
+    supplierIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<{ customerId: number; supplierId: number }[]> {
+    if (customerIds.length === 0 && supplierIds.length === 0) return [];
+    const rows = await executor
+      .select({ customerId: customers.id, supplierId: customers.supplierId })
+      .from(customers)
+      .where(
+        and(
+          isNotNull(customers.supplierId),
+          or(
+            customerIds.length ? inArray(customers.id, [...customerIds]) : sql`false`,
+            supplierIds.length ? inArray(customers.supplierId, [...supplierIds]) : sql`false`,
+          ),
+        ),
+      );
+    return rows.flatMap((row) =>
+      row.supplierId === null ? [] : [{ customerId: row.customerId, supplierId: row.supplierId }],
+    );
   }
 
   /** The ids of the customers in a group (a report filter, ADR-0133). */
@@ -886,6 +938,7 @@ export class CustomersService implements OnModuleInit {
         kind: customers.kind,
         categoryId: customers.categoryId,
         settlementGroup: customers.settlementGroup,
+        supplierId: customers.supplierId,
       })
       .from(customers)
       .orderBy(asc(customers.id));

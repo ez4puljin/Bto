@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import {
   BOARD_LIMITS,
   CARD_SORTS,
+  CARD_STOCK_STATES,
+  type CardStockState,
   type CardSort,
   FULFILMENTS,
   type Fulfilment,
@@ -18,6 +20,8 @@ import {
   PIPELINE_KINDS,
   type PipelineKind,
   STAGE_ACTIONS,
+  EBARIMT_BUYERS,
+  type EbarimtBuyer,
   type StageAction,
 } from '@tugeel/shared/sales';
 import { Transform, Type } from 'class-transformer';
@@ -152,6 +156,13 @@ export class SalesStageInputDto {
   @IsOptional()
   @IsBoolean()
   ebarimt?: boolean;
+  @ApiPropertyOptional({
+    enum: EBARIMT_BUYERS,
+    description: 'ADR-0302: whose receipt the stage issues; absent = as it was (CUSTOMER when new)',
+  })
+  @IsOptional()
+  @IsIn(EBARIMT_BUYERS)
+  ebarimtBuyer?: EbarimtBuyer;
   @ApiProperty({ type: SalesStageRolesDto })
   @ValidateNested()
   @Type(() => SalesStageRolesDto)
@@ -240,6 +251,7 @@ export class SalesStageDto {
   @ApiProperty() printPickList: boolean;
   @ApiProperty() printDeliveryNote: boolean;
   @ApiProperty() ebarimt: boolean;
+  @ApiProperty({ enum: EBARIMT_BUYERS }) ebarimtBuyer: EbarimtBuyer;
   @ApiProperty({ enum: CARD_SORTS }) cardSort: CardSort;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) archivedAt: string | null;
   @ApiProperty({ type: SalesStageRolesDto }) roles: SalesStageRolesDto;
@@ -380,7 +392,18 @@ export class SalesOrderCardDto {
   discountTotal: string | null;
   @ApiProperty() lineCount: number;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    description: 'When the order was made: the card shows its day and time (owner 2026-12-08)',
+  })
+  createdAt: string;
   @ApiProperty({ type: String, format: 'date-time' }) stageEnteredAt: string;
+  @ApiProperty({
+    enum: CARD_STOCK_STATES,
+    description: 'What the order holds of the stock: the card label (owner 2026-12-08)',
+  })
+  stock: CardStockState;
   @ApiProperty({
     type: [SalesOrderCardPickDto],
     description: "The warehouses' parts the caller sees (ADR-0126 #2, #3)",

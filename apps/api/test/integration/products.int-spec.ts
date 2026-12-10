@@ -16,6 +16,8 @@ describe('products: create, update, list (SPEC §5.2)', () => {
   let kg: number;
   let drinks: number;
   let cola: number;
+  /** A group holds no products of its own (owner 2026-12-10): what is not a cola sits here. */
+  let soft: number;
   const http = () => request(app.getHttpServer());
 
   beforeAll(async () => {
@@ -30,6 +32,7 @@ describe('products: create, update, list (SPEC §5.2)', () => {
     kg = await api.uomId('KG');
     drinks = await api.category('Ундаа');
     cola = await api.category('Кола', drinks);
+    soft = await api.category('Бусад ундаа', drinks);
   });
   afterAll(async () => {
     await sql.end();
@@ -101,12 +104,12 @@ describe('products: create, update, list (SPEC §5.2)', () => {
     const api = catalogApi(app, admin);
     const next = await http().get('/api/v1/products/next-sku').set(bearer(admin)).expect(200);
     expect(next.body).toEqual({ sku: '10024' });
-    const auto = await api.product({ name: 'Автомат код', categoryId: drinks, baseUomId: pcs });
+    const auto = await api.product({ name: 'Автомат код', categoryId: soft, baseUomId: pcs });
     expect(auto.sku).toBe('10024');
     const twin = await http()
       .post('/api/v1/products')
       .set(bearer(admin))
-      .send({ sku: '10024', name: 'Давхар', categoryId: drinks, baseUomId: pcs })
+      .send({ sku: '10024', name: 'Давхар', categoryId: soft, baseUomId: pcs })
       .expect(409);
     expect(twin.body).toMatchObject({
       code: 'DUPLICATE_VALUE',
@@ -116,7 +119,7 @@ describe('products: create, update, list (SPEC §5.2)', () => {
     const padded = await http()
       .post('/api/v1/products')
       .set(bearer(admin))
-      .send({ sku: '010024', name: 'Тэгтэй', categoryId: drinks, baseUomId: pcs })
+      .send({ sku: '010024', name: 'Тэгтэй', categoryId: soft, baseUomId: pcs })
       .expect(409);
     expect(padded.body).toMatchObject({ params: { constraint: 'products_sku_key' } });
     await http().get('/api/v1/products/next-sku').set(bearer(worker)).expect(403);
@@ -129,7 +132,7 @@ describe('products: create, update, list (SPEC §5.2)', () => {
       .send({
         sku: '20001',
         name: 'Хуулбар',
-        categoryId: drinks,
+        categoryId: soft,
         baseUomId: pcs,
         baseBarcodes: ['4006381333931'],
       })
@@ -141,7 +144,7 @@ describe('products: create, update, list (SPEC §5.2)', () => {
       .send({
         sku: '20001',
         name: 'Буруу',
-        categoryId: drinks,
+        categoryId: soft,
         baseUomId: pcs,
         baseBarcodes: ['40063 81333 9Ж'],
       })
@@ -161,7 +164,7 @@ describe('products: create, update, list (SPEC §5.2)', () => {
       .send({
         sku: '20002',
         name: 'Хуучин шошго',
-        categoryId: drinks,
+        categoryId: soft,
         baseUomId: pcs,
         baseBarcodes: ['4006381333932'],
       })
@@ -190,7 +193,7 @@ describe('products: create, update, list (SPEC §5.2)', () => {
       .set(bearer(admin))
       .send({
         name: 'Хагас хайрцаг',
-        categoryId: drinks,
+        categoryId: soft,
         baseUomId: pcs,
         units: [{ uomId: box, factorToBase: '24.5' }],
       })
@@ -198,7 +201,7 @@ describe('products: create, update, list (SPEC §5.2)', () => {
     expect(half.body.code).toBe('UNIT_FACTOR_INEXACT');
     const flour = await api.product({
       name: 'Гурил 1-р зэрэг',
-      categoryId: drinks,
+      categoryId: soft,
       baseUomId: kg,
       vatType: 'VAT_FREE',
       units: [{ uomId: box, factorToBase: '25.5' }],
@@ -209,7 +212,7 @@ describe('products: create, update, list (SPEC §5.2)', () => {
       .set(bearer(admin))
       .send({
         name: 'Нарийн',
-        categoryId: drinks,
+        categoryId: soft,
         baseUomId: kg,
         units: [{ uomId: box, factorToBase: '0.0005' }],
       })
@@ -306,6 +309,60 @@ describe('products: create, update, list (SPEC §5.2)', () => {
       .set(bearer(worker))
       .send({ cityTax: true })
       .expect(403);
+  });
+
+  it('files a product only under a category without subcategories (owner 2026-12-10)', async () => {
+    const api = catalogApi(app, admin);
+    const leaf = [expect.objectContaining({ path: 'categoryId', constraint: 'leaf' })];
+    const onGroup = await http()
+      .post('/api/v1/products')
+      .set(bearer(admin))
+      .send({ name: 'Том бүлгийн бараа', categoryId: drinks, baseUomId: pcs })
+      .expect(422);
+    expect(onGroup.body.errors).toEqual(leaf);
+    const product = await api.product({
+      name: 'Дэд бүлгийн бараа',
+      categoryId: soft,
+      baseUomId: pcs,
+    });
+    const patch = (body: object) =>
+      http().patch(`/api/v1/products/${product.id}`).set(bearer(admin)).send(body);
+    expect((await patch({ categoryId: drinks }).expect(422)).body.errors).toEqual(leaf);
+    // The category it has is sent back unchanged by the form; another subgroup is taken.
+    await patch({ categoryId: soft, name: 'Дэд бүлгийн бараа 2' }).expect(200);
+    expect((await patch({ categoryId: cola }).expect(200)).body).toMatchObject({
+      categoryId: cola,
+    });
+    const bulk = await http()
+      .post('/api/v1/products/bulk/category')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({ productIds: [product.id], categoryId: drinks })
+      .expect(422);
+    expect(bulk.body.errors).toEqual(leaf);
+    // A category that holds products takes no subcategory: its products would be left on a group.
+    const child = await http()
+      .post('/api/v1/categories')
+      .set(bearer(admin))
+      .send({ name: 'Кола доторх', parentId: cola })
+      .expect(422);
+    expect(child.body.errors).toEqual([
+      expect.objectContaining({ path: 'parentId', constraint: 'holdsProducts' }),
+    ]);
+    const empty = await api.category('Хоосон бүлэг');
+    const moved = await http()
+      .patch(`/api/v1/categories/${empty}`)
+      .set(bearer(admin))
+      .send({ parentId: cola })
+      .expect(422);
+    expect(moved.body.errors).toEqual([
+      expect.objectContaining({ path: 'parentId', constraint: 'holdsProducts' }),
+    ]);
+    const { rows } = await sql.query<{ n: string }>(
+      `SELECT count(*) AS n FROM products p
+        WHERE EXISTS (SELECT 1 FROM categories c WHERE c.parent_id = p.category_id)`,
+    );
+    expect(rows[0]?.n).toBe('0');
   });
 
   it('lists by name with keyset pages, filtering by category subtree and status', async () => {

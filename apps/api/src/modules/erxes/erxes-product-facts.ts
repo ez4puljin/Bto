@@ -1,3 +1,4 @@
+import { productCategoryOf } from '@tugeel/shared/catalog';
 import { nameKey } from '@tugeel/shared/text';
 import {
   ERXES_TILL_POS,
@@ -48,6 +49,12 @@ export function placeErxesCategory(
   name: string | null,
   categories: readonly BtoCategory[],
 ): number | null {
+  // A category with subcategories holds no products (owner 2026-12-10): its «Ангилаагүй», or none.
+  const placed = placeByName(name, categories);
+  return placed === null ? null : productCategoryOf(categories, placed);
+}
+
+function placeByName(name: string | null, categories: readonly BtoCategory[]): number | null {
   const raw = (name ?? '').trim();
   if (raw === '') return null;
   const number = numberOf(raw);

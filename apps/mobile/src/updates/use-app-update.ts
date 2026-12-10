@@ -8,10 +8,11 @@ import { unwrap } from '../api/problem';
 import { APP } from '../config/app';
 import { useSession } from '../state/session';
 import {
-  apkUrlOf,
   type AppRelease,
   type CheckOutcome,
   checkOutcomeOf,
+  downloadSourcesOf,
+  lanHealthUrlOf,
   percentOf,
   updateOf,
 } from './update';
@@ -38,6 +39,25 @@ function clearDownloads() {
     if (folder.exists) folder.delete();
   } catch {
     // Android empties the cache by itself when it needs the room.
+  }
+}
+
+/** How long the store's LAN copy may take to answer before the public address is used. */
+const LAN_PROBE_MS = 2_500;
+
+/** Whether this phone reaches the store's LAN copy now (on the store's Wi-Fi): one GET /health. */
+async function reachesLan(lanUrl: string | null | undefined): Promise<boolean> {
+  const health = lanHealthUrlOf(lanUrl);
+  if (!health) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LAN_PROBE_MS);
+  try {
+    const response = await fetch(health, { signal: controller.signal });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -170,14 +190,34 @@ export function useUpdateInstaller(release: AppRelease) {
       if (folder.exists) folder.delete();
       folder.create({ intermediates: true, idempotent: true });
       setStep({ kind: 'downloading', percent: 0 });
-      const downloaded = await File.downloadFileAsync(apkUrlOf(server, APP.variant), file, {
-        idempotent: true,
-        signal: controller.signal,
-        onProgress: ({ bytesWritten }) =>
-          setStep({ kind: 'downloading', percent: percentOf(bytesWritten, release.sizeBytes) }),
-      });
-      if (downloaded.size !== release.sizeBytes) {
-        downloaded.delete();
+      const sources = downloadSourcesOf(
+        server,
+        APP.variant,
+        release,
+        await reachesLan(release.lanUrl),
+      );
+      let done = false;
+      for (const source of sources) {
+        if (controller.signal.aborted) return;
+        try {
+          const downloaded = await File.downloadFileAsync(source, file, {
+            idempotent: true,
+            signal: controller.signal,
+            onProgress: ({ bytesWritten }) =>
+              setStep({ kind: 'downloading', percent: percentOf(bytesWritten, release.sizeBytes) }),
+          });
+          if (downloaded.size === release.sizeBytes) {
+            done = true;
+            break;
+          }
+          downloaded.delete();
+        } catch {
+          if (controller.signal.aborted) return;
+          // The LAN copy broke off (the phone left the Wi-Fi): the next address starts again.
+          if (file.exists) file.delete();
+        }
+      }
+      if (!done) {
         setStep({ kind: 'failed', reason: 'download' });
         return;
       }
@@ -187,7 +227,7 @@ export function useUpdateInstaller(release: AppRelease) {
     } finally {
       running.current = null;
     }
-  }, [fileOf, install, release.sizeBytes, server]);
+  }, [fileOf, install, release, server]);
 
   return { step, start };
 }

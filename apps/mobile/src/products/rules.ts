@@ -278,7 +278,7 @@ export interface CategoryOption {
 }
 
 /**
- * Categories with their full paths, depth first, siblings by name. Plain comparison, not
+ * The categories a product may take, with their full paths, depth first, siblings by name. Plain comparison, not
  * `localeCompare`: the engine's locale data is not to be relied on (mobile.md §4).
  */
 export function categoryOptions(categories: readonly Category[]): CategoryOption[] {
@@ -295,7 +295,8 @@ export function categoryOptions(categories: readonly Category[]): CategoryOption
     );
     for (const category of siblings) {
       const path = prefix ? `${prefix} / ${category.name}` : category.name;
-      options.push({ id: category.id, path });
+      // A category with subcategories holds no products (owner 2026-12-10): only its subgroups.
+      if (!children.has(category.id)) options.push({ id: category.id, path });
       visit(category.id, path);
     }
   };

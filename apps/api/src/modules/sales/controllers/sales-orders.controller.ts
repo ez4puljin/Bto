@@ -21,6 +21,8 @@ import { ApiProperty, ApiSchema } from '@nestjs/swagger';
 import { xlsxFile } from '../../../common/excel/xlsx-file';
 import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
 import {
+  SalesEbarimtBuyerDto,
+  SalesEbarimtBuyerQueryDto,
   SalesOrderBatchQueryDto,
   SalesOrderCancelDto,
   SalesOrderDetailDto,
@@ -42,11 +44,14 @@ import { SalesOrderExportService } from '../services/sales-order-export.service'
 import { type OrderDetail, SalesOrderQueryService } from '../services/sales-order-query.service';
 import { type OrderInput, SalesOrdersService } from '../services/sales-orders.service';
 import { type PickPart, SalesPicksService } from '../services/sales-picks.service';
+import { SalesEbarimtBuyerFlowService } from '../services/sales-ebarimt-buyer-flow.service';
+import { SalesReprintService } from '../services/sales-reprint.service';
 
 const READ = 'sales.orders.read';
 const MANAGE = 'sales.orders.manage';
 const PICK = 'sales.orders.pick';
 const LEAD = 'sales.orders.pickLead';
+const REPRINT = 'sales.orders.reprint';
 
 const partDto = (part: PickPart) => ({
   ...part,
@@ -229,7 +234,20 @@ export class SalesOrdersController {
     private readonly queries: SalesOrderQueryService,
     private readonly picks: SalesPicksService,
     private readonly exports: SalesOrderExportService,
+    private readonly ebarimtBuyers: SalesEbarimtBuyerFlowService,
+    private readonly reprints: SalesReprintService,
   ) {}
+
+  /**
+   * ADR-0302: the organisation a register number names on the tax office's lookup, for the board's
+   * stage that issues an organisation's VAT receipt (the move looks it up again).
+   */
+  @Get('ebarimt-buyer')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: SalesEbarimtBuyerDto })
+  async ebarimtBuyer(@Query() query: SalesEbarimtBuyerQueryDto): Promise<SalesEbarimtBuyerDto> {
+    return this.ebarimtBuyers.find(query.no);
+  }
 
   @Get()
   @RequirePermission(READ)
@@ -364,6 +382,8 @@ export class SalesOrdersController {
         expectedUpdatedAt: body.expectedUpdatedAt,
         customerId: body.customerId,
         paymentMethod: body.paymentMethod,
+        ...(body.fulfilment ? { fulfilment: body.fulfilment } : {}),
+        ...(body.deliveryDate ? { deliveryDate: body.deliveryDate } : {}),
         addressId: body.addressId ?? null,
       }),
     );
@@ -411,9 +431,12 @@ export class SalesOrdersController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: SalesOrderMoveRequestDto,
   ): Promise<SalesOrderMoveResultDto> {
+    const buyerNo = body.ebarimtBuyerNo?.trim();
+    const ebarimtBuyer = buyerNo ? await this.ebarimtBuyers.find(buyerNo) : null;
     const result = await this.orders.move(ctx, id, {
       stageId: body.stageId,
       reason: body.reason ?? null,
+      ebarimtBuyer,
     });
     return { order: toDetail(result.order), print: result.print };
   }
@@ -548,6 +571,22 @@ export class SalesOrdersController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<SalesOrderDetailDto> {
     return toDetail(await this.orders.archive(ctx, id));
+  }
+
+  /**
+   * ADR-0313: any order's sales document again, at the quantities prepared for it now and its
+   * frozen prices; lines nothing was prepared for are left out. Reads only (and an audit row): no
+   * sale, no stock, no VAT receipt. 409 `REPRINT_NOTHING_PREPARED` when nothing is prepared.
+   */
+  @Post(':id/reprint')
+  @HttpCode(200)
+  @RequirePermission(REPRINT)
+  @ApiOkResponse({ type: SalesOrderDetailDto })
+  async reprint(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<SalesOrderDetailDto> {
+    return toDetail(await this.reprints.reprint(ctx, id));
   }
 
   @Post(':id/unarchive')

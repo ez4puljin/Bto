@@ -110,8 +110,8 @@ export class SalesRepController {
   @Get('context')
   @RequirePermission(REP)
   @ApiOkResponse({ type: SalesRepContextDto })
-  context(@CurrentUser() ctx: AuthContext): Promise<SalesRepContextDto> {
-    return this.orders.context(ctx);
+  async context(@CurrentUser() ctx: AuthContext): Promise<SalesRepContextDto> {
+    return { ...(await this.orders.context(ctx)), ownStores: await this.shop.ownStores(ctx) };
   }
 
   @Post('orders')
@@ -248,6 +248,7 @@ export class SalesRepController {
       ...(query.warehouseId === undefined ? {} : { warehouseId: query.warehouseId }),
       ...(query.supplierIds ? { supplierIds: query.supplierIds } : {}),
       ...(query.inStock === undefined ? {} : { inStock: query.inStock }),
+      ...(query.ownOut ? { ownOut: true } : {}),
       ...(query.sort === undefined ? {} : { sort: query.sort }),
       ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       ...(query.limit === undefined ? {} : { limit: query.limit }),

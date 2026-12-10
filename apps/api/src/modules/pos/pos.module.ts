@@ -7,7 +7,7 @@ import { IdentityModule } from '../identity';
 import { InventoryModule } from '../inventory';
 import { PartnersModule } from '../partners';
 import { PricingModule } from '../pricing';
-import { SalesModule } from '../sales';
+import { DELIVERED_GOODS_USE, SalesModule } from '../sales';
 import {
   PosCashiersController,
   PosEdgeLinkController,
@@ -18,7 +18,9 @@ import {
   PosSettingsController,
   PosTillsController,
 } from './controllers/pos-admin.controller';
+import { PosConversionsController } from './controllers/pos-conversions.controller';
 import { PosDevController } from './controllers/pos-dev.controller';
+import { PosHandinsController } from './controllers/pos-handins.controller';
 import {
   PosLoyaltyMembersController,
   PosLoyaltyTiersController,
@@ -49,8 +51,10 @@ import { PinHasher } from './pin-hasher';
 import { PosAcceptService } from './services/pos-accept.service';
 import { PosApprovalCodesService } from './services/pos-approval-codes.service';
 import { PosCashiersService } from './services/pos-cashiers.service';
+import { PosConversionsService } from './services/pos-conversions.service';
 import { PosCustomersService } from './services/pos-customers.service';
 import { PosDayCountsService } from './services/pos-day-counts.service';
+import { PosHandinsService } from './services/pos-handins.service';
 import { PosPaymentTypesService } from './services/pos-payment-types.service';
 import { PosQpayFlowService } from './services/pos-qpay-flow.service';
 import { PosQpayService } from './services/pos-qpay.service';
@@ -75,6 +79,7 @@ const SERVICES = [
   PosTillsService,
   PosCashiersService,
   PosShiftsService,
+  PosHandinsService,
   PosVoidsService,
   PosApprovalCodesService,
   PosQuickButtonsService,
@@ -90,6 +95,7 @@ const SERVICES = [
   PosQueryService,
   PosDevService,
   PosSnapshotService,
+  PosConversionsService,
 ];
 
 /**
@@ -109,8 +115,13 @@ const SERVICES = [
     SalesModule,
     EbarimtModule,
   ],
-  providers: [...SERVICES, EdgeTokenGuard],
-  exports: SERVICES,
+  providers: [
+    ...SERVICES,
+    EdgeTokenGuard,
+    // ADR-0314: a posted conversion used its goods; a transfer correction never lowers them.
+    { provide: DELIVERED_GOODS_USE, useExisting: PosConversionsService },
+  ],
+  exports: [...SERVICES, DELIVERED_GOODS_USE],
 })
 export class PosModule {}
 
@@ -144,9 +155,11 @@ export class PosModule {}
     PosReceiptTemplatesController,
     PosAttentionController,
     PosDayCountsController,
+    PosHandinsController,
     PosSyncController,
     PosQpaySyncController,
     PosQpayCallbackController,
+    PosConversionsController,
     PosDevController,
   ],
 })

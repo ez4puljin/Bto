@@ -11,7 +11,7 @@ import {
   storeAuth,
   uniquePhone,
 } from '../harness/customer-app';
-import { bearer, login, seedUser, testIp } from '../harness/identity';
+import { bearer, login, SAME_ORIGIN, seedUser, testIp } from '../harness/identity';
 import { partnersApi } from '../harness/partners';
 
 interface AccountJson {
@@ -240,6 +240,50 @@ describe('customer app sign-in (ADR-0079)', () => {
     await auth().setup(next, code, STORE_PASSWORD).expect(200);
   });
 
+  it('the office sets the first password and resets a forgotten one, with no code (ADR-0311)', async () => {
+    const customer = await newCustomer('Оффисын нууц үг');
+    const phone = uniquePhone();
+    const accounts = appAccountApi(app, office);
+    await accounts.link(customer.id, phone).expect(200);
+    const stale = await accounts.issueCode(customer.id);
+    // Only the office, never a weak password or the store's own phone, never a closed app.
+    await appAccountApi(app, warehouse).password(customer.id, 'delguur-2026').expect(403);
+    expect((await accounts.password(customer.id, 'short').expect(422)).body).toMatchObject({
+      code: 'PASSWORD_TOO_WEAK',
+    });
+    await accounts.password(customer.id, phone.slice(4)).expect(422);
+    const first = await accounts.password(customer.id, 'delguur-2026').expect(200);
+    expect(first.headers['cache-control']).toBe('no-store');
+    expect(first.body).toMatchObject({ passwordSet: true, codeExpiresAt: null });
+    // The live code died with it; the store signs in with the office's password.
+    await auth().setup(phone, stale, STORE_PASSWORD).expect(400);
+    const session = sessionOf(await auth().login(phone, 'delguur-2026').expect(200));
+    await storeApi(app, session.accessToken).get('/me').expect(200);
+
+    // Forgotten: a new one at once; every phone is signed out and the old one stops working.
+    await accounts.password(customer.id, 'shine-2026-x').expect(200);
+    await storeApi(app, session.accessToken).get('/me').expect(401);
+    await auth().refresh(session.refreshToken).expect(401);
+    await auth().login(phone, 'delguur-2026').expect(401);
+    await auth().login(phone, 'shine-2026-x').expect(200);
+
+    await accounts.disable(customer.id).expect(200);
+    expect((await accounts.password(customer.id, 'gurav-2026-y').expect(403)).body).toMatchObject({
+      code: 'ACCOUNT_DISABLED',
+    });
+    const audit = await sql.query<{ actor_kind: string; after: { reset: boolean } }>(
+      `SELECT actor_kind, after FROM audit_log
+        WHERE entity = 'customer_users' AND entity_id = $1::text AND action = 'PASSWORD_SET_BY_OFFICE'
+        ORDER BY id`,
+      [session.account.id],
+    );
+    expect(audit.rows.map((row) => [row.actor_kind, row.after.reset])).toEqual([
+      ['STAFF', false],
+      ['STAFF', true],
+    ]);
+    expect(JSON.stringify(audit.rows)).not.toContain('shine-2026-x');
+  });
+
   it('changes the password with the current one and signs the other phones out', async () => {
     const store = await appStore(app, office);
     const other = sessionOf(await auth().login(store.phone, STORE_PASSWORD).expect(200));
@@ -290,5 +334,114 @@ describe('customer app sign-in (ADR-0079)', () => {
     expect(all.find((row) => row.id === store.customerId)?.appAccount).toBe('ACTIVE');
     expect(all.find((row) => row.id === plain.id)?.appAccount).toBeNull();
     await http().get('/api/v1/customers').query({ app: 'MAYBE' }).set(bearer(office)).expect(422);
+  });
+  /** «Bto300» in a browser (ADR-0303): the same accounts on httpOnly-cookie routes. */
+  describe('in a browser', () => {
+    const web = (path: string, ip = testIp()) =>
+      http().post(`/api/v1/auth/customer/web/${path}`).set(SAME_ORIGIN).set('X-Forwarded-For', ip);
+    const cookieOf = (response: request.Response): string => {
+      const raw = response.headers['set-cookie'] as unknown as string[] | undefined;
+      const cookie = (raw ?? []).find((value) => value.startsWith('tugeel_crt='));
+      if (!cookie) throw new Error('no customer refresh cookie');
+      return cookie;
+    };
+    const pair = (cookie: string) => cookie.split(';')[0] ?? '';
+
+    it('signs in with an httpOnly, strict cookie and never hands the refresh token to the page', async () => {
+      const store = await appStore(app, office);
+      const response = await web('login').send({ phone: store.phone, password: STORE_PASSWORD });
+      expect(response.status).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      const body = response.body as Record<string, unknown>;
+      expect(body).not.toHaveProperty('refreshToken');
+      expect(body).toMatchObject({ account: { phone: store.phone } });
+      const cookie = cookieOf(response);
+      expect(cookie).toMatch(/HttpOnly/i);
+      expect(cookie).toMatch(/SameSite=Strict/i);
+      expect(cookie).toMatch(/Path=\/api\/v1\/auth\/customer\/web(;|$)/);
+      // The access token reaches the store's own routes, and only those.
+      await storeApi(app, body.accessToken as string)
+        .get('/me')
+        .expect(200);
+      await http()
+        .get('/api/v1/auth/me')
+        .set(bearer(body.accessToken as string))
+        .expect(403);
+    });
+
+    it('refreshes, rotates and signs out through the cookie alone', async () => {
+      const store = await appStore(app, office);
+      const signedIn = await web('login')
+        .send({ phone: store.phone, password: STORE_PASSWORD })
+        .expect(200);
+      const first = pair(cookieOf(signedIn));
+      const refreshed = await web('refresh').set('Cookie', first).expect(200);
+      expect(refreshed.body).not.toHaveProperty('refreshToken');
+      const second = pair(cookieOf(refreshed));
+      expect(second).not.toBe(first);
+      await web('logout').set('Cookie', second).expect(204);
+      await web('refresh').set('Cookie', second).expect(401);
+      await storeApi(app, (refreshed.body as { accessToken: string }).accessToken)
+        .get('/me')
+        .expect(401);
+    });
+
+    it('answers only its own origin, on every route', async () => {
+      const store = await appStore(app, office);
+      const signedIn = await web('login')
+        .send({ phone: store.phone, password: STORE_PASSWORD })
+        .expect(200);
+      const cookie = pair(cookieOf(signedIn));
+      const routes: [string, object][] = [
+        ['login', { phone: store.phone, password: STORE_PASSWORD }],
+        ['refresh', {}],
+        ['logout', {}],
+        ['password/setup', { phone: store.phone, code: 'AAAAA-AAAAA', newPassword: 'x-nuuts-99' }],
+      ];
+      for (const [path, body] of routes) {
+        for (const origin of ['http://evil.test', undefined]) {
+          const call = http()
+            .post(`/api/v1/auth/customer/web/${path}`)
+            .set('Host', 'tugeel.test')
+            .set('Cookie', cookie);
+          const response = await (origin ? call.set('Origin', origin) : call).send(body);
+          expect(response.status).toBe(403);
+          expect(response.body).toMatchObject({ params: { reason: 'ORIGIN' } });
+        }
+      }
+      // The session survived every refused call.
+      await web('refresh').set('Cookie', cookie).expect(200);
+    });
+
+    it('keeps the native token out: a body token or the office cookie does not refresh here', async () => {
+      const store = await appStore(app, office);
+      await web('refresh').send({ refreshToken: store.session.refreshToken }).expect(401);
+      const user = await seedUser(app);
+      const { cookie } = await login(app, user);
+      await web('refresh').set('Cookie', cookie).expect(401);
+      // A store's browser cookie under the office's name does not refresh a staff session either.
+      const signedIn = await web('login')
+        .send({ phone: store.phone, password: STORE_PASSWORD })
+        .expect(200);
+      const value = pair(cookieOf(signedIn)).replace('tugeel_crt=', 'tugeel_rt=');
+      await http().post('/api/v1/auth/refresh').set(SAME_ORIGIN).set('Cookie', value).expect(401);
+    });
+
+    it('keeps the same failure limits and the office code flow', async () => {
+      const store = await appStore(app, office);
+      const ip = testIp();
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await web('login', ip).send({ phone: store.phone, password: 'bad-password-1' }).expect(401);
+      }
+      await web('login', ip).send({ phone: store.phone, password: STORE_PASSWORD }).expect(429);
+      // A new code from the office sets a new password from the browser and signs in there.
+      const code = await appAccountApi(app, office).issueCode(store.customerId);
+      const setUp = await web('password/setup')
+        .send({ phone: store.phone, code, newPassword: 'veb-nuuts-77' })
+        .expect(200);
+      expect(cookieOf(setUp)).toMatch(/HttpOnly/i);
+      // Setting it ended the phone's session.
+      await auth().refresh(store.session.refreshToken).expect(401);
+    });
   });
 });

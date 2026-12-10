@@ -20,14 +20,19 @@ import {
   UserNamesService,
 } from '../../identity';
 import {
+  AdjustmentsService,
   BinsService,
   type Movement,
+  ProductLocationsService,
   ReservationService,
   StockPostingService,
+  StockQueryService,
+  type SystemAdjustmentLine,
 } from '../../inventory';
 import { CustomersService } from '../../partners';
 import {
   orderStatusEvents,
+  salesOrderChanges,
   salesOrderLineParts,
   salesOrderLines,
   salesOrderPicks,
@@ -94,10 +99,13 @@ export class SalesPicksService {
     private readonly customers: CustomersService,
     private readonly bins: BinsService,
     private readonly posting: StockPostingService,
+    private readonly stock: StockQueryService,
     private readonly reservations: ReservationService,
     private readonly scope: ScopeService,
     private readonly org: OrgService,
     private readonly names: UserNamesService,
+    private readonly adjustments: AdjustmentsService,
+    private readonly locations: ProductLocationsService,
   ) {}
 
   /**
@@ -132,6 +140,30 @@ export class SalesPicksService {
         .insert(salesOrderPicks)
         .values(fresh.map((warehouseId) => ({ orderId, warehouseId })));
     }
+  }
+
+  /**
+   * A picking order whose every part is done is PACKED. An edit can take the last unfinished
+   * warehouse off the order (its part goes with its lines), which no pick follows, so the edit and
+   * the sale's gate settle the status here. True when the order is PACKED afterwards.
+   */
+  async settleInTx(tx: Tx, actor: AuditActor, order: OrderRow): Promise<boolean> {
+    if (order.status === 'PACKED') return true;
+    if (order.status !== 'PICKING') return false;
+    const parts = await this.partsOf(tx, order.id);
+    if (parts.length === 0 || parts.some((part) => part.status !== 'DONE')) return false;
+    await tx
+      .update(salesOrders)
+      .set({
+        status: 'PACKED',
+        pickedAt: sql`now()`,
+        pickedBy: actorUserId(actor),
+        updatedAt: sql`now()`,
+      })
+      .where(eq(salesOrders.id, order.id));
+    await this.event(tx, actor, order.id, 'PICKING', 'PACKED');
+    order.status = 'PACKED';
+    return true;
   }
 
   /** The warehouses whose part is not done, with their names (the gate of a sale or a transfer). */
@@ -393,25 +425,43 @@ export class SalesPicksService {
           status: part.status,
         });
       }
-      await this.unpickInTx(tx, ctx, order, [warehouseId]);
-      const lines = await this.renewLinesInTx(tx, orderId, [warehouseId]);
-      await this.reservations.reserveInTx(tx, {
-        docType: 'SO',
-        docId: orderId,
-        lines: lines.map((line) => ({
-          lineId: line.id,
-          warehouseId: line.warehouseId,
-          productId: line.productId,
-          qtyBase: line.qtyBase,
-        })),
-      });
+      await this.reopenInTx(tx, ctx, order, [warehouseId]);
+    });
+  }
+
+  /**
+   * These warehouses' done parts opened again: their goods back from STAGING onto the shelves,
+   * the lines written again under new ids and reserved again; a PACKED order is picking again.
+   * The reopen (a lead's, or a card moved back to a picking stage, owner 2026-12-08) and the
+   * counts it took back are in the order's history.
+   */
+  async reopenInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    order: OrderRow,
+    warehouseIds: readonly number[],
+  ): Promise<void> {
+    if (warehouseIds.length === 0) return;
+    await this.unpickInTx(tx, ctx, order, warehouseIds);
+    const lines = await this.renewLinesInTx(tx, order.id, warehouseIds);
+    await this.reservations.reserveInTx(tx, {
+      docType: 'SO',
+      docId: order.id,
+      lines: lines.map((line) => ({
+        lineId: line.id,
+        warehouseId: line.warehouseId,
+        productId: line.productId,
+        qtyBase: line.qtyBase,
+      })),
+    });
+    for (const warehouseId of warehouseIds) {
       await this.audit.record(tx, ctx, {
         action: 'PICK_REOPEN',
         entity: 'sales_orders',
-        entityId: orderId,
+        entityId: order.id,
         after: { warehouseId },
       });
-    });
+    }
   }
 
   /**
@@ -425,7 +475,7 @@ export class SalesPicksService {
     ctx: AuthContext,
     order: OrderRow,
     warehouseId: number,
-    input: readonly PartPickInput[],
+    given: readonly PartPickInput[],
     options: { implicit?: boolean } = {},
   ): Promise<boolean> {
     this.assertPicking(order);
@@ -445,27 +495,54 @@ export class SalesPicksService {
         status: part.status,
       });
     }
-    const lines = (await this.linesOf(tx, order.id)).filter(
+    let lines = (await this.linesOf(tx, order.id)).filter(
       (line) => line.warehouseId === warehouseId,
     );
-    const byLine = new Map(lines.map((line) => [line.id, line]));
+    let byLine = new Map(lines.map((line) => [line.id, line]));
+    let input = given;
     const seen = new Set<number>();
     for (const [index, entry] of input.entries()) {
       const line = byLine.get(entry.lineId);
       if (!line) throw invalid(`lines.${index}.lineId`, 'ofPart', "a line of the warehouse's part");
       if (seen.has(entry.lineId)) throw invalid(`lines.${index}.lineId`, 'unique', 'once');
       seen.add(entry.lineId);
-      if (entry.qty.isNegative() || entry.qty.gt(line.qtyBase)) {
-        throw invalid(`lines.${index}.qty`, 'range', 'between 0 and the ordered quantity');
+      // More than ordered is allowed (owner 2026-12-07: a box of 20 sent as 24 pieces); the sale
+      // bills the excess in base units at the line's own price (invoicePartsFor).
+      if (entry.qty.isNegative()) {
+        throw invalid(`lines.${index}.qty`, 'range', 'not negative');
       }
     }
     if (seen.size !== lines.length) throw invalid('lines', 'complete', 'every line once');
-    const bins = new Map(
-      (await this.bins.getMany([...new Set(input.map((entry) => entry.binId))], tx)).map((bin) => [
-        bin.id,
-        bin,
-      ]),
-    );
+    // A line picked once and put back keeps its id (a lead's «Засвар» of a confirmed part), and its
+    // pick legs are in the ledger already: picking it again under that id was refused as
+    // ALREADY_POSTED (owner 2026-12-08, order 20261207_0098). The part's lines are written again
+    // under new ids first, as a reopen does, their reservations following them. Only a line whose
+    // goods went back (BIN_MOVE_OUT under the order) is renewed: a pick never put back stays
+    // ALREADY_POSTED, so a line is never picked twice.
+    const doc = { docType: 'SO' as const, docId: order.id };
+    const lineIds = lines.map((line) => line.id);
+    const used = await this.posting.linesWithMovementInTx(tx, doc, lineIds, 'PICK_OUT');
+    const back =
+      used.size === 0
+        ? new Set<number>()
+        : await this.posting.linesWithMovementInTx(tx, doc, [...used], 'BIN_MOVE_OUT');
+    if (used.size > 0 && [...used].every((lineId) => back.has(lineId))) {
+      const fresh = await this.renewLinesInTx(tx, order.id, [warehouseId]);
+      const byNo = new Map(fresh.map((line) => [line.lineNo, line]));
+      const moved = new Map<number, number>();
+      for (const line of lines) {
+        const next = byNo.get(line.lineNo);
+        if (next) moved.set(line.id, next.id);
+      }
+      await this.reservations.relineInTx(
+        tx,
+        doc,
+        [...moved].map(([from, to]) => ({ from, to })),
+      );
+      lines = fresh;
+      byLine = new Map(lines.map((line) => [line.id, line]));
+      input = input.map((entry) => ({ ...entry, lineId: moved.get(entry.lineId) ?? entry.lineId }));
+    }
     const products = new Map(
       (
         await this.catalog.getMany(
@@ -474,31 +551,120 @@ export class SalesPicksService {
         )
       ).map((p) => [p.id, p]),
     );
+    // A count with no shelf (a product nobody stocked here) is picked from its fixed shelf, else
+    // the warehouse's receiving area (owner 2026-12-08: picking goes through without stock).
+    if (input.some((entry) => entry.binId <= 0 && entry.qty.gt(0))) {
+      const homeless = input.flatMap((entry) => {
+        const line = byLine.get(entry.lineId);
+        return line && entry.binId <= 0 && entry.qty.gt(0) ? [line.productId] : [];
+      });
+      const fixed = await this.locations.defaultBinOf(warehouseId, homeless, tx);
+      const receiving = (await this.bins.systemBin(warehouseId, 'RECEIVING', tx)).id;
+      input = input.map((entry) => {
+        const line = byLine.get(entry.lineId);
+        if (!line || entry.binId > 0 || !entry.qty.gt(0)) return entry;
+        return { ...entry, binId: fixed.get(line.productId) ?? receiving };
+      });
+    }
+    const binIds = new Set(input.flatMap((entry) => (entry.binId > 0 ? [entry.binId] : [])));
+    const bins = new Map((await this.bins.getMany([...binIds], tx)).map((bin) => [bin.id, bin]));
     const staging = (await this.bins.systemBin(warehouseId, 'STAGING', tx)).id;
     const movements: Movement[] = [];
     for (const [index, entry] of input.entries()) {
       const line = byLine.get(entry.lineId);
       if (!line) continue;
+      // A line nothing was picked of needs no shelf: a product with no stock has none to offer
+      // (owner 2026-12-07, the confirm failed on an out-of-stock line).
+      if (entry.qty.isZero()) continue;
       const bin = bins.get(entry.binId);
       if (!bin || bin.warehouseId !== warehouseId) {
         throw invalid(`lines.${index}.binId`, 'ofWarehouse', "a shelf of the line's warehouse");
       }
-      if (entry.qty.isZero()) continue;
       const base = products.get(line.productId)?.baseUnit;
       if (!base) throw notFound('product', line.productId);
       movements.push(...pickLegs(order.id, line, base.id, entry.qty, bin.id, staging));
     }
+    // Owner 2026-12-08 («Ингэж болдог байх ёстой»): a keeper's count goes through even when the
+    // shelf shows less. What the shelf lacks is adjusted in first as a SURPLUS (the goods were
+    // there, the books did not know), as a till's shortfall is (ADR-0063 #5), so stock never goes
+    // below zero and the pick posts in full.
+    const picked = new Map<number, Map<number, Decimal>>();
+    for (const movement of movements) {
+      if (movement.movementType !== 'PICK_OUT') continue;
+      const ofBin = picked.get(movement.binId) ?? new Map<number, Decimal>();
+      ofBin.set(
+        movement.productId,
+        (ofBin.get(movement.productId) ?? new Decimal(0)).plus(movement.qtyBase.negated()),
+      );
+      picked.set(movement.binId, ofBin);
+    }
+    const shortages: { binId: number; productId: number; qtyBase: Decimal }[] = [];
+    if (picked.size > 0) {
+      const productIds = [...new Set([...picked.values()].flatMap((ofBin) => [...ofBin.keys()]))];
+      const binOrder = [...picked.keys()].sort((a, b) => a - b);
+      // The posting's own lock order: missing rows, warehouse balances, then bins (§5.3).
+      for (const binId of binOrder) {
+        await this.posting.ensureBalanceRows(tx, warehouseId, binId, [
+          ...(picked.get(binId)?.keys() ?? []),
+        ]);
+      }
+      await this.stock.lockWarehouseBalances(
+        tx,
+        warehouseId,
+        [...productIds].sort((a, b) => a - b),
+      );
+      for (const binId of binOrder) {
+        const ofBin = picked.get(binId) ?? new Map<number, Decimal>();
+        const onHand = await this.stock.lockOnHandInBin(tx, binId, [...ofBin.keys()]);
+        for (const [productId, qty] of ofBin) {
+          const short = qty.minus(onHand.get(productId) ?? 0);
+          if (short.gt(0)) shortages.push({ binId, productId, qtyBase: short });
+        }
+      }
+    }
+    await this.fillShortages(tx, ctx, order, warehouseId, shortages, products);
     await this.posting.post(tx, ctx, {
       docs: [{ docType: 'SO', docId: order.id, external: true }],
       movements,
       reservationConsume: { docType: 'SO', docLineIds: lines.map((line) => line.id) },
     });
+    // Picked above the ordered quantity: the extra comes from free stock, never from another
+    // order's reservation (owner 2026-12-07). Where the warehouse's free stock fell below zero,
+    // that much is adjusted in too, onto the shelf it was picked from (owner 2026-12-08).
+    const over = input.flatMap((entry) => {
+      const line = byLine.get(entry.lineId);
+      return line && entry.qty.gt(line.qtyBase) ? [{ productId: line.productId, entry }] : [];
+    });
+    if (over.length > 0) {
+      const free = await this.stock.freeInTx(tx, warehouseId, [
+        ...new Set(over.map((item) => item.productId)),
+      ]);
+      const more: { binId: number; productId: number; qtyBase: Decimal }[] = [];
+      for (const [productId, left] of free) {
+        const binId = over.find((item) => item.productId === productId)?.entry.binId ?? 0;
+        if (left.isNegative() && binId > 0)
+          more.push({ binId, productId, qtyBase: left.negated() });
+      }
+      await this.fillShortages(tx, ctx, order, warehouseId, more, products);
+    }
     for (const entry of input) {
       await tx
         .update(salesOrderLines)
-        .set({ qtyPicked: entry.qty, pickBinId: entry.binId })
+        .set({ qtyPicked: entry.qty, pickBinId: entry.qty.isZero() ? null : entry.binId })
         .where(eq(salesOrderLines.id, entry.lineId));
     }
+    // The confirmed counts against the ordered ones, in the order's history (owner 2026-12-08).
+    await this.recordPicks(
+      tx,
+      ctx,
+      order,
+      'PICKED',
+      input.flatMap((entry) => {
+        const line = byLine.get(entry.lineId);
+        return line ? [{ line, before: line.qtyBase, after: entry.qty }] : [];
+      }),
+      products,
+    );
     await tx
       .update(salesOrderPicks)
       .set({
@@ -541,6 +707,78 @@ export class SalesPicksService {
       order.status = status;
     }
     return packed;
+  }
+
+  /**
+   * A version of the order's history (ADR-0147's changes) holding picked counts: PICKED is a
+   * confirmed count against the ordered quantity, UNPICKED a count taken back by a reopen, an edit
+   * or a cancel. Base units; the total does not move.
+   */
+  private async recordPicks(
+    tx: Tx,
+    actor: Actor | AuthContext,
+    order: OrderRow,
+    kind: 'PICKED' | 'UNPICKED',
+    entries: readonly { line: LineRow; before: Decimal; after: Decimal | null }[],
+    products: ReadonlyMap<number, { name: string; baseUnit: { uomName: string } | null }>,
+  ): Promise<void> {
+    if (entries.length === 0) return;
+    const [last] = await tx
+      .select({ version: sql<number>`coalesce(max(${salesOrderChanges.version}), 0)::int` })
+      .from(salesOrderChanges)
+      .where(eq(salesOrderChanges.orderId, order.id));
+    await tx.insert(salesOrderChanges).values({
+      orderId: order.id,
+      version: (last?.version ?? 0) + 1,
+      status: order.status,
+      fields: [],
+      lines: entries.map(({ line, before, after }) => {
+        const product = products.get(line.productId);
+        return {
+          kind,
+          productName: product?.name ?? '',
+          unitName: product?.baseUnit?.uomName ?? '',
+          warehouseId: line.warehouseId,
+          qtyBefore: before.toString(),
+          qtyAfter: after === null ? null : after.toString(),
+          totalBefore: null,
+          totalAfter: null,
+        };
+      }),
+      totalBefore: order.total,
+      totalAfter: order.total,
+      actorId: actorUserId(actor),
+    });
+  }
+
+  /** A SURPLUS adjustment of what the shelves lacked for an order's pick (owner 2026-12-08). */
+  private async fillShortages(
+    tx: Tx,
+    actor: AuthContext,
+    order: OrderRow,
+    warehouseId: number,
+    shortages: readonly { binId: number; productId: number; qtyBase: Decimal }[],
+    products: ReadonlyMap<number, { baseUnit: { id: number } | null }>,
+  ): Promise<void> {
+    if (shortages.length === 0) return;
+    const lines: SystemAdjustmentLine[] = shortages.map((short) => {
+      const base = products.get(short.productId)?.baseUnit;
+      if (!base) throw notFound('product', short.productId);
+      return {
+        productId: short.productId,
+        productUnitId: base.id,
+        enteredQty: short.qtyBase,
+        factorSnapshot: new Decimal(1),
+        binId: short.binId,
+        unitCost: null,
+      };
+    });
+    await this.adjustments.postSystemInTx(tx, actor, {
+      warehouseId,
+      reason: 'SURPLUS',
+      note: `SO ${order.number ?? order.id}`,
+      lines,
+    });
   }
 
   /**
@@ -587,6 +825,17 @@ export class SalesPicksService {
         movements,
       });
     }
+    // The counts taken back, in the order's history (owner 2026-12-08).
+    await this.recordPicks(
+      tx,
+      actor,
+      order,
+      'UNPICKED',
+      lines.flatMap((line) =>
+        line.qtyPicked === null ? [] : [{ line, before: line.qtyPicked, after: null }],
+      ),
+      products,
+    );
     if (lines.length > 0) {
       await tx
         .update(salesOrderLines)

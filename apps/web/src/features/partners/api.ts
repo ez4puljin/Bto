@@ -159,6 +159,17 @@ export function useCustomerAppMutations(customerId: number) {
         unwrap(await api.POST('/api/v1/customers/{id}/app-account/code', path)),
       onSuccess: changed,
     }),
+    // The office types the store's password (owner 2026-12-08): no Idempotency-Key, never kept.
+    setPassword: useMutation({
+      mutationFn: async (password: string) =>
+        unwrap(
+          await api.POST('/api/v1/customers/{id}/app-account/password', {
+            ...path,
+            body: { password },
+          }),
+        ),
+      onSuccess: changed,
+    }),
     disable: useMutation({
       mutationFn: async () =>
         unwrap(await api.POST('/api/v1/customers/{id}/app-account/disable', path)),
@@ -420,6 +431,22 @@ export function usePartnersMutations() {
       mutationFn: async ({ id, body }: { id: number; body: CustomerUpdate }) =>
         unwrap(await api.PATCH('/api/v1/customers/{id}', { params: { path: { id } }, body })),
       onSuccess: customersChanged,
+    }),
+    // One partner is on one list (ADR-0306): both lists change with a move.
+    setSupplierBuyer: useMutation({
+      mutationFn: async ({ id, on }: { id: number; on: boolean }) =>
+        unwrap(
+          await api.PUT('/api/v1/suppliers/{id}/buyer', {
+            params: { path: { id } },
+            body: { on },
+          }),
+        ),
+      onSuccess: () => invalidate(KEYS.suppliers, KEYS.customers),
+    }),
+    customerToSupplier: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(await api.POST('/api/v1/customers/{id}/to-supplier', { params: { path: { id } } })),
+      onSuccess: () => invalidate(KEYS.suppliers, KEYS.customers),
     }),
     setCredit: useMutation({
       mutationFn: async ({ id, body }: { id: number; body: CustomerCredit }) =>

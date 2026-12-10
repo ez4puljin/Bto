@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { apkUrlOf, checkOutcomeOf, megabytesOf, percentOf, updateOf } from './update';
+import {
+  apkUrlOf,
+  checkOutcomeOf,
+  downloadSourcesOf,
+  lanHealthUrlOf,
+  megabytesOf,
+  percentOf,
+  updateOf,
+} from './update';
 
 const release = { version: '0.4.0', versionCode: 500, sizeBytes: 78_643_200 };
 
@@ -49,5 +57,18 @@ describe('an app’s own update (ADR-0166)', () => {
     expect(apkUrlOf('http://192.168.1.215:3300', 'customer')).toBe(
       'http://192.168.1.215:3300/api/v1/app-releases/customer/apk',
     );
+  });
+
+  it('downloads from the store’s LAN copy first, when the phone reaches it (ADR-0166, docs/modules/mobile.md §9)', () => {
+    const lanUrl = 'http://192.168.1.250/api/v1/app-releases/staff/apk/bto-staff-0.28.6-1.apk';
+    const withLan = { ...release, lanUrl };
+    const server = 'https://app.puljika.site';
+    const outside = 'https://app.puljika.site/api/v1/app-releases/staff/apk';
+    expect(downloadSourcesOf(server, 'staff', withLan, true)).toEqual([lanUrl, outside]);
+    expect(downloadSourcesOf(server, 'staff', withLan, false)).toEqual([outside]);
+    expect(downloadSourcesOf(server, 'staff', release, true)).toEqual([outside]);
+    expect(lanHealthUrlOf(lanUrl)).toBe('http://192.168.1.250/health');
+    expect(lanHealthUrlOf(null)).toBeNull();
+    expect(lanHealthUrlOf('not an address')).toBeNull();
   });
 });

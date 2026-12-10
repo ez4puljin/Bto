@@ -1,4 +1,4 @@
-import { Factory, ImageOff, Plus } from 'lucide-react';
+import { CircleCheck, Factory, ImageOff, Plus } from 'lucide-react';
 import { useDeferredValue, useMemo, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -41,10 +41,12 @@ import {
   useSupplierProducts,
   useSuppliers,
 } from './api';
+import { PartnerAvatar, PartnerMeta } from './partner-header';
 import { SupplierOrdererCard } from '@/features/procurement/supplier-orderer-card';
 import { segmentParam } from '@/features/segments/segment-definition';
 import { SegmentFilter } from '@/features/segments/segment-filter';
 import { ContactsCard } from './contacts-card';
+import { SupplierBuyerCard } from './partner-link-cards';
 import { ListColumnCell, ListColumnHead } from './list-column-cell';
 import { columnSpecs, isDefaultSet } from './list-columns';
 import {
@@ -331,6 +333,7 @@ export function SupplierPage() {
   const id = Number.parseInt(useParams().id ?? '', 10);
   const canManage = useHasPermission('partners.suppliers.manage');
   const supplier = useSupplier(id);
+  const categories = useSupplierCategories();
   const mutations = usePartnersMutations();
 
   const loadProblem = problemFromError(supplier.error);
@@ -353,13 +356,19 @@ export function SupplierPage() {
     <div>
       <PageHeader
         title={detail.name}
+        media={<PartnerAvatar kind="SUPPLIER" active={detail.status === 'ACTIVE'} />}
         meta={
-          <>
-            <span className="font-mono">{detail.code}</span>
-            <Badge variant={detail.status === 'ACTIVE' ? 'success' : 'secondary'}>
-              {t(`partners.status.${detail.status}`)}
-            </Badge>
-          </>
+          <PartnerMeta
+            code={detail.code}
+            codeLabel={t('partners.customer.code')}
+            category={categories.data?.find((entry) => entry.id === detail.categoryId)?.name}
+            badges={
+              <Badge variant={detail.status === 'ACTIVE' ? 'success' : 'secondary'}>
+                <CircleCheck aria-hidden />
+                {t(`partners.status.${detail.status}`)}
+              </Badge>
+            }
+          />
         }
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_26rem]">
@@ -389,6 +398,7 @@ export function SupplierPage() {
             }
             onDelete={(contactId) => mutations.deleteSupplierContact.mutateAsync(contactId)}
           />
+          <SupplierBuyerCard supplierId={id} name={detail.name} buyer={detail.buyer} />
           <SupplierProductsCard supplierId={id} />
           <SupplierOrdererCard supplierId={id} />
         </div>

@@ -16,6 +16,8 @@ const METHODS: readonly Method[] = ['get', 'post', 'put', 'patch', 'delete'];
 // signature) are served without being documented.
 const HIDDEN_PUBLIC_ROUTES = [
   'PUT /api/v1/files/local/:name',
+  // The same signed upload sent in parts (ADR-0315).
+  'PUT /api/v1/files/local/:name/part',
   'GET /api/v1/files/public/:name',
   'GET /api/v1/facebook/webhook',
   'POST /api/v1/facebook/webhook',

@@ -1,10 +1,11 @@
 import { STORE_RECEIVING_STATUSES } from '@tugeel/shared/inventory';
-import { ImageIcon, PackageCheck, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRightLeft, ImageIcon, PackageCheck, Pencil, Trash2 } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useApiClient } from '@/app/api-client-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DialogFormFooter, FormField } from '@/components/form';
 import {
   ChevronHead,
   EmptyState,
@@ -24,6 +25,8 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { FactChips, PanelSection, RecordSheet } from '@/components/record-sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import {
   Table,
   TableBody,
@@ -32,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatUbDateTime } from '@/lib/dayjs';
@@ -40,14 +44,17 @@ import { problemFromError } from '@/lib/problem';
 import { hrefWithParam, useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { type PickedSupplier, SupplierPicker } from '@/features/partners/supplier-picker';
 import {
   type StoreReceivingDetail,
+  type StoreReceivingLine,
   type StoreReceivingStatus,
   useStoreReceiving,
   useStoreReceivingContext,
   useStoreReceivingMutations,
   useStoreReceivings,
 } from './receivings-api';
+import { ReceivingDaysTab, ReceivingWorkTab } from './receiving-days';
 
 const isStatus = (value: string | null): value is StoreReceivingStatus =>
   STORE_RECEIVING_STATUSES.some((entry) => entry === value);
@@ -59,7 +66,7 @@ const STATUS_BADGE: Record<StoreReceivingStatus, 'default' | 'warning' | 'succes
   CANCELLED: 'outline',
 };
 
-function StatusBadge({ status }: { status: StoreReceivingStatus }) {
+export function StatusBadge({ status }: { status: StoreReceivingStatus }) {
   const { t } = useTranslation();
   return <Badge variant={STATUS_BADGE[status]}>{t(`pos.receivings.statuses.${status}`)}</Badge>;
 }
@@ -85,6 +92,47 @@ const COLUMNS: readonly ColumnSpec[] = [
 export function PosReceivingsPage() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
+  const context = useStoreReceivingContext();
+  const mayReadWork = (context.data?.mayApprove ?? false) || (context.data?.maySeePrices ?? false);
+  const asked = params.get('tab');
+  const tab = asked === 'notes' || (asked === 'work' && mayReadWork) ? asked : 'days';
+  return (
+    <div>
+      <PageHeader
+        title={t('pos.receivings.title')}
+        description={t('pos.receivingDays.description')}
+      />
+      <Tabs
+        value={tab}
+        onValueChange={(next) => setParams(next === 'days' ? {} : { tab: next }, { replace: true })}
+      >
+        <TabsList aria-label={t('pos.receivingDays.tabs.label')} className="mb-4">
+          <TabsTrigger value="days">{t('pos.receivingDays.tabs.days')}</TabsTrigger>
+          <TabsTrigger value="notes">{t('pos.receivingDays.tabs.notes')}</TabsTrigger>
+          {mayReadWork ? (
+            <TabsTrigger value="work">{t('pos.receivingDays.tabs.work')}</TabsTrigger>
+          ) : null}
+        </TabsList>
+        <TabsContent value="days">
+          <ReceivingDaysTab mayApprove={context.data?.mayApprove ?? false} />
+        </TabsContent>
+        <TabsContent value="notes">
+          <SellerNotesTab />
+        </TabsContent>
+        {mayReadWork ? (
+          <TabsContent value="work">
+            <ReceivingWorkTab />
+          </TabsContent>
+        ) : null}
+      </Tabs>
+    </div>
+  );
+}
+
+/** The sellers' own delivery notes of the older flow (ADR-0272). */
+function SellerNotesTab() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
   const setParam = useSetParam();
   const statusParam = params.get('status');
   const status = isStatus(statusParam) ? statusParam : undefined;
@@ -97,20 +145,7 @@ export function PosReceivingsPage() {
 
   return (
     <div>
-      <PageHeader
-        title={t('pos.receivings.title')}
-        description={t('pos.receivings.description')}
-        meta={
-          context.data?.mayApprove && waitingCount > 0 ? (
-            <Link
-              to={hrefWithParam(params, 'status', 'SUBMITTED')}
-              className="font-medium text-warning underline-offset-4 hover:underline"
-            >
-              {t('pos.receivings.waiting', { count: waitingCount })}
-            </Link>
-          ) : undefined
-        }
-      />
+      <p className="mb-3 text-sm text-muted-foreground">{t('pos.receivings.description')}</p>
       <FilterBar>
         <NativeSelect
           variant="filter"
@@ -125,6 +160,14 @@ export function PosReceivingsPage() {
             </option>
           ))}
         </NativeSelect>
+        {context.data?.mayApprove && waitingCount > 0 ? (
+          <Link
+            to={hrefWithParam(params, 'status', 'SUBMITTED')}
+            className="self-center font-medium text-warning underline-offset-4 hover:underline"
+          >
+            {t('pos.receivings.waiting', { count: waitingCount })}
+          </Link>
+        ) : null}
       </FilterBar>
       <ProblemAlert problem={problemFromError(list.error)} onRetry={list.refetch} />
       <ListCard scroll>
@@ -183,7 +226,7 @@ export function PosReceivingsPage() {
               <p className="text-sm text-muted-foreground">{t('pos.receivings.emptyHint')}</p>
             }
             {...(status
-              ? { onClearFilters: () => setParams(new URLSearchParams(), { replace: true }) }
+              ? { onClearFilters: () => setParams({ tab: 'notes' }, { replace: true }) }
               : {})}
           />
         ) : null}
@@ -199,7 +242,7 @@ export function PosReceivingsPage() {
   );
 }
 
-function ReceivingPanel(props: {
+export function ReceivingPanel(props: {
   receivingId: number | null;
   mayApprove: boolean;
   mayManage: boolean;
@@ -215,7 +258,10 @@ function ReceivingPanel(props: {
       title={detail ? t('pos.receivings.panelTitle', { id: detail.id }) : ''}
       description={
         detail
-          ? [detail.supplierName, formatUbDateTime(Date.parse(detail.createdAt))]
+          ? [
+              detail.supplierId === null ? t('pos.receivingDays.unassigned') : detail.supplierName,
+              formatUbDateTime(Date.parse(detail.createdAt)),
+            ]
               .filter(Boolean)
               .join(' · ')
           : ''
@@ -248,9 +294,16 @@ function ReceivingBody(props: {
   const action = useAction();
   const [asking, setAsking] = useState<'approve' | 'return' | 'cancel' | null>(null);
   const [reason, setReason] = useState('');
-  const reviewing = detail.status === 'SUBMITTED' && props.mayApprove;
+  const inBatch = detail.batchId !== null;
+  const reviewing =
+    props.mayApprove && (detail.status === 'SUBMITTED' || (inBatch && detail.status === 'OPEN'));
   const editable = (detail.status === 'OPEN' && (props.mayManage || props.mayApprove)) || reviewing;
   const showPrevious = detail.lines.some((line) => line.previous !== null);
+  const showEntered = detail.lines.some((line) => line.enteredByName !== null);
+  const [editing, setEditing] = useState<StoreReceivingLine | null>(null);
+  const [moving, setMoving] = useState<StoreReceivingLine | null>(null);
+  const unassigned = detail.supplierId === null;
+  const mayMove = inBatch && detail.status === 'OPEN' && (props.mayManage || props.mayApprove);
 
   const viewPhoto = () =>
     void action.run(async () => {
@@ -271,7 +324,11 @@ function ReceivingBody(props: {
       }
       if (asking === 'approve') {
         const approved = await mutations.step.mutateAsync({ id: detail.id, step: 'approve' });
-        toast.success(t('pos.receivings.approved', { number: approved.receiptNumber ?? '' }));
+        toast.success(
+          t(inBatch ? 'pos.receivingDays.matchedToast' : 'pos.receivings.approved', {
+            number: approved.receiptNumber ?? '',
+          }),
+        );
         return;
       }
       await mutations.step.mutateAsync({ id: detail.id, step: 'cancel' });
@@ -312,7 +369,12 @@ function ReceivingBody(props: {
 
   return (
     <div className="flex flex-col gap-5">
-      <FactChips facts={facts} />
+      <FactChips
+        facts={[
+          ...facts,
+          { label: t('pos.receivingDays.fields.qty'), value: formatQty(detail.totalQtyBase) },
+        ]}
+      />
       {detail.returnNote ? (
         <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
           {t('pos.receivings.fields.returnNote')}: {detail.returnNote}
@@ -329,7 +391,7 @@ function ReceivingBody(props: {
             <ImageIcon />
             {t('pos.receivings.photo')}
           </Button>
-        ) : (
+        ) : inBatch ? null : (
           <Badge variant="outline">{t('pos.receivings.noPhoto')}</Badge>
         )}
         {detail.priceChangedCount > 0 ? (
@@ -340,10 +402,17 @@ function ReceivingBody(props: {
         <span className="grow" />
         {reviewing ? (
           <>
-            <Button variant="outline" onClick={() => setAsking('return')}>
-              {t('pos.receivings.return')}
+            {inBatch ? null : (
+              <Button variant="outline" onClick={() => setAsking('return')}>
+                {t('pos.receivings.return')}
+              </Button>
+            )}
+            <Button
+              onClick={() => setAsking('approve')}
+              disabled={detail.lines.length === 0 || unassigned}
+            >
+              {inBatch ? t('pos.receivingDays.match') : t('pos.receivings.approve')}
             </Button>
-            <Button onClick={() => setAsking('approve')}>{t('pos.receivings.approve')}</Button>
           </>
         ) : null}
         {editable ? (
@@ -352,6 +421,11 @@ function ReceivingBody(props: {
           </Button>
         ) : null}
       </div>
+      {unassigned && detail.status === 'OPEN' ? (
+        <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
+          {t('pos.receivingDays.unassignedHint')}
+        </p>
+      ) : null}
       <ProblemAlert problem={asking === null ? action.problem : null} />
       <PanelSection title={t('pos.receivings.fields.lines')}>
         <div className="overflow-x-auto rounded-lg border border-border">
@@ -368,6 +442,9 @@ function ReceivingBody(props: {
                   </TableHead>
                 ) : null}
                 <TableHead className="text-right">{t('pos.receivings.fields.amount')}</TableHead>
+                {showEntered ? (
+                  <TableHead>{t('pos.receivingDays.fields.enteredBy')}</TableHead>
+                ) : null}
                 {editable ? <TableHead /> : null}
               </TableRow>
             </TableHeader>
@@ -401,8 +478,39 @@ function ReceivingBody(props: {
                   <TableCell className="text-right font-mono">
                     {formatTugrik(line.amount)}
                   </TableCell>
+                  {showEntered ? (
+                    <TableCell className="whitespace-nowrap">
+                      {line.enteredByName ?? ''}
+                      {line.correctionCount > 0 ? (
+                        <Badge variant="warning" className="ml-2">
+                          {t('pos.receivingDays.correctedCount', { count: line.correctionCount })}
+                        </Badge>
+                      ) : null}
+                    </TableCell>
+                  ) : null}
                   {editable ? (
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {mayMove ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t('pos.receivingDays.moveLine')}
+                          title={t('pos.receivingDays.moveLine')}
+                          onClick={() => setMoving(line)}
+                        >
+                          <ArrowRightLeft />
+                        </Button>
+                      ) : null}
+                      {props.mayApprove ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t('pos.receivingDays.editLine')}
+                          onClick={() => setEditing(line)}
+                        >
+                          <Pencil />
+                        </Button>
+                      ) : null}
                       <Button
                         variant="ghost"
                         size="icon"
@@ -426,25 +534,34 @@ function ReceivingBody(props: {
       <ConfirmDialog
         open={asking !== null}
         title={
-          asking === 'approve'
-            ? t('pos.receivings.approveTitle')
-            : asking === 'return'
-              ? t('pos.receivings.returnTitle')
-              : t('pos.receivings.cancelTitle')
+          asking === 'approve' && inBatch
+            ? t('pos.receivingDays.matchTitle', { supplier: detail.supplierName })
+            : asking === 'approve'
+              ? t('pos.receivings.approveTitle')
+              : asking === 'return'
+                ? t('pos.receivings.returnTitle')
+                : t('pos.receivings.cancelTitle')
         }
         description={
-          asking === 'approve'
-            ? t('pos.receivings.approveHint')
-            : asking === 'return'
-              ? t('pos.receivings.returnHint')
-              : t('pos.receivings.cancelHint')
+          asking === 'approve' && inBatch
+            ? t('pos.receivingDays.matchHint', {
+                amount: formatTugrik(detail.totalAmount),
+                qty: formatQty(detail.totalQtyBase),
+              })
+            : asking === 'approve'
+              ? t('pos.receivings.approveHint')
+              : asking === 'return'
+                ? t('pos.receivings.returnHint')
+                : t('pos.receivings.cancelHint')
         }
         confirmLabel={
-          asking === 'approve'
-            ? t('pos.receivings.approve')
-            : asking === 'return'
-              ? t('pos.receivings.return')
-              : t('pos.receivings.cancel')
+          asking === 'approve' && inBatch
+            ? t('pos.receivingDays.match')
+            : asking === 'approve'
+              ? t('pos.receivings.approve')
+              : asking === 'return'
+                ? t('pos.receivings.return')
+                : t('pos.receivings.cancel')
         }
         variant={asking === 'cancel' ? 'destructive' : 'default'}
         initialFocus={asking === 'return' ? 'first' : 'confirm'}
@@ -467,6 +584,135 @@ function ReceivingBody(props: {
           />
         ) : null}
       </ConfirmDialog>
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        {editing ? (
+          <LineEditDialog receivingId={detail.id} line={editing} onClose={() => setEditing(null)} />
+        ) : null}
+      </Dialog>
+      <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
+        {moving && detail.batchId !== null ? (
+          <MoveLineDialog
+            batchId={detail.batchId}
+            line={moving}
+            onClose={(movedTo) => {
+              setMoving(null);
+              if (movedTo !== null && detail.lines.length <= 1) props.onClose();
+            }}
+          />
+        ) : null}
+      </Dialog>
     </div>
+  );
+}
+
+/** The floor organizer fixes a seller's quantity or price (counted as a correction, ADR-0307). */
+function LineEditDialog(props: {
+  receivingId: number;
+  line: StoreReceivingLine;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const mutations = useStoreReceivingMutations();
+  const action = useAction();
+  const [qty, setQty] = useState(props.line.enteredQty);
+  const [price, setPrice] = useState(props.line.unitPrice.replace(/\.00$/, ''));
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action.run(async () => {
+      await mutations.putLine.mutateAsync({
+        id: props.receivingId,
+        body: {
+          productUnitId: props.line.productUnitId,
+          qty: qty.trim().replace(',', '.'),
+          unitPrice: price.trim().replace(',', '.'),
+        },
+      });
+      toast.success(t('pos.receivingDays.lineSaved'));
+      props.onClose();
+    });
+  };
+  return (
+    <DialogContent size="sm" closeLabel={t('common.close')}>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <DialogHeader>
+          <DialogTitle>
+            {t('pos.receivingDays.editTitle', { product: props.line.productName })}
+          </DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">{t('pos.receivingDays.editHint')}</p>
+        <ProblemAlert problem={action.problem} />
+        <FormField
+          label={`${t('pos.receivings.fields.qty')} (${props.line.unitName})`}
+          htmlFor="line-qty"
+        >
+          <Input
+            id="line-qty"
+            inputMode="decimal"
+            value={qty}
+            autoFocus
+            onChange={(event) => setQty(event.target.value)}
+          />
+        </FormField>
+        <FormField label={t('pos.receivings.fields.unitPrice')} htmlFor="line-price">
+          <Input
+            id="line-price"
+            inputMode="decimal"
+            value={price}
+            onChange={(event) => setPrice(event.target.value)}
+          />
+        </FormField>
+        <DialogFormFooter
+          pending={mutations.putLine.isPending}
+          disabled={qty.trim() === '' || price.trim() === ''}
+          submitLabel={t('common.save')}
+          onCancel={props.onClose}
+        />
+      </form>
+    </DialogContent>
+  );
+}
+
+/** Moves a line of the day to the supplier it really came from (owner 2026-12-09). */
+function MoveLineDialog(props: {
+  batchId: number;
+  line: StoreReceivingLine;
+  onClose: (movedTo: number | null) => void;
+}) {
+  const { t } = useTranslation();
+  const mutations = useStoreReceivingMutations();
+  const action = useAction();
+  const [supplier, setSupplier] = useState<PickedSupplier | null>(null);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (supplier === null) return;
+    void action.run(async () => {
+      await mutations.move.mutateAsync({
+        id: props.batchId,
+        lineId: props.line.id,
+        supplierId: supplier.id,
+      });
+      toast.success(t('pos.receivingDays.movedTo', { supplier: supplier.name }));
+      props.onClose(supplier.id);
+    });
+  };
+  return (
+    <DialogContent size="sm" closeLabel={t('common.close')}>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <DialogHeader>
+          <DialogTitle>{t('pos.receivingDays.moveTitle')}</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">{props.line.productName}</p>
+        <ProblemAlert problem={action.problem} />
+        <FormField label={t('pos.receivingDays.moveSupplier')} htmlFor="move-supplier">
+          <SupplierPicker id="move-supplier" value={supplier} onChange={setSupplier} />
+        </FormField>
+        <DialogFormFooter
+          pending={mutations.move.isPending}
+          disabled={supplier === null}
+          submitLabel={t('pos.receivingDays.moveLine')}
+          onCancel={() => props.onClose(null)}
+        />
+      </form>
+    </DialogContent>
   );
 }

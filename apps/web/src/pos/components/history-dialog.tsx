@@ -30,6 +30,8 @@ const isTenderKind = (name: string): name is TenderKind =>
 /** «Борлуулалтын түүх» (ADR-0111): this till's sales and returns of a day; one opens on screen. */
 export function HistoryDialog(props: {
   open: boolean;
+  /** A supervisor sees the whole till's; a cashier only their own (owner 2026-12-08). */
+  wholeTill: boolean;
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {
@@ -44,7 +46,11 @@ export function HistoryDialog(props: {
       >
         <DialogHeader>
           <DialogTitle>{t('posKiosk.history.title')}</DialogTitle>
-          <DialogDescription>{t('posKiosk.history.description')}</DialogDescription>
+          <DialogDescription>
+            {t(
+              props.wholeTill ? 'posKiosk.history.description' : 'posKiosk.history.descriptionOwn',
+            )}
+          </DialogDescription>
         </DialogHeader>
         {props.open ? <HistoryPanel /> : null}
       </DialogContent>

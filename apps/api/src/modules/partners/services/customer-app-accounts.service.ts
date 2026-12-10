@@ -63,6 +63,18 @@ export class CustomerAppAccountsService {
     });
   }
 
+  /** «Нууц үг тохируулах»: the office sets the store's password directly (no code). */
+  setPassword(
+    ctx: AuthContext,
+    customerId: number,
+    password: string,
+  ): Promise<CustomerAccountView> {
+    return inTransaction(this.db, async (tx) => {
+      await this.lockActive(tx, customerId);
+      return this.accounts.setPasswordInTx(tx, ctx, customerId, password);
+    });
+  }
+
   /** «Аппыг хаах» works for any customer; «нээх» only for an active one. */
   setStatus(
     ctx: AuthContext,

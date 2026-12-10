@@ -56,6 +56,7 @@ SELECT to_regclass(t) FROM unnest(ARRAY[
   'public.sales_order_excluded_lines', 'public.sales_order_picks', 'public.sales_order_loads',
   'public.sales_order_changes', 'public.sales_stage_moves', 'public.order_status_events',
   'public.sales_pick_batches',
+  'public.sales_transfer_correction_lines', 'public.sales_transfer_corrections',
   'public.rep_visits', 'public.rep_collections', 'public.vat_waivers',
   'public.invoices', 'public.invoice_lines', 'public.credit_notes', 'public.credit_note_lines',
   'public.user_notifications', 'public.customer_notifications', 'public.erxes_deals',

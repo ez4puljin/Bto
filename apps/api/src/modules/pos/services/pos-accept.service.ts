@@ -6,6 +6,7 @@ import {
   creditPart,
   effectiveTillSettings,
   lineMoney,
+  lineSubtotalMatches,
   lineVat,
   POS_LIMITS,
   refundSplit,
@@ -739,6 +740,8 @@ export class PosAcceptService {
       doc.tenders
         .filter((tender) => tender.kind === kind)
         .reduce((sum, tender) => sum.plus(tender.amount), new Decimal(0));
+    // ADR-0300: the party the till's cash and card stand on when they are on party accounts.
+    const tillPartyCustomerId = (await this.settings.get(tx)).tillPartyCustomerId;
     if (doc.kind === 'RETURN') {
       if (!original?.sale.invoiceId) throw invalid('refundsSaleClientId', 'credit', 'no invoice');
       const note = await this.books.creditReturnInTx(tx, actor, {
@@ -752,6 +755,7 @@ export class PosAcceptService {
         })),
         credit,
         cash: paid('CASH'),
+        tillPartyCustomerId,
       });
       await tx
         .update(posSales)
@@ -792,6 +796,7 @@ export class PosAcceptService {
       cash: paid('CASH'),
       card: paid('CARD'),
       transfer: paid('TRANSFER'),
+      tillPartyCustomerId,
     });
     await tx
       .update(posSales)
@@ -995,12 +1000,13 @@ export class PosAcceptService {
           got: line.vatRatePct.toFixed(),
         });
       }
-      const money = lineMoney(line.qty, line.unitPrice, line.discountAmount);
-      if (!money.subtotal.eq(line.subtotal)) {
-        throw mismatch(line.lineNo, 'subtotal', money.subtotal, line.subtotal);
+      // Whole MNT since 2026-12-08; a till's older document may still carry 2 decimals.
+      if (!lineSubtotalMatches(line.qty, line.unitPrice, line.subtotal)) {
+        const expected = lineMoney(line.qty, line.unitPrice).subtotal;
+        throw mismatch(line.lineNo, 'subtotal', expected, line.subtotal);
       }
-      if (!money.total.eq(line.total))
-        throw mismatch(line.lineNo, 'total', money.total, line.total);
+      const total = line.subtotal.minus(line.discountAmount);
+      if (!total.eq(line.total)) throw mismatch(line.lineNo, 'total', total, line.total);
       const vat = lineVat(line.total, line.vatRatePct);
       if (!vat.eq(line.vatAmount)) throw mismatch(line.lineNo, 'vatAmount', vat, line.vatAmount);
     }

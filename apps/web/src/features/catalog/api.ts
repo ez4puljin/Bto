@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { type components, idempotencyKey } from '@tugeel/api-client';
+import { useCallback } from 'react';
 import { useApiClient } from '@/app/api-client-context';
 import type { ListReadOptions } from '@/lib/list-read';
 import { unwrap } from '@/lib/problem';
@@ -215,6 +216,39 @@ export function useNextSku(categoryId: number | undefined) {
   });
 }
 
+/**
+ * The code a product takes in another category (owner 2026-12-10): its own while that fits the
+ * category's block, else the category's next one. Asked when the form's category changes.
+ */
+export function useMoveSku(productId: number) {
+  const api = useApiClient();
+  return useCallback(
+    async (categoryId: number) =>
+      unwrap(
+        await api.GET('/api/v1/products/{id}/next-sku', {
+          params: { path: { id: productId }, query: { categoryId } },
+        }),
+      ).sku,
+    [api, productId],
+  );
+}
+
+/** Whether documents already name the product (ADR-0319): then its base unit is the admin's to change. */
+export function useBaseUnitUse(productId: number) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.products, productId, 'base-unit'],
+    staleTime: 0,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/products/{id}/base-unit', {
+          params: { path: { id: productId } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function useReadiness() {
   const api = useApiClient();
   return useQuery({
@@ -375,6 +409,17 @@ export function useCatalogMutations() {
           }),
         ),
       onSuccess: productChanged,
+    }),
+    changeBaseUnit: useMutation({
+      mutationFn: async ({ id, uomId }: { id: number; uomId: number }) =>
+        unwrap(
+          await api.POST('/api/v1/products/{id}/base-unit', {
+            params: { path: { id } },
+            body: { uomId },
+          }),
+        ),
+      // Stock, prices and documents are read in the new unit from now on.
+      onSuccess: () => queryClient.invalidateQueries(),
     }),
     retireUnit: useMutation({
       mutationFn: async ({ id, key }: Keyed<{ id: number }>) =>

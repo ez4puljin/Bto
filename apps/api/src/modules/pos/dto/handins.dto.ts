@@ -1,0 +1,214 @@
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Min } from 'class-validator';
+import { IsDateOnly } from '../../../common/validation/date-only';
+
+const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
+const SHIFT_STATES = ['OPEN', 'CLOSED', 'HANDED_OVER'] as const;
+
+@ApiSchema({ name: 'PosHandinQuery' })
+export class HandinQueryDto {
+  @ApiProperty({ example: '2026-12-08' }) @IsDateOnly() from: string;
+  @ApiProperty({ example: '2026-12-08' }) @IsDateOnly() to: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) tillId?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) cashierUserId?: number;
+}
+
+@ApiSchema({ name: 'PosHandinMonthQuery' })
+export class HandinMonthQueryDto {
+  @ApiProperty({ example: '2026-12' })
+  @IsString()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+  month: string;
+}
+
+@ApiSchema({ name: 'PosHandinAmounts' })
+export class HandinAmountsDto {
+  @ApiProperty({ example: '720024.00' }) CASH: string;
+  @ApiProperty({ example: '2173660.00' }) TRANSFER: string;
+  @ApiProperty({ example: '2694988.00' }) CARD: string;
+  @ApiProperty({ example: '0.00' }) CREDIT: string;
+}
+
+@ApiSchema({ name: 'PosHandinMaybeAmounts' })
+export class HandinMaybeAmountsDto {
+  @ApiProperty({ type: String, nullable: true }) CASH: string | null;
+  @ApiProperty({ type: String, nullable: true }) TRANSFER: string | null;
+  @ApiProperty({ type: String, nullable: true }) CARD: string | null;
+  @ApiProperty({ type: String, nullable: true }) CREDIT: string | null;
+}
+
+@ApiSchema({ name: 'PosHandinMissing' })
+export class HandinMissingDto {
+  @ApiProperty() CASH: number;
+  @ApiProperty() TRANSFER: number;
+  @ApiProperty() CARD: number;
+  @ApiProperty() CREDIT: number;
+}
+
+@ApiSchema({ name: 'PosHandinTotals' })
+export class HandinTotalsDto {
+  @ApiProperty({ type: HandinAmountsDto }) sold: HandinAmountsDto;
+  @ApiProperty({ type: HandinAmountsDto }) handedIn: HandinAmountsDto;
+  @ApiProperty({ type: HandinAmountsDto }) difference: HandinAmountsDto;
+  @ApiProperty() totalDifference: string;
+  @ApiProperty({ type: HandinMissingDto }) missing: HandinMissingDto;
+}
+
+@ApiSchema({ name: 'PosHandinShift' })
+export class HandinShiftDto {
+  @ApiProperty() id: number;
+  @ApiProperty() number: string;
+  @ApiProperty() cashierUserId: number;
+  @ApiProperty({ type: String, nullable: true }) cashierName: string | null;
+  @ApiProperty({ enum: SHIFT_STATES, enumName: 'PosHandinShiftStatus' })
+  status: (typeof SHIFT_STATES)[number];
+  @ApiProperty({ type: String, nullable: true }) cash: string | null;
+  @ApiProperty({ type: String, nullable: true }) variance: string | null;
+  @ApiProperty({ type: String, nullable: true }) handoverNumber: string | null;
+  @ApiProperty({ type: Number, nullable: true }) handoverPaymentId: number | null;
+}
+
+@ApiSchema({ name: 'PosHandinStatement' })
+export class HandinStatementDto {
+  @ApiProperty() id: number;
+  @ApiProperty() statementDate: string;
+}
+
+@ApiSchema({ name: 'PosHandinDay' })
+export class HandinDayDto {
+  @ApiProperty() tillId: number;
+  @ApiProperty() tillCode: string;
+  @ApiProperty() tillName: string;
+  @ApiProperty() day: string;
+  @ApiProperty() salesCount: number;
+  @ApiProperty() salesTotal: string;
+  @ApiProperty({ type: HandinAmountsDto }) sold: HandinAmountsDto;
+  @ApiProperty({ type: HandinAmountsDto }) tillSold: HandinAmountsDto;
+  @ApiProperty({ type: [String], description: "a cashier's filter: the till-day's other cashiers" })
+  sharedWith: string[];
+  @ApiProperty({ type: HandinMaybeAmountsDto }) handedIn: HandinMaybeAmountsDto;
+  @ApiProperty({ type: HandinMaybeAmountsDto }) tillHandedIn: HandinMaybeAmountsDto;
+  @ApiProperty({ type: HandinMaybeAmountsDto }) difference: HandinMaybeAmountsDto;
+  @ApiProperty() cashConfirmed: boolean;
+  @ApiProperty({ type: [HandinShiftDto] }) shifts: HandinShiftDto[];
+  @ApiProperty() transferLines: number;
+  @ApiProperty({ type: String, nullable: true }) transferTyped: string | null;
+  @ApiProperty({ type: String, nullable: true }) transferConfirmedBy: string | null;
+  @ApiProperty({ type: String, nullable: true }) transferConfirmedAt: string | null;
+  @ApiProperty({ type: HandinStatementDto, nullable: true })
+  transferStatement: HandinStatementDto | null;
+  @ApiProperty({ type: Number, nullable: true }) transferMoneyAccountId: number | null;
+  @ApiProperty({ type: String, nullable: true }) cardConfirmedBy: string | null;
+  @ApiProperty({ type: String, nullable: true }) cardConfirmedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) creditConfirmedBy: string | null;
+  @ApiProperty({ type: String, nullable: true }) creditConfirmedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
+}
+
+@ApiSchema({ name: 'PosHandinView' })
+export class HandinViewDto {
+  @ApiProperty({ type: [HandinDayDto] }) days: HandinDayDto[];
+  @ApiProperty({ type: HandinTotalsDto }) totals: HandinTotalsDto;
+}
+
+@ApiSchema({ name: 'PosHandinAmountRequest' })
+export class HandinAmountRequestDto {
+  @ApiProperty() @IsInt() @Min(1) tillId: number;
+  @ApiProperty({ example: '2026-12-08' }) @IsDateOnly() day: string;
+  @ApiProperty({ enum: ['CARD', 'CREDIT', 'TRANSFER'], enumName: 'PosHandinTypedKind' })
+  @IsIn(['CARD', 'CREDIT', 'TRANSFER'])
+  kind: 'CARD' | 'CREDIT' | 'TRANSFER';
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '2694988',
+    description: 'null takes it back',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(MONEY)
+  amount: string | null;
+}
+
+@ApiSchema({ name: 'PosHandinCashRequest' })
+export class HandinCashRequestDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '720024',
+    description: 'Default: counted − float kept',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(MONEY)
+  amount?: string | null;
+}
+
+@ApiSchema({ name: 'PosHandinTillAccount' })
+export class HandinTillAccountDto {
+  @ApiProperty() tillId: number;
+  @ApiProperty() code: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ type: Number, nullable: true }) moneyAccountId: number | null;
+}
+
+@ApiSchema({ name: 'PosHandinTillAccountRequest' })
+export class HandinTillAccountRequestDto {
+  @ApiProperty({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  moneyAccountId: number | null;
+}
+
+@ApiSchema({ name: 'PosHandinMonthTill' })
+export class HandinMonthTillDto {
+  @ApiProperty() tillId: number;
+  @ApiProperty() tillCode: string;
+  @ApiProperty() tillName: string;
+  @ApiProperty() daysWorked: number;
+  @ApiProperty() salesCount: number;
+  @ApiProperty() salesTotal: string;
+  @ApiProperty({ type: HandinTotalsDto }) totals: HandinTotalsDto;
+}
+
+@ApiSchema({ name: 'PosHandinDaily' })
+export class HandinDailyDto {
+  @ApiProperty() day: string;
+  @ApiProperty() tillId: number;
+  @ApiProperty() total: string;
+}
+
+@ApiSchema({ name: 'PosHandinMonthPoint' })
+export class HandinMonthPointDto {
+  @ApiProperty() month: string;
+  @ApiProperty() tillId: number;
+  @ApiProperty() total: string;
+  @ApiProperty() days: number;
+}
+
+@ApiSchema({ name: 'PosHandinCashier' })
+export class HandinCashierDto {
+  @ApiProperty() userId: number;
+  @ApiProperty({ type: String, nullable: true }) name: string | null;
+  @ApiProperty() daysWorked: number;
+  @ApiProperty() shifts: number;
+  @ApiProperty() salesCount: number;
+  @ApiProperty() salesTotal: string;
+  @ApiProperty() variance: string;
+}
+
+@ApiSchema({ name: 'PosHandinMonth' })
+export class HandinMonthDto {
+  @ApiProperty() month: string;
+  @ApiProperty({ type: [HandinMonthTillDto] }) tills: HandinMonthTillDto[];
+  @ApiProperty({ type: HandinTotalsDto }) totals: HandinTotalsDto;
+  @ApiProperty() salesTotal: string;
+  @ApiProperty() salesCount: number;
+  @ApiProperty() daysWorked: number;
+  @ApiProperty({ type: [HandinDailyDto] }) daily: HandinDailyDto[];
+  @ApiProperty({ type: [HandinMonthPointDto] }) months: HandinMonthPointDto[];
+  @ApiProperty({ type: [HandinCashierDto] }) cashiers: HandinCashierDto[];
+  @ApiProperty({ type: [HandinTillAccountDto] }) tillNames: HandinTillAccountDto[];
+}

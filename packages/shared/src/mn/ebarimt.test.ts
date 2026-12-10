@@ -6,6 +6,8 @@ import {
   type EbarimtLineInput,
   type EbarimtReceiptInput,
   posapiJson,
+  refusedBarcodes,
+  relaxRefusedBarcodes,
 } from './ebarimt';
 
 const line = (over: Partial<EbarimtLineInput> = {}): EbarimtLineInput => ({
@@ -108,7 +110,7 @@ describe('the PosAPI 3.0 receipt (ADR-0065)', () => {
     expect(built.inactiveId).toBe('X');
   });
 
-  it('gives a sub-receipt the VAT of its total when the lines’ rounded VATs drift a cent', () => {
+  it('gives a sub-receipt the VAT of its total when the lines’ rounded VATs drift a cent, items unchanged', () => {
     // The real refusal of 2026-12-07: lines summing 18314.54, PosAPI's figure 18314.55.
     const lines = [
       line({ total: '100730.00', vat: '9157.27' }),
@@ -119,9 +121,10 @@ describe('the PosAPI 3.0 receipt (ADR-0065)', () => {
     );
     expect(built.receipts[0]?.totalVAT.toFixed(2)).toBe('18314.55');
     expect(built.totalVAT.toFixed(2)).toBe('18314.55');
-    expect(built.receipts[0]?.items.map((item) => item.totalVAT.toFixed(2)).sort()).toEqual([
+    // Each item keeps the VAT of its own total: PosAPI checks the items too.
+    expect(built.receipts[0]?.items.map((item) => item.totalVAT.toFixed(2))).toEqual([
       '9157.27',
-      '9157.28',
+      '9157.27',
     ]);
     // And one cent too many: 200970 at 10% is 18270.00.
     const over = buildPosapiReceipt(
@@ -162,5 +165,40 @@ describe('the PosAPI 3.0 receipt (ADR-0065)', () => {
     expect(json).toContain('"qty":2');
     expect(json).not.toContain('dec:');
     expect(JSON.parse(json).payments[0].paidAmount).toBe(2600);
+  });
+});
+
+describe('a barcode PosAPI refuses (2026-12-08)', () => {
+  const two = () =>
+    buildPosapiReceipt(
+      receipt({
+        lines: [line({ name: 'Хөц Будаа 1 кг' }), line({ name: 'Кола', barCode: '5449000000996' })],
+        payments: [{ code: 'CASH', amount: '5200' }],
+      }),
+    );
+  const refusal = "'Хөц Будаа 1 кг' бүтээгдэхүүний barCode GS1 нөхцөлийг хангасангүй";
+  const items = (request: ReturnType<typeof two>) => request.receipts.flatMap((r) => r.items);
+
+  it('sends every GS1 barcode as UNDEFINED, keeping the codes and the amounts', () => {
+    const request = two();
+    const relaxed = relaxRefusedBarcodes(request, refusal);
+    expect(items(relaxed!).map((item) => [item.barCode, item.barCodeType])).toEqual([
+      ['4006381333931', 'UNDEFINED'],
+      ['5449000000996', 'UNDEFINED'],
+    ]);
+    expect(relaxed!.totalAmount.toFixed(2)).toBe(request.totalAmount.toFixed(2));
+    expect(refusedBarcodes(request, refusal)).toEqual(['4006381333931']);
+  });
+
+  it('then empties only the named item’s barcode, and gives up when nothing is left', () => {
+    const once = relaxRefusedBarcodes(two(), refusal)!;
+    const twice = relaxRefusedBarcodes(once, "'Хөц Будаа 1 кг' бүтээгдэхүүний barCode буруу")!;
+    expect(items(twice).map((item) => item.barCode)).toEqual(['', '5449000000996']);
+    const thrice = relaxRefusedBarcodes(twice, "'Хөц Будаа 1 кг' бүтээгдэхүүний barCode буруу");
+    expect(thrice).toBeNull();
+  });
+
+  it('leaves a refusal that is not about a barcode alone', () => {
+    expect(relaxRefusedBarcodes(two(), 'totalVAT буруу')).toBeNull();
   });
 });

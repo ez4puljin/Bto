@@ -140,6 +140,7 @@ export class CategoriesService {
       const range = rangeOf(input);
       if (parentId !== null) {
         await this.get(parentId, tx);
+        await this.assertNoProducts(tx, parentId);
         if ((await this.depthOf(tx, parentId)) + 1 > MAX_CATEGORY_DEPTH) {
           throw invalid(
             'parentId',
@@ -301,11 +302,31 @@ export class CategoriesService {
     });
   }
 
+  /**
+   * A category that holds products takes no subcategory (owner 2026-12-10): its products would be
+   * left on a group instead of one of its subgroups. They are moved out first.
+   */
+  private async assertNoProducts(tx: Tx, parentId: number): Promise<void> {
+    const [product] = await tx
+      .select({ id: products.id })
+      .from(products)
+      .where(eq(products.categoryId, parentId))
+      .limit(1);
+    if (product) {
+      throw invalid(
+        'parentId',
+        'holdsProducts',
+        `category ${parentId} holds products: move them before giving it subcategories`,
+      );
+    }
+  }
+
   /** Refuses a move under the category itself or its descendants, or deeper than the limit. */
   private async assertMove(tx: Tx, id: number, parentId: number | null): Promise<void> {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${CATEGORY_TREE_LOCK})`);
     if (parentId === null) return;
     await this.get(parentId, tx);
+    await this.assertNoProducts(tx, parentId);
     const subtree = await this.subtreeIds(id, tx);
     if (subtree.includes(parentId)) {
       throw new AppError('CATEGORY_CYCLE', `category ${parentId} is inside ${id}`, {

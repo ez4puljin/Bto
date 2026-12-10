@@ -22,6 +22,7 @@ import type {
   EdgeHealth,
   EdgeLinkState,
   EdgeTillChoice,
+  EdgeApprovalAskView,
   EdgeApprovalCode,
   EdgeLoginResponse,
   EdgeCartLine,
@@ -55,6 +56,7 @@ import { EdgeConfig } from '../config/edge-env';
 import { EDGE_DB, type EdgeDb } from '../db/edge-db';
 import { edgeState } from '../db/schema';
 import {
+  ApprovalAskDto,
   ApprovalDto,
   CardAttemptDto,
   CardAttemptResultDto,
@@ -94,6 +96,7 @@ import {
   type KioskContext,
   KioskGuard,
 } from '../guards/kiosk.guard';
+import { ApprovalAsksService } from '../services/approval-asks.service';
 import { CardAttemptsService } from '../services/card-attempts.service';
 import { QpayRelayService } from '../services/qpay-relay.service';
 import { CheckoutService } from '../services/checkout.service';
@@ -114,6 +117,15 @@ import { EdgeVoidsService } from '../services/voids.service';
 
 /** The centre counts as reachable when the last call to it worked within this long. */
 const REACHABLE_MS = 120_000;
+
+/**
+ * Whose records a till's lists show (owner 2026-12-08): a cashier only their own sales and card
+ * charges; a supervisor (`pos.till.supervise`: the senior cashier, the admin) the whole till's.
+ */
+const ownOnly = (kiosk: KioskContext): number | null => {
+  const cashier = cashierOf(kiosk);
+  return cashier.supervisor ? null : cashier.userId;
+};
 
 /**
  * What the till's browser calls (ADR-0067; the shapes are in @tugeel/shared/pos): health and
@@ -146,6 +158,7 @@ export class KioskController {
     private readonly photos: CashierPhotosService,
     private readonly cards: CardAttemptsService,
     private readonly qpay: QpayRelayService,
+    private readonly asks: ApprovalAsksService,
   ) {}
 
   /** ADR-0136: whether this edge knows its centre (the kiosk's first screen asks). */
@@ -324,6 +337,53 @@ export class KioskController {
     return this.auth.approvalCode(cashierOf(kiosk));
   }
 
+  /** Owner 2026-12-08: a void asked of the senior cashiers' tills instead of the code. */
+  @Post('approval-asks')
+  @HttpCode(200)
+  askApproval(@Kiosk() kiosk: KioskContext, @Body() body: ApprovalAskDto): EdgeApprovalAskView {
+    return this.asks.create(kiosk.device.tillCode, cashierOf(kiosk), body);
+  }
+
+  /** The senior cashier's till: the other tills' open requests. */
+  @Get('approval-asks/pending')
+  pendingAsks(@Kiosk() kiosk: KioskContext): EdgeApprovalAskView[] {
+    return this.asks.pending(cashierOf(kiosk));
+  }
+
+  /** The asking till follows its request. */
+  @Get('approval-asks/:id')
+  approvalAsk(
+    @Kiosk() kiosk: KioskContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): EdgeApprovalAskView {
+    return this.asks.one(id, kiosk.device.tillCode);
+  }
+
+  @Post('approval-asks/:id/cancel')
+  @HttpCode(200)
+  cancelAsk(@Kiosk() kiosk: KioskContext, @Param('id', ParseUUIDPipe) id: string): { ok: true } {
+    this.asks.cancel(id, kiosk.device.tillCode);
+    return { ok: true };
+  }
+
+  @Post('approval-asks/:id/approve')
+  @HttpCode(200)
+  approveAsk(
+    @Kiosk() kiosk: KioskContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): EdgeApprovalAskView {
+    return this.asks.decide(id, cashierOf(kiosk), true);
+  }
+
+  @Post('approval-asks/:id/decline')
+  @HttpCode(200)
+  declineAsk(
+    @Kiosk() kiosk: KioskContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): EdgeApprovalAskView {
+    return this.asks.decide(id, cashierOf(kiosk), false);
+  }
+
   @Post('shifts/open')
   @HttpCode(200)
   openShift(@Kiosk() kiosk: KioskContext, @Body() body: ShiftOpenDto): Promise<EdgeShiftSummary> {
@@ -442,13 +502,16 @@ export class KioskController {
     return this.cards.finish(kiosk.device.tillCode, cashierOf(kiosk), id, body);
   }
 
-  /** This till's card charges and settlements of a day, newest first («Картын гүйлгээ»). */
+  /**
+   * This till's card charges and settlements of a day, newest first («Картын гүйлгээ»): a cashier
+   * sees only their own, a supervisor the whole till's (owner 2026-12-08).
+   */
   @Get('card-attempts')
   cardsOfDay(
     @Kiosk() kiosk: KioskContext,
     @Query() query: DayQueryDto,
   ): Promise<EdgeCardAttempt[]> {
-    return this.cards.ofDay(kiosk.device.tillCode, query.day);
+    return this.cards.ofDay(kiosk.device.tillCode, query.day, ownOnly(kiosk));
   }
 
   /** What the terminal answered when asked about a charge's reference (`getLastTransaction`). */
@@ -513,10 +576,13 @@ export class KioskController {
     return { ok: true };
   }
 
-  /** ADR-0111: this till's sales and returns of a day, newest first. */
+  /**
+   * ADR-0111: this till's sales and returns of a day, newest first: a cashier sees only their
+   * own, a supervisor the whole till's (owner 2026-12-08).
+   */
   @Get('sales')
   sales(@Kiosk() kiosk: KioskContext, @Query() query: DayQueryDto): Promise<EdgeSaleListItem[]> {
-    return this.records.sales(kiosk.device.tillCode, query.day, query.q);
+    return this.records.sales(kiosk.device.tillCode, query.day, query.q, ownOnly(kiosk));
   }
 
   /** ADR-0111: this till's day summary: money by payment type, the banknotes counted last. */

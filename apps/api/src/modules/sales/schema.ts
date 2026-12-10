@@ -6,6 +6,7 @@ import {
   DOCUMENT_TEMPLATE_KINDS,
   DOCUMENT_TEMPLATE_LIMITS,
   type DocumentLayout,
+  EBARIMT_BUYERS,
   FINISHED_STATUSES,
   FULFILMENTS,
   ORDER_CHANNELS,
@@ -42,7 +43,7 @@ import {
 import { coordinate, factor, jsonValue, money, qty } from '../../common/db/types';
 import { productUnits, products } from '../catalog/schema';
 import { branches, customerUsers, roles, users, warehouses } from '../identity/schema';
-import { bins } from '../inventory/schema';
+import { bins, transfers } from '../inventory/schema';
 import { customerAddresses, customers } from '../partners/schema';
 
 // The tables owned by the sales module (docs/modules/sales.md, ADR-0055, ADR-0056, ADR-0057).
@@ -265,9 +266,11 @@ export const salesOrderLines = pgTable(
       'sales_order_lines_split',
       sql`${t.qtyApproved} >= 0 AND ${t.qtyBackordered} >= 0 AND ${t.qtyApproved} + ${t.qtyBackordered} <= ${t.qtyBase}`,
     ),
+    // More may be picked than ordered (owner 2026-12-07, migration 0162).
+    // More may be delivered than picked: a transfer correction raises it (ADR-0314, migration 0177).
     check(
       'sales_order_lines_picked',
-      sql`(${t.qtyPicked} IS NULL OR (${t.qtyPicked} >= 0 AND ${t.qtyPicked} <= ${t.qtyBase})) AND (${t.qtyDelivered} IS NULL OR (${t.qtyPicked} IS NOT NULL AND ${t.qtyDelivered} >= 0 AND ${t.qtyDelivered} <= ${t.qtyPicked}))`,
+      sql`(${t.qtyPicked} IS NULL OR ${t.qtyPicked} >= 0) AND (${t.qtyDelivered} IS NULL OR (${t.qtyPicked} IS NOT NULL AND ${t.qtyDelivered} >= 0))`,
     ),
     check(
       'sales_order_lines_totals',
@@ -703,6 +706,8 @@ export const salesStages = pgTable(
     printDeliveryNote: boolean('print_delivery_note').notNull().default(false),
     /** ADR-0185: a sale on this SALE stage prepares the invoice's e-Barimt receipt; the owner ticks it. */
     ebarimt: boolean('ebarimt').notNull().default(false),
+    /** ADR-0302: whose receipt the stage issues — the customer's, a citizen's or an organisation's. */
+    ebarimtBuyer: text('ebarimt_buyer', { enum: EBARIMT_BUYERS }).notNull().default('CUSTOMER'),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -717,6 +722,7 @@ export const salesStages = pgTable(
     check('sales_stages_position', sql`${t.position} >= 0`),
     check('sales_stages_action', inList(t.action, STAGE_ACTIONS)),
     check('sales_stages_ebarimt', sql`NOT ${t.ebarimt} OR ${t.action} = 'SALE'`),
+    check('sales_stages_ebarimt_buyer', inList(t.ebarimtBuyer, EBARIMT_BUYERS)),
     check('sales_stages_card_sort', inList(t.cardSort, CARD_SORTS)),
   ],
 );
@@ -909,5 +915,62 @@ export const repVisits = pgTable(
     index('rep_visits_customer_idx').on(t.customerId, t.visitedOn),
     check('rep_visits_result', inList(t.result, VISIT_RESULTS)),
     check('rep_visits_note', sql`${t.note} IS NULL OR char_length(${t.note}) BETWEEN 1 AND 500`),
+  ],
+);
+
+/**
+ * A correction of a transfer order's moved quantities (ADR-0314): the order's push from one source
+ * warehouse (`transfer_id`) is never changed; what was moved too much goes back in a push of its
+ * own (`return_transfer_id`, the store to the source) and what was moved too little follows in
+ * another (`extra_transfer_id`). Written once, never changed or removed.
+ */
+export const salesTransferCorrections = pgTable(
+  'sales_transfer_corrections',
+  {
+    id: id(),
+    orderId: ref('order_id')
+      .notNull()
+      .references(() => salesOrders.id),
+    transferId: ref('transfer_id')
+      .notNull()
+      .references(() => transfers.id),
+    returnTransferId: ref('return_transfer_id').references(() => transfers.id),
+    extraTransferId: ref('extra_transfer_id').references(() => transfers.id),
+    note: text('note').notNull(),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('sales_transfer_corrections_order_idx').on(t.orderId, t.id),
+    index('sales_transfer_corrections_transfer_idx').on(t.transferId),
+    check('sales_transfer_corrections_note', sql`char_length(${t.note}) BETWEEN 1 AND 300`),
+    check(
+      'sales_transfer_corrections_moves',
+      sql`${t.returnTransferId} IS NOT NULL OR ${t.extraTransferId} IS NOT NULL`,
+    ),
+  ],
+);
+
+/** A product of a correction, in base units: what the transfer held before and holds after. */
+export const salesTransferCorrectionLines = pgTable(
+  'sales_transfer_correction_lines',
+  {
+    id: id(),
+    correctionId: ref('correction_id')
+      .notNull()
+      .references(() => salesTransferCorrections.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    qtyBefore: qty('qty_before').notNull(),
+    qtyAfter: qty('qty_after').notNull(),
+  },
+  (t) => [
+    unique('sales_transfer_correction_lines_key').on(t.correctionId, t.productId),
+    index('sales_transfer_correction_lines_product_idx').on(t.productId),
+    check(
+      'sales_transfer_correction_lines_qty',
+      sql`${t.qtyBefore} >= 0 AND ${t.qtyAfter} >= 0 AND ${t.qtyBefore} <> ${t.qtyAfter}`,
+    ),
   ],
 );

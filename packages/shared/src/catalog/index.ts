@@ -274,6 +274,34 @@ export interface CategoryNode<T extends CategoryLike> {
 
 export const CATEGORY_PATH_SEPARATOR = ' / ';
 
+/** A group's catch-all subcategory: where a product filed under the group's own name goes. */
+export const UNFILED_CATEGORY_NAME = 'Ангилаагүй';
+
+/** The categories that have subcategories: these hold no products of their own. */
+export function parentCategoryIds(categories: readonly { parentId: number | null }[]): Set<number> {
+  const ids = new Set<number>();
+  for (const category of categories) {
+    if (category.parentId !== null) ids.add(category.parentId);
+  }
+  return ids;
+}
+
+/**
+ * The category a product may be filed under when something other than a person chose `id` (an
+ * import from another system, a model's proposal): a category with subcategories holds no
+ * products (owner 2026-12-10), so `id` itself when it has none, else its one catch-all
+ * subcategory «Ангилаагүй» when that has none either, else null (a person chooses).
+ */
+export function productCategoryOf(categories: readonly CategoryLike[], id: number): number | null {
+  const parents = parentCategoryIds(categories);
+  if (!parents.has(id)) return categories.some((one) => one.id === id) ? id : null;
+  const unfiled = categories.filter(
+    (one) => one.parentId === id && one.name.trim() === UNFILED_CATEGORY_NAME,
+  );
+  const [only] = unfiled;
+  return unfiled.length === 1 && only && !parents.has(only.id) ? only.id : null;
+}
+
 /** Categories depth-first, siblings by name, each with its depth and full path. */
 export function categoryTree<T extends CategoryLike>(categories: readonly T[]): CategoryNode<T>[] {
   const children = new Map<number | null, T[]>();

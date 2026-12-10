@@ -40,6 +40,8 @@ const TONES: Record<EdgeCardAttempt['status'], string> = {
  */
 export function CardHistoryDialog(props: {
   open: boolean;
+  /** A supervisor sees the whole till's; a cashier only their own (owner 2026-12-08). */
+  wholeTill: boolean;
   onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {
@@ -49,7 +51,9 @@ export function CardHistoryDialog(props: {
       <DialogContent size="lg" guard={false} onCloseAutoFocus={props.onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{t('posKiosk.cards.title')}</DialogTitle>
-          <DialogDescription>{t('posKiosk.cards.description')}</DialogDescription>
+          <DialogDescription>
+            {t(props.wholeTill ? 'posKiosk.cards.description' : 'posKiosk.cards.descriptionOwn')}
+          </DialogDescription>
         </DialogHeader>
         {props.open ? <CardHistoryPanel /> : null}
       </DialogContent>

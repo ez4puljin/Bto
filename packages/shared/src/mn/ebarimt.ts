@@ -211,13 +211,13 @@ export function buildPosapiReceipt(input: EbarimtReceiptInput): PosapiReceiptReq
         totalAmount: total,
       };
     });
-    if (taxType === 'VAT_ABLE') settleVat(items);
+    const itemsVat = sum(items.map((item) => item.totalVAT));
     receipts.push({
       totalAmount: sum(items.map((item) => item.totalAmount)),
       taxType,
       merchantTin: input.merchantTin,
       customerTin,
-      totalVAT: sum(items.map((item) => item.totalVAT)),
+      totalVAT: taxType === 'VAT_ABLE' ? subReceiptVat(items, itemsVat) : itemsVat,
       totalCityTax: sum(items.map((item) => item.totalCityTax)),
       items,
     });
@@ -255,26 +255,21 @@ export function buildPosapiReceipt(input: EbarimtReceiptInput): PosapiReceiptReq
 /**
  * PosAPI checks a VAT_ABLE sub-receipt's VAT against its own figure from the sub-receipt's total
  * (2026-12-07 on the real PosAPI 3.2: «дэд баримтын НӨАТ-г 10%-р тооцоолоогүй байна. Шалгуур дүн:
- * 18314.55» for lines whose rounded VATs summed to 18314.54) and refuses a cent apart. The lines'
- * VATs are each rounded, so their sum may drift a cent per few lines: the sub-receipt takes the
- * VAT of its total, at the rate its own lines carry (never a rate written here), and the cents of
- * difference go onto the line with the most VAT. A difference larger than rounding is left alone.
+ * 18314.55» for lines whose rounded VATs summed to 18314.54) and refuses a cent apart; it checks
+ * each item's VAT against the item's own total as well, so the items keep theirs. The sub-receipt
+ * says the VAT of its total, at the rate its own lines carry (never a rate written here); a
+ * difference larger than rounding (a cent a line) leaves the lines' sum as it was.
  */
-function settleVat(items: PosapiItem[]): void {
+function subReceiptVat(items: readonly PosapiItem[], vat: Decimal): Decimal {
   const total = sum(items.map((item) => item.totalAmount));
-  const vat = sum(items.map((item) => item.totalVAT));
   const cityTax = sum(items.map((item) => item.totalCityTax));
   const net = total.minus(vat).minus(cityTax);
-  if (!vat.gt(0) || !net.gt(0)) return;
+  if (!vat.gt(0) || !net.gt(0)) return vat;
   const vatRate = vat.times(100).div(net).toDecimalPlaces(0);
   const cityRate = cityTax.times(100).div(net).toDecimalPlaces(0);
-  const divisor = new Decimal(100).plus(vatRate).plus(cityRate);
-  const expected = toMoney(total.times(vatRate).div(divisor));
-  const difference = expected.minus(vat);
-  if (difference.isZero() || difference.abs().gt(new Decimal('0.01').times(items.length))) return;
-  const largest = items.reduce((best, item) => (item.totalVAT.gt(best.totalVAT) ? item : best));
-  if (largest.totalVAT.plus(difference).lt(0)) return;
-  largest.totalVAT = largest.totalVAT.plus(difference);
+  const expected = toMoney(total.times(vatRate).div(new Decimal(100).plus(vatRate).plus(cityRate)));
+  const difference = expected.minus(vat).abs();
+  return difference.gt(new Decimal('0.01').times(items.length)) ? vat : expected;
 }
 
 function sum(values: readonly Decimal[]): Decimal {
@@ -296,4 +291,64 @@ export function posapiJson(value: unknown): string {
       return isDecimal(raw) ? `${DECIMAL_MARK}${raw.toFixed()}` : item;
     },
   ).replace(DECIMAL_LITERAL, '$1');
+}
+
+/**
+ * PosAPI's refusal of an item's barcode (2026-12-08, К1: «'Хөц Будаа 1 кг' бүтээгдэхүүний barCode
+ * GS1 нөхцөлийг хангасангүй»): PosAPI checks a GS1 (or ISBN) barcode against its own rules, which
+ * a valid GTIN does not always meet. A refusal makes no receipt, so the same receipt goes again.
+ */
+export function isBarcodeRefusal(message: string): boolean {
+  return /bar\s*code/i.test(message);
+}
+
+/** The item names PosAPI quotes in a refusal ('…' or «…»). */
+function quotedNames(message: string): Set<string> {
+  const names = new Set<string>();
+  for (const match of message.matchAll(/['‘’"«]([^'‘’"«»]+)['‘’"»]/g)) {
+    const name = match[1]?.trim();
+    if (name) names.add(name);
+  }
+  return names;
+}
+
+/**
+ * The same receipt with the barcodes PosAPI refused relaxed (owner 2026-12-08: the GS1 refusal must
+ * never stop a receipt again): first every GS1 or ISBN barcode goes as UNDEFINED (the code is kept);
+ * when none is typed any more, the refused items' barcodes go empty, as for a unit without one
+ * (all of them when PosAPI named none we can find). Null when nothing is left to relax, or when the
+ * refusal is not about a barcode. Amounts never change.
+ */
+export function relaxRefusedBarcodes(
+  request: PosapiReceiptRequest,
+  message: string,
+): PosapiReceiptRequest | null {
+  if (!isBarcodeRefusal(message)) return null;
+  const items = request.receipts.flatMap((receipt) => receipt.items);
+  const typed = items.some((item) => item.barCodeType !== 'UNDEFINED');
+  const names = quotedNames(message);
+  const named = items.some((item) => names.has(item.name.trim()));
+  const relax = (item: PosapiItem): PosapiItem => {
+    if (typed)
+      return item.barCodeType === 'UNDEFINED' ? item : { ...item, barCodeType: 'UNDEFINED' };
+    if (!item.barCode || (named && !names.has(item.name.trim()))) return item;
+    return { ...item, barCode: '', barCodeType: 'UNDEFINED' };
+  };
+  const changed = items.some((item) => relax(item) !== item);
+  if (!changed) return null;
+  return {
+    ...request,
+    receipts: request.receipts.map((receipt) => ({ ...receipt, items: receipt.items.map(relax) })),
+  };
+}
+
+/** The barcodes of the items a barcode refusal names (all typed ones when it names none we have). */
+export function refusedBarcodes(request: PosapiReceiptRequest, message: string): string[] {
+  if (!isBarcodeRefusal(message)) return [];
+  const items = request.receipts.flatMap((receipt) => receipt.items).filter((item) => item.barCode);
+  const names = quotedNames(message);
+  const named = items.filter((item) => names.has(item.name.trim()));
+  const chosen =
+    named.length > 0 ? named : items.filter((item) => item.barCodeType !== 'UNDEFINED');
+  return [...new Set(chosen.map((item) => item.barCode))];
 }

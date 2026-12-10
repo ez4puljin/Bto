@@ -185,7 +185,8 @@ describe('prices the way Erxes counted them (ADR-0207)', () => {
       retailRounding: 'DOWN_10',
     });
     const prices = perBasePrices(d(3340), main);
-    expect(prices.loose.toFixed()).toBe('3350');
+    // No loose markup: a loose piece costs the warehouse price, UP_50 does not lift it.
+    expect(prices.loose.toFixed()).toBe('3340');
     expect(prices.retail.toFixed()).toBe('3700');
     expect(prices.retailBulk?.toFixed()).toBe('3620');
     // «Архи»: +10 % up to 10₮, from 2 pieces 9 % off, down to 10₮.
@@ -198,6 +199,16 @@ describe('prices the way Erxes counted them (ADR-0207)', () => {
     });
     expect(both.retail.toFixed()).toBe('3250');
     expect(both.retailBulk?.toFixed()).toBe('2950');
+  });
+
+  it('prices a loose piece at the warehouse price when the loose markup is 0', () => {
+    // Hi Sun gas, 28 in a box at 3,060₮ a piece (the owner, 2026-12-09): one piece is 3,060₮.
+    const main = profile({ looseMarkupPct: d(0), rounding: 'UP_50' });
+    expect(perBasePrices(d(3060), main).loose.toFixed()).toBe('3060');
+    expect(perBasePrices(d(3060), { ...main, rounding: 'UP_100' }).loose.toFixed()).toBe('3060');
+    expect(perBasePrices(d('3060.40'), main).loose.toFixed()).toBe('3060');
+    // A markup still rounds as the profile says.
+    expect(perBasePrices(d(3060), { ...main, looseMarkupPct: d(1) }).loose.toFixed()).toBe('3100');
   });
 
   it('adds a whole amount after the percentage', () => {

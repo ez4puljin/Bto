@@ -15,6 +15,7 @@ import {
 } from './auth.constants';
 import { AuthController } from './controllers/auth.controller';
 import { CustomerAuthController } from './controllers/customer-auth.controller';
+import { CustomerWebAuthController } from './controllers/customer-web-auth.controller';
 import { MobileAuthController } from './controllers/mobile-auth.controller';
 import { FilesController } from './controllers/files.controller';
 import { AuditController, OrgController, SettingsController } from './controllers/org.controller';
@@ -130,6 +131,7 @@ export class IdentityBootstrap implements OnApplicationBootstrap {
   controllers: [
     AuthController,
     CustomerAuthController,
+    CustomerWebAuthController,
     MobileAuthController,
     UsersController,
     RolesController,

@@ -14,6 +14,7 @@ import {
   SuppliersController,
 } from './controllers/suppliers.controller';
 import { SupplierCategoriesController } from './controllers/supplier-categories.controller';
+import { PartnerLinksService } from './services/partner-links.service';
 import { PartnerSegmentsService } from './services/partner-segments.service';
 import { CustomerContactsService, SupplierContactsService } from './services/contacts.service';
 import { CustomerAddressesService } from './services/customer-addresses.service';
@@ -23,6 +24,7 @@ import {
   CustomerAccountGateService,
   CustomerAppAccountsService,
 } from './services/customer-app-accounts.service';
+import { CustomerHistoryService } from './services/customer-history.service';
 import { CustomersService } from './services/customers.service';
 import { ProductSuppliersService } from './services/product-suppliers.service';
 import { SuppliersService } from './services/suppliers.service';
@@ -34,7 +36,9 @@ const CORE_SERVICES = [
   CustomerCategoriesService,
   SupplierCategoriesService,
   CustomerContactsService,
+  CustomerHistoryService,
   CustomersService,
+  PartnerLinksService,
   PartnerSegmentsService,
   ProductSuppliersService,
   SupplierContactsService,

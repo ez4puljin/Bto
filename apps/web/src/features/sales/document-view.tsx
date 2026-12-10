@@ -60,7 +60,8 @@ export type DocumentOrder = Pick<
     | 'qtyBase'
   > &
     Partial<Pick<SalesOrderLine, 'freeQtyBase'>> & {
-      parts: Pick<SalesOrderLine['parts'][number], 'qty' | 'uomName' | 'unitPrice' | 'total'>[];
+      parts: (Pick<SalesOrderLine['parts'][number], 'qty' | 'uomName' | 'unitPrice' | 'total'> &
+        Partial<Pick<SalesOrderLine['parts'][number], 'qtyBase'>>)[];
     })[];
 };
 
@@ -104,6 +105,8 @@ const NUMERIC: readonly DocumentColumn[] = [
 
 interface Context {
   kind: DocumentTemplateKind;
+  /** Printed again from the prepared quantities (ADR-0313): the heading says so. */
+  reprint?: boolean;
   order: DocumentOrder;
   narrow: boolean;
   company: DocumentCompany;
@@ -121,6 +124,7 @@ interface Context {
  */
 export function DocumentView(props: {
   kind: DocumentTemplateKind;
+  reprint?: boolean;
   order: DocumentOrder;
   layout: DocumentLayout | null;
   narrow: boolean;
@@ -281,7 +285,10 @@ function Heading({
   const { t } = useTranslation();
   const { order, narrow, company, kind } = context;
   const title = block.title ?? t(`sales.printKinds.${kind}`);
-  const number = order.number ?? t('sales.order.draftNo', { id: order.id });
+  const number = [
+    order.number ?? t('sales.order.draftNo', { id: order.id }),
+    ...(context.reprint ? [t('sales.print.reprintMark')] : []),
+  ].join(' · ');
   const tin = block.showTin
     ? [
         company.tin ? t('sales.documentTemplates.tin', { tin: company.tin }) : null,
@@ -384,6 +391,27 @@ function OrderInfo({
 }
 
 type Line = DocumentOrder['lines'][number];
+type Part = Line['parts'][number];
+
+/**
+ * A delivery note's priced parts in the base unit (owner 2026-12-08: a line ordered and picked in
+ * boxes prints in pieces on the final sales document): the base quantity and the price of one
+ * base unit (2 decimals), the part's total unchanged. A part already in the base unit, or one
+ * whose base quantity is unknown, stays as it is.
+ */
+function partsInBase(line: Line): Part[] {
+  return line.parts.map((part) => {
+    if (part.qtyBase === undefined || new Decimal(part.qtyBase).eq(part.qty)) return part;
+    const base = new Decimal(part.qtyBase);
+    if (base.lte(0)) return part;
+    return {
+      ...part,
+      qty: part.qtyBase,
+      uomName: line.baseUnitName,
+      unitPrice: new Decimal(part.unitPrice).mul(part.qty).div(base).toDecimalPlaces(2).toFixed(2),
+    };
+  });
+}
 
 /** The lines: the chosen columns in their order; a pick list in sections per warehouse. */
 function Lines({
@@ -414,31 +442,32 @@ function Lines({
       case 'PRODUCT':
         return line.productName;
       case 'QTY':
-        return kind === 'DELIVERY_NOTE' && line.parts.length > 0
-          ? line.parts.map((part, index) => (
+        if (kind !== 'DELIVERY_NOTE') return qty(line.qty, line.unitName);
+        return line.parts.length > 0
+          ? partsInBase(line).map((part, index) => (
               <span key={index} className="block">
                 {qty(part.qty, part.uomName)}
               </span>
             ))
-          : qty(line.qty, line.unitName);
+          : qty(line.qtyBase, line.baseUnitName);
       case 'BASE_QTY': {
-        // An N+M line says its split where the whole line is reserved (ADR-0217).
+        // The ordered quantity, reserved whole (ADR-0316); an N+M line says its split (ADR-0217).
         const split = bonusSplitOf(line);
-        return split && new Decimal(line.qtyApproved).eq(line.qtyBase)
+        return split
           ? t('sales.order.qtyBonus', {
               qty: plainDecimal(line.qtyBase),
               unit: line.baseUnitName,
               main: plainDecimal(split.main),
               free: plainDecimal(split.free),
             })
-          : qty(line.qtyApproved, line.baseUnitName);
+          : qty(line.qtyBase, line.baseUnitName);
       }
       case 'BIN':
         return line.pickBinCode ?? '';
       case 'PICKED':
         return line.qtyPicked === null ? '☐ ______' : plainDecimal(line.qtyPicked);
       case 'UNIT_PRICE':
-        return line.parts.map((part, index) => (
+        return (kind === 'DELIVERY_NOTE' ? partsInBase(line) : line.parts).map((part, index) => (
           <span key={index} className="block">
             {money(part.unitPrice)}
           </span>
@@ -499,11 +528,11 @@ function Lines({
                   </p>
                   {priced
                     ? (line.parts.length > 0
-                        ? line.parts
+                        ? partsInBase(line)
                         : [
                             {
-                              qty: line.qty,
-                              uomName: line.unitName,
+                              qty: line.qtyBase,
+                              uomName: line.baseUnitName,
                               unitPrice: null,
                               total: line.total,
                             },

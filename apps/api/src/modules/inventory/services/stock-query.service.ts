@@ -288,6 +288,40 @@ export class StockQueryService {
       .for('update');
   }
 
+  /**
+   * What is free to sell of these products in one warehouse, inside the caller's transaction:
+   * sellable on hand less reserved, lots summed, and possibly negative (a posting that took more
+   * than was free leaves it below zero). Products without a row are free 0.
+   */
+  async freeInTx(
+    tx: Tx,
+    warehouseId: number,
+    productIds: readonly number[],
+  ): Promise<Map<number, Decimal>> {
+    const result = new Map<number, Decimal>(productIds.map((id) => [id, ZERO]));
+    if (productIds.length === 0) return result;
+    const rows = await tx
+      .select({
+        productId: warehouseStock.productId,
+        sellable: warehouseStock.sellableOnHand,
+        reserved: warehouseStock.reserved,
+      })
+      .from(warehouseStock)
+      .where(
+        and(
+          eq(warehouseStock.warehouseId, warehouseId),
+          idIn(warehouseStock.productId, productIds),
+        ),
+      );
+    for (const row of rows) {
+      result.set(
+        row.productId,
+        (result.get(row.productId) ?? ZERO).plus(row.sellable).minus(row.reserved),
+      );
+    }
+    return result;
+  }
+
   async ofBin(binId: number): Promise<BinContent> {
     const bin = await this.bins.get(binId);
     const rows = await this.db
@@ -709,6 +743,26 @@ export class StockQueryService {
        ${counted}
        GROUP BY ws.product_id
       HAVING sum(ws.sellable_on_hand) - sum(ws.reserved) > 0
+       ORDER BY ws.product_id`);
+    return result.rows.map((row) => Number.parseInt(row.product_id, 10));
+  }
+
+  /**
+   * The products holding stock (on hand above zero, lots summed) in any of these warehouses,
+   * ascending: what a hall's seller already has on the floor (the rep shop's «own location»
+   * filter, owner 2026-12-10). No warehouse holds nothing.
+   */
+  async productIdsHeldIn(
+    warehouseIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<number[]> {
+    if (warehouseIds.length === 0) return [];
+    const result = await executor.execute<{ product_id: string }>(sql`
+      SELECT ws.product_id::text AS product_id
+        FROM warehouse_stock ws
+       WHERE ${idIn(sql`ws.warehouse_id`, warehouseIds)}
+       GROUP BY ws.product_id
+      HAVING sum(ws.on_hand) > 0
        ORDER BY ws.product_id`);
     return result.rows.map((row) => Number.parseInt(row.product_id, 10));
   }

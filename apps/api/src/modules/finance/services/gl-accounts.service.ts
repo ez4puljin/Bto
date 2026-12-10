@@ -165,6 +165,14 @@ export class GlAccountsService {
     return { ...account, role };
   }
 
+  /**
+   * ADR-0300: whether the role's account is kept by party (a receivable or payable account, the
+   * owner's 120104 / 120105): its lines need a party, which the façade cannot post.
+   */
+  async roleIsByParty(role: GlRole, executor: Db | Tx = this.db): Promise<boolean> {
+    return (await this.byRole(role, executor)).journal === 'RECEIVABLE_PAYABLE';
+  }
+
   async create(ctx: AuthContext, input: GlAccountInput): Promise<GlAccount> {
     const code = input.code.trim();
     const name = input.name.trim();

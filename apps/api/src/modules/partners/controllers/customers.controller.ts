@@ -20,7 +20,7 @@ import {
   Idempotent,
   RequirePermission,
 } from '../../identity';
-import { ContactDto, ContactRequestDto, NextCodeDto } from '../dto/common.dto';
+import { ContactDto, ContactRequestDto, NextCodeDto, PartnerIdDto } from '../dto/common.dto';
 import {
   AddressDto,
   AddressRequestDto,
@@ -28,6 +28,7 @@ import {
   CreateCustomerDto,
   CreditDto,
   CustomerDetailDto,
+  CustomerHistoryPageDto,
   CustomerListQueryDto,
   CustomerLookupDto,
   CustomerLookupQueryDto,
@@ -35,6 +36,9 @@ import {
   NextCustomerCodeQueryDto,
   UpdateCustomerDto,
 } from '../dto/customers.dto';
+import { PageQueryDto } from '../../../common/pagination/page';
+import { CustomerHistoryService } from '../services/customer-history.service';
+import { PartnerLinksService } from '../services/partner-links.service';
 import { PartnerSegmentsService } from '../services/partner-segments.service';
 import { CustomerContactsService } from '../services/contacts.service';
 import { CustomerAddressesService } from '../services/customer-addresses.service';
@@ -59,6 +63,8 @@ export class CustomersController {
     private readonly addresses: CustomerAddressesService,
     private readonly contacts: CustomerContactsService,
     private readonly segments: PartnerSegmentsService,
+    private readonly history: CustomerHistoryService,
+    private readonly partnerLinks: PartnerLinksService,
   ) {}
 
   @Get()
@@ -100,6 +106,31 @@ export class CustomersController {
     return toCustomerDetailDto(await this.customers.get(id));
   }
 
+  /** Who changed what on a customer, newest first (owner 2026-12-08, «Өөрчлөлтийн түүх»). */
+  @Get(':id/history')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: CustomerHistoryPageDto })
+  async customerHistory(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: PageQueryDto,
+  ): Promise<CustomerHistoryPageDto> {
+    const page = await this.history.list(id, query);
+    return {
+      data: page.data.map((row) => ({
+        id: row.id,
+        occurredAt: row.occurredAt.toISOString(),
+        actorName: row.actorName,
+        actorUsername: row.actorUsername,
+        actorLabel: row.actorLabel,
+        action: row.action,
+        entity: row.entity,
+        before: row.before ?? null,
+        after: row.after ?? null,
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
   /** Idempotent: the server allocates the code when it is omitted, so a retry must not add a twin. */
   @Post()
   @RequirePermission(MANAGE)
@@ -126,6 +157,21 @@ export class CustomersController {
     @Body() body: UpdateCustomerDto,
   ): Promise<CustomerDetailDto> {
     return toCustomerDetailDto(await this.customers.update(ctx, id, body));
+  }
+
+  /**
+   * «Нийлүүлэгч болгох» (ADR-0306): the customer becomes a supplier under its code and stays as
+   * its buying side; returns the supplier's id. The accountant's.
+   */
+  @Post(':id/to-supplier')
+  @HttpCode(200)
+  @RequirePermission(CREDIT)
+  @ApiOkResponse({ type: PartnerIdDto })
+  async toSupplier(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<PartnerIdDto> {
+    return { id: await this.partnerLinks.toSupplier(ctx, id) };
   }
 
   /** Credit limit, settlement group and hold: the accountant's (partners.credit.manage). */

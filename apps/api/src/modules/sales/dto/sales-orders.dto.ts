@@ -148,11 +148,22 @@ export class SalesOrderPartyRequestDto {
   expectedUpdatedAt: string;
   @ApiProperty() @IsInt() @Min(1) customerId: number;
   @ApiProperty({ enum: PAYMENT_METHODS }) @IsIn(PAYMENT_METHODS) paymentMethod: PaymentMethod;
+  @ApiPropertyOptional({ enum: FULFILMENTS, description: 'Unchanged when absent' })
+  @IsOptional()
+  @IsIn(FULFILMENTS)
+  fulfilment?: Fulfilment;
+  @ApiPropertyOptional({
+    format: 'date',
+    description: 'The delivery day, a past one too; unchanged when absent',
+  })
+  @IsOptional()
+  @IsString()
+  deliveryDate?: string;
   @ApiPropertyOptional({
     type: Number,
     nullable: true,
     description:
-      "One of the new customer's addresses; required for a delivery when the customer changes",
+      "One of the customer's addresses; required when a delivery changes customer or a pickup becomes a delivery",
   })
   @IsOptional()
   @IsInt()
@@ -373,6 +384,33 @@ export class SalesOrderMoveRequestDto {
   @IsString()
   @MaxLength(ORDER_LIMITS.maxCancelReason)
   reason?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      "ADR-0302: for a stage issuing an organisation's VAT receipt, the buyer's register number (7 digits, a citizen's 2 letters and 8 digits, or the TIN)",
+  })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(20)
+  ebarimtBuyerNo?: string | null;
+}
+
+@ApiSchema({ name: 'SalesEbarimtBuyerQuery' })
+export class SalesEbarimtBuyerQueryDto {
+  @ApiProperty({ description: 'A register number or a TIN' })
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(20)
+  no: string;
+}
+
+@ApiSchema({ name: 'SalesEbarimtBuyer' })
+export class SalesEbarimtBuyerDto {
+  @ApiProperty() tin: string;
+  @ApiProperty() name: string;
+  @ApiProperty() vatPayer: boolean;
 }
 
 @ApiSchema({ name: 'SalesOrderPickLineRequest' })
@@ -382,7 +420,12 @@ export class SalesOrderPickLineRequestDto {
   @IsString()
   @Matches(QTY)
   qty: string;
-  @ApiProperty({ description: 'The shelf picked from' }) @IsInt() @Min(1) binId: number;
+  @ApiProperty({
+    description: 'The shelf picked from; 0 when nothing was picked (no stock, no shelf)',
+  })
+  @IsInt()
+  @Min(0)
+  binId: number;
 }
 
 @ApiSchema({ name: 'SalesOrderPickRequest' })
@@ -468,7 +511,8 @@ export class SalesOrderFieldChangeDto {
 
 @ApiSchema({ name: 'SalesOrderLineChange' })
 export class SalesOrderLineChangeDto {
-  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED'] }) kind: 'ADDED' | 'REMOVED' | 'CHANGED';
+  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED', 'PICKED', 'UNPICKED'] }) kind:
+    'ADDED' | 'REMOVED' | 'CHANGED' | 'PICKED' | 'UNPICKED';
   @ApiProperty() productName: string;
   @ApiProperty() unitName: string;
   @ApiProperty() warehouseId: number;

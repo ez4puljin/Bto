@@ -15,9 +15,12 @@ export interface OrderFieldChange {
   after: string | null;
 }
 
-/** A line added, removed or changed, kept by product unit and warehouse. */
+/**
+ * A line added, removed or changed, kept by product unit and warehouse; or a picked count
+ * confirmed (PICKED: ordered → picked) or taken back (UNPICKED: the count before), base units.
+ */
 export interface OrderLineChange {
-  kind: 'ADDED' | 'REMOVED' | 'CHANGED';
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'PICKED' | 'UNPICKED';
   productName: string;
   unitName: string;
   warehouseId: number;

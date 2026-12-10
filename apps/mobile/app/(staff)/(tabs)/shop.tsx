@@ -80,6 +80,8 @@ export default function ShopScreen() {
   const [sheet, setSheet] = useState<'closed' | 'sort' | 'filters' | 'suppliers'>('closed');
   const q = useDebounced(text.trim(), 350);
   const shown = filters ?? EMPTY_FILTERS;
+  // «Заалд дууссан» is a hall seller's: only who has an own location sees its chip.
+  const hasOwn = (context.data?.ownStores ?? []).length > 0;
   // The list waits for the stored filters and for a link's categories (`?categoryIds=`) to be
   // applied, so its first page is asked once, with them.
   const linkPending = shopRouteParams(params).categoryIds !== null;
@@ -205,6 +207,17 @@ export default function ShopScreen() {
         ) : (
           <Chip label={t('mobile.filter.bonus')} onPress={() => set({ bonus: true })} />
         )}
+        {shown.ownOut ? (
+          <Chip
+            tone="chosen"
+            label={t('mobile.shop.ownOutChip')}
+            onPress={() => setSheet('filters')}
+            onRemove={() => set({ ownOut: false })}
+            removeLabel={t('mobile.shop.removeFilter', { name: t('mobile.shop.ownOutChip') })}
+          />
+        ) : hasOwn ? (
+          <Chip label={t('mobile.shop.ownOutChip')} onPress={() => set({ ownOut: true })} />
+        ) : null}
         {categoryNames.length === 0 ? (
           <Chip
             label={t('mobile.filter.categories')}

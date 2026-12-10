@@ -13,6 +13,7 @@ import {
   Table2,
   Truck as TruckIcon,
   UserRound,
+  UsersRound,
 } from 'lucide-react';
 import { type CSSProperties, useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -47,6 +48,7 @@ import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import { cn } from '@/lib/utils';
 import { AddProductDialog } from './add-product-dialog';
+import { BuyersDialog } from './buyers-dialog';
 import { DeliveryChip } from './delivery-time';
 import {
   PO_STATUSES,
@@ -126,6 +128,7 @@ function Overview({ detail, onRefresh }: { detail: PurchaseOrderDetail; onRefres
   const canPrices = useHasPermission('procurement.prices.read');
   const canManage = useHasPermission('procurement.orders.manage');
   const [status, setStatus] = useState<PoStatus | null>(null);
+  const [buyersOpen, setBuyersOpen] = useState(false);
   const base = `/procurement/orders/${detail.id}`;
   const truckOfLoad = new Map(detail.loads.map((load) => [load.id, load.truckName]));
 
@@ -205,6 +208,12 @@ function Overview({ detail, onRefresh }: { detail: PurchaseOrderDetail; onRefres
               <RefreshCw aria-hidden />
               {t('procurement.overview.refresh')}
             </Button>
+            {canManage ? (
+              <Button variant="outline" onClick={() => setBuyersOpen(true)}>
+                <UsersRound aria-hidden />
+                {t('procurement.buyers.open')}
+              </Button>
+            ) : null}
             <Button variant="outline" asChild>
               <Link to={`${base}/history`}>
                 <History aria-hidden />
@@ -292,6 +301,9 @@ function Overview({ detail, onRefresh }: { detail: PurchaseOrderDetail; onRefres
         </div>
         <LoadsPanel detail={detail} canManage={canManage && detail.archivedAt === null} />
       </div>
+      <Dialog open={buyersOpen} onOpenChange={setBuyersOpen}>
+        {buyersOpen ? <BuyersDialog onClose={() => setBuyersOpen(false)} /> : null}
+      </Dialog>
       <ConfirmDialog
         open={arriving !== null}
         variant="default"

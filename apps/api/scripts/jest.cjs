@@ -4,11 +4,18 @@
 // Spawned without a shell, so the spaces in the repository path are safe.
 const { spawnSync } = require('node:child_process');
 
+// An in-band run (the integrity suite) loads every suite's modules into this one process, and the
+// vm modules of a finished suite are not freed: at 53 suites the run passed every test and then died
+// at Node's default heap limit of about 4 GB (main, 2026-12-10). In-band runs get 8 GB; no suite
+// or test is run differently, skipped or retried.
+const inBand = process.argv.includes('--runInBand') || process.argv.includes('-i');
+
 const result = spawnSync(
   process.execPath,
   [
     '--experimental-vm-modules',
     '--disable-warning=ExperimentalWarning',
+    ...(inBand ? ['--max-old-space-size=8192'] : []),
     require.resolve('jest/bin/jest'),
     ...process.argv.slice(2),
   ],

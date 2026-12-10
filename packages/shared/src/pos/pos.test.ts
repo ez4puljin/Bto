@@ -7,6 +7,7 @@ import {
   isPin,
   isTillCode,
   lineMoney,
+  lineSubtotalMatches,
   lineVat,
   normalizeTillCode,
   tillCodeLookKey,
@@ -119,5 +120,18 @@ describe('credit at the till (ADR-0109)', () => {
     expect(split('2900', '2600', '1300')).toEqual(['300.00', '1000.00']);
     expect(split('2900', '2900', '1300')).toEqual(['0.00', '1300.00']);
     expect(split('0', '0', '1300')).toEqual(['0.00', '1300.00']);
+  });
+});
+
+describe('POS money in whole tugriks (owner 2026-12-08)', () => {
+  it('rounds a weighed line to whole MNT', () => {
+    expect(lineMoney('0.123', '5500').subtotal.toFixed(2)).toBe('677.00');
+    expect(lineMoney('0.121', '5500').subtotal.toFixed(2)).toBe('666.00');
+  });
+
+  it('takes a whole subtotal, and a till’s older 2-decimal one', () => {
+    expect(lineSubtotalMatches('0.123', '5500', '677')).toBe(true);
+    expect(lineSubtotalMatches('0.123', '5500', '676.50')).toBe(true);
+    expect(lineSubtotalMatches('0.123', '5500', '676')).toBe(false);
   });
 });

@@ -24,6 +24,9 @@ import {
   type TenderKind,
   VOID_REASONS,
   type VoidReason,
+  VOID_REVIEW_NOTE_MAX,
+  VOID_REVIEW_OUTCOMES,
+  type VoidReviewOutcome,
   VOUCHER_CODE_PATTERN,
   VOUCHER_KINDS,
   VOUCHER_LIMITS,
@@ -84,6 +87,14 @@ export class PosSettingsDto {
   @ApiProperty({ type: String, nullable: true }) storeWarehouseName: string | null;
   @ApiProperty({ type: Number, nullable: true }) handoverMoneyAccountId: number | null;
   @ApiProperty({ type: String, nullable: true }) handoverMoneyAccountName: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "ADR-0300: the customer the till's cash and card takings stand on",
+  })
+  tillPartyCustomerId: number | null;
+  @ApiProperty({ type: String, nullable: true }) tillPartyCustomerCode: string | null;
+  @ApiProperty({ type: String, nullable: true }) tillPartyCustomerName: string | null;
   @ApiProperty({ example: 14 }) returnWindowDays: number;
   @ApiProperty({ example: 60 }) snapshotIntervalSec: number;
   @ApiProperty() supervisorRequired: boolean;
@@ -108,6 +119,11 @@ export class PosSettingsPatchDto {
   @IsInt()
   @Min(1)
   handoverMoneyAccountId?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  tillPartyCustomerId?: number | null;
   @ApiPropertyOptional({ minimum: 0, maximum: POS_LIMITS.maxReturnWindowDays })
   @IsOptional()
   @IsInt()
@@ -1734,6 +1750,13 @@ export class VoidDto {
   reviewedBy: number | null;
   @ApiProperty({ type: String, nullable: true }) reviewedByName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) reviewedAt: string | null;
+  @ApiProperty({
+    enum: VOID_REVIEW_OUTCOMES,
+    nullable: true,
+    description: 'ADR-0304: ISSUE or OK; null on checks made before it',
+  })
+  reviewOutcome: VoidReviewOutcome | null;
+  @ApiProperty({ type: String, nullable: true }) reviewNote: string | null;
 }
 
 @ApiSchema({ name: 'PosVoidLine' })
@@ -1773,6 +1796,18 @@ export class VoidReviewQueryDto extends PageQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   reviewed?: 'true' | 'false';
+}
+
+/** ADR-0304 (owner 2026-12-08): what the camera operator found, and a few words on it. */
+@ApiSchema({ name: 'PosVoidReviewBody' })
+export class VoidReviewBodyDto {
+  @ApiProperty({ enum: VOID_REVIEW_OUTCOMES })
+  @IsIn(VOID_REVIEW_OUTCOMES)
+  outcome: VoidReviewOutcome;
+  @ApiProperty({ maxLength: VOID_REVIEW_NOTE_MAX })
+  @IsString()
+  @MaxLength(VOID_REVIEW_NOTE_MAX)
+  note: string;
 }
 
 @ApiSchema({ name: 'PosVoidReviewPage' })

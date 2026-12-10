@@ -37,6 +37,7 @@ import {
 } from './api';
 import { EbarimtBadge, SaleKindBadge } from './badges';
 import { SalePanel } from './sale-panel';
+import { HandinTiles } from './handins-panel';
 import { SalesTotals } from './sales-totals';
 
 const isKind = (value: string | null): value is SaleKind =>
@@ -191,6 +192,15 @@ export function PosSalesPage() {
         />
       </FilterBar>
       <SalesTotals summary={summary.data} />
+      <HandinTiles
+        from={from}
+        to={to}
+        tillId={tillId}
+        cashierUserId={cashierUserId}
+        cashierName={
+          (cashiers.data ?? []).find((cashier) => cashier.userId === cashierUserId)?.fullName
+        }
+      />
       <ProblemAlert problem={problemFromError(sales.error)} onRetry={sales.refetch} />
       <ProblemAlert problem={problemFromError(summary.error)} onRetry={summary.refetch} />
       <ListCard scroll>

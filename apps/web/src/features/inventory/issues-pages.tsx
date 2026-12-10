@@ -1,4 +1,14 @@
-import { Archive, ArchiveRestore, Check, PackageOpen, Pencil, Plus, Tags, X } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Check,
+  PackageOpen,
+  Pencil,
+  Plus,
+  Printer,
+  Tags,
+  X,
+} from 'lucide-react';
 import { type FormEvent, type ReactNode, useDeferredValue, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
@@ -498,7 +508,21 @@ function IssueScreen(props: {
           ? t('inventory.issues.newTitle')
           : (detail.number ?? t('inventory.draftNo', { id: detail.id }))
       }
-      actions={extra?.actions}
+      actions={
+        detail ? (
+          <>
+            {extra?.actions}
+            <Button variant="outline" asChild>
+              <Link to={`/inventory/issues/${detail.id}/print`} target="_blank">
+                <Printer />
+                {t('inventory.issues.print.open')}
+              </Link>
+            </Button>
+          </>
+        ) : (
+          extra?.actions
+        )
+      }
       meta={
         detail ? (
           <>

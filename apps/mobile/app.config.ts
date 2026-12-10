@@ -35,6 +35,12 @@ const defaultServer = process.env.BTO_DEFAULT_SERVER || null;
 const builtVersion = process.env.BTO_VERSION_NAME ?? '';
 const versionName = /^\d+\.\d+\.\d+$/.test(builtVersion) ? builtVersion : variant.version;
 
+/**
+ * The iPhone's copy (ADR-0301): `pnpm --filter @tugeel/mobile web:export` builds the staff app for
+ * the browser under this path of the office's address (`/m`); unset for an APK and `pnpm mobile:web`.
+ */
+const webBase = process.env.BTO_WEB_BASE ?? '';
+
 const versionCode = Number.parseInt(process.env.BTO_VERSION_CODE ?? '1', 10);
 
 /** Google Play forbids an app updating itself: a Play build sets BTO_PLAY_BUILD=1 (ADR-0166). */
@@ -90,6 +96,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     softwareKeyboardLayoutMode: 'resize',
   },
+  web: {
+    bundler: 'metro',
+    output: 'single',
+    name: variant.name,
+    shortName: variant.name,
+    lang: 'mn',
+    themeColor: '#0071E3',
+    backgroundColor: '#F2F2F7',
+  },
+  ...(webBase ? { experiments: { baseUrl: webBase } } : {}),
   plugins: [
     'expo-router',
     ['expo-camera', { recordAudioAndroid: variantName === 'staff' }],

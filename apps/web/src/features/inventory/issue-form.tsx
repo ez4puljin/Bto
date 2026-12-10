@@ -1,7 +1,15 @@
 import type { ProblemDetails } from '@tugeel/api-client';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
-import { Check, ClipboardCheck, FilePlus2, ScanBarcode, Search, Trash2 } from 'lucide-react';
+import {
+  Check,
+  ClipboardCheck,
+  CopyPlus,
+  FilePlus2,
+  ScanBarcode,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import {
   type ReactNode,
   useDeferredValue,
@@ -27,6 +35,7 @@ import {
 } from '@/components/document-layout';
 import { FormField } from '@/components/form';
 import { EmptyState, RowAction, RowActions } from '@/components/list';
+import { MoneyInput } from '@/components/money-input';
 import { NativeSelect } from '@/components/native-select';
 import { ProblemAlert } from '@/components/problem-alert';
 import { ScanBox } from '@/components/scan-box';
@@ -515,8 +524,9 @@ function DraftEditor(props: {
   const scroller = useRef<HTMLDivElement>(null);
   const [headerSaved, setHeaderSaved] = useState(false);
 
-  const [pickedWarehouse, setPickedWarehouse] = useState<number | undefined>();
-  const warehouseId = detail?.warehouseId ?? pickedWarehouse ?? defaultId;
+  // No field since 2026-12-08 (owner): every line leaves from its product's home warehouse, changed
+  // on the row; the issue's default (for a product without a home) is the last one or the first.
+  const warehouseId = detail?.warehouseId ?? defaultId;
   const [issuedOn, setIssuedOn] = useState(detail?.issuedOn ?? businessDate());
   const [expenseTypeId, setExpenseTypeId] = useState<number | undefined>(detail?.expenseTypeId);
   const [recipient, setRecipientState] = useState<RecipientState>(() => recipientOf(detail));
@@ -672,6 +682,26 @@ function DraftEditor(props: {
       await mutations.addLine.mutateAsync({ id, body: { productUnitId, enteredQty: amount } });
     }
     return true;
+  };
+
+  /**
+   * The same product from another warehouse (owner 2026-12-08: a supplier return takes one product
+   * from the store floor and a warehouse at once): a second line of one unit in the first open
+   * warehouse that does not hold it yet; its warehouse and quantity are then changed on the row.
+   */
+  const otherWarehouse = (line: (typeof lines)[number]) => {
+    const used = new Set(
+      lines.filter((row) => row.productUnitId === line.productUnitId).map((row) => row.warehouseId),
+    );
+    return warehouses.options.find((option) => !used.has(option.id) && !frozen.has(option.id))?.id;
+  };
+  const addFromOther = async (line: (typeof lines)[number]) => {
+    const warehouse = otherWarehouse(line);
+    if (detail === null || warehouse === undefined) return;
+    await mutations.addLine.mutateAsync({
+      id: detail.id,
+      body: { productUnitId: line.productUnitId, enteredQty: '1', warehouseId: warehouse },
+    });
   };
 
   /** «Тоо» belongs to this product: it goes back to 1 at once and returns if unused. */
@@ -911,29 +941,6 @@ function DraftEditor(props: {
                   const before = detail.issuedOn;
                   patchHeader({ issuedOn }, () => setIssuedOn(before));
                 }
-              }}
-            />
-          </FormField>
-          <FormField
-            label={t('inventory.issues.defaultWarehouse')}
-            htmlFor="issue-warehouse"
-            error={required.warehouse ? 'validation.required' : undefined}
-            hint={t('inventory.issues.defaultWarehouseHint')}
-            hintBeside
-          >
-            <WarehouseSelect
-              id="issue-warehouse"
-              options={warehouses.options}
-              value={warehouseId}
-              emptyLabel={t('inventory.pickWarehouse')}
-              onChange={(id) => {
-                if (id === undefined) {
-                  if (detail === null) setPickedWarehouse(undefined);
-                  return;
-                }
-                setRequired((previous) => ({ ...previous, warehouse: false }));
-                if (detail === null) setPickedWarehouse(id);
-                else if (id !== detail.warehouseId) patchHeader({ warehouseId: id });
               }}
             />
           </FormField>
@@ -1178,6 +1185,15 @@ function DraftEditor(props: {
                       }}
                     />
                   ),
+                  returnPrice:
+                    locked || line.returnUnitPrice === undefined ? undefined : (
+                      <ReturnPriceInput
+                        key={line.returnUnitPrice ?? ''}
+                        label={t('inventory.issues.returnPriceLabel', { product: name })}
+                        value={line.returnUnitPrice}
+                        onSave={(returnUnitPrice) => saveLine(line.id, { returnUnitPrice })}
+                      />
+                    ),
                   qty: locked ? (
                     <span className="font-mono">{formatQty(line.enteredQty)}</span>
                   ) : (
@@ -1191,6 +1207,13 @@ function DraftEditor(props: {
                   ),
                   actions: (
                     <RowActions>
+                      {locked || otherWarehouse(line) === undefined ? null : (
+                        <RowAction
+                          label={t('inventory.issues.addFromOther', { product: name })}
+                          icon={CopyPlus}
+                          onClick={() => void action.run(() => addFromOther(line))}
+                        />
+                      )}
                       {locked ? null : (
                         <RowAction
                           label={`${t('inventory.remove')}: ${name}`}
@@ -1281,5 +1304,34 @@ function DraftEditor(props: {
         onClose={() => setConfirm(null)}
       />
     </DocumentWindow>
+  );
+}
+
+/**
+ * A supplier return's price per unit on its row (owner 2026-12-08): saved when the field is left
+ * or Enter is pressed and it changed; emptied, the price is cleared and the books take the cost.
+ */
+function ReturnPriceInput(props: {
+  label: string;
+  value: string | null;
+  onSave: (price: string | null) => void;
+}) {
+  const start = props.value === null ? '' : new Decimal(props.value).toString();
+  const [text, setText] = useState(start);
+  const save = () => {
+    if (text === start) return;
+    props.onSave(text === '' ? null : text);
+  };
+  return (
+    <MoneyInput
+      aria-label={props.label}
+      value={text}
+      onValueChange={setText}
+      onBlur={save}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') save();
+      }}
+      className="h-8 w-full min-w-0"
+    />
   );
 }

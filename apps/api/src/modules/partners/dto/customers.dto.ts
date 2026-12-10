@@ -149,6 +149,12 @@ export class CustomerDetailDto extends CustomerSummaryDto {
   @ApiProperty({ type: Number, nullable: true, description: 'The customer category (ADR-0107)' })
   categoryId: number | null;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'The supplier this card is the buying side of (ADR-0306)',
+  })
+  supplierId: number | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
   @ApiProperty({ type: String, format: 'date-time' }) updatedAt: string;
   @ApiProperty({ type: [AddressDto], description: 'Active addresses, the default first' })
@@ -481,4 +487,23 @@ export class UpdateCustomerCategoryDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) sortOrder?: number;
 
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
+}
+
+@ApiSchema({ name: 'CustomerHistoryEntry' })
+export class CustomerHistoryEntryDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ format: 'date-time' }) occurredAt: string;
+  @ApiProperty({ type: String, nullable: true }) actorName: string | null;
+  @ApiProperty({ type: String, nullable: true }) actorUsername: string | null;
+  @ApiProperty({ type: String, nullable: true }) actorLabel: string | null;
+  @ApiProperty() action: string;
+  @ApiProperty() entity: string;
+  @ApiProperty({ type: 'object', additionalProperties: true, nullable: true }) before: unknown;
+  @ApiProperty({ type: 'object', additionalProperties: true, nullable: true }) after: unknown;
+}
+
+@ApiSchema({ name: 'CustomerHistoryPage' })
+export class CustomerHistoryPageDto {
+  @ApiProperty({ type: [CustomerHistoryEntryDto] }) data: CustomerHistoryEntryDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
 }

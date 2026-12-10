@@ -607,6 +607,144 @@
         ]
       }
     },
+    "/api/v1/auth/customer/web/login": {
+      "post": {
+        "operationId": "CustomerWebAuth_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerLoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerWebLoginResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "customer-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/customer/web/refresh": {
+      "post": {
+        "operationId": "CustomerWebAuth_refresh",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessToken"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "customer-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/customer/web/logout": {
+      "post": {
+        "operationId": "CustomerWebAuth_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "customer-auth"
+        ]
+      }
+    },
+    "/api/v1/auth/customer/web/password/setup": {
+      "post": {
+        "operationId": "CustomerWebAuth_setupPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerPasswordSetupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerWebLoginResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The phone, the office's code and a new password: sets it and signs in (other sessions end).",
+        "tags": [
+          "customer-auth"
+        ]
+      }
+    },
     "/api/v1/auth/mobile/login": {
       "post": {
         "operationId": "MobileAuth_login",
@@ -3221,6 +3359,62 @@
         ]
       }
     },
+    "/api/v1/products/{id}/next-sku": {
+      "get": {
+        "operationId": "Products_nextSkuOf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": true,
+            "in": "query",
+            "description": "The category the product moves to",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextSku"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The code a product takes when it moves to another category (owner 2026-12-10): its own code\nwhen that already fits the category's range, else the category's next one. The form fills it\nin; the save checks it as any changed code.",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/api/v1/products/{id}": {
       "get": {
         "operationId": "Products_get",
@@ -3370,6 +3564,106 @@
           }
         ],
         "summary": "The accountant's e-Barimt data, apart from the product's other fields (ADR-0044 #6).",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/products/{id}/base-unit": {
+      "get": {
+        "operationId": "ProductUnits_baseUnitUse",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseUnitUse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether documents name the product: then only the base unit right changes its base unit.",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "ProductUnits_changeBaseUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaseUnitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductUnit"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The base unit takes another unit of measure (ADR-0319): numbers stay, the unit they are read\nin changes. A product with documents needs `catalog.products.base_unit` (UNIT_BASE_IN_USE).",
         "tags": [
           "catalog"
         ]
@@ -4569,6 +4863,118 @@
         ]
       }
     },
+    "/api/v1/customers/{id}/history": {
+      "get": {
+        "operationId": "Customers_customerHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerHistoryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who changed what on a customer, newest first (owner 2026-12-08, «Өөрчлөлтийн түүх»).",
+        "tags": [
+          "partners"
+        ]
+      }
+    },
+    "/api/v1/customers/{id}/to-supplier": {
+      "post": {
+        "operationId": "Customers_toSupplier",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerId"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Нийлүүлэгч болгох» (ADR-0306): the customer becomes a supplier under its code and stays as\nits buying side; returns the supplier's id. The accountant's.",
+        "tags": [
+          "partners"
+        ]
+      }
+    },
     "/api/v1/customers/{id}/credit": {
       "put": {
         "operationId": "Customers_setCredit",
@@ -4967,6 +5373,62 @@
           }
         ],
         "summary": "«Код үүсгэх»: never @Idempotent, so the code is never stored for a replay.",
+        "tags": [
+          "partners"
+        ]
+      }
+    },
+    "/api/v1/customers/{id}/app-account/password": {
+      "post": {
+        "operationId": "CustomerAppAccount_setPassword",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerAppPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAppAccount"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Нууц үг тохируулах» (owner 2026-12-08): the office sets the first password or resets a\nforgotten one directly; every session of the store ends. Never @Idempotent, so the password is\nnever kept for a replay.",
         "tags": [
           "partners"
         ]
@@ -5745,6 +6207,62 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "partners"
+        ]
+      }
+    },
+    "/api/v1/suppliers/{id}/buyer": {
+      "put": {
+        "operationId": "Suppliers_setBuyer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierBuyerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Бараа худалдан авагч» (ADR-0306): the supplier's customer card on or off; the accountant's.",
         "tags": [
           "partners"
         ]
@@ -10937,7 +11455,8 @@
                 "ST",
                 "SO",
                 "CN",
-                "POS"
+                "POS",
+                "CV"
               ]
             }
           },
@@ -13607,6 +14126,16 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "batchId",
+            "required": false,
+            "in": "query",
+            "description": "Only this batch’s suppliers; without it, sellers’ own notes",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
           }
         ],
         "responses": {
@@ -14129,6 +14658,498 @@
           }
         ],
         "summary": "The delivery note's photo.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches": {
+      "get": {
+        "operationId": "StoreReceivingBatches_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "CLOSED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      },
+      "post": {
+        "operationId": "StoreReceivingBatches_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStoreReceivingBatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/stats": {
+      "get": {
+        "operationId": "StoreReceivingBatches_stats",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}$",
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingStats"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The month's work per person, from the kept daily numbers.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}": {
+      "get": {
+        "operationId": "StoreReceivingBatches_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/suppliers": {
+      "post": {
+        "operationId": "StoreReceivingBatches_openSupplier",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenBatchSupplierDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchOpened"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Starts or joins a supplier inside the batch: its store receiving's id.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/lines": {
+      "post": {
+        "operationId": "StoreReceivingBatches_scanLine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutStoreReceivingLineDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchScan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A seller scans a product straight into the day: the line goes to the product's supplier (the\none it is already under in this day, else its main supplier, else «Нийлүүлэгч тодорхойгүй»).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/lines/{lineId}/move": {
+      "post": {
+        "operationId": "StoreReceivingBatches_moveLine",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveStoreReceivingLineDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchScan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Moves a line of the day to another supplier.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/close": {
+      "post": {
+        "operationId": "StoreReceivingBatches_close",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/store-receiving-batches/{id}/cancel": {
+      "post": {
+        "operationId": "StoreReceivingBatches_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingBatchDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "inventory"
         ]
@@ -16564,6 +17585,206 @@
           }
         ],
         "summary": "Today's prices follow the supplier's lines as they are now (ADR-0287 #6).",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews": {
+      "get": {
+        "operationId": "PriceReviews_list",
+        "parameters": [
+          {
+            "name": "reason",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRICE_DECREASE",
+                "RULE_NOT_CONFIGURED"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "The last eventId of the page before",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReviewPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews/count": {
+      "get": {
+        "operationId": "PriceReviews_count",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReviewCount"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews/keep": {
+      "post": {
+        "operationId": "PriceReviews_keep",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceReviewKeepDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReviewKept"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хэвээр үлдээх» for many at once.",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews/{eventId}": {
+      "post": {
+        "operationId": "PriceReviews_answer",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceReviewAnswerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "tags": [
           "pricing"
         ]
@@ -25596,6 +26817,54 @@
         ]
       }
     },
+    "/api/v1/sales-orders/ebarimt-buyer": {
+      "get": {
+        "operationId": "SalesOrders_ebarimtBuyer",
+        "parameters": [
+          {
+            "name": "no",
+            "required": true,
+            "in": "query",
+            "description": "A register number or a TIN",
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesEbarimtBuyer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0302: the organisation a register number names on the tax office's lookup, for the board's\nstage that issues an organisation's VAT receipt (the move looks it up again).",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-orders": {
       "get": {
         "operationId": "SalesOrders_list",
@@ -26903,6 +28172,52 @@
           }
         ],
         "summary": "Takes a finished order off the board; it stays in the list (ADR-0057 #5).",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-orders/{id}/reprint": {
+      "post": {
+        "operationId": "SalesOrders_reprint",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0313: any order's sales document again, at the quantities prepared for it now and its\nfrozen prices; lines nothing was prepared for are left out. Reads only (and an audit row): no\nsale, no stock, no VAT receipt. 409 `REPRINT_NOTHING_PREPARED` when nothing is prepared.",
         "tags": [
           "sales"
         ]
@@ -29164,6 +30479,15 @@
             }
           },
           {
+            "name": "ownOut",
+            "required": false,
+            "in": "query",
+            "description": "Only products the caller's own STORE warehouses hold none of while the home warehouse has stock free; ignored for a caller without an own warehouse",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "bonus",
             "required": false,
             "in": "query",
@@ -29784,6 +31108,157 @@
           }
         ],
         "summary": "Who may pick in a warehouse: the lead's choice when handing a part over.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-corrections": {
+      "get": {
+        "operationId": "SalesTransferCorrections_recent",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesTransferCorrectionHistory"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The latest corrections, newest first.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-corrections/find": {
+      "get": {
+        "operationId": "SalesTransferCorrections_find",
+        "parameters": [
+          {
+            "name": "number",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTransferCorrectionFound"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The transferred order of a document number, among the TRANSFER pipelines only.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-corrections/{orderId}": {
+      "post": {
+        "operationId": "SalesTransferCorrections_post",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesTransferCorrectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTransferCorrectionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Гүйлгээ хийх»: the changed quantities move as transfers of their own.",
         "tags": [
           "sales"
         ]
@@ -39223,6 +40698,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosVoidReviewBody"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -41010,6 +42495,312 @@
         ]
       }
     },
+    "/api/v1/pos/handins": {
+      "get": {
+        "operationId": "PosHandins_view",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-08",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-08",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tillId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cashierUserId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosHandinView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/month": {
+      "get": {
+        "operationId": "PosHandins_month",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosHandinMonth"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/amount": {
+      "put": {
+        "operationId": "PosHandins_setAmount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinAmountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The floor organiser's card or credit amount of a till and day; null takes it back.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/shifts/{id}/cash": {
+      "post": {
+        "operationId": "PosHandins_confirmCash",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinCashRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The floor organiser confirms a closed shift's cash: its hand-over voucher (ADR-0064 #3).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/tills": {
+      "get": {
+        "operationId": "PosHandins_tills",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PosHandinTillAccount"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/handins/tills/{id}/transfer-account": {
+      "put": {
+        "operationId": "PosHandins_setTransferAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinTillAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The bank account a till's transfers arrive in (its statement opens from «Шилжүүлэг»).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/sync/approval-codes/consume": {
       "post": {
         "operationId": "PosSync_consumeApprovalCode",
@@ -41782,6 +43573,442 @@
         "summary": "The cashier's «Цуцлах»: an unpaid invoice is cancelled at QPay; a paid one is refused.",
         "tags": [
           "pos-sync"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/settings": {
+      "get": {
+        "operationId": "PosConversions_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Where each hall's orders go, and the choices (the halls and their transfer pipelines).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/settings/{warehouseId}": {
+      "put": {
+        "operationId": "PosConversions_setLocation",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosConversionLocationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions": {
+      "get": {
+        "operationId": "PosConversions_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "POSTED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      },
+      "post": {
+        "operationId": "PosConversions_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosConversionCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Захиалга илгээх»: the order on the board's hall pipeline, then the conversion order.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/{id}": {
+      "get": {
+        "operationId": "PosConversions_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/{id}/groups": {
+      "put": {
+        "operationId": "PosConversions_saveGroups",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosConversionGroupsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What each ordered good was converted into, the whole order at once (OPEN only).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/{id}/post": {
+      "post": {
+        "operationId": "PosConversions_post",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хөрвүүлэлт батлах»: the goods leave the hall's floor and what they became arrives (CV).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/conversions/{id}/cancel": {
+      "post": {
+        "operationId": "PosConversions_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosConversionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
         ]
       }
     },
@@ -47470,7 +49697,8 @@
                   "ST",
                   "SO",
                   "POS",
-                  "CN"
+                  "CN",
+                  "CV"
                 ]
               }
             }
@@ -47589,7 +49817,8 @@
                   "ST",
                   "SO",
                   "POS",
-                  "CN"
+                  "CN",
+                  "CV"
                 ]
               }
             }
@@ -47689,7 +49918,8 @@
                 "ST",
                 "SO",
                 "POS",
-                "CN"
+                "CN",
+                "CV"
               ]
             }
           },
@@ -48331,6 +50561,19 @@
             }
           },
           {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "URGENCY: the shelves’ most urgent first (ADR-0308)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NAME",
+                "URGENCY"
+              ]
+            }
+          },
+          {
             "name": "cursor",
             "required": false,
             "in": "query",
@@ -48607,6 +50850,57 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/purchase-orders/live-stock": {
+      "get": {
+        "operationId": "PurchaseOrders_liveStock",
+        "parameters": [
+          {
+            "name": "productIds",
+            "required": true,
+            "in": "query",
+            "description": "Comma-separated product ids, at most 500",
+            "schema": {
+              "pattern": "^\\d{1,12}(,\\d{1,12}){0,499}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PurchaseOrderLiveStockRow"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Нөөц» read live for the rows a page shows (ADR-0308); declared before `:id`.",
         "tags": [
           "procurement"
         ]
@@ -49147,6 +51441,16 @@
             "schema": {
               "format": "date",
               "type": "string"
+            }
+          },
+          {
+            "name": "loadId",
+            "required": false,
+            "in": "query",
+            "description": "The trip (load) of that truck on this order (ADR-0308)",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -49926,7 +52230,21 @@
     "/api/v1/procurement/orderer-candidates": {
       "get": {
         "operationId": "SupplierOrderers_candidates",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "description": "true: every holder of the edit right, not only «Захиалагч ажилтан» (ADR-0308)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -49957,6 +52275,197 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/buyers": {
+      "get": {
+        "operationId": "SupplierOrderers_buyers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProcurementBuyer"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Захиалагч ажилтан» (ADR-0308): the list a supplier's orderer is chosen from.",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/buyers/{userId}": {
+      "put": {
+        "operationId": "SupplierOrderers_addBuyer",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProcurementBuyer"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "procurement"
+        ]
+      },
+      "delete": {
+        "operationId": "SupplierOrderers_removeBuyer",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProcurementBuyer"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/buyers/handover": {
+      "post": {
+        "operationId": "SupplierOrderers_handover",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcurementHandoverRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcurementHandoverResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every supplier of a leaving orderer to another staff member at once (ADR-0308).",
         "tags": [
           "procurement"
         ]
@@ -58300,6 +60809,164 @@
         ]
       }
     },
+    "/api/v1/facility/media/usage": {
+      "get": {
+        "operationId": "Facility_mediaUsage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityMediaUsageDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Зураг, бичлэгийн хэмжээ»: what the kept pictures and videos weigh, by month (ADR-0312).",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/media/range": {
+      "get": {
+        "operationId": "Facility_mediaInRange",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "The first day, YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "The last day, YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kinds",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minItems": 1,
+              "uniqueItems": true,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "CLEANING",
+                  "SHELF",
+                  "REVIEW"
+                ]
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityMediaTotalDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What a cleanup of these days and kinds would let go.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
+    "/api/v1/facility/media/purge": {
+      "post": {
+        "operationId": "Facility_purgeMedia",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacilityMediaRangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacilityMediaTotalDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The admin's cleanup: the pictures and videos of the days and kinds leave the disk at once; the\nrows, ratings and reviews stay. It cannot be taken back.",
+        "tags": [
+          "facility"
+        ]
+      }
+    },
     "/api/v1/facility/photos/mine": {
       "get": {
         "operationId": "Facility_myPhotos",
@@ -58658,7 +61325,7 @@
             "bearer": []
           }
         ],
-        "summary": "A day's handover sheet: the criteria, the sellers and the reviews given.",
+        "summary": "A day's handover sheet, any day: the criteria, the sellers, the reviews given and every\nseller's counter videos and photos of that day (the organiser looks a past day up, ADR-0312).",
         "tags": [
           "facility"
         ]
@@ -62082,6 +64749,7 @@
           "identity.audit.read",
           "catalog.products.manage",
           "catalog.products.register",
+          "catalog.products.base_unit",
           "catalog.ebarimt.manage",
           "catalog.products.export",
           "partners.customers.read",
@@ -62136,10 +64804,12 @@
           "sales.boards.manage",
           "sales.orders.pick",
           "sales.orders.pickLead",
+          "sales.transfers.correct",
           "sales.orders.moveAny",
           "sales.orders.party",
           "sales.orders.rep",
           "sales.orders.load",
+          "sales.orders.reprint",
           "finance.read",
           "finance.payments.record",
           "finance.invoices.manage",
@@ -62155,6 +64825,8 @@
           "pos.till.supervise",
           "pos.approval.codes",
           "pos.voids.review",
+          "pos.conversions.manage",
+          "pos.handins.confirm",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -62520,6 +65192,31 @@
           "phone",
           "code",
           "newPassword"
+        ]
+      },
+      "CustomerWebLoginResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "accessTokenExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sessionExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "account": {
+            "$ref": "#/components/schemas/CustomerAccount"
+          }
+        },
+        "required": [
+          "accessToken",
+          "accessTokenExpiresAt",
+          "sessionExpiresAt",
+          "account"
         ]
       },
       "MobileLoginResponse": {
@@ -63713,6 +66410,7 @@
               "hr.message_image",
               "facility.photo_upload",
               "facility.cleaning_photo",
+              "facility.shelf_video",
               "inventory.count_video",
               "finance.bank_statement",
               "ebarimt.source",
@@ -63729,7 +66427,7 @@
           "sizeBytes": {
             "type": "number",
             "minimum": 1,
-            "maximum": 26214400
+            "maximum": 99614720
           }
         },
         "required": [
@@ -63760,6 +66458,16 @@
             "type": "string",
             "description": "PUT the bytes here with exactly these headers and no Authorization header; a path starting with \"/\" is relative to the API origin"
           },
+          "partUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "A large file over a slow line goes up in parts instead: PUT bytes from byte N on to this address with \"&offset=N\" added (no headers needed); the answer says how many bytes have arrived, go on from there until done"
+          },
+          "lanOrigin": {
+            "type": "string",
+            "nullable": true,
+            "description": "The same server on the store’s own network; a phone that reaches it there sends to this origin"
+          },
           "method": {
             "enum": [
               "PUT"
@@ -63777,6 +66485,8 @@
         "required": [
           "fileId",
           "uploadUrl",
+          "partUrl",
+          "lanOrigin",
           "method",
           "headers",
           "expiresAt"
@@ -65372,6 +68082,31 @@
           }
         }
       },
+      "BaseUnitUse": {
+        "type": "object",
+        "properties": {
+          "inUse": {
+            "type": "boolean",
+            "description": "Documents, stock movements or reservations name the product"
+          }
+        },
+        "required": [
+          "inUse"
+        ]
+      },
+      "BaseUnitRequest": {
+        "type": "object",
+        "properties": {
+          "uomId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The unit of measure the base unit takes (ADR-0319)"
+          }
+        },
+        "required": [
+          "uomId"
+        ]
+      },
       "UnitUpdateRequest": {
         "type": "object",
         "properties": {
@@ -66169,6 +68904,11 @@
             "type": "string",
             "nullable": true
           },
+          "supplierId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The supplier this card is the buying side of (ADR-0306)"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -66215,10 +68955,81 @@
           "creditHoldReason",
           "categoryId",
           "note",
+          "supplierId",
           "createdAt",
           "updatedAt",
           "addresses",
           "contacts"
+        ]
+      },
+      "CustomerHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorUsername": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "action": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string"
+          },
+          "before": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "after": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "occurredAt",
+          "actorName",
+          "actorUsername",
+          "actorLabel",
+          "action",
+          "entity",
+          "before",
+          "after"
+        ]
+      },
+      "CustomerHistoryPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerHistoryEntry"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
         ]
       },
       "CustomerAddressRequest": {
@@ -66406,6 +69217,17 @@
             "type": "string"
           }
         }
+      },
+      "PartnerId": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id"
+        ]
       },
       "CustomerCreditRequest": {
         "type": "object",
@@ -66613,6 +69435,20 @@
           "expiresAt"
         ]
       },
+      "CustomerAppPasswordRequest": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "The store's new password, typed by the office (8+ characters, not the phone)"
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
       "CustomerCategory": {
         "type": "object",
         "properties": {
@@ -66795,6 +69631,22 @@
           "nextCursor"
         ]
       },
+      "SupplierBuyer": {
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "«Бараа худалдан авагч» is on: the customer card is ACTIVE"
+          }
+        },
+        "required": [
+          "customerId",
+          "active"
+        ]
+      },
       "SupplierDetail": {
         "type": "object",
         "properties": {
@@ -66877,6 +69729,16 @@
             "items": {
               "$ref": "#/components/schemas/Contact"
             }
+          },
+          "buyer": {
+            "nullable": true,
+            "description": "Its buying side (ADR-0306): the linked customer card; null when none",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierBuyer"
+              }
+            ]
           }
         },
         "required": [
@@ -66898,7 +69760,8 @@
           "categoryPath",
           "createdAt",
           "updatedAt",
-          "contacts"
+          "contacts",
+          "buyer"
         ]
       },
       "SupplierCreateRequest": {
@@ -67059,6 +69922,17 @@
             "type": "string"
           }
         }
+      },
+      "SupplierBuyerRequest": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ]
       },
       "SupplierProductItem": {
         "type": "object",
@@ -67816,6 +70690,21 @@
             "type": "string",
             "nullable": true,
             "description": "Cost holders only"
+          },
+          "returnUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cost holders only: a supplier return’s price per entered unit, VAT included"
+          },
+          "returnAmount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cost holders only"
+          },
+          "lastReceiptPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cost holders only: the supplier’s last receipt price per entered unit"
           }
         },
         "required": [
@@ -68238,6 +71127,11 @@
             "type": "number",
             "minimum": 1,
             "description": "Move the line to another warehouse"
+          },
+          "returnUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "A supplier return’s price per entered unit, VAT included; null clears it"
           }
         }
       },
@@ -71780,7 +74674,9 @@
               "TRANSFER_IN",
               "RETURN_IN",
               "ADJUSTMENT",
-              "COUNT_CORRECTION"
+              "COUNT_CORRECTION",
+              "CONVERSION_OUT",
+              "CONVERSION_IN"
             ]
           },
           "docType": {
@@ -71796,7 +74692,8 @@
               "SO",
               "POS",
               "CN",
-              "GI"
+              "GI",
+              "CV"
             ]
           },
           "docId": {
@@ -74285,7 +77182,9 @@
             "type": "string"
           },
           "supplierId": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "Null: a day's goods without a supplier"
           },
           "supplierName": {
             "type": "string"
@@ -74353,6 +77252,11 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The day’s receiving (ADR-0307)"
           }
         },
         "required": [
@@ -74375,7 +77279,8 @@
           "approvedByName",
           "receiptId",
           "receiptNumber",
-          "updatedAt"
+          "updatedAt",
+          "batchId"
         ]
       },
       "StoreReceivingPage": {
@@ -74471,6 +77376,18 @@
           },
           "priceChanged": {
             "type": "boolean"
+          },
+          "enteredById": {
+            "type": "number",
+            "nullable": true
+          },
+          "enteredByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "correctionCount": {
+            "type": "number",
+            "description": "Times the floor organizer corrected it"
           }
         },
         "required": [
@@ -74486,7 +77403,10 @@
           "unitPrice",
           "amount",
           "previous",
-          "priceChanged"
+          "priceChanged",
+          "enteredById",
+          "enteredByName",
+          "correctionCount"
         ]
       },
       "StoreReceivingDetail": {
@@ -74502,7 +77422,9 @@
             "type": "string"
           },
           "supplierId": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "Null: a day's goods without a supplier"
           },
           "supplierName": {
             "type": "string"
@@ -74571,6 +77493,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "batchId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The day’s receiving (ADR-0307)"
+          },
           "totalQtyBase": {
             "type": "string"
           },
@@ -74605,6 +77532,7 @@
           "receiptId",
           "receiptNumber",
           "updatedAt",
+          "batchId",
           "totalQtyBase",
           "priceChangedCount",
           "lines"
@@ -74700,6 +77628,465 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "StoreReceivingBatchSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "CLOSED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "supplierCount": {
+            "type": "number"
+          },
+          "matchedCount": {
+            "type": "number"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "totalAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseName",
+          "businessDate",
+          "note",
+          "status",
+          "createdByName",
+          "createdAt",
+          "closedAt",
+          "supplierCount",
+          "matchedCount",
+          "lineCount",
+          "totalAmount"
+        ]
+      },
+      "StoreReceivingBatchPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingBatchSummary"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "StoreReceivingStaffStat": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "linesMatched": {
+            "type": "number"
+          },
+          "qtyMatched": {
+            "type": "string"
+          },
+          "amountMatched": {
+            "type": "string"
+          },
+          "linesCorrected": {
+            "type": "number"
+          },
+          "corrections": {
+            "type": "number"
+          },
+          "suppliersMatched": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "linesMatched",
+          "qtyMatched",
+          "amountMatched",
+          "linesCorrected",
+          "corrections",
+          "suppliersMatched"
+        ]
+      },
+      "StoreReceivingStatsDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "linesMatched": {
+            "type": "number"
+          },
+          "corrections": {
+            "type": "number"
+          },
+          "amountMatched": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "linesMatched",
+          "corrections",
+          "amountMatched"
+        ]
+      },
+      "StoreReceivingStats": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingStaffStat"
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingStatsDay"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "staff",
+          "days"
+        ]
+      },
+      "StoreReceivingBatchSupplier": {
+        "type": "object",
+        "properties": {
+          "receivingId": {
+            "type": "number"
+          },
+          "supplierId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null: goods without a supplier yet"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "SUBMITTED",
+              "APPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "supplierDocNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "totalQtyBase": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "enteredByNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "corrections": {
+            "type": "number"
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "approvedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiptId": {
+            "type": "number",
+            "nullable": true
+          },
+          "receiptNumber": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "receivingId",
+          "supplierId",
+          "supplierName",
+          "status",
+          "supplierDocNo",
+          "lineCount",
+          "totalQtyBase",
+          "totalAmount",
+          "enteredByNames",
+          "corrections",
+          "approvedAt",
+          "approvedByName",
+          "receiptId",
+          "receiptNumber"
+        ]
+      },
+      "StoreReceivingBatchLine": {
+        "type": "object",
+        "properties": {
+          "receivingId": {
+            "type": "number"
+          },
+          "lineId": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "productUnitId": {
+            "type": "number"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "enteredQty": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "receivingId",
+          "lineId",
+          "productId",
+          "productUnitId",
+          "unitName",
+          "enteredQty",
+          "unitPrice"
+        ]
+      },
+      "StoreReceivingBatchDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "businessDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "CLOSED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "supplierCount": {
+            "type": "number"
+          },
+          "matchedCount": {
+            "type": "number"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingBatchSupplier"
+            }
+          },
+          "lines": {
+            "description": "The OPEN suppliers' lines",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingBatchLine"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseName",
+          "businessDate",
+          "note",
+          "status",
+          "createdByName",
+          "createdAt",
+          "closedAt",
+          "supplierCount",
+          "matchedCount",
+          "lineCount",
+          "totalAmount",
+          "suppliers",
+          "lines"
+        ]
+      },
+      "CreateStoreReceivingBatchDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The STORE warehouse"
+          },
+          "businessDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "format": "date",
+            "example": "2026-12-09"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "warehouseId",
+          "businessDate"
+        ]
+      },
+      "OpenBatchSupplierDto": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "supplierId"
+        ]
+      },
+      "StoreReceivingBatchOpened": {
+        "type": "object",
+        "properties": {
+          "receivingId": {
+            "type": "number",
+            "description": "The store receiving holding this supplier’s goods"
+          }
+        },
+        "required": [
+          "receivingId"
+        ]
+      },
+      "StoreReceivingBatchScan": {
+        "type": "object",
+        "properties": {
+          "receivingId": {
+            "type": "number"
+          },
+          "supplierId": {
+            "type": "number",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string",
+            "description": "Empty when the product has no supplier yet"
+          }
+        },
+        "required": [
+          "receivingId",
+          "supplierId",
+          "supplierName"
+        ]
+      },
+      "MoveStoreReceivingLineDto": {
+        "type": "object",
+        "properties": {
+          "supplierId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "supplierId"
         ]
       },
       "TransferRequestContext": {
@@ -76800,6 +80187,171 @@
         "required": [
           "changed",
           "unchanged"
+        ]
+      },
+      "PriceReviewItem": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "baseUomName": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "PRICE_DECREASE",
+              "RULE_NOT_CONFIGURED"
+            ],
+            "type": "string"
+          },
+          "receiptId": {
+            "type": "number",
+            "nullable": true
+          },
+          "receiptNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierId": {
+            "type": "number",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currentPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Whole MNT per base unit"
+          },
+          "proposedPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The rule’s lower price"
+          },
+          "purchasePrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The supplier’s price per base unit (cost holders only)"
+          }
+        },
+        "required": [
+          "eventId",
+          "productId",
+          "sku",
+          "name",
+          "baseUomName",
+          "reason",
+          "receiptId",
+          "receiptNumber",
+          "supplierId",
+          "supplierName",
+          "createdAt",
+          "currentPrice",
+          "proposedPrice",
+          "purchasePrice"
+        ]
+      },
+      "PriceReviewPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceReviewItem"
+            }
+          },
+          "nextCursor": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "PriceReviewCount": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "decreases": {
+            "type": "number"
+          },
+          "noRule": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "decreases",
+          "noRule"
+        ]
+      },
+      "PriceReviewKeepDto": {
+        "type": "object",
+        "properties": {
+          "eventIds": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "eventIds"
+        ]
+      },
+      "PriceReviewKept": {
+        "type": "object",
+        "properties": {
+          "kept": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kept"
+        ]
+      },
+      "PriceReviewAnswerDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "enum": [
+              "ACCEPTED",
+              "KEPT",
+              "SET"
+            ],
+            "type": "string"
+          },
+          "price": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,11}$",
+            "description": "For SET: whole MNT per base unit"
+          }
+        },
+        "required": [
+          "action"
         ]
       },
       "SupplierMarkupSummary": {
@@ -86379,6 +89931,25 @@
           "columns"
         ]
       },
+      "SalesEbarimtBuyer": {
+        "type": "object",
+        "properties": {
+          "tin": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "vatPayer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tin",
+          "name",
+          "vatPayer"
+        ]
+      },
       "SalesCustomerOverdue": {
         "type": "object",
         "properties": {
@@ -87070,7 +90641,9 @@
             "enum": [
               "ADDED",
               "REMOVED",
-              "CHANGED"
+              "CHANGED",
+              "PICKED",
+              "UNPICKED"
             ],
             "type": "string"
           },
@@ -87629,11 +91202,24 @@
             ],
             "type": "string"
           },
+          "fulfilment": {
+            "enum": [
+              "PICKUP",
+              "DELIVERY"
+            ],
+            "type": "string",
+            "description": "Unchanged when absent"
+          },
+          "deliveryDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The delivery day, a past one too; unchanged when absent"
+          },
           "addressId": {
             "type": "number",
             "nullable": true,
             "minimum": 1,
-            "description": "One of the new customer's addresses; required for a delivery when the customer changes"
+            "description": "One of the customer's addresses; required when a delivery changes customer or a pickup becomes a delivery"
           }
         },
         "required": [
@@ -87736,6 +91322,12 @@
             "nullable": true,
             "maxLength": 500,
             "description": "For a CANCEL stage"
+          },
+          "ebarimtBuyerNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20,
+            "description": "ADR-0302: for a stage issuing an organisation's VAT receipt, the buyer's register number (7 digits, a citizen's 2 letters and 8 digits, or the TIN)"
           }
         },
         "required": [
@@ -87827,8 +91419,8 @@
           },
           "binId": {
             "type": "number",
-            "minimum": 1,
-            "description": "The shelf picked from"
+            "minimum": 0,
+            "description": "The shelf picked from; 0 when nothing was picked (no stock, no shelf)"
           }
         },
         "required": [
@@ -88100,6 +91692,14 @@
           "ebarimt": {
             "type": "boolean"
           },
+          "ebarimtBuyer": {
+            "enum": [
+              "CUSTOMER",
+              "CITIZEN",
+              "ORGANIZATION"
+            ],
+            "type": "string"
+          },
           "cardSort": {
             "enum": [
               "NEWEST",
@@ -88140,6 +91740,7 @@
           "printPickList",
           "printDeliveryNote",
           "ebarimt",
+          "ebarimtBuyer",
           "cardSort",
           "archivedAt",
           "roles",
@@ -88417,9 +92018,24 @@
             "type": "string",
             "nullable": true
           },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the order was made: the card shows its day and time (owner 2026-12-08)"
+          },
           "stageEnteredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "stock": {
+            "enum": [
+              "NONE",
+              "RESERVED",
+              "PICKED",
+              "SOLD"
+            ],
+            "type": "string",
+            "description": "What the order holds of the stock: the card label (owner 2026-12-08)"
           },
           "picks": {
             "description": "The warehouses' parts the caller sees (ADR-0126 #2, #3)",
@@ -88464,7 +92080,9 @@
           "discountTotal",
           "lineCount",
           "createdByName",
+          "createdAt",
           "stageEnteredAt",
+          "stock",
           "picks",
           "excluded",
           "loading",
@@ -88533,6 +92151,15 @@
           "ebarimt": {
             "type": "boolean",
             "description": "ADR-0185: a sale here prepares an e-Barimt receipt"
+          },
+          "ebarimtBuyer": {
+            "enum": [
+              "CUSTOMER",
+              "CITIZEN",
+              "ORGANIZATION"
+            ],
+            "type": "string",
+            "description": "ADR-0302: whose receipt the stage issues; absent = as it was (CUSTOMER when new)"
           },
           "roles": {
             "$ref": "#/components/schemas/SalesStageRoles"
@@ -89489,6 +93116,21 @@
           "branchName"
         ]
       },
+      "SalesRepOwnStore": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "SalesRepContext": {
         "type": "object",
         "properties": {
@@ -89523,6 +93165,13 @@
               "type": "string"
             }
           },
+          "ownStores": {
+            "description": "The caller's own location: the active STORE warehouses of their write scope; empty for a rep or the office",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesRepOwnStore"
+            }
+          },
           "appName": {
             "type": "string",
             "nullable": true,
@@ -89540,6 +93189,7 @@
           "defaultStageId",
           "warehouses",
           "branchNames",
+          "ownStores",
           "appName",
           "appColor"
         ]
@@ -90478,6 +94128,11 @@
             "type": "boolean",
             "description": "The staff app does not count the home warehouse (ADR-0173 #1): «Дууссан», an app order refuses it"
           },
+          "ownStock": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units on hand in the caller's own STORE warehouses (a hall's seller); null without one"
+          },
           "basePrice": {
             "type": "string",
             "nullable": true,
@@ -90522,6 +94177,7 @@
           "homeWarehouseId",
           "available",
           "stockBlocked",
+          "ownStock",
           "basePrice",
           "basePriceBefore",
           "dealPrice",
@@ -90601,6 +94257,11 @@
             "type": "boolean",
             "description": "The staff app does not count the home warehouse (ADR-0173 #1): «Дууссан», an app order refuses it"
           },
+          "ownStock": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units on hand in the caller's own STORE warehouses (a hall's seller); null without one"
+          },
           "basePrice": {
             "type": "string",
             "nullable": true,
@@ -90650,6 +94311,7 @@
           "homeWarehouseId",
           "available",
           "stockBlocked",
+          "ownStock",
           "basePrice",
           "basePriceBefore",
           "dealPrice",
@@ -91165,6 +94827,284 @@
         "required": [
           "id",
           "fullName"
+        ]
+      },
+      "SalesTransferCorrectionHistoryLine": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "qtyBefore": {
+            "type": "string"
+          },
+          "qtyAfter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "qtyBefore",
+          "qtyAfter"
+        ]
+      },
+      "SalesTransferCorrectionHistory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "transferNumber": {
+            "type": "string"
+          },
+          "returnNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "The store back to the source"
+          },
+          "extraNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "The source to the store"
+          },
+          "note": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionHistoryLine"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "transferNumber",
+          "returnNumber",
+          "extraNumber",
+          "note",
+          "createdByName",
+          "createdAt",
+          "lines"
+        ]
+      },
+      "SalesTransferCorrectionLine": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "movedQty": {
+            "type": "string",
+            "description": "What the transfer itself moved, base units"
+          },
+          "qty": {
+            "type": "string",
+            "description": "What it holds now, with every correction"
+          },
+          "usedBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "The posted conversion that used the good: it cannot be lowered"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "movedQty",
+          "qty",
+          "usedBy"
+        ]
+      },
+      "SalesTransferCorrectionTransfer": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "sourceWarehouseId": {
+            "type": "number"
+          },
+          "sourceWarehouseName": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionLine"
+            }
+          }
+        },
+        "required": [
+          "transferId",
+          "number",
+          "sourceWarehouseId",
+          "sourceWarehouseName",
+          "receivedAt",
+          "lines"
+        ]
+      },
+      "SalesTransferCorrectionDetail": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "destWarehouseId": {
+            "type": "number"
+          },
+          "destWarehouseName": {
+            "type": "string"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionTransfer"
+            }
+          },
+          "corrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionHistory"
+            }
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "pipelineName",
+          "destWarehouseId",
+          "destWarehouseName",
+          "deliveredAt",
+          "transfers",
+          "corrections"
+        ]
+      },
+      "SalesTransferCorrectionFound": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "nullable": true,
+            "description": "Null: no transferred order of a transfer pipeline carries the number",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesTransferCorrectionDetail"
+              }
+            ]
+          }
+        },
+        "required": [
+          "order"
+        ]
+      },
+      "SalesTransferCorrectionRequestLine": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "expectedQty": {
+            "type": "string",
+            "description": "The quantity the window showed, base units"
+          },
+          "qty": {
+            "type": "string",
+            "description": "The corrected quantity, base units"
+          }
+        },
+        "required": [
+          "transferId",
+          "productId",
+          "expectedQty",
+          "qty"
+        ]
+      },
+      "SalesTransferCorrectionRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Why the transfer is corrected"
+          },
+          "lines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCorrectionRequestLine"
+            }
+          }
+        },
+        "required": [
+          "note",
+          "lines"
         ]
       },
       "SalesBatchWork": {
@@ -97305,6 +101245,11 @@
               }
             ]
           },
+          "posTillId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0310: the till of a transfer"
+          },
           "paymentId": {
             "type": "number",
             "nullable": true
@@ -97358,6 +101303,7 @@
           "description",
           "action",
           "exportType",
+          "posTillId",
           "paymentId",
           "journalEntryId",
           "postedAt",
@@ -97512,6 +101458,12 @@
                 "$ref": "#/components/schemas/BankExportType"
               }
             ]
+          },
+          "posTillId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0310: the supermarket till this line is a transfer of; null takes the mark off.",
+            "minimum": 1
           }
         }
       },
@@ -97552,6 +101504,12 @@
                 "$ref": "#/components/schemas/BankExportType"
               }
             ]
+          },
+          "posTillId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0310: the supermarket till this line is a transfer of; null takes the mark off.",
+            "minimum": 1
           },
           "lineIds": {
             "minItems": 1,
@@ -98960,6 +102918,19 @@
             "type": "string",
             "nullable": true
           },
+          "tillPartyCustomerId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0300: the customer the till's cash and card takings stand on"
+          },
+          "tillPartyCustomerCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "tillPartyCustomerName": {
+            "type": "string",
+            "nullable": true
+          },
           "returnWindowDays": {
             "type": "number",
             "example": 14
@@ -99000,6 +102971,9 @@
           "storeWarehouseName",
           "handoverMoneyAccountId",
           "handoverMoneyAccountName",
+          "tillPartyCustomerId",
+          "tillPartyCustomerCode",
+          "tillPartyCustomerName",
           "returnWindowDays",
           "snapshotIntervalSec",
           "supervisorRequired",
@@ -99019,6 +102993,11 @@
             "minimum": 1
           },
           "handoverMoneyAccountId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "tillPartyCustomerId": {
             "type": "number",
             "nullable": true,
             "minimum": 1
@@ -101270,6 +105249,19 @@
             "type": "string",
             "nullable": true,
             "format": "date-time"
+          },
+          "reviewOutcome": {
+            "nullable": true,
+            "enum": [
+              "ISSUE",
+              "OK"
+            ],
+            "type": "string",
+            "description": "ADR-0304: ISSUE or OK; null on checks made before it"
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -101289,7 +105281,9 @@
           "lineCount",
           "reviewedBy",
           "reviewedByName",
-          "reviewedAt"
+          "reviewedAt",
+          "reviewOutcome",
+          "reviewNote"
         ]
       },
       "PosVoidPage": {
@@ -101441,6 +105435,19 @@
             "nullable": true,
             "format": "date-time"
           },
+          "reviewOutcome": {
+            "nullable": true,
+            "enum": [
+              "ISSUE",
+              "OK"
+            ],
+            "type": "string",
+            "description": "ADR-0304: ISSUE or OK; null on checks made before it"
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -101466,6 +105473,8 @@
           "reviewedBy",
           "reviewedByName",
           "reviewedAt",
+          "reviewOutcome",
+          "reviewNote",
           "lines"
         ]
       },
@@ -101486,6 +105495,26 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "PosVoidReviewBody": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "enum": [
+              "ISSUE",
+              "OK"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "outcome",
+          "note"
         ]
       },
       "PosApprovalCode": {
@@ -103101,6 +107130,595 @@
           "countedAt"
         ]
       },
+      "PosHandinAmounts": {
+        "type": "object",
+        "properties": {
+          "CASH": {
+            "type": "string",
+            "example": "720024.00"
+          },
+          "TRANSFER": {
+            "type": "string",
+            "example": "2173660.00"
+          },
+          "CARD": {
+            "type": "string",
+            "example": "2694988.00"
+          },
+          "CREDIT": {
+            "type": "string",
+            "example": "0.00"
+          }
+        },
+        "required": [
+          "CASH",
+          "TRANSFER",
+          "CARD",
+          "CREDIT"
+        ]
+      },
+      "PosHandinMaybeAmounts": {
+        "type": "object",
+        "properties": {
+          "CASH": {
+            "type": "string",
+            "nullable": true
+          },
+          "TRANSFER": {
+            "type": "string",
+            "nullable": true
+          },
+          "CARD": {
+            "type": "string",
+            "nullable": true
+          },
+          "CREDIT": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "CASH",
+          "TRANSFER",
+          "CARD",
+          "CREDIT"
+        ]
+      },
+      "PosHandinShiftStatus": {
+        "type": "string",
+        "enum": [
+          "OPEN",
+          "CLOSED",
+          "HANDED_OVER"
+        ]
+      },
+      "PosHandinShift": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "cashierUserId": {
+            "type": "number"
+          },
+          "cashierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinShiftStatus"
+              }
+            ]
+          },
+          "cash": {
+            "type": "string",
+            "nullable": true
+          },
+          "variance": {
+            "type": "string",
+            "nullable": true
+          },
+          "handoverNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "handoverPaymentId": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "cashierUserId",
+          "cashierName",
+          "status",
+          "cash",
+          "variance",
+          "handoverNumber",
+          "handoverPaymentId"
+        ]
+      },
+      "PosHandinStatement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "statementDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "statementDate"
+        ]
+      },
+      "PosHandinDay": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number"
+          },
+          "tillCode": {
+            "type": "string"
+          },
+          "tillName": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string"
+          },
+          "salesCount": {
+            "type": "number"
+          },
+          "salesTotal": {
+            "type": "string"
+          },
+          "sold": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "tillSold": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "sharedWith": {
+            "description": "a cashier's filter: the till-day's other cashiers",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "handedIn": {
+            "$ref": "#/components/schemas/PosHandinMaybeAmounts"
+          },
+          "tillHandedIn": {
+            "$ref": "#/components/schemas/PosHandinMaybeAmounts"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/PosHandinMaybeAmounts"
+          },
+          "cashConfirmed": {
+            "type": "boolean"
+          },
+          "shifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinShift"
+            }
+          },
+          "transferLines": {
+            "type": "number"
+          },
+          "transferTyped": {
+            "type": "string",
+            "nullable": true
+          },
+          "transferConfirmedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "transferConfirmedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "transferStatement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinStatement"
+              }
+            ]
+          },
+          "transferMoneyAccountId": {
+            "type": "number",
+            "nullable": true
+          },
+          "cardConfirmedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "cardConfirmedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "creditConfirmedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "creditConfirmedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "tillId",
+          "tillCode",
+          "tillName",
+          "day",
+          "salesCount",
+          "salesTotal",
+          "sold",
+          "tillSold",
+          "sharedWith",
+          "handedIn",
+          "tillHandedIn",
+          "difference",
+          "cashConfirmed",
+          "shifts",
+          "transferLines",
+          "transferTyped",
+          "transferConfirmedBy",
+          "transferConfirmedAt",
+          "transferStatement",
+          "transferMoneyAccountId",
+          "cardConfirmedBy",
+          "cardConfirmedAt",
+          "creditConfirmedBy",
+          "creditConfirmedAt",
+          "note"
+        ]
+      },
+      "PosHandinMissing": {
+        "type": "object",
+        "properties": {
+          "CASH": {
+            "type": "number"
+          },
+          "TRANSFER": {
+            "type": "number"
+          },
+          "CARD": {
+            "type": "number"
+          },
+          "CREDIT": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "CASH",
+          "TRANSFER",
+          "CARD",
+          "CREDIT"
+        ]
+      },
+      "PosHandinTotals": {
+        "type": "object",
+        "properties": {
+          "sold": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "handedIn": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/PosHandinAmounts"
+          },
+          "totalDifference": {
+            "type": "string"
+          },
+          "missing": {
+            "$ref": "#/components/schemas/PosHandinMissing"
+          }
+        },
+        "required": [
+          "sold",
+          "handedIn",
+          "difference",
+          "totalDifference",
+          "missing"
+        ]
+      },
+      "PosHandinView": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinDay"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PosHandinTotals"
+          }
+        },
+        "required": [
+          "days",
+          "totals"
+        ]
+      },
+      "PosHandinMonthTill": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number"
+          },
+          "tillCode": {
+            "type": "string"
+          },
+          "tillName": {
+            "type": "string"
+          },
+          "daysWorked": {
+            "type": "number"
+          },
+          "salesCount": {
+            "type": "number"
+          },
+          "salesTotal": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PosHandinTotals"
+          }
+        },
+        "required": [
+          "tillId",
+          "tillCode",
+          "tillName",
+          "daysWorked",
+          "salesCount",
+          "salesTotal",
+          "totals"
+        ]
+      },
+      "PosHandinDaily": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "tillId": {
+            "type": "number"
+          },
+          "total": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "tillId",
+          "total"
+        ]
+      },
+      "PosHandinMonthPoint": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "tillId": {
+            "type": "number"
+          },
+          "total": {
+            "type": "string"
+          },
+          "days": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "tillId",
+          "total",
+          "days"
+        ]
+      },
+      "PosHandinCashier": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysWorked": {
+            "type": "number"
+          },
+          "shifts": {
+            "type": "number"
+          },
+          "salesCount": {
+            "type": "number"
+          },
+          "salesTotal": {
+            "type": "string"
+          },
+          "variance": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "daysWorked",
+          "shifts",
+          "salesCount",
+          "salesTotal",
+          "variance"
+        ]
+      },
+      "PosHandinTillAccount": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "moneyAccountId": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "tillId",
+          "code",
+          "name",
+          "moneyAccountId"
+        ]
+      },
+      "PosHandinMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "tills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinMonthTill"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PosHandinTotals"
+          },
+          "salesTotal": {
+            "type": "string"
+          },
+          "salesCount": {
+            "type": "number"
+          },
+          "daysWorked": {
+            "type": "number"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinDaily"
+            }
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinMonthPoint"
+            }
+          },
+          "cashiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinCashier"
+            }
+          },
+          "tillNames": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinTillAccount"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "tills",
+          "totals",
+          "salesTotal",
+          "salesCount",
+          "daysWorked",
+          "daily",
+          "months",
+          "cashiers",
+          "tillNames"
+        ]
+      },
+      "PosHandinTypedKind": {
+        "type": "string",
+        "enum": [
+          "CARD",
+          "CREDIT",
+          "TRANSFER"
+        ]
+      },
+      "PosHandinAmountRequest": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "day": {
+            "type": "string",
+            "example": "2026-12-08"
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinTypedKind"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "2694988",
+            "description": "null takes it back"
+          }
+        },
+        "required": [
+          "tillId",
+          "day",
+          "kind",
+          "amount"
+        ]
+      },
+      "PosHandinCashRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "720024",
+            "description": "Default: counted − float kept"
+          }
+        }
+      },
+      "PosHandinTillAccountRequest": {
+        "type": "object",
+        "properties": {
+          "moneyAccountId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          }
+        },
+        "required": [
+          "moneyAccountId"
+        ]
+      },
       "ApprovalCodeConsumeDto": {
         "type": "object",
         "properties": {
@@ -104158,6 +108776,608 @@
           "paymentTypeId",
           "cashierUserId",
           "amount"
+        ]
+      },
+      "PosConversionLocation": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "pipelineId": {
+            "type": "number"
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "number"
+          },
+          "stageName": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "number"
+          },
+          "customerName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "pipelineId",
+          "pipelineName",
+          "stageId",
+          "stageName",
+          "customerId",
+          "customerName"
+        ]
+      },
+      "PosConversionOptionWarehouse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PosConversionOptionStage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "action"
+        ]
+      },
+      "PosConversionOptionPipeline": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number",
+            "description": "The STORE warehouse its transfer stage fills"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOptionStage"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "warehouseId",
+          "stages"
+        ]
+      },
+      "PosConversionSettings": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionLocation"
+            }
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOptionWarehouse"
+            }
+          },
+          "pipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOptionPipeline"
+            }
+          }
+        },
+        "required": [
+          "locations",
+          "warehouses",
+          "pipelines"
+        ]
+      },
+      "PosConversionLocationRequest": {
+        "type": "object",
+        "properties": {
+          "pipelineId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "stageId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "customerId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "pipelineId",
+          "stageId",
+          "customerId"
+        ]
+      },
+      "PosConversion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "POSTED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "salesOrderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderStatus": {
+            "type": "string"
+          },
+          "stageName": {
+            "type": "string",
+            "nullable": true
+          },
+          "productCount": {
+            "type": "number"
+          },
+          "convertedCount": {
+            "type": "number"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "status",
+          "warehouseId",
+          "warehouseName",
+          "salesOrderId",
+          "orderNumber",
+          "orderStatus",
+          "stageName",
+          "productCount",
+          "convertedCount",
+          "createdByName",
+          "createdAt",
+          "postedAt"
+        ]
+      },
+      "PosConversionPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversion"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "PosConversionOrderLineRequest": {
+        "type": "object",
+        "properties": {
+          "productUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "example": "2",
+            "description": "In the unit"
+          }
+        },
+        "required": [
+          "productUnitId",
+          "qty"
+        ]
+      },
+      "PosConversionCreateRequest": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The hall (STORE warehouse) that orders and converts"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOrderLineRequest"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "lines"
+        ]
+      },
+      "PosConversionInput": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "orderedQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "First ordered, base unit"
+          },
+          "qty": {
+            "type": "string",
+            "description": "Delivered, else picked, else ordered; base unit"
+          },
+          "price": {
+            "type": "string",
+            "nullable": true,
+            "description": "The hall's price of one base unit"
+          },
+          "groupId": {
+            "type": "number",
+            "nullable": true
+          },
+          "postedQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitCost": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "orderedQty",
+          "qty",
+          "price",
+          "groupId",
+          "postedQty",
+          "unitCost"
+        ]
+      },
+      "PosConversionOutput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitCost": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "qty",
+          "price",
+          "unitCost"
+        ]
+      },
+      "PosConversionGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOutput"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "productIds",
+          "outputs"
+        ]
+      },
+      "PosConversionBalance": {
+        "type": "object",
+        "properties": {
+          "ordered": {
+            "type": "string"
+          },
+          "converted": {
+            "type": "string"
+          },
+          "produced": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ordered",
+          "converted",
+          "produced",
+          "difference"
+        ]
+      },
+      "PosConversionDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "POSTED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "salesOrderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderStatus": {
+            "type": "string"
+          },
+          "stageName": {
+            "type": "string",
+            "nullable": true
+          },
+          "productCount": {
+            "type": "number"
+          },
+          "convertedCount": {
+            "type": "number"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "arrived": {
+            "type": "boolean",
+            "description": "The goods reached the hall"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionInput"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionGroup"
+            }
+          },
+          "balance": {
+            "$ref": "#/components/schemas/PosConversionBalance"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "status",
+          "warehouseId",
+          "warehouseName",
+          "salesOrderId",
+          "orderNumber",
+          "orderStatus",
+          "stageName",
+          "productCount",
+          "convertedCount",
+          "createdByName",
+          "createdAt",
+          "postedAt",
+          "note",
+          "postedByName",
+          "cancelledAt",
+          "arrived",
+          "updatedAt",
+          "inputs",
+          "groups",
+          "balance"
+        ]
+      },
+      "PosConversionOutputRequest": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "example": "50",
+            "description": "In the base unit"
+          }
+        },
+        "required": [
+          "productId",
+          "qty"
+        ]
+      },
+      "PosConversionGroupRequest": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "minItems": 1,
+            "description": "The ordered goods it uses",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "outputs": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionOutputRequest"
+            }
+          }
+        },
+        "required": [
+          "productIds",
+          "outputs"
+        ]
+      },
+      "PosConversionGroupsRequest": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosConversionGroupRequest"
+            }
+          }
+        },
+        "required": [
+          "groups"
         ]
       },
       "PosDevOpenShiftRequest": {
@@ -108345,12 +113565,19 @@
           "sizeBytes": {
             "type": "number",
             "example": 78500000
+          },
+          "lanUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The same APK on the store's LAN (ADR-0166, docs/modules/mobile.md §9): a phone that reaches it downloads from there, at\nLAN speed; any other phone uses the public address. Null when the centre has no LAN address set.",
+            "example": "http://192.168.1.250/api/v1/app-releases/staff/apk/bto-staff-0.28.6-493000.apk"
           }
         },
         "required": [
           "version",
           "versionCode",
-          "sizeBytes"
+          "sizeBytes",
+          "lanUrl"
         ]
       },
       "AppReleaseLookup": {
@@ -111567,7 +116794,8 @@
               "ST",
               "SO",
               "POS",
-              "CN"
+              "CN",
+              "CV"
             ],
             "type": "string"
           },
@@ -112420,6 +117648,10 @@
           "truckName": {
             "type": "string"
           },
+          "trip": {
+            "type": "number",
+            "description": "The truck’s trip on this order, 1, 2, … (ADR-0308)"
+          },
           "plate": {
             "type": "string",
             "nullable": true
@@ -112431,6 +117663,14 @@
           "truckActive": {
             "type": "boolean",
             "description": "The truck is still active"
+          },
+          "kg": {
+            "type": "string",
+            "description": "What this load carries, kg (ADR-0308)"
+          },
+          "unweighted": {
+            "type": "number",
+            "description": "Its products without a weight"
           },
           "note": {
             "type": "string",
@@ -112455,9 +117695,12 @@
           "id",
           "truckId",
           "truckName",
+          "trip",
           "plate",
           "capacityKg",
           "truckActive",
+          "kg",
+          "unweighted",
           "note",
           "items",
           "days"
@@ -112602,6 +117845,38 @@
           "qty"
         ]
       },
+      "StockUrgency": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "OUT",
+              "LOW",
+              "OK"
+            ],
+            "type": "string"
+          },
+          "available": {
+            "type": "string",
+            "description": "Available over every location, base units"
+          },
+          "daily": {
+            "type": "string",
+            "description": "Forecast daily sales, base units"
+          },
+          "daysLeft": {
+            "type": "string",
+            "nullable": true,
+            "description": "Days of cover; null without sales"
+          }
+        },
+        "required": [
+          "status",
+          "available",
+          "daily",
+          "daysLeft"
+        ]
+      },
       "PurchaseOrderLoadLine": {
         "type": "object",
         "properties": {
@@ -112649,6 +117924,16 @@
           "remaining": {
             "type": "string",
             "description": "Still off every truck, in the line’s unit"
+          },
+          "urgency": {
+            "nullable": true,
+            "description": "ADR-0308",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockUrgency"
+              }
+            ]
           }
         },
         "required": [
@@ -112663,7 +117948,8 @@
           "factor",
           "unitWeightKg",
           "loads",
-          "remaining"
+          "remaining",
+          "urgency"
         ]
       },
       "PurchaseOrderLoadLinesPage": {
@@ -112852,6 +118138,27 @@
           "supplierIds"
         ]
       },
+      "PurchaseOrderLiveStockRow": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "string",
+            "description": "Available in the home warehouse, base units"
+          },
+          "hall": {
+            "type": "string",
+            "description": "Available in the supermarket («Заал»), base units"
+          },
+          "productId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "available",
+          "hall",
+          "productId"
+        ]
+      },
       "PurchaseOrderVersion": {
         "type": "object",
         "properties": {
@@ -112992,6 +118299,11 @@
             "type": "number",
             "minimum": 1,
             "description": "The truck the supplier delivers on (ADR-0259)"
+          },
+          "loadId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The trip (load) of that truck on this order (ADR-0308)"
           }
         },
         "required": [
@@ -113045,6 +118357,103 @@
           "avg3",
           "lastMonth",
           "sameMonthLastYear"
+        ]
+      },
+      "PurchaseOrderGridMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM"
+          },
+          "qty": {
+            "type": "string",
+            "description": "Outflow from the home warehouse, base units"
+          }
+        },
+        "required": [
+          "month",
+          "qty"
+        ]
+      },
+      "PurchaseOrderLiveStock": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "string",
+            "description": "Available in the home warehouse, base units"
+          },
+          "hall": {
+            "type": "string",
+            "description": "Available in the supermarket («Заал»), base units"
+          }
+        },
+        "required": [
+          "available",
+          "hall"
+        ]
+      },
+      "PurchaseOrderGridSuggestion": {
+        "type": "object",
+        "properties": {
+          "qty": {
+            "type": "string",
+            "description": "Whole units of unitId; 0 when nothing is needed"
+          },
+          "unitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "unitName": {
+            "type": "string",
+            "nullable": true
+          },
+          "factor": {
+            "type": "string",
+            "nullable": true
+          },
+          "base": {
+            "type": "string"
+          },
+          "targetDays": {
+            "type": "number"
+          },
+          "available": {
+            "type": "string",
+            "description": "Over every location, base units"
+          },
+          "onTheWay": {
+            "type": "string"
+          },
+          "daily": {
+            "type": "string",
+            "description": "Forecast daily sales, base units"
+          },
+          "daysLeft": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "OUT",
+              "LOW",
+              "OK"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "qty",
+          "unitId",
+          "unitName",
+          "factor",
+          "base",
+          "targetDays",
+          "available",
+          "onTheWay",
+          "daily",
+          "daysLeft",
+          "status"
         ]
       },
       "PurchaseOrderGridLine": {
@@ -113198,6 +118607,31 @@
           "sales": {
             "$ref": "#/components/schemas/PurchaseOrderGridSales"
           },
+          "months": {
+            "description": "The twelve months of `sales`, oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderGridMonth"
+            }
+          },
+          "stock": {
+            "description": "«Нөөц» when read (ADR-0308)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderLiveStock"
+              }
+            ]
+          },
+          "suggestion": {
+            "nullable": true,
+            "description": "ADR-0308",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderGridSuggestion"
+              }
+            ]
+          },
           "lastBasePrice": {
             "type": "string",
             "nullable": true,
@@ -113256,6 +118690,9 @@
           "minQty",
           "lastMonthOut",
           "sales",
+          "months",
+          "stock",
+          "suggestion",
           "line",
           "editable",
           "skipReason",
@@ -114002,6 +119439,60 @@
         "required": [
           "id",
           "fullName"
+        ]
+      },
+      "ProcurementBuyer": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "supplierCount": {
+            "type": "number",
+            "description": "The suppliers whose orderer they are now"
+          },
+          "canOrder": {
+            "type": "boolean",
+            "description": "Still holds the right to type quantities"
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "supplierCount",
+          "canOrder"
+        ]
+      },
+      "ProcurementHandoverRequest": {
+        "type": "object",
+        "properties": {
+          "fromUserId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "toUserId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "fromUserId",
+          "toUserId"
+        ]
+      },
+      "ProcurementHandoverResult": {
+        "type": "object",
+        "properties": {
+          "moved": {
+            "type": "number",
+            "description": "Suppliers that got the new orderer"
+          }
+        },
+        "required": [
+          "moved"
         ]
       },
       "SupplierOrderer": {
@@ -124817,10 +130308,22 @@
             "nullable": true,
             "description": "The review it documents"
           },
+          "media": {
+            "enum": [
+              "IMAGE",
+              "VIDEO"
+            ],
+            "type": "string",
+            "description": "IMAGE: `url` is a stamped picture; VIDEO: a seller’s counter video (MP4)"
+          },
+          "sizeBytes": {
+            "type": "number",
+            "description": "The kept file’s bytes"
+          },
           "url": {
             "type": "string",
             "nullable": true,
-            "description": "The stamped picture; null once it was removed after its days"
+            "description": "The stamped picture or the video; null once it was removed"
           },
           "takenAt": {
             "type": "string",
@@ -124869,6 +130372,8 @@
           "taskId",
           "taskName",
           "reviewId",
+          "media",
+          "sizeBytes",
           "url",
           "takenAt",
           "takenById",
@@ -124983,7 +130488,7 @@
           "fileId": {
             "type": "number",
             "minimum": 1,
-            "description": "The upload of kind facility.photo_upload"
+            "description": "The upload: facility.photo_upload, or facility.shelf_video for a VIDEO"
           },
           "kind": {
             "enum": [
@@ -125002,10 +130507,125 @@
           "deviceTakenAt": {
             "type": "string",
             "description": "The phone’s clock at the shutter, ISO 8601"
+          },
+          "media": {
+            "enum": [
+              "IMAGE",
+              "VIDEO"
+            ],
+            "type": "string",
+            "description": "IMAGE when left out; VIDEO only with kind SHELF"
           }
         },
         "required": [
           "fileId"
+        ]
+      },
+      "FacilityMediaMonthDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM"
+          },
+          "kind": {
+            "enum": [
+              "CLEANING",
+              "SHELF",
+              "REVIEW"
+            ],
+            "type": "string"
+          },
+          "media": {
+            "enum": [
+              "IMAGE",
+              "VIDEO"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "bytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "kind",
+          "media",
+          "count",
+          "bytes"
+        ]
+      },
+      "FacilityMediaUsageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "description": "Newest month first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityMediaMonthDto"
+            }
+          },
+          "count": {
+            "type": "number"
+          },
+          "bytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "count",
+          "bytes"
+        ]
+      },
+      "FacilityMediaTotalDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "description": "Pictures and videos"
+          },
+          "bytes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "bytes"
+        ]
+      },
+      "FacilityMediaRangeDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The first day, YYYY-MM-DD"
+          },
+          "to": {
+            "type": "string",
+            "description": "The last day, YYYY-MM-DD"
+          },
+          "kinds": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "CLEANING",
+                "SHELF",
+                "REVIEW"
+              ]
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kinds"
         ]
       },
       "FacilityRatingRequestDto": {
@@ -125340,6 +130960,13 @@
             "items": {
               "$ref": "#/components/schemas/FacilityReviewDto"
             }
+          },
+          "shelf": {
+            "description": "Every seller’s counter videos and photos of the day, oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacilityPhotoDto"
+            }
           }
         },
         "required": [
@@ -125347,7 +130974,8 @@
           "today",
           "criteria",
           "sellers",
-          "reviews"
+          "reviews",
+          "shelf"
         ]
       },
       "FacilityScoreInputDto": {
@@ -127962,6 +133590,8 @@
           "CATEGORY_NOT_EMPTY",
           "UNIT_FACTOR_INEXACT",
           "UNIT_BASE_LOCKED",
+          "UNIT_BASE_IN_USE",
+          "UNIT_BASE_WHOLE_ONLY",
           "BARCODE_INVALID",
           "BARCODE_TAKEN",
           "BARCODE_AMBIGUOUS",
@@ -127969,6 +133599,7 @@
           "SELECTION_TOO_LARGE",
           "CUSTOMER_INACTIVE",
           "SUPPLIER_INACTIVE",
+          "PARTNER_CODE_TAKEN",
           "EXPENSE_TYPE_INACTIVE",
           "CUSTOMER_CATEGORY_INACTIVE",
           "SUPPLIER_CATEGORY_INACTIVE",
@@ -128009,6 +133640,10 @@
           "RECEIPT_NOTE_MISSING",
           "STORE_RECEIVING_STATUS",
           "STORE_RECEIVING_PHOTO_MISSING",
+          "STORE_RECEIVING_BATCH_STATUS",
+          "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS",
+          "STORE_RECEIVING_NO_SUPPLIER",
+          "PRICE_REVIEW_STALE",
           "RECEIPT_NOTE_QTY_MISMATCH",
           "RECEIPT_NOTHING_ARRIVED",
           "RECEIPT_WAREHOUSE_CONFIRMED",
@@ -128023,6 +133658,7 @@
           "PO_NOT_ARCHIVABLE",
           "PO_NOT_EDITABLE",
           "PO_LOAD_OVER",
+          "PO_BUYER_HAS_SUPPLIERS",
           "PO_SUPPLIER_EMPTY",
           "PO_STATUS_INVALID",
           "PO_LINE_SKIPPED",
@@ -128078,12 +133714,14 @@
           "CREDIT_NEEDS_APPROVAL",
           "ORDER_STATE_INVALID",
           "STAGE_SKIP",
+          "SALE_STAGE_SKIPPED",
           "ORDER_IN_BATCH",
           "BATCH_DISSOLVED",
           "ORDER_CHANGED",
           "ORDER_ALREADY_LOADED",
           "ORDER_NOT_LOADABLE",
           "LOAD_UNDO_FORBIDDEN",
+          "REPRINT_NOTHING_PREPARED",
           "EBARIMT_FILE_UNREADABLE",
           "EBARIMT_FILE_COLUMNS",
           "EBARIMT_FILE_EMPTY",
@@ -128100,6 +133738,7 @@
           "COUNT_VIDEO_REQUIRED",
           "PICK_TAKEN",
           "LINE_EDIT_PART_DONE",
+          "LINE_EDIT_STAGE",
           "PICK_STATE_INVALID",
           "PICKER_INVALID",
           "PIPELINE_KIND_STAGE",
@@ -128117,6 +133756,7 @@
           "JOURNAL_UNBALANCED",
           "ACCOUNT_ROLE_TAKEN",
           "ACCOUNT_ROLE_MISSING",
+          "POS_TILL_PARTY_MISSING",
           "BANK_STATEMENT_UNREADABLE",
           "BANK_STATEMENT_NO_ACCOUNT",
           "BANK_STATEMENT_EMPTY",
@@ -128127,6 +133767,11 @@
           "BANK_LINE_POSTED",
           "BANK_LINE_INCOMPLETE",
           "POS_NOT_CONFIGURED",
+          "CONVERSION_LOCATION_MISSING",
+          "CONVERSION_STATE_INVALID",
+          "CONVERSION_GOODS_NOT_ARRIVED",
+          "TRANSFER_CORRECTION_STALE",
+          "TRANSFER_CORRECTION_CONVERTED",
           "POS_TOTALS_MISMATCH",
           "POS_TAX_MISMATCH",
           "POS_SHIFT_STATE_INVALID",
@@ -128154,6 +133799,9 @@
           "POS_APPROVAL_CODE_INVALID",
           "POS_APPROVAL_CODE_OFFLINE",
           "POS_APPROVAL_CODE_LOCKED",
+          "POS_APPROVAL_ASK_NOT_FOUND",
+          "POS_APPROVAL_ASK_DONE",
+          "POS_APPROVAL_ASK_NOT_APPROVED",
           "POS_PARKED_LIMIT",
           "POS_BUYER_REQUIRED",
           "POS_CUSTOMER_REQUIRED",
@@ -128187,6 +133835,8 @@
           "EBARIMT_TAXPAYER_NOT_FOUND",
           "EBARIMT_RECEIPT_STATE_INVALID",
           "EBARIMT_POSAPI_UNAVAILABLE",
+          "EBARIMT_STAGE_LOCKED",
+          "EBARIMT_BUYER_REQUIRED",
           "EXPIRY_ITEM_EXISTS",
           "EXPIRY_ITEM_CHANGED",
           "EXPIRY_ITEM_ARCHIVED",

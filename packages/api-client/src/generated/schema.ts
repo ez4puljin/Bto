@@ -246,6 +246,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/customer/web/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerWebAuth_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/customer/web/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerWebAuth_refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/customer/web/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerWebAuth_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/customer/web/password/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The phone, the office's code and a new password: sets it and signs in (other sessions end). */
+        post: operations["CustomerWebAuth_setupPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/mobile/login": {
         parameters: {
             query?: never;
@@ -892,6 +957,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/{id}/next-sku": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The code a product takes when it moves to another category (owner 2026-12-10): its own code
+         *     when that already fits the category's range, else the category's next one. The form fills it
+         *     in; the save checks it as any changed code.
+         */
+        get: operations["Products_nextSkuOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/{id}": {
         parameters: {
             query?: never;
@@ -923,6 +1009,27 @@ export interface paths {
         head?: never;
         /** The accountant's e-Barimt data, apart from the product's other fields (ADR-0044 #6). */
         patch: operations["Products_updateEbarimt"];
+        trace?: never;
+    };
+    "/api/v1/products/{id}/base-unit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether documents name the product: then only the base unit right changes its base unit. */
+        get: operations["ProductUnits_baseUnitUse"];
+        put?: never;
+        /**
+         * The base unit takes another unit of measure (ADR-0319): numbers stay, the unit they are read
+         *     in changes. A product with documents needs `catalog.products.base_unit` (UNIT_BASE_IN_USE).
+         */
+        post: operations["ProductUnits_changeBaseUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/products/{id}/units": {
@@ -1235,6 +1342,43 @@ export interface paths {
         patch: operations["Customers_update"];
         trace?: never;
     };
+    "/api/v1/customers/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who changed what on a customer, newest first (owner 2026-12-08, «Өөрчлөлтийн түүх»). */
+        get: operations["Customers_customerHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{id}/to-supplier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Нийлүүлэгч болгох» (ADR-0306): the customer becomes a supplier under its code and stays as
+         *     its buying side; returns the supplier's id. The accountant's.
+         */
+        post: operations["Customers_toSupplier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{id}/credit": {
         parameters: {
             query?: never;
@@ -1312,6 +1456,27 @@ export interface paths {
         put?: never;
         /** «Код үүсгэх»: never @Idempotent, so the code is never stored for a replay. */
         post: operations["CustomerAppAccount_issueCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{id}/app-account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Нууц үг тохируулах» (owner 2026-12-08): the office sets the first password or resets a
+         *     forgotten one directly; every session of the store ends. Never @Idempotent, so the password is
+         *     never kept for a replay.
+         */
+        post: operations["CustomerAppAccount_setPassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1479,6 +1644,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["Suppliers_update"];
+        trace?: never;
+    };
+    "/api/v1/suppliers/{id}/buyer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** «Бараа худалдан авагч» (ADR-0306): the supplier's customer card on or off; the accountant's. */
+        put: operations["Suppliers_setBuyer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/suppliers/{id}/contacts": {
@@ -3622,6 +3804,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store-receiving-batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoreReceivingBatches_list"];
+        put?: never;
+        post: operations["StoreReceivingBatches_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-receiving-batches/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The month's work per person, from the kept daily numbers. */
+        get: operations["StoreReceivingBatches_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-receiving-batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoreReceivingBatches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-receiving-batches/{id}/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts or joins a supplier inside the batch: its store receiving's id. */
+        post: operations["StoreReceivingBatches_openSupplier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-receiving-batches/{id}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A seller scans a product straight into the day: the line goes to the product's supplier (the
+         *     one it is already under in this day, else its main supplier, else «Нийлүүлэгч тодорхойгүй»).
+         */
+        post: operations["StoreReceivingBatches_scanLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-receiving-batches/{id}/lines/{lineId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Moves a line of the day to another supplier. */
+        post: operations["StoreReceivingBatches_moveLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-receiving-batches/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StoreReceivingBatches_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-receiving-batches/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StoreReceivingBatches_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transfer-requests/context": {
         parameters: {
             query?: never;
@@ -4213,6 +4530,71 @@ export interface paths {
         put?: never;
         /** Today's prices follow the supplier's lines as they are now (ADR-0287 #6). */
         post: operations["SupplierPricing_reprice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PriceReviews_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/reviews/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PriceReviews_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/reviews/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Хэвээр үлдээх» for many at once. */
+        post: operations["PriceReviews_keep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pricing/reviews/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PriceReviews_answer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6445,6 +6827,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-orders/ebarimt-buyer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ADR-0302: the organisation a register number names on the tax office's lookup, for the board's
+         *     stage that issues an organisation's VAT receipt (the move looks it up again).
+         */
+        get: operations["SalesOrders_ebarimtBuyer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-orders": {
         parameters: {
             query?: never;
@@ -6723,6 +7125,27 @@ export interface paths {
         put?: never;
         /** Takes a finished order off the board; it stays in the list (ADR-0057 #5). */
         post: operations["SalesOrders_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-orders/{id}/reprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * ADR-0313: any order's sales document again, at the quantities prepared for it now and its
+         *     frozen prices; lines nothing was prepared for are left out. Reads only (and an audit row): no
+         *     sale, no stock, no VAT receipt. 409 `REPRINT_NOTHING_PREPARED` when nothing is prepared.
+         */
+        post: operations["SalesOrders_reprint"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7466,6 +7889,57 @@ export interface paths {
         get: operations["SalesPicks_pickers"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-transfer-corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest corrections, newest first. */
+        get: operations["SalesTransferCorrections_recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-transfer-corrections/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The transferred order of a document number, among the TRANSFER pipelines only. */
+        get: operations["SalesTransferCorrections_find"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-transfer-corrections/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Гүйлгээ хийх»: the changed quantities move as transfers of their own. */
+        post: operations["SalesTransferCorrections_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10195,6 +10669,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos/handins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosHandins_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/handins/month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosHandins_month"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/handins/amount": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The floor organiser's card or credit amount of a till and day; null takes it back. */
+        put: operations["PosHandins_setAmount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/handins/shifts/{id}/cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The floor organiser confirms a closed shift's cash: its hand-over voucher (ADR-0064 #3). */
+        post: operations["PosHandins_confirmCash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/handins/tills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosHandins_tills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/handins/tills/{id}/transfer-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The bank account a till's transfers arrive in (its statement opens from «Шилжүүлэг»). */
+        put: operations["PosHandins_setTransferAccount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pos/sync/approval-codes/consume": {
         parameters: {
             query?: never;
@@ -10484,6 +11057,122 @@ export interface paths {
         put?: never;
         /** The cashier's «Цуцлах»: an unpaid invoice is cancelled at QPay; a paid one is refused. */
         post: operations["PosQpaySync_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/conversions/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where each hall's orders go, and the choices (the halls and their transfer pipelines). */
+        get: operations["PosConversions_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/conversions/settings/{warehouseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PosConversions_setLocation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/conversions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosConversions_list"];
+        put?: never;
+        /** «Захиалга илгээх»: the order on the board's hall pipeline, then the conversion order. */
+        post: operations["PosConversions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/conversions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosConversions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/conversions/{id}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** What each ordered good was converted into, the whole order at once (OPEN only). */
+        put: operations["PosConversions_saveGroups"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/conversions/{id}/post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Хөрвүүлэлт батлах»: the goods leave the hall's floor and what they became arrives (CV). */
+        post: operations["PosConversions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/conversions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PosConversions_cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12064,6 +12753,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/purchase-orders/live-stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Нөөц» read live for the rows a page shows (ADR-0308); declared before `:id`. */
+        get: operations["PurchaseOrders_liveStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchase-orders/{id}": {
         parameters: {
             query?: never;
@@ -12401,6 +13107,56 @@ export interface paths {
         get: operations["SupplierOrderers_candidates"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/buyers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Захиалагч ажилтан» (ADR-0308): the list a supplier's orderer is chosen from. */
+        get: operations["SupplierOrderers_buyers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/buyers/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SupplierOrderers_addBuyer"];
+        post?: never;
+        delete: operations["SupplierOrderers_removeBuyer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procurement/buyers/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every supplier of a leaving orderer to another staff member at once (ADR-0308). */
+        post: operations["SupplierOrderers_handover"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14843,6 +15599,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/facility/media/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Зураг, бичлэгийн хэмжээ»: what the kept pictures and videos weigh, by month (ADR-0312). */
+        get: operations["Facility_mediaUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/media/range": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a cleanup of these days and kinds would let go. */
+        get: operations["Facility_mediaInRange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/facility/media/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The admin's cleanup: the pictures and videos of the days and kinds leave the disk at once; the
+         *     rows, ratings and reviews stay. It cannot be taken back.
+         */
+        post: operations["Facility_purgeMedia"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/facility/photos/mine": {
         parameters: {
             query?: never;
@@ -14949,7 +15759,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A day's handover sheet: the criteria, the sellers and the reviews given. */
+        /**
+         * A day's handover sheet, any day: the criteria, the sellers, the reviews given and every
+         *     seller's counter videos and photos of that day (the organiser looks a past day up, ADR-0312).
+         */
         get: operations["Facility_handoverDay"];
         put?: never;
         post?: never;
@@ -15931,7 +16744,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
+        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
         RoleRef: {
             id: number;
             /** @description System roles only */
@@ -16048,6 +16861,14 @@ export interface components {
             code: string;
             /** Format: password */
             newPassword: string;
+        };
+        CustomerWebLoginResponse: {
+            accessToken: string;
+            /** Format: date-time */
+            accessTokenExpiresAt: string;
+            /** Format: date-time */
+            sessionExpiresAt: string;
+            account: components["schemas"]["CustomerAccount"];
         };
         MobileLoginResponse: {
             accessToken: string;
@@ -16373,7 +17194,7 @@ export interface components {
         };
         FileUploadRequest: {
             /** @enum {string} */
-            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "facility.photo_upload" | "facility.cleaning_photo" | "inventory.count_video" | "finance.bank_statement" | "ebarimt.source" | "imports.source" | "facebook.attachment";
+            kind: "catalog.product_image" | "catalog.product_thumb" | "catalog.ai_photo" | "marketing.photo" | "marketing.image" | "marketing.thumb" | "ai.picture_stamp" | "notifications.notice_image" | "catalog.category_image" | "customer.banner_image" | "inventory.receipt_note" | "inventory.note_page" | "procurement.invoice_image" | "hr.employee_photo" | "hr.message_image" | "facility.photo_upload" | "facility.cleaning_photo" | "facility.shelf_video" | "inventory.count_video" | "finance.bank_statement" | "ebarimt.source" | "imports.source" | "facebook.attachment";
             /** @example image/jpeg */
             contentType: string;
             sizeBytes: number;
@@ -16386,6 +17207,10 @@ export interface components {
             fileId: number;
             /** @description PUT the bytes here with exactly these headers and no Authorization header; a path starting with "/" is relative to the API origin */
             uploadUrl: string;
+            /** @description A large file over a slow line goes up in parts instead: PUT bytes from byte N on to this address with "&offset=N" added (no headers needed); the answer says how many bytes have arrived, go on from there until done */
+            partUrl: string | null;
+            /** @description The same server on the store’s own network; a phone that reaches it there sends to this origin */
+            lanOrigin: string | null;
             /** @enum {string} */
             method: "PUT";
             headers: components["schemas"]["FileUploadHeaders"];
@@ -16820,6 +17645,14 @@ export interface components {
             /** @description Current units of the product */
             units?: components["schemas"]["UnitMeasureUnitRequest"][];
         };
+        BaseUnitUse: {
+            /** @description Documents, stock movements or reservations name the product */
+            inUse: boolean;
+        };
+        BaseUnitRequest: {
+            /** @description The unit of measure the base unit takes (ADR-0319) */
+            uomId: number;
+        };
         UnitUpdateRequest: {
             isDefaultSales?: boolean;
             isDefaultPurchase?: boolean;
@@ -17061,6 +17894,8 @@ export interface components {
             /** @description The customer category (ADR-0107) */
             categoryId: number | null;
             note: string | null;
+            /** @description The supplier this card is the buying side of (ADR-0306) */
+            supplierId: number | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -17068,6 +17903,26 @@ export interface components {
             /** @description Active addresses, the default first */
             addresses: components["schemas"]["CustomerAddress"][];
             contacts: components["schemas"]["Contact"][];
+        };
+        CustomerHistoryEntry: {
+            id: number;
+            /** Format: date-time */
+            occurredAt: string;
+            actorName: string | null;
+            actorUsername: string | null;
+            actorLabel: string | null;
+            action: string;
+            entity: string;
+            before: {
+                [key: string]: unknown;
+            } | null;
+            after: {
+                [key: string]: unknown;
+            } | null;
+        };
+        CustomerHistoryPage: {
+            data: components["schemas"]["CustomerHistoryEntry"][];
+            nextCursor: string | null;
         };
         CustomerAddressRequest: {
             label?: string | null;
@@ -17128,6 +17983,9 @@ export interface components {
             name?: string;
             /** @enum {string} */
             status?: "ACTIVE" | "INACTIVE";
+        };
+        PartnerId: {
+            id: number;
         };
         CustomerCreditRequest: {
             /** @description MNT; null = not decided yet */
@@ -17203,6 +18061,10 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        CustomerAppPasswordRequest: {
+            /** @description The store's new password, typed by the office (8+ characters, not the phone) */
+            password: string;
+        };
         CustomerCategory: {
             id: number;
             name: string;
@@ -17250,6 +18112,11 @@ export interface components {
             data: components["schemas"]["SupplierListItem"][];
             nextCursor: string | null;
         };
+        SupplierBuyer: {
+            customerId: number;
+            /** @description «Бараа худалдан авагч» is on: the customer card is ACTIVE */
+            active: boolean;
+        };
         SupplierDetail: {
             id: number;
             code: string;
@@ -17276,6 +18143,8 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             contacts: components["schemas"]["Contact"][];
+            /** @description Its buying side (ADR-0306): the linked customer card; null when none */
+            buyer: components["schemas"]["SupplierBuyer"] | null;
         };
         SupplierCreateRequest: {
             /** @description Registration number */
@@ -17323,6 +18192,9 @@ export interface components {
             name?: string;
             /** @enum {string} */
             status?: "ACTIVE" | "INACTIVE";
+        };
+        SupplierBuyerRequest: {
+            on: boolean;
         };
         SupplierProductItem: {
             id: number;
@@ -17532,6 +18404,12 @@ export interface components {
             unitCost?: string | null;
             /** @description Cost holders only */
             amount?: string | null;
+            /** @description Cost holders only: a supplier return’s price per entered unit, VAT included */
+            returnUnitPrice?: string | null;
+            /** @description Cost holders only */
+            returnAmount?: string | null;
+            /** @description Cost holders only: the supplier’s last receipt price per entered unit */
+            lastReceiptPrice?: string | null;
         };
         IssueWarehouse: {
             warehouseId: number;
@@ -17650,6 +18528,8 @@ export interface components {
             enteredQty?: string;
             /** @description Move the line to another warehouse */
             warehouseId?: number;
+            /** @description A supplier return’s price per entered unit, VAT included; null clears it */
+            returnUnitPrice?: string | null;
         };
         IssueLineCheckRequest: {
             checked: boolean;
@@ -18698,9 +19578,9 @@ export interface components {
             product: components["schemas"]["StockProduct"];
             lotId: number | null;
             /** @enum {string} */
-            movementType: "RECEIPT" | "PUTAWAY_OUT" | "PUTAWAY_IN" | "BIN_MOVE_OUT" | "BIN_MOVE_IN" | "PICK_OUT" | "PICK_IN" | "DISPATCH_OUT" | "DISPATCH_IN" | "DELIVERY_ISSUE" | "POS_SALE" | "GOODS_ISSUE" | "GOODS_ISSUE_REVERSAL" | "TRANSFER_OUT" | "TRANSFER_IN" | "RETURN_IN" | "ADJUSTMENT" | "COUNT_CORRECTION";
+            movementType: "RECEIPT" | "PUTAWAY_OUT" | "PUTAWAY_IN" | "BIN_MOVE_OUT" | "BIN_MOVE_IN" | "PICK_OUT" | "PICK_IN" | "DISPATCH_OUT" | "DISPATCH_IN" | "DELIVERY_ISSUE" | "POS_SALE" | "GOODS_ISSUE" | "GOODS_ISSUE_REVERSAL" | "TRANSFER_OUT" | "TRANSFER_IN" | "RETURN_IN" | "ADJUSTMENT" | "COUNT_CORRECTION" | "CONVERSION_OUT" | "CONVERSION_IN";
             /** @enum {string} */
-            docType: "GR" | "BM" | "TR" | "ADJ" | "ST" | "PK" | "TRIP" | "SO" | "POS" | "CN" | "GI";
+            docType: "GR" | "BM" | "TR" | "ADJ" | "ST" | "PK" | "TRIP" | "SO" | "POS" | "CN" | "GI" | "CV";
             docId: number;
             /** @example GR-2026-000001 */
             docNumber: string | null;
@@ -19487,7 +20367,8 @@ export interface components {
             id: number;
             warehouseId: number;
             warehouseName: string;
-            supplierId: number;
+            /** @description Null: a day's goods without a supplier */
+            supplierId: number | null;
             supplierName: string;
             /** @enum {string} */
             status: "OPEN" | "SUBMITTED" | "APPROVED" | "CANCELLED";
@@ -19509,6 +20390,8 @@ export interface components {
             receiptNumber: string | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @description The day’s receiving (ADR-0307) */
+            batchId: number | null;
         };
         StoreReceivingPage: {
             data: components["schemas"]["StoreReceivingSummary"][];
@@ -19539,12 +20422,17 @@ export interface components {
             amount: string;
             previous: components["schemas"]["StoreReceivingPrevious"] | null;
             priceChanged: boolean;
+            enteredById: number | null;
+            enteredByName: string | null;
+            /** @description Times the floor organizer corrected it */
+            correctionCount: number;
         };
         StoreReceivingDetail: {
             id: number;
             warehouseId: number;
             warehouseName: string;
-            supplierId: number;
+            /** @description Null: a day's goods without a supplier */
+            supplierId: number | null;
             supplierName: string;
             /** @enum {string} */
             status: "OPEN" | "SUBMITTED" | "APPROVED" | "CANCELLED";
@@ -19566,6 +20454,8 @@ export interface components {
             receiptNumber: string | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @description The day’s receiving (ADR-0307) */
+            batchId: number | null;
             totalQtyBase: string;
             priceChangedCount: number;
             lines: components["schemas"]["StoreReceivingLine"][];
@@ -19601,6 +20491,127 @@ export interface components {
         ReturnStoreReceivingDto: {
             /** @description What the sellers should fix */
             reason: string;
+        };
+        StoreReceivingBatchSummary: {
+            id: number;
+            warehouseId: number;
+            warehouseName: string;
+            /** Format: date */
+            businessDate: string;
+            note: string | null;
+            /** @enum {string} */
+            status: "OPEN" | "CLOSED" | "CANCELLED";
+            createdByName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            closedAt: string | null;
+            supplierCount: number;
+            matchedCount: number;
+            lineCount: number;
+            totalAmount: string;
+        };
+        StoreReceivingBatchPage: {
+            data: components["schemas"]["StoreReceivingBatchSummary"][];
+            nextCursor: string | null;
+        };
+        StoreReceivingStaffStat: {
+            userId: number;
+            name: string;
+            linesMatched: number;
+            qtyMatched: string;
+            amountMatched: string;
+            linesCorrected: number;
+            corrections: number;
+            suppliersMatched: number;
+        };
+        StoreReceivingStatsDay: {
+            /** Format: date */
+            date: string;
+            linesMatched: number;
+            corrections: number;
+            amountMatched: string;
+        };
+        StoreReceivingStats: {
+            month: string;
+            staff: components["schemas"]["StoreReceivingStaffStat"][];
+            days: components["schemas"]["StoreReceivingStatsDay"][];
+        };
+        StoreReceivingBatchSupplier: {
+            receivingId: number;
+            /** @description Null: goods without a supplier yet */
+            supplierId: number | null;
+            supplierName: string;
+            /** @enum {string} */
+            status: "OPEN" | "SUBMITTED" | "APPROVED" | "CANCELLED";
+            supplierDocNo: string | null;
+            lineCount: number;
+            totalQtyBase: string;
+            totalAmount: string;
+            enteredByNames: string[];
+            corrections: number;
+            /** Format: date-time */
+            approvedAt: string | null;
+            approvedByName: string | null;
+            receiptId: number | null;
+            receiptNumber: string | null;
+        };
+        StoreReceivingBatchLine: {
+            receivingId: number;
+            lineId: number;
+            productId: number;
+            productUnitId: number;
+            unitName: string;
+            enteredQty: string;
+            unitPrice: string;
+        };
+        StoreReceivingBatchDetail: {
+            id: number;
+            warehouseId: number;
+            warehouseName: string;
+            /** Format: date */
+            businessDate: string;
+            note: string | null;
+            /** @enum {string} */
+            status: "OPEN" | "CLOSED" | "CANCELLED";
+            createdByName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            closedAt: string | null;
+            supplierCount: number;
+            matchedCount: number;
+            lineCount: number;
+            totalAmount: string;
+            suppliers: components["schemas"]["StoreReceivingBatchSupplier"][];
+            /** @description The OPEN suppliers' lines */
+            lines: components["schemas"]["StoreReceivingBatchLine"][];
+        };
+        CreateStoreReceivingBatchDto: {
+            /** @description The STORE warehouse */
+            warehouseId: number;
+            /**
+             * Format: date
+             * @example 2026-12-09
+             */
+            businessDate: string;
+            note?: string | null;
+        };
+        OpenBatchSupplierDto: {
+            supplierId: number;
+        };
+        StoreReceivingBatchOpened: {
+            /** @description The store receiving holding this supplier’s goods */
+            receivingId: number;
+        };
+        StoreReceivingBatchScan: {
+            receivingId: number;
+            supplierId: number | null;
+            /** @description Empty when the product has no supplier yet */
+            supplierName: string;
+        };
+        MoveStoreReceivingLineDto: {
+            supplierId: number;
         };
         TransferRequestContext: {
             /** @description The STORE warehouses the caller may request for */
@@ -20240,6 +21251,48 @@ export interface components {
         SupplierRepriceResultDto: {
             changed: number;
             unchanged: number;
+        };
+        PriceReviewItem: {
+            eventId: number;
+            productId: number;
+            sku: string;
+            name: string;
+            baseUomName: string;
+            /** @enum {string} */
+            reason: "PRICE_DECREASE" | "RULE_NOT_CONFIGURED";
+            receiptId: number | null;
+            receiptNumber: string | null;
+            supplierId: number | null;
+            supplierName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Whole MNT per base unit */
+            currentPrice: string | null;
+            /** @description The rule’s lower price */
+            proposedPrice: string | null;
+            /** @description The supplier’s price per base unit (cost holders only) */
+            purchasePrice: string | null;
+        };
+        PriceReviewPage: {
+            data: components["schemas"]["PriceReviewItem"][];
+            nextCursor: number | null;
+        };
+        PriceReviewCount: {
+            total: number;
+            decreases: number;
+            noRule: number;
+        };
+        PriceReviewKeepDto: {
+            eventIds: number[];
+        };
+        PriceReviewKept: {
+            kept: number;
+        };
+        PriceReviewAnswerDto: {
+            /** @enum {string} */
+            action: "ACCEPTED" | "KEPT" | "SET";
+            /** @description For SET: whole MNT per base unit */
+            price?: string;
         };
         SupplierMarkupSummary: {
             supplierId: number;
@@ -22974,6 +24027,11 @@ export interface components {
             /** @description The list's visible columns; the file keeps the list's order */
             columns: ("sku" | "name" | "category" | "baseUnit" | "units" | "warehousePrice" | "priceProfile" | "baseBarcodes" | "unitBarcodes" | "weight" | "homeWarehouse" | "fixedBins" | "supplier" | "status")[];
         };
+        SalesEbarimtBuyer: {
+            tin: string;
+            name: string;
+            vatPayer: boolean;
+        };
         SalesCustomerOverdue: {
             /**
              * @description Open invoices past their due date, whole MNT
@@ -23151,7 +24209,7 @@ export interface components {
         };
         SalesOrderLineChange: {
             /** @enum {string} */
-            kind: "ADDED" | "REMOVED" | "CHANGED";
+            kind: "ADDED" | "REMOVED" | "CHANGED" | "PICKED" | "UNPICKED";
             productName: string;
             unitName: string;
             warehouseId: number;
@@ -23298,7 +24356,17 @@ export interface components {
             customerId: number;
             /** @enum {string} */
             paymentMethod: "CASH" | "BANK_TRANSFER" | "CREDIT";
-            /** @description One of the new customer's addresses; required for a delivery when the customer changes */
+            /**
+             * @description Unchanged when absent
+             * @enum {string}
+             */
+            fulfilment?: "PICKUP" | "DELIVERY";
+            /**
+             * Format: date
+             * @description The delivery day, a past one too; unchanged when absent
+             */
+            deliveryDate?: string;
+            /** @description One of the customer's addresses; required when a delivery changes customer or a pickup becomes a delivery */
             addressId?: number | null;
         };
         SalesOrderLineQtyChange: {
@@ -23334,6 +24402,8 @@ export interface components {
             stageId: number;
             /** @description For a CANCEL stage */
             reason?: string | null;
+            /** @description ADR-0302: for a stage issuing an organisation's VAT receipt, the buyer's register number (7 digits, a citizen's 2 letters and 8 digits, or the TIN) */
+            ebarimtBuyerNo?: string | null;
         };
         SalesOrderMoveResult: {
             order: components["schemas"]["SalesOrderDetail"];
@@ -23360,7 +24430,7 @@ export interface components {
              * @example 24
              */
             qty: string;
-            /** @description The shelf picked from */
+            /** @description The shelf picked from; 0 when nothing was picked (no stock, no shelf) */
             binId: number;
         };
         SalesOrderPickRequest: {
@@ -23431,6 +24501,8 @@ export interface components {
             printPickList: boolean;
             printDeliveryNote: boolean;
             ebarimt: boolean;
+            /** @enum {string} */
+            ebarimtBuyer: "CUSTOMER" | "CITIZEN" | "ORGANIZATION";
             /** @enum {string} */
             cardSort: "NEWEST" | "OLDEST" | "DELIVERY" | "TOTAL" | "WAITING";
             /** Format: date-time */
@@ -23520,8 +24592,18 @@ export interface components {
             discountTotal: string | null;
             lineCount: number;
             createdByName: string | null;
+            /**
+             * Format: date-time
+             * @description When the order was made: the card shows its day and time (owner 2026-12-08)
+             */
+            createdAt: string;
             /** Format: date-time */
             stageEnteredAt: string;
+            /**
+             * @description What the order holds of the stock: the card label (owner 2026-12-08)
+             * @enum {string}
+             */
+            stock: "NONE" | "RESERVED" | "PICKED" | "SOLD";
             /** @description The warehouses' parts the caller sees (ADR-0126 #2, #3) */
             picks: components["schemas"]["SalesOrderCardPick"][];
             excluded: components["schemas"]["SalesOrderCardExcluded"];
@@ -23549,6 +24631,11 @@ export interface components {
             printDeliveryNote: boolean;
             /** @description ADR-0185: a sale here prepares an e-Barimt receipt */
             ebarimt?: boolean;
+            /**
+             * @description ADR-0302: whose receipt the stage issues; absent = as it was (CUSTOMER when new)
+             * @enum {string}
+             */
+            ebarimtBuyer?: "CUSTOMER" | "CITIZEN" | "ORGANIZATION";
             roles: components["schemas"]["SalesStageRoles"];
         };
         SalesPipelineRequest: {
@@ -23816,6 +24903,10 @@ export interface components {
             branchId: number;
             branchName: string;
         };
+        SalesRepOwnStore: {
+            id: number;
+            name: string;
+        };
         SalesRepContext: {
             /**
              * Format: date
@@ -23830,6 +24921,8 @@ export interface components {
             warehouses: components["schemas"]["SalesRepWarehouse"][];
             /** @description The branches of the rep's write scope; empty when the rep is not scoped */
             branchNames: string[];
+            /** @description The caller's own location: the active STORE warehouses of their write scope; empty for a rep or the office */
+            ownStores: components["schemas"]["SalesRepOwnStore"][];
             /** @description The name the office set for the app (ADR-0127 #4) */
             appName: string | null;
             /** @description #RRGGBB the office set for the app */
@@ -24111,6 +25204,8 @@ export interface components {
             available: string;
             /** @description The staff app does not count the home warehouse (ADR-0173 #1): «Дууссан», an app order refuses it */
             stockBlocked: boolean;
+            /** @description Base units on hand in the caller's own STORE warehouses (a hall's seller); null without one */
+            ownStock: string | null;
             /** @description MNT, one base unit in whole packs (the warehouse price); null without terms */
             basePrice: string | null;
             /** @description The base price on `priceBefore`; null without it */
@@ -24145,6 +25240,8 @@ export interface components {
             available: string;
             /** @description The staff app does not count the home warehouse (ADR-0173 #1): «Дууссан», an app order refuses it */
             stockBlocked: boolean;
+            /** @description Base units on hand in the caller's own STORE warehouses (a hall's seller); null without one */
+            ownStock: string | null;
             /** @description MNT, one base unit in whole packs (the warehouse price); null without terms */
             basePrice: string | null;
             /** @description The base price on `priceBefore`; null without it */
@@ -24293,6 +25390,78 @@ export interface components {
         SalesPicker: {
             id: number;
             fullName: string;
+        };
+        SalesTransferCorrectionHistoryLine: {
+            productId: number;
+            sku: string;
+            name: string;
+            unitName: string;
+            qtyBefore: string;
+            qtyAfter: string;
+        };
+        SalesTransferCorrectionHistory: {
+            id: number;
+            orderId: number;
+            orderNumber: string | null;
+            transferNumber: string;
+            /** @description The store back to the source */
+            returnNumber: string | null;
+            /** @description The source to the store */
+            extraNumber: string | null;
+            note: string;
+            createdByName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            lines: components["schemas"]["SalesTransferCorrectionHistoryLine"][];
+        };
+        SalesTransferCorrectionLine: {
+            productId: number;
+            sku: string;
+            name: string;
+            unitName: string;
+            /** @description What the transfer itself moved, base units */
+            movedQty: string;
+            /** @description What it holds now, with every correction */
+            qty: string;
+            /** @description The posted conversion that used the good: it cannot be lowered */
+            usedBy: string | null;
+        };
+        SalesTransferCorrectionTransfer: {
+            transferId: number;
+            number: string;
+            sourceWarehouseId: number;
+            sourceWarehouseName: string;
+            /** Format: date-time */
+            receivedAt: string | null;
+            lines: components["schemas"]["SalesTransferCorrectionLine"][];
+        };
+        SalesTransferCorrectionDetail: {
+            orderId: number;
+            orderNumber: string | null;
+            pipelineName: string;
+            destWarehouseId: number;
+            destWarehouseName: string;
+            /** Format: date-time */
+            deliveredAt: string | null;
+            transfers: components["schemas"]["SalesTransferCorrectionTransfer"][];
+            corrections: components["schemas"]["SalesTransferCorrectionHistory"][];
+        };
+        SalesTransferCorrectionFound: {
+            /** @description Null: no transferred order of a transfer pipeline carries the number */
+            order: components["schemas"]["SalesTransferCorrectionDetail"] | null;
+        };
+        SalesTransferCorrectionRequestLine: {
+            transferId: number;
+            productId: number;
+            /** @description The quantity the window showed, base units */
+            expectedQty: string;
+            /** @description The corrected quantity, base units */
+            qty: string;
+        };
+        SalesTransferCorrectionRequest: {
+            /** @description Why the transfer is corrected */
+            note: string;
+            lines: components["schemas"]["SalesTransferCorrectionRequestLine"][];
         };
         SalesBatchWork: {
             batchId: number;
@@ -26005,6 +27174,8 @@ export interface components {
             description: string;
             action: components["schemas"]["BankLineAction"] | null;
             exportType: components["schemas"]["BankExportType"] | null;
+            /** @description ADR-0310: the till of a transfer */
+            posTillId: number | null;
             paymentId: number | null;
             journalEntryId: number | null;
             postedAt: string | null;
@@ -26052,6 +27223,8 @@ export interface components {
             description?: string;
             action?: components["schemas"]["BankLineAction"] | null;
             exportType?: components["schemas"]["BankExportType"] | null;
+            /** @description ADR-0310: the supermarket till this line is a transfer of; null takes the mark off. */
+            posTillId?: number | null;
         };
         BankLinesBulkRequest: {
             customerId?: number | null;
@@ -26060,6 +27233,8 @@ export interface components {
             description?: string;
             action?: components["schemas"]["BankLineAction"] | null;
             exportType?: components["schemas"]["BankExportType"] | null;
+            /** @description ADR-0310: the supermarket till this line is a transfer of; null takes the mark off. */
+            posTillId?: number | null;
             lineIds: number[];
             /** @description Each line's text made from its own bank text: «Дансаар - <банкны утга>». */
             descriptionFromBank?: boolean;
@@ -26511,6 +27686,10 @@ export interface components {
             storeWarehouseName: string | null;
             handoverMoneyAccountId: number | null;
             handoverMoneyAccountName: string | null;
+            /** @description ADR-0300: the customer the till's cash and card takings stand on */
+            tillPartyCustomerId: number | null;
+            tillPartyCustomerCode: string | null;
+            tillPartyCustomerName: string | null;
             /** @example 14 */
             returnWindowDays: number;
             /** @example 60 */
@@ -26528,6 +27707,7 @@ export interface components {
         PosSettingsPatch: {
             storeWarehouseId?: number | null;
             handoverMoneyAccountId?: number | null;
+            tillPartyCustomerId?: number | null;
             returnWindowDays?: number;
             snapshotIntervalSec?: number;
             supervisorRequired?: boolean;
@@ -27215,6 +28395,12 @@ export interface components {
             reviewedByName: string | null;
             /** Format: date-time */
             reviewedAt: string | null;
+            /**
+             * @description ADR-0304: ISSUE or OK; null on checks made before it
+             * @enum {string|null}
+             */
+            reviewOutcome: "ISSUE" | "OK" | null;
+            reviewNote: string | null;
         };
         PosVoidPage: {
             data: components["schemas"]["PosVoid"][];
@@ -27262,11 +28448,22 @@ export interface components {
             reviewedByName: string | null;
             /** Format: date-time */
             reviewedAt: string | null;
+            /**
+             * @description ADR-0304: ISSUE or OK; null on checks made before it
+             * @enum {string|null}
+             */
+            reviewOutcome: "ISSUE" | "OK" | null;
+            reviewNote: string | null;
             lines: components["schemas"]["PosVoidLine"][];
         };
         PosVoidReviewPage: {
             data: components["schemas"]["PosVoidDetail"][];
             nextCursor: string | null;
+        };
+        PosVoidReviewBody: {
+            /** @enum {string} */
+            outcome: "ISSUE" | "OK";
+            note: string;
         };
         PosApprovalCode: {
             /** @example 482913 */
@@ -27738,6 +28935,154 @@ export interface components {
             /** Format: date-time */
             countedAt: string;
         };
+        PosHandinAmounts: {
+            /** @example 720024.00 */
+            CASH: string;
+            /** @example 2173660.00 */
+            TRANSFER: string;
+            /** @example 2694988.00 */
+            CARD: string;
+            /** @example 0.00 */
+            CREDIT: string;
+        };
+        PosHandinMaybeAmounts: {
+            CASH: string | null;
+            TRANSFER: string | null;
+            CARD: string | null;
+            CREDIT: string | null;
+        };
+        /** @enum {string} */
+        PosHandinShiftStatus: "OPEN" | "CLOSED" | "HANDED_OVER";
+        PosHandinShift: {
+            id: number;
+            number: string;
+            cashierUserId: number;
+            cashierName: string | null;
+            status: components["schemas"]["PosHandinShiftStatus"];
+            cash: string | null;
+            variance: string | null;
+            handoverNumber: string | null;
+            handoverPaymentId: number | null;
+        };
+        PosHandinStatement: {
+            id: number;
+            statementDate: string;
+        };
+        PosHandinDay: {
+            tillId: number;
+            tillCode: string;
+            tillName: string;
+            day: string;
+            salesCount: number;
+            salesTotal: string;
+            sold: components["schemas"]["PosHandinAmounts"];
+            tillSold: components["schemas"]["PosHandinAmounts"];
+            /** @description a cashier's filter: the till-day's other cashiers */
+            sharedWith: string[];
+            handedIn: components["schemas"]["PosHandinMaybeAmounts"];
+            tillHandedIn: components["schemas"]["PosHandinMaybeAmounts"];
+            difference: components["schemas"]["PosHandinMaybeAmounts"];
+            cashConfirmed: boolean;
+            shifts: components["schemas"]["PosHandinShift"][];
+            transferLines: number;
+            transferTyped: string | null;
+            transferConfirmedBy: string | null;
+            transferConfirmedAt: string | null;
+            transferStatement: components["schemas"]["PosHandinStatement"] | null;
+            transferMoneyAccountId: number | null;
+            cardConfirmedBy: string | null;
+            cardConfirmedAt: string | null;
+            creditConfirmedBy: string | null;
+            creditConfirmedAt: string | null;
+            note: string | null;
+        };
+        PosHandinMissing: {
+            CASH: number;
+            TRANSFER: number;
+            CARD: number;
+            CREDIT: number;
+        };
+        PosHandinTotals: {
+            sold: components["schemas"]["PosHandinAmounts"];
+            handedIn: components["schemas"]["PosHandinAmounts"];
+            difference: components["schemas"]["PosHandinAmounts"];
+            totalDifference: string;
+            missing: components["schemas"]["PosHandinMissing"];
+        };
+        PosHandinView: {
+            days: components["schemas"]["PosHandinDay"][];
+            totals: components["schemas"]["PosHandinTotals"];
+        };
+        PosHandinMonthTill: {
+            tillId: number;
+            tillCode: string;
+            tillName: string;
+            daysWorked: number;
+            salesCount: number;
+            salesTotal: string;
+            totals: components["schemas"]["PosHandinTotals"];
+        };
+        PosHandinDaily: {
+            day: string;
+            tillId: number;
+            total: string;
+        };
+        PosHandinMonthPoint: {
+            month: string;
+            tillId: number;
+            total: string;
+            days: number;
+        };
+        PosHandinCashier: {
+            userId: number;
+            name: string | null;
+            daysWorked: number;
+            shifts: number;
+            salesCount: number;
+            salesTotal: string;
+            variance: string;
+        };
+        PosHandinTillAccount: {
+            tillId: number;
+            code: string;
+            name: string;
+            moneyAccountId: number | null;
+        };
+        PosHandinMonth: {
+            month: string;
+            tills: components["schemas"]["PosHandinMonthTill"][];
+            totals: components["schemas"]["PosHandinTotals"];
+            salesTotal: string;
+            salesCount: number;
+            daysWorked: number;
+            daily: components["schemas"]["PosHandinDaily"][];
+            months: components["schemas"]["PosHandinMonthPoint"][];
+            cashiers: components["schemas"]["PosHandinCashier"][];
+            tillNames: components["schemas"]["PosHandinTillAccount"][];
+        };
+        /** @enum {string} */
+        PosHandinTypedKind: "CARD" | "CREDIT" | "TRANSFER";
+        PosHandinAmountRequest: {
+            tillId: number;
+            /** @example 2026-12-08 */
+            day: string;
+            kind: components["schemas"]["PosHandinTypedKind"];
+            /**
+             * @description null takes it back
+             * @example 2694988
+             */
+            amount: string | null;
+        };
+        PosHandinCashRequest: {
+            /**
+             * @description Default: counted − float kept
+             * @example 720024
+             */
+            amount?: string | null;
+        };
+        PosHandinTillAccountRequest: {
+            moneyAccountId: number | null;
+        };
         ApprovalCodeConsumeDto: {
             code: string;
             tillCode: string;
@@ -28052,6 +29397,155 @@ export interface components {
             cashierUserId: number;
             /** @example 12000.00 */
             amount: string;
+        };
+        PosConversionLocation: {
+            warehouseId: number;
+            warehouseName: string;
+            pipelineId: number;
+            pipelineName: string;
+            stageId: number;
+            stageName: string;
+            customerId: number;
+            customerName: string;
+        };
+        PosConversionOptionWarehouse: {
+            id: number;
+            name: string;
+        };
+        PosConversionOptionStage: {
+            id: number;
+            name: string;
+            action: string;
+        };
+        PosConversionOptionPipeline: {
+            id: number;
+            name: string;
+            /** @description The STORE warehouse its transfer stage fills */
+            warehouseId: number;
+            stages: components["schemas"]["PosConversionOptionStage"][];
+        };
+        PosConversionSettings: {
+            locations: components["schemas"]["PosConversionLocation"][];
+            warehouses: components["schemas"]["PosConversionOptionWarehouse"][];
+            pipelines: components["schemas"]["PosConversionOptionPipeline"][];
+        };
+        PosConversionLocationRequest: {
+            pipelineId: number;
+            stageId: number;
+            customerId: number;
+        };
+        PosConversion: {
+            id: number;
+            number: string | null;
+            /** @enum {string} */
+            status: "OPEN" | "POSTED" | "CANCELLED";
+            warehouseId: number;
+            warehouseName: string;
+            salesOrderId: number;
+            orderNumber: string | null;
+            orderStatus: string;
+            stageName: string | null;
+            productCount: number;
+            convertedCount: number;
+            createdByName: string | null;
+            createdAt: string;
+            postedAt: string | null;
+        };
+        PosConversionPage: {
+            data: components["schemas"]["PosConversion"][];
+            nextCursor: string | null;
+        };
+        PosConversionOrderLineRequest: {
+            productUnitId: number;
+            /**
+             * @description In the unit
+             * @example 2
+             */
+            qty: string;
+        };
+        PosConversionCreateRequest: {
+            /** @description The hall (STORE warehouse) that orders and converts */
+            warehouseId: number;
+            note?: string | null;
+            lines: components["schemas"]["PosConversionOrderLineRequest"][];
+        };
+        PosConversionInput: {
+            productId: number;
+            sku: string;
+            name: string;
+            unitName: string;
+            /** @description First ordered, base unit */
+            orderedQty: string | null;
+            /** @description Delivered, else picked, else ordered; base unit */
+            qty: string;
+            /** @description The hall's price of one base unit */
+            price: string | null;
+            groupId: number | null;
+            postedQty: string | null;
+            unitCost: string | null;
+        };
+        PosConversionOutput: {
+            id: number;
+            productId: number;
+            sku: string;
+            name: string;
+            unitName: string;
+            qty: string;
+            price: string | null;
+            unitCost: string | null;
+        };
+        PosConversionGroup: {
+            id: number;
+            productIds: number[];
+            outputs: components["schemas"]["PosConversionOutput"][];
+        };
+        PosConversionBalance: {
+            ordered: string;
+            converted: string;
+            produced: string;
+            difference: string;
+        };
+        PosConversionDetail: {
+            id: number;
+            number: string | null;
+            /** @enum {string} */
+            status: "OPEN" | "POSTED" | "CANCELLED";
+            warehouseId: number;
+            warehouseName: string;
+            salesOrderId: number;
+            orderNumber: string | null;
+            orderStatus: string;
+            stageName: string | null;
+            productCount: number;
+            convertedCount: number;
+            createdByName: string | null;
+            createdAt: string;
+            postedAt: string | null;
+            note: string | null;
+            postedByName: string | null;
+            cancelledAt: string | null;
+            /** @description The goods reached the hall */
+            arrived: boolean;
+            updatedAt: string;
+            inputs: components["schemas"]["PosConversionInput"][];
+            groups: components["schemas"]["PosConversionGroup"][];
+            balance: components["schemas"]["PosConversionBalance"];
+        };
+        PosConversionOutputRequest: {
+            productId: number;
+            /**
+             * @description In the base unit
+             * @example 50
+             */
+            qty: string;
+        };
+        PosConversionGroupRequest: {
+            /** @description The ordered goods it uses */
+            productIds: number[];
+            outputs: components["schemas"]["PosConversionOutputRequest"][];
+        };
+        PosConversionGroupsRequest: {
+            groups: components["schemas"]["PosConversionGroupRequest"][];
         };
         PosDevOpenShiftRequest: {
             tillId: number;
@@ -29272,6 +30766,12 @@ export interface components {
             versionCode: number;
             /** @example 78500000 */
             sizeBytes: number;
+            /**
+             * @description The same APK on the store's LAN (ADR-0166, docs/modules/mobile.md §9): a phone that reaches it downloads from there, at
+             *     LAN speed; any other phone uses the public address. Null when the centre has no LAN address set.
+             * @example http://192.168.1.250/api/v1/app-releases/staff/apk/bto-staff-0.28.6-493000.apk
+             */
+            lanUrl: string | null;
         };
         AppReleaseLookup: {
             release: components["schemas"]["AppRelease"] | null;
@@ -30102,7 +31602,7 @@ export interface components {
         };
         StockDocumentRow: {
             /** @enum {string} */
-            docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN";
+            docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV";
             docId: number;
             number: string | null;
             date: string;
@@ -30333,10 +31833,16 @@ export interface components {
             id: number;
             truckId: number;
             truckName: string;
+            /** @description The truck’s trip on this order, 1, 2, … (ADR-0308) */
+            trip: number;
             plate: string | null;
             capacityKg: string | null;
             /** @description The truck is still active */
             truckActive: boolean;
+            /** @description What this load carries, kg (ADR-0308) */
+            kg: string;
+            /** @description Its products without a weight */
+            unweighted: number;
             note: string | null;
             /** @description What rides on this load, by line */
             items: components["schemas"]["PurchaseOrderLoadItem"][];
@@ -30383,6 +31889,16 @@ export interface components {
             /** @description On this load, in the line’s unit */
             qty: string;
         };
+        StockUrgency: {
+            /** @enum {string} */
+            status: "OUT" | "LOW" | "OK";
+            /** @description Available over every location, base units */
+            available: string;
+            /** @description Forecast daily sales, base units */
+            daily: string;
+            /** @description Days of cover; null without sales */
+            daysLeft: string | null;
+        };
         PurchaseOrderLoadLine: {
             lineId: number;
             supplierId: number;
@@ -30401,6 +31917,8 @@ export interface components {
             loads: components["schemas"]["PurchaseOrderLoadLineLoad"][];
             /** @description Still off every truck, in the line’s unit */
             remaining: string;
+            /** @description ADR-0308 */
+            urgency: components["schemas"]["StockUrgency"] | null;
         };
         PurchaseOrderLoadLinesPage: {
             data: components["schemas"]["PurchaseOrderLoadLine"][];
@@ -30449,6 +31967,13 @@ export interface components {
             orderDate?: string | null;
             note?: string | null;
             supplierIds: number[];
+        };
+        PurchaseOrderLiveStockRow: {
+            /** @description Available in the home warehouse, base units */
+            available: string;
+            /** @description Available in the supermarket («Заал»), base units */
+            hall: string;
+            productId: number;
         };
         PurchaseOrderVersion: {
             /** Format: date-time */
@@ -30500,6 +32025,8 @@ export interface components {
         PurchaseOrderTruckRequest: {
             /** @description The truck the supplier delivers on (ADR-0259) */
             truckId: number;
+            /** @description The trip (load) of that truck on this order (ADR-0308) */
+            loadId?: number;
         };
         PurchaseOrderGridUnit: {
             id: number;
@@ -30515,6 +32042,35 @@ export interface components {
             lastMonth: string;
             /** @description This month last year */
             sameMonthLastYear: string;
+        };
+        PurchaseOrderGridMonth: {
+            /** @description YYYY-MM */
+            month: string;
+            /** @description Outflow from the home warehouse, base units */
+            qty: string;
+        };
+        PurchaseOrderLiveStock: {
+            /** @description Available in the home warehouse, base units */
+            available: string;
+            /** @description Available in the supermarket («Заал»), base units */
+            hall: string;
+        };
+        PurchaseOrderGridSuggestion: {
+            /** @description Whole units of unitId; 0 when nothing is needed */
+            qty: string;
+            unitId: number | null;
+            unitName: string | null;
+            factor: string | null;
+            base: string;
+            targetDays: number;
+            /** @description Over every location, base units */
+            available: string;
+            onTheWay: string;
+            /** @description Forecast daily sales, base units */
+            daily: string;
+            daysLeft: string | null;
+            /** @enum {string} */
+            status: "OUT" | "LOW" | "OK";
         };
         PurchaseOrderGridLine: {
             productUnitId: number;
@@ -30567,6 +32123,12 @@ export interface components {
             /** @description Last month’s outflow from the home warehouse, base units */
             lastMonthOut: string;
             sales: components["schemas"]["PurchaseOrderGridSales"];
+            /** @description The twelve months of `sales`, oldest first */
+            months: components["schemas"]["PurchaseOrderGridMonth"][];
+            /** @description «Нөөц» when read (ADR-0308) */
+            stock: components["schemas"]["PurchaseOrderLiveStock"];
+            /** @description ADR-0308 */
+            suggestion: components["schemas"]["PurchaseOrderGridSuggestion"] | null;
             /** @description Last delivery-note price per base unit (price readers only) */
             lastBasePrice?: string | null;
             /** Format: date */
@@ -30762,6 +32324,22 @@ export interface components {
         OrdererCandidate: {
             id: number;
             fullName: string;
+        };
+        ProcurementBuyer: {
+            userId: number;
+            fullName: string;
+            /** @description The suppliers whose orderer they are now */
+            supplierCount: number;
+            /** @description Still holds the right to type quantities */
+            canOrder: boolean;
+        };
+        ProcurementHandoverRequest: {
+            fromUserId: number;
+            toUserId: number;
+        };
+        ProcurementHandoverResult: {
+            /** @description Suppliers that got the new orderer */
+            moved: number;
         };
         SupplierOrderer: {
             supplierId: number;
@@ -33719,7 +35297,14 @@ export interface components {
             taskName: string;
             /** @description The review it documents */
             reviewId: number | null;
-            /** @description The stamped picture; null once it was removed after its days */
+            /**
+             * @description IMAGE: `url` is a stamped picture; VIDEO: a seller’s counter video (MP4)
+             * @enum {string}
+             */
+            media: "IMAGE" | "VIDEO";
+            /** @description The kept file’s bytes */
+            sizeBytes: number;
+            /** @description The stamped picture or the video; null once it was removed */
             url: string | null;
             /** @description The server’s time the photo arrived: the time stamped on it */
             takenAt: string;
@@ -33760,7 +35345,7 @@ export interface components {
             readings: components["schemas"]["FacilityReadingInputDto"][];
         };
         FacilityPhotoRequestDto: {
-            /** @description The upload of kind facility.photo_upload */
+            /** @description The upload: facility.photo_upload, or facility.shelf_video for a VIDEO */
             fileId: number;
             /**
              * @description CLEANING when left out
@@ -33771,6 +35356,39 @@ export interface components {
             taskId?: number;
             /** @description The phone’s clock at the shutter, ISO 8601 */
             deviceTakenAt?: string;
+            /**
+             * @description IMAGE when left out; VIDEO only with kind SHELF
+             * @enum {string}
+             */
+            media?: "IMAGE" | "VIDEO";
+        };
+        FacilityMediaMonthDto: {
+            /** @description YYYY-MM */
+            month: string;
+            /** @enum {string} */
+            kind: "CLEANING" | "SHELF" | "REVIEW";
+            /** @enum {string} */
+            media: "IMAGE" | "VIDEO";
+            count: number;
+            bytes: number;
+        };
+        FacilityMediaUsageDto: {
+            /** @description Newest month first */
+            rows: components["schemas"]["FacilityMediaMonthDto"][];
+            count: number;
+            bytes: number;
+        };
+        FacilityMediaTotalDto: {
+            /** @description Pictures and videos */
+            count: number;
+            bytes: number;
+        };
+        FacilityMediaRangeDto: {
+            /** @description The first day, YYYY-MM-DD */
+            from: string;
+            /** @description The last day, YYYY-MM-DD */
+            to: string;
+            kinds: ("CLEANING" | "SHELF" | "REVIEW")[];
         };
         FacilityRatingRequestDto: {
             /** @enum {string} */
@@ -33859,6 +35477,8 @@ export interface components {
             criteria: components["schemas"]["FacilityCriterionDto"][];
             sellers: components["schemas"]["FacilitySellerDto"][];
             reviews: components["schemas"]["FacilityReviewDto"][];
+            /** @description Every seller’s counter videos and photos of the day, oldest first */
+            shelf: components["schemas"]["FacilityPhotoDto"][];
         };
         FacilityScoreInputDto: {
             criterionId: number;
@@ -34565,7 +36185,7 @@ export interface components {
             recent: components["schemas"]["MarketingUsageRow"][];
         };
         /** @enum {string} */
-        ErrorCode: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "QUERY_TIMEOUT" | "REPORTS_BUSY" | "REPORT_VIEW_LIMIT" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_IN_PROGRESS" | "DUPLICATE_VALUE" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "SESSION_EXPIRED" | "PASSWORD_CODE_INVALID" | "PASSWORD_TOO_WEAK" | "CURRENT_PASSWORD_INCORRECT" | "LAST_ADMIN" | "SELF_EDIT_FORBIDDEN" | "ROLE_SYSTEM_READONLY" | "ROLE_IN_USE" | "ROLE_NAMED_ON_RECORDS" | "WAREHOUSE_KIND_NOT_ALLOWED" | "SETTING_NOT_EDITABLE" | "SETTING_MISSING" | "FILE_NOT_UPLOADED" | "FILE_KIND_MISMATCH" | "IN_USE" | "CATEGORY_CYCLE" | "CATEGORY_NOT_EMPTY" | "UNIT_FACTOR_INEXACT" | "UNIT_BASE_LOCKED" | "BARCODE_INVALID" | "BARCODE_TAKEN" | "BARCODE_AMBIGUOUS" | "TAX_ATTRIBUTES_MISSING" | "SELECTION_TOO_LARGE" | "CUSTOMER_INACTIVE" | "SUPPLIER_INACTIVE" | "EXPENSE_TYPE_INACTIVE" | "CUSTOMER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_HAS_CHILDREN" | "PRODUCT_INACTIVE" | "SKU_OUT_OF_RANGE" | "SKU_RESERVED" | "SKU_RANGE_FULL" | "SKU_RANGE_OVERLAP" | "DOC_ALREADY_POSTED" | "ALREADY_POSTED" | "STOCK_INSUFFICIENT" | "BIN_LOCKED_FOR_COUNT" | "BIN_NOT_EMPTY" | "BIN_ARCHIVED" | "DOC_STATE_INVALID" | "PRODUCT_NOT_IN_WAREHOUSE" | "PRODUCT_NO_HOME" | "PRODUCT_NOT_SELLABLE" | "STAGE_IN_USE" | "BOARD_NOT_EMPTY" | "PIPELINE_IN_USE" | "ORDER_NUMBER_TAKEN" | "CUSTOMER_APP_CLOSED" | "PRODUCT_NOT_IN_APP" | "ORDER_BELOW_MINIMUM" | "PRODUCT_OUT_OF_APP_STOCK" | "ATTENDANCE_NO_SITE" | "ATTENDANCE_OUT_OF_RANGE" | "ATTENDANCE_LOCATION_IMPRECISE" | "ATTENDANCE_ALREADY_IN" | "ATTENDANCE_NOT_IN" | "ATTENDANCE_EVENT_ORDER" | "COSTING_CLOSED" | "RECEIPT_DISCOUNT_TOO_LARGE" | "RECEIPT_FROM_ORDER" | "RECEIPT_LINES_UNCHECKED" | "RECEIPT_NOTE_MISSING" | "STORE_RECEIVING_STATUS" | "STORE_RECEIVING_PHOTO_MISSING" | "RECEIPT_NOTE_QTY_MISMATCH" | "RECEIPT_NOTHING_ARRIVED" | "RECEIPT_WAREHOUSE_CONFIRMED" | "RECEIPT_NOTE_AMOUNT_MISMATCH" | "RECEIPT_PRODUCT_INACTIVE" | "ISSUE_LINES_UNCHECKED" | "ISSUE_WAREHOUSE_CONFIRMED" | "ISSUE_PARTLY_POSTED" | "ISSUE_RECIPIENT_KIND" | "ISSUE_CORRECTION_OPEN" | "ISSUE_NOT_SENT" | "PO_NOT_ARCHIVABLE" | "PO_NOT_EDITABLE" | "PO_LOAD_OVER" | "PO_SUPPLIER_EMPTY" | "PO_STATUS_INVALID" | "PO_LINE_SKIPPED" | "PRODUCT_HAS_STOCK" | "SALE_PRICE_NO_TERMS" | "TRANSFER_NOTHING_SHIPPED" | "TRANSFER_LINES_UNCOUNTED" | "TRANSFER_REQUEST_EMPTY" | "HR_POLL_CLOSED" | "HR_POLL_ANSWERED" | "STOCKTAKE_BINS_UNFINISHED" | "IMPORT_FILE_INVALID" | "IMPORT_STATE_INVALID" | "IMPORT_HAS_ERRORS" | "IMPORT_BUSY" | "IMPORT_REVERT_BLOCKED" | "DISCOUNT_PROGRAM_STARTED" | "DISCOUNT_PROGRAM_OVERLAP" | "PRICE_PROFILE_ARCHIVED" | "PRICE_PROFILE_IN_USE" | "SEGMENT_INVALID" | "EXPORT_TOO_LARGE" | "SEGMENT_TOO_LARGE" | "AI_NOT_CONFIGURED" | "AI_PROVIDER_FAILED" | "AI_QUERY_FAILED" | "AI_DATA_FORBIDDEN" | "AI_BUDGET_REACHED" | "AI_USER_LIMIT_REACHED" | "AI_KEY_SECRET_MISSING" | "AI_PRICE_REQUIRED" | "PICTURE_NOT_CONFIGURED" | "PICTURE_PROVIDER_FAILED" | "MARKETING_NOT_CONFIGURED" | "MARKETING_SKILL_NOT_FOUND" | "MARKETING_BUSY" | "MARKETING_DAILY_LIMIT" | "NOTE_READING_STATE" | "SCANNER_NOT_FOUND" | "SCANNER_FAILED" | "ERKHET_NOT_CONFIGURED" | "ERKHET_KEY_SECRET_MISSING" | "ERKHET_SYNC_RUNNING" | "ERKHET_RUN_SUPERSEDED" | "SMS_NOT_CONFIGURED" | "SMS_KEY_SECRET_MISSING" | "SMS_TEMPLATE_INVALID" | "SMS_TOO_LONG" | "UNIT_SUPERSEDED" | "PRICE_MISSING" | "DISCOUNT_OVER_CAP" | "CREDIT_BLOCKED" | "CREDIT_NEEDS_APPROVAL" | "ORDER_STATE_INVALID" | "STAGE_SKIP" | "ORDER_IN_BATCH" | "BATCH_DISSOLVED" | "ORDER_CHANGED" | "ORDER_ALREADY_LOADED" | "ORDER_NOT_LOADABLE" | "LOAD_UNDO_FORBIDDEN" | "EBARIMT_FILE_UNREADABLE" | "EBARIMT_FILE_COLUMNS" | "EBARIMT_FILE_EMPTY" | "EBARIMT_FILE_ROW" | "EBARIMT_FILE_MONTHS" | "EBARIMT_FILE_LIMIT" | "EBARIMT_CELL_CONFLICT" | "EBARIMT_FILE_CHANGED" | "PICK_INCOMPLETE" | "COUNT_SESSIONS_OPEN" | "COUNT_SESSION_REQUIRED" | "COUNT_BARCODE_REQUIRED" | "COUNT_BARCODE_MISMATCH" | "COUNT_VIDEO_REQUIRED" | "PICK_TAKEN" | "LINE_EDIT_PART_DONE" | "PICK_STATE_INVALID" | "PICKER_INVALID" | "PIPELINE_KIND_STAGE" | "PIPELINE_KIND_CHANNEL" | "PIPELINE_NO_TRANSFER_WAREHOUSE" | "PIPELINE_TRANSFER_STAGE_NEEDS_STORE" | "PIPELINE_TRANSFER_WAREHOUSE_INVALID" | "EBARIMT_ATTRIBUTES_MISSING" | "TIN_PENDING" | "EBARIMT_INDETERMINATE" | "PAYMENT_NOT_VERIFIED" | "INVOICE_STATE_INVALID" | "PAYMENT_STATE_INVALID" | "ALLOCATION_EXCEEDS" | "JOURNAL_UNBALANCED" | "ACCOUNT_ROLE_TAKEN" | "ACCOUNT_ROLE_MISSING" | "BANK_STATEMENT_UNREADABLE" | "BANK_STATEMENT_NO_ACCOUNT" | "BANK_STATEMENT_EMPTY" | "BANK_STATEMENT_POSTED" | "BANK_STATEMENT_UNLINKED" | "BANK_STATEMENT_CURRENCY" | "BANK_LINE_LOCKED" | "BANK_LINE_POSTED" | "BANK_LINE_INCOMPLETE" | "POS_NOT_CONFIGURED" | "POS_TOTALS_MISMATCH" | "POS_TAX_MISMATCH" | "POS_SHIFT_STATE_INVALID" | "POS_TILL_BUSY" | "POS_TILL_INACTIVE" | "POS_CASHIER_INACTIVE" | "POS_CASHIER_NOT_ON_TILL" | "POS_SUPERVISOR_NOT_ON_TILL" | "POS_PRODUCT_NOT_ON_TILL" | "POS_RETURN_EXCEEDS" | "POS_RETURN_WINDOW" | "POS_NUMBER_TAKEN" | "POS_DEV_ONLY" | "POS_PAIRING_INVALID" | "POS_DEVICE_UNKNOWN" | "EDGE_LINK_INVALID" | "EDGE_LINK_PEPPER_MISSING" | "EDGE_ALREADY_LINKED" | "EDGE_LINK_UNREACHABLE" | "POS_PIN_INVALID" | "POS_CASHIER_LOCKED" | "POS_SESSION_EXPIRED" | "POS_SNAPSHOT_MISSING" | "POS_SUPERVISOR_REQUIRED" | "POS_APPROVAL_CODE_INVALID" | "POS_APPROVAL_CODE_OFFLINE" | "POS_APPROVAL_CODE_LOCKED" | "POS_PARKED_LIMIT" | "POS_BUYER_REQUIRED" | "POS_CUSTOMER_REQUIRED" | "POS_CREDIT_OFFLINE_OVER_LIMIT" | "POS_VOUCHER_INVALID" | "POS_VOUCHER_USED" | "POS_VOUCHER_WITH_CREDIT" | "POS_RETURN_VOUCHER_PART" | "POS_VOUCHER_NOTHING_TO_CHECK" | "POS_CARD_PENDING" | "POS_CARD_NOT_CHARGED" | "POS_CARD_ATTEMPT_STATE" | "QPAY_DISABLED" | "QPAY_UNAVAILABLE" | "QPAY_REJECTED" | "POS_QPAY_OFFLINE" | "POS_QPAY_NOT_PAID" | "POS_QPAY_INVOICE_USED" | "POS_QPAY_AMOUNT_MISMATCH" | "POS_QPAY_ALREADY_PAID" | "POS_QPAY_STATE" | "POS_MEMBER_NOT_FOUND" | "POS_MEMBER_BLOCKED" | "POS_MEMBER_PHONE_TAKEN" | "POS_MEMBER_PIN_INVALID" | "POS_MEMBER_LOCKED" | "POS_POINTS_INSUFFICIENT" | "POS_POINTS_WITH_CREDIT" | "POS_LOYALTY_NOTHING_TO_CHECK" | "EBARIMT_LOOKUP_UNAVAILABLE" | "EBARIMT_TAXPAYER_NOT_FOUND" | "EBARIMT_RECEIPT_STATE_INVALID" | "EBARIMT_POSAPI_UNAVAILABLE" | "EXPIRY_ITEM_EXISTS" | "EXPIRY_ITEM_CHANGED" | "EXPIRY_ITEM_ARCHIVED" | "FACEBOOK_NOT_CONNECTED" | "FACEBOOK_REFUSED" | "FACEBOOK_WINDOW_CLOSED";
+        ErrorCode: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "QUERY_TIMEOUT" | "REPORTS_BUSY" | "REPORT_VIEW_LIMIT" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_IN_PROGRESS" | "DUPLICATE_VALUE" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "SESSION_EXPIRED" | "PASSWORD_CODE_INVALID" | "PASSWORD_TOO_WEAK" | "CURRENT_PASSWORD_INCORRECT" | "LAST_ADMIN" | "SELF_EDIT_FORBIDDEN" | "ROLE_SYSTEM_READONLY" | "ROLE_IN_USE" | "ROLE_NAMED_ON_RECORDS" | "WAREHOUSE_KIND_NOT_ALLOWED" | "SETTING_NOT_EDITABLE" | "SETTING_MISSING" | "FILE_NOT_UPLOADED" | "FILE_KIND_MISMATCH" | "IN_USE" | "CATEGORY_CYCLE" | "CATEGORY_NOT_EMPTY" | "UNIT_FACTOR_INEXACT" | "UNIT_BASE_LOCKED" | "UNIT_BASE_IN_USE" | "UNIT_BASE_WHOLE_ONLY" | "BARCODE_INVALID" | "BARCODE_TAKEN" | "BARCODE_AMBIGUOUS" | "TAX_ATTRIBUTES_MISSING" | "SELECTION_TOO_LARGE" | "CUSTOMER_INACTIVE" | "SUPPLIER_INACTIVE" | "PARTNER_CODE_TAKEN" | "EXPENSE_TYPE_INACTIVE" | "CUSTOMER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_HAS_CHILDREN" | "PRODUCT_INACTIVE" | "SKU_OUT_OF_RANGE" | "SKU_RESERVED" | "SKU_RANGE_FULL" | "SKU_RANGE_OVERLAP" | "DOC_ALREADY_POSTED" | "ALREADY_POSTED" | "STOCK_INSUFFICIENT" | "BIN_LOCKED_FOR_COUNT" | "BIN_NOT_EMPTY" | "BIN_ARCHIVED" | "DOC_STATE_INVALID" | "PRODUCT_NOT_IN_WAREHOUSE" | "PRODUCT_NO_HOME" | "PRODUCT_NOT_SELLABLE" | "STAGE_IN_USE" | "BOARD_NOT_EMPTY" | "PIPELINE_IN_USE" | "ORDER_NUMBER_TAKEN" | "CUSTOMER_APP_CLOSED" | "PRODUCT_NOT_IN_APP" | "ORDER_BELOW_MINIMUM" | "PRODUCT_OUT_OF_APP_STOCK" | "ATTENDANCE_NO_SITE" | "ATTENDANCE_OUT_OF_RANGE" | "ATTENDANCE_LOCATION_IMPRECISE" | "ATTENDANCE_ALREADY_IN" | "ATTENDANCE_NOT_IN" | "ATTENDANCE_EVENT_ORDER" | "COSTING_CLOSED" | "RECEIPT_DISCOUNT_TOO_LARGE" | "RECEIPT_FROM_ORDER" | "RECEIPT_LINES_UNCHECKED" | "RECEIPT_NOTE_MISSING" | "STORE_RECEIVING_STATUS" | "STORE_RECEIVING_PHOTO_MISSING" | "STORE_RECEIVING_BATCH_STATUS" | "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS" | "STORE_RECEIVING_NO_SUPPLIER" | "PRICE_REVIEW_STALE" | "RECEIPT_NOTE_QTY_MISMATCH" | "RECEIPT_NOTHING_ARRIVED" | "RECEIPT_WAREHOUSE_CONFIRMED" | "RECEIPT_NOTE_AMOUNT_MISMATCH" | "RECEIPT_PRODUCT_INACTIVE" | "ISSUE_LINES_UNCHECKED" | "ISSUE_WAREHOUSE_CONFIRMED" | "ISSUE_PARTLY_POSTED" | "ISSUE_RECIPIENT_KIND" | "ISSUE_CORRECTION_OPEN" | "ISSUE_NOT_SENT" | "PO_NOT_ARCHIVABLE" | "PO_NOT_EDITABLE" | "PO_LOAD_OVER" | "PO_BUYER_HAS_SUPPLIERS" | "PO_SUPPLIER_EMPTY" | "PO_STATUS_INVALID" | "PO_LINE_SKIPPED" | "PRODUCT_HAS_STOCK" | "SALE_PRICE_NO_TERMS" | "TRANSFER_NOTHING_SHIPPED" | "TRANSFER_LINES_UNCOUNTED" | "TRANSFER_REQUEST_EMPTY" | "HR_POLL_CLOSED" | "HR_POLL_ANSWERED" | "STOCKTAKE_BINS_UNFINISHED" | "IMPORT_FILE_INVALID" | "IMPORT_STATE_INVALID" | "IMPORT_HAS_ERRORS" | "IMPORT_BUSY" | "IMPORT_REVERT_BLOCKED" | "DISCOUNT_PROGRAM_STARTED" | "DISCOUNT_PROGRAM_OVERLAP" | "PRICE_PROFILE_ARCHIVED" | "PRICE_PROFILE_IN_USE" | "SEGMENT_INVALID" | "EXPORT_TOO_LARGE" | "SEGMENT_TOO_LARGE" | "AI_NOT_CONFIGURED" | "AI_PROVIDER_FAILED" | "AI_QUERY_FAILED" | "AI_DATA_FORBIDDEN" | "AI_BUDGET_REACHED" | "AI_USER_LIMIT_REACHED" | "AI_KEY_SECRET_MISSING" | "AI_PRICE_REQUIRED" | "PICTURE_NOT_CONFIGURED" | "PICTURE_PROVIDER_FAILED" | "MARKETING_NOT_CONFIGURED" | "MARKETING_SKILL_NOT_FOUND" | "MARKETING_BUSY" | "MARKETING_DAILY_LIMIT" | "NOTE_READING_STATE" | "SCANNER_NOT_FOUND" | "SCANNER_FAILED" | "ERKHET_NOT_CONFIGURED" | "ERKHET_KEY_SECRET_MISSING" | "ERKHET_SYNC_RUNNING" | "ERKHET_RUN_SUPERSEDED" | "SMS_NOT_CONFIGURED" | "SMS_KEY_SECRET_MISSING" | "SMS_TEMPLATE_INVALID" | "SMS_TOO_LONG" | "UNIT_SUPERSEDED" | "PRICE_MISSING" | "DISCOUNT_OVER_CAP" | "CREDIT_BLOCKED" | "CREDIT_NEEDS_APPROVAL" | "ORDER_STATE_INVALID" | "STAGE_SKIP" | "SALE_STAGE_SKIPPED" | "ORDER_IN_BATCH" | "BATCH_DISSOLVED" | "ORDER_CHANGED" | "ORDER_ALREADY_LOADED" | "ORDER_NOT_LOADABLE" | "LOAD_UNDO_FORBIDDEN" | "REPRINT_NOTHING_PREPARED" | "EBARIMT_FILE_UNREADABLE" | "EBARIMT_FILE_COLUMNS" | "EBARIMT_FILE_EMPTY" | "EBARIMT_FILE_ROW" | "EBARIMT_FILE_MONTHS" | "EBARIMT_FILE_LIMIT" | "EBARIMT_CELL_CONFLICT" | "EBARIMT_FILE_CHANGED" | "PICK_INCOMPLETE" | "COUNT_SESSIONS_OPEN" | "COUNT_SESSION_REQUIRED" | "COUNT_BARCODE_REQUIRED" | "COUNT_BARCODE_MISMATCH" | "COUNT_VIDEO_REQUIRED" | "PICK_TAKEN" | "LINE_EDIT_PART_DONE" | "LINE_EDIT_STAGE" | "PICK_STATE_INVALID" | "PICKER_INVALID" | "PIPELINE_KIND_STAGE" | "PIPELINE_KIND_CHANNEL" | "PIPELINE_NO_TRANSFER_WAREHOUSE" | "PIPELINE_TRANSFER_STAGE_NEEDS_STORE" | "PIPELINE_TRANSFER_WAREHOUSE_INVALID" | "EBARIMT_ATTRIBUTES_MISSING" | "TIN_PENDING" | "EBARIMT_INDETERMINATE" | "PAYMENT_NOT_VERIFIED" | "INVOICE_STATE_INVALID" | "PAYMENT_STATE_INVALID" | "ALLOCATION_EXCEEDS" | "JOURNAL_UNBALANCED" | "ACCOUNT_ROLE_TAKEN" | "ACCOUNT_ROLE_MISSING" | "POS_TILL_PARTY_MISSING" | "BANK_STATEMENT_UNREADABLE" | "BANK_STATEMENT_NO_ACCOUNT" | "BANK_STATEMENT_EMPTY" | "BANK_STATEMENT_POSTED" | "BANK_STATEMENT_UNLINKED" | "BANK_STATEMENT_CURRENCY" | "BANK_LINE_LOCKED" | "BANK_LINE_POSTED" | "BANK_LINE_INCOMPLETE" | "POS_NOT_CONFIGURED" | "CONVERSION_LOCATION_MISSING" | "CONVERSION_STATE_INVALID" | "CONVERSION_GOODS_NOT_ARRIVED" | "TRANSFER_CORRECTION_STALE" | "TRANSFER_CORRECTION_CONVERTED" | "POS_TOTALS_MISMATCH" | "POS_TAX_MISMATCH" | "POS_SHIFT_STATE_INVALID" | "POS_TILL_BUSY" | "POS_TILL_INACTIVE" | "POS_CASHIER_INACTIVE" | "POS_CASHIER_NOT_ON_TILL" | "POS_SUPERVISOR_NOT_ON_TILL" | "POS_PRODUCT_NOT_ON_TILL" | "POS_RETURN_EXCEEDS" | "POS_RETURN_WINDOW" | "POS_NUMBER_TAKEN" | "POS_DEV_ONLY" | "POS_PAIRING_INVALID" | "POS_DEVICE_UNKNOWN" | "EDGE_LINK_INVALID" | "EDGE_LINK_PEPPER_MISSING" | "EDGE_ALREADY_LINKED" | "EDGE_LINK_UNREACHABLE" | "POS_PIN_INVALID" | "POS_CASHIER_LOCKED" | "POS_SESSION_EXPIRED" | "POS_SNAPSHOT_MISSING" | "POS_SUPERVISOR_REQUIRED" | "POS_APPROVAL_CODE_INVALID" | "POS_APPROVAL_CODE_OFFLINE" | "POS_APPROVAL_CODE_LOCKED" | "POS_APPROVAL_ASK_NOT_FOUND" | "POS_APPROVAL_ASK_DONE" | "POS_APPROVAL_ASK_NOT_APPROVED" | "POS_PARKED_LIMIT" | "POS_BUYER_REQUIRED" | "POS_CUSTOMER_REQUIRED" | "POS_CREDIT_OFFLINE_OVER_LIMIT" | "POS_VOUCHER_INVALID" | "POS_VOUCHER_USED" | "POS_VOUCHER_WITH_CREDIT" | "POS_RETURN_VOUCHER_PART" | "POS_VOUCHER_NOTHING_TO_CHECK" | "POS_CARD_PENDING" | "POS_CARD_NOT_CHARGED" | "POS_CARD_ATTEMPT_STATE" | "QPAY_DISABLED" | "QPAY_UNAVAILABLE" | "QPAY_REJECTED" | "POS_QPAY_OFFLINE" | "POS_QPAY_NOT_PAID" | "POS_QPAY_INVOICE_USED" | "POS_QPAY_AMOUNT_MISMATCH" | "POS_QPAY_ALREADY_PAID" | "POS_QPAY_STATE" | "POS_MEMBER_NOT_FOUND" | "POS_MEMBER_BLOCKED" | "POS_MEMBER_PHONE_TAKEN" | "POS_MEMBER_PIN_INVALID" | "POS_MEMBER_LOCKED" | "POS_POINTS_INSUFFICIENT" | "POS_POINTS_WITH_CREDIT" | "POS_LOYALTY_NOTHING_TO_CHECK" | "EBARIMT_LOOKUP_UNAVAILABLE" | "EBARIMT_TAXPAYER_NOT_FOUND" | "EBARIMT_RECEIPT_STATE_INVALID" | "EBARIMT_POSAPI_UNAVAILABLE" | "EBARIMT_STAGE_LOCKED" | "EBARIMT_BUYER_REQUIRED" | "EXPIRY_ITEM_EXISTS" | "EXPIRY_ITEM_CHANGED" | "EXPIRY_ITEM_ARCHIVED" | "FACEBOOK_NOT_CONNECTED" | "FACEBOOK_REFUSED" | "FACEBOOK_WINDOW_CLOSED";
         ProblemFieldError: {
             /** @example quantity */
             path: string;
@@ -35074,6 +36694,124 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerWebAuth_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerLoginRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerWebLoginResponse"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerWebAuth_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessToken"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerWebAuth_logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerWebAuth_setupPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerPasswordSetupRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerWebLoginResponse"];
+                };
             };
             /** @description RFC 9457 problem details */
             default: {
@@ -36783,6 +38521,39 @@ export interface operations {
             };
         };
     };
+    Products_nextSkuOf: {
+        parameters: {
+            query: {
+                /** @description The category the product moves to */
+                categoryId: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextSku"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Products_get: {
         parameters: {
             query?: never;
@@ -36868,6 +38639,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ProductUnits_baseUnitUse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseUnitUse"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ProductUnits_changeBaseUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BaseUnitRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductUnit"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -37573,6 +39408,70 @@ export interface operations {
             };
         };
     };
+    Customers_customerHistory: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerHistoryPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Customers_toSupplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerId"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Customers_setCredit: {
         parameters: {
             query?: never;
@@ -37816,6 +39715,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerAppCode"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerAppAccount_setPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerAppPasswordRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerAppAccount"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -38288,6 +40221,40 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SupplierUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Suppliers_setBuyer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierBuyerRequest"];
             };
         };
         responses: {
@@ -41453,7 +43420,7 @@ export interface operations {
                 productId?: number;
                 warehouseId?: number;
                 binId?: number;
-                docType?: "GR" | "GI" | "BM" | "TR" | "ADJ" | "ST" | "SO" | "CN" | "POS";
+                docType?: "GR" | "GI" | "BM" | "TR" | "ADJ" | "ST" | "SO" | "CN" | "POS" | "CV";
                 from?: string;
                 to?: string;
             };
@@ -42945,6 +44912,8 @@ export interface operations {
                 supplierId?: number;
                 /** @description Only what the caller created */
                 mine?: boolean;
+                /** @description Only this batch’s suppliers; without it, sellers’ own notes */
+                batchId?: number;
             };
             header?: never;
             path?: never;
@@ -43276,6 +45245,298 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_list: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+                status?: "OPEN" | "CLOSED" | "CANCELLED";
+                warehouseId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingBatchPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStoreReceivingBatchDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingBatchDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_stats: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingStats"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingBatchDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_openSupplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenBatchSupplierDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingBatchOpened"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_scanLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutStoreReceivingLineDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingBatchScan"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_moveLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                lineId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveStoreReceivingLineDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingBatchScan"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingBatchDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingBatchDetail"];
+                };
             };
             /** @description RFC 9457 problem details */
             default: {
@@ -44694,6 +46955,131 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SupplierRepriceResultDto"];
                 };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PriceReviews_list: {
+        parameters: {
+            query?: {
+                reason?: "PRICE_DECREASE" | "RULE_NOT_CONFIGURED";
+                /** @description The last eventId of the page before */
+                cursor?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceReviewPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PriceReviews_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceReviewCount"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PriceReviews_keep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceReviewKeepDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceReviewKept"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PriceReviews_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceReviewAnswerDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description RFC 9457 problem details */
             default: {
@@ -50360,6 +52746,37 @@ export interface operations {
             };
         };
     };
+    SalesOrders_ebarimtBuyer: {
+        parameters: {
+            query: {
+                /** @description A register number or a TIN */
+                no: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesEbarimtBuyer"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     SalesOrders_list: {
         parameters: {
             query?: {
@@ -50962,6 +53379,36 @@ export interface operations {
         };
     };
     SalesOrders_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesOrderDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesOrders_reprint: {
         parameters: {
             query?: never;
             header?: never;
@@ -52384,6 +54831,8 @@ export interface operations {
                 supplierIds?: number[];
                 /** @description Only products with stock free in their home warehouse */
                 inStock?: boolean;
+                /** @description Only products the caller's own STORE warehouses hold none of while the home warehouse has stock free; ignored for a caller without an own warehouse */
+                ownOut?: boolean;
                 /** @description «Бонустай бараа» (ADR-0217): only products an N+M program marks today for the staff app */
                 bonus?: boolean;
                 /** @description NEW when left out: the latest to become sale-ready first */
@@ -52742,6 +55191,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalesPicker"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesTransferCorrections_recent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTransferCorrectionHistory"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesTransferCorrections_find: {
+        parameters: {
+            query: {
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTransferCorrectionFound"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesTransferCorrections_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                orderId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesTransferCorrectionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTransferCorrectionDetail"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -57996,7 +60540,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosVoidReviewBody"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -59116,6 +61664,194 @@ export interface operations {
             };
         };
     };
+    PosHandins_view: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                tillId?: number;
+                cashierUserId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosHandinView"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosHandins_month: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosHandinMonth"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosHandins_setAmount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosHandinAmountRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosHandins_confirmCash: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosHandinCashRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosHandins_tills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosHandinTillAccount"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosHandins_setTransferAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosHandinTillAccountRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     PosSync_consumeApprovalCode: {
         parameters: {
             query?: never;
@@ -59627,6 +62363,267 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosConversions_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosConversionSettings"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosConversions_setLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosConversionLocationRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosConversionSettings"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosConversions_list: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+                status?: "OPEN" | "POSTED" | "CANCELLED";
+                warehouseId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosConversionPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosConversions_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosConversionCreateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosConversionDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosConversions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosConversionDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosConversions_saveGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosConversionGroupsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosConversionDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosConversions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosConversionDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosConversions_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosConversionDetail"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -62540,7 +65537,7 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN")[];
+                docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV")[];
                 warehouseIds?: number[];
                 productId?: number;
                 customerId?: number;
@@ -62577,7 +65574,7 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN")[];
+                docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV")[];
                 warehouseIds?: number[];
                 productId?: number;
                 customerId?: number;
@@ -62612,7 +65609,7 @@ export interface operations {
     BookReports_stockDocumentLines: {
         parameters: {
             query: {
-                docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN";
+                docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV";
                 docId: number;
                 warehouseIds?: number[];
             };
@@ -62973,6 +65970,8 @@ export interface operations {
                 supplierId?: number;
                 /** @description Only lines with something off every truck */
                 unassigned?: "true" | "false";
+                /** @description URGENCY: the shelves’ most urgent first (ADR-0308) */
+                sort?: "NAME" | "URGENCY";
                 cursor?: string;
                 limit?: number;
             };
@@ -63100,6 +66099,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseOrderDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PurchaseOrders_liveStock: {
+        parameters: {
+            query: {
+                /** @description Comma-separated product ids, at most 500 */
+                productIds: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderLiveStockRow"][];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -63417,6 +66447,8 @@ export interface operations {
                 truckId: number;
                 /** @description The delivery day */
                 date?: string;
+                /** @description The trip (load) of that truck on this order (ADR-0308) */
+                loadId?: number;
             };
             header?: never;
             path: {
@@ -63799,7 +66831,10 @@ export interface operations {
     };
     SupplierOrderers_candidates: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description true: every holder of the edit right, not only «Захиалагч ажилтан» (ADR-0308) */
+                all?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -63812,6 +66847,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrdererCandidate"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierOrderers_buyers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcurementBuyer"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierOrderers_addBuyer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcurementBuyer"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierOrderers_removeBuyer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcurementBuyer"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SupplierOrderers_handover: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProcurementHandoverRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcurementHandoverResult"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -69018,6 +72176,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FacilityPhotoDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_mediaUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMediaUsageDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_mediaInRange: {
+        parameters: {
+            query: {
+                /** @description The first day, YYYY-MM-DD */
+                from: string;
+                /** @description The last day, YYYY-MM-DD */
+                to: string;
+                kinds: ("CLEANING" | "SHELF" | "REVIEW")[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMediaTotalDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Facility_purgeMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacilityMediaRangeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilityMediaTotalDto"];
                 };
             };
             /** @description RFC 9457 problem details */

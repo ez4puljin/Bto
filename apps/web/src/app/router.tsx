@@ -35,6 +35,7 @@ import { StockCountPrintPage } from '@/features/inventory/stock-count-print-page
 import { LowStockPage } from '@/features/inventory/low-stock-page';
 import { BinMovesPage } from '@/features/inventory/moves-page';
 import { IssueConfirmPage } from '@/features/inventory/issue-confirm-page';
+import { IssuePrintPage } from '@/features/inventory/issue-print-page';
 import { IssuePage, IssuesPage } from '@/features/inventory/issues-pages';
 import { ReceiptPrintPage } from '@/features/inventory/receipt-print-page';
 import { ReceiptNotePage } from '@/features/inventory/receipt-note-page';
@@ -54,6 +55,7 @@ import {
 import { DiscountProgramPage, DiscountProgramsPage } from '@/features/pricing/discount-pages';
 import { PendingProductsPage } from '@/features/pricing/pending-products-page';
 import { PriceChangesPage } from '@/features/pricing/price-changes-page';
+import { PriceReviewsPage } from '@/features/pricing/price-reviews-page';
 import { PriceProfileCreatePage, PriceProfileEditPage } from '@/features/pricing/profile-form';
 import { PriceProfilePage, PriceProfilesRedirect } from '@/features/pricing/profile-pages';
 import { PriceQuotePage } from '@/features/pricing/quote-page';
@@ -66,6 +68,7 @@ import { DocumentTemplatesPage } from '@/features/sales/document-templates-page'
 import { SalesSettingsPage } from '@/features/sales/settings-page';
 import { SalesWorkPage } from '@/features/sales/work-page';
 import { SegmentEditorPage, SegmentPage, SegmentsPage } from '@/features/segments/segment-pages';
+import { TransferCorrectionsPage } from '@/features/inventory/transfer-corrections-page';
 import { TransferPage, TransfersPage } from '@/features/inventory/transfers-pages';
 import { CustomerCreatePage } from '@/features/partners/customer-create-page';
 import { CustomerPage } from '@/features/partners/customer-page';
@@ -146,6 +149,8 @@ import { AttendanceSetupPage } from '@/features/hr/setup-page';
 import { DivisionsPage } from '@/features/hr/divisions-page';
 import { HrReportPage } from '@/features/hr/report-page';
 import { CleaningMonthPage } from '@/features/facility/cleaning-month-page';
+import { HandoverPage } from '@/features/facility/handover-page';
+import { FacilityMediaPage } from '@/features/facility/media-page';
 import { RequestsPage } from '@/features/hr/requests-page';
 import { SchedulesPage } from '@/features/hr/schedules-page';
 import { StaffPage } from '@/features/hr/staff-page';
@@ -177,9 +182,13 @@ import { PosSalePrintPage } from '@/features/pos/sale-print-page';
 import { PriceLabelsPage } from '@/features/pricing/price-labels-page';
 import { PosSettingsPage } from '@/features/pos/settings-page';
 import { PosTillSettingsPage } from '@/features/pos/till-settings-page';
+import { PosHandinsPage } from '@/features/pos/handins-page';
 import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
+import { PosConversionDetailPage } from '@/features/pos/conversion-detail-page';
+import { PosConversionsPage } from '@/features/pos/conversions-page';
 import { PosReceivingsPage } from '@/features/pos/receivings-page';
+import { ReceivingDayPage } from '@/features/pos/receiving-day-page';
 import { PosVoidsPage } from '@/features/pos/voids-page';
 import { PosApprovalCodePage } from '@/features/pos/approval-code-page';
 import { PosVoucherPrintPage } from '@/features/pos/voucher-print-page';
@@ -288,6 +297,16 @@ export const routes: RouteObject[] = [
         <RequirePermission permission="procurement.orders.read">
           <PurchaseOrderPrintPage />
         </RequirePermission>
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    // A goods issue on paper with prices typed on the screen (owner 2026-12-08).
+    path: '/inventory/issues/:id/print',
+    element: (
+      <RequireAuth>
+        <IssuePrintPage />
       </RequireAuth>
     ),
     errorElement: <RouteErrorBoundary />,
@@ -747,6 +766,16 @@ export const routes: RouteObject[] = [
               </RequirePermission>
             ),
           },
+          // Receipt prices waiting for a person: lower ones and suppliers without rules (ADR-0307).
+          {
+            path: 'pricing/reviews',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="pricing.prices.manage">
+                <PriceReviewsPage />
+              </RequirePermission>
+            ),
+          },
           {
             path: 'pricing/changes',
             handle: { width: 'wide' },
@@ -965,6 +994,16 @@ export const routes: RouteObject[] = [
           },
           { path: 'inventory/transfers', handle: { width: 'wide' }, element: <TransfersPage /> },
           { path: 'inventory/transfers/:id', handle: { width: 'wide' }, element: <TransferPage /> },
+          // «Хөдөлгөөний засвар» (ADR-0314).
+          {
+            path: 'inventory/transfer-corrections',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="sales.transfers.correct">
+                <TransferCorrectionsPage />
+              </RequirePermission>
+            ),
+          },
           { path: 'inventory/moves', handle: { width: 'wide' }, element: <BinMovesPage /> },
           {
             path: 'inventory/adjustments',
@@ -1072,6 +1111,8 @@ function posRoutes(): RouteObject[] {
   return [
     { path: 'pos/shifts', handle: { width: 'wide' }, element: read(<PosShiftsPage />) },
     { path: 'pos/sales', handle: { width: 'wide' }, element: read(<PosSalesPage />) },
+    // ADR-0310: a month of what the tills handed in against what they sold, with its charts.
+    { path: 'pos/handins', handle: { width: 'wide' }, element: read(<PosHandinsPage />) },
     { path: 'pos/voids', handle: { width: 'wide' }, element: read(<PosVoidsPage />) },
     // The sellers' deliveries from suppliers and the floor organizer's review (ADR-0272).
     {
@@ -1087,6 +1128,42 @@ function posRoutes(): RouteObject[] {
           ]}
         >
           <PosReceivingsPage />
+        </RequirePermission>
+      ),
+    },
+    // The hall's orders to the warehouse and what their goods were turned into (ADR-0309).
+    {
+      path: 'pos/conversions',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="pos.conversions.manage">
+          <PosConversionsPage />
+        </RequirePermission>
+      ),
+    },
+    {
+      path: 'pos/conversions/:id',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="pos.conversions.manage">
+          <PosConversionDetailPage />
+        </RequirePermission>
+      ),
+    },
+    // One day's receiving: its suppliers, matched by the floor organizer (ADR-0307).
+    {
+      path: 'pos/receivings/days/:id',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission
+          permission={[
+            'inventory.store_receivings.manage',
+            'inventory.store_receivings.approve',
+            'inventory.store_receivings.price_alerts',
+            'inventory.costs.manage',
+          ]}
+        >
+          <ReceivingDayPage />
         </RequirePermission>
       ),
     },
@@ -1316,6 +1393,26 @@ function hrRoutes(): RouteObject[] {
       element: (
         <RequirePermission permission="facility.checks.record">
           <CleaningMonthPage />
+        </RequirePermission>
+      ),
+    },
+    // «Ээлжийн үнэлгээ» (owner 2026-12-09): any day's reviews with the videos and photos.
+    {
+      path: 'hr/handover',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="facility.checks.record">
+          <HandoverPage />
+        </RequirePermission>
+      ),
+    },
+    // «Зураг, бичлэгийн хэмжээ» (ADR-0312): the month's storage and the admin's cleanup.
+    {
+      path: 'hr/media',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="facility.settings.manage">
+          <FacilityMediaPage />
         </RequirePermission>
       ),
     },

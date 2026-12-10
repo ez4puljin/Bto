@@ -39,6 +39,9 @@ const PURGE_BATCH = 200;
  */
 @Injectable()
 export class StorageService {
+  /** One part of an upload at a time (this process): parts append to one file. */
+  private readonly parts = new Map<string, Promise<void>>();
+
   private readonly store: LocalFileStore;
 
   constructor(
@@ -140,7 +143,6 @@ export class StorageService {
    * behind on failure.
    */
   async receiveUpload(file: StoredFile, body: Readable): Promise<void> {
-    const kind = this.kindOf(file);
     let written: WrittenObject;
     try {
       written = await this.store.receive(file.key, body, file.sizeBytes);
@@ -152,6 +154,59 @@ export class StorageService {
       }
       throw error;
     }
+    await this.accept(file, written);
+  }
+
+  /**
+   * A part of an upload sent in pieces (ADR-0315): a video over a slow line goes up as small
+   * requests, each starting where the bytes already here end; the answer says how many are here,
+   * so a sender whose request was cut goes on from that byte. The last part makes the file an
+   * upload like any other. A part of a finished upload answers `done` again.
+   */
+  async receivePart(
+    file: StoredFile,
+    offset: number,
+    body: Readable,
+  ): Promise<{ received: number; done: boolean }> {
+    if (file.uploadedAt) {
+      body.resume();
+      return { received: file.sizeBytes, done: true };
+    }
+    const waited = this.parts.get(file.key) ?? Promise.resolve();
+    let release: () => void = () => undefined;
+    const mine = new Promise<void>((resolve) => (release = resolve));
+    const queued = waited.then(() => mine);
+    this.parts.set(file.key, queued);
+    await waited;
+    try {
+      let received: number;
+      try {
+        received = await this.store.appendPart(file.key, offset, body, file.sizeBytes);
+      } catch (error) {
+        if (error instanceof ObjectTooLargeError) {
+          throw new AppError('PAYLOAD_TOO_LARGE', 'upload larger than declared', {
+            maxBytes: file.sizeBytes,
+          });
+        }
+        throw error;
+      }
+      if (received < file.sizeBytes) return { received, done: false };
+      const [now] = await this.db
+        .select({ uploadedAt: files.uploadedAt })
+        .from(files)
+        .where(eq(files.id, file.id));
+      if (now?.uploadedAt) return { received: file.sizeBytes, done: true };
+      await this.accept(file, await this.store.finishParts(file.key));
+      return { received: file.sizeBytes, done: true };
+    } finally {
+      release();
+      if (this.parts.get(file.key) === queued) this.parts.delete(file.key);
+    }
+  }
+
+  /** Checks a received body against its slot and moves it into place; discards it otherwise. */
+  private async accept(file: StoredFile, written: WrittenObject): Promise<void> {
+    const kind = this.kindOf(file);
     try {
       if (written.size !== file.sizeBytes) {
         throw new AppError('BAD_REQUEST', `upload has ${written.size} of ${file.sizeBytes} bytes`);
@@ -240,7 +295,8 @@ export class StorageService {
     const removed = await this.db
       .delete(files)
       .where(and(stale, isNull(files.uploadedAt)))
-      .returning({ id: files.id });
+      .returning({ id: files.id, key: files.key });
+    for (const row of removed) await this.store.dropParts(row.key);
     const abandoned = await this.db
       .update(files)
       .set({ status: 'DELETED', updatedAt: sql`now()` })
@@ -297,13 +353,25 @@ export class StorageService {
     return new Map(rows.map((row) => [row.id, this.publicUrl(row)]));
   }
 
-  /** The bytes of a READY file of a public kind, or null; used by the public route. */
+  /** The bytes of a READY file of a public kind, or null. */
   async openPublic(key: string): Promise<{ file: StoredFile; body: Readable } | null> {
+    const found = await this.findPublic(key);
+    return found ? { file: found.file, body: found.read() } : null;
+  }
+
+  /**
+   * A READY file of a public kind, or null; used by the public route. `read` opens its bytes, the
+   * whole file or a part of it (both ends included): a video is played and sought by byte ranges.
+   */
+  async findPublic(key: string): Promise<{
+    file: StoredFile;
+    read: (range?: { start: number; end: number }) => Readable;
+  } | null> {
     const file = await this.findByKey(key);
     if (!file || file.status !== 'READY' || !isFileKind(file.kind)) return null;
     if (fileKind(file.kind).visibility !== 'public') return null;
     if ((await this.store.size('public', file.key)) === null) return null;
-    return { file, body: this.store.read('public', file.key) };
+    return { file, read: (range) => this.store.read('public', file.key, range) };
   }
 
   /**

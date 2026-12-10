@@ -10,10 +10,10 @@ import {
   SKU_MAX,
   type SkuRange,
 } from '@tugeel/shared/catalog';
-import { and, asc, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
-import { AppError } from '../../../common/errors/app-error';
+import { AppError, notFound } from '../../../common/errors/app-error';
 import { categories, products } from '../schema';
 
 /** Two-key pg_advisory_xact_lock (this, hashtext of the number): one check of a number at a time. */
@@ -90,6 +90,24 @@ export class SkuRangesService {
       });
     }
     return free.toString();
+  }
+
+  /**
+   * The code of a product that moves to the category (owner 2026-12-10): its own while that is
+   * allowed there, else the category's suggestion.
+   */
+  async suggestForMove(productId: number, categoryId: number): Promise<string> {
+    const [product] = await this.db
+      .select({ sku: products.sku })
+      .from(products)
+      .where(eq(products.id, productId));
+    if (!product) throw notFound('product', productId);
+    const all = await this.categories();
+    if (!all.some((category) => category.id === categoryId)) {
+      throw notFound('category', categoryId);
+    }
+    if (checkSku(all, categoryId, product.sku).ok) return product.sku;
+    return this.suggest(categoryId);
   }
 
   /**

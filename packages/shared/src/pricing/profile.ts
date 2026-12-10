@@ -160,6 +160,17 @@ export function retailBulkRoundingOf(profile: PriceProfileValues): PriceRounding
   return profile.retailBulkRounding ?? retailRoundingOf(profile);
 }
 
+/**
+ * A loose piece's price: W × (100 + loose %) / 100 in the profile's rounding. Without a loose
+ * markup a loose piece costs what it costs in a whole pack, only half up to a whole tugrik: the
+ * rounding never lifts it (the owner, 2026-12-09: a box of 28 at 3,060₮ a piece sold one piece
+ * at 3,100₮ through UP_50 on a 0 % markup).
+ */
+export function loosePrice(warehousePrice: Decimal, profile: PriceProfileValues): Decimal {
+  if (profile.looseMarkupPct.isZero()) return roundHalfUp(warehousePrice, 0);
+  return markedUp(warehousePrice, profile.looseMarkupPct, profile.rounding);
+}
+
 /** What one base unit costs on each basis, whole MNT. */
 export interface PerBasePrices {
   /** WHOLESALE in whole packs, or a product without packs. */
@@ -195,7 +206,7 @@ export function perBasePrices(warehousePrice: Decimal, profile: PriceProfileValu
   }
   return {
     warehouse: warehousePrice,
-    loose: markedUp(warehousePrice, profile.looseMarkupPct, profile.rounding),
+    loose: loosePrice(warehousePrice, profile),
     retail,
     retailBulk,
   };

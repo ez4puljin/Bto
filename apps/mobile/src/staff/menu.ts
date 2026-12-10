@@ -1,5 +1,6 @@
 import {
   isRep,
+  mayConvert,
   mayCountStockProblems,
   mayRecordFacility,
   mayTakeCleaningPhotos,
@@ -24,6 +25,7 @@ export type MenuKey =
   | 'loading'
   | 'transfers'
   | 'receivings'
+  | 'conversions'
   | 'expiry'
   | 'counts'
   | 'stockProblems'
@@ -34,6 +36,7 @@ export type MenuKey =
   | 'handover'
   | 'shelfPhotos'
   | 'labels'
+  | 'stock'
   | 'productNew'
   | 'attendance'
   | 'attendanceRequests'
@@ -80,6 +83,8 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayRequestTransfers(me) ? [{ key: 'transfers' as const, href: '/transfers' }] : []),
         // «Бараа хүлээн авалт» (ADR-0272): the supermarket's delivery notes and their review.
         ...(mayStoreReceive(me) ? [{ key: 'receivings' as const, href: '/receivings' }] : []),
+        // «Хөрвүүлэлт» (ADR-0309): the hall's orders to the warehouse and what they became.
+        ...(mayConvert(me) ? [{ key: 'conversions' as const, href: '/conversions' }] : []),
         { key: 'expiry', href: '/expiry' },
         { key: 'counts', href: '/counts' },
         // «Асуудалтай бараа» (ADR-0230): the product specialist's morning sheet.
@@ -101,6 +106,8 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayTakeShelfPhotos(me) ? [{ key: 'shelfPhotos' as const, href: '/shelf' }] : []),
         // «Үнийн шошго»: the store seller's, who prints the labels of their till's products.
         ...(mayRequestTransfers(me) ? [{ key: 'labels' as const, href: '/labels' }] : []),
+        // «Үлдэгдэл» (owner 2026-12-10): the store seller's own location, its stock and movements.
+        ...(mayRequestTransfers(me) ? [{ key: 'stock' as const, href: '/stock' }] : []),
         ...(mayRegisterProducts(me) ? [{ key: 'productNew' as const, href: '/products/new' }] : []),
       ],
     },

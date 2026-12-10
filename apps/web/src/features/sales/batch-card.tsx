@@ -1,6 +1,6 @@
 import type { ProblemDetails } from '@tugeel/api-client';
 import { Decimal } from '@tugeel/shared/money';
-import { ArrowRightLeft, Layers, Printer, Plus, Unlink, X } from 'lucide-react';
+import { ArrowRightLeft, Layers, PencilLine, Printer, Plus, Unlink, X } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -58,6 +58,7 @@ export function BatchCard({
   onAdd,
   onRemove,
   onDissolve,
+  onEdit,
   onDragStart,
   onDragEnd,
 }: {
@@ -70,6 +71,8 @@ export function BatchCard({
   onAdd: () => void;
   onRemove: (orderId: number) => void;
   onDissolve: () => void;
+  /** «Бараа засах»: the combined list per warehouse; null without the picking right. */
+  onEdit: (() => void) | null;
   onDragStart: () => void;
   onDragEnd: () => void;
 }) {
@@ -102,48 +105,75 @@ export function BatchCard({
             {t('sales.batch.orders', { count: cards.length })}
           </span>
         </div>
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
+        <div className="-mt-1 -mr-1 flex shrink-0 items-center">
+          {onEdit ? (
             <Button
               variant="ghost"
-              size="icon-sm"
-              className="-mt-1 -mr-1 size-7 text-muted-foreground"
-              aria-label={`${t('sales.batch.menu')}: ${title}`}
-              title={`${t('sales.batch.menu')}: ${title}`}
+              size="sm"
+              className="h-7 gap-1 px-1.5 text-xs text-muted-foreground"
+              title={t('sales.batch.edit.open')}
+              aria-label={`${t('sales.batch.edit.open')}: ${title}`}
+              onClick={onEdit}
             >
-              <ArrowRightLeft />
+              <PencilLine className="size-3.5" />
+              {t('sales.batch.edit.open')}
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
-            {targets.length > 0 ? (
-              <>
-                <DropdownMenuLabel>{t('sales.boards.move')}</DropdownMenuLabel>
-                {targets.map((target) => (
-                  <DropdownMenuItem key={target.id} onSelect={() => onMove(target)}>
-                    {target.name}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-              </>
-            ) : null}
-            <DropdownMenuItem onSelect={() => openPrint(batchSheetPath(id, format))}>
-              <Printer />
-              {t('sales.batch.print')}
-            </DropdownMenuItem>
-            {canAdd ? (
-              <DropdownMenuItem onSelect={onAdd}>
-                <Plus />
-                {t('sales.batch.add')}
+          ) : null}
+          {/* The batch's picking sheet in sight, not only in the menu (owner 2026-12-07). */}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1 px-1.5 text-xs text-muted-foreground"
+            title={t('sales.batch.printSheet')}
+            aria-label={`${t('sales.batch.printSheet')}: ${title}`}
+            onClick={() => openPrint(batchSheetPath(id, format))}
+          >
+            <Printer className="size-3.5" />
+            {t('sales.batch.printSheet')}
+          </Button>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-7 text-muted-foreground"
+                aria-label={`${t('sales.batch.menu')}: ${title}`}
+                title={`${t('sales.batch.menu')}: ${title}`}
+              >
+                <ArrowRightLeft />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              {targets.length > 0 ? (
+                <>
+                  <DropdownMenuLabel>{t('sales.boards.move')}</DropdownMenuLabel>
+                  {targets.map((target) => (
+                    <DropdownMenuItem key={target.id} onSelect={() => onMove(target)}>
+                      {target.name}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              <DropdownMenuItem onSelect={() => openPrint(batchSheetPath(id, format))}>
+                <Printer />
+                {t('sales.batch.print')}
               </DropdownMenuItem>
-            ) : null}
-            {canAdd ? (
-              <DropdownMenuItem variant="destructive" onSelect={onDissolve}>
-                <Unlink />
-                {t('sales.batch.dissolve')}
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {canAdd ? (
+                <DropdownMenuItem onSelect={onAdd}>
+                  <Plus />
+                  {t('sales.batch.add')}
+                </DropdownMenuItem>
+              ) : null}
+              {canAdd ? (
+                <DropdownMenuItem variant="destructive" onSelect={onDissolve}>
+                  <Unlink />
+                  {t('sales.batch.dissolve')}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
       <ul className="mt-2 divide-y divide-border/60 rounded-md border border-border/70">
         {cards.map((card) => (

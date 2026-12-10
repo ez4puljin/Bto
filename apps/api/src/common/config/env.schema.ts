@@ -113,6 +113,12 @@ export const EnvSchema = z.object({
   QPAY_INVOICE_CODE: unsetWhenEmpty(z.string().trim().min(1)),
   QPAY_CALLBACK_BASE_URL: unsetWhenEmpty(z.url({ protocol: /^https?$/ })),
   /**
+   * The centre's own address on the store's LAN (e.g. http://192.168.1.250), api only: the apps'
+   * update offers its APK there too, and a phone on the store's Wi-Fi downloads it at LAN speed
+   * instead of through the store's slow internet line (ADR-0166, docs/modules/mobile.md §9). Unset: only the public address.
+   */
+  APP_RELEASE_LAN_ORIGIN: unsetWhenEmpty(z.url({ protocol: /^https?$/ })),
+  /**
    * Seals the provider key saved on the settings screen (ADR-0162): 32 random bytes in base64, a
    * secret like JWT_SECRET, api only. Without it a key can only come from LLM_API_KEY.
    */

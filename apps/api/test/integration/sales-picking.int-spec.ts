@@ -413,6 +413,123 @@ describe('sales picking by warehouse', () => {
     expect(await onHand(beer.id)).toEqual([{ wh: 'PKB', bin: 'B-01-01', on_hand: '48.000' }]);
   });
 
+  it('opens a packed order again when moved back a stage, its counts in the history (owner 2026-12-08)', async () => {
+    const orders = salesApi(app, admin);
+    const draft = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(cola), qty: '4' }], { pipelineId: pipeline.id }),
+    );
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    const before = await onHand(cola.id);
+    let order = await detail(keeperA, draft.id);
+    // Confirmed without correcting the count: 4 instead of the 3 really packed.
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: order.lines[0]?.id, qty: '4', binId: shelfA }],
+    }).expect(200);
+    expect((await detail(admin, draft.id)).status).toBe('PACKED');
+    // Back one stage: the part is open, the goods are on the shelf, the order is picking again.
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    order = await detail(admin, draft.id);
+    expect(order.status).toBe('PICKING');
+    expect(statusOf(order, whA.id)).toBe('OPEN');
+    expect(order.lines[0]?.qtyPicked).toBeNull();
+    expect(await onHand(cola.id)).toEqual(before);
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    order = await detail(keeperA, draft.id);
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: order.lines[0]?.id, qty: '3', binId: shelfA }],
+    }).expect(200);
+    const sold = (await move(admin, draft.id, 'Борлуулалт').expect(200)).body as {
+      order: OrderJson;
+    };
+    expect(['DELIVERED', 'INVOICED']).toContain(sold.order.status);
+    // The history: confirmed 4, taken back 4, confirmed 3.
+    const changes = (
+      (await http().get(`/api/v1/sales-orders/${draft.id}`).set(bearer(admin)).expect(200))
+        .body as { changes: { lines: { kind: string; qtyBefore: string; qtyAfter: string }[] }[] }
+    ).changes
+      .flatMap((change) => change.lines)
+      .filter((line) => line.kind === 'PICKED' || line.kind === 'UNPICKED')
+      .map((line) => [line.kind, line.qtyBefore, line.qtyAfter]);
+    expect(changes).toEqual(
+      expect.arrayContaining([
+        ['PICKED', '4', '4'],
+        ['UNPICKED', '4', null],
+        ['PICKED', '4', '3'],
+      ]),
+    );
+    expect(changes).toHaveLength(3);
+  });
+
+  it('is packed and sells when the last unfinished warehouse leaves the order (owner 2026-12-09)', async () => {
+    const orders = salesApi(app, admin);
+    const draft = await orders.draft(
+      orderBody(
+        shop.id,
+        [
+          { productUnitId: pcs(cola), qty: '2' },
+          { productUnitId: pcs(beer), qty: '1' },
+        ],
+        { pipelineId: pipeline.id },
+      ),
+    );
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    let order = await detail(admin, draft.id);
+    const lineOf = (productId: number) => order.lines.find((line) => line.productId === productId);
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: lineOf(cola.id)?.id, qty: '2', binId: shelfA }],
+    }).expect(200);
+    order = await detail(admin, draft.id);
+    expect(order.status).toBe('PICKING');
+    // Warehouse B's only line is taken off: its part goes, every part left is done.
+    await http()
+      .patch(`/api/v1/sales-orders/${draft.id}/lines`)
+      .set(bearer(admin))
+      .send({
+        expectedUpdatedAt: (order as unknown as { updatedAt: string }).updatedAt,
+        lines: [],
+        exclude: [lineOf(beer.id)?.id],
+        restore: [],
+        add: [],
+      })
+      .expect(200);
+    order = await detail(admin, draft.id);
+    expect(order.picks.map((entry) => [entry.warehouseId, entry.status])).toEqual([
+      [whA.id, 'DONE'],
+    ]);
+    expect(order.status).toBe('PACKED');
+    const sold = (await move(admin, draft.id, 'Борлуулалт').expect(200)).body as {
+      order: OrderJson;
+    };
+    expect(['DELIVERED', 'INVOICED']).toContain(sold.order.status);
+  });
+
+  it('picks and sells more than the shelves hold, with no shelf named (owner 2026-12-08)', async () => {
+    const orders = salesApi(app, admin);
+    const draft = await orders.draft(
+      orderBody(shop.id, [{ productUnitId: pcs(cola), qty: '5' }], { pipelineId: pipeline.id }),
+    );
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    const order = await detail(keeperA, draft.id);
+    const before = await onHand(cola.id);
+    // 500 counted, no shelf named: the lack is adjusted in where it is picked from.
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: order.lines[0]?.id, qty: '500', binId: 0 }],
+    }).expect(200);
+    expect((await detail(admin, draft.id)).lines[0]).toMatchObject({ qtyPicked: '500' });
+    const sold = (await move(admin, draft.id, 'Борлуулалт').expect(200)).body as {
+      order: OrderJson;
+    };
+    expect(['DELIVERED', 'INVOICED']).toContain(sold.order.status);
+    // Nothing went below zero and the shelves are as they were: all 500 left with the sale.
+    expect(await onHand(cola.id)).toEqual(before);
+  });
+
   it("keeps every keeper's change when they pick at once and refuses a save over a newer change", async () => {
     const orders = salesApi(app, admin);
     const body = orderBody(
@@ -475,6 +592,53 @@ describe('sales picking by warehouse', () => {
     );
     expect(statusOf(await detail(admin, draft.id), whB.id)).toBe('DONE');
     await expectReconciled(app);
+  });
+
+  it('prints the sales document again from the prepared counts, by its own right (ADR-0313)', async () => {
+    const orders = salesApi(app, admin);
+    const draft = await orders.draft(
+      orderBody(
+        shop.id,
+        [
+          { productUnitId: pcs(cola), qty: '5' },
+          { productUnitId: pcs(beer), qty: '3' },
+        ],
+        { pipelineId: pipeline.id },
+      ),
+    );
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    const reprint = (token: string) =>
+      http().post(`/api/v1/sales-orders/${draft.id}/reprint`).set(bearer(token));
+    // The right is its own: the lead reads and picks orders but does not print them again.
+    await reprint(lead).expect(403);
+    // Nothing is prepared yet.
+    const nothing = (await reprint(admin).expect(409)).body as ProblemJson;
+    expect(nothing.code).toBe('REPRINT_NOTHING_PREPARED');
+    // Warehouse A prepares 4 of the 5 ordered; warehouse B has not confirmed.
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    const before = await detail(admin, draft.id);
+    const colaLine = before.lines.find((entry) => entry.productId === cola.id);
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: colaLine?.id, qty: '4', binId: shelfA }],
+    }).expect(200);
+    const stock = [await onHand(cola.id), await onHand(beer.id)];
+    const document = (await reprint(admin).expect(200)).body as DetailJson;
+    expect(document.lines.map((line) => [line.productId, line.qtyBase, line.total])).toEqual([
+      [cola.id, '4', '4000'],
+    ]);
+    expect(document.total).toBe('4000');
+    // The order itself and the stock are as they were; the reprint is on the audit.
+    const after = await detail(admin, draft.id);
+    expect(after.total).toBe(before.total);
+    expect(after.status).toBe('PICKING');
+    expect(after.lines.map((line) => line.qtyBase)).toEqual(before.lines.map((l) => l.qtyBase));
+    expect([await onHand(cola.id), await onHand(beer.id)]).toEqual(stock);
+    const audit = await sql.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM audit_log
+        WHERE entity = 'sales_orders' AND entity_id = $1 AND action = 'REPRINT'`,
+      [String(draft.id)],
+    );
+    expect(audit.rows[0]?.n).toBe('1');
   });
 
   async function detailBoard(): Promise<number | null> {

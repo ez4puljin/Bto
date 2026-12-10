@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { checkPassword, PASSWORD_MIN_LENGTH } from '@tugeel/shared/auth';
 import { normalizeMnPhone } from '@tugeel/shared/phone';
 import { and, asc, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { AppConfig } from '../../../common/config/app-config';
@@ -16,6 +17,7 @@ import {
 } from '../schema';
 import { AuditService } from './audit.service';
 import { CustomerLoginLimiter } from './login-limiter.service';
+import { PasswordHasher } from './password-hasher.service';
 import type { IssuedCode } from './password-codes';
 import { hashSetupCode, newSetupCode } from './tokens';
 
@@ -50,6 +52,7 @@ export class CustomerAccountsService {
     private readonly audit: AuditService,
     private readonly config: AppConfig,
     private readonly limiter: CustomerLoginLimiter,
+    private readonly hasher: PasswordHasher,
   ) {}
 
   async get(customerId: number, executor: Db | Tx = this.db): Promise<CustomerAccountView | null> {
@@ -171,6 +174,57 @@ export class CustomerAccountsService {
     });
     this.limiter.clearUser(account.phone);
     return { code, expiresAt: row.expiresAt };
+  }
+
+  /**
+   * The office types the store's password itself (owner 2026-12-08, ADR-0311): the first one after
+   * linking the phone, or a new one when the store forgot it, with no one-time code. The same
+   * policy as a store's own password (8+ characters, not the phone); the lock and the failed
+   * count are cleared, a live code is revoked and every session of the store ends. The password is
+   * never stored or logged in clear, and the audit row names who set it, never the password.
+   */
+  async setPasswordInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    customerId: number,
+    password: string,
+  ): Promise<CustomerAccountView> {
+    const account = await this.lockAccount(tx, customerId);
+    if (account.status !== 'ACTIVE') {
+      throw new AppError('ACCOUNT_DISABLED', `customer account ${account.id} is disabled`);
+    }
+    const problem = checkPassword(password, account.phone, account.phone);
+    if (problem) {
+      throw new AppError('PASSWORD_TOO_WEAK', `password rejected: ${problem}`, {
+        problem,
+        minLength: PASSWORD_MIN_LENGTH,
+      });
+    }
+    const passwordHash = await this.hasher.hash(password);
+    const wasSet = account.passwordHash !== null;
+    await tx
+      .update(customerUsers)
+      .set({
+        passwordHash,
+        passwordChangedAt: sql`now()`,
+        failedLoginCount: 0,
+        lockedUntil: null,
+        updatedBy: ctx.userId,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(customerUsers.id, account.id));
+    await this.revokeCodes(tx, account.id);
+    const ended = await this.endSessions(tx, account.id, 'PASSWORD_CHANGED');
+    await this.audit.record(tx, ctx, {
+      action: 'PASSWORD_SET_BY_OFFICE',
+      entity: AUDITED,
+      entityId: account.id,
+      after: { reset: wasSet, sessionsEnded: ended },
+    });
+    this.limiter.clearUser(account.phone);
+    const view = await this.get(customerId, tx);
+    if (!view) throw new Error('a customer account vanished');
+    return view;
   }
 
   /** «Аппыг хаах» ends every session and revokes the code; «нээх» lets the store sign in again. */

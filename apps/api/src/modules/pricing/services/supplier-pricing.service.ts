@@ -67,9 +67,15 @@ import { inForceSql } from './support';
 type RuleInput = SupplierPriceRuleInputDto;
 type EventRow = typeof basePriceEvents.$inferSelect;
 type SkipReason =
-  'RULE_NOT_CONFIGURED' | 'PRINTED_PRICE_MISSING' | 'PRINTED_PRICE_CONFLICT' | 'PRICE_OUT_OF_RANGE';
+  | 'RULE_NOT_CONFIGURED'
+  | 'PRINTED_PRICE_MISSING'
+  | 'PRINTED_PRICE_CONFLICT'
+  | 'PRICE_OUT_OF_RANGE'
+  | 'PRICE_DECREASE';
 const MAX_PRICE = new Decimal('999999999999');
 const PRICING_GATE = 72_030_003;
+/** The reason on a price a person put in force from the price review (ADR-0307). */
+export const PRICE_REVIEW_REASON = 'PRICE_REVIEW';
 
 /** Canonical base selling prices, derived from printed receipt facts, independent of stock cost. */
 @Injectable()
@@ -568,6 +574,14 @@ export class SupplierPricingService
           reason = 'PRICE_OUT_OF_RANGE';
         else next = candidate;
       }
+      // A price the receipt would lower waits for a person's review (ADR-0307, owner 2026-12-08
+      // «Бүх орлогод»): the proposal is kept on the event, today's price stays.
+      let proposed: Decimal | null = null;
+      if (next && before && next.lt(before)) {
+        proposed = next;
+        next = null;
+        reason = 'PRICE_DECREASE';
+      }
       const manual =
         previous?.source === 'MANUAL' ||
         previous?.manualAfterReceipt === true ||
@@ -586,10 +600,12 @@ export class SupplierPricingService
           phase: facts.phase,
           reason,
           oldBasePrice: before,
-          newBasePrice: next,
-          printedUnitPriceBase: rule && printed ? printed.toFixed() : null,
-          printedPriceAmount: rule ? (lines[0]?.printedPriceAmount ?? null) : null,
-          printedPriceQtyBase: rule ? (lines[0]?.printedPriceQtyBase ?? null) : null,
+          newBasePrice: next ?? proposed,
+          // Kept without a rule too: the price review shows what the supplier charged (ADR-0307).
+          printedUnitPriceBase: printed ? printed.toFixed() : null,
+          printedPriceAmount: lines[0]?.printedPriceAmount ?? null,
+          printedPriceQtyBase:
+            lines[0]?.printedPriceAmount == null ? null : (lines[0]?.printedPriceQtyBase ?? null),
           ruleSnapshot: rule
             ? {
                 supplierId: facts.supplierId,
@@ -643,7 +659,7 @@ export class SupplierPricingService
           newBasePrice: next.toFixed(0),
           overrodeManual: manual,
         });
-      if (reason && reason !== 'RULE_NOT_CONFIGURED' && rule)
+      if (reason && reason !== 'RULE_NOT_CONFIGURED' && reason !== 'PRICE_DECREASE' && rule)
         summary.warnings.push({
           eventId: event.id,
           productId,
@@ -768,6 +784,44 @@ export class SupplierPricingService
       });
     }
     return { changed, unchanged };
+  }
+
+  /** Each receipt's supplier, for the price review (ADR-0307). */
+  supplierOfReceipts(receiptIds: readonly number[]): Promise<Map<number, number>> {
+    return this.receiptPrices.suppliersOf(receiptIds);
+  }
+
+  /**
+   * A reviewed receipt price put in force (ADR-0307): the warehouse price from today with the
+   * supplier line's supermarket profile when its rules cover the product, a MANUAL event with the
+   * reason PRICE_REVIEW, and a waiting product completed. Takes the pricing gate; the caller has
+   * checked that the review still stands.
+   */
+  async putReviewedPriceInTx(
+    tx: Tx,
+    actor: Actor,
+    productId: number,
+    price: Decimal,
+    supplierId: number | null,
+  ): Promise<void> {
+    checkPrice(price);
+    const before =
+      (await this.prices.inForce([productId], businessDate(), tx)).get(productId)?.warehousePrice ??
+      null;
+    let profileId: number | null = null;
+    if (supplierId !== null) {
+      const [header] = await tx
+        .select({ enabled: supplierPriceRules.enabled })
+        .from(supplierPriceRules)
+        .where(eq(supplierPriceRules.supplierId, supplierId));
+      const line = header?.enabled
+        ? ((await this.markupRules.resolveMany(supplierId, [productId], tx)).get(productId) ?? null)
+        : null;
+      if (line) profileId = await this.markupRules.profileIdForInTx(tx, actor, line);
+    }
+    await this.writeBaseInTx(tx, actor, productId, price, profileId);
+    await this.recordManual(tx, actor, productId, before, price, PRICE_REVIEW_REASON);
+    await this.readiness.completeManyInTx(tx, actor, [productId]);
   }
 
   private async writeBaseInTx(

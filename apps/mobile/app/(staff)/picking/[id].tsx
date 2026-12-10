@@ -53,7 +53,7 @@ interface KeypadFor {
  * part is taken with «Бэлдэж эхлэх»; the picker (a lead on any part) counts by scanning — the read
  * code lands on the product's line and opens the keypad in the scanned unit, «Дууссан» = 0 — or
  * by tapping a row, changes the shelf when the line has several, and confirms every line at once:
- * an uncounted line goes at its reserved count. The counts stay on the phone by line while the
+ * an uncounted line goes at its ordered count (owner 2026-12-10). The counts stay on the phone by line while the
  * order re-reads every 15 s; the confirmation is one idempotent request.
  */
 export default function PickingPartScreen() {
@@ -152,7 +152,6 @@ export default function PickingPartScreen() {
     const lineInfo = infoOf(item.id);
     const binId = binOf(lineInfo, bins[item.id]);
     const bin = lineInfo?.bins.find((entry) => entry.id === binId);
-    const reservedShort = item.qtyApproved !== item.qtyBase;
     const picked = counts[item.id] ?? item.qtyPicked;
     const split = bonusSplitOf(item);
     return (
@@ -204,12 +203,6 @@ export default function PickingPartScreen() {
                       qty: formatQty(item.qtyBase),
                       unit: item.baseUnitName,
                     }),
-                reservedShort
-                  ? t('mobile.picking.part.reserved', {
-                      qty: formatQty(item.qtyApproved),
-                      unit: item.baseUnitName,
-                    })
-                  : null,
               ]
                 .filter((entry): entry is string => entry !== null)
                 .join(' · ')}

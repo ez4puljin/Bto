@@ -27,7 +27,7 @@ ARTIFACT='apps/mobile/build/apk/bto-staff-*.apk'
 # Run only when a request the build carries asked --publish; $ARTIFACT is the APK in ~/bto-dev. The
 # real system's storage volume is root's, so through sudo, then given back to the api's user (1000).
 STORE_STORAGE=/var/lib/docker/volumes/bto-store_storage/_data
-PUBLISH='sudo -n env "PATH=$PATH" BTO_JOB_DESK=1 node apps/mobile/scripts/publish-apk.mjs "$ARTIFACT" --storage "$STORE_STORAGE" && sudo -n chown -R 1000:1000 "$STORE_STORAGE/releases/staff"'
+PUBLISH='sudo -n env "PATH=$PATH" BTO_JOB_DESK=1 node apps/mobile/scripts/publish-apk.mjs "$ARTIFACT" --storage "$STORE_STORAGE" && sudo -n chown -R 1000:1000 "$STORE_STORAGE/releases/staff" && bash tools/brain/jobs/warm-apk.sh staff'
 # A contributor that changed nothing for this long stops holding the build.
 IDLE_HOURS=2
 # A build that runs longer is stopped (all its processes) and recorded as failed: it hung.

@@ -13,7 +13,7 @@ COMMAND='node apps/mobile/scripts/build-apk.mjs --variant customer'
 JOB_ENV=(BTO_SERVER=https://app.puljika.site BTO_RELEASES_FROM=http://127.0.0.1)
 ARTIFACT='apps/mobile/build/apk/bto300-*.apk'
 STORE_STORAGE=/var/lib/docker/volumes/bto-store_storage/_data
-PUBLISH='sudo -n env "PATH=$PATH" BTO_JOB_DESK=1 node apps/mobile/scripts/publish-apk.mjs "$ARTIFACT" --storage "$STORE_STORAGE" && sudo -n chown -R 1000:1000 "$STORE_STORAGE/releases/customer"'
+PUBLISH='sudo -n env "PATH=$PATH" BTO_JOB_DESK=1 node apps/mobile/scripts/publish-apk.mjs "$ARTIFACT" --storage "$STORE_STORAGE" && sudo -n chown -R 1000:1000 "$STORE_STORAGE/releases/customer" && bash tools/brain/jobs/warm-apk.sh customer'
 IDLE_HOURS=2
 TIME_LIMIT_MINUTES=45
 BUSY_PATTERN='^[^ ]*node [^ ]*build-apk\.mjs|^[^ ]*java .*org\.gradle\.wrapper\.GradleWrapperMain'

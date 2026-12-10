@@ -1,0 +1,3 @@
+ALTER TABLE "store_receivings" ALTER COLUMN "supplier_id" DROP NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "store_receivings_batch_open_unassigned" ON "store_receivings" USING btree ("batch_id") WHERE "store_receivings"."batch_id" IS NOT NULL AND "store_receivings"."status" = 'OPEN' AND "store_receivings"."supplier_id" IS NULL;--> statement-breakpoint
+ALTER TABLE "store_receivings" ADD CONSTRAINT "store_receivings_supplier" CHECK ("store_receivings"."supplier_id" IS NOT NULL OR ("store_receivings"."batch_id" IS NOT NULL AND "store_receivings"."status" IN ('OPEN', 'CANCELLED')));

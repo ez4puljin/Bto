@@ -13,6 +13,7 @@ import { creditNoteLines, creditNotes, invoiceLines, invoices } from '../schema'
 import { FinBooks } from './fin-books';
 import { FinPosting } from './fin-posting';
 import { FinanceSettingsService } from './finance-settings.service';
+import { GlAccountsService } from './gl-accounts.service';
 import { controlTotal, intakeLines, type RoleLine } from './intake-lines';
 import { documentLabel, entryIdOf } from './invoicing.service';
 
@@ -56,6 +57,8 @@ export interface PosCreditSale {
   card: Decimal;
   /** ADR-0111: a bank transfer the till took. */
   transfer: Decimal;
+  /** ADR-0300: the party the cash and card stand on when their accounts are kept by party. */
+  tillPartyCustomerId?: number | null;
 }
 
 /** A till's return of a credit sale: off the customer's debt first, the rest paid back in cash. */
@@ -66,6 +69,8 @@ export interface PosCreditReturn {
   lines: { soldLineNo: number; qty: Decimal; total: Decimal; vatAmount: Decimal }[];
   credit: Decimal;
   cash: Decimal;
+  /** ADR-0300: as on the sale. */
+  tillPartyCustomerId?: number | null;
 }
 
 /**
@@ -85,7 +90,43 @@ export class PosCreditService {
     private readonly posting: FinPosting,
     private readonly books: FinBooks,
     private readonly parties: FinPartiesBridge,
+    private readonly accounts: GlAccountsService,
   ) {}
+
+  /**
+   * ADR-0300: the till party on the cash and card lines whose accounts are kept by party (the
+   * owner's 120104 / 120105): their own open items beside the customer's receivable. A role on such
+   * an account without a till party is refused (the till's document waits for a replay) instead of
+   * failing the till's whole batch with the core's error.
+   */
+  private async tillPartyLines(
+    tx: Tx,
+    actor: Actor,
+    lines: RoleLine[],
+    tillPartyCustomerId: number | null,
+  ): Promise<RoleLine[]> {
+    const result: RoleLine[] = [];
+    for (const line of lines) {
+      if (
+        (line.role !== 'POS_CASH' && line.role !== 'CARD_CLEARING') ||
+        !(await this.accounts.roleIsByParty(line.role, tx))
+      ) {
+        result.push(line);
+        continue;
+      }
+      if (tillPartyCustomerId === null) {
+        throw new AppError(
+          'POS_TILL_PARTY_MISSING',
+          `the ${line.role} account is kept by party and the store names no till party`,
+          { role: line.role },
+        );
+      }
+      await this.parties.customerPartyInTx(tx, actor, tillPartyCustomerId);
+      const party = await this.parties.customerPartyIn(tx, tillPartyCustomerId);
+      result.push({ ...line, extra: { ...line.extra, party } });
+    }
+    return result;
+  }
 
   async invoiceSaleInTx(
     tx: Tx,
@@ -154,7 +195,12 @@ export class PosCreditService {
       })),
     );
     const party = await this.parties.customerPartyIn(tx, customer.id);
-    const lines = posSaleEntryLines({ ...sale, dueDate });
+    const lines = await this.tillPartyLines(
+      tx,
+      actor,
+      posSaleEntryLines({ ...sale, dueDate }),
+      sale.tillPartyCustomerId ?? null,
+    );
     const result = await this.posting.submitInTx(
       tx,
       this.books.source(actor),
@@ -308,14 +354,19 @@ export class PosCreditService {
     }
     const settles = Decimal.min(input.credit, invoice.openAmount);
     const party = await this.parties.customerPartyIn(tx, invoice.customerId);
-    const entry = posReturnEntryLines({
-      invoiceId: invoice.id,
-      total,
-      vatTotal,
-      credit: input.credit,
-      cash: input.cash,
-      settles,
-    });
+    const entry = await this.tillPartyLines(
+      tx,
+      actor,
+      posReturnEntryLines({
+        invoiceId: invoice.id,
+        total,
+        vatTotal,
+        credit: input.credit,
+        cash: input.cash,
+        settles,
+      }),
+      input.tillPartyCustomerId ?? null,
+    );
     const result = await this.posting.submitInTx(
       tx,
       this.books.source(actor),

@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { mayAnswerChat } from '../../src/chat/staff-logic';
 import { useStaffChatLive } from '../../src/chat/staff-chat';
@@ -13,6 +13,7 @@ import { OutboxProvider } from '../../src/state/outbox';
 import { useLiveStock } from '../../src/state/live-stock';
 import {
   isRep,
+  mayConvert,
   mayCountStockProblems,
   mayRecordFacility,
   mayTakeCleaningPhotos,
@@ -53,13 +54,15 @@ export default function StaffLayout() {
   const cleaner = mayTakeCleaningPhotos(me);
   const codeShower = mayShowApprovalCode(me);
   const camera = mayReviewVoids(me);
+  const converter = mayConvert(me);
   const shelfSeller = mayTakeShelfPhotos(me);
   return (
     // The rep's orders wait in the outbox (owner 2026-11-19): nothing locks the cart any more.
     <ShopProvider server={server} userId={me.id} keepsPending={false}>
       <OutboxProvider>
-        {/* The data a rep's order needs without the server (ADR-0225 #2). */}
-        <KeptProvider enabled={rep}>
+        {/* The data a rep's order needs without the server (ADR-0225 #2); a phone's disk only, so
+            not in a browser (the iPhone's copy, ADR-0301). */}
+        <KeptProvider enabled={rep && Platform.OS !== 'web'}>
           <ToastProvider>
             {/* White on the blue header (ADR-0100 on ADR-0095); the sign-in screens keep the dark one. */}
             <StatusBar style="light" />
@@ -110,11 +113,17 @@ export default function StaffLayout() {
                     <Stack.Screen name="transfers/[id]/index" />
                     <Stack.Screen name="transfers/[id]/receive" />
                   </Stack.Protected>
+                  {/* «Үлдэгдэл» (owner 2026-12-10): the seller's own location. */}
+                  <Stack.Protected guard={seller}>
+                    <Stack.Screen name="stock/index" />
+                    <Stack.Screen name="stock/[productId]" />
+                  </Stack.Protected>
                   {/* «Харилцагчийн чат» (ADR-0224): who has `chat.answer` or `chat.answer_own`. */}
                   <Stack.Protected guard={receiver}>
                     <Stack.Screen name="receivings/index" />
                     <Stack.Screen name="receivings/new" />
                     <Stack.Screen name="receivings/[id]" />
+                    <Stack.Screen name="receivings/day/[id]" />
                   </Stack.Protected>
 
                   <Stack.Protected guard={chatter}>
@@ -150,6 +159,12 @@ export default function StaffLayout() {
                   </Stack.Protected>
                   <Stack.Protected guard={camera}>
                     <Stack.Screen name="void-reviews" />
+                  </Stack.Protected>
+                  {/* «Хөрвүүлэлт» (ADR-0309): the hall's orders and their conversions. */}
+                  <Stack.Protected guard={converter}>
+                    <Stack.Screen name="conversions/index" />
+                    <Stack.Screen name="conversions/new" />
+                    <Stack.Screen name="conversions/[id]" />
                   </Stack.Protected>
                   {/* «Ирц» (ADR-0131): everyone's. */}
                   <Stack.Screen name="attendance/index" />

@@ -4,6 +4,7 @@ import {
   CARD_SORTS,
   LINE_EDIT_STATUSES,
   type CardSort,
+  isFinished,
   PRINT_KINDS,
   type PrintKind,
 } from '@tugeel/shared/sales';
@@ -12,6 +13,7 @@ import {
   ArrowRightLeft,
   Layers,
   CalendarDays,
+  Clock,
   Ellipsis,
   Minus,
   Pencil,
@@ -58,6 +60,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import { formatUbMinute, formatUbTime } from '@/lib/dayjs';
+import { businessDate } from '@tugeel/shared/time';
 import { formatTugrik } from '@/lib/money';
 import { usePrintFormat } from '@/lib/print-format';
 import { problemFromError } from '@/lib/problem';
@@ -65,12 +68,13 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
 import { BatchCard, BatchMoveDialogs, BatchPickDialog, BatchProblem } from './batch-card';
+import { BatchEditDialog } from './batch-edit-dialog';
 import { BATCH_DRAG_TYPE, columnItems } from './batch-items';
 import { useBatchMover } from './use-batch-mover';
 import { useBatchMutations } from './batches-api';
 import { LineEditDialog } from './line-edit-dialog';
 import { MoveDialogs } from './move-dialogs';
-import { OrderStatusBadge, PaymentLabel } from './order-badges';
+import { OrderStatusBadge, PaymentLabel, StockLabel } from './order-badges';
 import { PICK_TONES } from './pick-tones';
 import {
   batchPrintPath,
@@ -131,6 +135,8 @@ export function BoardView({
   const picks = useHasPermission('sales.orders.pick');
   const manages = useHasPermission('sales.orders.manage');
   const canEditLines = picks || manages;
+  // Owner 2026-12-07: the warehouse lead edits on any stage, everyone else on a picking stage.
+  const editsAnywhere = useHasPermission('sales.orders.pickLead');
   const [editing, setEditing] = useState<number | null>(null);
   const mover = useMover();
   const stages = pipeline.stages.filter((stage) => stage.archivedAt === null && stage.canView);
@@ -163,6 +169,8 @@ export function BoardView({
     batchId: number | null;
   } | null>(null);
   const [dissolving, setDissolving] = useState<number | null>(null);
+  // «Бараа засах» on a batch (owner 2026-12-07): its combined list, per warehouse.
+  const [editingBatch, setEditingBatch] = useState<number | null>(null);
   const batchAction = useAction();
   const [elsewhereTarget, setElsewhereTarget] = useState<{
     orderId: number;
@@ -170,9 +178,8 @@ export function BoardView({
   } | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const [printing, setPrinting] = useState<{ stage: SalesStage; column: StageCards } | null>(null);
-  const [archiving, setArchiving] = useState<{ stage: SalesStage; what: 'cards' | 'stage' } | null>(
-    null,
-  );
+  // Owner 2026-12-08: the board archives a stage's orders; a stage itself only in the settings.
+  const [archiving, setArchiving] = useState<{ stage: SalesStage; count: number } | null>(null);
   const mutations = useSalesMutations();
   const action = useAction();
   const board = useRef<HTMLDivElement>(null);
@@ -200,12 +207,12 @@ export function BoardView({
   const archive = () =>
     void action.run(async () => {
       if (!archiving) return;
-      if (archiving.what === 'cards') {
-        const result = await mutations.archiveCards.mutateAsync(archiving.stage.id);
-        toast.success(t('sales.work.archivedCards', { count: result.archived }));
+      const result = await mutations.archiveCards.mutateAsync(archiving.stage.id);
+      const left = Math.max(0, archiving.count - result.archived);
+      if (left > 0) {
+        toast.warning(t('sales.work.archivedAllLeft', { count: result.archived, left }));
       } else {
-        await mutations.archiveStage.mutateAsync(archiving.stage.id);
-        toast.success(t('sales.boards.archived'));
+        toast.success(t('sales.work.archivedCards', { count: result.archived }));
       }
       setArchiving(null);
     });
@@ -311,7 +318,6 @@ export function BoardView({
                   ) : null}
                   <StageMenu
                     stage={stage}
-                    canManage={pipeline.canManage}
                     onBatch={
                       stage.canMove
                         ? () => {
@@ -329,11 +335,7 @@ export function BoardView({
                     }
                     onArchiveCards={() => {
                       action.clear();
-                      setArchiving({ stage, what: 'cards' });
-                    }}
-                    onArchiveStage={() => {
-                      action.clear();
-                      setArchiving({ stage, what: 'stage' });
+                      setArchiving({ stage, count: column?.count ?? 0 });
                     }}
                   />
                 </div>
@@ -365,6 +367,11 @@ export function BoardView({
                           batchAction.clear();
                           setDissolving(item.id);
                         }}
+                        onEdit={
+                          picks && item.cards.some((card) => card.status === 'PICKING')
+                            ? () => setEditingBatch(item.id)
+                            : null
+                        }
                         onDragStart={() =>
                           setDragging({
                             orderId: item.cards[0]?.id ?? 0,
@@ -385,7 +392,9 @@ export function BoardView({
                       elsewhere={elsewhere}
                       onOpen={() => onOpen(card.id)}
                       onEdit={
-                        canEditLines && LINE_EDIT_STATUSES.includes(card.status)
+                        canEditLines &&
+                        LINE_EDIT_STATUSES.includes(card.status) &&
+                        (editsAnywhere || stage.action === 'PICK')
                           ? () => setEditing(card.id)
                           : null
                       }
@@ -415,6 +424,7 @@ export function BoardView({
       </div>
       <MoveDialogs mover={mover} />
       <BatchMoveDialogs mover={batchMover} />
+      <BatchEditDialog id={editingBatch} onClose={() => setEditingBatch(null)} />
       <BatchPickDialog target={picking} onClose={() => setPicking(null)} />
       <ConfirmDialog
         open={dissolving !== null}
@@ -439,18 +449,10 @@ export function BoardView({
       <StagePrintDialog printing={printing} onClose={() => setPrinting(null)} />
       <ConfirmDialog
         open={archiving !== null}
-        title={
-          archiving?.what === 'stage'
-            ? t('sales.boards.archiveStageTitle', { name: archiving.stage.name })
-            : t('sales.work.archiveCardsTitle', { name: archiving?.stage.name ?? '' })
-        }
-        description={
-          archiving?.what === 'stage'
-            ? t('sales.boards.archiveStageDescription')
-            : t('sales.work.archiveCardsDescription')
-        }
+        title={t('sales.work.archiveAllTitle', { name: archiving?.stage.name ?? '' })}
+        description={t('sales.work.archiveAllDescription')}
         confirmLabel={t('sales.boards.archive')}
-        pending={mutations.archiveCards.isPending || mutations.archiveStage.isPending}
+        pending={mutations.archiveCards.isPending}
         problem={action.problem}
         onConfirm={archive}
         onClose={() => {
@@ -505,24 +507,23 @@ function useBoardHeight(ref: RefObject<HTMLElement | null>): number | null {
   return height;
 }
 
-/** A stage's «⋯»: its sort for everyone, printing its cards, archiving finished ones or itself. */
+/**
+ * A stage's «⋯»: its sort for everyone, printing its cards and archiving its orders. The stage
+ * itself is archived only in the board's settings (owner 2026-12-08).
+ */
 function StageMenu({
   stage,
-  canManage,
   onBatch,
   onSort,
   onPrint,
   onArchiveCards,
-  onArchiveStage,
 }: {
   stage: SalesStage;
-  canManage: boolean;
   /** «Ачилтаар бэлдэх» (ADR-0280); null when the role may not move cards of the stage. */
   onBatch: (() => void) | null;
   onSort: (sort: CardSort) => void;
   onPrint: () => void;
   onArchiveCards: () => void;
-  onArchiveStage: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -564,16 +565,8 @@ function StageMenu({
           {t('sales.work.printAll')}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!stage.canEdit} onSelect={onArchiveCards}>
-          {t('sales.work.archiveCards')}
+          {t('sales.work.archiveAll')}
         </DropdownMenuItem>
-        {canManage ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={onArchiveStage}>
-              {t('sales.work.archiveStage')}
-            </DropdownMenuItem>
-          </>
-        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -619,6 +612,11 @@ function Card({
 }) {
   const { t } = useTranslation();
   const title = card.number ?? t('sales.order.draftNo', { id: card.id });
+  // Owner 2026-12-08: a past delivery day is a reminder in orange, never a refusal.
+  const pastDelivery =
+    card.fulfilment === 'DELIVERY' &&
+    card.deliveryDate < businessDate() &&
+    !isFinished(card.status);
   return (
     <article
       draggable={targets.length > 0}
@@ -647,6 +645,9 @@ function Card({
           </button>
           <PaymentLabel method={card.paymentMethod} />
           <OrderStatusBadge status={card.status} />
+          {card.status !== 'DRAFT' || card.stock !== 'NONE' ? (
+            <StockLabel stock={card.stock} />
+          ) : null}
         </div>
         <div className="-mt-1 -mr-1 flex shrink-0 items-center">
           {onEdit ? (
@@ -744,14 +745,25 @@ function Card({
       <CardMoney card={card} />
       <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span
-          className="inline-flex items-center gap-1 font-mono"
-          title={t('sales.order.deliveryDate')}
+          className={cn(
+            'inline-flex items-center gap-1 font-mono',
+            pastDelivery && 'font-semibold text-warning',
+          )}
+          title={pastDelivery ? t('sales.boards.card.pastDelivery') : t('sales.order.deliveryDate')}
         >
           <CalendarDays className="size-3.5" aria-hidden />
           <span className="sr-only">{t('sales.order.deliveryDate')}</span>
           {card.deliveryDate}
         </span>
         <span>{t('sales.boards.card.lines', { count: card.lineCount })}</span>
+      </div>
+      {/* Owner 2026-12-08: when the order was sent, its day and minute. */}
+      <div
+        className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"
+        title={t('sales.boards.card.sentTitle')}
+      >
+        <Clock className="size-3.5" aria-hidden />
+        <span>{t('sales.boards.card.sent', { at: formatUbMinute(card.createdAt) })}</span>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
         {card.createdByName ? (

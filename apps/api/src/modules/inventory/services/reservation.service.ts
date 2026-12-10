@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { StockDocType } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
-import { sql } from 'drizzle-orm';
-import type { Tx } from '../../../common/db/db.types';
+import { and, eq, sql } from 'drizzle-orm';
+import { DB } from '../../../common/db/db.tokens';
+import type { Db, Tx } from '../../../common/db/db.types';
 import { stockReservations } from '../schema';
 import { notifyStockChanged } from './stock-notify';
 import { StockQueryService } from './stock-query.service';
@@ -41,20 +42,29 @@ type LockedRow = {
 /**
  * Warehouse-level reservations (architecture §5.3, ADR-0055). A document reserves inside its own
  * transaction: the `warehouse_stock` rows of its (warehouse, product) pairs are locked in key
- * order, each line takes what is available (sellable − reserved) in line order, and the rest is
- * backordered; the cache's `reserved` and the ACTIVE rows of `stock_reservations` change together
+ * order and each line reserves its WHOLE quantity, whatever the stock (ADR-0316, owner 2026-12-10:
+ * «үлдэгдэлгүй байсан ч нөөц хасагддаг»), so `reserved` may stand above the sellable stock and what
+ * is free is never below zero (`StockQueryService`). The answer still splits each line, in line
+ * order, into what the free stock covered at that moment (`reserved`) and what it lacked
+ * (`backordered`): information for the order's line, the stock problems and the store's notice,
+ * never a smaller reservation. The cache's `reserved` and the ACTIVE rows of `stock_reservations`
+ * change together
  * (the nightly reconciliation compares them). Lots come with ADR-0019: today the lot-less row is
  * the one reserved.
  */
 @Injectable()
 export class ReservationService {
-  constructor(private readonly stock: StockQueryService) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly stock: StockQueryService,
+  ) {}
 
   async reserveInTx(
     tx: Tx,
     input: { docType: StockDocType; docId: number; lines: readonly ReservationLine[] },
   ): Promise<ReservedLine[]> {
     if (input.lines.length === 0) return [];
+    await this.ensureRows(tx, input.lines);
     const rows = await this.lockRows(tx, input.lines);
     const left = new Map<string, Decimal>();
     for (const row of rows) {
@@ -69,7 +79,8 @@ export class ReservationService {
       const available = left.get(key) ?? ZERO;
       const reserved = Decimal.min(available, line.qtyBase);
       left.set(key, available.minus(reserved));
-      if (reserved.gt(0)) taken.set(key, (taken.get(key) ?? ZERO).plus(reserved));
+      // The cache and the row take the whole line (ADR-0316); the split only says what the stock covered.
+      taken.set(key, (taken.get(key) ?? ZERO).plus(line.qtyBase));
       return { lineId: line.lineId, reserved, backordered: line.qtyBase.minus(reserved) };
     });
     const updates = rows.flatMap((row) => {
@@ -80,7 +91,7 @@ export class ReservationService {
     const byLine = new Map(input.lines.map((line) => [line.lineId, line]));
     const inserts = result.flatMap((entry) => {
       const line = byLine.get(entry.lineId);
-      return line && entry.reserved.gt(0)
+      return line
         ? [
             {
               warehouseId: line.warehouseId,
@@ -88,13 +99,24 @@ export class ReservationService {
               docType: input.docType,
               docId: input.docId,
               docLineId: line.lineId,
-              qtyBase: entry.reserved,
+              qtyBase: line.qtyBase,
             },
           ]
         : [];
     });
     if (inserts.length > 0) await tx.insert(stockReservations).values(inserts);
     return result;
+  }
+
+  /** The documents of this type that still hold ACTIVE reservations (a board card's label). */
+  async activeDocsOf(docType: StockDocType, docIds: readonly number[]): Promise<Set<number>> {
+    if (docIds.length === 0) return new Set();
+    const ids = [...new Set(docIds)];
+    const { rows } = await this.db.execute<{ doc_id: string }>(sql`
+      SELECT DISTINCT doc_id::text FROM stock_reservations
+       WHERE doc_type = ${docType} AND status = 'ACTIVE'
+         AND doc_id = ANY(${sql.param(ids)}::bigint[])`);
+    return new Set(rows.map((row) => Number.parseInt(row.doc_id, 10)));
   }
 
   /** Releases a document's ACTIVE reservations (a cancelled order); returns the rows released. */
@@ -144,6 +166,7 @@ export class ReservationService {
     const { rows: held } = await tx.execute<{ warehouse_id: string; product_id: string }>(sql`
       SELECT DISTINCT warehouse_id::text, product_id::text FROM stock_reservations
        WHERE doc_type = ${input.docType} AND doc_id = ${input.docId} AND status = 'ACTIVE'`);
+    await this.ensureRows(tx, input.lines);
     const rows = await this.lockRows(tx, [
       ...held.map((row) => ({
         warehouseId: Number.parseInt(row.warehouse_id, 10),
@@ -177,7 +200,8 @@ export class ReservationService {
       const available = left.get(key) ?? ZERO;
       const reserved = Decimal.min(available, line.qtyBase);
       left.set(key, available.minus(reserved));
-      if (reserved.gt(0)) taken.set(key, (taken.get(key) ?? ZERO).plus(reserved));
+      // The cache and the row take the whole line (ADR-0316); the split only says what the stock covered.
+      taken.set(key, (taken.get(key) ?? ZERO).plus(line.qtyBase));
       return { lineId: line.lineId, reserved, backordered: line.qtyBase.minus(reserved) };
     });
     const updates = rows.flatMap((row) => {
@@ -189,7 +213,7 @@ export class ReservationService {
     const byLine = new Map(input.lines.map((line) => [line.lineId, line]));
     const inserts = result.flatMap((entry) => {
       const line = byLine.get(entry.lineId);
-      return line && entry.reserved.gt(0)
+      return line
         ? [
             {
               warehouseId: line.warehouseId,
@@ -197,7 +221,7 @@ export class ReservationService {
               docType: input.docType,
               docId: input.docId,
               docLineId: line.lineId,
-              qtyBase: entry.reserved,
+              qtyBase: line.qtyBase,
             },
           ]
         : [];
@@ -218,9 +242,54 @@ export class ReservationService {
   }
 
   /**
+   * A document's ACTIVE reservations follow its lines when they are written again under new ids
+   * (a sales order line picked again after it was put back); quantities and the cache stay.
+   */
+  async relineInTx(
+    tx: Tx,
+    doc: { docType: StockDocType; docId: number },
+    moves: readonly { from: number; to: number }[],
+  ): Promise<void> {
+    for (const move of moves) {
+      await tx
+        .update(stockReservations)
+        .set({ docLineId: move.to, updatedAt: sql`now()` })
+        .where(
+          and(
+            eq(stockReservations.docType, doc.docType),
+            eq(stockReservations.docId, doc.docId),
+            eq(stockReservations.docLineId, move.from),
+            eq(stockReservations.status, 'ACTIVE'),
+          ),
+        );
+    }
+  }
+
+  /**
+   * A lot-less `warehouse_stock` row at zero for every pair that has none yet, written in
+   * (warehouse, product) order: a product never received in its warehouse is reserved all the same
+   * (ADR-0316), and the reservation needs a row to stand on.
+   */
+  private async ensureRows(
+    tx: Tx,
+    pairs: readonly { warehouseId: number; productId: number }[],
+  ): Promise<void> {
+    const keys = [
+      ...new Map(pairs.map((p) => [`${p.warehouseId}:${p.productId}`, p])).values(),
+    ].sort((a, b) => a.warehouseId - b.warehouseId || a.productId - b.productId);
+    if (keys.length === 0) return;
+    await tx.execute(sql`
+      INSERT INTO warehouse_stock (warehouse_id, product_id, lot_id)
+      SELECT k.w, k.p, NULL::bigint
+        FROM unnest(${sql.param(keys.map((key) => key.warehouseId))}::bigint[],
+                    ${sql.param(keys.map((key) => key.productId))}::bigint[]) AS k(w, p)
+       ORDER BY k.w, k.p
+      ON CONFLICT ON CONSTRAINT warehouse_stock_key DO NOTHING`);
+  }
+
+  /**
    * The lot-less `warehouse_stock` rows of these pairs, locked FOR UPDATE in (warehouse, product)
-   * order, the lock order of every stock writer (architecture §5.3). A pair without a row has
-   * nothing to reserve.
+   * order, the lock order of every stock writer (architecture §5.3).
    */
   private async lockRows(
     tx: Tx,

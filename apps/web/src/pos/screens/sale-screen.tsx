@@ -68,6 +68,7 @@ import {
   heldQty,
   paidEntryOf,
   shownQty,
+  typedQtyIsVoid,
 } from '../cart';
 import { type ApprovalRequest, ApprovalDialog } from '../components/approval-dialog';
 import { CartTable } from '../components/cart-table';
@@ -77,6 +78,7 @@ import { DaySummaryDialog } from '../components/day-summary-dialog';
 import { SettingsDialog } from '../components/settings-dialog';
 import { EbarimtDialog } from '../components/ebarimt-dialog';
 import { HistoryDialog } from '../components/history-dialog';
+import { IncomingAsks } from '../components/incoming-asks';
 import { KioskHeader } from '../components/kiosk-header';
 import { KioskAlert } from '../components/layout';
 import { type PaymentAttempt, PaymentDialog } from '../components/payment-dialog';
@@ -432,7 +434,7 @@ export function SaleScreen(props: {
       if (!line) return;
       const qty = heldQty(typed, paidEntryOf(quoted.get(unitId)));
       const less = new Decimal(line.qty).minus(qty);
-      if (less.gt(0)) {
+      if (typedQtyIsVoid(line.qty, qty)) {
         voidLines('QTY_REDUCED', [{ line, qty: less.toFixed() }], () => cart.setQty(unitId, qty));
       } else cart.setQty(unitId, qty);
     },
@@ -548,7 +550,8 @@ export function SaleScreen(props: {
     (event: KeyboardEvent | ReactKeyboardEvent, editable: boolean) => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        cart.moveSelection(event.key === 'ArrowDown' ? 1 : -1);
+        // The list shows the newest line on top, so down goes back in scan order.
+        cart.moveSelection(event.key === 'ArrowDown' ? -1 : 1);
         return true;
       }
       if (!editable || cart.selected === null) return false;
@@ -985,8 +988,14 @@ export function SaleScreen(props: {
         onClose={closeDialog}
         onCloseAutoFocus={refocus}
       />
-      <HistoryDialog open={dialog === 'history'} onClose={closeDialog} onCloseAutoFocus={refocus} />
+      <HistoryDialog
+        open={dialog === 'history'}
+        wholeTill={props.session.cashier.supervisor}
+        onClose={closeDialog}
+        onCloseAutoFocus={refocus}
+      />
       <CardHistoryDialog
+        wholeTill={props.session.cashier.supervisor}
         open={dialog === 'cards'}
         onClose={closeDialog}
         onCloseAutoFocus={refocus}
@@ -996,6 +1005,7 @@ export function SaleScreen(props: {
         onClose={closeDialog}
         onCloseAutoFocus={refocus}
       />
+      {props.session.cashier.approvalCodes ? <IncomingAsks onDone={focusScan} /> : null}
       <ApprovalCodeDialog
         open={dialog === 'approvalCode'}
         onClose={closeDialog}

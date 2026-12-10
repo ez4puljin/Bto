@@ -28,6 +28,7 @@ import {
   VoidDetailDto,
   VoidListQueryDto,
   VoidPageDto,
+  VoidReviewBodyDto,
   VoidReviewPageDto,
   VoidReviewQueryDto,
 } from '../dto/pos.dto';
@@ -312,8 +313,9 @@ export class PosVoidReviewsController {
   async review(
     @CurrentUser() ctx: AuthContext,
     @Param('id', ParseIntPipe) id: number,
+    @Body() body: VoidReviewBodyDto,
   ): Promise<VoidDetailDto> {
-    return voidDetailDto(await this.voids.review(ctx, id));
+    return voidDetailDto(await this.voids.review(ctx, id, body));
   }
 }
 

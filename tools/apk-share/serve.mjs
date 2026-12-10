@@ -31,7 +31,7 @@ function storageRoot() {
 
 const LABELS = {
   staff: { title: 'Bto — ажилтны апп', note: 'Худалдагч, нярав, жолооч, бүх ажилтан' },
-  customer: { title: 'Bto300 — харилцагчийн апп', note: 'Дэлгүүр, харилцагч захиалга өгөх апп' },
+  customer: { title: 'Оргил — харилцагчийн апп', note: 'Дэлгүүр, харилцагч захиалга өгөх апп' },
 };
 
 /** Each app's newest release, or null when its folder holds none that can be downloaded whole. */

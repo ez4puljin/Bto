@@ -157,6 +157,11 @@ export interface SupplierReturnFacts {
   cost: Decimal;
   vat: Decimal;
   vatBase: Decimal;
+  /**
+   * Priced lines (owner 2026-12-08): their return price without VAT less their cost; above zero
+   * the payable falls by more than the stock (a credit to the cost of sales), below by less.
+   */
+  difference: Decimal;
   /** The document's warehouses: the books tag it with their branch when they share one (ADR-0106 #4). */
   warehouseIds: number[];
 }

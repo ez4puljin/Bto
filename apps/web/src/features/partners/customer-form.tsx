@@ -376,8 +376,9 @@ export function CustomerFacts({ customer }: { customer: CustomerDetail }) {
   const mono = (value: string | null) =>
     value ? <span className="font-mono">{value}</span> : null;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="@container flex flex-col gap-5">
       <FieldList
+        columns={2}
         title={t('partners.customer.sectionGeneral')}
         items={[
           { label: t('partners.customer.category'), value: category?.name ?? null },
@@ -393,6 +394,7 @@ export function CustomerFacts({ customer }: { customer: CustomerDetail }) {
         ]}
       />
       <FieldList
+        columns={2}
         title={t('partners.customer.sectionTax')}
         description={
           customer.taxStatusSource === null ? t('partners.customer.payerUnchecked') : undefined
