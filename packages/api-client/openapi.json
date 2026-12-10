@@ -34776,6 +34776,71 @@
         ]
       }
     },
+    "/api/v1/journal-entries/{id}/correct": {
+      "post": {
+        "operationId": "Journal_correct",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalCorrectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalEntryDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Гүйлгээ засах» (ADR-0323): the entry is reversed on its own date and written again as typed,\nin one transaction; the answer is the corrected entry.",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/finance/reports/ledger/accounts": {
       "get": {
         "operationId": "LedgerReports_accounts",
@@ -64106,6 +64171,7 @@
           "finance.payments.record",
           "finance.invoices.manage",
           "finance.journal.manage",
+          "finance.journal.correct",
           "finance.settings.manage",
           "finance.periods.close",
           "finance.periods.reopen",
@@ -98478,6 +98544,47 @@
           "description"
         ]
       },
+      "JournalCorrectable": {
+        "type": "string",
+        "enum": [
+          "YES",
+          "SOURCE",
+          "BANK_STATEMENT",
+          "REVERSED",
+          "REVERSAL"
+        ],
+        "description": "Whether the entry can be corrected, or why not (ADR-0323)"
+      },
+      "JournalCorrectionLink": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "example": "Ж-20261016-0003"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "byName": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "reason",
+          "byName",
+          "at"
+        ]
+      },
       "JournalEntryDetail": {
         "type": "object",
         "properties": {
@@ -98564,6 +98671,32 @@
             "items": {
               "$ref": "#/components/schemas/JournalLine"
             }
+          },
+          "correctable": {
+            "description": "Whether the entry can be corrected, or why not (ADR-0323)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JournalCorrectable"
+              }
+            ]
+          },
+          "corrects": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JournalCorrectionLink"
+              }
+            ]
+          },
+          "correctedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JournalCorrectionLink"
+              }
+            ]
           }
         },
         "required": [
@@ -98583,7 +98716,10 @@
           "lineCount",
           "postedByName",
           "createdAt",
-          "lines"
+          "lines",
+          "correctable",
+          "corrects",
+          "correctedBy"
         ]
       },
       "JournalEntry": {
@@ -98784,6 +98920,38 @@
         },
         "required": [
           "description"
+        ]
+      },
+      "JournalCorrectRequest": {
+        "type": "object",
+        "properties": {
+          "entryDate": {
+            "type": "string",
+            "example": "2026-10-16"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "lines": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalLineRequest"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Why it is corrected"
+          }
+        },
+        "required": [
+          "entryDate",
+          "description",
+          "lines",
+          "reason"
         ]
       },
       "LedgerAccountOption": {
@@ -132338,6 +132506,7 @@
           "PAYMENT_STATE_INVALID",
           "ALLOCATION_EXCEEDS",
           "JOURNAL_UNBALANCED",
+          "JOURNAL_NOT_CORRECTABLE",
           "ACCOUNT_ROLE_TAKEN",
           "ACCOUNT_ROLE_MISSING",
           "POS_TILL_PARTY_MISSING",

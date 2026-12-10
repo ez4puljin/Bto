@@ -64,6 +64,7 @@ import { InvoiceEbarimtService } from './services/invoice-ebarimt.service';
 import { InvoicingService } from './services/invoicing.service';
 import { JournalRepostService } from './services/journal-repost.service';
 import { PurchaseDiscountsService } from './services/purchase-discounts.service';
+import { JournalCorrectionsService } from './services/journal-corrections.service';
 import { JournalService } from './services/journal.service';
 import { MoneyAccountsService } from './services/money-accounts.service';
 import { PaymentsService } from './services/payments.service';
@@ -90,6 +91,7 @@ const SERVICES = [
   AccountTransactionsService,
   GlAccountsService,
   JournalService,
+  JournalCorrectionsService,
   ArLedgerService,
   ApLedgerService,
   CreditControlService,

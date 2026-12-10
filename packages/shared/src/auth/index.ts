@@ -118,6 +118,9 @@ export const PERMISSIONS = [
   'finance.payments.record',
   'finance.invoices.manage',
   'finance.journal.manage',
+  // «Гүйлгээ засах» (ADR-0323): correcting a posted manual entry; the books keep the original, its
+  // reversal and the corrected entry.
+  'finance.journal.correct',
   'finance.settings.manage',
   // Month close (ADR-0102): closing a month that has ended; reopening the latest closed one.
   'finance.periods.close',
@@ -343,6 +346,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'finance.payments.record',
     'finance.invoices.manage',
     'finance.journal.manage',
+    // A posted manual entry corrected: reversed and written again in one step (ADR-0323).
+    'finance.journal.correct',
     // The month close and its reopen (ADR-0102 #1).
     'finance.periods.close',
     'finance.periods.reopen',

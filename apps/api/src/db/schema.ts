@@ -168,6 +168,7 @@ export {
   customerCounterAccounts,
   financeReconcileRuns,
   financeSettings,
+  journalCorrections,
   invoiceLines,
   invoices,
   repCollections,

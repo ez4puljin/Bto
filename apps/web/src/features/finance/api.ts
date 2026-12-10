@@ -40,6 +40,7 @@ export type AccountLedgerLine = Schemas['AccountLedgerLine'];
 export type JournalEntry = Schemas['JournalEntry'];
 export type JournalEntryDetail = Schemas['JournalEntryDetail'];
 export type JournalEntryRequest = Schemas['JournalEntryRequest'];
+export type JournalCorrectRequest = Schemas['JournalCorrectRequest'];
 export type JournalSource = JournalEntry['source'];
 export type CustomerBalance = Schemas['CustomerBalance'];
 export type LedgerEntry = Schemas['LedgerEntry'];
@@ -731,6 +732,16 @@ export function useFinanceMutations() {
         unwrap(
           await api.POST('/api/v1/journal-entries', {
             params: { header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: () => changed(),
+    }),
+    correctEntry: useMutation({
+      mutationFn: async ({ id, key, body }: Keyed<{ id: number; body: JournalCorrectRequest }>) =>
+        unwrap(
+          await api.POST('/api/v1/journal-entries/{id}/correct', {
+            params: { path: { id }, header: idempotencyKey(key) },
             body,
           }),
         ),

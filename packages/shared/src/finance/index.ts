@@ -252,6 +252,21 @@ export const BANK_STATEMENT_LIMITS = {
   maxCounterAccounts: 50,
 } as const;
 
+/**
+ * Whether «Гүйлгээ засах» takes an entry (ADR-0323): `YES`, or why not. `SOURCE`: it came from a
+ * document (a sale, a voucher, a till shift, a receipt, the opening, Erkhet's copy) and is corrected
+ * there; `BANK_STATEMENT`: a bank statement's line wrote it and corrects it; `REVERSED`: it is
+ * already taken back; `REVERSAL`: it takes another entry back.
+ */
+export const JOURNAL_CORRECTABLE = [
+  'YES',
+  'SOURCE',
+  'BANK_STATEMENT',
+  'REVERSED',
+  'REVERSAL',
+] as const;
+export type JournalCorrectable = (typeof JOURNAL_CORRECTABLE)[number];
+
 /** Days past due an open invoice is: not due yet, 1–30, 31–60, 61–90, over 90 (ADR-0060 #4). */
 export const AGING_BUCKETS = ['NOT_DUE', 'D1_30', 'D31_60', 'D61_90', 'D90_PLUS'] as const;
 export type AgingBucket = (typeof AGING_BUCKETS)[number];

@@ -14,8 +14,10 @@ import {
   type GlRole,
   INVOICE_STATUSES,
   type InvoiceStatus,
+  JOURNAL_CORRECTABLE,
   JOURNAL_SOURCE_DOC_TYPES,
   JOURNAL_SOURCES,
+  type JournalCorrectable,
   type JournalSource,
   type JournalSourceDocType,
   MONEY_ACCOUNT_KINDS,
@@ -61,6 +63,7 @@ import {
   ValidateIf,
   Max,
   MaxLength,
+  MinLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -633,6 +636,16 @@ export class AccountTransactionRequestDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() withCityTax?: boolean;
 }
 
+@ApiSchema({ name: 'JournalCorrectRequest' })
+export class JournalCorrectRequestDto extends JournalEntryRequestDto {
+  @ApiProperty({ maxLength: FINANCE_LIMITS.maxDescription, description: 'Why it is corrected' })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FINANCE_LIMITS.maxDescription)
+  reason: string;
+}
+
 @ApiSchema({ name: 'JournalReverseRequest' })
 export class JournalReverseRequestDto {
   @ApiProperty({ maxLength: FINANCE_LIMITS.maxDescription })
@@ -682,9 +695,28 @@ export class JournalLineDto {
   @ApiProperty({ type: String, nullable: true }) description: string | null;
 }
 
+@ApiSchema({ name: 'JournalCorrectionLink' })
+export class JournalCorrectionLinkDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ example: 'Ж-20261016-0003' }) number: string;
+  @ApiProperty() reason: string;
+  @ApiProperty({ type: String, nullable: true }) byName: string | null;
+  @ApiProperty({ type: String, format: 'date-time' }) at: string;
+}
+
 @ApiSchema({ name: 'JournalEntryDetail' })
 export class JournalEntryDetailDto extends JournalEntryDto {
   @ApiProperty({ type: [JournalLineDto] }) lines: JournalLineDto[];
+  @ApiProperty({
+    enum: JOURNAL_CORRECTABLE,
+    enumName: 'JournalCorrectable',
+    description: 'Whether the entry can be corrected, or why not (ADR-0323)',
+  })
+  correctable: JournalCorrectable;
+  @ApiProperty({ type: JournalCorrectionLinkDto, nullable: true })
+  corrects: JournalCorrectionLinkDto | null;
+  @ApiProperty({ type: JournalCorrectionLinkDto, nullable: true })
+  correctedBy: JournalCorrectionLinkDto | null;
 }
 
 @ApiSchema({ name: 'JournalListQuery' })
