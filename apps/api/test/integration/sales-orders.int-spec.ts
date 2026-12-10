@@ -247,7 +247,8 @@ describe('sales orders', () => {
       'CONFIRMED',
     ]);
     expect(await reserved(wh1.id, cola.id)).toBe('29.000');
-    expect(await reserved(wh2.id, juice.id)).toBe('12.000');
+    // 12 of juice on hand: the line says 12 covered, the reservation is the whole 24 (ADR-0316).
+    expect(await reserved(wh2.id, juice.id)).toBe('24.000');
 
     // A confirmed order is not submitted again (editing it: sales-boards.int-spec, ADR-0056).
     expect(((await orders().submit(draft.id).expect(409)).body as ProblemJson).code).toBe(
@@ -267,7 +268,7 @@ describe('sales orders', () => {
     const cancelled = (await orders().cancel(draft.id, 'Харилцагч цуцалсан').expect(200))
       .body as OrderJson;
     expect(cancelled).toMatchObject({ status: 'CANCELLED', cancelReason: 'Харилцагч цуцалсан' });
-    expect(await reserved(wh1.id, cola.id)).toBe('1.000');
+    expect(await reserved(wh1.id, cola.id)).toBe('3.000');
     expect(await reserved(wh2.id, juice.id)).toBe('0.000');
     await orders().cancel(draft.id, 'дахин').expect(409);
     await salesApi(app, warehouseUser).get(second.id);
