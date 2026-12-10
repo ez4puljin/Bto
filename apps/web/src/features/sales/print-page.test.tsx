@@ -85,6 +85,7 @@ const line = (id: number, warehouseId: number, fields: Partial<Schemas['SalesOrd
     lineNo: id,
     productId: 100 + id,
     productSku: `90${id}`,
+    barcode: null,
     productName: `Цэвэр ус ${id}л`,
     productUnitId: 200 + id,
     unitName: 'хайрцаг',
@@ -201,16 +202,10 @@ describe('printing orders', () => {
       'aria-selected',
       'true',
     );
-    // A row per priced part: the quantity times the price, then its total; a box prints in
-    // pieces at the price of one piece (owner 2026-12-08).
-    expect(
-      screen.getByText(
-        mn.sales.print.partLine
-          .replace('{{qty}}', '12')
-          .replace('{{unit}}', 'ш')
-          .replace('{{price}}', '1,000'),
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText('12Ш')).toBeInTheDocument();
+    expect(screen.getByText('1,000')).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '-' })).toBeInTheDocument();
     expect(screen.queryByText(/хайрцаг/)).toBeNull();
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     print.mockRestore();
@@ -265,13 +260,26 @@ describe('printing orders', () => {
           order(5, {
             subtotal: '53300',
             total: '53300',
-            lines: [line(1, 1, { qty: '2', qtyBase: '51', total: '53300', parts: [box, pieces] })],
+            lines: [
+              line(1, 1, {
+                barcode: '5901234123457',
+                qty: '2',
+                qtyBase: '51',
+                total: '53300',
+                parts: [box, pieces],
+              }),
+            ],
           }),
         ),
     });
     renderApp('/sales/orders/5/print/DELIVERY_NOTE?format=a4', fetchMock);
-    expect(await screen.findByText('48 ш')).toBeInTheDocument();
-    expect(screen.getByText('3 ш')).toBeInTheDocument();
+    expect(await screen.findByText('48Ш')).toBeInTheDocument();
+    expect(screen.getByText('5901234123457')).toBeInTheDocument();
+    expect(screen.queryByText('901')).toBeNull();
+    expect(
+      screen.getByRole('columnheader', { name: mn.sales.deliveryPrint.barcode }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('3Ш')).toBeInTheDocument();
     expect(screen.getByText(/1,041\.67/)).toBeInTheDocument();
     expect(screen.getByText(/1,100/)).toBeInTheDocument();
     expect(screen.getAllByText(/53,300/).length).toBeGreaterThan(0);
@@ -331,13 +339,10 @@ describe('printing orders', () => {
         ),
     });
     renderApp('/sales/orders/5/print/DELIVERY_NOTE?format=80mm', fetchMock);
-    const partLine = (qty: string, price: string) =>
-      mn.sales.print.partLine
-        .replace('{{qty}}', qty)
-        .replace('{{unit}}', 'ш')
-        .replace('{{price}}', price);
-    expect(await screen.findByText(partLine('2', '9,400'))).toBeInTheDocument();
-    expect(screen.getByText(partLine('3', '9,800'))).toBeInTheDocument();
+    expect(await screen.findByText('2Ш')).toBeInTheDocument();
+    expect(screen.getByText('3Ш')).toBeInTheDocument();
+    expect(screen.getByText('9,400')).toBeInTheDocument();
+    expect(screen.getByText('9,800')).toBeInTheDocument();
     expect(screen.getByText(/18,800/)).toBeInTheDocument();
     expect(screen.getAllByText(/48,200/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/28,200/)).toBeNull();
