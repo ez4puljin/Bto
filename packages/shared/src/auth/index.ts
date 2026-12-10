@@ -48,6 +48,10 @@ export const PERMISSIONS = [
   'inventory.store_receivings.manage',
   'inventory.store_receivings.approve',
   'inventory.store_receivings.price_alerts',
+  // «Нийлүүлэгчийн буцаалт» (ADR-0328): entering lines of a supplier return being recorded, each from
+  // the person's own location; changing any line's quantity and price and approving it.
+  'inventory.supplier_returns.enter',
+  'inventory.supplier_returns.approve',
   // Purchase orders (ADR-0115): read; type quantities (the supplier's orderer, or a keeper for the
   // own warehouse's products while «Бэлдэж»); every supplier, statuses and orderers; the last
   // receipt price and the estimated cost beside each line.
@@ -310,6 +314,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'inventory.issues.confirm',
     // The keeper sees why a product of their warehouse is on the problem list (ADR-0230).
     'problems.read',
+    // Their warehouse's goods put on a supplier return being recorded (ADR-0328).
+    'inventory.supplier_returns.enter',
     'sales.orders.read',
     'sales.orders.pick',
     // Keepers type their own warehouse's quantities into an order while «Бэлдэж» (ADR-0115).
@@ -330,6 +336,9 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'inventory.costs.manage',
     // The accountant creates and sends goods issues; the keepers confirm them (ADR-0117).
     'inventory.issues.manage',
+    // A supplier return's quantities and prices, and its approval (ADR-0328).
+    'inventory.supplier_returns.enter',
+    'inventory.supplier_returns.approve',
     // The problem list's decisions end in a goods issue, the accountant's document (ADR-0230).
     'problems.read',
     'problems.manage',
@@ -388,6 +397,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   POS_CASHIER: [
     'inventory.transfers.manage',
     'inventory.store_receivings.manage',
+    'inventory.supplier_returns.enter',
     'pos.till.operate',
     // The hall's conversion orders (ADR-0309).
     'pos.conversions.manage',
@@ -396,6 +406,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   POS_SUPERVISOR: [
     'inventory.transfers.manage',
     'inventory.store_receivings.manage',
+    'inventory.supplier_returns.enter',
     'pos.till.operate',
     'pos.till.supervise',
     'pos.conversions.manage',
@@ -416,6 +427,9 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     'expiry.items.manage',
     'facility.checks.record',
     'inventory.store_receivings.approve',
+    // A supplier return's quantities and prices, and its approval (ADR-0328).
+    'inventory.supplier_returns.enter',
+    'inventory.supplier_returns.approve',
     // The labels of the products whose price changed (ADR-0288).
     'pricing.labels.followup',
     // What the tills handed in, checked against their sales (ADR-0310).
@@ -436,7 +450,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   // «Үйлчлэгч» (ADR-0271): the cleaning photos in the staff app, by the camera only.
   CLEANER: ['facility.photos.take'],
   // «Худалдагч» (ADR-0273): the evening shelf photos and their own handover reviews.
-  SELLER: ['facility.shelf.photos'],
+  // A supplier return's lines from the seller's own location (ADR-0328).
+  SELLER: ['facility.shelf.photos', 'inventory.supplier_returns.enter'],
 };
 
 /** One admin's tick on a system role, kept as a difference from the code (ADR-0165 #2). */

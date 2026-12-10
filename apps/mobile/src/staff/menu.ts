@@ -11,6 +11,7 @@ import {
   mayRegisterProducts,
   mayRequestTransfers,
   mayStoreReceive,
+  maySupplierReturn,
   mayReviewVoids,
   mayShowApprovalCode,
 } from '../state/phase';
@@ -27,6 +28,7 @@ export type MenuKey =
   | 'board'
   | 'transfers'
   | 'receivings'
+  | 'supplierReturns'
   | 'conversions'
   | 'expiry'
   | 'counts'
@@ -87,6 +89,10 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayRequestTransfers(me) ? [{ key: 'transfers' as const, href: '/transfers' }] : []),
         // «Бараа хүлээн авалт» (ADR-0272): the supermarket's delivery notes and their review.
         ...(mayStoreReceive(me) ? [{ key: 'receivings' as const, href: '/receivings' }] : []),
+        // «Нийлүүлэгчийн буцаалт» (ADR-0328): goods back to a supplier from one's own location.
+        ...(maySupplierReturn(me)
+          ? [{ key: 'supplierReturns' as const, href: '/supplier-returns' }]
+          : []),
         // «Хөрвүүлэлт» (ADR-0309): the hall's orders to the warehouse and what they became.
         ...(mayConvert(me) ? [{ key: 'conversions' as const, href: '/conversions' }] : []),
         { key: 'expiry', href: '/expiry' },

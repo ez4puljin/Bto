@@ -6,6 +6,7 @@ import {
   type IssueStatus,
   MAX_ISSUE_LINES,
   SELLABLE_BIN_TYPES,
+  SUPPLIER_RETURN_TYPE,
 } from '@tugeel/shared/inventory';
 import { Decimal, toMoney, toWholeMnt } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
@@ -134,6 +135,10 @@ export interface IssueLine {
   returnAmount: Decimal | null;
   /** A supplier return: the supplier's last receipt price per entered unit (the hint). */
   lastReceiptPrice: Decimal | null;
+  /** Who entered the line and when (ADR-0328); null for lines entered before. */
+  createdById: number | null;
+  createdByName: string | null;
+  createdAt: Date;
 }
 
 export interface IssueConfirmation {
@@ -327,7 +332,7 @@ export class GoodsIssuesService implements OnModuleInit {
       })
       .returning();
     if (!row) throw new Error('issue insert returned no row');
-    for (const line of input.lines ?? []) await this.insertLine(tx, row, line);
+    for (const line of input.lines ?? []) await this.insertLine(tx, row, line, actorUserId(actor));
     await this.audit.record(tx, actor, {
       action: 'CREATE',
       entity: 'goods_issues',
@@ -420,7 +425,7 @@ export class GoodsIssuesService implements OnModuleInit {
       if ((count?.n ?? 0) >= MAX_ISSUE_LINES) {
         throw invalid('lines', 'max', `at most ${MAX_ISSUE_LINES} lines`);
       }
-      await this.insertLine(tx, header, line);
+      await this.insertLine(tx, header, line, actorUserId(ctx));
       await this.touch(tx, issueId);
       return this.get(issueId, tx);
     });
@@ -508,16 +513,21 @@ export class GoodsIssuesService implements OnModuleInit {
    * confirmed; no keeper's tick is asked, each line leaves from its own shelf or the one the
    * posting picks (ADR-0081 #4). Each warehouse must be in the caller's write scope.
    */
-  post(ctx: AuthContext, id: number): Promise<IssueDetail> {
+  post(
+    ctx: AuthContext,
+    id: number,
+    options: { anyWarehouse?: boolean; supplierReturn?: boolean } = {},
+  ): Promise<IssueDetail> {
     return inTransaction(this.db, async (tx) => {
       let header = await this.lockHeader(tx, id);
+      if (options.supplierReturn) await this.assertSupplierReturn(tx, header);
       if (header.status === 'DRAFT' || header.status === 'RETURNED') {
         await this.sendLocked(tx, ctx, header);
         header = await this.lockHeader(tx, id);
       } else if (header.status !== 'SENT') {
         throw stateError(header);
       }
-      await this.confirmLocked(tx, ctx, header, 'issuer');
+      await this.confirmLocked(tx, ctx, header, options.anyWarehouse ? 'approver' : 'issuer');
       await this.completeIfPosted(tx, ctx, id);
       return this.get(id, tx);
     });
@@ -633,6 +643,7 @@ export class GoodsIssuesService implements OnModuleInit {
             binId: line.binId,
             returnUnitPrice: line.returnUnitPrice,
             returnAmount: line.returnAmount,
+            createdBy: line.createdBy,
           })),
         );
       }
@@ -704,7 +715,7 @@ export class GoodsIssuesService implements OnModuleInit {
     tx: Tx,
     ctx: AuthContext,
     header: IssueRow,
-    by: 'keeper' | 'issuer',
+    by: 'keeper' | 'issuer' | 'approver',
   ): Promise<void> {
     const id = header.id;
     const lines = await this.linesOf(tx, id);
@@ -712,7 +723,7 @@ export class GoodsIssuesService implements OnModuleInit {
       header.correctsIssueId === null ? [] : await this.linesOf(tx, header.correctsIssueId);
     const warehouseIds = warehousesOf(lines, parentLines);
     const mine =
-      by === 'issuer'
+      by !== 'keeper'
         ? warehouseIds
         : warehouseIds.filter((warehouseId) => this.scope.canWriteWarehouse(ctx, warehouseId));
     if (mine.length === 0) {
@@ -726,7 +737,7 @@ export class GoodsIssuesService implements OnModuleInit {
     if (by === 'issuer') {
       for (const warehouseId of fresh) this.scope.assertCanWriteWarehouse(ctx, warehouseId);
     }
-    for (const warehouseId of by === 'issuer' ? [] : fresh) {
+    for (const warehouseId of by === 'keeper' ? fresh : []) {
       const unchecked = lines.filter(
         (line) => line.warehouseId === warehouseId && line.checkedAt === null,
       ).length;
@@ -754,7 +765,7 @@ export class GoodsIssuesService implements OnModuleInit {
         action: 'CONFIRM',
         entity: 'goods_issues',
         entityId: id,
-        after: { warehouseIds: fresh, ...(by === 'issuer' ? { direct: true } : {}) },
+        after: { warehouseIds: fresh, ...(by === 'keeper' ? {} : { direct: true }) },
       });
     }
   }
@@ -1398,7 +1409,12 @@ export class GoodsIssuesService implements OnModuleInit {
    * A new line (ADR-0117 #1): the product's home warehouse, else the issue's default; a bin only
    * when the caller named one (the keeper's confirmation picks the shelf otherwise).
    */
-  private async insertLine(tx: Tx, header: IssueRow, line: IssueLineInput): Promise<void> {
+  private async insertLine(
+    tx: Tx,
+    header: IssueRow,
+    line: IssueLineInput,
+    createdBy: number | null,
+  ): Promise<void> {
     const converted = await this.units.toBase(line.productUnitId, line.enteredQty, tx);
     const warehouseId =
       line.warehouseId ??
@@ -1416,6 +1432,7 @@ export class GoodsIssuesService implements OnModuleInit {
       factorSnapshot: converted.factorSnapshot,
       qtyBase: converted.qtyBase,
       binId: line.binId ?? null,
+      createdBy,
       ...(header.recipientKind === 'SUPPLIER' && header.recipientSupplierId !== null
         ? await this.startReturnPrice(
             tx,
@@ -1649,6 +1666,9 @@ export class GoodsIssuesService implements OnModuleInit {
       [...new Set(lines.map((line) => line.productUnitId))],
       executor,
     );
+    const creators = await this.users.summariesOf([
+      ...new Set(lines.flatMap((line) => (line.createdBy === null ? [] : [line.createdBy]))),
+    ]);
     const binIds = [...new Set(lines.flatMap((line) => (line.binId === null ? [] : [line.binId])))];
     const binCodes = new Map(
       binIds.length === 0
@@ -1684,6 +1704,10 @@ export class GoodsIssuesService implements OnModuleInit {
       lastReceiptPrice: lastPrices.has(line.productId)
         ? toMoney((lastPrices.get(line.productId) ?? new Decimal(0)).times(line.factorSnapshot))
         : null,
+      createdById: line.createdBy,
+      createdByName:
+        line.createdBy === null ? null : (creators.get(line.createdBy)?.fullName ?? null),
+      createdAt: line.createdAt,
     }));
   }
 
@@ -1755,6 +1779,14 @@ export class GoodsIssuesService implements OnModuleInit {
         issueId,
         warehouseId,
       });
+    }
+  }
+
+  /** «Нийлүүлэгчийн буцаалт» (ADR-0328): the supplier-return type to a supplier, else refused. */
+  private async assertSupplierReturn(tx: Tx, header: IssueRow): Promise<void> {
+    const type = await this.expenseTypes.get(header.expenseTypeId, tx);
+    if (type.code !== SUPPLIER_RETURN_TYPE || header.recipientKind !== 'SUPPLIER') {
+      throw notFound('supplier return', header.id);
     }
   }
 

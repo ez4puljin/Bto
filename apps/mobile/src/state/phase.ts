@@ -109,6 +109,17 @@ export function mayCountStockProblems(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(STOCK_PROBLEMS_COUNT_RIGHT);
 }
 
+/** «Нийлүүлэгчийн буцаалт» (ADR-0328): who puts goods on a supplier return, or approves one. */
+export const SUPPLIER_RETURN_RIGHT = 'inventory.supplier_returns.enter';
+export const SUPPLIER_RETURN_APPROVE_RIGHT = 'inventory.supplier_returns.approve';
+
+export function maySupplierReturn(me: Pick<Me, 'permissions'>): boolean {
+  return (
+    me.permissions.includes(SUPPLIER_RETURN_RIGHT) ||
+    me.permissions.includes(SUPPLIER_RETURN_APPROVE_RIGHT)
+  );
+}
+
 /** «Бараа хүлээн авалт» (ADR-0272): a seller who records notes or a floor organizer who approves them. */
 export function mayStoreReceive(me: Pick<Me, 'permissions'>): boolean {
   return (

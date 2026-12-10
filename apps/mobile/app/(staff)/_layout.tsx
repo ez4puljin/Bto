@@ -23,6 +23,7 @@ import {
   mayPick,
   mayRequestTransfers,
   mayStoreReceive,
+  maySupplierReturn,
   mayReviewVoids,
   mayShowApprovalCode,
 } from '../../src/state/phase';
@@ -52,6 +53,7 @@ export default function StaffLayout() {
   const boardMover = mayMoveStages(me);
   const specialist = mayCountStockProblems(me);
   const receiver = mayStoreReceive(me);
+  const returner = maySupplierReturn(me);
   const organiser = mayRecordFacility(me);
   const cleaner = mayTakeCleaningPhotos(me);
   const codeShower = mayShowApprovalCode(me);
@@ -130,6 +132,13 @@ export default function StaffLayout() {
                     <Stack.Screen name="receivings/new" />
                     <Stack.Screen name="receivings/[id]" />
                     <Stack.Screen name="receivings/day/[id]" />
+                  </Stack.Protected>
+
+                  {/* «Нийлүүлэгчийн буцаалт» (ADR-0328). */}
+                  <Stack.Protected guard={returner}>
+                    <Stack.Screen name="supplier-returns/index" />
+                    <Stack.Screen name="supplier-returns/new" />
+                    <Stack.Screen name="supplier-returns/[id]" />
                   </Stack.Protected>
 
                   <Stack.Protected guard={chatter}>

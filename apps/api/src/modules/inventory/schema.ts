@@ -1177,6 +1177,11 @@ export const goodsIssueLines = pgTable(
     returnUnitPrice: money('return_unit_price'),
     /** The return price × the entered quantity, 2 decimals. */
     returnAmount: money('return_amount'),
+    /**
+     * Who entered the line (ADR-0328): a supplier return is filled by several people, each from
+     * their own location; null for lines entered before.
+     */
+    createdBy: userRef('created_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1220,6 +1225,20 @@ export const goodsIssueConfirmations = pgTable(
   },
   (t) => [primaryKey({ columns: [t.issueId, t.warehouseId] })],
 );
+
+/**
+ * «Нийлүүлэгчийн буцаалт» (ADR-0328): the location each person's supplier-return lines leave from,
+ * set by the person in the menu's settings; one row per person.
+ */
+export const supplierReturnLocations = pgTable('supplier_return_locations', {
+  userId: ref('user_id')
+    .primaryKey()
+    .references(() => users.id),
+  warehouseId: ref('warehouse_id')
+    .notNull()
+    .references(() => warehouses.id),
+  updatedAt: updatedAt(),
+});
 
 /**
  * A transfer request (ADR-0116): what one destination asked for at once, in groups — one `transfers`
