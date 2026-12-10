@@ -451,16 +451,16 @@ function Lines({
             ))
           : qty(line.qtyBase, line.baseUnitName);
       case 'BASE_QTY': {
-        // An N+M line says its split where the whole line is reserved (ADR-0217).
+        // The ordered quantity, reserved whole (ADR-0316); an N+M line says its split (ADR-0217).
         const split = bonusSplitOf(line);
-        return split && new Decimal(line.qtyApproved).eq(line.qtyBase)
+        return split
           ? t('sales.order.qtyBonus', {
               qty: plainDecimal(line.qtyBase),
               unit: line.baseUnitName,
               main: plainDecimal(split.main),
               free: plainDecimal(split.free),
             })
-          : qty(line.qtyApproved, line.baseUnitName);
+          : qty(line.qtyBase, line.baseUnitName);
       }
       case 'BIN':
         return line.pickBinCode ?? '';

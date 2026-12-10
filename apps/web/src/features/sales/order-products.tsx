@@ -782,38 +782,23 @@ function OriginalQty({
 }
 
 /**
- * The reserved count of a line, the goods to pick; a line an N+M gave free goods says its split
- * (ADR-0217): «34 ш (үндсэн 33 + бонус: 1)», under the reserved count when part is backordered.
+ * The goods of a line to pick: the ordered quantity, never the count the stock covered at the
+ * confirmation (ADR-0316: an order is reserved whole); a line an N+M gave free goods says its
+ * split (ADR-0217): «34 ш (үндсэн 33 + бонус: 1)».
  */
 function ApprovedQty({ line }: { line: SalesOrderLine }) {
   const { t } = useTranslation();
   const split = bonusSplitOf(line);
-  const whole = new Decimal(line.qtyApproved).eq(line.qtyBase);
   return (
-    <>
-      <div>
-        {split && whole
-          ? t('sales.order.qtyBonus', {
-              qty: formatQty(line.qtyBase),
-              unit: line.baseUnitName,
-              main: formatQty(split.main),
-              free: formatQty(split.free),
-            })
-          : t('sales.order.qtyIn', {
-              qty: formatQty(line.qtyApproved),
-              unit: line.baseUnitName,
-            })}
-      </div>
-      {split && !whole ? (
-        <div className="text-xs text-muted-foreground">
-          {t('sales.order.qtyBonus', {
+    <div>
+      {split
+        ? t('sales.order.qtyBonus', {
             qty: formatQty(line.qtyBase),
             unit: line.baseUnitName,
             main: formatQty(split.main),
             free: formatQty(split.free),
-          })}
-        </div>
-      ) : null}
-    </>
+          })
+        : t('sales.order.qtyIn', { qty: formatQty(line.qtyBase), unit: line.baseUnitName })}
+    </div>
   );
 }

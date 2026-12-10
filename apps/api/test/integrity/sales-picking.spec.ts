@@ -161,8 +161,8 @@ describe('integrity: order picking', () => {
 
   it('never promises the same pieces twice when a pick races a submit', async () => {
     const first = await confirmed(customers[1] ?? 0, [[sugar, '20']]);
-    // 30 on the shelf, 20 reserved: a second order for 15 gets 10 whether it lands before or
-    // after the pick (10 free either way), and the pick takes its 20.
+    // 30 on the shelf, 20 reserved: a second order for 15 finds 10 covered whether it lands before
+    // or after the pick (10 free either way) and is reserved whole (ADR-0316); the pick takes its 20.
     const [packed, second] = await Promise.all([
       orders.pick(actor, first.id, [
         { lineId: first.lines[0]?.id ?? 0, qty: new Decimal(20), binId: shelf },
@@ -173,8 +173,8 @@ describe('integrity: order picking', () => {
     expect(second.lines[0]?.qtyApproved.toFixed()).toBe('10');
     expect(await balance(sugar.id)).toEqual({
       sellable: '10.000',
-      reserved: '10.000',
-      active: '10.000',
+      reserved: '15.000',
+      active: '15.000',
     });
     await orders.cancel(actor, second.id, 'Тест');
   });
