@@ -1116,6 +1116,8 @@ describe('Erkhet sync check', () => {
         barcodes: '8690002770029',
         price: 1100,
       },
+      // ADR-0316: an old code that nothing pairs comes in under a Bto code, the old one its barcode.
+      { code: '26Q4072', name: 'Бороо саа', category: 'Ундаа', barcodes: '', price: 900 },
       // Bto's 100001 is another product with barcodes of its own: left for a person.
       { code: '100001', name: 'Өөр нэр', category: 'Ундаа', barcodes: '8690002770036', price: 300 },
     ]);
@@ -1179,6 +1181,14 @@ describe('Erkhet sync check', () => {
     expect((await sql.query(`SELECT 1 FROM products WHERE name = 'Өөр нэр'`)).rows).toHaveLength(0);
     const left = (await items({ kind: 'PRODUCT', issue: 'MISSING_IN_BTO', open: 'true' })).data;
     expect(left.map((one) => one.erkhetCode)).toEqual(['100001']);
+    const coded = await sql.query<{ sku: string; code: string }>(
+      `SELECT p.sku, b.code FROM products p
+       JOIN product_units u ON u.product_id = p.id
+       JOIN product_barcodes b ON b.product_unit_id = u.id
+       WHERE p.name = 'Бороо саа'`,
+    );
+    expect(coded.rows.map((row) => row.code)).toEqual(['26Q4072']);
+    expect(coded.rows[0]?.sku).toMatch(/^[0-9]+$/);
     expect((await sql.query(`SELECT 1 FROM customers WHERE code = '50010'`)).rows).toHaveLength(1);
     const held = await sql.query<{ category_id: string }>(
       `SELECT category_id FROM customers WHERE code = '83039'`,
