@@ -17,6 +17,8 @@ export const PERMISSIONS = [
   'identity.audit.read',
   'catalog.products.manage',
   'catalog.products.register',
+  // ADR-0319: the base unit of a product that already has documents takes another unit of measure.
+  'catalog.products.base_unit',
   'catalog.ebarimt.manage',
   // The product list's Excel export (ADR-0049 #6): warehouse prices and suppliers leave the system.
   'catalog.products.export',

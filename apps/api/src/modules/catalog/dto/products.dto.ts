@@ -293,6 +293,20 @@ export class SupersedeUnitDto {
   factorToBase: string;
 }
 
+@ApiSchema({ name: 'BaseUnitRequest' })
+export class ChangeBaseUnitDto {
+  @ApiProperty({ description: 'The unit of measure the base unit takes (ADR-0319)' })
+  @IsInt()
+  @Min(1)
+  uomId: number;
+}
+
+@ApiSchema({ name: 'BaseUnitUse' })
+export class BaseUnitUseDto {
+  @ApiProperty({ description: 'Documents, stock movements or reservations name the product' })
+  inUse: boolean;
+}
+
 @ApiSchema({ name: 'BarcodeRequest' })
 export class AddBarcodeDto {
   @ApiProperty({ maxLength: 64 }) @IsString() @IsNotEmpty() @MaxLength(64) code: string;
