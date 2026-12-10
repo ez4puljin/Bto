@@ -8,7 +8,7 @@ import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError } from '../../../common/errors/app-error';
 import { CatalogService } from '../../catalog';
-import { systemActor } from '../../identity';
+import { type Actor, systemActor } from '../../identity';
 import { ProductLocationsService, StockQueryService } from '../../inventory';
 import {
   HALL_MIN_LABEL,
@@ -40,6 +40,18 @@ export interface HallMinResult {
 }
 
 const ZERO = new Decimal(0);
+
+/** What «Захиалга үүсгэх» on «Тасарсан бараа» did (owner 2026-12-11). */
+export interface StockOutOrderResult {
+  /** The orders made (one per 200 lines), with their numbers. */
+  orders: { id: number; number: string | null; lines: number }[];
+  /** Products an open order of the hall already asks for (left out: never twice). */
+  alreadyOrdered: number;
+  /** Products with nothing free in their home warehouse (procurement orders them). */
+  nothingFree: number;
+  /** Products not on sale (inactive or not sale-ready). */
+  notSellable: number;
+}
 
 /**
  * A hall's order from its minimums (ADR-0330). For each STORE warehouse whose conversion settings
@@ -100,6 +112,74 @@ export class PosHallOrdersService {
       }
     }
     return results;
+  }
+
+  /**
+   * «Захиалга үүсгэх» on «Тасарсан бараа» (owner 2026-12-11: «Захиалга хийгээгүйг шууд check хийгээд
+   * автоматаар захиалга хийдэг болгох»): the ticked products of one hall go on one order on the
+   * hall's transfer pipeline and stage (its «Хөрвүүлэлт → Тохиргоо»), made by the person, each at
+   * most what the home warehouse has free. A product an open order of the hall already asks for, not
+   * on sale or with nothing free at home is left out and counted. As a person's order it takes the
+   * product off an automatic order not yet picked (ADR-0330), so nothing is asked for twice.
+   */
+  async orderStockOuts(
+    actor: Actor,
+    warehouseId: number,
+    wanted: readonly { productId: number; qty: Decimal }[],
+  ): Promise<StockOutOrderResult> {
+    const [hall] = await this.db
+      .select()
+      .from(posConversionLocations)
+      .where(eq(posConversionLocations.warehouseId, warehouseId));
+    if (!hall) {
+      throw new AppError('CONVERSION_LOCATION_MISSING', 'the hall has no conversion settings', {
+        warehouseId,
+      });
+    }
+    const result: StockOutOrderResult = {
+      orders: [],
+      alreadyOrdered: 0,
+      nothingFree: 0,
+      notSellable: 0,
+    };
+    const ids = [...new Set(wanted.map((line) => line.productId))];
+    if (ids.length === 0) return result;
+    const asked = await this.orders.openHallDemand(warehouseId, ids);
+    const homes = await this.locations.homeOf(ids);
+    const balances = await this.stock.balancesOf(ids);
+    const products = new Map((await this.catalog.getMany(ids)).map((p) => [p.id, p]));
+    const seen = new Set<number>();
+    const lines: { productUnitId: number; qty: Decimal }[] = [];
+    for (const line of wanted) {
+      if (seen.has(line.productId)) continue;
+      seen.add(line.productId);
+      if (asked.has(line.productId)) {
+        result.alreadyOrdered += 1;
+        continue;
+      }
+      const product = products.get(line.productId);
+      if (!product || product.status !== 'ACTIVE' || product.saleReadyAt === null) {
+        result.notSellable += 1;
+        continue;
+      }
+      const home = homes.get(line.productId);
+      const free =
+        home === undefined
+          ? ZERO
+          : (balances.get(line.productId) ?? [])
+              .filter((balance) => balance.warehouseId === home)
+              .reduce((sum, balance) => sum.plus(balance.available), ZERO);
+      if (!free.gt(0)) {
+        result.nothingFree += 1;
+        continue;
+      }
+      lines.push({ productUnitId: product.baseUnit.id, qty: Decimal.min(line.qty, free) });
+    }
+    for (let at = 0; at < lines.length; at += ORDER_LIMITS.maxLines) {
+      const made = await this.place(hall, lines.slice(at, at + ORDER_LIMITS.maxLines), actor);
+      if (made) result.orders.push(made);
+    }
+    return result;
   }
 
   private async runHall(hall: typeof posConversionLocations.$inferSelect): Promise<HallMinResult> {
@@ -172,12 +252,16 @@ export class PosHallOrdersService {
   private async place(
     hall: typeof posConversionLocations.$inferSelect,
     lines: readonly { productUnitId: number; qty: Decimal }[],
+    /** A person's order (no automatic reason); the hourly check's own when left out. */
+    person?: Actor,
   ): Promise<{ id: number; number: string | null; lines: number } | null> {
-    const actor = systemActor(HALL_MIN_LABEL);
+    const system = systemActor(HALL_MIN_LABEL);
+    const actor = person ?? system;
     try {
       const id = await inTransaction(this.db, async (tx) => {
         const pipelineId = await this.pipelines.lockStage(tx, hall.stageId);
-        const access = await this.access.load(actor, tx);
+        // The stage's action decides the submit, whoever orders (as the hourly check sees it).
+        const access = await this.access.load(system, tx);
         const confirm = access.stage(hall.stageId)?.stage.action === 'CONFIRM';
         const placement = { pipelineId, stageId: hall.stageId };
         const orderId = await this.orders.createInTx(
@@ -199,7 +283,7 @@ export class PosHallOrdersService {
             channel: 'ADMIN',
             placement: () => Promise.resolve(placement),
             numberLater: confirm,
-            autoReason: 'HALL_MIN',
+            ...(person ? {} : { autoReason: 'HALL_MIN' as const }),
           },
         );
         if (confirm) await this.orders.submitDraftInTx(tx, actor, orderId);

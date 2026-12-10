@@ -45116,6 +45116,63 @@
         ]
       }
     },
+    "/api/v1/pos/stock-outs/orders": {
+      "post": {
+        "operationId": "PosStockOuts_order",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockOutOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOutOrderResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Захиалга үүсгэх»: the ticked outages of one hall onto one order of its transfer pipeline.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/stock-outs/rules": {
       "get": {
         "operationId": "PosStockOuts_rules",
@@ -66380,6 +66437,7 @@
           "pos.conversions.manage",
           "pos.handins.confirm",
           "pos.stockouts.charge",
+          "pos.stockouts.order",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -111875,6 +111933,92 @@
           "groups"
         ]
       },
+      "StockOutOrderLine": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "pattern": "^\\d{1,11}(\\.\\d{1,3})?$",
+            "example": "12",
+            "description": "Base units"
+          }
+        },
+        "required": [
+          "productId",
+          "qty"
+        ]
+      },
+      "StockOutOrderRequest": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "lines": {
+            "minItems": 1,
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutOrderLine"
+            }
+          }
+        },
+        "required": [
+          "warehouseId",
+          "lines"
+        ]
+      },
+      "StockOutOrderMade": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "lines"
+        ]
+      },
+      "StockOutOrderResult": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutOrderMade"
+            }
+          },
+          "alreadyOrdered": {
+            "type": "number"
+          },
+          "nothingFree": {
+            "type": "number"
+          },
+          "notSellable": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "alreadyOrdered",
+          "nothingFree",
+          "notSellable"
+        ]
+      },
       "StockOutPeakWindow": {
         "type": "object",
         "properties": {
@@ -119834,6 +119978,30 @@
           }
         }
       },
+      "StockOutRowOrder": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "SALES",
+              "PURCHASE"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "number"
+        ]
+      },
       "StockOutRowCharge": {
         "type": "object",
         "properties": {
@@ -119909,6 +120077,18 @@
             "nullable": true,
             "description": "A hall row: free stock at the product’s home warehouse"
           },
+          "orders": {
+            "description": "The open orders behind orderedQty",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutRowOrder"
+            }
+          },
+          "suggestQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "A hall row: the quantity «Захиалга үүсгэх» asks for"
+          },
           "peak": {
             "type": "boolean",
             "nullable": true,
@@ -119940,6 +120120,8 @@
           "minQty",
           "orderedQty",
           "homeOnHand",
+          "orders",
+          "suggestQty",
           "peak",
           "late",
           "charges"
@@ -119966,6 +120148,21 @@
           "warehouseName",
           "warehouseKind",
           "count"
+        ]
+      },
+      "StockOutUnsetHall": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName"
         ]
       },
       "StockOutReport": {
@@ -119999,6 +120196,13 @@
             "items": {
               "$ref": "#/components/schemas/StockOutLocationTotal"
             }
+          },
+          "unsetHalls": {
+            "description": "Halls without peak or restock hours",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutUnsetHall"
+            }
           }
         },
         "required": [
@@ -120007,7 +120211,8 @@
           "at",
           "rows",
           "nextOffset",
-          "locations"
+          "locations",
+          "unsetHalls"
         ]
       },
       "StockOutChargeRow": {

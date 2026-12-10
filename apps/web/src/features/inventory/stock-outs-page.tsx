@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import type { paths } from '@tugeel/api-client';
-import { PackageX, Settings2, UserX, X } from 'lucide-react';
+import { PackageX, Settings2, ShoppingCart, UserX, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -21,8 +21,10 @@ import {
 import { NativeSelect } from '@/components/native-select';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog } from '@/components/ui/dialog';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ColumnSpec } from '@/lib/column-layout';
@@ -88,6 +90,10 @@ export function StockOutsPage() {
   const canSetRules = useHasPermission('pos.manage');
   const [rulesOpen, setRulesOpen] = useState(false);
   const [charging, setCharging] = useState<Row | null>(null);
+  const canOrder = useHasPermission('pos.stockouts.order');
+  const [ticked, setTicked] = useState<ReadonlyMap<string, Row>>(new Map());
+  const mutations = useStockOutMutations();
+  const ordering = useAction();
   const rawDays = params.get('days');
   const days = rawDays === '7' || rawDays === '90' ? rawDays : '30';
   const location = params.get('location') ?? ALL;
@@ -120,8 +126,50 @@ export function StockOutsPage() {
   };
   const allPlaces = location === ALL;
   const history = view === 'history';
+  // Owner 2026-12-11: a hall's outage nobody has ordered is ticked and ordered from here.
+  const selectable = !history && canOrder;
+  const orderable = rows.filter(canOrderRow);
+  const tickedRows = [...ticked.values()];
+  const toggle = (row: Row, on: boolean) =>
+    setTicked((current) => {
+      const next = new Map(current);
+      if (on) next.set(rowKey(row), row);
+      else next.delete(rowKey(row));
+      return next;
+    });
+  const placeOrders = () =>
+    void ordering.run(async () => {
+      const byHall = new Map<number, Row[]>();
+      for (const row of tickedRows) {
+        byHall.set(row.warehouseId, [...(byHall.get(row.warehouseId) ?? []), row]);
+      }
+      const numbers: string[] = [];
+      let skipped = 0;
+      for (const [warehouseId, hallRows] of byHall) {
+        const done = await mutations.order.mutateAsync({
+          key: randomUuid(),
+          body: {
+            warehouseId,
+            lines: hallRows.map((row) => ({
+              productId: row.productId,
+              qty: row.suggestQty ?? '1',
+            })),
+          },
+        });
+        numbers.push(...done.orders.map((order) => order.number ?? String(order.id)));
+        skipped += done.alreadyOrdered + done.nothingFree + done.notSellable;
+      }
+      setTicked(new Map());
+      toast.success(
+        numbers.length > 0
+          ? t('inventory.stockOuts.order.done', { numbers: numbers.join(', ') })
+          : t('inventory.stockOuts.order.none'),
+      );
+      if (skipped > 0) toast.info(t('inventory.stockOuts.order.skipped', { count: skipped }));
+    });
 
   const columnSpec: ColumnSpec[] = [
+    ...(selectable ? [{ key: 'check', kind: 'check' } as const] : []),
     ...(allPlaces ? [{ key: 'location', kind: 'text', weight: 1, min: 8 } as const] : []),
     { key: 'product', kind: 'text', weight: 3, min: 12 },
     { key: 'outAt', kind: 'datetime', width: 10 },
@@ -225,6 +273,35 @@ export function StockOutsPage() {
           />
         </div>
       ) : null}
+      {!charges && !history && (first?.unsetHalls.length ?? 0) > 0 ? (
+        <Alert className="mb-3">
+          <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {t('inventory.stockOuts.unset.text', {
+              halls: first?.unsetHalls.map((hall) => hall.warehouseName).join(', '),
+            })}
+            {canSetRules ? (
+              <Button variant="outline" size="sm" onClick={() => setRulesOpen(true)}>
+                <Settings2 />
+                {t('inventory.stockOuts.unset.set')}
+              </Button>
+            ) : (
+              <span className="text-muted-foreground">{t('inventory.stockOuts.unset.ask')}</span>
+            )}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {selectable && !charges && tickedRows.length > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <Button onClick={placeOrders} disabled={mutations.order.isPending}>
+            <ShoppingCart />
+            {t('inventory.stockOuts.order.submit', { count: tickedRows.length })}
+          </Button>
+          <Button variant="ghost" onClick={() => setTicked(new Map())}>
+            {t('inventory.stockOuts.order.clear')}
+          </Button>
+        </div>
+      ) : null}
+      {charges ? null : <ProblemAlert problem={ordering.problem} />}
       {charges ? (
         <ChargesList
           days={DAY_NUMBERS[days]}
@@ -241,6 +318,28 @@ export function StockOutsPage() {
             <ListTable columns={columnSpec}>
               <TableHeader>
                 <TableRow>
+                  {selectable ? (
+                    <TableHead>
+                      <Checkbox
+                        aria-label={t('inventory.stockOuts.order.selectAll')}
+                        disabled={orderable.length === 0}
+                        checked={
+                          orderable.length > 0 && orderable.every((row) => ticked.has(rowKey(row)))
+                            ? true
+                            : tickedRows.length > 0
+                              ? 'indeterminate'
+                              : false
+                        }
+                        onCheckedChange={(checked) =>
+                          setTicked(
+                            checked === true
+                              ? new Map(orderable.map((row) => [rowKey(row), row]))
+                              : new Map(),
+                          )
+                        }
+                      />
+                    </TableHead>
+                  ) : null}
                   {allPlaces ? (
                     <TableHead>{t('inventory.stockOuts.columns.location')}</TableHead>
                   ) : null}
@@ -267,8 +366,11 @@ export function StockOutsPage() {
                 {report.isPending ? <SkeletonRows columns={columnSpec.length} /> : null}
                 {rows.map((row) => (
                   <StockOutRow
-                    key={`${row.warehouseId}:${row.productId}:${row.outAt}`}
+                    key={rowKey(row)}
                     row={row}
+                    selectable={selectable}
+                    ticked={ticked.has(rowKey(row))}
+                    onTick={(on) => toggle(row, on)}
                     allPlaces={allPlaces}
                     history={history}
                     canCharge={canCharge}
@@ -293,8 +395,25 @@ export function StockOutsPage() {
   );
 }
 
+function rowKey(row: Row): string {
+  return `${row.warehouseId}:${row.productId}:${row.outAt}`;
+}
+
+/** A hall's outage still out, not ordered, with something free at home to send. */
+function canOrderRow(row: Row): boolean {
+  return (
+    row.warehouseKind === 'STORE' &&
+    row.backAt === null &&
+    row.orders.length === 0 &&
+    row.suggestQty !== null
+  );
+}
+
 function StockOutRow(props: {
   row: Row;
+  selectable: boolean;
+  ticked: boolean;
+  onTick: (on: boolean) => void;
   allPlaces: boolean;
   history: boolean;
   canCharge: boolean;
@@ -315,6 +434,19 @@ function StockOutRow(props: {
   const stillOut = row.backAt === null;
   return (
     <TableRow>
+      {props.selectable ? (
+        <TableCell className="p-0 first:pl-0">
+          {canOrderRow(row) ? (
+            <label className="flex cursor-pointer items-center py-2.5 pr-3 pl-4">
+              <Checkbox
+                aria-label={t('inventory.stockOuts.order.selectRow', { name: row.sku })}
+                checked={props.ticked}
+                onCheckedChange={(checked) => props.onTick(checked === true)}
+              />
+            </label>
+          ) : null}
+        </TableCell>
+      ) : null}
       {props.allPlaces ? <TableCell>{row.warehouseName}</TableCell> : null}
       <TruncateCell text={`${row.sku} ${row.name}`}>
         <Link
@@ -342,7 +474,7 @@ function StockOutRow(props: {
         {row.minQty === null ? t('common.none') : formatQty(row.minQty)}
       </TableCell>
       <TableCell className="text-right font-mono">
-        {row.orderedQty === null ? t('common.none') : qty(row.orderedQty)}
+        <Ordered row={row} qty={qty} />
       </TableCell>
       <TableCell className="text-right font-mono">
         {row.homeOnHand === null ? t('common.none') : qty(row.homeOnHand)}
@@ -351,6 +483,48 @@ function StockOutRow(props: {
         <Liability row={row} canCharge={props.canCharge} onCharge={props.onCharge} />
       </TableCell>
     </TableRow>
+  );
+}
+
+/**
+ * «Захиалсан» (owner 2026-12-11): the quantity opens its order; several orders list their numbers.
+ * A home warehouse's outage nobody ordered links to «Захиалах барааны хяналт» for the product.
+ */
+function Ordered(props: { row: Row; qty: (value: string) => string }) {
+  const { t } = useTranslation();
+  const { row } = props;
+  const link = (order: Row['orders'][number]) =>
+    order.kind === 'PURCHASE' ? `/procurement/orders/${order.id}` : `/sales/orders/${order.id}`;
+  const linkClass = 'text-link underline-offset-4 hover:underline';
+  const [first, ...rest] = row.orders;
+  if (row.orderedQty === null || first === undefined) {
+    if (row.warehouseKind !== 'STORE' && row.backAt === null) {
+      return (
+        <Link to={`/procurement/reorder?q=${encodeURIComponent(row.sku)}`} className={linkClass}>
+          {t('inventory.stockOuts.order.reorder')}
+        </Link>
+      );
+    }
+    return row.orderedQty === null ? <>{t('common.none')}</> : <>{props.qty(row.orderedQty)}</>;
+  }
+  return (
+    <div className="flex flex-col items-end">
+      <Link to={link(first)} className={linkClass}>
+        {props.qty(row.orderedQty)}
+      </Link>
+      {rest.length > 0 ? (
+        <span className="text-xs">
+          {row.orders.map((order, index) => (
+            <span key={order.id}>
+              {index > 0 ? ', ' : null}
+              <Link to={link(order)} className={linkClass}>
+                {order.number ?? order.id}
+              </Link>
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

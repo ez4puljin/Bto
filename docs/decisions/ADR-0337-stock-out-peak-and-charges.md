@@ -18,3 +18,12 @@
 
 - No change to the tills or stock posting; the rules are read at report time, so a changed window re-labels past outages, while a charge keeps the reasons of its day.
 - Money deducted for a charge is not decided; payroll reads nothing from it yet.
+
+## Addendum 2026-12-11: ordering from the report
+
+Owner 2026-12-11 06:55 UB: «Энэ бараа захиалсан нь ямар захиалга болохыг тоон дарахад шууд захиалга руу шилжиж хардаг байхаар хий. Захиалга хийгээгүйг шууд check хийгээд автоматаар захиалга хийдэг болгох».
+
+5. **«Захиалсан» opens its order**: report rows carry `orders` (at most five: a hall's open transfer orders, a home warehouse's open purchase orders); the quantity links to the first, several list their numbers. A home warehouse's outage nobody ordered links to «Захиалах барааны хяналт» for the product (procurement decides the supplier and order there).
+6. **A hall's outages are ticked and ordered**: a still-out hall row with no open order and something free at home has a box; «Захиалга үүсгэх» (`POST /pos/stock-outs/orders`, new right `pos.stockouts.order`, the floor organiser by default) puts the ticked products of each hall on one order of the hall's transfer pipeline and stage («Хөрвүүлэлт → Тохиргоо», `CONVERSION_LOCATION_MISSING` without it), made by the person (not an automatic order). The quantity (`suggestQty`) is the hall's maximum, else twice its minimum, else what came in last time, at most what the home has free. ADR-0330's never-twice rules apply: a product already on an open hall order is skipped and counted, and a person's order takes the product off an automatic order not yet picked.
+7. **Halls without rules are named**: the report's `unsetHalls` lists the halls with neither peak windows nor restock hours, where nothing is ever liable; the page says so with «Тохируулах» for `pos.manage`.
+

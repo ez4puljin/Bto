@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Decimal } from '@tugeel/shared/money';
 import {
   type AuthContext,
   Authenticated,
@@ -10,10 +11,13 @@ import {
 import {
   StockOutChargeRequestDto,
   StockOutChargeResultDto,
+  StockOutOrderRequestDto,
+  StockOutOrderResultDto,
   StockOutRulesDto,
   StockOutRulesRequestDto,
   StockOutStaffDto,
 } from '../dto/stock-outs.dto';
+import { PosHallOrdersService } from '../services/pos-hall-orders.service';
 import { PosStockOutsService } from '../services/pos-stock-outs.service';
 
 const CHARGE = 'pos.stockouts.charge';
@@ -25,7 +29,27 @@ const CHARGE = 'pos.stockouts.charge';
 @ApiTags('pos')
 @Controller('pos/stock-outs')
 export class PosStockOutsController {
-  constructor(private readonly stockOuts: PosStockOutsService) {}
+  constructor(
+    private readonly stockOuts: PosStockOutsService,
+    private readonly hallOrders: PosHallOrdersService,
+  ) {}
+
+  /** «Захиалга үүсгэх»: the ticked outages of one hall onto one order of its transfer pipeline. */
+  @Post('orders')
+  @RequirePermission('pos.stockouts.order')
+  @Idempotent()
+  @HttpCode(200)
+  @ApiOkResponse({ type: StockOutOrderResultDto })
+  order(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: StockOutOrderRequestDto,
+  ): Promise<StockOutOrderResultDto> {
+    return this.hallOrders.orderStockOuts(
+      ctx,
+      body.warehouseId,
+      body.lines.map((line) => ({ productId: line.productId, qty: new Decimal(line.qty) })),
+    );
+  }
 
   @Get('rules')
   @Authenticated()

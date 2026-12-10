@@ -65,6 +65,13 @@ export interface StockOutRow {
   orderedQty: string | null;
   /** For a hall: the free stock at the product's home warehouse; null at a home warehouse. */
   homeOnHand: string | null;
+  /**
+   * The open orders behind `orderedQty` (at most five): a hall's transfer orders (SALES), a home
+   * warehouse's purchase orders (PURCHASE).
+   */
+  orders: { kind: 'SALES' | 'PURCHASE'; id: number; number: string | null }[];
+  /** A hall only: the quantity «Захиалга үүсгэх» asks for; null when the home has nothing free. */
+  suggestQty: string | null;
   /** ADR-0337, a hall only: the outage began in its peak hours; null at a home warehouse. */
   peak: boolean | null;
   /** ADR-0337: it lasted past the hall's restock hours. */
@@ -89,6 +96,8 @@ export interface StockOutReport {
   nextOffset: number | null;
   /** Rows per location, before the location filter. */
   locations: StockOutLocationTotal[];
+  /** ADR-0337: the halls whose peak hours and restock hours are not set (nothing is charged there). */
+  unsetHalls: { warehouseId: number; warehouseName: string }[];
 }
 
 const HALL_OPEN = sql`('DRAFT', 'SUBMITTED', 'APPROVAL_PENDING', 'CONFIRMED', 'PICKING', 'PACKED')`;
@@ -196,6 +205,39 @@ export class StockOutsService {
                      WHERE l.product_id = page.product_id AND s.status IN ${PO_ON_THE_WAY}
                        AND po.archived_at IS NULL)
                  END AS ordered_qty,
+                 -- The orders behind «Захиалсан» (owner 2026-12-11: a click opens the order).
+                 CASE WHEN page.warehouse_kind = 'STORE' THEN
+                   (SELECT json_agg(json_build_object('kind', 'SALES', 'id', x.id, 'number', x.number)
+                                    ORDER BY x.id)
+                      FROM (SELECT DISTINCT so.id, so.number FROM public.sales_order_lines l
+                              JOIN public.sales_orders so ON so.id = l.order_id
+                              JOIN public.sales_pipelines sp ON sp.id = so.pipeline_id
+                             WHERE l.product_id = page.product_id AND sp.kind = 'TRANSFER'
+                               AND sp.transfer_warehouse_id = page.warehouse_id
+                               AND so.status IN ${HALL_OPEN} AND so.archived_at IS NULL
+                             ORDER BY so.id LIMIT 5) x)
+                 ELSE
+                   (SELECT json_agg(json_build_object('kind', 'PURCHASE', 'id', x.id, 'number', x.number)
+                                    ORDER BY x.id)
+                      FROM (SELECT DISTINCT po.id, po.number FROM public.purchase_order_lines l
+                              JOIN public.purchase_order_suppliers s ON s.id = l.order_supplier_id
+                              JOIN public.purchase_orders po ON po.id = s.order_id
+                             WHERE l.product_id = page.product_id AND s.status IN ${PO_ON_THE_WAY}
+                               AND po.archived_at IS NULL
+                             ORDER BY po.id LIMIT 5) x)
+                 END AS orders,
+                 -- A hall's suggested order: up to its maximum, else twice its minimum, else what came
+                 -- in last time (owner 2026-12-11: «Захиалга хийгээгүйг … автоматаар захиалга»).
+                 CASE WHEN page.warehouse_kind = 'STORE' THEN coalesce(
+                   (SELECT CASE WHEN h.max_qty > h.min_qty THEN h.max_qty
+                                WHEN h.min_qty > 0 THEN h.min_qty * 2 END
+                      FROM public.product_locations h
+                     WHERE h.product_id = page.product_id AND h.warehouse_id = page.warehouse_id),
+                   (SELECT l.qty_base FROM public.stock_ledger l
+                     WHERE l.product_id = page.product_id AND l.warehouse_id = page.warehouse_id
+                       AND l.qty_base > 0
+                     ORDER BY l.id DESC LIMIT 1))
+                 END AS suggest_qty,
                  CASE WHEN page.warehouse_kind = 'STORE' THEN
                    (SELECT coalesce(sum(ws.on_hand - ws.reserved), 0) FROM public.warehouse_stock ws
                       JOIN public.product_locations h
@@ -205,8 +247,16 @@ export class StockOutsService {
             FROM page
           UNION ALL
           SELECT 'total', warehouse_id, warehouse_name, warehouse_kind, NULL, NULL, NULL, NULL, NULL,
-                 NULL, NULL, n, NULL, false, NULL, NULL, NULL, NULL, NULL
+                 NULL, NULL, n, NULL, false, NULL, NULL, NULL, NULL, NULL, NULL, NULL
             FROM totals`,
+    );
+    const unset = await rowsOf(
+      this.db,
+      sql`SELECT w.id, w.name FROM public.warehouses w
+            LEFT JOIN public.pos_stock_out_rules ru ON ru.warehouse_id = w.id
+           WHERE w.status = 'ACTIVE' AND w.kind = 'STORE'
+             AND ru.restock_hours IS NULL AND coalesce(ru.peak_windows, '[]'::jsonb) = '[]'::jsonb
+           ORDER BY w.name`,
     );
     const at = new Date().toISOString();
     const found = rows.filter((row) => row.kind === 'row');
@@ -221,6 +271,8 @@ export class StockOutsService {
       nextOffset: found.length > limit ? offset + limit : null,
       rows: found.slice(0, limit).map((row) => {
         const ordered = row.ordered_qty === null ? null : dec(row.ordered_qty);
+        const free =
+          row.home_on_hand === null ? null : Decimal.max(dec(row.home_on_hand), new Decimal(0));
         return {
           warehouseId: int(row.warehouse_id),
           warehouseName: scalar(row.warehouse_name),
@@ -235,15 +287,18 @@ export class StockOutsService {
           hoursOut: Math.max(intOrNull(row.hours_out) ?? 0, 0),
           minQty: row.min_qty === null ? null : dec(row.min_qty).toFixed(),
           orderedQty: ordered !== null && ordered.gt(0) ? ordered.toFixed() : null,
-          homeOnHand:
-            row.home_on_hand === null
-              ? null
-              : Decimal.max(dec(row.home_on_hand), new Decimal(0)).toFixed(),
+          homeOnHand: free === null ? null : free.toFixed(),
+          orders: ordersOf(row.orders),
+          suggestQty: suggestOf(row.suggest_qty, free),
           peak: row.peak === null ? null : row.peak === true,
           late: row.late === true,
           charges: chargesOf(row.charges),
         };
       }),
+      unsetHalls: unset.map((row) => ({
+        warehouseId: int(row.id),
+        warehouseName: scalar(row.name),
+      })),
       locations: rows
         .filter((row) => row.kind === 'total')
         .map((row) => ({
@@ -367,6 +422,25 @@ export async function stockOutCharges(
 }
 
 /** The charges column (json_agg, or null without any). */
+function ordersOf(value: unknown): StockOutRow['orders'] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item: { kind: unknown; id: unknown; number: unknown }) => ({
+    kind: scalar(item.kind) === 'PURCHASE' ? 'PURCHASE' : 'SALES',
+    id: int(item.id),
+    number: textOrNull(item.number),
+  }));
+}
+
+/**
+ * A hall's suggested order in whole base units, at least 1 and never more than the home warehouse
+ * has free; null with nothing free there (procurement orders it) or nothing to go by.
+ */
+function suggestOf(value: unknown, free: Decimal | null): string | null {
+  if (free === null || !free.gt(0)) return null;
+  const wanted = value === null ? new Decimal(1) : Decimal.max(dec(value).ceil(), new Decimal(1));
+  return Decimal.min(wanted, free).toFixed();
+}
+
 function chargesOf(value: unknown): StockOutRow['charges'] {
   if (!Array.isArray(value)) return [];
   return value.map((item: { id: unknown; userId: unknown; name: unknown }) => ({
