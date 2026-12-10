@@ -336,6 +336,7 @@ describe('products: create, update, list (SPEC §5.2)', () => {
     const bulk = await http()
       .post('/api/v1/products/bulk/category')
       .set(bearer(admin))
+      .set(idempotency())
       .send({ productIds: [product.id], categoryId: drinks })
       .expect(422);
     expect(bulk.body.errors).toEqual(leaf);
