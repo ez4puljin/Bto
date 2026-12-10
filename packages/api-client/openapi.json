@@ -3569,6 +3569,106 @@
         ]
       }
     },
+    "/api/v1/products/{id}/base-unit": {
+      "get": {
+        "operationId": "ProductUnits_baseUnitUse",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseUnitUse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether documents name the product: then only the base unit right changes its base unit.",
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "ProductUnits_changeBaseUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaseUnitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductUnit"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The base unit takes another unit of measure (ADR-0319): numbers stay, the unit they are read\nin changes. A product with documents needs `catalog.products.base_unit` (UNIT_BASE_IN_USE).",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/api/v1/products/{id}/units": {
       "post": {
         "operationId": "ProductUnits_add",
@@ -64640,6 +64740,7 @@
           "identity.audit.read",
           "catalog.products.manage",
           "catalog.products.register",
+          "catalog.products.base_unit",
           "catalog.ebarimt.manage",
           "catalog.products.export",
           "partners.customers.read",
@@ -67971,6 +68072,31 @@
             }
           }
         }
+      },
+      "BaseUnitUse": {
+        "type": "object",
+        "properties": {
+          "inUse": {
+            "type": "boolean",
+            "description": "Documents, stock movements or reservations name the product"
+          }
+        },
+        "required": [
+          "inUse"
+        ]
+      },
+      "BaseUnitRequest": {
+        "type": "object",
+        "properties": {
+          "uomId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The unit of measure the base unit takes (ADR-0319)"
+          }
+        },
+        "required": [
+          "uomId"
+        ]
       },
       "UnitUpdateRequest": {
         "type": "object",
@@ -133420,6 +133546,8 @@
           "CATEGORY_NOT_EMPTY",
           "UNIT_FACTOR_INEXACT",
           "UNIT_BASE_LOCKED",
+          "UNIT_BASE_IN_USE",
+          "UNIT_BASE_WHOLE_ONLY",
           "BARCODE_INVALID",
           "BARCODE_TAKEN",
           "BARCODE_AMBIGUOUS",
