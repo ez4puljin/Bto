@@ -111,7 +111,6 @@ import {
 import { EbarimtPage } from '@/features/ebarimt-check/ebarimt-page';
 import { ErkhetSyncPage } from '@/features/erkhet/erkhet-sync-page';
 import { ErkhetStockPage } from '@/features/erkhet-stock/erkhet-stock-page';
-import { ErxesPage } from '@/features/erxes/erxes-page';
 import { FinanceSettingsPage } from '@/features/finance/finance-settings-page';
 import { InvoicesPage } from '@/features/finance/invoices-page';
 import { BankStatementsPage } from '@/features/finance/bank-statements-page';
@@ -882,15 +881,6 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission="facebook.settings.manage">
                 <FacebookSettingsPage />
-              </RequirePermission>
-            ),
-          },
-          {
-            path: 'sales/erxes',
-            handle: { width: 'wide' },
-            element: (
-              <RequirePermission permission="sales.orders.manage">
-                <ErxesPage />
               </RequirePermission>
             ),
           },
