@@ -131,6 +131,11 @@ export interface JournalEntryDetail extends JournalEntrySummary {
   corrects: JournalCorrectionLink | null;
   /** The entry written in place of this one. */
   correctedBy: JournalCorrectionLink | null;
+  /**
+   * Its earlier versions, newest first (ADR-0333): each the entry as it stood before a correction,
+   * with that correction's reason, person and time. Empty for an entry never corrected.
+   */
+  history: JournalCorrectionLink[];
 }
 
 export interface JournalQuery {
@@ -598,6 +603,7 @@ export class JournalService {
       }),
       corrects: link?.newEntryId === id ? linkOf('original') : null,
       correctedBy: link?.originalEntryId === id ? linkOf('new') : null,
+      history: (await this.correctionChains([id])).get(id) ?? [],
       lines: entry.lines.map((line) => {
         const customerId = line.partyId === null ? null : (customerOf.get(line.partyId) ?? null);
         const supplierId = line.partyId === null ? null : (supplierOf.get(line.partyId) ?? null);
@@ -619,6 +625,55 @@ export class JournalService {
         };
       }),
     };
+  }
+
+  /**
+   * ADR-0333: for each of these entries written by a correction, the versions it replaced, newest
+   * first (the last is the first version, whose number the entry carries on screen).
+   */
+  private async correctionChains(
+    ids: readonly number[],
+  ): Promise<Map<number, JournalCorrectionLink[]>> {
+    const chains = new Map<number, JournalCorrectionLink[]>();
+    const headOf = new Map<number, number>(ids.map((id) => [id, id]));
+    let wanted = [...new Set(ids)];
+    const userIds = new Set<number>();
+    const steps: { head: number; row: typeof journalCorrections.$inferSelect }[] = [];
+    // A chain is as long as the times one transaction was corrected: a few steps at most.
+    for (let depth = 0; wanted.length > 0 && depth < 50; depth += 1) {
+      const rows = await this.db
+        .select()
+        .from(journalCorrections)
+        .where(inArray(journalCorrections.newEntryId, wanted));
+      wanted = [];
+      for (const row of rows) {
+        const head = headOf.get(row.newEntryId);
+        if (head === undefined) continue;
+        steps.push({ head, row });
+        userIds.add(row.createdBy);
+        headOf.set(row.originalEntryId, head);
+        wanted.push(row.originalEntryId);
+      }
+    }
+    if (steps.length === 0) return chains;
+    const names = await this.names.namesOf([...userIds]);
+    for (const { head, row } of steps) {
+      const chain = chains.get(head) ?? [];
+      chain.push({
+        id: row.originalEntryId,
+        number: row.originalNumber,
+        reason: row.reason,
+        byName: names.get(row.createdBy) ?? null,
+        at: row.createdAt,
+      });
+      chains.set(head, chain);
+    }
+    // Every version is the same transaction: it is named by the first version's number.
+    for (const chain of chains.values()) {
+      const first = chain.at(-1)?.number;
+      if (first !== undefined) for (const link of chain) link.number = first;
+    }
+    return chains;
   }
 
   /** Whether a bank statement's line wrote this entry: it is then corrected on the statement. */
@@ -756,12 +811,15 @@ export class JournalService {
       return id === null ? [] : [id];
     });
     const names = await this.names.namesOf(userIds);
+    const chains = await this.correctionChains(rows.map((row) => row.id));
     return rows.map((row, index) => {
       const doc = docs[index] ?? null;
       const userId = userIdOf(row.actor.ref);
+      // ADR-0333: a corrected entry is the first version's transaction, under its number.
+      const chain = chains.get(row.id);
       return {
         id: row.id,
-        number: row.number,
+        number: chain?.at(-1)?.number ?? row.number,
         entryDate: row.entryDate,
         description: row.description,
         source: sourceOf(row),

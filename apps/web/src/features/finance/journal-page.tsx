@@ -99,6 +99,7 @@ export function JournalPage() {
     to,
     source: isSource(sourceParam) ? sourceParam : undefined,
     accountId: accountParam > 0 ? accountParam : undefined,
+    hideCancelled: true,
   });
   const rows = journal.data?.pages.flatMap((page) => page.data) ?? [];
 
@@ -338,7 +339,6 @@ function EntryBody({ entry }: { entry: JournalEntryDetail }) {
       {link.number}
     </Link>
   );
-  const correction = entry.corrects ?? entry.correctedBy;
   const sourceLink =
     entry.sourceType === 'INVOICE'
       ? `/finance/invoices?invoice=${entry.sourceId}`
@@ -380,25 +380,8 @@ function EntryBody({ entry }: { entry: JournalEntryDetail }) {
           },
         ]
       : []),
-    ...(entry.corrects
-      ? [{ label: t('finance.journal.correct.corrects'), value: entryLink(entry.corrects) }]
-      : []),
     ...(entry.correctedBy
       ? [{ label: t('finance.journal.correct.correctedBy'), value: entryLink(entry.correctedBy) }]
-      : []),
-    ...(correction
-      ? [
-          {
-            label: t('finance.journal.correct.reason'),
-            value: [
-              correction.reason,
-              correction.byName,
-              formatUbDateTime(Date.parse(correction.at)),
-            ]
-              .filter(Boolean)
-              .join(' · '),
-          },
-        ]
       : []),
     ...(entry.postedByName
       ? [
@@ -412,6 +395,11 @@ function EntryBody({ entry }: { entry: JournalEntryDetail }) {
   return (
     <div className="flex flex-col gap-5">
       <FactChips facts={facts} />
+      {entry.correctedBy ? (
+        <p className="rounded-lg bg-warning-soft px-3 py-2 text-[0.8125rem]">
+          {t('finance.journal.correct.oldVersion')}
+        </p>
+      ) : null}
       {canCorrect && (entry.correctable === 'SOURCE' || entry.correctable === 'BANK_STATEMENT') ? (
         <p className="rounded-lg bg-info-soft px-3 py-2 text-[0.8125rem]">
           {t(`finance.journal.correct.notHere.${entry.correctable}`)}
@@ -457,6 +445,27 @@ function EntryBody({ entry }: { entry: JournalEntryDetail }) {
           </Table>
         </div>
       </PanelSection>
+      {entry.history.length > 0 ? (
+        <PanelSection title={t('finance.journal.correct.history')}>
+          <ul className="flex flex-col gap-2 text-[0.8125rem]">
+            {entry.history.map((version) => (
+              <li key={version.id} className="rounded-lg border border-border px-3 py-2">
+                <div>
+                  {[formatUbDateTime(Date.parse(version.at)), version.byName]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>
+                <div className="text-muted-foreground">
+                  {t('finance.journal.correct.reason')}: {version.reason}
+                </div>
+                <div>
+                  {t('finance.journal.correct.before')} {entryLink(version)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </PanelSection>
+      ) : null}
     </div>
   );
 }

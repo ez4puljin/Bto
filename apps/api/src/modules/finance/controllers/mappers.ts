@@ -186,6 +186,7 @@ export const journalEntryDetailDto = (entry: JournalEntryDetail): JournalEntryDe
   correctable: entry.correctable,
   corrects: entry.corrects ? { ...entry.corrects, at: iso(entry.corrects.at) } : null,
   correctedBy: entry.correctedBy ? { ...entry.correctedBy, at: iso(entry.correctedBy.at) } : null,
+  history: entry.history.map((link) => ({ ...link, at: iso(link.at) })),
 });
 
 export const accountLedgerLineDto = (line: AccountLedgerLine): AccountLedgerLineDto => ({

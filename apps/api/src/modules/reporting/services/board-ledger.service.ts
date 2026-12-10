@@ -499,7 +499,13 @@ export class BoardLedgerService {
           ? sql`TRUE`
           : sql`l.branch_id = ${branchId}`;
     const where = sql`l.company_code = ${company} AND ${between(range)}
-                      AND l.account_id = ANY(${idArray(ids)}) AND ${branch} AND ${notWaiver}`;
+                      AND l.account_id = ANY(${idArray(ids)}) AND ${branch} AND ${notWaiver}
+                      AND NOT EXISTS (
+                        SELECT 1 FROM fin.journal_entries x
+                          JOIN fin.journal_entries r ON r.company_id = x.company_id
+                           AND r.entry_date = x.entry_date
+                           AND (r.reverses_id = x.id OR r.id = x.reverses_id)
+                         WHERE x.id = l.entry_id)`;
     const [rows, totals] = await Promise.all([
       rowsOf(
         this.db,

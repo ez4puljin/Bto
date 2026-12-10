@@ -7532,7 +7532,7 @@
             "bearer": []
           }
         ],
-        "summary": "The chart accounts an issue may be booked to (ADR-0327), by code.",
+        "summary": "The chart accounts an issue may be booked to (ADR-0333), by code.",
         "tags": [
           "inventory"
         ]
@@ -7959,7 +7959,7 @@
             "bearer": []
           }
         ],
-        "summary": "The issuer posts the issue at once, every warehouse of it (ADR-0327): no keeper confirms;\nidempotent so a retried click never posts twice.",
+        "summary": "The issuer posts the issue at once, every warehouse of it (ADR-0333): no keeper confirms;\nidempotent so a retried click never posts twice.",
         "tags": [
           "inventory"
         ]
@@ -71746,7 +71746,7 @@
           "accountCode": {
             "type": "string",
             "nullable": true,
-            "description": "The chart account chosen on the issue (ADR-0327); null: the expense type’s own"
+            "description": "The chart account chosen on the issue (ADR-0333); null: the expense type’s own"
           },
           "recipientKind": {
             "enum": [
@@ -72008,7 +72008,7 @@
             "type": "string",
             "nullable": true,
             "maxLength": 20,
-            "description": "The chart account the issue books to (ADR-0327); null: the expense type’s own"
+            "description": "The chart account the issue books to (ADR-0333); null: the expense type’s own"
           }
         },
         "required": [
@@ -72045,7 +72045,7 @@
             "type": "string",
             "nullable": true,
             "maxLength": 20,
-            "description": "The chart account the issue books to (ADR-0327); null: the expense type’s own"
+            "description": "The chart account the issue books to (ADR-0333); null: the expense type’s own"
           }
         }
       },
@@ -100769,6 +100769,13 @@
                 "$ref": "#/components/schemas/JournalCorrectionLink"
               }
             ]
+          },
+          "history": {
+            "description": "Earlier versions, newest first: the correction history (ADR-0333)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalCorrectionLink"
+            }
           }
         },
         "required": [
@@ -100791,7 +100798,8 @@
           "lines",
           "correctable",
           "corrects",
-          "correctedBy"
+          "correctedBy",
+          "history"
         ]
       },
       "JournalEntry": {

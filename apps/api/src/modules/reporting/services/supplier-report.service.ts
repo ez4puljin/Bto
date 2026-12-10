@@ -185,6 +185,12 @@ export class SupplierReportService {
             FROM reporting.ap_entries e
            WHERE e.company_code = ${scope.company} AND e.party_id = ${partyId}
              AND e.entry_date BETWEEN ${range.from}::date AND ${range.to}::date
+             AND NOT EXISTS (
+                        SELECT 1 FROM fin.journal_entries x
+                          JOIN fin.journal_entries r ON r.company_id = x.company_id
+                           AND r.entry_date = x.entry_date
+                           AND (r.reverses_id = x.id OR r.id = x.reverses_id)
+                         WHERE x.id = e.entry_id)
            ORDER BY e.entry_date, e.entry_id`,
     );
     const discounts = query.splitDiscounts
