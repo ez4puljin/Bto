@@ -24609,6 +24609,8 @@ export interface components {
             /** @description The warehouses' parts the caller sees (ADR-0126 #2, #3) */
             picks: components["schemas"]["SalesOrderCardPick"][];
             excluded: components["schemas"]["SalesOrderCardExcluded"];
+            /** @description The total at the prepared quantities, what the sale bills; null while no counted line differs from its order (owner 2026-12-10) */
+            preparedTotal: string | null;
             /** @description Who loaded the order onto a truck and when (ADR-0179) */
             loading: components["schemas"]["SalesOrderLoading"] | null;
             /** @description «Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in */
