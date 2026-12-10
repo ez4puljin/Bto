@@ -43,7 +43,8 @@
       "books": "Нягтлангийн тайлан",
       "hrPeople": "Ажилтан",
       "hrMain": "Хүний нөөц",
-      "hrCommunity": "Дотоод мэдээлэл"
+      "hrCommunity": "Дотоод мэдээлэл",
+      "inventorySoon": "Тун удахгүй"
     },
     "modules": {
       "sales": "Борлуулалт",
