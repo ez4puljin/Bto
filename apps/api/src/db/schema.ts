@@ -77,6 +77,7 @@ export {
   stocktakeBins,
   stocktakeLines,
   stocktakes,
+  supplierReturnLocations,
   storeReceivingBatches,
   storeReceivingLineCorrections,
   storeReceivingLines,

@@ -232,6 +232,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: ['inventory.issues.manage', 'inventory.issues.confirm'],
       },
       {
+        // Sellers and keepers put goods on a supplier return from their own location (ADR-0328).
+        to: '/inventory/supplier-returns',
+        label: 'nav.supplierReturns',
+        icon: Undo2,
+        permission: ['inventory.supplier_returns.enter', 'inventory.supplier_returns.approve'],
+      },
+      {
         to: '/inventory/transfers',
         label: 'nav.transfers',
         icon: ArrowLeftRight,

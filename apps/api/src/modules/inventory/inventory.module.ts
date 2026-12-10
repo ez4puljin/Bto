@@ -7,6 +7,7 @@ import { PartnersModule } from '../partners';
 import { InventoryAttentionController } from './controllers/attention.controller';
 import { BinsController, ProductLocationsController } from './controllers/bins.controller';
 import { IssueLinesController, IssuesController } from './controllers/issues.controller';
+import { SupplierReturnsController } from './controllers/supplier-returns.controller';
 import {
   AdjustmentLinesController,
   AdjustmentsController,
@@ -39,6 +40,7 @@ import { SimilarProductsFlowService } from './services/similar-products-flow.ser
 import { SimilarProductsService } from './services/similar-products.service';
 import { StockPostingService } from './services/stock-posting.service';
 import { GoodsIssuesService } from './services/goods-issues.service';
+import { SupplierReturnsService } from './services/supplier-returns.service';
 import { IssueExpenseTypesService } from './services/issue-expense-types.service';
 import { ReceiptPriceQueryService } from './services/receipt-price-query.service';
 import { StockQueryService } from './services/stock-query.service';
@@ -71,6 +73,7 @@ const CORE_SERVICES = [
   StockCountsService,
   StoreReceivingsService,
   StoreReceivingBatchesService,
+  SupplierReturnsService,
   SystemBinsService,
   TransfersService,
 ];
@@ -129,6 +132,7 @@ export class InventoryBootstrap implements OnApplicationBootstrap {
     BinsController,
     IssuesController,
     IssueLinesController,
+    SupplierReturnsController,
     ProductLocationsController,
     ProductRegistrationsController,
     ReceiptsController,

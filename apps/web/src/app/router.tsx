@@ -37,6 +37,11 @@ import { BinMovesPage } from '@/features/inventory/moves-page';
 import { IssueConfirmPage } from '@/features/inventory/issue-confirm-page';
 import { IssuePrintPage } from '@/features/inventory/issue-print-page';
 import { IssuePage, IssuesPage } from '@/features/inventory/issues-pages';
+import { SupplierReturnPrintPage } from '@/features/inventory/supplier-return-print-page';
+import {
+  SupplierReturnPage,
+  SupplierReturnsPage,
+} from '@/features/inventory/supplier-returns-pages';
 import { ReceiptPrintPage } from '@/features/inventory/receipt-print-page';
 import { ReceiptNotePage } from '@/features/inventory/receipt-note-page';
 import { ReceiptNoteStartPage } from '@/features/inventory/receipt-note-start-page';
@@ -203,6 +208,12 @@ import { SystemStatusPage } from '@/features/system/system-status-page';
 import { UsagePage } from '@/features/system/usage-page';
 
 /** React Router 7 data mode. Exported for createMemoryRouter in tests. */
+/** Either right opens «Нийлүүлэгчийн буцаалт» (ADR-0328). */
+const SUPPLIER_RETURN_RIGHTS = [
+  'inventory.supplier_returns.enter',
+  'inventory.supplier_returns.approve',
+] as const;
+
 export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage />, errorElement: <RouteErrorBoundary /> },
   { path: '/download', element: <AppDownloadPage />, errorElement: <RouteErrorBoundary /> },
@@ -297,6 +308,16 @@ export const routes: RouteObject[] = [
         <RequirePermission permission="procurement.orders.read">
           <PurchaseOrderPrintPage />
         </RequirePermission>
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    // An approved supplier return on paper, with the signatures (ADR-0328).
+    path: '/inventory/supplier-returns/:id/print',
+    element: (
+      <RequireAuth>
+        <SupplierReturnPrintPage />
       </RequireAuth>
     ),
     errorElement: <RouteErrorBoundary />,
@@ -695,6 +716,25 @@ export const routes: RouteObject[] = [
           // Goods issues (ADR-0081): one page for a new issue (new) and an existing one, like receipts.
           { path: 'inventory/issues', handle: { width: 'wide' }, element: <IssuesPage /> },
           { path: 'inventory/issues/:id', handle: { width: 'wide' }, element: <IssuePage /> },
+          // «Нийлүүлэгчийн буцаалт» (ADR-0328): several people's lines, the approver's approval.
+          {
+            path: 'inventory/supplier-returns',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission={SUPPLIER_RETURN_RIGHTS}>
+                <SupplierReturnsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'inventory/supplier-returns/:id',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission={SUPPLIER_RETURN_RIGHTS}>
+                <SupplierReturnPage />
+              </RequirePermission>
+            ),
+          },
           // The keeper's confirmation screen (ADR-0117): tick, scan, confirm or send back.
           {
             path: 'inventory/issues/:id/confirm',

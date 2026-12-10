@@ -795,6 +795,9 @@ export const DEFAULT_ISSUE_EXPENSE_TYPES = [
 /** The expense type whose lines are priced at the sale price and charged to the party. */
 export const DAMAGE_CHARGE_TYPE = 'DAMAGE_CHARGE';
 
+/** The expense type of «Нийлүүлэгчийн буцаалт» (ADR-0328): goods back to a supplier, its credit. */
+export const SUPPLIER_RETURN_TYPE = 'SUPPLIER_RETURN';
+
 /** A goods issue's statuses (ADR-0117): the accountant sends, each keeper confirms their part. */
 export const ISSUE_STATUSES = ['DRAFT', 'SENT', 'RETURNED', 'POSTED', 'CANCELLED'] as const;
 export type IssueStatus = (typeof ISSUE_STATUSES)[number];

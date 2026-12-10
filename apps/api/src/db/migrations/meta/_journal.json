@@ -1219,6 +1219,13 @@
       "when": 1796895120855,
       "tag": "0182_issue_direct_post",
       "breakpoints": true
+    },
+    {
+      "idx": 183,
+      "version": "7",
+      "when": 1796896813421,
+      "tag": "0183_supplier_return_menu",
+      "breakpoints": true
     }
   ]
 }
