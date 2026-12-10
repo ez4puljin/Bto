@@ -6,6 +6,7 @@ import {
   mayTakeCleaningPhotos,
   mayTakeShelfPhotos,
   mayLoad,
+  mayMoveStages,
   mayPick,
   mayRegisterProducts,
   mayRequestTransfers,
@@ -23,6 +24,7 @@ export type MenuKey =
   | 'visits'
   | 'picking'
   | 'loading'
+  | 'board'
   | 'transfers'
   | 'receivings'
   | 'conversions'
@@ -80,6 +82,8 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(rep ? [{ key: 'visits' as const, href: '/visits' }] : []),
         ...(mayPick(me) ? [{ key: 'picking' as const, href: '/picking' }] : []),
         ...(mayLoad(me) ? [{ key: 'loading' as const, href: '/loading' }] : []),
+        // «Захиалгын шат» (owner 2026-12-10): a board's card one stage on, as on the web board.
+        ...(mayMoveStages(me) ? [{ key: 'board' as const, href: '/board' }] : []),
         ...(mayRequestTransfers(me) ? [{ key: 'transfers' as const, href: '/transfers' }] : []),
         // «Бараа хүлээн авалт» (ADR-0272): the supermarket's delivery notes and their review.
         ...(mayStoreReceive(me) ? [{ key: 'receivings' as const, href: '/receivings' }] : []),
