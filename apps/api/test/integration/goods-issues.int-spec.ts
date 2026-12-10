@@ -22,6 +22,8 @@ import { pricingApi } from '../harness/pricing';
 interface IssueLineJson {
   id: number;
   productId: number;
+  productUnitId: number;
+  enteredQty: string;
   warehouseId: number;
   binCode: string | null;
   qtyBase: string;
@@ -467,6 +469,115 @@ describe('goods issues', () => {
       .post(`/api/v1/issues/${draft.id}/post`)
       .set(bearer(accountant))
       .set(idempotency())
+      .expect(409);
+  });
+
+  it('edits a posted issue in place under its number, the edit in its history (ADR-0335)', async () => {
+    const draft = (
+      await create(accountant, {
+        warehouseId: wh1.id,
+        expenseTypeId: typeId('INTERNAL_USE'),
+        recipient: { kind: 'USER', userId: staffId },
+        lines: [
+          { productUnitId: unitOf(cola, 'PCS').id, enteredQty: '2' },
+          { productUnitId: unitOf(water, 'PCS').id, enteredQty: '1' },
+        ],
+      }).expect(201)
+    ).body as IssueJson;
+    const posted = (
+      await http()
+        .post(`/api/v1/issues/${draft.id}/post`)
+        .set(bearer(accountant))
+        .set(idempotency())
+        .expect(200)
+    ).body as IssueJson;
+    const colaLine = posted.lines.find((line) => line.productId === cola.id);
+    if (!colaLine) throw new Error('a cola line');
+    const colaBefore = new Decimal((await onHand(wh1.id, cola.id)) ?? 0);
+    const waterBefore = new Decimal((await onHand(wh2.id, water.id)) ?? 0);
+    const body = {
+      reason: 'Тоо буруу',
+      lines: [
+        {
+          lineId: colaLine.id,
+          productUnitId: colaLine.productUnitId,
+          warehouseId: wh1.id,
+          enteredQty: '3',
+        },
+      ],
+    };
+    // The keeper has no right to edit issues.
+    await http()
+      .post(`/api/v1/issues/${draft.id}/revise`)
+      .set(bearer(keeper1))
+      .set(idempotency())
+      .send(body)
+      .expect(403);
+    const edited = (
+      await http()
+        .post(`/api/v1/issues/${draft.id}/revise`)
+        .set(bearer(accountant))
+        .set(idempotency())
+        .send(body)
+        .expect(200)
+    ).body as IssueJson & {
+      revisions: { revision: number; reason: string | null; changes: Record<string, unknown>[] }[];
+    };
+    // The same document: its number and status stay, one more cola left, the water came back.
+    expect(edited).toMatchObject({ id: draft.id, number: posted.number, status: 'POSTED' });
+    expect(edited.lines.map((line) => [line.productId, line.enteredQty])).toEqual([[cola.id, '3']]);
+    expect(colaBefore.minus((await onHand(wh1.id, cola.id)) ?? 0).toFixed(3)).toBe('1.000');
+    expect(new Decimal((await onHand(wh2.id, water.id)) ?? 0).minus(waterBefore).toFixed(3)).toBe(
+      '1.000',
+    );
+    expect(edited.revisions).toEqual([
+      expect.objectContaining({
+        revision: 1,
+        reason: 'Тоо буруу',
+        changes: expect.arrayContaining([
+          expect.objectContaining({ kind: 'REMOVED', productName: 'Ус ГИ' }),
+          expect.objectContaining({ kind: 'CHANGED', productName: 'Кола ГИ' }),
+        ]),
+      }),
+    ]);
+    // The books: the issue's stock value is now three colas at 1,000.
+    const books = await finLines('STOCK', `GI:${draft.id}:%`);
+    expect(books['140101']).toBe('-3000.00');
+    // Saving the same content changes nothing and adds no history.
+    const again = (
+      await http()
+        .post(`/api/v1/issues/${draft.id}/revise`)
+        .set(bearer(accountant))
+        .set(idempotency())
+        .send({
+          lines: [
+            {
+              lineId: edited.lines[0]?.id,
+              productUnitId: colaLine.productUnitId,
+              warehouseId: wh1.id,
+              enteredQty: '3',
+            },
+          ],
+        })
+        .expect(200)
+    ).body as { revisions: unknown[] };
+    expect(again.revisions).toHaveLength(1);
+    // A draft is not edited this way.
+    const open = (
+      await create(accountant, {
+        warehouseId: wh1.id,
+        expenseTypeId: typeId('INTERNAL_USE'),
+        recipient: { kind: 'USER', userId: staffId },
+        lines: [{ productUnitId: unitOf(cola, 'PCS').id, enteredQty: '1' }],
+      }).expect(201)
+    ).body as IssueJson;
+    await http()
+      .post(`/api/v1/issues/${open.id}/revise`)
+      .set(bearer(accountant))
+      .set(idempotency())
+      .send({
+        lines: [{ productUnitId: unitOf(cola, 'PCS').id, warehouseId: wh1.id, enteredQty: '2' }],
+      })
       .expect(409);
   });
 

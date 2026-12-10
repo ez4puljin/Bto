@@ -5,6 +5,7 @@ import { IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min } from 'clas
 import { PageQueryDto } from '../../../common/pagination/page';
 import { QTY, trimmed } from './bins.dto';
 import { ISO_DATE } from './receipts.dto';
+import { IssueRevisionDto } from './issues.dto';
 
 const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
 const FILTERS = ['OPEN', 'POSTED', 'ALL'] as const;
@@ -82,6 +83,8 @@ export class SupplierReturnDetailDto {
   @ApiProperty({ type: Number, nullable: true, description: 'Its correction (ADR-0117 #5)' })
   correctedByIssueId: number | null;
   @ApiProperty({ type: String, nullable: true }) correctedByIssueNumber: string | null;
+  @ApiProperty({ type: [IssueRevisionDto], description: 'The edits of the approved return' })
+  revisions: IssueRevisionDto[];
   @ApiProperty({ type: [SupplierReturnLineDto] }) lines: SupplierReturnLineDto[];
 }
 

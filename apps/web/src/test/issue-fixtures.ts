@@ -66,6 +66,7 @@ export const DRAFT: Detail = {
   ],
   confirmations: [],
   saleTotal: null,
+  revisions: [],
 };
 
 export const SENT: Detail = { ...DRAFT, status: 'SENT', sentAt: STAMP };

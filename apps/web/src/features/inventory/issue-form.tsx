@@ -1,11 +1,13 @@
 import type { ProblemDetails } from '@tugeel/api-client';
 import { Decimal } from '@tugeel/shared/money';
+import { DAMAGE_CHARGE_TYPE } from '@tugeel/shared/inventory';
 import { businessDate } from '@tugeel/shared/time';
 import {
   Check,
   ClipboardCheck,
   CopyPlus,
   FilePlus2,
+  Pencil,
   ScanBarcode,
   Search,
   Trash2,
@@ -78,6 +80,7 @@ import {
   LinesTable,
   ReturnedBanner,
 } from './issue-parts';
+import { RevisionDialog, RevisionHistory } from './issue-revision';
 import { useDefaultWarehouse } from './last-warehouse';
 import { useScanQty } from './scan-qty';
 import { ProductSearch, QtyInput, SaveState, ScanQtyField, WarehouseSelect } from './shared';
@@ -288,8 +291,16 @@ function IssueView({ detail }: { detail: IssueDetail }) {
       toast.success(t('inventory.issues.correctionCreated'));
       await navigate(`/inventory/issues/${child.id}`);
     });
-  const showCorrection = canManage && detail.status === 'POSTED';
+  const canCosts = useHasPermission('inventory.costs.manage');
+  const [revising, setRevising] = useState(false);
+  const [reviseKey, setReviseKey] = useState(randomUuid);
+  // ADR-0335: a posted issue is edited in place; a «Хүнд тооцох» one keeps its correction.
+  const damage = detail.expenseTypeCode === DAMAGE_CHARGE_TYPE;
+  const showRevise =
+    canManage && detail.status === 'POSTED' && !damage && detail.correctedByIssueId === null;
+  const showCorrection = canManage && detail.status === 'POSTED' && damage;
   const showConfirm = canConfirm && detail.status === 'SENT';
+  const withPrice = detail.recipientKind === 'SUPPLIER' && canCosts;
   return (
     <>
       <ReturnedBanner detail={detail} />
@@ -312,9 +323,38 @@ function IssueView({ detail }: { detail: IssueDetail }) {
           <IssueTotals detail={detail} />
         </CardContent>
       </Card>
-      {showCorrection || showConfirm ? (
+      <RevisionHistory revisions={detail.revisions} />
+      {revising ? (
+        <RevisionDialog
+          open
+          onClose={() => setRevising(false)}
+          withPrice={withPrice}
+          pending={mutations.revise.isPending}
+          lines={detail.lines.map((line) => ({
+            lineId: line.id,
+            productUnitId: line.productUnitId,
+            productName: line.productName,
+            productSku: line.productSku,
+            unitName: line.unitName,
+            warehouseId: line.warehouseId,
+            qty: line.enteredQty,
+            price: line.returnUnitPrice ?? '',
+          }))}
+          onSave={async (body) => {
+            await mutations.revise.mutateAsync({ id: detail.id, key: reviseKey, body });
+            setReviseKey(randomUuid());
+          }}
+        />
+      ) : null}
+      {showCorrection || showConfirm || showRevise ? (
         <StickyActions summary={t('inventory.linesCount', { count: detail.lines.length })}>
           <ProblemAlert problem={action.problem} />
+          {showRevise ? (
+            <Button type="button" onClick={() => setRevising(true)}>
+              <Pencil />
+              {t('inventory.revision.edit')}
+            </Button>
+          ) : null}
           {showConfirm ? (
             <Button asChild>
               <Link to={`/inventory/issues/${detail.id}/confirm`}>

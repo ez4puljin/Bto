@@ -53,6 +53,7 @@ import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
+import { RevisionDialog, RevisionHistory } from './issue-revision';
 import { supplierReturnNextStep, unnumberedTitle } from './next-step';
 import { DocStatusBadge, NextStep, ProductSearch } from './shared';
 import {
@@ -369,6 +370,8 @@ export function SupplierReturnPage() {
   const [asking, setAsking] = useState<'approve' | 'cancel' | null>(null);
   const [approveKey, setApproveKey] = useState(() => randomUuid());
   const [noteText, setNoteText] = useState<string | null>(null);
+  const [revising, setRevising] = useState(false);
+  const [reviseKey, setReviseKey] = useState(() => randomUuid());
   const price = useSupplierReturnPrice(id, entry?.productUnitId ?? null);
   const data = detail.data;
   const mayApprove = context.data?.mayApprove ?? false;
@@ -471,6 +474,12 @@ export function SupplierReturnPage() {
                 {t('inventory.supplierReturns.printButton')}
               </Link>
             </Button>
+            {data.status === 'POSTED' && mayApprove && data.correctedByIssueId === null ? (
+              <Button type="button" onClick={() => setRevising(true)}>
+                <Pencil />
+                {t('inventory.revision.edit')}
+              </Button>
+            ) : null}
             {open && mayCancel ? (
               <Button type="button" variant="outline" onClick={() => setAsking('cancel')}>
                 <X />
@@ -740,11 +749,34 @@ export function SupplierReturnPage() {
         </Card>
 
         <LineDialog line={editing} onClose={() => setEditing(null)} />
+        <RevisionHistory revisions={data.revisions} />
+        {revising ? (
+          <RevisionDialog
+            open
+            onClose={() => setRevising(false)}
+            withPrice
+            pending={mutations.revise.isPending}
+            lines={data.lines.map((line) => ({
+              lineId: line.id,
+              productUnitId: line.productUnitId,
+              productName: line.productName,
+              productSku: line.productSku,
+              unitName: line.unitName,
+              warehouseId: line.warehouseId,
+              qty: line.enteredQty,
+              price: line.unitPrice ?? '',
+            }))}
+            onSave={async (body) => {
+              await mutations.revise.mutateAsync({ id, key: reviseKey, body });
+              setReviseKey(randomUuid());
+            }}
+          />
+        ) : null}
         <ConfirmDialog
           open={asking === 'approve'}
           variant="default"
           title={t('inventory.supplierReturns.approveTitle')}
-          description={t('inventory.supplierReturns.approveHint', {
+          description={t('inventory.supplierReturns.approveHintEditable', {
             supplier: data.supplierName,
             total: formatMnt(data.total),
           })}

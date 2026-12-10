@@ -1184,6 +1184,12 @@ export const goodsIssueLines = pgTable(
     createdBy: userRef('created_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    /**
+     * A posted issue edited in place (ADR-0335): the line its edit replaced; its stock came back
+     * and the new line left in the same posting. A superseded line is history only, never shown.
+     */
+    supersededAt: timestamp('superseded_at', { withTimezone: true }),
+    supersededBy: userRef('superseded_by'),
   },
   (t) => [
     index('goods_issue_lines_issue_idx').on(t.issueId, t.id),
@@ -1222,8 +1228,35 @@ export const goodsIssueConfirmations = pgTable(
     confirmedBy: userRef('confirmed_by'),
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }).notNull().defaultNow(),
     unchanged: boolean('unchanged').notNull().default(false),
+    /**
+     * The revision of the part's book in the Finance Core (a supplier return's credit, ADR-0335):
+     * an edit of the posted issue reverses this revision and books the next.
+     */
+    bookRevision: integer('book_revision').notNull().default(1),
   },
   (t) => [primaryKey({ columns: [t.issueId, t.warehouseId] })],
+);
+
+/**
+ * The edits of a posted goods issue (ADR-0335, owner 2026-12-11 «тухайн баримт доторхи түүх
+ * дотроо хэн яаж зассан нь харагддаг байна»): who changed what and when, with the names as they
+ * were, one row per save.
+ */
+export const goodsIssueRevisions = pgTable(
+  'goods_issue_revisions',
+  {
+    id: id(),
+    issueId: ref('issue_id')
+      .notNull()
+      .references(() => goodsIssues.id),
+    revision: integer('revision').notNull(),
+    /** `IssueRevisionChange[]`: each line added, removed or changed, before and after. */
+    changes: jsonValue('changes').notNull(),
+    reason: text('reason'),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('goods_issue_revisions_key').on(t.issueId, t.revision)],
 );
 
 /**

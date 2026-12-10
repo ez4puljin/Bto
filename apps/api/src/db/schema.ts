@@ -55,6 +55,7 @@ export {
   binStock,
   goodsIssueConfirmations,
   goodsIssueLines,
+  goodsIssueRevisions,
   goodsIssues,
   goodsReceiptConfirmations,
   goodsReceiptDiscountLines,

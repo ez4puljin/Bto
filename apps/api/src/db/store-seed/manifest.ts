@@ -144,6 +144,7 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.goods_issues': empty(DOCUMENT),
   'public.goods_issue_lines': empty(DOCUMENT),
   'public.goods_issue_confirmations': empty(DOCUMENT),
+  'public.goods_issue_revisions': empty(DOCUMENT),
   'public.issue_expense_types': copy(undefined, { seeded: true }),
   'public.stocktakes': empty(DOCUMENT),
   'public.stocktake_bins': empty(DOCUMENT),

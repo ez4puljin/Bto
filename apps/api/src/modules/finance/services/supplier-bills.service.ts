@@ -210,13 +210,18 @@ export class SupplierBillsService implements PurchaseBooks {
   }
 
   /** One confirmed part of a supplier return (ADR-0117 #2), `BTO/SUPPLIER_RETURN/<issue>:<warehouse>`. */
-  async supplierReturnPostedInTx(tx: Tx, actor: Actor, facts: SupplierReturnFacts): Promise<void> {
+  async supplierReturnPostedInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: SupplierReturnFacts,
+  ): Promise<boolean> {
     const payable = facts.cost.plus(facts.vat).plus(facts.difference);
-    if (!payable.gt(0)) return;
-    await this.post(tx, actor, facts.supplierId, {
+    if (!payable.gt(0)) return false;
+    return this.post(tx, actor, facts.supplierId, {
       docType: FIN_DOC_TYPES.SUPPLIER_RETURN.docType,
       docId: facts.docId,
       docNo: facts.docNo,
+      ...(facts.revision && facts.revision > 1 ? { revision: facts.revision } : {}),
       documentType: FIN_DOC_TYPES.SUPPLIER_RETURN.code,
       date: facts.date,
       warehouseIds: facts.warehouseIds,
@@ -231,30 +236,50 @@ export class SupplierBillsService implements PurchaseBooks {
   }
 
   /**
-   * A correction of a posted supplier return (ADR-0117 #5): the corrected part's credit is
-   * reversed, dated today; nothing to reverse (a part that booked no payable) is not an error.
+   * A correction of a posted supplier return (ADR-0117 #5) or an edit of it (ADR-0335): the part's
+   * live credit of that revision is reversed, dated `date` while its month is open (an edit gives
+   * the part's own date, so the pair hides itself, ADR-0326), else today; nothing to reverse (a
+   * part that booked no payable) is not an error.
    */
   async supplierReturnReversedInTx(
     tx: Tx,
     actor: Actor,
     docId: string,
     reason: string,
-  ): Promise<void> {
+    options: { revision?: number; date?: string } = {},
+  ): Promise<boolean> {
+    const revision = options.revision ?? 1;
+    const company = await this.books.company();
     const known = await this.reader.documentsOfSource(
       this.books.source(actor),
       {
-        company: await this.books.company(),
+        company,
         system: BTO_SOURCE,
         docType: FIN_DOC_TYPES.SUPPLIER_RETURN.docType,
         docIds: [docId],
+        revision,
       },
       this.books.executor(tx),
     );
-    if (!known.has(docId)) return;
+    const live = known.get(docId);
+    if (!live || live.reversal !== null) return false;
+    const accountingDate = options.date
+      ? await this.reader.postingDate(
+          this.books.source(actor),
+          { company, date: options.date },
+          this.books.executor(tx),
+        )
+      : businessDate();
     await this.intake.submitInTx(tx, this.books.source(actor), {
-      source: { system: BTO_SOURCE, docType: FIN_DOC_TYPES.SUPPLIER_RETURN.docType, docId },
-      body: { action: 'REVERSE', accountingDate: businessDate(), reason: reason.slice(0, 500) },
+      source: {
+        system: BTO_SOURCE,
+        docType: FIN_DOC_TYPES.SUPPLIER_RETURN.docType,
+        docId,
+        ...(revision > 1 ? { revision } : {}),
+      },
+      body: { action: 'REVERSE', accountingDate, reason: reason.slice(0, 500) },
     });
+    return true;
   }
 
   /** One purchase document of the supplier, its zero lines left out. */
@@ -272,11 +297,11 @@ export class SupplierBillsService implements PurchaseBooks {
       warehouseIds: readonly number[];
       lines: RoleLine[];
     },
-  ): Promise<void> {
+  ): Promise<boolean> {
     await this.parties.supplierPartyInTx(tx, actor, supplierId);
     const party = await this.parties.supplierPartyIn(tx, supplierId);
     const lines = doc.lines.filter((line) => !(line.debit.isZero() && line.credit.isZero()));
-    if (lines.length < 2) return;
+    if (lines.length < 2) return false;
     // A closed month never stops a costing or a return: the entry goes on today then (ADR-0233).
     const accountingDate = await this.reader.postingDate(
       this.books.source(actor),
@@ -310,6 +335,7 @@ export class SupplierBillsService implements PurchaseBooks {
       },
       await this.org.branchOfWarehouses(doc.warehouseIds, tx),
     );
+    return true;
   }
 }
 

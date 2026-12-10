@@ -10,7 +10,11 @@ import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagina
 import { UnitConversionService } from '../../catalog';
 import { type AuthContext, OrgService, ScopeService, UserNamesService } from '../../identity';
 import { goodsIssueLines, goodsIssues, supplierReturnLocations } from '../schema';
-import { GoodsIssuesService, type IssueDetail } from './goods-issues.service';
+import {
+  GoodsIssuesService,
+  type IssueDetail,
+  type IssueRevisionLineInput,
+} from './goods-issues.service';
 import { IssueExpenseTypesService } from './issue-expense-types.service';
 
 const ENTER = 'inventory.supplier_returns.enter';
@@ -141,8 +145,8 @@ export class SupplierReturnsService {
         createdBy: goodsIssues.createdBy,
         createdAt: goodsIssues.createdAt,
         postedAt: goodsIssues.postedAt,
-        lineCount: sql<string>`(SELECT count(*) FROM goods_issue_lines l WHERE l.issue_id = goods_issues.id)`,
-        total: sql<string>`(SELECT coalesce(sum(l.return_amount), 0) FROM goods_issue_lines l WHERE l.issue_id = goods_issues.id)`,
+        lineCount: sql<string>`(SELECT count(*) FROM goods_issue_lines l WHERE l.issue_id = goods_issues.id AND l.superseded_at IS NULL)`,
+        total: sql<string>`(SELECT coalesce(sum(l.return_amount), 0) FROM goods_issue_lines l WHERE l.issue_id = goods_issues.id AND l.superseded_at IS NULL)`,
       })
       .from(goodsIssues)
       .where(and(...filters))
@@ -300,6 +304,16 @@ export class SupplierReturnsService {
     return this.describe(
       await this.issues.post(ctx, id, { anyWarehouse: true, supplierReturn: true }),
     );
+  }
+
+  /** The approver's edit of an approved return (ADR-0335): every location, any line or price. */
+  async revise(
+    ctx: AuthContext,
+    id: number,
+    input: { lines: readonly IssueRevisionLineInput[]; reason?: string | null },
+  ): Promise<SupplierReturnDetail> {
+    await this.get(id);
+    return this.describe(await this.issues.revise(ctx, id, input, { supplierReturn: true }));
   }
 
   /** Cancelled by the approver, or by its maker while no one else has a line on it. */

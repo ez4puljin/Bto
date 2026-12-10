@@ -14,6 +14,7 @@ import { unwrap } from '@/lib/problem';
 // `['supplier-returns']`; an approval also the stock and the issues.
 
 type Schemas = components['schemas'];
+type IssueRevise = Schemas['IssueReviseRequest'];
 export type SupplierReturnDetail = Schemas['SupplierReturnDetail'];
 export type SupplierReturnLine = Schemas['SupplierReturnLine'];
 export type SupplierReturnSummary = Schemas['SupplierReturnSummary'];
@@ -141,6 +142,22 @@ export function useSupplierReturnMutations() {
         unwrap(
           await api.POST('/api/v1/supplier-returns/{id}/approve', {
             params: { path: { id: input.id }, header: idempotencyKey(input.key) },
+          }),
+        ),
+      onSuccess: () =>
+        Promise.all([
+          done(),
+          queryClient.invalidateQueries({ queryKey: ['inventory'] }),
+          queryClient.invalidateQueries({ queryKey: ['issues'] }),
+        ]),
+    }),
+    /** ADR-0335: the approver edits an approved return in place. */
+    revise: useMutation({
+      mutationFn: async (input: { id: number; key: string; body: IssueRevise }) =>
+        unwrap(
+          await api.POST('/api/v1/supplier-returns/{id}/revise', {
+            params: { path: { id: input.id }, header: idempotencyKey(input.key) },
+            body: input.body,
           }),
         ),
       onSuccess: () =>

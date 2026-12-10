@@ -8076,6 +8076,71 @@
         ]
       }
     },
+    "/api/v1/issues/{id}/revise": {
+      "post": {
+        "operationId": "Issues_revise",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueReviseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0335: a posted issue edited in place, the whole new content at once; the changed\nwarehouses post again under the issue's number and the edit is kept in its history.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/issues/{id}/corrections": {
       "post": {
         "operationId": "Issues_createCorrection",
@@ -8953,6 +9018,71 @@
           }
         ],
         "summary": "Approved: every location's part leaves at once and the supplier's payable falls.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/supplier-returns/{id}/revise": {
+      "post": {
+        "operationId": "SupplierReturns_revise",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueReviseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierReturnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0335: the approver edits an approved return in place (quantities, prices, lines); the\nchanged locations post again and the supplier's credit follows; the edit is kept in its history.",
         "tags": [
           "inventory"
         ]
@@ -71816,6 +71946,100 @@
           "unchanged"
         ]
       },
+      "IssueRevisionChange": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "ADDED",
+              "REMOVED",
+              "CHANGED"
+            ],
+            "type": "string"
+          },
+          "productSku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "warehouseNameBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "Set when the line moved"
+          },
+          "qtyBefore": {
+            "type": "string",
+            "nullable": true,
+            "example": "4 ш"
+          },
+          "qtyAfter": {
+            "type": "string",
+            "nullable": true,
+            "example": "3 ш"
+          },
+          "priceBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "A supplier return’s price"
+          },
+          "priceAfter": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "productSku",
+          "productName",
+          "unitName",
+          "warehouseName",
+          "warehouseNameBefore",
+          "qtyBefore",
+          "qtyAfter",
+          "priceBefore",
+          "priceAfter"
+        ]
+      },
+      "IssueRevision": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueRevisionChange"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "createdAt",
+          "createdByName",
+          "reason",
+          "changes"
+        ]
+      },
       "IssueDetail": {
         "type": "object",
         "properties": {
@@ -71973,6 +72197,13 @@
             "type": "string",
             "nullable": true,
             "description": "Cost holders only"
+          },
+          "revisions": {
+            "description": "The edits of the posted issue",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueRevision"
+            }
           }
         },
         "required": [
@@ -72007,7 +72238,8 @@
           "lines",
           "warehouses",
           "confirmations",
-          "saleTotal"
+          "saleTotal",
+          "revisions"
         ]
       },
       "IssueRecipientRequest": {
@@ -72164,6 +72396,59 @@
         },
         "required": [
           "note"
+        ]
+      },
+      "IssueReviseLine": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "The live line kept or changed"
+          },
+          "productUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "enteredQty": {
+            "type": "string",
+            "example": "3"
+          },
+          "returnUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "A supplier return’s price per entered unit; absent keeps the line’s"
+          }
+        },
+        "required": [
+          "productUnitId",
+          "warehouseId",
+          "enteredQty"
+        ]
+      },
+      "IssueReviseRequest": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueReviseLine"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why it was edited"
+          }
+        },
+        "required": [
+          "lines"
         ]
       },
       "IssueLineUpdateRequest": {
@@ -72531,6 +72816,13 @@
             "type": "string",
             "nullable": true
           },
+          "revisions": {
+            "description": "The edits of the approved return",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueRevision"
+            }
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -72559,6 +72851,7 @@
           "correctsIssueNumber",
           "correctedByIssueId",
           "correctedByIssueNumber",
+          "revisions",
           "lines"
         ]
       },
@@ -135533,6 +135826,8 @@
           "ISSUE_RECIPIENT_KIND",
           "ISSUE_CORRECTION_OPEN",
           "ISSUE_NOT_SENT",
+          "ISSUE_CORRECTED",
+          "ISSUE_REVISE_NOT_ALLOWED",
           "PO_NOT_ARCHIVABLE",
           "PO_NOT_EDITABLE",
           "PO_LOAD_OVER",
