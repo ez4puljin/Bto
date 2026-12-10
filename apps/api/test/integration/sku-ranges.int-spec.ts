@@ -144,4 +144,32 @@ describe('category code ranges', () => {
       params: { from: '50000', to: '50002' },
     });
   });
+
+  it('suggests the code of a product that moves to another category', async () => {
+    const stray = (await createProduct(other.id, '40000').expect(201)).body as { id: number };
+    const moveSku = async (categoryId: number) =>
+      (
+        (
+          await http()
+            .get(`/api/v1/products/${stray.id}/next-sku`)
+            .query({ categoryId })
+            .set(bearer(admin))
+            .expect(200)
+        ).body as { sku: string }
+      ).sku;
+    // Its own code does not fit Ундаа's block: the block's next code; it fits where it is.
+    expect(await moveSku(drinks.id)).toBe('10000');
+    expect(await moveSku(other.id)).toBe('40000');
+    await http()
+      .patch(`/api/v1/products/${stray.id}`)
+      .set(bearer(admin))
+      .send({ categoryId: drinks.id, sku: '10000' })
+      .expect(200);
+    expect(await moveSku(drinks.id)).toBe('10000');
+    await http()
+      .get(`/api/v1/products/${stray.id}/next-sku`)
+      .query({ categoryId: 999_999 })
+      .set(bearer(admin))
+      .expect(404);
+  });
 });

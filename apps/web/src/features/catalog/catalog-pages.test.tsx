@@ -1585,6 +1585,42 @@ describe('product page', () => {
     });
   });
 
+  it("fills the code with the new category's next one, and brings it back (owner 2026-12-10)", async () => {
+    let patched: unknown;
+    renderApp(
+      '/catalog/products/7',
+      signedIn(
+        ADMIN_ME,
+        productRoutes({
+          'GET /api/v1/products/7/next-sku': (request: Request) =>
+            json({ sku: `2${new URL(request.url).searchParams.get('categoryId')}00` }),
+          'PATCH /api/v1/products/7': async (request: Request) => {
+            patched = await request.json();
+            return json({ ...COLA, sku: '21100', categoryId: 11 });
+          },
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    const edit = `${mn.common.edit}: ${mn.catalog.product.info}`;
+    await user.click(await screen.findByRole('button', { name: edit }));
+    const code = await screen.findByLabelText(mn.catalog.product.sku);
+    const category = screen.getByLabelText(mn.catalog.product.category);
+    expect(code).toHaveValue('10023');
+    await user.selectOptions(category, '11');
+    await waitFor(() => expect(code).toHaveValue('21100'));
+    expect(screen.getByText(mn.catalog.product.skuFilled)).toBeInTheDocument();
+    // The category it had brings its own code back, without asking.
+    await user.selectOptions(category, '12');
+    await waitFor(() => expect(code).toHaveValue('10023'));
+    expect(screen.queryByText(mn.catalog.product.skuFilled)).toBeNull();
+    await user.selectOptions(category, '11');
+    await waitFor(() => expect(code).toHaveValue('21100'));
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
+    expect(await screen.findByRole('status')).toHaveTextContent(mn.catalog.product.saved);
+    expect(patched).toMatchObject({ sku: '21100', categoryId: 11 });
+  });
+
   it('lets the accountant set the e-Barimt data in its own card', async () => {
     let patched: unknown;
     const accountant = { ...WORKER_ME, permissions: ['catalog.ebarimt.manage' as const] };

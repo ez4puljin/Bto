@@ -25,6 +25,7 @@ import {
   BulkCategoryDto,
   BulkStatusDto,
   CreateProductDto,
+  MoveSkuQueryDto,
   NewUnitDto,
   NextSkuDto,
   NextSkuQueryDto,
@@ -204,6 +205,21 @@ export class ProductsController {
   @ApiOkResponse({ type: NextSkuDto })
   async nextSku(@Query() query: NextSkuQueryDto): Promise<NextSkuDto> {
     return { sku: await this.ranges.suggest(query.categoryId) };
+  }
+
+  /**
+   * The code a product takes when it moves to another category (owner 2026-12-10): its own code
+   * when that already fits the category's range, else the category's next one. The form fills it
+   * in; the save checks it as any changed code.
+   */
+  @Get(':id/next-sku')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: NextSkuDto })
+  async nextSkuOf(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: MoveSkuQueryDto,
+  ): Promise<NextSkuDto> {
+    return { sku: await this.ranges.suggestForMove(id, query.categoryId) };
   }
 
   @Get(':id')
