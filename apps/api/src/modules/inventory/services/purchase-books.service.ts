@@ -10,6 +10,7 @@ import {
   PURCHASE_BOOKS,
   type PurchaseBooks,
   type ReceiptBookFacts,
+  type ReceiptRevisionBookFacts,
   type SupplierReturnFacts,
 } from '../hooks';
 
@@ -72,6 +73,11 @@ export class PurchaseBooksService implements OnModuleInit {
 
   async receiptCostedInTx(tx: Tx, actor: Actor, facts: ReceiptBookFacts): Promise<void> {
     await this.books?.receiptCostedInTx(tx, actor, facts);
+  }
+
+  async receiptRevisedInTx(tx: Tx, actor: Actor, facts: ReceiptRevisionBookFacts): Promise<void> {
+    if (facts.gap.isZero()) return;
+    await this.books?.receiptRevisedInTx(tx, actor, facts);
   }
 
   async supplierReturnPostedInTx(

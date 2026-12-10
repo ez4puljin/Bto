@@ -194,6 +194,16 @@ export function toReceiptDetailDto(receipt: ReceiptDetail, withCosts = false): R
     })),
     costedBy: receipt.costedBy,
     costedAt: receipt.costedAt?.toISOString() ?? null,
+    revisions: receipt.revisions.map((row) => ({
+      revision: row.revision,
+      createdAt: row.createdAt.toISOString(),
+      createdByName: row.createdByName,
+      reason: row.reason,
+      // A receipt's price is cost data (ADR-0099 #8).
+      changes: row.changes.map((change) =>
+        withCosts ? change : { ...change, priceBefore: null, priceAfter: null },
+      ),
+    })),
     ...(withCosts
       ? {
           discounts: receipt.discounts.map(toReceiptDiscountDto),

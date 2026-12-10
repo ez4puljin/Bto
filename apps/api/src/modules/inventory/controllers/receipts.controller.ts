@@ -36,6 +36,7 @@ import {
   ReceiptLineRequestDto,
   ReceiptListQueryDto,
   ReceiptPageDto,
+  ReviseReceiptDto,
   ReceiptCounterAccountDto,
   ReceiptPaymentAccountDto,
   UpdateReceiptDto,
@@ -247,6 +248,44 @@ export class ReceiptsController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<ReceiptDetailDto> {
     return detail(ctx)(await this.receipts.confirm(ctx, id));
+  }
+
+  /**
+   * ADR-0336: the whole new content of a POSTED receipt, saved in place under its number with a
+   * line in its «Засварын түүх». Prices are cost data: only a cost holder sends them.
+   */
+  @Post(':id/revise')
+  @HttpCode(200)
+  @RequirePermission(MANAGE)
+  @Idempotent()
+  @ApiOkResponse({ type: ReceiptDetailDto })
+  async revise(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReviseReceiptDto,
+  ): Promise<ReceiptDetailDto> {
+    if (
+      !ctx.permissions.has(COSTS) &&
+      body.lines.some((line) => line.unitPrice !== undefined || line.freeGoods !== undefined)
+    ) {
+      throw new AppError('FORBIDDEN', 'prices are typed by cost holders', {
+        permission: COSTS,
+      });
+    }
+    return detail(ctx)(
+      await this.receipts.revise(ctx, id, {
+        lines: body.lines.map((line) => ({
+          lineId: line.lineId ?? null,
+          productUnitId: line.productUnitId,
+          enteredQty: new Decimal(line.enteredQty),
+          ...(line.unitPrice === undefined
+            ? {}
+            : { unitPrice: line.unitPrice === null ? null : new Decimal(line.unitPrice) }),
+          ...(line.freeGoods === undefined ? {} : { freeGoods: line.freeGoods }),
+        })),
+        reason: body.reason ?? null,
+      }),
+    );
   }
 
   /** Withdraws a warehouse's confirmation while the receipt is a draft (that warehouse's scope). */

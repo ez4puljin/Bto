@@ -11,7 +11,9 @@ export function bookKindOf(
   value: Decimal,
 ): StockBookKind | null {
   switch (movementType) {
+    // An edit of a posted receipt (ADR-0336) too: its value reaches the books with the bill.
     case 'RECEIPT':
+    case 'RECEIPT_REVERSAL':
       return 'RECEIPT';
     case 'DELIVERY_ISSUE':
     case 'POS_SALE':

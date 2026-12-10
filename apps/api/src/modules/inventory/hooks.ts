@@ -160,6 +160,25 @@ export interface ReceiptBookFacts {
 }
 
 /**
+ * An edit of a posted receipt (ADR-0336): what the replaced lines were worth in the books (their
+ * latest costing, or their provisional value before the first) less what their goods took out of
+ * the stock again. The books move the difference between the stock and the cost of goods, so the
+ * stock account follows the cost layers; the payable follows in the costing the edit makes.
+ */
+export interface ReceiptRevisionBookFacts {
+  receiptId: number;
+  number: string;
+  supplierId: number;
+  /** The delivery note's date, else the posting's business date. */
+  date: string;
+  /** The edit's number on the receipt (1, 2, …). */
+  revision: number;
+  /** Book value of the replaced lines less the value their reversal took out. */
+  gap: Decimal;
+  warehouseIds: number[];
+}
+
+/**
  * A goods issue to a supplier (a supplier return, ADR-0081) at the average cost, with its VAT. Since
  * ADR-0117 one part per confirmed warehouse: `docId` is the books' identity of the part
  * (`<issue>:<warehouse>`; the plain issue id for an issue posted before, in one step).
@@ -195,6 +214,8 @@ export interface SupplierReturnFacts {
  */
 export interface PurchaseBooks {
   receiptCostedInTx(tx: Tx, actor: Actor, facts: ReceiptBookFacts): Promise<void>;
+  /** An edit of a posted receipt (ADR-0336): its stock gap, when not zero. */
+  receiptRevisedInTx(tx: Tx, actor: Actor, facts: ReceiptRevisionBookFacts): Promise<void>;
   /** True when a credit was booked (a part with nothing payable books none). */
   supplierReturnPostedInTx(tx: Tx, actor: Actor, facts: SupplierReturnFacts): Promise<boolean>;
   /**

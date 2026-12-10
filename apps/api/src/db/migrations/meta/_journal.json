@@ -1240,6 +1240,13 @@
       "when": 1796931756144,
       "tag": "0185_issue_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1796934017612,
+      "tag": "0186_receipt_revisions",
+      "breakpoints": true
     }
   ]
 }

@@ -26,6 +26,7 @@ import {
 import { PageQueryDto, queryIds } from '../../../common/pagination/page';
 import { COSTING_STATUSES, RECEIPT_STATUSES } from '../schema';
 import { QTY, queryBoolean, trimmed } from './bins.dto';
+import { IssueRevisionDto } from './revisions.dto';
 
 export const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
 /** A percentage with up to two decimals (the service keeps it in (0, 100]). */
@@ -272,6 +273,8 @@ export class ReceiptDetailDto {
   })
   costedBy: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) costedAt: string | null;
+  @ApiProperty({ type: [IssueRevisionDto], description: 'The edits of the posted receipt' })
+  revisions: IssueRevisionDto[];
   // Cost data: present only for holders of inventory.costs.manage.
   @ApiPropertyOptional({ type: [ReceiptDiscountDto], description: 'Cost holders only' })
   discounts?: ReceiptDiscountDto[];
@@ -694,4 +697,49 @@ export class LastReceiptPriceDto {
   @ApiProperty() unitName: string;
   @ApiProperty({ description: 'Per entered unit, VAT in, before the discount' }) unitPrice: string;
   @ApiProperty({ description: 'Per base unit' }) basePrice: string;
+}
+
+/** One line of the new content of a posted receipt (ADR-0336). */
+@ApiSchema({ name: 'ReceiptReviseLine' })
+export class ReviseReceiptLineDto {
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'The live line kept or changed',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  lineId?: number | null;
+  @ApiProperty() @IsInt() @Min(1) productUnitId: number;
+  @ApiProperty({ example: '3' }) @Matches(QTY) enteredQty: string;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'The note’s price per entered unit, VAT included (cost holders); absent keeps it',
+  })
+  @IsOptional()
+  @Matches(MONEY)
+  unitPrice?: string | null;
+  @ApiPropertyOptional({ description: 'Free goods (бонус); absent keeps the line’s' })
+  @IsOptional()
+  @IsBoolean()
+  freeGoods?: boolean;
+}
+
+/** The whole new content of a posted receipt, saved at once (ADR-0336). */
+@ApiSchema({ name: 'ReceiptReviseRequest' })
+export class ReviseReceiptDto {
+  @ApiProperty({ type: [ReviseReceiptLineDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => ReviseReceiptLineDto)
+  lines: ReviseReceiptLineDto[];
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Why it was edited' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string | null;
 }

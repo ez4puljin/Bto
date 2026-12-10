@@ -61,6 +61,7 @@ export {
   goodsReceiptDiscountLines,
   goodsReceiptDiscounts,
   goodsReceiptLines,
+  goodsReceiptRevisions,
   goodsReceipts,
   issueExpenseTypes,
   lots,

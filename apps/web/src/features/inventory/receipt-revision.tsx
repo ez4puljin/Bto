@@ -1,0 +1,301 @@
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useHasPermission } from '@/app/auth-context';
+import { FormField } from '@/components/form';
+import { ProblemAlert } from '@/components/problem-alert';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { toast } from '@/lib/toast';
+import { useAction } from '@/lib/use-action';
+import { randomUuid } from '@/lib/uuid';
+import { type ReceiptDetail, type ReceiptRevise, useInventoryMutations } from './api';
+import { isQty } from './helpers';
+import { ProductSearch } from './shared';
+
+const PRICE = /^\d{1,12}(\.\d{1,2})?$/;
+
+interface Row {
+  key: string;
+  lineId: number | null;
+  productUnitId: number;
+  productName: string;
+  productSku: string;
+  unitName: string;
+  qty: string;
+  /** Per entered unit, VAT included; '' none yet. */
+  price: string;
+  /** The price as the line had it, to send only what changed. */
+  initialPrice: string;
+  free: boolean;
+}
+
+/** A line's price per entered unit as the receipt shows it (cost holders only). */
+function priceOf(line: ReceiptDetail['lines'][number]): string {
+  if (line.freeGoods === true) return '';
+  if (line.docUnitPrice) return line.docUnitPrice;
+  if (!line.docAmount || Number.parseFloat(line.enteredQty) === 0) return '';
+  return (Number.parseFloat(line.docAmount) / Number.parseFloat(line.enteredQty)).toFixed(2);
+}
+
+/**
+ * «Засах» on a posted receipt (ADR-0336, owner 2026-12-11 «Шууд засдаг байна»): quantities, prices
+ * (cost holders), lines taken out or added, saved at once under the same number; the edit goes into
+ * the receipt's «Засварын түүх». A line that did not arrive stays as it is.
+ */
+export function ReceiptRevisionButton({ detail }: { detail: ReceiptDetail }) {
+  const { t } = useTranslation();
+  const canManage = useHasPermission('inventory.receipts.manage');
+  const [open, setOpen] = useState(false);
+  if (!canManage || detail.status !== 'POSTED') return null;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <Pencil />
+        {t('inventory.revision.edit')}
+      </Button>
+      {open ? <ReceiptRevisionDialog detail={detail} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function ReceiptRevisionDialog({
+  detail,
+  onClose,
+}: {
+  detail: ReceiptDetail;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const withPrice = useHasPermission('inventory.costs.manage');
+  const { reviseReceipt } = useInventoryMutations();
+  const action = useAction();
+  const [key] = useState(randomUuid);
+  const empty = detail.lines.filter((line) => Number.parseFloat(line.enteredQty) === 0);
+  const [rows, setRows] = useState<Row[]>(() =>
+    detail.lines
+      .filter((line) => Number.parseFloat(line.enteredQty) > 0)
+      .map((line) => {
+        const price = withPrice ? priceOf(line) : '';
+        return {
+          key: randomUuid(),
+          lineId: line.id,
+          productUnitId: line.productUnitId,
+          productName: line.productName,
+          productSku: line.productSku,
+          unitName: line.unitName,
+          qty: line.enteredQty,
+          price,
+          initialPrice: price,
+          free: line.freeGoods ?? false,
+        };
+      }),
+  );
+  const [reason, setReason] = useState('');
+  const [adding, setAdding] = useState(false);
+  const priced = detail.costingStatus === 'COSTED';
+  const change = (rowKey: string, patch: Partial<Row>) =>
+    setRows((all) => all.map((row) => (row.key === rowKey ? { ...row, ...patch } : row)));
+  const clean = (value: string) => value.trim().replace(',', '.');
+  const missingPrice = (row: Row) =>
+    priced && row.lineId === null && !row.free && clean(row.price) === '';
+  const valid =
+    rows.length > 0 &&
+    rows.every(
+      (row) =>
+        isQty(clean(row.qty)) &&
+        (clean(row.price) === '' || PRICE.test(clean(row.price))) &&
+        !missingPrice(row),
+    );
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    if (!valid) return;
+    const body: ReceiptRevise = {
+      reason: reason.trim() === '' ? null : reason.trim(),
+      lines: [
+        ...rows.map((row) => {
+          const price = clean(row.price);
+          return {
+            lineId: row.lineId,
+            productUnitId: row.productUnitId,
+            enteredQty: clean(row.qty),
+            ...(withPrice && !row.free && price !== '' && price !== clean(row.initialPrice)
+              ? { unitPrice: price }
+              : {}),
+          };
+        }),
+        // A line that did not arrive is kept as it is.
+        ...empty.map((line) => ({
+          lineId: line.id,
+          productUnitId: line.productUnitId,
+          enteredQty: line.enteredQty,
+        })),
+      ],
+    };
+    void action.run(async () => {
+      await reviseReceipt.mutateAsync({ id: detail.id, key, body });
+      toast.success(t('inventory.revision.saved'));
+      onClose();
+    });
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent size="xl" closeLabel={t('common.close')}>
+        <DialogHeader>
+          <DialogTitle>{t('inventory.revision.title')}</DialogTitle>
+          <DialogDescription>{t('inventory.revision.receiptHint')}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={save} className="flex min-w-0 flex-col gap-4">
+          <div className="max-h-[50vh] overflow-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('inventory.product')}</TableHead>
+                  <TableHead className="text-right">{t('inventory.qty')}</TableHead>
+                  {withPrice ? (
+                    <TableHead className="text-right">
+                      {t('inventory.revision.receiptPrice')}
+                    </TableHead>
+                  ) : null}
+                  <TableHead className="w-0" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row.key}>
+                    <TableCell>
+                      <div className="font-medium">{row.productName}</div>
+                      <div className="font-mono text-[0.75rem] text-muted-foreground">
+                        {row.productSku}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <span className="flex items-center justify-end gap-1.5">
+                        <Input
+                          aria-label={t('inventory.revision.qtyOf', { product: row.productName })}
+                          inputMode="decimal"
+                          className="w-24 text-right"
+                          value={row.qty}
+                          onChange={(event) => change(row.key, { qty: event.target.value })}
+                        />
+                        <span className="text-muted-foreground">{row.unitName}</span>
+                      </span>
+                    </TableCell>
+                    {withPrice ? (
+                      <TableCell className="text-right">
+                        {row.free ? (
+                          <span className="text-muted-foreground">
+                            {t('inventory.revision.free')}
+                          </span>
+                        ) : (
+                          <Input
+                            aria-label={t('inventory.revision.priceOf', {
+                              product: row.productName,
+                            })}
+                            aria-invalid={missingPrice(row) || undefined}
+                            inputMode="decimal"
+                            className="ml-auto w-28 text-right"
+                            value={row.price}
+                            onChange={(event) => change(row.key, { price: event.target.value })}
+                          />
+                        )}
+                      </TableCell>
+                    ) : null}
+                    <TableCell>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label={t('inventory.revision.remove', { product: row.productName })}
+                        onClick={() => setRows((all) => all.filter((one) => one.key !== row.key))}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {adding ? (
+            <ProductSearch
+              autoFocus
+              className="max-w-md"
+              onPick={(product) => {
+                setRows((all) => [
+                  ...all,
+                  {
+                    key: randomUuid(),
+                    lineId: null,
+                    productUnitId: product.baseUnit.id,
+                    productName: product.name,
+                    productSku: product.sku,
+                    unitName: product.baseUnit.uomName,
+                    qty: '1',
+                    price: '',
+                    initialPrice: '',
+                    free: false,
+                  },
+                ]);
+                setAdding(false);
+              }}
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              className="self-start"
+              onClick={() => setAdding(true)}
+            >
+              <Plus />
+              {t('inventory.revision.add')}
+            </Button>
+          )}
+          {rows.length === 0 ? (
+            <p className="text-sm text-danger">{t('inventory.revision.noLines')}</p>
+          ) : null}
+          {rows.some(missingPrice) ? (
+            <p className="text-sm text-danger">{t('inventory.revision.priceNeeded')}</p>
+          ) : null}
+          <FormField label={t('inventory.revision.reason')} htmlFor="receipt-revision-reason">
+            <Input
+              id="receipt-revision-reason"
+              value={reason}
+              maxLength={500}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </FormField>
+          <ProblemAlert problem={action.problem} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              disabled={!valid || reviseReceipt.isPending}
+              pending={reviseReceipt.isPending}
+            >
+              {t('inventory.revision.save')}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

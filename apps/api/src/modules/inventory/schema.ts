@@ -434,6 +434,9 @@ export const goodsReceiptLines = pgTable(
     checkedAt: timestamp('checked_at', { withTimezone: true }),
     /** The keeper's note on a difference between the expected and the arrived quantity (ADR-0118 #5). */
     note: text('note'),
+    /** Set when an edit of the posted receipt replaced this line (ADR-0336): kept as history only. */
+    supersededAt: timestamp('superseded_at', { withTimezone: true }),
+    supersededBy: userRef('superseded_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1257,6 +1260,27 @@ export const goodsIssueRevisions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [unique('goods_issue_revisions_key').on(t.issueId, t.revision)],
+);
+
+/**
+ * The edits of a posted goods receipt (ADR-0336, owner 2026-12-11 «тухайн баримт доторхи түүх
+ * дотроо хэн яаж зассан нь харагддаг байна»): who changed what and when, one row per save.
+ */
+export const goodsReceiptRevisions = pgTable(
+  'goods_receipt_revisions',
+  {
+    id: id(),
+    receiptId: ref('receipt_id')
+      .notNull()
+      .references(() => goodsReceipts.id),
+    revision: integer('revision').notNull(),
+    /** `ReceiptRevisionChange[]`: each line added, removed or changed, before and after. */
+    changes: jsonValue('changes').notNull(),
+    reason: text('reason'),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('goods_receipt_revisions_key').on(t.receiptId, t.revision)],
 );
 
 /**

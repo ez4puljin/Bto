@@ -15,7 +15,7 @@ import {
 } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate, businessMonthStart, businessYear, isIsoDate } from '@tugeel/shared/time';
-import { and, desc, eq, gte, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -44,6 +44,7 @@ import {
   goodsIssues,
   issueExpenseTypes,
   bins,
+  goodsReceiptLines,
   goodsReceipts,
   reconciliationRuns,
   stockCountLines,
@@ -501,9 +502,10 @@ export class StockPostingService implements OnModuleInit {
             const out = takeFifo(
               own,
               qty,
-              // A transfer's leg out of TRANSIT takes its own line's layers first (ADR-0035 #4).
-              movement.docType === 'TR'
-                ? { docType: 'TR', docLineId: movement.docLineId }
+              // A transfer's leg out of TRANSIT takes its own line's layers first (ADR-0035 #4), a
+              // receipt line replaced by an edit its own (ADR-0336).
+              movement.docType === 'TR' || movement.movementType === 'RECEIPT_REVERSAL'
+                ? { docType: movement.docType, docLineId: movement.docLineId }
                 : undefined,
             );
             const pieces: Piece[] = [];
@@ -1304,18 +1306,21 @@ export class StockPostingService implements OnModuleInit {
   /**
    * The value of the receipts that are confirmed and not yet priced, as their stock went in
    * (ADR-0233): the stock's value holds it, the books' INVENTORY account not before the pricing.
+   * A line an edit replaced is not waiting (ADR-0336): the edit booked what its goods were worth.
    */
   async unpricedReceiptValue(executor: Db | Tx = this.db): Promise<Decimal> {
     const rows = await executor
       .select({ qtyBase: stockLedger.qtyBase, unitCost: stockLedger.unitCost })
       .from(stockLedger)
       .innerJoin(goodsReceipts, eq(goodsReceipts.id, stockLedger.docId))
+      .innerJoin(goodsReceiptLines, eq(goodsReceiptLines.id, stockLedger.docLineId))
       .where(
         and(
           eq(stockLedger.docType, 'GR'),
           eq(stockLedger.movementType, 'RECEIPT'),
           eq(goodsReceipts.status, 'POSTED'),
           eq(goodsReceipts.costingVersion, 0),
+          isNull(goodsReceiptLines.supersededAt),
         ),
       );
     return rows.reduce((sum, row) => sum.plus(valueOf(row.qtyBase, row.unitCost)), ZERO);
@@ -2244,6 +2249,14 @@ export class StockPostingService implements OnModuleInit {
   private async finishDoc(tx: Tx, doc: PostingDoc, values: DocStamp): Promise<void> {
     if (doc.docType === 'TR') {
       await this.finishTransfer(tx, doc, values);
+      return;
+    }
+    if (doc.partial && doc.docType === 'GR') {
+      // An edit of a posted receipt (ADR-0336): its number, dates and status stay.
+      await tx
+        .update(goodsReceipts)
+        .set({ updatedAt: values.postedAt })
+        .where(eq(goodsReceipts.id, doc.docId));
       return;
     }
     if (doc.partial && doc.docType === 'GI') {

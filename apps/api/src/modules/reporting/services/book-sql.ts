@@ -7,6 +7,7 @@ import { type SQL, sql } from 'drizzle-orm';
  */
 export const WAREHOUSE_MOVEMENTS = [
   'RECEIPT',
+  'RECEIPT_REVERSAL',
   'DELIVERY_ISSUE',
   'POS_SALE',
   'GOODS_ISSUE',

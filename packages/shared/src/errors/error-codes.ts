@@ -124,6 +124,8 @@ export const ErrorCode = {
   RECEIPT_NOTE_AMOUNT_MISMATCH: 'RECEIPT_NOTE_AMOUNT_MISMATCH',
   // no goods come in for an INACTIVE product (owner 2026-11-30, ADR-0258 #5)
   RECEIPT_PRODUCT_INACTIVE: 'RECEIPT_PRODUCT_INACTIVE',
+  /** ADR-0336: a receipt line an expiry record names is not edited. */
+  RECEIPT_LINE_EXPIRY: 'RECEIPT_LINE_EXPIRY',
   // goods issues sent by the accountant and confirmed per warehouse (ADR-0117)
   ISSUE_LINES_UNCHECKED: 'ISSUE_LINES_UNCHECKED',
   ISSUE_WAREHOUSE_CONFIRMED: 'ISSUE_WAREHOUSE_CONFIRMED',
