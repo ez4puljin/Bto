@@ -1042,6 +1042,67 @@ describe('the delivery note header', () => {
       screen.getByRole('menuitem', { name: mn.inventory.receipt.print.warehouse }),
     ).toHaveAttribute('href', '/inventory/receipts/5/print/warehouse');
   });
+  it('edits a posted receipt in place and shows who changed what (ADR-0336)', async () => {
+    const revision = mn.inventory.revision;
+    const seen: Request[] = [];
+    const edited: Detail = {
+      ...POSTED,
+      lines: [{ ...BOX_LINE, id: 9, enteredQty: '1', qtyBase: '24' }],
+      revisions: [
+        {
+          revision: 1,
+          createdAt: '2026-12-11T03:00:00Z',
+          createdByName: 'Нярав Дорж',
+          reason: 'Тоо буруу',
+          changes: [
+            {
+              kind: 'CHANGED',
+              productSku: COLA.sku,
+              productName: COLA.name,
+              unitName: 'хайрцаг',
+              warehouseName: WH1.name,
+              warehouseNameBefore: null,
+              qtyBefore: '2 хайрцаг',
+              qtyAfter: '1 хайрцаг',
+              priceBefore: null,
+              priceAfter: null,
+            },
+          ],
+        },
+      ],
+    };
+    let current: Detail = POSTED;
+    renderApp(
+      '/inventory/receipts/5',
+      signedIn(WAREHOUSE_ME, {
+        ...editorRoutes,
+        'GET /api/v1/receipts/5': () => json(current),
+        'POST /api/v1/receipts/5/revise': (request) => {
+          seen.push(request.clone());
+          current = edited;
+          return json(edited);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: revision.edit }));
+    const dialog = within(await screen.findByRole('dialog', { name: revision.title }));
+    // A keeper sees no prices.
+    expect(dialog.queryByLabelText(revision.priceOf.replace('{{product}}', COLA.name))).toBeNull();
+    const qty = dialog.getByLabelText(revision.qtyOf.replace('{{product}}', COLA.name));
+    await user.clear(qty);
+    await user.type(qty, '1');
+    await user.type(dialog.getByLabelText(revision.reason), 'Тоо буруу');
+    await user.click(dialog.getByRole('button', { name: revision.save }));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(await seen[0]?.json()).toEqual({
+      reason: 'Тоо буруу',
+      lines: [{ lineId: BOX_LINE.id, productUnitId: BOX_LINE.productUnitId, enteredQty: '1' }],
+    });
+    const history = within(await screen.findByRole('region', { name: revision.historyTitle }));
+    expect(history.getByText(/Нярав Дорж/)).toBeInTheDocument();
+    expect(history.getByText(/2 хайрцаг → 1 хайрцаг/)).toBeInTheDocument();
+  });
 });
 
 describe('delivery-note prices (ADR-0078, ADR-0099)', () => {

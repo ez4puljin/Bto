@@ -31,6 +31,7 @@ export type MovementDocType = NonNullable<
 export type LocationRequest = Schemas['ProductLocationRequest'];
 export type IssueRevise = Schemas['IssueReviseRequest'];
 export type IssueRevision = Schemas['IssueRevision'];
+export type ReceiptRevise = Schemas['ReceiptReviseRequest'];
 export type ReceiptSummary = Schemas['ReceiptSummary'];
 export type ReceiptDetail = Schemas['ReceiptDetail'];
 export type ReceiptLine = Schemas['ReceiptLine'] & {
@@ -670,6 +671,17 @@ export function useInventoryMutations() {
     cancelReceipt: useMutation({
       mutationFn: async (id: number) =>
         unwrap(await api.POST('/api/v1/receipts/{id}/cancel', { params: { path: { id } } })),
+      onSuccess: receiptsChanged,
+    }),
+    // ADR-0336: a posted receipt edited in place, with a line in its history.
+    reviseReceipt: useMutation({
+      mutationFn: async ({ id, key, body }: { id: number; key: string; body: ReceiptRevise }) =>
+        unwrap(
+          await api.POST('/api/v1/receipts/{id}/revise', {
+            params: { path: { id }, header: idempotencyKey(key) },
+            body,
+          }),
+        ),
       onSuccess: receiptsChanged,
     }),
     costReceipt: useMutation({

@@ -25,6 +25,9 @@ import { QTY, trimmed } from './bins.dto';
 
 const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
 import { ISO_DATE } from './receipts.dto';
+import { IssueRevisionChangeDto, IssueRevisionDto } from './revisions.dto';
+
+export { IssueRevisionChangeDto, IssueRevisionDto };
 
 @ApiSchema({ name: 'IssueExpenseType' })
 export class IssueExpenseTypeDto {
@@ -134,32 +137,6 @@ export class IssueConfirmationDto {
   @ApiProperty({ type: String, format: 'date-time' }) confirmedAt: string;
   @ApiProperty({ description: 'A correction’s warehouse whose lines equal the parent’s' })
   unchanged: boolean;
-}
-
-@ApiSchema({ name: 'IssueRevisionChange' })
-export class IssueRevisionChangeDto {
-  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED'] }) kind: 'ADDED' | 'REMOVED' | 'CHANGED';
-  @ApiProperty() productSku: string;
-  @ApiProperty() productName: string;
-  @ApiProperty() unitName: string;
-  @ApiProperty() warehouseName: string;
-  @ApiProperty({ type: String, nullable: true, description: 'Set when the line moved' })
-  warehouseNameBefore: string | null;
-  @ApiProperty({ type: String, nullable: true, example: '4 ш' }) qtyBefore: string | null;
-  @ApiProperty({ type: String, nullable: true, example: '3 ш' }) qtyAfter: string | null;
-  @ApiProperty({ type: String, nullable: true, description: 'A supplier return’s price' })
-  priceBefore: string | null;
-  @ApiProperty({ type: String, nullable: true }) priceAfter: string | null;
-}
-
-/** One saved edit of a posted issue (ADR-0335). */
-@ApiSchema({ name: 'IssueRevision' })
-export class IssueRevisionDto {
-  @ApiProperty() revision: number;
-  @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
-  @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
-  @ApiProperty({ type: String, nullable: true }) reason: string | null;
-  @ApiProperty({ type: [IssueRevisionChangeDto] }) changes: IssueRevisionChangeDto[];
 }
 
 @ApiSchema({ name: 'IssueDetail' })

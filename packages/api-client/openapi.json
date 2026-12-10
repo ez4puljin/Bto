@@ -10321,6 +10321,71 @@
         ]
       }
     },
+    "/api/v1/receipts/{id}/revise": {
+      "post": {
+        "operationId": "Receipts_revise",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptReviseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0336: the whole new content of a POSTED receipt, saved in place under its number with a\nline in its «Засварын түүх». Prices are cost data: only a cost holder sends them.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/receipts/{id}/confirmations/{warehouseId}": {
       "delete": {
         "operationId": "Receipts_withdraw",
@@ -74349,6 +74414,13 @@
             "nullable": true,
             "format": "date-time"
           },
+          "revisions": {
+            "description": "The edits of the posted receipt",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueRevision"
+            }
+          },
           "discounts": {
             "description": "Cost holders only",
             "type": "array",
@@ -74402,7 +74474,8 @@
           "originRef",
           "confirmations",
           "costedBy",
-          "costedAt"
+          "costedAt",
+          "revisions"
         ]
       },
       "ReceiptLineRequest": {
@@ -74627,6 +74700,60 @@
         },
         "required": [
           "discounts"
+        ]
+      },
+      "ReceiptReviseLine": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "The live line kept or changed"
+          },
+          "productUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "enteredQty": {
+            "type": "string",
+            "example": "3"
+          },
+          "unitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The note’s price per entered unit, VAT included (cost holders); absent keeps it"
+          },
+          "freeGoods": {
+            "type": "boolean",
+            "description": "Free goods (бонус); absent keeps the line’s"
+          }
+        },
+        "required": [
+          "productUnitId",
+          "enteredQty"
+        ]
+      },
+      "ReceiptReviseRequest": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptReviseLine"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why it was edited"
+          }
+        },
+        "required": [
+          "lines"
         ]
       },
       "ReceiptCostingLine": {
@@ -76476,6 +76603,7 @@
             "type": "string",
             "enum": [
               "RECEIPT",
+              "RECEIPT_REVERSAL",
               "PUTAWAY_OUT",
               "PUTAWAY_IN",
               "BIN_MOVE_OUT",
@@ -135820,6 +135948,7 @@
           "RECEIPT_WAREHOUSE_CONFIRMED",
           "RECEIPT_NOTE_AMOUNT_MISMATCH",
           "RECEIPT_PRODUCT_INACTIVE",
+          "RECEIPT_LINE_EXPIRY",
           "ISSUE_LINES_UNCHECKED",
           "ISSUE_WAREHOUSE_CONFIRMED",
           "ISSUE_PARTLY_POSTED",

@@ -11,6 +11,7 @@ import { STORE_SEED_TABLES } from '../../src/db/store-seed/manifest';
 import { FIN_DB, type FinDb, reconcileBooks } from '../../src/finance-core';
 import { FinBooks } from '../../src/modules/finance/services/fin-books';
 import { FinPosting } from '../../src/modules/finance/services/fin-posting';
+import { ReceiptsService } from '../../src/modules/inventory/services/receipts.service';
 import { connectAs, createHttpApp } from '../harness/apps';
 import { idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { financeApi, type InvoiceJson, salesFlow } from '../harness/finance';
@@ -490,6 +491,156 @@ describe('finance stock and cost', () => {
     const sold = Number.parseFloat(lines['610101'] ?? '0');
     expect(sold).not.toBe(0);
     expect(stock + sold).toBeCloseTo(30000, 2);
+  });
+
+  it('edits a posted receipt in place, priced or not, and keeps the books at the stock (ADR-0336)', async () => {
+    const pcs = unitOf(flour, 'PCS').id;
+    const receive = async (qty: string, amount: string) => {
+      const draft = (
+        await http()
+          .post('/api/v1/receipts')
+          .set(bearer(admin))
+          .set(idempotency())
+          .send({
+            supplierId: supplier,
+            supplierDocDate: today,
+            lines: [{ productUnitId: pcs, enteredQty: qty, docAmount: amount }],
+          })
+          .expect(201)
+      ).body as { id: number };
+      await postReceipt(app, admin, draft.id);
+      return draft.id;
+    };
+    type Detail = {
+      number: string;
+      costingVersion: number;
+      noteTotalQty: string;
+      noteTotalAmount: string;
+      lines: { id: number; enteredQty: string; docAmount: string | null }[];
+      revisions: {
+        revision: number;
+        createdByName: string | null;
+        reason: string | null;
+        changes: { kind: string; qtyBefore: string | null; qtyAfter: string | null }[];
+      }[];
+    };
+    const revise = (id: number, body: Record<string, unknown>, token = admin, status = 200) =>
+      http()
+        .post(`/api/v1/receipts/${id}/revise`)
+        .set(bearer(token))
+        .set(idempotency())
+        .send(body)
+        .expect(status);
+    /** What a receipt owes in the books: its bill and every re-costing's difference. */
+    const owed = async (id: number) =>
+      (
+        await sql.query<{ amount: string }>(
+          `SELECT coalesce(sum(l.credit) - sum(l.debit), 0)::text AS amount
+             FROM fin.documents d
+             JOIN fin.journal_entries e ON e.company_id = d.company_id AND e.document_id = d.id
+             JOIN fin.journal_lines l ON l.company_id = e.company_id AND l.entry_id = e.id
+             JOIN fin.accounts a ON a.company_id = l.company_id AND a.id = l.account_id
+            WHERE a.code = '310101' AND ((d.source_doc_type = 'GOODS_RECEIPT' AND d.source_doc_id = $1)
+               OR (d.source_doc_type = 'RECEIPT_RECOST' AND d.source_doc_id LIKE $2))`,
+          [String(id), `${id}:%`],
+        )
+      ).rows[0]?.amount;
+    const inventoryMatches = async () => {
+      const books = Number.parseFloat((await balance('140101')) ?? '0');
+      const stock = Number.parseFloat((await stockValue()) ?? '0');
+      expect(Math.abs(books - stock)).toBeLessThan(0.1);
+    };
+
+    // A priced receipt: 10 pieces for 10,000, priced as typed.
+    const priced = await receive('10', '10000');
+    await costReceiptAsTyped(app, admin, priced);
+    const [first] = (await app.get(ReceiptsService).get(priced)).lines;
+    const before = (
+      await sql.query<{ on_hand: string }>(
+        'SELECT on_hand::text FROM warehouse_stock WHERE product_id = $1',
+        [flour.id],
+      )
+    ).rows[0]?.on_hand;
+    // Most of the flour leaves before the count is corrected: only a few pieces are still there.
+    await issue(
+      'INTERNAL_USE',
+      { kind: 'OTHER', name: 'Оффис ФС засвар' },
+      String(Number.parseFloat(before ?? '0') - 4),
+    );
+    // A draft is changed by hand, not edited: 409.
+    const draft = (
+      await http()
+        .post('/api/v1/receipts')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({ supplierId: supplier, lines: [{ productUnitId: pcs, enteredQty: '1' }] })
+        .expect(201)
+    ).body as { id: number };
+    await revise(draft.id, { lines: [{ productUnitId: pcs, enteredQty: '2' }] }, admin, 409);
+    // The count was 6, at 1,100 a piece: the same number, the payable and the note follow.
+    const edited = (
+      await revise(priced, {
+        reason: 'Тоо буруу',
+        lines: [{ lineId: first?.id, productUnitId: pcs, enteredQty: '6', unitPrice: '1100' }],
+      })
+    ).body as Detail;
+    expect(edited.costingVersion).toBe(2);
+    expect(edited.lines).toHaveLength(1);
+    expect(edited.lines[0]?.enteredQty).toBe('6');
+    expect(edited.lines[0]?.id).not.toBe(first?.id);
+    expect(edited.noteTotalQty).toBe('6');
+    expect(edited.noteTotalAmount).toBe('6600.00');
+    expect(edited.revisions).toHaveLength(1);
+    expect(edited.revisions[0]?.reason).toBe('Тоо буруу');
+    expect(edited.revisions[0]?.changes).toEqual([
+      expect.objectContaining({ kind: 'CHANGED', qtyBefore: expect.stringContaining('10') }),
+    ]);
+    expect(edited.revisions[0]?.changes[0]?.qtyAfter).toContain('6');
+    expect(await owed(priced)).toBe('6600.00');
+    const moves = (
+      await sql.query<{ type: string; qty: string }>(
+        `SELECT movement_type AS type, sum(qty_base)::text AS qty FROM stock_ledger
+          WHERE doc_type = 'GR' AND doc_id = $1 GROUP BY movement_type ORDER BY movement_type`,
+        [priced],
+      )
+    ).rows;
+    expect(moves).toEqual([
+      { type: 'RECEIPT', qty: '16.000' },
+      { type: 'RECEIPT_REVERSAL', qty: '-10.000' },
+    ]);
+    await inventoryMatches();
+    // Saving the same content again changes nothing.
+    const again = (
+      await revise(priced, {
+        lines: [{ lineId: edited.lines[0]?.id, productUnitId: pcs, enteredQty: '6' }],
+      })
+    ).body as Detail;
+    expect(again.revisions).toHaveLength(1);
+    // Prices are cost data: a keeper without the cost right cannot send one.
+    const keeper = (await login(app, await seedUser(app, { roles: ['WAREHOUSE'] }))).accessToken;
+    await revise(
+      priced,
+      {
+        lines: [
+          { lineId: edited.lines[0]?.id, productUnitId: pcs, enteredQty: '5', unitPrice: '1' },
+        ],
+      },
+      keeper,
+      403,
+    );
+
+    // A receipt not priced yet: the count changes, the price check takes the new count.
+    const pending = await receive('8', '8000');
+    const [line] = (await app.get(ReceiptsService).get(pending)).lines;
+    const changed = (
+      await revise(pending, { lines: [{ lineId: line?.id, productUnitId: pcs, enteredQty: '5' }] })
+    ).body as Detail;
+    expect(changed.costingVersion).toBe(0);
+    expect(changed.lines[0]?.docAmount).toBe('5000.00');
+    expect(changed.noteTotalAmount).toBe('5000.00');
+    await costReceiptAsTyped(app, admin, pending);
+    expect(await owed(pending)).toBe('5000.00');
+    await inventoryMatches();
   });
 
   it('keeps the inventory account at the stock’s value', async () => {

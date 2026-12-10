@@ -75,6 +75,8 @@ import {
   useReceiptCosting,
   useReceiptCounterAccounts,
 } from './api';
+import { RevisionHistory } from './issue-revision';
+import { ReceiptRevisionButton } from './receipt-revision';
 import { BELOW_LAPTOP, BELOW_TILL_PC, type CostEntry, modalOpen, parseMoney } from './helpers';
 import { PriceCells, ReceiptTotals } from './receipt-costing';
 import { ReceiptDiscountsCard } from './receipt-discounts';
@@ -808,6 +810,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
           }}
         />
       ) : null}
+      <RevisionHistory revisions={detail.revisions} />
       <StickyActions
         summary={
           <LinesSummary
@@ -817,6 +820,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
         }
       >
         <PrintLinks id={detail.id} />
+        <ReceiptRevisionButton detail={detail} />
         {changeable ? (
           <>
             <Button

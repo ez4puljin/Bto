@@ -1886,6 +1886,7 @@ export class GoodsIssuesService implements OnModuleInit {
           eq(goodsReceipts.status, 'POSTED'),
           inArray(goodsReceiptLines.productId, [...productIds]),
           eq(goodsReceiptLines.freeGoods, false),
+          isNull(goodsReceiptLines.supersededAt),
           sql`${goodsReceiptLines.docAmount} IS NOT NULL`,
           sql`${goodsReceiptLines.qtyBase} > 0`,
         ),

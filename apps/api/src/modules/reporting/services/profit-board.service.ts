@@ -809,14 +809,15 @@ export class ProfitBoardService {
                          WHERE v.doc_type = 'GR' AND v.doc_id = pl.receipt_id AND v.doc_line_id = pl.id
                          ORDER BY v.version DESC LIMIT 1) s ON true
                      WHERE pl.receipt_id = l.receipt_id AND pl.product_id = l.product_id
-                       AND NOT pl.free_goods AND s.qty_base > 0
+                       AND NOT pl.free_goods AND s.qty_base > 0 AND pl.superseded_at IS NULL
                      ORDER BY pl.id LIMIT 1) AS priced,
                    (SELECT v.avg_before FROM public.stock_valuation_adjustments v
                      WHERE v.doc_type = 'GR' AND v.doc_id = l.receipt_id AND v.doc_line_id = l.id
                      ORDER BY v.version DESC LIMIT 1) AS average
               FROM public.goods_receipt_lines l
               JOIN public.goods_receipts r ON r.id = l.receipt_id
-             WHERE r.status = 'POSTED' AND l.free_goods AND ${between('r.effective_date', range)}
+             WHERE r.status = 'POSTED' AND l.free_goods AND l.superseded_at IS NULL
+               AND ${between('r.effective_date', range)}
                AND ${branchId === null ? sql`TRUE` : sql`l.warehouse_id IN (SELECT w.id FROM public.warehouses w WHERE w.branch_id = ${branchId})`})
           SELECT count(*) AS lines, coalesce(sum(qty_base), 0) AS qty,
                  coalesce(sum(round(qty_base * coalesce(priced, average), 2)), 0) AS value,

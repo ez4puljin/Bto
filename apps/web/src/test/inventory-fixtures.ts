@@ -114,6 +114,7 @@ export const DRAFT: Schemas['ReceiptDetail'] = {
   confirmations: [],
   costedBy: null,
   costedAt: null,
+  revisions: [],
 };
 export const BOX_LINE: Schemas['ReceiptLine'] = {
   id: 1,

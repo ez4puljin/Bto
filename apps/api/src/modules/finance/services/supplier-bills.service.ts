@@ -10,6 +10,7 @@ import { type Actor, OrgService } from '../../identity';
 import {
   type PurchaseBooks,
   type ReceiptBookFacts,
+  type ReceiptRevisionBookFacts,
   type ReceiptBookTotals,
   StockPostingService,
   type SupplierReturnFacts,
@@ -183,6 +184,24 @@ export class SupplierBillsService implements PurchaseBooks {
         ...(taken === null ? [] : [taken]),
         signed('PURCHASE_DISCOUNT', income.negated()),
       ],
+    });
+  }
+
+  /**
+   * An edit of a posted receipt (ADR-0336): the replaced lines' book value less what their goods
+   * took out of the stock again moves between the stock and the cost of goods, on the receipt's
+   * date (today when its month is closed), `RECEIPT_RECOST/<receipt>:e<edit>`.
+   */
+  async receiptRevisedInTx(tx: Tx, actor: Actor, facts: ReceiptRevisionBookFacts): Promise<void> {
+    if (facts.gap.isZero()) return;
+    await this.post(tx, actor, facts.supplierId, {
+      docType: FIN_DOC_TYPES.RECEIPT_RECOST.docType,
+      docId: `${facts.receiptId}:e${facts.revision}`,
+      docNo: `${facts.number}/e${facts.revision}`,
+      documentType: FIN_DOC_TYPES.RECEIPT_RECOST.code,
+      date: facts.date,
+      warehouseIds: facts.warehouseIds,
+      lines: [signed('INVENTORY', facts.gap), signed('COGS', facts.gap.negated())],
     });
   }
 

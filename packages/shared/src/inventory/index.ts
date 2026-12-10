@@ -168,6 +168,11 @@ export function binCodeRange(range: BinCodeRange): string[] {
  */
 export const MOVEMENT_TYPES = {
   RECEIPT: { sign: 1, legs: [1] },
+  /**
+   * An edit of a posted receipt (ADR-0336): the replaced line's goods go out again, its own cost
+   * layer first, after the line that replaces it came in; a leg per shelf they are on now.
+   */
+  RECEIPT_REVERSAL: { sign: -1, legs: [1, 2, 3, 4, 5, 6, 7, 8, 9] },
   PUTAWAY_OUT: { sign: -1, legs: [1] },
   PUTAWAY_IN: { sign: 1, legs: [2] },
   BIN_MOVE_OUT: { sign: -1, legs: [1] },

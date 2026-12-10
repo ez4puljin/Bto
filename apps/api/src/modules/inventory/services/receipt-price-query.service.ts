@@ -52,6 +52,7 @@ export class ReceiptPriceQueryService {
         FROM goods_receipt_lines l
         JOIN goods_receipts r ON r.id = l.receipt_id
         WHERE r.supplier_id = ${supplierId} AND r.status = 'POSTED' AND l.qty_base > 0
+          AND l.superseded_at IS NULL
       ) b
       WHERE b.amount IS NOT NULL AND b.qty_base > 0
       ORDER BY b.product_id, b.posted_at DESC, b.id DESC
@@ -83,7 +84,7 @@ export class ReceiptPriceQueryService {
       SELECT DISTINCT r.supplier_id, l.product_id
       FROM goods_receipt_lines l
       JOIN goods_receipts r ON r.id = l.receipt_id
-      WHERE r.status = 'POSTED' AND l.qty_base > 0
+      WHERE r.status = 'POSTED' AND l.qty_base > 0 AND l.superseded_at IS NULL
         AND (${supplierId}::bigint IS NULL OR r.supplier_id = ${supplierId}::bigint)
     `);
     return rows.map((row) => ({
