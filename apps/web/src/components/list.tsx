@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui/table';
-import { type ColumnSpec, fitColumns } from '@/lib/column-layout';
+import { type ColumnSpec, fitColumns, isMeasured, withMeasuredWidths } from '@/lib/column-layout';
 import { cn } from '@/lib/utils';
 import { DateInput } from '@/components/date-input';
 
@@ -276,10 +276,25 @@ export function ListTable(props: {
   useLayoutEffect(() => {
     setSpans(box.current?.querySelector(SPANNING_CELL) != null);
   }, [children]);
+  // What the short-value columns (codes, numbers, dates, money, status pills) need to read whole,
+  // measured from the rendered rows: a guessed width cut them on a wide PC screen while a name
+  // column beside them stood half empty (the PC review, 2026-12-11).
+  const [needs, setNeeds] = useState<readonly (number | undefined)[]>([]);
+  useLayoutEffect(() => {
+    const table = box.current?.querySelector('table');
+    if (!table) return;
+    const next = measureNeeds(table, props.columns);
+    setNeeds((previous) => (sameNeeds(previous, next) ? previous : next));
+  }, [children, props.columns, available]);
   const fit = useMemo(() => {
     if (available === null) return null;
-    return fitColumns(spans ? props.columns.map(withoutDrop) : props.columns, available);
-  }, [props.columns, available, spans]);
+    const columns = spans ? props.columns.map(withoutDrop) : props.columns;
+    const measured = fitColumns(withMeasuredWidths(columns, needs), available);
+    // A narrow window keeps the guessed widths rather than dropping or scrolling for them.
+    return measured.fits && measured.dropped.length === 0
+      ? measured
+      : fitColumns(columns, available);
+  }, [props.columns, available, spans, needs]);
   const sized = fit !== null && fit.fits;
   const dropped = fit?.dropped ?? [];
   return (
@@ -331,6 +346,59 @@ const SPANNING_CELL = ':is(td, th)[colspan]:not([colspan="1"])';
 const withoutDrop = (column: ColumnSpec): ColumnSpec =>
   column.drop === undefined ? column : { ...column, drop: undefined };
 
+/** The rows looked at for a column's width: enough for a page of a list, cheap on a long one. */
+const MEASURED_ROWS = 80;
+
+/**
+ * The width in rem each measured column's cells need (their content plus padding), from the head
+ * and the first rows; undefined for the other columns and in jsdom, which lays nothing out.
+ */
+function measureNeeds(
+  table: HTMLTableElement,
+  columns: readonly ColumnSpec[],
+): (number | undefined)[] {
+  const needs: (number | undefined)[] = columns.map(() => undefined);
+  if (typeof document.createRange !== 'function') return needs;
+  const range = document.createRange();
+  if (typeof range.getBoundingClientRect !== 'function') return needs;
+  const rem = remPx();
+  const rows = Array.from(table.rows).slice(0, MEASURED_ROWS + 1);
+  columns.forEach((column, index) => {
+    if (!isMeasured(column)) return;
+    let widest = 0;
+    let padding: number | null = null;
+    for (const row of rows) {
+      // A row with a cell spanning columns does not line up with the spec.
+      if (row.cells.length !== columns.length) continue;
+      const cell = row.cells[index];
+      if (!cell || cell.childNodes.length === 0) continue;
+      range.selectNodeContents(cell);
+      const width = range.getBoundingClientRect().width;
+      if (width === 0) continue;
+      if (padding === null) {
+        const style = getComputedStyle(cell);
+        padding = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+      }
+      widest = Math.max(widest, width);
+    }
+    // A quarter rem of slack: sub-pixel text and the 80 % zoom some screens run at.
+    if (widest > 0) needs[index] = (widest + (padding ?? 0)) / rem + 0.25;
+  });
+  return needs;
+}
+
+function sameNeeds(a: readonly (number | undefined)[], b: readonly (number | undefined)[]) {
+  return (
+    a.length === b.length &&
+    a.every((value, index) => {
+      const other = b[index];
+      return value === undefined || other === undefined
+        ? value === other
+        : Math.abs(value - other) < 0.1;
+    })
+  );
+}
+
 /**
  * The width of a box in rem, kept current as the window or the page resizes; null until measured
  * (and in jsdom, whose boxes have no size).
@@ -341,7 +409,11 @@ function useBoxWidth(ref: RefObject<HTMLElement | null>): number | null {
     const element = ref.current;
     if (!element) return;
     const measure = () => {
-      const px = element.clientWidth;
+      // A pixel short of the box: at a fractional zoom (80 %, 90 %) a table exactly as wide as its
+      // card rounds a hair wider and shows a sideways scrollbar under every list.
+      // (jsdom has no boxes: its tests set clientWidth.)
+      const box = element.getBoundingClientRect().width;
+      const px = box > 0 ? Math.floor(box) - 1 : element.clientWidth;
       const next = px > 0 ? px / remPx() : null;
       // (remPx reads the root font each time: it steps at 1600 and 1900px of window.)
       setWidth((previous) => (previous === next ? previous : next));
