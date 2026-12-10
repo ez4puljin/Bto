@@ -28,3 +28,8 @@
 - A hall without conversion settings orders nothing automatically; the admin saves them once in «Супермаркет → Хөрвүүлэлт → Тохиргоо».
 - A product without a price in the hall makes its hall's automatic order fail that hour (the run's answer names the code); the next hour tries again.
 - The seller's app does not yet mark products already ordered; the server keeps the rule. A mark needs a new staff APK.
+
+## Addendum 2026-12-11 (owner «Харьа агуулах болон Заал, Заалны архи шууд нэг дор бичиж боломжтой байхаар хий. Харьа агуулах өөрчлөгдсөн ч доод үлдэгдэл нь шинээр харьа болсон дээр хүчинтэй болно.»)
+
+6. **One form.** «Доод үлдэгдэл оруулах» on the product page edits the home's and every hall's minimum and maximum at once (`PUT /product-locations/levels`, `inventory.locations.manage`, each warehouse's scope checked, one transaction; a listed warehouse gets exactly the given levels, null clears one; an unlisted warehouse stays). An empty minimum still orders nothing.
+7. **The home's levels follow the home.** Every home change (`setHome`, the bulk home move, the products import) moves the old home's minimum and maximum onto the new home's row, over what that row held, and empties the old row's; the audit row says `carriedWithHome`. A hall's levels never move. Removing a home (no home) leaves the levels where they were.

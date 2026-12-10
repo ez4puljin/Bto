@@ -35,6 +35,7 @@ import {
   ProductLocationListDto,
   ProductLocationsQueryDto,
   SetProductHomeDto,
+  SetProductLevelsDto,
   SetProductLocationDto,
   UpdateBinDto,
 } from '../dto/bins.dto';
@@ -194,6 +195,26 @@ export class ProductLocationsController {
         ...(maxQty === undefined ? {} : { maxQty }),
       }),
     );
+  }
+
+  /** The home's and the halls' minimum and maximum of one product in one save (ADR-0330). */
+  @Put('levels')
+  @RequirePermission(LOCATIONS)
+  @ApiOkResponse({ type: ProductLocationListDto })
+  async setLevels(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: SetProductLevelsDto,
+  ): Promise<ProductLocationListDto> {
+    const rows = await this.locations.setLevels(
+      ctx,
+      body.productId,
+      body.levels.map((level) => ({
+        warehouseId: level.warehouseId,
+        minQty: decimalOrNull(level.minQty) ?? null,
+        maxQty: decimalOrNull(level.maxQty) ?? null,
+      })),
+    );
+    return { data: rows.map(toLocationDto), nextCursor: null };
   }
 
   /** Makes a wholesale warehouse the home of ticked products, or says what it would do (ADR-0051). */

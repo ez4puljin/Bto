@@ -9138,6 +9138,53 @@
         ]
       }
     },
+    "/api/v1/product-locations/levels": {
+      "put": {
+        "operationId": "ProductLocations_setLevels",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductLevelsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductLocationList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The home's and the halls' minimum and maximum of one product in one save (ADR-0330).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/product-locations/bulk/home": {
       "post": {
         "operationId": "ProductLocations_bulkHome",
@@ -72561,6 +72608,51 @@
         "required": [
           "warehouseId",
           "productId"
+        ]
+      },
+      "ProductLevelInput": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "minQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units; null clears it"
+          },
+          "maxQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units; null clears it"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "minQty",
+          "maxQty"
+        ]
+      },
+      "ProductLevelsRequest": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "levels": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductLevelInput"
+            }
+          }
+        },
+        "required": [
+          "productId",
+          "levels"
         ]
       },
       "BulkHomeRequest": {

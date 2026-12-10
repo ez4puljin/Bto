@@ -20,6 +20,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { BulkProductsDto, BulkResultDto } from '../../../common/bulk/bulk.dto';
 import { MAX_PAGE_LIMIT, PageQueryDto, queryIds } from '../../../common/pagination/page';
@@ -227,6 +228,36 @@ export class SetProductLocationDto {
   @IsOptional()
   @Matches(QTY)
   maxQty?: string | null;
+}
+
+/** One warehouse's levels in a product's levels form (ADR-0330): null clears a level. */
+@ApiSchema({ name: 'ProductLevelInput' })
+export class ProductLevelInputDto {
+  @ApiProperty() @IsInt() @Min(1) warehouseId: number;
+
+  @ApiProperty({ type: String, nullable: true, description: 'Base units; null clears it' })
+  @IsOptional()
+  @Matches(QTY)
+  minQty: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'Base units; null clears it' })
+  @IsOptional()
+  @Matches(QTY)
+  maxQty: string | null;
+}
+
+/** The home's and the halls' levels of one product in one save (ADR-0330). */
+@ApiSchema({ name: 'ProductLevelsRequest' })
+export class SetProductLevelsDto {
+  @ApiProperty() @IsInt() @Min(1) productId: number;
+
+  @ApiProperty({ type: [ProductLevelInputDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ProductLevelInputDto)
+  levels: ProductLevelInputDto[];
 }
 
 @ApiSchema({ name: 'ProductHomeRequest' })

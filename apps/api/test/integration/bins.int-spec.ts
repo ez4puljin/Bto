@@ -294,6 +294,78 @@ describe('bins and product locations', () => {
     await set(scoped, { warehouseId: wh1.id, productId: product.id, minQty: '1' }).expect(403);
   });
 
+  it('saves the home and the halls levels at once, and carries the home levels to a new home', async () => {
+    const catalog = catalogApi(app, admin);
+    const product = await catalog.product({
+      sku: '220',
+      name: 'Доод үлдэгдлийн бараа',
+      categoryId: await catalog.category('Доод үлдэгдэл'),
+      baseUomId: await catalog.uomId('PCS'),
+    });
+    await api.setHome(product.id, wh1.id);
+    const hall = await api.warehouse('HALL3', 'STORE');
+    const levels = (body: Record<string, unknown>, status = 200) =>
+      http()
+        .put('/api/v1/product-locations/levels')
+        .set(bearer(admin))
+        .send({ productId: product.id, ...body })
+        .expect(status);
+    const read = async () =>
+      (
+        (
+          await http()
+            .get('/api/v1/product-locations')
+            .query({ productId: product.id })
+            .set(bearer(admin))
+            .expect(200)
+        ).body.data as {
+          warehouseId: number;
+          isHome: boolean;
+          minQty: string | null;
+          maxQty: string | null;
+        }[]
+      ).map((row) => [row.warehouseId, row.isHome, row.minQty, row.maxQty]);
+
+    await levels({
+      levels: [
+        { warehouseId: wh1.id, minQty: '50', maxQty: '200' },
+        { warehouseId: hall.id, minQty: '5', maxQty: null },
+      ],
+    });
+    expect(await read()).toEqual([
+      [wh1.id, true, '50', '200'],
+      [hall.id, false, '5', null],
+    ]);
+    await levels(
+      {
+        levels: [
+          { warehouseId: wh1.id, minQty: '1', maxQty: null },
+          { warehouseId: wh1.id, minQty: '2', maxQty: null },
+        ],
+      },
+      422,
+    );
+    await levels({ levels: [{ warehouseId: hall.id, minQty: '9', maxQty: '3' }] }, 422);
+
+    // The home's levels move with the home; the hall keeps its own.
+    await api.setHome(product.id, wh2.id);
+    expect(await read()).toEqual([
+      [wh1.id, false, null, null],
+      [wh2.id, true, '50', '200'],
+      [hall.id, false, '5', null],
+    ]);
+    const { rows } = await sql.query<{ after: { carriedWithHome?: boolean } }>(
+      `SELECT after FROM audit_log WHERE entity = 'product_locations' AND entity_id = $1
+        ORDER BY id DESC`,
+      [String(product.id)],
+    );
+    expect(rows.some((row) => row.after?.carriedWithHome === true)).toBe(true);
+
+    // A cleared minimum orders nothing.
+    await levels({ levels: [{ warehouseId: hall.id, minQty: null, maxQty: null }] });
+    expect((await read()).find((row) => row[0] === hall.id)).toEqual([hall.id, false, null, null]);
+  });
+
   it('reads the locations of several products at once for the product list', async () => {
     const catalog = catalogApi(app, admin);
     const categoryId = await catalog.category('Жагсаалтын ангилал');
