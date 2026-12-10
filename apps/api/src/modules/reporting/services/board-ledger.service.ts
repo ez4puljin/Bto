@@ -499,7 +499,8 @@ export class BoardLedgerService {
           ? sql`TRUE`
           : sql`l.branch_id = ${branchId}`;
     const where = sql`l.company_code = ${company} AND ${between(range)}
-                      AND l.account_id = ANY(${idArray(ids)}) AND ${branch} AND ${notWaiver}`;
+                      AND l.account_id = ANY(${idArray(ids)}) AND ${branch} AND ${notWaiver}
+                      AND NOT l.corrected_pair`;
     const [rows, totals] = await Promise.all([
       rowsOf(
         this.db,
