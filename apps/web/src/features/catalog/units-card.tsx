@@ -8,6 +8,7 @@ import {
   Ellipsis,
   Pencil,
   Plus,
+  Replace,
   ScanBarcode,
   Star,
   Trash2,
@@ -48,6 +49,7 @@ import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
 import { type ProductDetail, type ProductUnit, useCatalogMutations, useUoms } from './api';
 import { BarcodeEntry, BarcodeList } from './barcode-entry';
+import { BaseUnitDialog } from './base-unit-dialog';
 import { barcodeKey } from './barcodes';
 import { FACTOR } from './product-schema';
 
@@ -87,6 +89,7 @@ export function UnitsCard({ product, canManage }: { product: ProductDetail; canM
   const deleteAction = useAction();
   const [deleting, setDeleting] = useState<BarcodeTarget | null>(null);
   const [adding, setAdding] = useState(false);
+  const [rebasing, setRebasing] = useState(false);
   const [editing, setEditing] = useState<ProductUnit | null>(null);
   const [superseding, setSuperseding] = useState<ProductUnit | null>(null);
   const [scanning, setScanning] = useState<ProductUnit | null>(null);
@@ -267,7 +270,12 @@ export function UnitsCard({ product, canManage }: { product: ProductDetail; canM
                           <Pencil />
                           {t('catalog.units.edit')}
                         </DropdownMenuItem>
-                        {unit.isBase ? null : (
+                        {unit.isBase ? (
+                          <DropdownMenuItem onSelect={() => setRebasing(true)}>
+                            <Replace />
+                            {t('catalog.units.baseChange.title')}
+                          </DropdownMenuItem>
+                        ) : (
                           <>
                             <DropdownMenuItem onSelect={() => setSuperseding(unit)}>
                               <ArrowRightLeft />
@@ -326,6 +334,16 @@ export function UnitsCard({ product, canManage }: { product: ProductDetail; canM
 
       {adding && base ? (
         <AddUnitDialog product={product} base={base} onClose={() => setAdding(false)} />
+      ) : null}
+      {rebasing && base ? (
+        <BaseUnitDialog
+          product={product}
+          base={base}
+          onClose={() => {
+            setRebasing(false);
+            refocus(`menu-${base.id}`);
+          }}
+        />
       ) : null}
       {editing ? (
         <EditUnitDialog

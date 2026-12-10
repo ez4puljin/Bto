@@ -233,6 +233,22 @@ export function useMoveSku(productId: number) {
   );
 }
 
+/** Whether documents already name the product (ADR-0319): then its base unit is the admin's to change. */
+export function useBaseUnitUse(productId: number) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.products, productId, 'base-unit'],
+    staleTime: 0,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/products/{id}/base-unit', {
+          params: { path: { id: productId } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export function useReadiness() {
   const api = useApiClient();
   return useQuery({
@@ -393,6 +409,17 @@ export function useCatalogMutations() {
           }),
         ),
       onSuccess: productChanged,
+    }),
+    changeBaseUnit: useMutation({
+      mutationFn: async ({ id, uomId }: { id: number; uomId: number }) =>
+        unwrap(
+          await api.POST('/api/v1/products/{id}/base-unit', {
+            params: { path: { id } },
+            body: { uomId },
+          }),
+        ),
+      // Stock, prices and documents are read in the new unit from now on.
+      onSuccess: () => queryClient.invalidateQueries(),
     }),
     retireUnit: useMutation({
       mutationFn: async ({ id, key }: Keyed<{ id: number }>) =>
