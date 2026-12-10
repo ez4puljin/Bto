@@ -312,6 +312,55 @@ describe('supplier returns', () => {
     await addLine(seller, made.id, unitOf(juice, 'PCS').id, '1').expect(409);
   });
 
+  it('finishes a return sent the old way, its missing prices taken at the approval', async () => {
+    const made = (
+      await http()
+        .post('/api/v1/supplier-returns')
+        .set(bearer(seller))
+        .set(idempotency())
+        .send({ supplierId })
+        .expect(201)
+    ).body as ReturnJson;
+    const added = (await addLine(seller, made.id, unitOf(juice, 'PCS').id, '3').expect(201))
+      .body as ReturnJson;
+    const line = added.lines[0];
+    if (!line) throw new Error('one line');
+    // Before ADR-0305 a line had no price, and «Зарлага» sent it (SENT, no number yet).
+    await sql.query(
+      'UPDATE goods_issue_lines SET return_unit_price = NULL, return_amount = NULL WHERE id = $1',
+      [line.id],
+    );
+    await http()
+      .post(`/api/v1/issues/${made.id}/send`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .expect(200);
+    await sql.query(
+      'UPDATE goods_issue_lines SET return_unit_price = NULL, return_amount = NULL WHERE id = $1',
+      [line.id],
+    );
+    const sent = (
+      await http().get(`/api/v1/supplier-returns/${made.id}`).set(bearer(organiser)).expect(200)
+    ).body as ReturnJson;
+    expect(sent).toMatchObject({ status: 'SENT', number: null, total: '0.00' });
+
+    // The approver still changes it and approves it; the price comes from the last receipt.
+    await http()
+      .patch(`/api/v1/supplier-returns/lines/${line.id}`)
+      .set(bearer(organiser))
+      .send({ enteredQty: '2' })
+      .expect(200);
+    const approved = (
+      await http()
+        .post(`/api/v1/supplier-returns/${made.id}/approve`)
+        .set(bearer(organiser))
+        .set(idempotency())
+        .expect(200)
+    ).body as ReturnJson;
+    expect(approved).toMatchObject({ status: 'POSTED', total: '3000.00' });
+    expect(approved.lines[0]).toMatchObject({ enteredQty: '2', unitPrice: '1500.00' });
+  });
+
   it('lets the maker cancel an own return nobody else added to', async () => {
     const made = (
       await http()

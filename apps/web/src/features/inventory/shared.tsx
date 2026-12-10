@@ -1,4 +1,4 @@
-import { Check, LoaderCircle } from 'lucide-react';
+import { ArrowRight, Check, CircleCheck, LoaderCircle } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { type ReactNode, useDeferredValue, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,7 @@ import type { Warehouse } from '@/features/identity/api';
 import { useScanGuard } from '@/lib/scan/use-wedge-scanner';
 import { cn } from '@/lib/utils';
 import { isQty, parseScanQty } from './helpers';
+import type { NextStepText } from './next-step';
 import type { ScanQty } from './scan-qty';
 
 type DocStatus =
@@ -376,5 +377,28 @@ export function ScanToolbar(props: {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Beside a document's status, in its title's meta row: «Дараагийн алхам: …» or «Дууссан: …». */
+export function NextStep({ step, className }: { step: NextStepText; className?: string }) {
+  const { t } = useTranslation();
+  const Icon = step.done ? CircleCheck : ArrowRight;
+  return (
+    <span
+      className={cn(
+        'inline-flex items-start gap-1.5 rounded-md px-2 py-0.5 text-[0.8125rem]',
+        step.done ? 'bg-success-soft text-success' : 'bg-info-soft text-info',
+        className,
+      )}
+    >
+      <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <span className="flex flex-wrap gap-x-1">
+        <span className="font-semibold">
+          {step.done ? t('inventory.nextStep.doneLabel') : t('inventory.nextStep.label')}
+        </span>
+        <span>{step.text}</span>
+      </span>
+    </span>
   );
 }

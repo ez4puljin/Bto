@@ -72,6 +72,10 @@ export function toSupplierReturnDto(row: SupplierReturnDetail): SupplierReturnDe
     postedByName: row.postedByName,
     postedAt: row.postedAt?.toISOString() ?? null,
     effectiveDate: row.effectiveDate,
+    correctsIssueId: row.correctsIssueId,
+    correctsIssueNumber: row.correctsIssueNumber,
+    correctedByIssueId: row.correctedByIssueId,
+    correctedByIssueNumber: row.correctedByIssueNumber,
     lines: row.lines.map((line) => ({
       id: line.id,
       productId: line.productId,

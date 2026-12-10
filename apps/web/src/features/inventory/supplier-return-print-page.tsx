@@ -5,6 +5,7 @@ import { useCompanyName } from '@/features/company/api';
 import { formatUbDateTime } from '@/lib/dayjs';
 import { formatMnt, formatQty } from '@/lib/money';
 import { cn } from '@/lib/utils';
+import { unnumberedTitle } from './next-step';
 import { type SupplierReturnDetail, useSupplierReturn } from './supplier-returns-api';
 
 /**
@@ -18,7 +19,7 @@ export function SupplierReturnPrintPage() {
   const id = Number.parseInt(useParams().id ?? '', 10);
   const detail = useSupplierReturn(id);
   const number = detail.data
-    ? (detail.data.number ?? t('inventory.draftNo', { id: detail.data.id }))
+    ? (detail.data.number ?? unnumberedTitle(t, detail.data.status, detail.data.id))
     : '';
   return (
     <PrintFrame
