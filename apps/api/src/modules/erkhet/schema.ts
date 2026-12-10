@@ -115,6 +115,8 @@ export interface ErkhetProductPlan {
   packRatio: string | null;
   /** «Жин», kilograms per base unit, digits as Erkhet gave them. */
   weight: string | null;
+  /** The barcodes the new product takes in place of the row's own (ADR-0318); absent: the row's. */
+  barcodes?: string[];
 }
 
 /** A row's plan: a customer's on CUSTOMER rows, a product's on PRODUCT rows (by the row's kind). */
