@@ -412,7 +412,7 @@ export class ErkhetApplyService {
     }
     if (sku === null) throw new Outcome('REFUSED');
     const barcodes = new Map<string, string>();
-    for (const code of splitBarcodes(row.erkhetBarcodes ?? '')) {
+    for (const code of plan.barcodes ?? splitBarcodes(row.erkhetBarcodes ?? '')) {
       const classified = classifyBarcode(code);
       // An unreadable code would be refused by hand too.
       if (!classified.ok) throw new Outcome('REFUSED');

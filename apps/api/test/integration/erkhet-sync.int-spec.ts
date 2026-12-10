@@ -746,7 +746,8 @@ describe('Erkhet sync check', () => {
     expect(units.rows).toEqual([
       { product: cup?.id, uom: 'PCS', factor: '1.000000', codes: '8690000000012,8690000000029' },
       { product: cup?.id, uom: 'BOX', factor: '12.000000', codes: '' },
-      { product: jar?.id, uom: 'KG', factor: '1.000000', codes: '8690000000036' },
+      // ADR-0318: a code that is not all digits is kept as a barcode of the new product.
+      { product: jar?.id, uom: 'KG', factor: '1.000000', codes: '8690000000036,A-77' },
     ]);
     // Erkhet's price from today with the chosen profile, the box counted whole.
     const terms = await sql.query<{ price: string; profile: string; whole: string | null }>(
@@ -1116,6 +1117,8 @@ describe('Erkhet sync check', () => {
         barcodes: '8690002770029',
         price: 1100,
       },
+      // ADR-0318: an old code that nothing pairs comes in under a Bto code, the old one its barcode.
+      { code: '26Q4072', name: 'Бороо саа', category: 'Ундаа', barcodes: '', price: 900 },
       // Bto's 100001 is another product with barcodes of its own: left for a person.
       { code: '100001', name: 'Өөр нэр', category: 'Ундаа', barcodes: '8690002770036', price: 300 },
     ]);
@@ -1179,6 +1182,14 @@ describe('Erkhet sync check', () => {
     expect((await sql.query(`SELECT 1 FROM products WHERE name = 'Өөр нэр'`)).rows).toHaveLength(0);
     const left = (await items({ kind: 'PRODUCT', issue: 'MISSING_IN_BTO', open: 'true' })).data;
     expect(left.map((one) => one.erkhetCode)).toEqual(['100001']);
+    const coded = await sql.query<{ sku: string; code: string }>(
+      `SELECT p.sku, b.code FROM products p
+       JOIN product_units u ON u.product_id = p.id
+       JOIN product_barcodes b ON b.product_unit_id = u.id
+       WHERE p.name = 'Бороо саа'`,
+    );
+    expect(coded.rows.map((row) => row.code)).toEqual(['26Q4072']);
+    expect(coded.rows[0]?.sku).toMatch(/^[0-9]+$/);
     expect((await sql.query(`SELECT 1 FROM customers WHERE code = '50010'`)).rows).toHaveLength(1);
     const held = await sql.query<{ category_id: string }>(
       `SELECT category_id FROM customers WHERE code = '83039'`,

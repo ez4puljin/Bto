@@ -249,6 +249,36 @@ function byCodeBarcode(
   return owners.size === 1 ? byId.get([...owners][0] ?? 0) : undefined;
 }
 
+/** The lookup keys of the barcodes more than one Erkhet item bears: they tell no item apart. */
+function repeatedBarcodes(erkhet: readonly ErkhetItemRow[]): ReadonlySet<string> {
+  const holders = new Map<string, string>();
+  const repeated = new Set<string>();
+  for (const row of erkhet) {
+    for (const code of row.barcodes) {
+      for (const key of lookupCandidates(code)) {
+        const holder = holders.get(key);
+        if (holder === undefined) holders.set(key, row.code);
+        else if (holder !== row.code) repeated.add(key);
+      }
+    }
+  }
+  return repeated;
+}
+
+/**
+ * What «Bto-д нэмэх» needs of Erkhet's list beyond the row's columns (ADR-0222); `barcodes`, when
+ * given, are the ones the new product takes in place of the row's own (ADR-0318).
+ */
+function planOf(row: ErkhetItemRow, barcodes: string[] | null) {
+  return {
+    unitCode: row.unitCode || null,
+    unitName: row.unitName || null,
+    packRatio: row.packRatio,
+    weight: row.weight,
+    ...(barcodes ? { barcodes } : {}),
+  };
+}
+
 /** Erkhet's side of a product row. */
 function sideOf(row: ErkhetItemRow) {
   return {
@@ -297,6 +327,7 @@ export function compareProducts(
   const bySku = new Map(bto.map((product) => [product.sku, product]));
   const matched = new Set<number>();
   const seen = new Set<string>();
+  const repeated = repeatedBarcodes(erkhet);
   /** Items without a barcode that their code does not settle: tried by name once all else paired. */
   const unsettled: { row: ErkhetItemRow; side: ReturnType<typeof sideOf> }[] = [];
   let agreed = 0;
@@ -331,9 +362,20 @@ export function compareProducts(
     seen.add(row.code);
     const side = sideOf(row);
     let product: BtoProduct | undefined;
-    if (row.barcodes.length > 0) {
+    // ADR-0318: an old code kept as a Bto barcode is the item's pair before any barcode, and an item
+    // with such a code is never found by a barcode another Erkhet item repeats.
+    const coded = byCodeBarcode(row, ownerOf, byId);
+    if (coded) {
+      settle(row, side, coded);
+      continue;
+    }
+    const lettered = erkhetCodeAsBarcode(row.code);
+    const barcodes = lettered
+      ? row.barcodes.filter((code) => !lookupCandidates(code).some((key) => repeated.has(key)))
+      : row.barcodes;
+    if (barcodes.length > 0) {
       const owners = new Set<number>();
-      for (const code of row.barcodes) {
+      for (const code of barcodes) {
         for (const key of lookupCandidates(code)) {
           const owner = ownerOf.get(key);
           if (owner !== undefined && byId.has(owner)) owners.add(owner);
@@ -341,16 +383,14 @@ export function compareProducts(
       }
       // Barcodes that no Bto product carries: the item's code settles it when it can (ADR-0277),
       // else the item is missing in Bto.
-      if (owners.size === 0) product = byCodeBarcode(row, ownerOf, byId) ?? byCode(row, bySku);
+      if (owners.size === 0) product = byCode(row, bySku);
       if (owners.size === 0 && !product) {
-        // What «Bto-д нэмэх» needs of Erkhet's list beyond the row's columns (ADR-0222).
-        const plan = {
-          unitCode: row.unitCode || null,
-          unitName: row.unitName || null,
-          packRatio: row.packRatio,
-          weight: row.weight,
-        };
-        items.push({ kind: 'PRODUCT', issue: 'MISSING_IN_BTO', ...side, plan });
+        items.push({
+          kind: 'PRODUCT',
+          issue: 'MISSING_IN_BTO',
+          ...side,
+          plan: planOf(row, lettered ? [...barcodes, row.code] : null),
+        });
         continue;
       }
       if (owners.size > 1) {
@@ -367,7 +407,7 @@ export function compareProducts(
       }
       if (owners.size === 1) product = byId.get([...owners][0] ?? 0);
     } else {
-      product = byCodeBarcode(row, ownerOf, byId) ?? byCode(row, bySku);
+      product = byCode(row, bySku);
       if (!product) {
         unsettled.push({ row, side });
         continue;
@@ -396,6 +436,17 @@ export function compareProducts(
       continue;
     }
     const sameCode = bySku.get(row.code);
+    // ADR-0318: an item with an old code that nothing pairs comes in with the code as its barcode,
+    // unless Bto products not paired yet bear its name: those stay for a person, never doubled.
+    if (erkhetCodeAsBarcode(row.code) && !sameCode && !byName.has(key)) {
+      items.push({
+        kind: 'PRODUCT',
+        issue: 'MISSING_IN_BTO',
+        ...side,
+        plan: planOf(row, [row.code]),
+      });
+      continue;
+    }
     items.push({
       kind: 'PRODUCT',
       issue: 'NO_BARCODE',
