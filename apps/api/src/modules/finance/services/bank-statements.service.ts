@@ -39,6 +39,7 @@ import {
 } from '../../identity';
 import { CustomersService, SuppliersService } from '../../partners';
 import { bankStatementLines, bankStatements, bankStatementSettings, invoices } from '../schema';
+import { reversalDayOfLine } from './bank-line-reversal';
 import { dateInDescription, kindOfLine, parseBankStatement } from './bank-statement-parser';
 import { type GlAccount, GlAccountsService } from './gl-accounts.service';
 import { JournalService } from './journal.service';
@@ -997,6 +998,8 @@ export class BankStatementsService {
   /**
    * Takes a line back out of the books: its document's own reversal, dated today, and the line (with
    * the fee lines of the same entry) open for editing again. Each later posting has a new source key.
+   * A line of a day the opening already holds (not after the live opening's day) is taken back on
+   * its own day, so the balances of the opening day stand as if it had never been written (ADR-0322).
    */
   async reverseLine(
     ctx: AuthContext,
@@ -1004,6 +1007,7 @@ export class BankStatementsService {
     lineId: number,
     reason: string,
   ): Promise<BankStatementDetail> {
+    const opening = await this.journal.openingDay();
     await inTransaction(this.db, async (tx) => {
       const [line] = await tx
         .select()
@@ -1018,10 +1022,14 @@ export class BankStatementsService {
           lineNo: line.lineNo,
         });
       }
+      const on = reversalDayOfLine(line.businessDate, opening);
       if (line.paymentId !== null) {
-        await this.payments.voidInTx(tx, ctx, line.paymentId, reason);
+        await this.payments.voidInTx(tx, ctx, line.paymentId, reason, on);
       } else if (line.journalEntryId !== null) {
-        await this.journal.reverseManualInTx(tx, ctx, line.journalEntryId, { description: reason });
+        await this.journal.reverseManualInTx(tx, ctx, line.journalEntryId, {
+          description: reason,
+          ...(on === undefined ? {} : { on }),
+        });
       }
       await tx
         .update(bankStatementLines)

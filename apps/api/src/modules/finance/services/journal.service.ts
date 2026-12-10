@@ -475,12 +475,26 @@ export class JournalService {
     return this.get(reversalId);
   }
 
-  /** The same inside the caller's transaction: the reversing entry's id. */
+  /** The day of the live opening, the day the books start from; null while there is none. */
+  async openingDay(): Promise<string | null> {
+    const live = await this.documents.documents(this.books.source(), {
+      company: await this.books.company(),
+      typeCodes: [FIN_DOC_TYPES.OPENING.code],
+      reversed: false,
+      limit: 1,
+    });
+    return live.rows[0]?.accountingDate ?? null;
+  }
+
+  /**
+   * The same inside the caller's transaction: the reversing entry's id. `on` dates the reversal
+   * when it is not today (a bank line of before the opening, ADR-0322).
+   */
   async reverseManualInTx(
     tx: Tx,
     ctx: AuthContext,
     entryId: number,
-    input: { description: string },
+    input: { description: string; on?: string },
   ): Promise<number> {
     const reason = checkedDescription(input.description);
     const company = await this.books.company();
@@ -497,7 +511,7 @@ export class JournalService {
         docType: original.sourceDocType ?? MANUAL_DOC_TYPE,
         docId: original.sourceDocId ?? '',
       },
-      body: { action: 'REVERSE', accountingDate: businessDate(), reason },
+      body: { action: 'REVERSE', accountingDate: input.on ?? businessDate(), reason },
     });
     const reversed = Number.parseInt(result.document?.journalEntryId ?? '0', 10);
     await this.audit.record(tx, ctx, {
