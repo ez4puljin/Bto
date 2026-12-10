@@ -307,7 +307,12 @@ describe('pos till tools', () => {
       ).code;
     const other = (
       await store.pos
-        .createTill({ edgeNodeId: store.node.id, code: 'КА', name: 'Архины касс' })
+        .createTill({
+          edgeNodeId: store.node.id,
+          code: 'КА',
+          name: 'Архины касс',
+          warehouseId: store.till.warehouseId,
+        })
         .expect(201)
     ).body as { id: number };
     await store.pos.setCashierTills(seniorUser.id, [other.id]).expect(200);
