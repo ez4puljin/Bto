@@ -31,7 +31,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatUbDateTime } from '@/lib/dayjs';
-import { formatTugrik } from '@/lib/money';
+import { formatTugrik, markupPercent } from '@/lib/money';
 import { problemFromError, unwrap } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
@@ -194,6 +194,9 @@ export function PriceReviewsPage() {
                 <TableHead className="text-right">{t('pricing.reviews.fields.purchase')}</TableHead>
               ) : null}
               <TableHead className="text-right">{t('pricing.reviews.fields.current')}</TableHead>
+              {showPurchase ? (
+                <TableHead className="text-right">{t('pricing.reviews.fields.markup')}</TableHead>
+              ) : null}
               <TableHead className="text-right">{t('pricing.reviews.fields.proposed')}</TableHead>
               <TableHead>{t('pricing.reviews.fields.actions')}</TableHead>
             </TableRow>
@@ -237,8 +240,18 @@ export function PriceReviewsPage() {
                 <TableCell className="text-right font-mono">
                   {row.currentPrice === null ? '' : formatTugrik(row.currentPrice)}
                 </TableCell>
+                {showPurchase ? (
+                  <TableCell className="text-right font-mono">
+                    <MarkupPercent cost={row.purchasePrice} price={row.currentPrice} />
+                  </TableCell>
+                ) : null}
                 <TableCell className="text-right font-mono font-semibold">
                   {row.proposedPrice === null ? '' : formatTugrik(row.proposedPrice)}
+                  {showPurchase && row.proposedPrice !== null ? (
+                    <span className="block text-xs font-normal">
+                      <MarkupPercent cost={row.purchasePrice} price={row.proposedPrice} />
+                    </span>
+                  ) : null}
                 </TableCell>
                 <TableCell className="whitespace-nowrap">
                   <div className="flex gap-1">
@@ -274,6 +287,17 @@ export function PriceReviewsPage() {
         {setting ? <SetPriceDialog row={setting} onClose={() => setSetting(null)} /> : null}
       </Dialog>
     </div>
+  );
+}
+
+/** The percent a price stands above the receipt's price; a price at or under it reads as a warning. */
+function MarkupPercent(props: { cost: string | null; price: string | null }) {
+  const percent = markupPercent(props.cost, props.price);
+  if (percent === null) return null;
+  return (
+    <span className={percent.startsWith('+') ? 'text-muted-foreground' : 'text-warning'}>
+      {percent}
+    </span>
   );
 }
 
