@@ -168,6 +168,7 @@ function toDetail(order: OrderDetail): SalesOrderDetailDto {
       qtyApproved: line.qtyApproved.toString(),
       qtyBackordered: line.qtyBackordered.toString(),
       qtyPicked: line.qtyPicked?.toString() ?? null,
+      qtyPickedBefore: line.qtyPickedBefore?.toString() ?? null,
       pickBinId: line.pickBinId,
       pickBinCode: line.pickBinCode,
       qtyDelivered: line.qtyDelivered?.toString() ?? null,

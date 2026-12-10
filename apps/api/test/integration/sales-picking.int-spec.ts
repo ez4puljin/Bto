@@ -353,6 +353,8 @@ describe('sales picking by warehouse', () => {
     order = await detail(admin, draft.id);
     expect(order.status).toBe('PICKING');
     expect(statusOf(order, whB.id)).toBe('OPEN');
+    // The count it was confirmed with stays on the line: the next pick starts from it.
+    expect(line(beer.id)).toMatchObject({ qtyPicked: null, qtyPickedBefore: '3' });
     expect(await onHand(beer.id)).toEqual([{ wh: 'PKB', bin: 'B-01-01', on_hand: '50.000' }]);
     const reserved = await sql.query<{ reserved: string }>(
       `SELECT reserved::text FROM warehouse_stock WHERE product_id = $1 AND warehouse_id = $2`,

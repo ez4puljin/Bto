@@ -40,6 +40,7 @@ interface Share {
   qtyBase: string;
   qtyApproved: string;
   qtyPicked: string | null;
+  qtyPickedBefore?: string | null;
 }
 
 /**
@@ -100,13 +101,19 @@ export default function PickingBatchScreen() {
   let missingBins = 0;
   const lines: ConfirmLine[] = open.map(({ product, share }) => {
     const typed = counts[share.lineId];
-    if (typed === undefined) uncounted += 1;
+    const before = share.qtyPickedBefore ?? null;
+    if (typed === undefined && before === null) uncounted += 1;
     const bin = shelfOf(product.productId);
     if (!bin) missingBins += 1;
-    return { lineId: share.lineId, qty: typed ?? share.qtyBase, binId: bin?.id ?? 0 };
+    return { lineId: share.lineId, qty: typed ?? before ?? share.qtyBase, binId: bin?.id ?? 0 };
   });
   const counted = products.filter((product) =>
-    product.shares.every((share) => share.qtyPicked !== null || counts[share.lineId] !== undefined),
+    product.shares.every(
+      (share) =>
+        share.qtyPicked !== null ||
+        (share.qtyPickedBefore ?? null) !== null ||
+        counts[share.lineId] !== undefined,
+    ),
   ).length;
 
   const takeBatch = async () => {
@@ -154,9 +161,14 @@ export default function PickingBatchScreen() {
         </View>
         {item.shares.map((share) => {
           const typed = counts[share.lineId];
-          const picked = typed ?? share.qtyPicked;
+          const picked = typed ?? share.qtyPicked ?? share.qtyPickedBefore;
           const state = lineCountState(
-            { id: share.lineId, qtyBase: share.qtyBase, qtyPicked: share.qtyPicked },
+            {
+              id: share.lineId,
+              qtyBase: share.qtyBase,
+              qtyPicked: share.qtyPicked,
+              qtyPickedBefore: share.qtyPickedBefore,
+            },
             counts,
           );
           const editable = canConfirm && share.qtyPicked === null;

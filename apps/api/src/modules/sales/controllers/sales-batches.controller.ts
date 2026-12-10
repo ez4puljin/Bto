@@ -45,6 +45,7 @@ function toBatch(batch: BatchDetail): SalesBatchDto {
           qtyBase: share.qtyBase.toString(),
           qtyApproved: share.qtyApproved.toString(),
           qtyPicked: qty(share.qtyPicked),
+          qtyPickedBefore: qty(share.qtyPickedBefore),
           qty: share.qty.toString(),
           freeQtyBase: qty(share.freeQtyBase),
         })),

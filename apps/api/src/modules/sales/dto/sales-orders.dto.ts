@@ -335,6 +335,14 @@ export class SalesOrderLineDto {
     description: 'Base units picked; null until picked',
   })
   qtyPicked: string | null;
+  @ApiProperty({
+    required: false,
+    type: String,
+    nullable: true,
+    description:
+      'Base units confirmed before the part was opened again: the first figure of the next pick; null when never confirmed',
+  })
+  qtyPickedBefore?: string | null;
   @ApiProperty({ type: Number, nullable: true }) pickBinId: number | null;
   @ApiProperty({ type: String, nullable: true }) pickBinCode: string | null;
   @ApiProperty({ type: String, nullable: true, description: 'Base units issued by the sale' })
