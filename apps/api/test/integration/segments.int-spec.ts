@@ -115,7 +115,8 @@ describe('segments and filtered lists', () => {
     const box = await catalog.uomId('BOX');
     cola = await catalog.product({
       name: 'Кока кола',
-      categoryId: drinks,
+      // A group holds no products of its own: the cola sits in its other subgroup.
+      categoryId: await catalog.category(`Газтай ${tag}`, drinks),
       baseUomId: pcs,
       weightKg: '0.5',
       baseBarcodes: [ean13()],

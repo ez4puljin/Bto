@@ -105,17 +105,19 @@ describe('AI views (ADR-0045)', () => {
     const catalog = catalogApi(app, admin);
     const drinks = await catalog.category('Ундаа');
     const juices = await catalog.category('Шүүс', drinks);
+    // A group holds no products of its own: what is not a juice sits in its other subgroup.
+    const soft = await catalog.category('Бусад ундаа', drinks);
     const pcs = await catalog.uomId('PCS');
     const box = await catalog.uomId('BOX');
     cola = await catalog.product({
       sku: '10',
       name: 'Кока кола',
-      categoryId: drinks,
+      categoryId: soft,
       baseUomId: pcs,
       units: [{ uomId: box, factorToBase: '24' }],
     });
     juice = await catalog.product({ sku: '11', name: 'Шүүс', categoryId: juices, baseUomId: pcs });
-    await catalog.product({ sku: '12', name: 'Ус', categoryId: drinks, baseUomId: pcs });
+    await catalog.product({ sku: '12', name: 'Ус', categoryId: soft, baseUomId: pcs });
 
     const partners = partnersApi(app, admin);
     const supplier = await partners.supplier({ name: 'МСМ ХХК', phone: '99112233' });
@@ -175,7 +177,7 @@ describe('AI views (ADR-0045)', () => {
         const item = await catalog.product({
           sku: String(sku),
           name: `Тоймлолт ${sku}`,
-          categoryId: drinks,
+          categoryId: soft,
           baseUomId: pcs,
           units: [{ uomId: box, factorToBase: '24' }],
         });
@@ -199,7 +201,7 @@ describe('AI views (ADR-0045)', () => {
       const item = await catalog.product({
         sku: String(sku),
         name: `Тоймлолт ${sku}`,
-        categoryId: drinks,
+        categoryId: soft,
         baseUomId: pcs,
         units: [{ uomId: box, factorToBase: '24' }],
       });
@@ -311,9 +313,12 @@ describe('AI views (ADR-0045)', () => {
 
   it('gives categories their path and top category', async () => {
     const rows = await rowsOf('categories', 'level = 2');
-    expect(rows).toEqual([
-      expect.objectContaining({ name: 'Шүүс', path: 'Ундаа / Шүүс', top_category_name: 'Ундаа' }),
-    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Шүүс', path: 'Ундаа / Шүүс', top_category_name: 'Ундаа' }),
+      ]),
+    );
     expect(await rowsOf('products', 'id = $1', [juice.id])).toEqual([
       expect.objectContaining({ sku: '11', category_path: 'Ундаа / Шүүс', base_unit: 'ш' }),
     ]);

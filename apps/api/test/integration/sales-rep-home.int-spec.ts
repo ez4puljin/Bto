@@ -106,6 +106,8 @@ describe('sales rep home (Bto300 shop window)', () => {
     const box = await catalog.uomId('BOX');
     drinks = await catalog.category('Төлөөлөгчийн ундаа');
     const soda = await catalog.category('Төлөөлөгчийн газтай ундаа', drinks);
+    // A group holds no products of its own: the water sits in its other subgroup.
+    const still = await catalog.category('Төлөөлөгчийн газгүй ундаа', drinks);
     food = await catalog.category('Төлөөлөгчийн хүнс');
     const make = async (
       sku: string,
@@ -158,7 +160,7 @@ describe('sales rep home (Bto300 shop window)', () => {
       return product;
     };
     cola = await make('9751', 'Төлөөлөгч кола', soda, { qty: '40', box: true });
-    water = await make('9752', 'Төлөөлөгч ус', drinks, {});
+    water = await make('9752', 'Төлөөлөгч ус', still, {});
     bread = await make('9753', 'Төлөөлөгч талх', food, { qty: '30' });
     homeless = await make('9754', 'Төлөөлөгч гэргүй', food, { home: false, qty: '5' });
     // Their own category, so the counts and sections above stay as they are.

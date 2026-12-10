@@ -70,6 +70,8 @@ describe('product export', () => {
     const catalog = catalogApi(app, admin);
     drinks = await catalog.category('Ундаа');
     const water = await catalog.category('Ус', drinks);
+    // A group holds no products of its own: the cola sits in its other subgroup.
+    const fizzy = await catalog.category('Газтай', drinks);
     const food = await catalog.category('Хүнс');
     const uoms = (await http().get('/api/v1/uoms').set(bearer(admin)).expect(200)).body as {
       data: { id: number; code: string | null; name: string }[];
@@ -84,7 +86,7 @@ describe('product export', () => {
     cola = await catalog.product({
       sku: '501',
       name: 'Кока кола',
-      categoryId: drinks,
+      categoryId: fizzy,
       baseUomId: uom('PCS').id,
       weightKg: '0.5',
       baseBarcodes: [COLA_PCS],
@@ -155,7 +157,7 @@ describe('product export', () => {
       [
         '501',
         'Кока кола',
-        'Ундаа',
+        'Ундаа / Газтай',
         pcsName,
         `1 ${boxName} = 24 ${pcsName}`,
         1000,

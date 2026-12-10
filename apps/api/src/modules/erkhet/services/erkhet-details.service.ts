@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { productCategoryOf } from '@tugeel/shared/catalog';
 import { classifyBarcode, lookupCandidates } from '@tugeel/shared/gtin';
 import type { Decimal } from '@tugeel/shared/money';
 import { nameKey } from '@tugeel/shared/text';
@@ -142,7 +143,13 @@ export class ErkhetDetailsService {
     );
     const categoryByName = new Map<string, number>();
     for (const category of reference.categories) {
-      if (!unfiled.has(category.id)) categoryByName.set(category.nameKey, category.id);
+      // A group with subcategories holds no products (owner 2026-12-10): its name is no target.
+      if (
+        !unfiled.has(category.id) &&
+        productCategoryOf(reference.categories, category.id) === category.id
+      ) {
+        categoryByName.set(category.nameKey, category.id);
+      }
     }
     const holders = new Map<string, Set<string>>();
     for (const row of erkhet) {
