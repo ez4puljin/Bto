@@ -3,7 +3,7 @@ import type { CustomerRefreshAnswer, CustomerSignInAnswer } from './customer-aut
 import { COOKIE_SESSION } from './staff-auth.web';
 
 /**
- * «Bto300» in a browser (the stores' copy at `/bto300/`, ADR-0303): a browser always sends `Origin`,
+ * «Bto300» in a browser (the stores' copy at `/orgil/`, ADR-0303): a browser always sends `Origin`,
  * so the native routes refuse it (ADR-0061 #4). It uses the browser routes, where the refresh token
  * stays in an httpOnly cookie of its own (same origin, SameSite=Strict) and the session keeps only
  * a marker in its place, so no script on the page can ever read a refresh token.

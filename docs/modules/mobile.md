@@ -27,6 +27,8 @@ Not in v1: payments and returns (with finance, delivery 3), new customers, biome
 
 ## 1a. «Bto300», the customer variant (ADR-0079, ADR-0085; built 2026-10-19; the home as a shop window 2026-10-20, ADR-0092, ADR-0094)
 
+Since 2026-12-10 (owner) people read the app's name as **«Оргил»** (`variants.json` name, `mobile.customer.appName`, the icons drawn from the company's logo) and its browser copy is served under `/orgil/` (`/bto300/…` answers 308 to it); the code, the package `mn.butenorgil.bto300`, the APK prefix, the User-Agent `Bto300` and the storage prefix `bto300:` keep the old name, and so do the documents written before that day.
+
 A linked store's app (the office links the phone on the customer's «Апп» card, ADR-0079 #2), on the rep app's kit; the screens follow the boards «Bto300 дэлгэц»:
 
 - **Sign-in** (`app/sign-in.tsx`, `app/set-password.tsx`): the company's logo and name (ADR-0166), the phone after «+976» and the password with an eye; «Анх удаа эсвэл нууц үгээ мартсан» to «Нууц үг тавих» (the phone, the office's code typed as `XXXXX-XXXXX`, the new password twice, the 30-minute and 5-attempt note; setting it signs in and signs other phones out). No SMS. The server chip only in development builds (a production build has its server fixed, ADR-0079 #10). The store's own wording for a wrong password, a closed app, a lock and too many tries (`src/customer/sign-in-problems.ts`).
