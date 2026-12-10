@@ -227,7 +227,11 @@ function ReadOnlyHeader({ detail }: { detail: IssueDetail }) {
   const none = t('common.none');
   const kind = t(`inventory.issues.recipientKinds.${detail.recipientKind}`);
   const typed = accountOf(detail.expenseTypeId);
-  const account = detail.accountCode ?? typed;
+  // A supplier return lowers the payable (ADR-0305): the type's account is not where it books.
+  const account =
+    detail.recipientKind === 'SUPPLIER'
+      ? t('inventory.issues.accountSupplier')
+      : (detail.accountCode ?? typed);
   const items: [string, ReactNode][] = [
     [t('inventory.date'), detail.issuedOn],
     [t('inventory.issues.defaultWarehouse'), detail.warehouseName],
@@ -573,11 +577,13 @@ function DraftEditor(props: {
   const typeAccount = accountOf(expenseTypeId);
   const chosenAccount = accounts.data?.find((row) => row.code === accountCode);
   const account =
-    accountCode === ''
-      ? typeAccount
-      : chosenAccount
-        ? `${chosenAccount.code} · ${chosenAccount.name}`
-        : accountCode;
+    recipient.kind === 'SUPPLIER'
+      ? t('inventory.issues.accountSupplier')
+      : accountCode === ''
+        ? typeAccount
+        : chosenAccount
+          ? `${chosenAccount.code} · ${chosenAccount.name}`
+          : accountCode;
 
   // A line added shows where it landed: the lines scroll to it and it flashes once.
   const lastId = lines.at(-1)?.id ?? null;
