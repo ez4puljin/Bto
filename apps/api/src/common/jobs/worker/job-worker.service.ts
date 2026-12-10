@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { BUSINESS_TZ } from '@tugeel/shared/time';
 import type { PgBoss } from 'pg-boss';
-import type { JobName, JobPayloads } from '../job-registry';
+import { type JobName, type JobPayloads, RETIRED_SCHEDULES } from '../job-registry';
 import { PG_BOSS } from '../pg-boss.provider';
 import type { JobHandler } from './job-handler';
 import { SystemPingJob } from './system-ping.job';
@@ -17,6 +17,8 @@ export class JobWorkerService implements OnApplicationBootstrap {
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    // A job taken out of the code keeps its schedule in the database until it is taken off.
+    for (const name of RETIRED_SCHEDULES) await this.boss.unschedule(name);
     await this.register(this.ping);
   }
 

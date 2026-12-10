@@ -46,7 +46,7 @@ import { StockProblemsWorkerModule } from './modules/stock-problems';
     // The checks of Erkhet's lists (ADR-0203): the worker signs in to Erkhet and compares.
     ErkhetIntegrationModule,
     ErkhetWorkerModule,
-    // erxes's new deals as draft orders (ADR-0218): the worker pulls every minute.
+    // Erkhet's stock read through erxes (ADR-0221); the copy of erxes's deals stopped (ADR-0324).
     ErxesWorkerModule,
     // Settlement SMS (ADR-0216): the worker sends the batches through WeSend.
     SmsIntegrationModule,

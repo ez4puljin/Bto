@@ -10,15 +10,10 @@ import { SalesModule } from '../sales';
 import { ErxesController } from './controllers/erxes.controller';
 import { ErxesStockController } from './controllers/erxes-stock.controller';
 import { ERXES_FETCH, type ErxesFetch } from './erxes.client';
-import { ErxesPullJob } from './jobs/erxes-pull.job';
 import { ErxesStockReadJob } from './jobs/erxes-stock-read.job';
-import { ErxesCopyService } from './services/erxes-copy.service';
 import { ErxesDealsService } from './services/erxes-deals.service';
-import { ErxesDirectoryFlowService } from './services/erxes-directory-flow.service';
 import { ErxesProductFactsFlowService } from './services/erxes-product-facts-flow.service';
 import { ErxesProductMatchService } from './services/erxes-product-match.service';
-import { ErxesPullFlowService } from './services/erxes-pull-flow.service';
-import { ErxesRangeFlowService } from './services/erxes-range-flow.service';
 import { ErxesSettingsFlowService } from './services/erxes-settings-flow.service';
 import {
   DEFAULT_STOCK_PACE,
@@ -39,20 +34,16 @@ const PROVIDERS = [
   FETCH,
   { provide: ERXES_STOCK_PACE, useValue: DEFAULT_STOCK_PACE },
   ErxesSettingsFlowService,
-  ErxesDirectoryFlowService,
   ErxesProductMatchService,
-  ErxesCopyService,
   ErxesDealsService,
-  ErxesPullFlowService,
-  ErxesRangeFlowService,
   ErxesStockService,
   ErxesStockRunFlowService,
 ];
 
 /**
- * erxes's deals as Bto's draft orders, in the api (docs/modules/erxes.md, ADR-0218): the sign-in,
- * the pipelines, the users, the list «Erxes-ээс ирсэн», «Одоо татах» and the order panel's
- * section. Nobody imports this module.
+ * erxes in the api (docs/modules/erxes.md): the saved sign-in, the order panel's section of an
+ * order copied from a deal while the copy ran (ADR-0218; stopped by ADR-0324) and Erkhet's stock
+ * read (ADR-0221). Nobody imports this module.
  */
 @Module({
   imports: IMPORTS,
@@ -72,24 +63,22 @@ export class ErxesHttpModule {}
 })
 export class ErxesFactsModule {}
 
-/** Registers the every-minute pull and the stock read once the worker has started (worker only). */
+/** Registers the stock read once the worker has started (worker only). */
 @Injectable()
 export class ErxesJobsBootstrap implements OnApplicationBootstrap {
   constructor(
     private readonly worker: JobWorkerService,
-    private readonly pull: ErxesPullJob,
     private readonly stockRead: ErxesStockReadJob,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    await this.worker.register(this.pull);
     await this.worker.register(this.stockRead);
   }
 }
 
-/** The worker's side: the pull every minute and Erkhet's stock reads (ADR-0221). */
+/** The worker's side: Erkhet's stock reads (ADR-0221). */
 @Module({
   imports: [...IMPORTS, JobsWorkerModule],
-  providers: [...PROVIDERS, ErxesPullJob, ErxesStockReadJob, ErxesJobsBootstrap],
+  providers: [...PROVIDERS, ErxesStockReadJob, ErxesJobsBootstrap],
 })
 export class ErxesWorkerModule {}

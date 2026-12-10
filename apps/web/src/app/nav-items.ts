@@ -43,7 +43,6 @@ import {
   House,
   IdCard,
   ImagePlus,
-  Inbox,
   KeyRound,
   Landmark,
   LayoutDashboard,
@@ -209,13 +208,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'nav.salesDocumentTemplates',
         icon: FileText,
         permission: 'sales.boards.manage',
-      },
-      {
-        // erxes's new deals as draft orders, and the ones that wait for a person (ADR-0218).
-        to: '/sales/erxes',
-        label: 'nav.salesErxes',
-        icon: Inbox,
-        permission: 'sales.orders.manage',
       },
     ],
   },
