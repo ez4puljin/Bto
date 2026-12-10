@@ -1,5 +1,5 @@
 import { CLASSIFICATION_CODE_PATTERN, DISTRICT_CODE_PATTERN } from '@tugeel/shared/mn';
-import { POS_LIMITS } from '@tugeel/shared/pos';
+import { POS_LIMITS, tillTransferCode } from '@tugeel/shared/pos';
 import { QrCode, ShieldCheck } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -144,6 +144,15 @@ function MainCard({ till }: { till: Till }) {
               label: t('pos.tills.address'),
               value: <span className="font-mono">{tillPath(till.code)}</span>,
               hint: t('pos.tills.addressHint', { path: tillPath(till.code) }),
+            },
+            {
+              label: t('pos.tills.transferCode'),
+              value: (
+                <span className="font-mono font-semibold tracking-widest">
+                  {tillTransferCode(till.id)}
+                </span>
+              ),
+              hint: t('pos.tills.transferCodeHint'),
             },
             { label: t('pos.fields.status'), value: t(`pos.statuses.${till.status}`) },
           ]}

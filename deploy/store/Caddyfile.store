@@ -84,7 +84,8 @@
 	# lists the running ones under the service's name and the least busy one takes the request; a
 	# replica that stops answering is passed over, and with none left the primary answers. Switched
 	# off (the default) these two matchers never match and the primary answers everything, as
-	# before. Neither group of routes keeps anything in a process's memory.
+	# before. Neither group of routes keeps anything in a process's memory but the reorder window's
+	# short-lived answer (below).
 	@apps {
 		path /api/v1/sales-rep/* /api/v1/customer-app/*
 		expression {$STORE_API_REPLICA_ROUTES:false}
@@ -102,8 +103,13 @@
 		}
 	}
 
+	# The reorder window and its alerts go with the reports (2026-12-11): reading the whole window
+	# takes about two seconds of a process's thread, and the menu's badge asks for it from every open
+	# tab, so on the primary every office page waited behind it (measured: 0.1 s → 0.6-0.9 s). Its
+	# answer is kept up to 30 s in the process that read it and dropped by its own decisions, which
+	# are all under the same path: with the one report replica they stay in one process.
 	@reports {
-		path /api/v1/reports/* /api/v1/finance/reports/* /api/v1/hr/reports/*
+		path /api/v1/reports/* /api/v1/finance/reports/* /api/v1/hr/reports/* /api/v1/procurement/reorder/*
 		expression {$STORE_API_REPLICA_ROUTES:false}
 	}
 	handle @reports {

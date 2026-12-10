@@ -669,7 +669,16 @@ export function SupplierReturnPage() {
                       {`${formatQty(line.enteredQty)} ${line.unitName}`}
                     </TableCell>
                     <TableCell className="text-right font-mono">
-                      {line.unitPrice === null ? '' : formatMnt(line.unitPrice)}
+                      <span className="block">
+                        {line.unitPrice === null ? '' : formatMnt(line.unitPrice)}
+                      </span>
+                      <span className="block font-sans text-xs text-muted-foreground">
+                        {line.lastReceiptPrice
+                          ? t('inventory.supplierReturns.lastPrice', {
+                              price: formatMnt(line.lastReceiptPrice),
+                            })
+                          : ''}
+                      </span>
                     </TableCell>
                     <TableCell className="text-right font-mono">
                       {line.amount === null ? '' : formatMnt(line.amount)}

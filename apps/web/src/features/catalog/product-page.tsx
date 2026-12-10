@@ -1,4 +1,4 @@
-import { Boxes, ChevronDown, Copy, FileBarChart, Pencil } from 'lucide-react';
+import { Boxes, ChevronDown, Copy, FileBarChart, ImageOff, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
@@ -43,11 +43,11 @@ import { ProductStageBadge } from './product-stage-badge';
 import { UnitsCard } from './units-card';
 
 /**
- * One product (ADR-0042; relaid 2026-10-31, 2026-11-06): the header names it (code, category,
- * stage) with a pencil for the form and «Тайлан авах»; a strip of tiles holds its facts — the
- * primary barcode, the warehouse price, the home warehouse, the unit, the box, the weight — and
- * where it stands now. The left column then holds the units with their barcodes, the prices and
- * who changed what; the right column the photos, the location and the suppliers.
+ * One product (ADR-0042; relaid 2026-10-31, 2026-11-06, 2026-12-10): the header names it (code,
+ * category, stage) with a pencil for the form and «Тайлан авах»; one overview card holds the photo,
+ * the prices of one unit, its facts and where it stands now. The left column then holds the units
+ * with their barcodes and the prices; the right column the location, the suppliers, the photos and
+ * who changed what.
  */
 export function ProductPage() {
   const { t } = useTranslation();
@@ -123,7 +123,7 @@ export function ProductPage() {
           </>
         }
       />
-      <KeyFigures detail={detail} />
+      <ProductOverview detail={detail} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start">
         <div className="flex min-w-0 flex-col gap-4">
           <UnitsCard product={detail} canManage={canManage} />
@@ -131,9 +131,9 @@ export function ProductPage() {
           {EBARIMT_PER_PRODUCT ? <EbarimtCard product={detail} /> : null}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <ImagesCard product={detail} canManage={canManage} />
           <ProductLocationCard productId={detail.id} stockLink={false} />
           <ProductSuppliersCard productId={detail.id} />
+          <ImagesCard product={detail} canManage={canManage} />
           {canManage ? (
             <ProductHistoryCard productId={detail.id} categoryPath={(value) => paths.get(value)} />
           ) : null}
@@ -204,11 +204,13 @@ function ReportMenu({ detail }: { detail: ProductDetail }) {
 }
 
 /**
- * The strip under the header: the primary barcode (copied with one click), the warehouse price when
- * the reader may see prices, the home warehouse, the unit, the box and the weight, and beside them
- * every place the product stands now. The stock comes from the balances' cache in one read.
+ * The overview under the header (relaid 2026-12-10, owner «UI таалагдахгүй байна»): ONE card
+ * instead of seven tiles. The main photo on the left; in the middle the three prices of one base
+ * unit, large, and under them the product's facts in one quiet row (barcode with copy, unit, box,
+ * weight, home warehouse); on the right where it stands now, with the total first. Below a till
+ * PC's width the stock goes under the rest.
  */
-function KeyFigures({ detail }: { detail: ProductDetail }) {
+function ProductOverview({ detail }: { detail: ProductDetail }) {
   const { t } = useTranslation();
   const stock = useProductStock(detail.id);
   const locations = useProductLocations(detail.id);
@@ -219,11 +221,16 @@ function KeyFigures({ detail }: { detail: ProductDetail }) {
     detail.units.flatMap((unit) => unit.barcodes).find((barcode) => barcode.isPrimary) ??
     base?.barcodes[0] ??
     null;
+  const photo = detail.images.find((image) => image.isPrimary) ?? detail.images[0] ?? null;
   const home = (locations.data ?? []).find((row) => row.isHome) ?? null;
-  const current = prices.data?.current ?? null;
   const box = detail.units.find((unit) => !unit.isBase && unit.uomCode === 'BOX');
   const unitName = stock.data?.product.baseUnitName ?? base?.uomName ?? '';
   const places = (stock.data?.warehouses ?? []).filter((row) => new Decimal(row.onHand).gt(0));
+  const total = places.reduce((sum, row) => sum.plus(row.onHand), new Decimal(0));
+  const priceBase = prices.data?.units.find((unit) => unit.isBase);
+  const baseRow =
+    prices.data?.table.find((row) => row.productUnitId === priceBase?.productUnitId) ?? null;
+  const current = prices.data?.current ?? null;
   const shelvesOf = (warehouseId: number) =>
     BINS_SOON
       ? []
@@ -237,18 +244,125 @@ function KeyFigures({ detail }: { detail: ProductDetail }) {
       () => undefined,
     );
   };
+  const perUnit = (amount: string) =>
+    t('pricing.card.pricePerUnit', { amount: formatMnt(amount), unit: base?.uomName ?? '' });
+
   return (
-    // Two rows from a till PC up (the stock beside six figures), three on a tablet upright (the
-    // stock across the first): two to a row took four, and the first card began under the fold of
-    // a till's 640px (ADR-0201).
-    <div className="mb-4 grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+    <section
+      aria-label={t('catalog.product.info')}
+      className="mb-4 grid gap-x-6 gap-y-4 rounded-xl bg-card p-4 shadow-card ring-1 ring-black/[0.06] md:grid-cols-[7.5rem_minmax(0,1fr)] xl:grid-cols-[8.5rem_minmax(0,1fr)_minmax(14rem,18rem)]"
+    >
+      <div className="aspect-square w-full overflow-hidden rounded-xl bg-fill ring-1 ring-black/[0.06] max-md:w-28">
+        {photo?.url ? (
+          <a href={photo.url} target="_blank" rel="noreferrer" className="block size-full">
+            <img
+              src={photo.thumbUrl ?? photo.url}
+              alt={t('catalog.images.alt', { name: detail.name })}
+              className="size-full object-contain"
+            />
+          </a>
+        ) : (
+          <div className="flex size-full flex-col items-center justify-center gap-1 px-2 text-center text-xs text-muted-foreground">
+            <ImageOff aria-hidden className="size-6 opacity-50" />
+            {t('catalog.images.empty')}
+          </div>
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-col justify-between gap-4">
+        {prices.isError ? null : baseRow ? (
+          <dl className="flex flex-wrap gap-x-8 gap-y-3">
+            <Price label={t('pricing.card.columns.wholesale')} strong>
+              {perUnit(baseRow.wholesale)}
+            </Price>
+            <Price label={t('pricing.card.columns.retail')}>{perUnit(baseRow.retail)}</Price>
+            {baseRow.retailBulk ? (
+              <Price label={t('pricing.card.columns.retailBulk')}>
+                {perUnit(baseRow.retailBulk)}
+              </Price>
+            ) : null}
+          </dl>
+        ) : (
+          <dl className="flex flex-wrap gap-x-8 gap-y-3">
+            <Price label={t('catalog.product.key.price')} strong>
+              {current ? (
+                perUnit(current.warehousePrice)
+              ) : prices.isPending ? (
+                <Muted>{t('common.loading')}</Muted>
+              ) : (
+                <Muted>{t('catalog.product.key.noPrice')}</Muted>
+              )}
+            </Price>
+          </dl>
+        )}
+        <dl className="grid grid-cols-3 gap-x-6 gap-y-3 border-t border-border/80 pt-3 xl:grid-cols-[repeat(5,auto)] xl:justify-start">
+          <Fact label={t('catalog.product.key.barcode')}>
+            {primary ? (
+              <span className="flex items-center gap-1">
+                <span className="truncate font-mono tabular-nums">{primary.code}</span>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="text-muted-foreground"
+                  aria-label={t('catalog.product.key.copy')}
+                  title={t('catalog.product.key.copy')}
+                  onClick={copy}
+                >
+                  <Copy />
+                </Button>
+              </span>
+            ) : (
+              <Muted>{t('catalog.units.noBarcodes')}</Muted>
+            )}
+          </Fact>
+          <Fact label={t('catalog.product.baseUnit')}>
+            {base?.uomName ?? <Muted>{t('common.none')}</Muted>}
+          </Fact>
+          <Fact label={t('catalog.product.boxFactor')}>
+            {box ? (
+              <span className="tabular-nums">
+                {t('catalog.product.boxOf', {
+                  factor: box.factorToBase,
+                  unit: base?.uomName ?? '',
+                })}
+              </span>
+            ) : (
+              <Muted>{t('common.none')}</Muted>
+            )}
+          </Fact>
+          <Fact label={t('catalog.product.key.weight')}>
+            {detail.weightKg ? (
+              <span className="tabular-nums">
+                {t('catalog.product.kg', { kg: detail.weightKg })}
+              </span>
+            ) : (
+              <Muted>{t('common.none')}</Muted>
+            )}
+          </Fact>
+          <Fact label={t('catalog.product.key.home')}>
+            {home ? (
+              <span className="truncate">{warehouseName(home.warehouseId)}</span>
+            ) : (
+              <Muted>{t('inventory.location.noHome')}</Muted>
+            )}
+          </Fact>
+        </dl>
+      </div>
+
       <section
         aria-label={t('catalog.product.key.onHandNow')}
-        className="flex min-w-0 flex-col gap-1 rounded-xl bg-card px-4 py-3 shadow-card ring-1 ring-black/[0.06] md:max-lg:col-span-3 lg:col-start-4 lg:row-span-2 lg:row-start-1"
+        className="flex min-w-0 flex-col gap-2 rounded-xl bg-canvas px-3.5 py-3 md:col-span-2 xl:col-span-1"
       >
-        <span className="text-[0.75rem] font-medium tracking-wide text-muted-foreground uppercase">
-          {t('catalog.product.key.onHandNow')}
-        </span>
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-[0.8125rem] text-muted-foreground">
+            {t('catalog.product.key.onHandNow')}
+          </span>
+          {places.length > 0 ? (
+            <span className="font-mono text-[1.25rem] font-semibold tabular-nums">
+              {t('inventory.qtyWithUnit', { qty: formatQty(total.toString()), unit: unitName })}
+            </span>
+          ) : null}
+        </div>
         {stock.isPending ? (
           <Muted>{t('common.loading')}</Muted>
         ) : places.length === 0 ? (
@@ -258,20 +372,18 @@ function KeyFigures({ detail }: { detail: ProductDetail }) {
             {places.map((place) => {
               const shelves = shelvesOf(place.warehouseId);
               return (
-                <li key={place.warehouseId} className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0 truncate text-[0.9375rem]">
+                <li
+                  key={place.warehouseId}
+                  className="flex items-baseline justify-between gap-3 text-[0.875rem]"
+                >
+                  <span className="min-w-0 truncate text-muted-foreground">
                     {warehouseName(place.warehouseId)}
                     {shelves.length > 0 ? (
-                      <span className="ml-1.5 font-mono text-xs text-muted-foreground">
-                        {shelves.join(', ')}
-                      </span>
+                      <span className="ml-1.5 font-mono text-xs">{shelves.join(', ')}</span>
                     ) : null}
                   </span>
-                  <span className="shrink-0 font-mono text-[0.9375rem] font-semibold tabular-nums">
-                    {t('inventory.qtyWithUnit', {
-                      qty: formatQty(place.onHand),
-                      unit: unitName,
-                    })}
+                  <span className="shrink-0 font-mono font-medium tabular-nums">
+                    {t('inventory.qtyWithUnit', { qty: formatQty(place.onHand), unit: unitName })}
                   </span>
                 </li>
               );
@@ -279,78 +391,44 @@ function KeyFigures({ detail }: { detail: ProductDetail }) {
           </ul>
         )}
       </section>
-      <Figure label={t('catalog.product.key.barcode')}>
-        {primary ? (
-          <span className="flex items-center gap-1.5">
-            <span className="truncate font-mono tabular-nums">{primary.code}</span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="text-muted-foreground"
-              aria-label={t('catalog.product.key.copy')}
-              title={t('catalog.product.key.copy')}
-              onClick={copy}
-            >
-              <Copy />
-            </Button>
-          </span>
-        ) : (
-          <Muted>{t('catalog.units.noBarcodes')}</Muted>
+    </section>
+  );
+}
+
+function Price({
+  label,
+  strong = false,
+  children,
+}: {
+  label: string;
+  strong?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-[0.8125rem] text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          'font-mono font-semibold tabular-nums',
+          strong
+            ? 'text-[1.625rem] leading-tight'
+            : 'text-[1.25rem] leading-tight text-foreground/85',
         )}
-      </Figure>
-      <Figure label={t('catalog.product.key.price')}>
-        {current ? (
-          <span className="font-mono tabular-nums">
-            {t('pricing.card.pricePerUnit', {
-              amount: formatMnt(current.warehousePrice),
-              unit: base?.uomName ?? '',
-            })}
-          </span>
-        ) : (
-          <Muted>{t('catalog.product.key.noPrice')}</Muted>
-        )}
-      </Figure>
-      <Figure label={t('catalog.product.key.home')}>
-        {home ? (
-          <span className="truncate">{warehouseName(home.warehouseId)}</span>
-        ) : (
-          <Muted>{t('inventory.location.noHome')}</Muted>
-        )}
-      </Figure>
-      <Figure label={t('catalog.product.baseUnit')}>
-        {base?.uomName ?? <Muted>{t('common.none')}</Muted>}
-      </Figure>
-      <Figure label={t('catalog.product.boxFactor')}>
-        {box ? (
-          <span className="font-mono tabular-nums">
-            {t('catalog.product.boxOf', { factor: box.factorToBase, unit: base?.uomName ?? '' })}
-          </span>
-        ) : (
-          <Muted>{t('common.none')}</Muted>
-        )}
-      </Figure>
-      <Figure label={t('catalog.products.columns.weight')}>
-        {detail.weightKg ? (
-          <span className="font-mono tabular-nums">{detail.weightKg}</span>
-        ) : (
-          <Muted>{t('common.none')}</Muted>
-        )}
-      </Figure>
+      >
+        {children}
+      </dd>
     </div>
   );
 }
 
-function Figure({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <section
-      aria-label={label}
-      className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-card px-4 py-3 shadow-card ring-1 ring-black/[0.06]"
-    >
-      <span className="text-[0.75rem] font-medium tracking-wide text-muted-foreground uppercase">
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-[0.75rem] font-medium tracking-wide text-muted-foreground uppercase">
         {label}
-      </span>
-      <span className="min-w-0 truncate text-[1.0625rem] font-semibold">{children}</span>
-    </section>
+      </dt>
+      <dd className="min-w-0 truncate text-[0.9375rem] font-medium">{children}</dd>
+    </div>
   );
 }
 

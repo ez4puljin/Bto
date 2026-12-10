@@ -1,3 +1,4 @@
+import { useIsAdmin } from '@/app/auth-context';
 import { ComingSoonPage } from '@/components/coming-soon';
 import { BINS_SOON } from '@/lib/features';
 import { Archive, ArchiveRestore, LayoutGrid, Plus, Trash2 } from 'lucide-react';
@@ -70,6 +71,7 @@ const COLUMNS: readonly ColumnSpec[] = [
  */
 export function BinsPage() {
   const { t } = useTranslation();
+  const admin = useIsAdmin();
   const [params] = useSearchParams();
   const setParam = useSetParam();
   const warehouseParam = Number.parseInt(params.get('warehouseId') ?? '', 10);
@@ -89,7 +91,8 @@ export function BinsPage() {
   const setWarehouse = (id: number | undefined) =>
     setParam('warehouseId', id === undefined ? null : String(id));
 
-  if (BINS_SOON) {
+  // The admin opens the shelves while they are on hold for everyone else (owner 2026-12-10).
+  if (BINS_SOON && !admin) {
     return <ComingSoonPage title={t('inventory.bins.title')} hint={t('common.binsSoonPage')} />;
   }
   return (

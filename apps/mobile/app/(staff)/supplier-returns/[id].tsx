@@ -358,6 +358,13 @@ export default function SupplierReturnScreen() {
                       {line.amount === null ? '' : `${formatMnt(line.amount)}₮`}
                     </Text>
                   </View>
+                  {line.lastReceiptPrice ? (
+                    <Text style={type.secondary} numberOfLines={1}>
+                      {t('inventory.supplierReturns.lastPrice', {
+                        price: formatMnt(line.lastReceiptPrice),
+                      })}
+                    </Text>
+                  ) : null}
                   <Text style={type.secondary} numberOfLines={1}>
                     {[
                       line.warehouseName,

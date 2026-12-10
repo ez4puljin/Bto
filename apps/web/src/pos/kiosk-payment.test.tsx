@@ -105,7 +105,7 @@ describe("kiosk: the till's transfer code (ADR-0331)", () => {
     expect(within(pay).queryByTestId('transfer-code')).toBeNull();
     await user.click(typeButton(pay, 'Шилжүүлэг'));
     expect(within(pay).getByTestId('transfer-code')).toHaveTextContent(
-      tillTransferCode(1, SESSION.businessDate) ?? 'none',
+      tillTransferCode(1) ?? 'none',
     );
   });
 });

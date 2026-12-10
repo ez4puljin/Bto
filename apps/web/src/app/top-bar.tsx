@@ -13,7 +13,7 @@ import type { Permission } from '@tugeel/shared/auth';
 import { type Ref, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { useAuthSession, useAuthState } from '@/app/auth-context';
+import { useAuthSession, useAuthState, useIsAdmin } from '@/app/auth-context';
 import { modulePath, navTrail, visibleModules, type VisibleModule } from '@/app/nav-items';
 import { Button } from '@/components/ui/button';
 import {
@@ -53,7 +53,8 @@ export function TopBar(props: {
     () => (state.status === 'authenticated' ? state.me.permissions : []),
     [state],
   );
-  const modules = useMemo(() => visibleModules(permissions), [permissions]);
+  const admin = useIsAdmin();
+  const modules = useMemo(() => visibleModules(permissions, admin), [permissions, admin]);
   const current = navTrail(pathname)?.module.key ?? pathname.match(/^\/m\/([a-z]+)/)?.[1];
   const business = modules.filter((module) => !module.tool);
   const system = modules.find((module) => module.key === 'system');
@@ -327,14 +328,22 @@ function ModuleMenu({
           {module.sections.map((section) => (
             <div key={section.label} className="min-w-0">
               {columns > 1 ? <DropdownMenuLabel>{t(section.label)}</DropdownMenuLabel> : null}
-              {section.items.map((item) => (
-                <DropdownMenuItem key={item.to} asChild>
-                  <Link to={item.to}>
-                    <item.icon className="text-primary" />
+              {section.items.map((item) =>
+                item.locked ? (
+                  // On hold for everyone but the admin: greyed, nothing to open.
+                  <DropdownMenuItem key={item.to} disabled>
+                    <item.icon className="text-muted-foreground" />
                     <span className="truncate">{t(item.label)}</span>
-                  </Link>
-                </DropdownMenuItem>
-              ))}
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem key={item.to} asChild>
+                    <Link to={item.to}>
+                      <item.icon className="text-primary" />
+                      <span className="truncate">{t(item.label)}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                ),
+              )}
             </div>
           ))}
         </div>
@@ -359,7 +368,9 @@ function FavoritesMenu({ permissions }: { permissions: readonly Permission[] }) 
   const visible = useMemo(() => {
     const allowed = new Set(
       visibleModules(permissions).flatMap((module) =>
-        module.sections.flatMap((section) => section.items.map((item) => item.to)),
+        module.sections.flatMap((section) =>
+          section.items.filter((item) => !item.locked).map((item) => item.to),
+        ),
       ),
     );
     return paths.flatMap((path) => {

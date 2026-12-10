@@ -205,8 +205,15 @@ export class SupplierReturnsService {
     );
     const nameOf = (one: number | null | undefined) =>
       one == null ? null : (people.get(one)?.fullName ?? null);
+    // A line added before lines kept their maker (migration 0183) is shown as the return's maker's.
+    const makerName = nameOf(row?.createdBy);
     return {
       ...detail,
+      lines: detail.lines.map((line) =>
+        line.createdById === null
+          ? { ...line, createdById: row?.createdBy ?? null, createdByName: makerName }
+          : line,
+      ),
       createdById: row?.createdBy ?? null,
       createdByName: nameOf(row?.createdBy),
       postedByName: nameOf(row?.postedBy),

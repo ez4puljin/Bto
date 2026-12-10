@@ -4,7 +4,7 @@ import { Move, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
-import { useHasPermission } from '@/app/auth-context';
+import { useHasPermission, useIsAdmin } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { LeaveGuard } from '@/components/leave-guard';
 import {
@@ -76,6 +76,7 @@ interface PendingLine extends Item {
  */
 export function BinMovesPage() {
   const { t } = useTranslation();
+  const admin = useIsAdmin();
   const canMove = useHasPermission('inventory.moves.manage');
   const [params] = useSearchParams();
   const setParam = useSetParam();
@@ -97,7 +98,8 @@ export function BinMovesPage() {
     else setWarehouse(id);
   };
 
-  if (BINS_SOON) {
+  // The admin opens the shelves while they are on hold for everyone else (owner 2026-12-10).
+  if (BINS_SOON && !admin) {
     return <ComingSoonPage title={t('inventory.moves.title')} hint={t('common.binsSoonPage')} />;
   }
   return (

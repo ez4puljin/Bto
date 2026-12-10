@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
-import { useAuthState } from '@/app/auth-context';
+import { useAuthState, useIsAdmin } from '@/app/auth-context';
 import { navTrail, visibleModules, visibleQuickActions } from '@/app/nav-items';
 import { NotFoundPage } from '@/app/not-found-page';
 import { PageHeader } from '@/components/page-header';
@@ -24,7 +24,8 @@ export function ModulePage() {
     () => (state.status === 'authenticated' ? state.me.permissions : []),
     [state],
   );
-  const module = visibleModules(permissions).find((candidate) => candidate.key === key);
+  const admin = useIsAdmin();
+  const module = visibleModules(permissions, admin).find((candidate) => candidate.key === key);
   if (!module) return <NotFoundPage />;
   const actions = visibleQuickActions(permissions).filter(
     (action) => navTrail(action.to.split('?')[0]!)?.module.key === module.key,
@@ -66,16 +67,32 @@ export function ModulePage() {
               {t(section.label)}
             </h2>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]">
-              {section.items.map((item) => (
-                <Link key={item.to} to={item.to} className={TILE}>
-                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-link">
-                    <item.icon aria-hidden className="size-[1.125rem]" />
-                  </span>
-                  <span className="line-clamp-2 min-w-0 text-sm leading-snug font-medium">
-                    {t(item.label)}
-                  </span>
-                </Link>
-              ))}
+              {section.items.map((item) =>
+                item.locked ? (
+                  // On hold for everyone but the admin: greyed, nothing to open.
+                  <div
+                    key={item.to}
+                    aria-disabled="true"
+                    className="flex min-h-14 items-center gap-3 rounded-xl bg-card px-3.5 py-2 opacity-50 ring-1 ring-black/[0.06]"
+                  >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
+                      <item.icon aria-hidden className="size-[1.125rem]" />
+                    </span>
+                    <span className="line-clamp-2 min-w-0 text-sm leading-snug font-medium">
+                      {t(item.label)}
+                    </span>
+                  </div>
+                ) : (
+                  <Link key={item.to} to={item.to} className={TILE}>
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-link">
+                      <item.icon aria-hidden className="size-[1.125rem]" />
+                    </span>
+                    <span className="line-clamp-2 min-w-0 text-sm leading-snug font-medium">
+                      {t(item.label)}
+                    </span>
+                  </Link>
+                ),
+              )}
             </div>
           </section>
         ))}

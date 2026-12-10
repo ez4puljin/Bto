@@ -12,7 +12,7 @@ import {
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { useAuthState } from '@/app/auth-context';
+import { useAuthState, useIsAdmin } from '@/app/auth-context';
 import { visibleNav, visibleQuickActions } from '@/app/nav-items';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useProducts } from '@/features/catalog/api';
@@ -64,6 +64,7 @@ function Palette({ close }: { close: () => void }) {
   );
   const userId = state.status === 'authenticated' ? state.me.id : 0;
   const canReadCustomers = permissions.includes('partners.customers.read');
+  const admin = useIsAdmin();
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), SEARCH_DELAY_MS);
@@ -81,14 +82,16 @@ function Palette({ close }: { close: () => void }) {
   const groups = useMemo(() => {
     const pages: (PaletteOption & { keys: ReturnType<typeof searchKeys> })[] = [
       { id: 'page:/', label: t('nav.home'), icon: House, to: '/' },
-      ...visibleNav(permissions).flatMap((group) =>
-        group.items.map((item) => ({
-          id: `page:${item.to}`,
-          label: t(item.label),
-          detail: t(group.label),
-          icon: item.icon,
-          to: item.to,
-        })),
+      ...visibleNav(permissions, admin).flatMap((group) =>
+        group.items
+          .filter((item) => !item.locked)
+          .map((item) => ({
+            id: `page:${item.to}`,
+            label: t(item.label),
+            detail: t(group.label),
+            icon: item.icon,
+            to: item.to,
+          })),
       ),
       { id: 'page:/account', label: t('nav.account'), icon: UserRound, to: '/account' },
     ].map((page) => ({ ...page, keys: searchKeys(page.label) }));
@@ -161,6 +164,7 @@ function Palette({ close }: { close: () => void }) {
   }, [
     t,
     permissions,
+    admin,
     userId,
     query,
     searching,
