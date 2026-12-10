@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0186",
+  "who": "claude-cloud",
+  "slug": "receipt-revisions",
+  "at": "2026-12-10T20:18:25.589Z"
+}
