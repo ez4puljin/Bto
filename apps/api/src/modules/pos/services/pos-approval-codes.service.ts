@@ -7,7 +7,7 @@ import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError } from '../../../common/errors/app-error';
 import { type AuthContext, UserNamesService } from '../../identity';
-import { posApprovalCodes, posCashiers } from '../schema';
+import { posApprovalCodes, posCashierTills, posCashiers, posTills } from '../schema';
 import type { EdgeNode } from './pos-edge-nodes.service';
 
 /** The code a head cashier or a floor organizer is shown now, and until when it holds. */
@@ -109,13 +109,45 @@ export class PosApprovalCodesService {
 
   /**
    * A till's typed code, taken once: its owner, or `POS_APPROVAL_CODE_INVALID` for a code that is
-   * wrong, used or ran out.
+   * wrong, used or ran out, `POS_APPROVAL_CODE_NOT_HERE` for a code of a senior cashier of another
+   * till (ADR-0332; the code is not taken).
    */
   async consume(
     node: EdgeNode,
     input: { code: string; tillCode: string; purpose: string },
   ): Promise<{ userId: number; fullName: string }> {
     const userId = await inTransaction(this.db, async (tx) => {
+      const live = and(
+        eq(posApprovalCodes.code, input.code),
+        isNull(posApprovalCodes.usedAt),
+        gt(posApprovalCodes.expiresAt, sql`now() - make_interval(secs => ${GRACE_SECONDS})`),
+      );
+      const [open] = await tx
+        .select({ userId: posApprovalCodes.userId })
+        .from(posApprovalCodes)
+        .where(live)
+        .for('update');
+      if (!open) return null;
+      // Owner 2026-12-11 (ADR-0332): a senior cashier tied to tills («Кассчид», their own tills)
+      // approves only there; one with no tills (the floor organiser, the admin) approves at every
+      // till. Refused before the code is taken, so it still works on its own till.
+      const own = await tx
+        .select({ code: posTills.code })
+        .from(posCashierTills)
+        .innerJoin(posTills, eq(posTills.id, posCashierTills.tillId))
+        .where(and(eq(posCashierTills.userId, open.userId), eq(posTills.edgeNodeId, node.id)));
+      const anyTill = await tx
+        .select({ tillId: posCashierTills.tillId })
+        .from(posCashierTills)
+        .where(eq(posCashierTills.userId, open.userId))
+        .limit(1);
+      if (anyTill.length > 0 && !own.some((till) => till.code === input.tillCode)) {
+        throw new AppError(
+          'POS_APPROVAL_CODE_NOT_HERE',
+          `user ${open.userId} does not approve at ${input.tillCode}`,
+          { tillCode: input.tillCode },
+        );
+      }
       const [row] = await tx
         .update(posApprovalCodes)
         .set({
@@ -124,13 +156,7 @@ export class PosApprovalCodesService {
           usedTillCode: input.tillCode.slice(0, POS_LIMITS.maxTillCode * 2),
           usedFor: input.purpose.slice(0, 40),
         })
-        .where(
-          and(
-            eq(posApprovalCodes.code, input.code),
-            isNull(posApprovalCodes.usedAt),
-            gt(posApprovalCodes.expiresAt, sql`now() - make_interval(secs => ${GRACE_SECONDS})`),
-          ),
-        )
+        .where(live)
         .returning({ userId: posApprovalCodes.userId });
       return row?.userId ?? null;
     });

@@ -347,7 +347,8 @@ export class KioskController {
   /** The senior cashier's till: the other tills' open requests. */
   @Get('approval-asks/pending')
   pendingAsks(@Kiosk() kiosk: KioskContext): EdgeApprovalAskView[] {
-    return this.asks.pending(cashierOf(kiosk));
+    const approver = cashierOf(kiosk);
+    return this.asks.pending(approver, (till) => this.auth.approvesAt(approver.userId, till));
   }
 
   /** The asking till follows its request. */
@@ -372,7 +373,10 @@ export class KioskController {
     @Kiosk() kiosk: KioskContext,
     @Param('id', ParseUUIDPipe) id: string,
   ): EdgeApprovalAskView {
-    return this.asks.decide(id, cashierOf(kiosk), true);
+    const approver = cashierOf(kiosk);
+    return this.asks.decide(id, approver, true, (till) =>
+      this.auth.approvesAt(approver.userId, till),
+    );
   }
 
   @Post('approval-asks/:id/decline')
@@ -381,7 +385,10 @@ export class KioskController {
     @Kiosk() kiosk: KioskContext,
     @Param('id', ParseUUIDPipe) id: string,
   ): EdgeApprovalAskView {
-    return this.asks.decide(id, cashierOf(kiosk), false);
+    const approver = cashierOf(kiosk);
+    return this.asks.decide(id, approver, false, (till) =>
+      this.auth.approvesAt(approver.userId, till),
+    );
   }
 
   @Post('shifts/open')
