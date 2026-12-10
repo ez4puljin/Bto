@@ -25,7 +25,13 @@ import { formatMnt, formatQty } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { type ProductDetail, useCatalogMutations, useCategories, useProduct } from './api';
+import {
+  type ProductDetail,
+  useCatalogMutations,
+  useCategories,
+  useMoveSku,
+  useProduct,
+} from './api';
 import { categoryPaths } from './category-tree';
 import { EbarimtCard } from './ebarimt-card';
 import { ImagesCard } from './images-card';
@@ -50,6 +56,7 @@ export function ProductPage() {
   const product = useProduct(id);
   const categories = useCategories();
   const mutations = useCatalogMutations();
+  const moveSku = useMoveSku(id);
   const [editing, setEditing] = useState(false);
   const paths = useMemo(() => categoryPaths(categories.data ?? []), [categories.data]);
 
@@ -143,6 +150,7 @@ export function ProductPage() {
               categories={categories.data}
               submitLabel={t('common.save')}
               onCancel={() => setEditing(false)}
+              suggestSku={moveSku}
               onSubmit={(values) => save(values, () => setEditing(false))}
             />
           </DialogContent>

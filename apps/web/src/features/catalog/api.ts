@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { type components, idempotencyKey } from '@tugeel/api-client';
+import { useCallback } from 'react';
 import { useApiClient } from '@/app/api-client-context';
 import type { ListReadOptions } from '@/lib/list-read';
 import { unwrap } from '@/lib/problem';
@@ -213,6 +214,23 @@ export function useNextSku(categoryId: number | undefined) {
         await api.GET('/api/v1/products/next-sku', { params: { query: { categoryId } }, signal }),
       ).sku,
   });
+}
+
+/**
+ * The code a product takes in another category (owner 2026-12-10): its own while that fits the
+ * category's block, else the category's next one. Asked when the form's category changes.
+ */
+export function useMoveSku(productId: number) {
+  const api = useApiClient();
+  return useCallback(
+    async (categoryId: number) =>
+      unwrap(
+        await api.GET('/api/v1/products/{id}/next-sku', {
+          params: { path: { id: productId }, query: { categoryId } },
+        }),
+      ).sku,
+    [api, productId],
+  );
 }
 
 export function useReadiness() {

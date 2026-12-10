@@ -9,6 +9,7 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { problemFromError } from '@/lib/problem';
 import type { Category } from './api';
 import { categoryTree } from './category-tree';
 import { type ProductFormValues, productSchema } from './product-schema';
@@ -31,6 +32,11 @@ export function ProductForm(props: {
   onSubmit: (values: ProductFormValues) => Promise<ProblemDetails | null>;
   /** Editing in a card: «Болих» returns to reading (ADR-0042). */
   onCancel?: () => void;
+  /**
+   * The code the product takes in another category (owner 2026-12-10): asked when the category
+   * changes, and written into the code field, where it may still be typed over.
+   */
+  suggestSku?: (categoryId: number) => Promise<string>;
 }) {
   const { t } = useTranslation();
   const form = useForm<ProductFormValues>({
@@ -40,6 +46,29 @@ export function ProductForm(props: {
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const tree = useMemo(() => categoryTree(props.categories), [props.categories]);
   const { errors, isSubmitting } = form.formState;
+  const [skuFilled, setSkuFilled] = useState(false);
+  const categoryField = form.register('categoryId');
+  const { suggestSku, defaultValues } = props;
+
+  // Another category has its own block of codes: its next code replaces the product's, and going
+  // back to the category it had brings its code back.
+  const followCategory = async (chosen: string) => {
+    if (!suggestSku || !chosen) return;
+    if (chosen === defaultValues.categoryId) {
+      form.setValue('sku', defaultValues.sku, { shouldValidate: true });
+      setSkuFilled(false);
+      return;
+    }
+    try {
+      const sku = await suggestSku(Number.parseInt(chosen, 10));
+      if (form.getValues('categoryId') !== chosen) return;
+      form.setValue('sku', sku, { shouldValidate: true, shouldDirty: true });
+      setSkuFilled(sku !== defaultValues.sku);
+      setProblem(null);
+    } catch (error) {
+      if (form.getValues('categoryId') === chosen) setProblem(problemFromError(error));
+    }
+  };
 
   const submit = form.handleSubmit(async (values) => {
     const result = await props.onSubmit(values);
@@ -65,6 +94,7 @@ export function ProductForm(props: {
               label={t('catalog.product.sku')}
               htmlFor="product-sku"
               error={errors.sku?.message}
+              hint={skuFilled ? t('catalog.product.skuFilled') : undefined}
             >
               <Input
                 id="product-sku"
@@ -88,7 +118,14 @@ export function ProductForm(props: {
               htmlFor="product-category"
               error={errors.categoryId?.message}
             >
-              <NativeSelect id="product-category" {...form.register('categoryId')}>
+              <NativeSelect
+                id="product-category"
+                {...categoryField}
+                onChange={(event) => {
+                  void categoryField.onChange(event);
+                  void followCategory(event.target.value);
+                }}
+              >
                 <option value="">{t('catalog.product.chooseCategory')}</option>
                 {tree.map((node) => (
                   <option key={node.category.id} value={String(node.category.id)}>

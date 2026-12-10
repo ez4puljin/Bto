@@ -516,6 +516,14 @@ export class NextSkuQueryDto {
   categoryId?: number;
 }
 
+export class MoveSkuQueryDto {
+  @ApiProperty({ description: 'The category the product moves to' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  categoryId: number;
+}
+
 @ApiSchema({ name: 'NextSku' })
 export class NextSkuDto {
   @ApiProperty({ example: '10024' }) sku: string;
