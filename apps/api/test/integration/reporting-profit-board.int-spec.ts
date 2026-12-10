@@ -148,7 +148,13 @@ describe('profit board', () => {
     shopId = (await partnersApi(app, admin).customer({ name: 'Самбарын дэлгүүр ПБ' })).id;
     // Tea in a child of the flow's category: the category row rolls it up.
     topCategory = Number((milk as { categoryId?: number }).categoryId);
-    teaCategory = await catalogApi(app, admin).category('Цай ангилал ПБ', topCategory);
+    // A category that holds products takes no subcategory any more (owner 2026-12-10); products
+    // filed on a group before that rule are still reported as its own, so the tree is set here.
+    teaCategory = await catalogApi(app, admin).category('Цай ангилал ПБ');
+    await migrator.query('UPDATE categories SET parent_id = $2 WHERE id = $1', [
+      teaCategory,
+      topCategory,
+    ]);
     await migrator.query('UPDATE products SET category_id = $2 WHERE id = $1', [
       tea.id,
       teaCategory,

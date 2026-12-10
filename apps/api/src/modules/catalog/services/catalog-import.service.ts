@@ -10,7 +10,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { type Actor, AuditService } from '../../identity';
 import { categories, productBarcodes, products, productUnits, uoms, type VatType } from '../schema';
 import { type Product, type ProductPatch, ProductsService } from './products.service';
-import { invalid } from './support';
+import { assertHoldsProducts, invalid } from './support';
 
 /** Rows per multi-row statement (bind parameters stay far below the 65,535 limit). */
 const CHUNK = 1_000;
@@ -452,6 +452,7 @@ export class CatalogImportService {
     if (foundCategories.length !== categoryIds.length) {
       throw invalid('categoryId', 'exists', 'unknown category');
     }
+    await assertHoldsProducts(tx, categoryIds);
     const uomIds = [
       ...new Set(
         inputs.flatMap((input) => [input.baseUomId, ...(input.box ? [input.box.uomId] : [])]),

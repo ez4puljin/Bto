@@ -40,7 +40,7 @@ import {
 } from '../schema';
 import { type Barcode, BarcodeService } from './barcode.service';
 import { SkuRangesService } from './sku-ranges.service';
-import { escapeLike, invalid, notFound } from './support';
+import { assertHoldsProducts, escapeLike, invalid, notFound } from './support';
 
 export type Product = typeof products.$inferSelect;
 export type ProductUnit = typeof productUnits.$inferSelect;
@@ -286,7 +286,7 @@ export class ProductsService {
   async updateInTx(tx: Tx, actor: Actor, id: number, patch: ProductPatch): Promise<Product> {
     const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update');
     if (!before) throw notFound('product', id);
-    await this.assertReferences(tx, patch);
+    await this.assertReferences(tx, patch, before.categoryId);
     // Only a changed code is checked: old codes outside a range stay editable (ADR-0044 #1).
     if (patch.sku !== undefined && patch.sku !== before.sku) {
       await this.ranges.assertAllowed(tx, patch.categoryId ?? before.categoryId, patch.sku, id);
@@ -868,15 +868,22 @@ export class ProductsService {
     });
   }
 
-  private async assertReferences(tx: Tx, input: { categoryId?: number }): Promise<void> {
-    if (input.categoryId !== undefined) {
-      const [category] = await tx
-        .select({ id: categories.id })
-        .from(categories)
-        .where(eq(categories.id, input.categoryId));
-      if (!category)
-        throw invalid('categoryId', 'exists', `category ${input.categoryId} not found`);
-    }
+  /**
+   * The category exists and may hold products: one with subcategories holds none (owner
+   * 2026-12-10), only the groups under it do. A product keeps the category it already has.
+   */
+  private async assertReferences(
+    tx: Tx,
+    input: { categoryId?: number },
+    current?: number,
+  ): Promise<void> {
+    if (input.categoryId === undefined || input.categoryId === current) return;
+    const [category] = await tx
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.id, input.categoryId));
+    if (!category) throw invalid('categoryId', 'exists', `category ${input.categoryId} not found`);
+    await assertHoldsProducts(tx, [input.categoryId]);
   }
 
   async uom(tx: Db | Tx, id: number, path: string) {

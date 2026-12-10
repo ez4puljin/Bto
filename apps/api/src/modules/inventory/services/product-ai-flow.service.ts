@@ -315,10 +315,10 @@ export class ProductAiFlowService {
       await this.suppliers.allBrief(),
     ];
     return {
-      categories: categoryTree(categories).map((node) => ({
-        id: node.category.id,
-        path: node.path,
-      })),
+      // Only what a product may be filed under: a category with subcategories holds none.
+      categories: categoryTree(categories)
+        .filter((node) => node.category.childCount === 0)
+        .map((node) => ({ id: node.category.id, path: node.path })),
       uoms: uoms.map(({ id, code, name, fractional }) => ({ id, code, name, fractional })),
       suppliers: suppliers
         .filter((supplier) => supplier.status === 'ACTIVE')

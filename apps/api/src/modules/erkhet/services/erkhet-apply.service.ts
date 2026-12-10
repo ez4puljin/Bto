@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { RangedCategory } from '@tugeel/shared/catalog';
+import { productCategoryOf, type RangedCategory } from '@tugeel/shared/catalog';
 import {
   ERKHET_AUTO_ISSUES,
   ERKHET_AUTO_PROFILE_NAME,
@@ -167,9 +167,7 @@ export class ErkhetApplyService {
     );
     const choices: Choices = { categoryId: null, profileId: profile?.id ?? null };
     const auto: AutoContext = {
-      categoryByName: new Map(
-        (await this.categories.list()).map((category) => [nameKey(category.name), category.id]),
-      ),
+      categoryByName: categoriesByName(await this.categories.list()),
       skus: new Set((await this.catalog.directory()).map((product) => product.sku)),
     };
     const total: ErkhetAutoSummary = {
@@ -256,6 +254,9 @@ export class ErkhetApplyService {
       const categories = await this.categories.list();
       if (!categories.some((category) => category.id === input.categoryId)) {
         throw invalid('categoryId', 'exists', 'unknown category');
+      }
+      if (categories.some((category) => category.parentId === input.categoryId)) {
+        throw invalid('categoryId', 'leaf', 'a category with subcategories holds no products');
       }
       choices.categoryId = input.categoryId;
     }
@@ -502,6 +503,21 @@ export class ErkhetApplyService {
       .returning({ id: erkhetSyncItems.id });
     return rows.length > 0;
   }
+}
+
+/**
+ * Erkhet's category names against Bto's: a name that is a group with subcategories stands for that
+ * group's «Ангилаагүй» (a group holds no products, owner 2026-12-10), or for nothing.
+ */
+function categoriesByName(
+  categories: readonly { id: number; parentId: number | null; name: string }[],
+): Map<string, number> {
+  const byName = new Map<string, number>();
+  for (const category of categories) {
+    const placed = productCategoryOf(categories, category.id);
+    if (placed !== null) byName.set(nameKey(category.name), placed);
+  }
+  return byName;
 }
 
 /**

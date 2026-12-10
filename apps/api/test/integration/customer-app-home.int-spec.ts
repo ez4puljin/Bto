@@ -70,6 +70,8 @@ describe('customer app home (ADR-0092)', () => {
   let flow: Awaited<ReturnType<typeof salesFlow>>;
   let drinks: number;
   let soda: number;
+  /** A group holds no products of its own: the water sits in its other subgroup. */
+  let still: number;
   let food: number;
   let cola: ProductJson;
   let water: ProductJson;
@@ -139,6 +141,7 @@ describe('customer app home (ADR-0092)', () => {
     const box = await catalog.uomId('BOX');
     drinks = await catalog.category('Ус, ундаа');
     soda = await catalog.category('Газтай ундаа', drinks);
+    still = await catalog.category('Газгүй ундаа', drinks);
     food = await catalog.category('Хүнс');
     const make = async (
       sku: string,
@@ -191,7 +194,7 @@ describe('customer app home (ADR-0092)', () => {
       return product;
     };
     cola = await make('9301', 'Кола', soda, { qty: '40', box: true });
-    water = await make('9302', 'Ус', drinks, {});
+    water = await make('9302', 'Ус', still, {});
     bread = await make('9303', 'Талх', food, { qty: '30' });
     homeless = await make('9304', 'Гэргүй', food, { home: false, qty: '5' });
     store = await appStore(app, office);
@@ -535,7 +538,13 @@ describe('customer app home (ADR-0092)', () => {
     };
     expect(page.category.name).toBe('Ус, ундаа');
     expect(page.productCount).toBe(2);
-    expect(page.subcategories).toEqual([expect.objectContaining({ id: soda, productCount: 1 })]);
+    expect(page.subcategories).toHaveLength(2);
+    expect(page.subcategories).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: soda, productCount: 1 }),
+        expect.objectContaining({ id: still, productCount: 1 }),
+      ]),
+    );
     expect(page.sections.map((own) => own.key)).toEqual(['new', 'deals']);
     expect(
       section({ sections: page.sections } as HomeJson, 'deals').products.map((card) => card.id),

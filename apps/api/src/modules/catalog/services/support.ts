@@ -1,7 +1,8 @@
 import { Decimal } from '@tugeel/shared/money';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '../../../common/db/db.types';
-import { products } from '../schema';
+import { invalid } from '../../../common/errors/app-error';
+import { categories, products } from '../schema';
 
 // Shared with other modules through src/common; re-exported so catalog imports stay unchanged.
 export { escapeLike } from '../../../common/db/like';
@@ -24,4 +25,25 @@ export async function touchProduct(tx: Tx, productId: number): Promise<boolean> 
     .where(eq(products.id, productId))
     .returning({ id: products.id });
   return row !== undefined;
+}
+
+/**
+ * A category with subcategories holds no products of its own (owner 2026-12-10 «зөвхөн дэд
+ * бүлгүүдэд нь бараа ангилал авах боломжтой»): 422 `categoryId` / `leaf` when one of these is
+ * the parent of another category.
+ */
+export async function assertHoldsProducts(tx: Tx, categoryIds: readonly number[]): Promise<void> {
+  if (categoryIds.length === 0) return;
+  const [child] = await tx
+    .select({ parentId: categories.parentId })
+    .from(categories)
+    .where(inArray(categories.parentId, [...categoryIds]))
+    .limit(1);
+  if (child) {
+    throw invalid(
+      'categoryId',
+      'leaf',
+      `category ${child.parentId} has subcategories: a product takes one of them`,
+    );
+  }
 }
