@@ -368,8 +368,10 @@ describe('profit board: expenses from the books', () => {
   it('nets a reversal out on its own date', async () => {
     const report = await board({ kind: 'month' });
     expect(flat(report.expenses?.rows ?? []).map((row) => row.code)).not.toContain('710198');
+    // A typed entry taken back on its own day and its reversal move nothing: since ADR-0333 the
+    // entry list leaves the pair out, as every other report does; the total stays 0.
     const transport = await entries({ kind: 'month', rowKind: 'ACCOUNT', id: ids['710198'] });
-    expect(transport.rows.map((row) => row.amount).sort()).toEqual(['-80000.00', '80000.00']);
+    expect(transport.rows).toEqual([]);
     expect(transport.total).toBe('0.00');
   });
 
