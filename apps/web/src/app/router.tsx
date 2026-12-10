@@ -33,6 +33,7 @@ import { StockProblemSheetPrintPage } from '@/features/stock-problems/sheet-prin
 import { StockProblemsPage } from '@/features/stock-problems/stock-problems-page';
 import { StockCountPrintPage } from '@/features/inventory/stock-count-print-page';
 import { LowStockPage } from '@/features/inventory/low-stock-page';
+import { StockOutsPage } from '@/features/inventory/stock-outs-page';
 import { BinMovesPage } from '@/features/inventory/moves-page';
 import { IssueConfirmPage } from '@/features/inventory/issue-confirm-page';
 import { IssuePrintPage } from '@/features/inventory/issue-print-page';
@@ -595,6 +596,7 @@ export const routes: RouteObject[] = [
           { path: 'inventory/stock/:id', handle: { width: 'wide' }, element: <StockProductPage /> },
           { path: 'inventory/movements', handle: { width: 'wide' }, element: <MovementsPage /> },
           { path: 'inventory/low-stock', handle: { width: 'wide' }, element: <LowStockPage /> },
+          { path: 'inventory/stock-outs', handle: { width: 'wide' }, element: <StockOutsPage /> },
           // The register of expiry dates: open to every signed-in person (ADR-0172 #4, #8).
           { path: 'inventory/expiry', handle: { width: 'wide' }, element: <ExpiryPage /> },
           {

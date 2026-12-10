@@ -51086,6 +51086,110 @@
         ]
       }
     },
+    "/api/v1/reports/stock-outs": {
+      "get": {
+        "operationId": "StockOuts_list",
+        "parameters": [
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "current",
+              "type": "string",
+              "enum": [
+                "current",
+                "history"
+              ]
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "description": "History window",
+            "schema": {
+              "default": 30,
+              "type": "number",
+              "enum": [
+                7,
+                30,
+                90
+              ]
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "nextOffset of the previous page",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOutReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/invoice-checks": {
       "get": {
         "operationId": "PurchaseOrders_invoiceChecksOf",
@@ -118790,6 +118894,145 @@
             "type": "boolean"
           }
         }
+      },
+      "StockOutRow": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "warehouseKind": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "outAt": {
+            "type": "string",
+            "description": "When the stock at the location reached zero"
+          },
+          "backAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "When it came back (history)"
+          },
+          "outDocType": {
+            "type": "string",
+            "description": "Ledger document type of the movement that emptied it"
+          },
+          "hoursOut": {
+            "type": "number",
+            "description": "Whole hours out, until it came back or until now"
+          },
+          "minQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "orderedQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units on open purchase orders (home) or open hall orders (hall)"
+          },
+          "homeOnHand": {
+            "type": "string",
+            "nullable": true,
+            "description": "A hall row: free stock at the product’s home warehouse"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "warehouseKind",
+          "productId",
+          "sku",
+          "name",
+          "unit",
+          "outAt",
+          "backAt",
+          "outDocType",
+          "hoursOut",
+          "minQty",
+          "orderedQty",
+          "homeOnHand"
+        ]
+      },
+      "StockOutLocationTotal": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "warehouseKind": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "warehouseKind",
+          "count"
+        ]
+      },
+      "StockOutReport": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "enum": [
+              "current",
+              "history"
+            ],
+            "type": "string"
+          },
+          "days": {
+            "type": "number"
+          },
+          "at": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutRow"
+            }
+          },
+          "nextOffset": {
+            "type": "number",
+            "nullable": true
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockOutLocationTotal"
+            }
+          }
+        },
+        "required": [
+          "view",
+          "days",
+          "at",
+          "rows",
+          "nextOffset",
+          "locations"
+        ]
       },
       "PurchaseOrderInvoiceCheckLine": {
         "type": "object",
