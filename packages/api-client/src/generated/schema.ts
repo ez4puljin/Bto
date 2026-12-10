@@ -1938,6 +1938,23 @@ export interface paths {
         patch: operations["Issues_updateExpenseType"];
         trace?: never;
     };
+    "/api/v1/issues/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The chart accounts an issue may be booked to (ADR-0327), by code. */
+        get: operations["Issues_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/issues": {
         parameters: {
             query?: never;
@@ -1998,6 +2015,26 @@ export interface paths {
         put?: never;
         /** DRAFT / RETURNED → SENT: the keepers may confirm (ADR-0117 #1). */
         post: operations["Issues_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/issues/{id}/post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The issuer posts the issue at once, every warehouse of it (ADR-0327): no keeper confirms;
+         *     idempotent so a retried click never posts twice.
+         */
+        post: operations["Issues_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18367,6 +18404,10 @@ export interface components {
             active?: boolean;
             sortOrder?: number;
         };
+        IssueAccount: {
+            code: string;
+            name: string;
+        };
         IssueSummary: {
             id: number;
             number: string | null;
@@ -18459,6 +18500,8 @@ export interface components {
             expenseTypeId: number;
             expenseTypeName: string;
             expenseTypeCode: string | null;
+            /** @description The chart account chosen on the issue (ADR-0327); null: the expense type’s own */
+            accountCode: string | null;
             /** @enum {string} */
             recipientKind: "USER" | "CUSTOMER" | "SUPPLIER" | "OTHER";
             recipientUserId: number | null;
@@ -18529,6 +18572,8 @@ export interface components {
             recipient: components["schemas"]["IssueRecipientRequest"];
             note?: string | null;
             lines?: components["schemas"]["IssueLineRequest"][];
+            /** @description The chart account the issue books to (ADR-0327); null: the expense type’s own */
+            accountCode?: string | null;
         };
         IssueUpdateRequest: {
             /** Format: date */
@@ -18538,6 +18583,8 @@ export interface components {
             warehouseId?: number;
             recipient?: components["schemas"]["IssueRecipientRequest"];
             note?: string | null;
+            /** @description The chart account the issue books to (ADR-0327); null: the expense type’s own */
+            accountCode?: string | null;
         };
         IssueReturnRequest: {
             /** @description Why the issue is sent back */
@@ -41095,6 +41142,34 @@ export interface operations {
             };
         };
     };
+    Issues_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueAccount"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Issues_list: {
         parameters: {
             query?: {
@@ -41268,6 +41343,39 @@ export interface operations {
         };
     };
     Issues_send: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Issues_post: {
         parameters: {
             query?: never;
             header: {

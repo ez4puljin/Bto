@@ -761,6 +761,7 @@ export class StockPostingService implements OnModuleInit {
       let issue: {
         code: string | null;
         typeId: number | null;
+        accountCode: string | null;
         supplier: boolean;
         party: StockBookParty | undefined;
       } | null = null;
@@ -803,12 +804,14 @@ export class StockPostingService implements OnModuleInit {
               own.party?.name ?? '',
               own.charged ? 1 : 0,
             ].join('\u0000')
-          : `${kind}:${code ?? ''}`;
+          : `${kind}:${code ?? ''}:${kind === 'ISSUE' ? (issue?.accountCode ?? '') : ''}`;
         const line = sums.get(key);
         sums.set(key, {
           kind,
           ...(kind === 'ISSUE' ? { issueType: code, issueTypeId: issue?.typeId ?? null } : {}),
           ...(own?.accountCode ? { accountCode: own.accountCode } : {}),
+          // The account chosen on a goods issue (ADR-0327).
+          ...(kind === 'ISSUE' && issue?.accountCode ? { accountCode: issue.accountCode } : {}),
           ...(own?.party ? { party: own.party } : {}),
           ...(own?.charged && kind === 'LOSS' ? { charged: true } : {}),
           value: (line?.value ?? ZERO).plus(value),
@@ -1014,6 +1017,7 @@ export class StockPostingService implements OnModuleInit {
   ): Promise<{
     code: string | null;
     typeId: number | null;
+    accountCode: string | null;
     supplier: boolean;
     party: StockBookParty | undefined;
   }> {
@@ -1026,6 +1030,7 @@ export class StockPostingService implements OnModuleInit {
       .select({
         code: issueExpenseTypes.code,
         typeId: goodsIssues.expenseTypeId,
+        accountCode: goodsIssues.accountCode,
         recipientKind: goodsIssues.recipientKind,
         recipientUserId: goodsIssues.recipientUserId,
         recipientCustomerId: goodsIssues.recipientCustomerId,
@@ -1035,7 +1040,9 @@ export class StockPostingService implements OnModuleInit {
       .from(goodsIssues)
       .innerJoin(issueExpenseTypes, eq(issueExpenseTypes.id, goodsIssues.expenseTypeId))
       .where(eq(goodsIssues.id, id));
-    if (!row) return { code: null, typeId: null, supplier: false, party: undefined };
+    if (!row) {
+      return { code: null, typeId: null, accountCode: null, supplier: false, party: undefined };
+    }
     const partyId =
       row.recipientKind === 'USER'
         ? row.recipientUserId
@@ -1047,6 +1054,7 @@ export class StockPostingService implements OnModuleInit {
     return {
       code: row.code,
       typeId: row.typeId,
+      accountCode: row.accountCode,
       supplier: row.recipientKind === 'SUPPLIER',
       party: { kind: row.recipientKind, id: partyId, name: row.recipientName ?? '' },
     };

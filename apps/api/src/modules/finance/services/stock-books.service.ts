@@ -19,6 +19,7 @@ import type {
 import { FinBooks } from './fin-books';
 import { FinPosting } from './fin-posting';
 import { controlTotal, intakeLines, type RoleLine } from './intake-lines';
+import { issueAccountKey } from './issue-account-key';
 import { stockCountKey } from './stock-count-accounts.service';
 
 const ZERO = new Decimal(0);
@@ -125,13 +126,17 @@ export class StockBooksService implements StockBooks {
       }
       const role = issueRoleOf(line.issueType);
       const key = line.issueTypeId == null ? null : issueTypeKey(line.issueTypeId);
-      const expense: RoleLine =
+      // The account chosen on the issue (ADR-0327) wins over its type's, while its key holds it.
+      const chosen = line.accountCode ? issueAccountKey(line.accountCode) : null;
+      const typed: RoleLine =
         role !== null
           ? opposite(role, line.value)
           : {
               ...opposite('ISSUE_OTHER', line.value),
               ...(key !== null && ownKeys.has(key) ? { key } : {}),
             };
+      const expense: RoleLine =
+        chosen !== null && ownKeys.has(chosen) ? { ...typed, key: chosen } : typed;
       lines.push(party ? { ...expense, extra: { ...expense.extra, party } } : expense);
     }
     lines.unshift(signed('INVENTORY', stock));
@@ -245,7 +250,8 @@ export class StockBooksService implements StockBooks {
   ): Promise<ReadonlySet<string>> {
     const unseeded = facts.lines.some(
       (line) =>
-        (line.kind === 'ISSUE' && issueRoleOf(line.issueType) === null) ||
+        (line.kind === 'ISSUE' &&
+          (issueRoleOf(line.issueType) === null || Boolean(line.accountCode))) ||
         (line.kind !== 'ISSUE' && Boolean(line.accountCode)),
     );
     if (!unseeded) return new Set();

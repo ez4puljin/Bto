@@ -13,6 +13,7 @@ import {
   RECEIPT_MONEY_ACCOUNTS,
   STOCK_BOOKS,
   STOCK_COUNT_ACCOUNTS,
+  ISSUE_ACCOUNTS,
 } from '../inventory';
 import { CUSTOMER_DEBT_READER, PartnersModule } from '../partners';
 import { CREDIT_CHECKER, SALE_SINK, SalesModule } from '../sales';
@@ -78,6 +79,7 @@ import { StatementsService } from './services/statements.service';
 import { ReceiptCounterAccountsService } from './services/receipt-counter-accounts.service';
 import { ReceiptMoneyAccountsService } from './services/receipt-money-accounts.service';
 import { StockBooksService } from './services/stock-books.service';
+import { IssueChosenAccountsService } from './services/issue-chosen-accounts.service';
 import { StockCountAccountsService } from './services/stock-count-accounts.service';
 import { SupplierBillsService } from './services/supplier-bills.service';
 import { CustomerCounterAccountsService } from './services/customer-counter-accounts.service';
@@ -116,6 +118,7 @@ const SERVICES = [
   LedgerReportsService,
   IssueExpenseAccountsService,
   StockCountAccountsService,
+  IssueChosenAccountsService,
   BankStatementsService,
   RepCollectionsService,
   StatementsService,
@@ -152,6 +155,7 @@ const SERVICES = [
     { provide: PURCHASE_BOOKS, useExisting: SupplierBillsService },
     { provide: STOCK_BOOKS, useExisting: StockBooksService },
     { provide: STOCK_COUNT_ACCOUNTS, useExisting: StockCountAccountsService },
+    { provide: ISSUE_ACCOUNTS, useExisting: IssueChosenAccountsService },
     { provide: CUSTOMER_DEBT_READER, useExisting: CustomerDebtsService },
   ],
   exports: [
@@ -163,6 +167,7 @@ const SERVICES = [
     PURCHASE_BOOKS,
     STOCK_BOOKS,
     STOCK_COUNT_ACCOUNTS,
+    ISSUE_ACCOUNTS,
     CUSTOMER_DEBT_READER,
   ],
 })

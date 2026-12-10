@@ -23,6 +23,7 @@ import {
   CheckIssueLineDto,
   CreateIssueDto,
   CreateIssueExpenseTypeDto,
+  IssueAccountDto,
   IssueDetailDto,
   IssueExpenseTypeDto,
   IssueLineRequestDto,
@@ -139,6 +140,14 @@ export class IssuesController {
     return this.types.update(ctx, id, body);
   }
 
+  /** The chart accounts an issue may be booked to (ADR-0327), by code. */
+  @Get('accounts')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: [IssueAccountDto] })
+  accounts(): Promise<IssueAccountDto[]> {
+    return this.issues.accountChoices();
+  }
+
   /** `pending=1`: the sent issues with a line of the caller's warehouses still to confirm. */
   @Get()
   @Authenticated()
@@ -188,6 +197,7 @@ export class IssuesController {
         expenseTypeId: body.expenseTypeId,
         recipient: body.recipient,
         note: body.note ?? null,
+        accountCode: body.accountCode ?? null,
         lines: (body.lines ?? []).map(lineInput),
       }),
     );
@@ -226,6 +236,22 @@ export class IssuesController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<IssueDetailDto> {
     return detail(ctx)(await this.issues.send(ctx, id));
+  }
+
+  /**
+   * The issuer posts the issue at once, every warehouse of it (ADR-0327): no keeper confirms;
+   * idempotent so a retried click never posts twice.
+   */
+  @Post(':id/post')
+  @HttpCode(200)
+  @RequirePermission(MANAGE)
+  @Idempotent()
+  @ApiOkResponse({ type: IssueDetailDto })
+  async post(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<IssueDetailDto> {
+    return detail(ctx)(await this.issues.post(ctx, id));
   }
 
   /**

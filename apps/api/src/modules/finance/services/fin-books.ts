@@ -49,6 +49,18 @@ export class FinBooks {
     return this.contexts.forStaff(ctx, rights);
   }
 
+  /**
+   * ADR-0327: the maker of a goods issue choosing its account. The account's own posting key and
+   * rule are written for them (a rule needs `finance.settings.manage`), lent for this call alone;
+   * the route has already asked for `inventory.issues.manage`.
+   */
+  async issueAccountKeeper(ctx: AuthContext): Promise<FinCallContext> {
+    const company = await this.company();
+    const rights = new Map<string, ReadonlySet<string>>(ctx.companyPermissions);
+    rights.set(company, new Set([...(rights.get(company) ?? []), 'finance.settings.manage']));
+    return this.contexts.forStaff(ctx, rights);
+  }
+
   /** A transaction for the core, or undefined to let the core read with its own handle. */
   executor(executor: Db | Tx | undefined): Tx | undefined {
     return executor === undefined || executor === this.db ? undefined : (executor as Tx);

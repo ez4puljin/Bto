@@ -18,6 +18,8 @@ Supplier base pricing (ADR-0246, local): a receipt carries an optional cost-prot
 - **Lock order.** A group with a request locks `transfer_requests` first, then its `transfers` row; request-level steps lock the header, then each group in id order.
 - **The store's outflow.** `StockPostingService.outflow` counts a STORE warehouse's till sales less the till's returns (the request editor's «last month»).
 
+**Issue direct posting note (2026-12-10, ADR-0327).** The issue's maker posts it at once: `GoodsIssuesService.post` (`POST /issues/:id/post`, `inventory.issues.manage`, `Idempotency-Key`) sends a DRAFT / RETURNED issue and confirms every warehouse in one transaction (a SENT one: its remaining warehouses), no tick, each warehouse in the caller's write scope; the keeper's confirmation below stays for issues sent before. `goods_issues.account_code` (migration `0182_issue_direct_post`) is the chart account the issue books to, chosen from finance's `ISSUE_ACCOUNTS` hook (`GET /issues/accounts`: active accounts without a party or money control; a choice writes the key `ISSUE_ACCT_<code>` with its rule); null keeps the expense type's account; `StockBookLine.accountCode` carries it to the books; a correction copies it. The editor's entry row chooses the warehouse of the next lines (empty: the product's home).
+
 **Slice 3 note (2026-10-29, ADR-0117).** Goods issues sent by the accountant and confirmed warehouse by warehouse:
 
 - **Statuses.** `DRAFT → SENT → (RETURNED → SENT)* → POSTED`, `CANCELLED` while no part left. `sent_at` / `sent_by`, `return_note` / `returned_at` / `returned_by`, `corrects_issue_id`.

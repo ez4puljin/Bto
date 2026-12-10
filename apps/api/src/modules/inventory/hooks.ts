@@ -1,6 +1,6 @@
 import type { Decimal } from '@tugeel/shared/money';
 import type { Db, Tx } from '../../common/db/db.types';
-import type { Actor } from '../identity';
+import type { Actor, AuthContext } from '../identity';
 
 /**
  * What inventory asks of finance (ADR-0078): a receipt paid in cash or by bank names a money
@@ -56,6 +56,24 @@ export interface StockCountAccounts {
 }
 
 export const STOCK_COUNT_ACCOUNTS = Symbol('STOCK_COUNT_ACCOUNTS');
+
+/** An account a goods issue may be booked to (ADR-0327); finance's chart, by code. */
+export interface IssueAccount {
+  code: string;
+  name: string;
+}
+
+export interface IssueAccounts {
+  /** Every active account of the chart that takes a line without a party or money account. */
+  active(executor?: Db | Tx): Promise<IssueAccount[]>;
+  /**
+   * Refuses a code that is not on the list (422 `accountCode`) and makes sure the books can post
+   * to it from today (its own posting key with a rule), in the caller's transaction.
+   */
+  prepareInTx(tx: Tx, actor: AuthContext, code: string): Promise<IssueAccount>;
+}
+
+export const ISSUE_ACCOUNTS = Symbol('ISSUE_ACCOUNTS');
 
 /**
  * What inventory asks of pricing (ADR-0099 #5): a receipt line may carry a new warehouse price per
@@ -219,7 +237,10 @@ export interface StockBookLine {
   issueType?: string | null;
   /** A goods issue's expense type (its own account when finance maps one, ADR-0106 #3). */
   issueTypeId?: number | null;
-  /** A product count's chosen account (ADR-0176 #7); absent: the kind's own account. */
+  /**
+   * A product count's chosen account (ADR-0176 #7) or a goods issue's (ADR-0327); absent: the
+   * kind's own account.
+   */
   accountCode?: string | null;
   /** A product count's party for this part of the difference (ADR-0176 #7). */
   party?: StockBookParty;
