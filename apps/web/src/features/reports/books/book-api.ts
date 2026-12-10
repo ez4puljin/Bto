@@ -50,6 +50,44 @@ export type StockDocumentsQuery = Query<'/api/v1/reports/stock-documents'>;
 export type StockDocType = StockDocumentRow['docType'];
 export type StockDocumentLine = Body<'/api/v1/reports/stock-documents/lines'>['data'][number];
 
+/**
+ * The rows' detail loads at most two at a time, top rows first: «Дэлгэрэнгүй харах» opens up to a
+ * hundred rows at once, and the reports' gate (ADR-0193) refuses a person's fourth report running
+ * at once. A request whose row was closed while it waited is dropped without being sent.
+ */
+const DETAIL_AT_ONCE = 2;
+let detailRunning = 0;
+const detailWaiting: (() => void)[] = [];
+
+async function oneDetailAtATime<T>(signal: AbortSignal, load: () => Promise<T>): Promise<T> {
+  if (detailRunning >= DETAIL_AT_ONCE) {
+    await new Promise<void>((resolve, reject) => {
+      const go = () => {
+        signal.removeEventListener('abort', drop);
+        resolve();
+      };
+      const drop = () => {
+        const at = detailWaiting.indexOf(go);
+        if (at >= 0) detailWaiting.splice(at, 1);
+        reject(new DOMException('The row was closed', 'AbortError'));
+      };
+      if (signal.aborted) {
+        reject(new DOMException('The row was closed', 'AbortError'));
+        return;
+      }
+      signal.addEventListener('abort', drop, { once: true });
+      detailWaiting.push(go);
+    });
+  }
+  detailRunning += 1;
+  try {
+    return await load();
+  } finally {
+    detailRunning -= 1;
+    detailWaiting.shift()?.();
+  }
+}
+
 const KEYS = {
   ledgerAccounts: ['books', 'ledger-accounts'] as const,
   ledger: ['books', 'ledger'] as const,
@@ -112,12 +150,16 @@ function ledgerLinesOptions(
     enabled: query !== null && row !== null,
     // A row opened, closed and opened again within the minute shows at once.
     staleTime: 60_000,
-    queryFn: async ({ signal }: { signal: AbortSignal }) =>
-      unwrap(
-        await api.GET('/api/v1/finance/reports/ledger/lines', {
-          params: { query: { ...(query ?? ({} as LedgerQuery)), ...(row ?? { accountId: 0 }) } },
-          signal,
-        }),
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      oneDetailAtATime(signal, async () =>
+        unwrap(
+          await api.GET('/api/v1/finance/reports/ledger/lines', {
+            params: {
+              query: { ...(query ?? ({} as LedgerQuery)), ...(row ?? { accountId: 0 }) },
+            },
+            signal,
+          }),
+        ),
       ),
   };
 }
@@ -165,19 +207,21 @@ export function useStockBalanceLines(
   return useQuery({
     queryKey: [...KEYS.stockBalanceLines, query?.from, query?.to, query?.warehouseIds, row],
     enabled: query !== null && row !== null,
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await api.GET('/api/v1/reports/stock-balance/lines', {
-          params: {
-            query: {
-              from: query?.from ?? '',
-              to: query?.to ?? '',
-              productId: row?.productId ?? 0,
-              warehouseIds: row?.warehouseIds ?? query?.warehouseIds,
+    queryFn: ({ signal }) =>
+      oneDetailAtATime(signal, async () =>
+        unwrap(
+          await api.GET('/api/v1/reports/stock-balance/lines', {
+            params: {
+              query: {
+                from: query?.from ?? '',
+                to: query?.to ?? '',
+                productId: row?.productId ?? 0,
+                warehouseIds: row?.warehouseIds ?? query?.warehouseIds,
+              },
             },
-          },
-          signal,
-        }),
+            signal,
+          }),
+        ),
       ),
   });
 }
@@ -268,13 +312,17 @@ export function useStockDocumentLines(
   return useQuery({
     queryKey: [...KEYS.stockDocumentLines, doc],
     enabled: doc !== null,
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await api.GET('/api/v1/reports/stock-documents/lines', {
-          params: { query: doc ?? { docType: 'GR', docId: 0 } },
-          signal,
-        }),
-      ).data,
+    queryFn: ({ signal }) =>
+      oneDetailAtATime(
+        signal,
+        async () =>
+          unwrap(
+            await api.GET('/api/v1/reports/stock-documents/lines', {
+              params: { query: doc ?? { docType: 'GR', docId: 0 } },
+              signal,
+            }),
+          ).data,
+      ),
   });
 }
 
