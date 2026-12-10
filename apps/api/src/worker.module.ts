@@ -21,6 +21,7 @@ import { ImportsWorkerModule } from './modules/imports';
 import { InventoryWorkerModule } from './modules/inventory';
 import { NotificationsWorkerModule } from './modules/notifications';
 import { PhoneAgentWorkerModule } from './modules/phone-agent';
+import { PosWorkerModule } from './modules/pos';
 import { ReportingWorkerModule } from './modules/reporting';
 import { FacilityWorkerModule } from './modules/facility';
 import { StockProblemsWorkerModule } from './modules/stock-problems';
@@ -60,6 +61,8 @@ import { StockProblemsWorkerModule } from './modules/stock-problems';
     // ElevenLabs and closes the calls a dead bridge left open.
     ElevenLabsIntegrationModule,
     PhoneAgentWorkerModule,
+    // The halls' automatic orders from their minimums (ADR-0330), hourly 09:05–21:05.
+    PosWorkerModule,
   ],
   providers: [WorkerHealthServer],
 })

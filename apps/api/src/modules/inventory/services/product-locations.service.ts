@@ -142,6 +142,31 @@ export class ProductLocationsService {
     return toPage(rows, limit, (row) => ({ id: row.id }));
   }
 
+  /**
+   * ADR-0330: the products whose minimum is set above 0 in this warehouse, with their levels (a
+   * hall's automatic order reads them).
+   */
+  async minLevelsIn(
+    warehouseId: number,
+  ): Promise<{ productId: number; minQty: Decimal; maxQty: Decimal | null }[]> {
+    const rows = await this.db
+      .select({
+        productId: productLocations.productId,
+        minQty: productLocations.minQty,
+        maxQty: productLocations.maxQty,
+      })
+      .from(productLocations)
+      .where(
+        and(eq(productLocations.warehouseId, warehouseId), sql`${productLocations.minQty} > 0`),
+      )
+      .orderBy(asc(productLocations.productId));
+    return rows.flatMap((row) =>
+      row.minQty === null
+        ? []
+        : [{ productId: row.productId, minQty: row.minQty, maxQty: row.maxQty }],
+    );
+  }
+
   /** productId → home warehouse id, for the products that have one. */
   async homeOf(
     productIds: readonly number[],

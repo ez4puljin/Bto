@@ -108,6 +108,16 @@ export function useConversionMutations() {
       },
       onSuccess: done,
     }),
+    /** «Одоо шалгах» (ADR-0330): the halls' automatic orders now; `key` per press. */
+    runHallMin: useMutation({
+      mutationFn: async (key: string) =>
+        unwrap(
+          await api.POST('/api/v1/pos/conversions/settings/hall-min/run', {
+            params: { header: idempotencyKey(key) },
+          }),
+        ),
+      onSuccess: done,
+    }),
     setLocation: useMutation({
       mutationFn: async ({
         warehouseId,

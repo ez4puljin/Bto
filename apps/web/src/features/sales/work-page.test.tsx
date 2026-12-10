@@ -106,6 +106,7 @@ const CARD: Schemas['SalesOrderCard'] = {
   discountTotal: null,
   lineCount: 1,
   createdByName: 'Оффис Сараа',
+  autoReason: null,
   createdAt: STAMP,
   stageEnteredAt: STAMP,
   stock: 'RESERVED',

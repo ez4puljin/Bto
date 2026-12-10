@@ -25,6 +25,7 @@ import { isQty, useWarehouseName, useWarehouseOptions } from './helpers';
 import { WarehouseSelect } from './shared';
 
 const WHOLESALE = ['WHOLESALE'] as const;
+const STORES = ['STORE'] as const;
 const SHELF_KINDS = ['WHOLESALE', 'STORE'] as const;
 
 /**
@@ -45,6 +46,7 @@ export function ProductLocationCard({
   const locations = useProductLocations(productId);
   const stock = useProductStock(productId);
   const wholesale = useWarehouseOptions(WHOLESALE);
+  const stores = useWarehouseOptions(STORES);
   const warehouseName = useWarehouseName();
   const mutations = useInventoryMutations();
   const action = useAction();
@@ -52,6 +54,13 @@ export function ProductLocationCard({
   const rows = locations.data ?? [];
   const home = rows.find((row) => row.isHome);
   const placed = rows.filter((row) => row.defaultBinId !== null || row.minQty || row.maxQty);
+  // ADR-0330: the minimums that order by themselves — the home's into «Захиалах бараа», each
+  // hall's from the warehouse; none set, nothing is ordered.
+  const levelRows = [
+    ...(home ? [{ warehouseId: home.warehouseId, kind: 'HOME' as const }] : []),
+    ...stores.options.map((store) => ({ warehouseId: store.id, kind: 'STORE' as const })),
+  ];
+  const levelOf = (warehouseId: number) => rows.find((row) => row.warehouseId === warehouseId);
   const unit = stock.data?.product.baseUnitName ?? '';
 
   return (
@@ -107,6 +116,35 @@ export function ProductLocationCard({
           )}
           <p className="text-xs text-muted-foreground">{t('inventory.location.homeHint')}</p>
         </div>
+        {levelRows.length > 0 ? (
+          <div className="flex flex-col gap-1">
+            <span className="font-medium">{t('inventory.location.levelsTitle')}</span>
+            <ul className="flex flex-col divide-y">
+              {levelRows.map((entry) => {
+                const level = levelOf(entry.warehouseId);
+                return (
+                  <li
+                    key={entry.warehouseId}
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-1.5"
+                  >
+                    <span>
+                      {warehouseName(entry.warehouseId)}
+                      <span className="ml-1.5 text-xs text-muted-foreground">
+                        {t(`inventory.location.levelKind.${entry.kind}`)}
+                      </span>
+                    </span>
+                    <span className="font-mono">
+                      {level?.minQty
+                        ? `${t('inventory.location.min')} ${level.minQty}${level.maxQty ? ` · ${t('inventory.location.max')} ${level.maxQty}` : ''}`
+                        : t('inventory.location.noMin')}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="text-xs text-muted-foreground">{t('inventory.location.levelsHint')}</p>
+          </div>
+        ) : null}
         {placed.length === 0 ? (
           <p className="text-muted-foreground">{t('inventory.location.empty')}</p>
         ) : (
@@ -230,7 +268,11 @@ function LocationDialog(props: {
             />
           </FormField>
           <div className="grid grid-cols-2 gap-3">
-            <FormField label={t('inventory.location.min')} htmlFor="location-min">
+            <FormField
+              label={t('inventory.location.min')}
+              htmlFor="location-min"
+              hint={t('inventory.location.minHint')}
+            >
               <Input
                 id="location-min"
                 inputMode="decimal"

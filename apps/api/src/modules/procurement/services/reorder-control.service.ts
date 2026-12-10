@@ -276,6 +276,8 @@ export interface CompanyFigures {
   rate: SalesRate;
   /** The main supplier's delivery, cycle and safety days (the defaults without one). */
   lead: SupplierLead;
+  /** ADR-0330: the home warehouse's own levels and available stock (null levels: none set). */
+  home?: { minQty: Decimal | null; maxQty: Decimal | null; available: Decimal };
 }
 
 /** How urgently a product is needed on the shelves now (ADR-0308). */
@@ -431,6 +433,32 @@ const emptyCell = (): ReorderCell => ({
 });
 
 /**
+ * ADR-0330: a location at or below its own minimum (above 0), counting what is on the way to it.
+ */
+export function homeMinReached(
+  cell: Pick<ReorderCell, 'available' | 'onTheWay' | 'minQty'>,
+): boolean {
+  return (
+    cell.minQty !== null && cell.minQty.gt(0) && cell.available.plus(cell.onTheWay).lte(cell.minQty)
+  );
+}
+
+/**
+ * ADR-0330: what a home warehouse at its minimum asks for at least, base units: its maximum (when
+ * above the minimum), else twice the minimum, less what is available there and on the way; 0 when
+ * the home is above its minimum or has none.
+ */
+export function homeMinFloor(figures: Pick<CompanyFigures, 'home' | 'onTheWay'>): Decimal {
+  const home = figures.home;
+  if (!home || home.minQty === null) return ZERO;
+  const cell = { available: home.available, onTheWay: figures.onTheWay, minQty: home.minQty };
+  if (!homeMinReached(cell)) return ZERO;
+  const target =
+    home.maxQty !== null && home.maxQty.gt(home.minQty) ? home.maxQty : home.minQty.times(2);
+  return Decimal.max(target.minus(home.available).minus(figures.onTheWay), ZERO);
+}
+
+/**
  * The status rule of the reorder window (ADR-0257, ADR-0266), over one scope: «Дууссан» when
  * nothing is available and the product sold in the window or has a minimum; «Дуусаж буй» when
  * available plus on the way is below the minimum or lasts fewer days than `attentionDays` (the
@@ -539,6 +567,11 @@ export interface ReorderWindowRow {
   sales: Decimal;
   /** How its daily sales are forecast (ADR-0266). */
   rate: SalesRate;
+  /**
+   * ADR-0330: its home warehouse is in the scope and at or below the minimum set there, nothing on
+   * the way: «Доод үлдэгдэлд хүрсэн», at least «Дуусаж буй».
+   */
+  atHomeMin: boolean;
 }
 
 /**
@@ -750,12 +783,25 @@ export class ReorderControlService {
         if (cell.minQty !== null) sum.minQty = (sum.minQty ?? ZERO).plus(cell.minQty);
       }
       if (extra !== undefined) sum.onTheWay = sum.onTheWay.plus(extra);
-      const figures = reorderFigures(sum, rateOf(productId), attentionDaysOf(leadOf(productId)));
+      let figures = reorderFigures(sum, rateOf(productId), attentionDaysOf(leadOf(productId)));
+      // ADR-0330: the home warehouse at its own minimum is ordered whatever the other locations
+      // hold (the halls fill from it); an order on the way lifts it.
+      const home = homes.get(productId);
+      const homeCell = home === undefined ? undefined : byWarehouse?.get(home);
+      const atHomeMin = homeCell !== undefined && homeMinReached(homeCell);
+      if (atHomeMin && figures.status === 'OK') figures = { ...figures, status: 'LOW' };
       // Not ordered this time on an open order: out of the views that need attention (ADR-0258).
       const held = figures.status !== 'OK' && skips.has(productId);
       if (held) skipped += 1;
       else counts[figures.status] += 1;
-      rows.push({ productId, figures, held, sales: sum.sales, rate: rateOf(productId) });
+      rows.push({
+        productId,
+        figures,
+        held,
+        sales: sum.sales,
+        rate: rateOf(productId),
+        atHomeMin,
+      });
     }
     return {
       scope,
@@ -922,6 +968,7 @@ export class ReorderControlService {
     for (const [productId, supplierId] of mains) {
       of(productId).lead = leads.get(supplierId) ?? DEFAULT_LEAD;
     }
+    const homeOf = new Map<number, number>();
     for (let at = 0; at < productIds.length; at += SLICE) {
       const slice = productIds.slice(at, at + SLICE);
       const [levels, balances] = await Promise.all([
@@ -929,6 +976,15 @@ export class ReorderControlService {
         this.stock.balancesOf(slice),
       ]);
       for (const level of levels) {
+        if (level.isHome) {
+          const figures = of(level.productId);
+          figures.home = {
+            minQty: level.minQty,
+            maxQty: level.maxQty,
+            available: figures.home?.available ?? ZERO,
+          };
+          homeOf.set(level.productId, level.warehouseId);
+        }
         if (!counted.has(level.warehouseId)) continue;
         const figures = of(level.productId);
         if (level.maxQty !== null) figures.maxQty = (figures.maxQty ?? ZERO).plus(level.maxQty);
@@ -939,6 +995,9 @@ export class ReorderControlService {
           if (!counted.has(balance.warehouseId)) continue;
           const figures = of(productId);
           figures.available = figures.available.plus(balance.available);
+          if (figures.home && homeOf.get(productId) === balance.warehouseId) {
+            figures.home.available = figures.home.available.plus(balance.available);
+          }
         }
       }
     }
@@ -978,7 +1037,12 @@ export class ReorderControlService {
     company: Map<number, CompanyFigures>,
   ): Promise<Map<number, ReorderSuggestion>> {
     const needs = new Map<number, ReturnType<typeof reorderNeed>>();
-    for (const [productId, figures] of company) needs.set(productId, reorderNeed(figures));
+    for (const [productId, figures] of company) {
+      const need = reorderNeed(figures);
+      // ADR-0330: a home at its minimum asks at least for its maximum, else twice its minimum.
+      const floor = homeMinFloor(figures);
+      needs.set(productId, floor.gt(need.need) ? { ...need, need: floor } : need);
+    }
     const wanted = [...needs].filter(([, value]) => value.need.gt(0)).map(([id]) => id);
     const units = await this.purchaseUnitsOf(wanted);
     const result = new Map<number, ReorderSuggestion>();

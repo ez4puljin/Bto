@@ -75,6 +75,7 @@ export { SalesRepProductDto } from './dto/sales-rep.dto';
 export {
   CUSTOMER_APP_LABEL,
   PHONE_AI_LABEL,
+  HALL_MIN_LABEL,
   type MoveResult,
   type OrderInput,
   type OrderLineInput,

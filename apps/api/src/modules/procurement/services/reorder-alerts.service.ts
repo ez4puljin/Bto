@@ -51,6 +51,7 @@ export const ALERT_ITEMS = 200;
 export const ALERTS_TTL_MS = 30_000;
 
 export const REORDER_ALERT_KINDS = [
+  'MIN',
   'OUT',
   'LATE',
   'SURGE',
@@ -62,6 +63,7 @@ export const REORDER_ALERT_KINDS = [
 export type ReorderAlertKind = (typeof REORDER_ALERT_KINDS)[number];
 /** The alerts whose line filters the window to its products. */
 export const PRODUCT_ALERT_KINDS = [
+  'MIN',
   'OUT',
   'SURGE',
   'OVERSTOCK',
@@ -129,6 +131,8 @@ export interface AlertPlan {
 
 export interface ReorderAlerts {
   counts: Record<ReorderAlertKind, number>;
+  /** «Доод үлдэгдэлд хүрсэн» (ADR-0330): the home warehouse at its own minimum. */
+  atMin: AlertProduct[];
   /**
    * The menu's badge: Σ of the counts the viewer sees, TRANSFER only with
    * `inventory.transfers.manage` (the line is still shown, for information).
@@ -150,6 +154,7 @@ export interface ReorderAlerts {
 interface Core {
   /** Every product of each product line (TRANSFER: its products; `transfers` has one per store). */
   ids: Record<ProductAlertKind, number[]>;
+  atMin: AlertProduct[];
   out: AlertProduct[];
   late: AlertLate[];
   surge: AlertSurge[];
@@ -206,6 +211,7 @@ export class ReorderAlertsService {
       ? await this.overPlan(ctx, options.maxAgeMs, now)
       : null;
     const counts: Record<ReorderAlertKind, number> = {
+      MIN: core.ids.MIN.length,
       OUT: core.ids.OUT.length,
       LATE: core.late.length,
       SURGE: core.ids.SURGE.length,
@@ -221,6 +227,7 @@ export class ReorderAlertsService {
     return {
       counts,
       total: counted.reduce((sum, kind) => sum + counts[kind], 0),
+      atMin: core.atMin,
       out: core.out,
       late: core.late,
       surge: core.surge,
@@ -279,6 +286,10 @@ export class ReorderAlertsService {
     const outIds = rows
       .filter((row) => row.figures.status === 'OUT' && !row.held && !row.figures.onTheWay.gt(0))
       .map((row) => row.productId);
+
+    // «Доод үлдэгдэлд хүрсэн» (ADR-0330): the home warehouse at or below its own minimum with what
+    // is on the way, not left this time on an open order; an order enough to lift it removes it.
+    const minIds = rows.filter((row) => row.atHomeMin && !row.held).map((row) => row.productId);
 
     // «Нийлүүлэгчгүй бараа»: out or running low with no main supplier to order it from.
     const noSupplierIds = rows
@@ -349,6 +360,7 @@ export class ReorderAlertsService {
     const transferIds = [...new Set(moves.map((move) => move.productId))];
 
     // Only the shown items are described.
+    const shownMin = minIds.slice(0, ALERT_ITEMS);
     const shownOut = outIds.slice(0, ALERT_ITEMS);
     const shownOver = overIds.slice(0, ALERT_ITEMS);
     const shownSurge = surgeRows.slice(0, ALERT_ITEMS);
@@ -356,6 +368,7 @@ export class ReorderAlertsService {
     const shownNoSupplier = noSupplierIds.slice(0, ALERT_ITEMS);
     const described = [
       ...new Set([
+        ...shownMin,
         ...shownOut,
         ...shownNoSupplier,
         ...shownOver,
@@ -399,12 +412,14 @@ export class ReorderAlertsService {
     };
     return {
       ids: {
+        MIN: minIds,
         OUT: outIds,
         SURGE: surgeRows.map((row) => row.productId),
         OVERSTOCK: overIds,
         TRANSFER: transferIds,
         NO_SUPPLIER: noSupplierIds,
       },
+      atMin: shownMin.flatMap(describe),
       out: shownOut.flatMap(describe),
       noSupplier: shownNoSupplier.flatMap(describe),
       overstock: shownOver.flatMap(describe),

@@ -547,6 +547,13 @@ describe('nightly jobs', () => {
           timezone: 'Asia/Ulaanbaatar',
           missed: 'once',
         },
+        // Halls at their minimum order from the warehouse (ADR-0330): hourly while the store is open.
+        {
+          name: 'pos.hallMin',
+          cron: '5 9-21 * * *',
+          timezone: 'Asia/Ulaanbaatar',
+          missed: 'once',
+        },
         // The management reports' daily totals (ADR-0108 #6): every 15 minutes, day and night.
         {
           name: 'reporting.refresh',

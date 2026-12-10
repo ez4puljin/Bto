@@ -1,5 +1,6 @@
 import { PRICE_BASES } from '@tugeel/shared/pricing';
 import {
+  AUTO_ORDER_REASONS,
   BOARD_LIMITS,
   CARD_SORTS,
   CUSTOMER_STOCK_DISPLAYS,
@@ -121,11 +122,21 @@ export const salesOrders = pgTable(
     customerUserId: ref('customer_user_id').references(() => customerUsers.id),
     /** «Ачилтаар бэлдэх» (ADR-0280): the batch the order is prepared and moved with; null alone. */
     batchId: ref('batch_id').references((): AnyPgColumn => salesPickBatches.id),
+    /**
+     * ADR-0330: an order the system made by itself; HALL_MIN = a supermarket hall's products at or
+     * below their minimum, ordered from the warehouse on the hall's transfer pipeline. Null: a person
+     * (or the customer app) made it.
+     */
+    autoReason: text('auto_reason', { enum: AUTO_ORDER_REASONS }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex('sales_orders_number').on(t.number),
+    index('sales_orders_auto_idx')
+      .on(t.pipelineId, t.id)
+      .where(sql`${t.autoReason} IS NOT NULL AND ${t.cancelledAt} IS NULL`),
+    check('sales_orders_auto_reason', inList(t.autoReason, AUTO_ORDER_REASONS)),
     index('sales_orders_batch_idx')
       .on(t.batchId, t.id)
       .where(sql`${t.batchId} IS NOT NULL`),

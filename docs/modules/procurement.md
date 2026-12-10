@@ -302,3 +302,8 @@ The scanner screen and the receipt window are inventory's (`docs/modules/invento
 - **The assistant's views:** `ai.purchase_orders` / `ai.purchase_order_lines`.
 - **The staff app's receiving.**
 - **The driver's fee in the goods' cost:** for the accountant (TODO-VERIFY, `docs/workflows.md` §1).
+
+## 11. The home warehouse's minimum (ADR-0330)
+
+- `ReorderWindowRow.atHomeMin`: the product's home is in the scope and its available plus on the way is at or below the home's own minimum (`homeMinReached`); the row is then at least LOW. Alert line `MIN` «Доод үлдэгдэлд хүрсэн» (first; not held).
+- `CompanyFigures.home` carries the home's levels and available; `suggestionsOf` takes at least `homeMinFloor` (the home's maximum when above the minimum, else 2 × minimum, less available and on the way).

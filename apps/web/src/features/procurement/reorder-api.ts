@@ -28,8 +28,9 @@ export type BulkItem = Schemas['ReorderBulkItem'];
 export type BulkResult = Schemas['ReorderBulkResult'];
 export type BulkRequestLine = Schemas['ReorderBulkRequestLine'];
 /** The alert lines that filter the window to their products (ADR-0260). */
-export type ProductAlertKind = 'OUT' | 'SURGE' | 'OVERSTOCK' | 'TRANSFER' | 'NO_SUPPLIER';
+export type ProductAlertKind = 'MIN' | 'OUT' | 'SURGE' | 'OVERSTOCK' | 'TRANSFER' | 'NO_SUPPLIER';
 export const PRODUCT_ALERT_KINDS: readonly ProductAlertKind[] = [
+  'MIN',
   'OUT',
   'SURGE',
   'OVERSTOCK',
@@ -38,6 +39,7 @@ export const PRODUCT_ALERT_KINDS: readonly ProductAlertKind[] = [
 ];
 /** The panel's lines, in this order (ADR-0260). */
 export const REORDER_ALERT_KINDS: readonly ReorderAlertKind[] = [
+  'MIN',
   'OUT',
   'LATE',
   'SURGE',

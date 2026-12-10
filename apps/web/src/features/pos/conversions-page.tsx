@@ -40,6 +40,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ProductSearch } from '@/features/inventory/shared';
 import type { PickedCustomer } from '@/features/partners/customer-picker';
@@ -401,6 +402,29 @@ function NewOrderDialog({ onClose }: { onClose: () => void }) {
 function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const settings = useConversionSettings();
+  const mutations = useConversionMutations();
+  const action = useAction();
+  // «Одоо шалгах» (ADR-0330): what the hourly check does, now; the result in one toast per hall.
+  const runNow = () =>
+    void action.run(async () => {
+      const results = await mutations.runHallMin.mutateAsync(randomUuid());
+      const nameOf = (id: number) =>
+        settings.data?.warehouses.find((warehouse) => warehouse.id === id)?.name ?? String(id);
+      if (results.length === 0) toast.success(t('pos.conversions.settings.runNone'));
+      for (const result of results) {
+        const lines = result.orders.reduce((sum, order) => sum + order.lines, 0);
+        const text = t('pos.conversions.settings.runResult', {
+          name: nameOf(result.warehouseId),
+          low: formatCount(result.low),
+          lines: formatCount(lines),
+          ordered: formatCount(result.alreadyOrdered),
+          noStock: formatCount(result.nothingFree),
+        });
+        if (result.error)
+          toast.warning(`${text} ${t(`errors.${result.error}`, { defaultValue: result.error })}`);
+        else toast.success(text);
+      }
+    });
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent size="lg" closeLabel={t('common.close')}>
@@ -408,7 +432,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>{t('pos.conversions.settings.title')}</DialogTitle>
           <DialogDescription>{t('pos.conversions.settings.description')}</DialogDescription>
         </DialogHeader>
-        <ProblemAlert problem={problemFromError(settings.error)} />
+        <ProblemAlert problem={action.problem ?? problemFromError(settings.error)} />
         {settings.data ? (
           <div className="flex flex-col gap-5">
             {settings.data.warehouses.length === 0 ? (
@@ -420,6 +444,14 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           </div>
         ) : null}
         <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={runNow}
+            pending={mutations.runHallMin.isPending}
+            title={t('pos.conversions.settings.runNowHint')}
+          >
+            {t('pos.conversions.settings.runNow')}
+          </Button>
           <Button variant="outline" onClick={onClose}>
             {t('common.close')}
           </Button>
@@ -452,12 +484,14 @@ function LocationForm(props: {
   const [customer, setCustomer] = useState<PickedCustomer | null>(
     saved ? { id: saved.customerId, code: '', name: saved.customerName } : null,
   );
+  // ADR-0330: on unless the admin switched the hall off; a product orders only with a minimum.
+  const [autoMin, setAutoMin] = useState<boolean>(saved?.autoMin ?? true);
   const save = () =>
     void action.run(async () => {
       if (!pipeline || !stage || !customer) return;
       await mutations.setLocation.mutateAsync({
         warehouseId: props.warehouse.id,
-        body: { pipelineId: pipeline.id, stageId: stage.id, customerId: customer.id },
+        body: { pipelineId: pipeline.id, stageId: stage.id, customerId: customer.id, autoMin },
       });
       toast.success(t('pos.conversions.settings.saved', { name: props.warehouse.name }));
     });
@@ -501,6 +535,14 @@ function LocationForm(props: {
           </FormRow>
           <FormRow label={t('pos.conversions.settings.customer')} htmlFor={`${idBase}-customer`}>
             <CustomerSelect id={`${idBase}-customer`} value={customer} onChange={setCustomer} />
+          </FormRow>
+          <FormRow label={t('pos.conversions.settings.autoMin')} htmlFor={`${idBase}-auto-min`}>
+            <div className="flex min-h-10 items-center gap-2.5">
+              <Switch id={`${idBase}-auto-min`} checked={autoMin} onCheckedChange={setAutoMin} />
+              <span className="text-sm text-muted-foreground">
+                {t('pos.conversions.settings.autoMinHint')}
+              </span>
+            </div>
           </FormRow>
           <div>
             <Button

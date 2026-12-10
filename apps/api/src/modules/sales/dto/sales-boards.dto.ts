@@ -3,6 +3,8 @@ import {
   BOARD_LIMITS,
   CARD_SORTS,
   CARD_STOCK_STATES,
+  AUTO_ORDER_REASONS,
+  type AutoOrderReason,
   type CardStockState,
   type CardSort,
   FULFILMENTS,
@@ -392,6 +394,12 @@ export class SalesOrderCardDto {
   discountTotal: string | null;
   @ApiProperty() lineCount: number;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({
+    enum: AUTO_ORDER_REASONS,
+    nullable: true,
+    description: 'ADR-0330: the system made it by itself (HALL_MIN: a hall at its minimums)',
+  })
+  autoReason: AutoOrderReason | null;
   @ApiProperty({
     type: String,
     format: 'date-time',

@@ -1,4 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Injectable, Module, type OnApplicationBootstrap } from '@nestjs/common';
+import { JobWorkerService } from '../../common/jobs/worker/job-worker.service';
+import { JobsWorkerModule } from '../../common/jobs/worker/jobs-worker.module';
 import { CatalogModule } from '../catalog';
 import { EbarimtModule } from '../ebarimt';
 import { FinanceModule } from '../finance';
@@ -54,7 +56,9 @@ import { PosCashiersService } from './services/pos-cashiers.service';
 import { PosConversionsService } from './services/pos-conversions.service';
 import { PosCustomersService } from './services/pos-customers.service';
 import { PosDayCountsService } from './services/pos-day-counts.service';
+import { PosHallOrdersService } from './services/pos-hall-orders.service';
 import { PosHandinsService } from './services/pos-handins.service';
+import { HallMinJob } from './jobs/hall-min.job';
 import { PosPaymentTypesService } from './services/pos-payment-types.service';
 import { PosQpayFlowService } from './services/pos-qpay-flow.service';
 import { PosQpayService } from './services/pos-qpay.service';
@@ -96,6 +100,7 @@ const SERVICES = [
   PosDevService,
   PosSnapshotService,
   PosConversionsService,
+  PosHallOrdersService,
 ];
 
 /**
@@ -164,3 +169,26 @@ export class PosModule {}
   ],
 })
 export class PosHttpModule {}
+
+/** Registers the halls' hourly automatic order once the worker has started (ADR-0330). */
+@Injectable()
+export class PosJobsBootstrap implements OnApplicationBootstrap {
+  constructor(
+    private readonly worker: JobWorkerService,
+    private readonly hallMin: HallMinJob,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.worker.register(this.hallMin);
+  }
+}
+
+/**
+ * The worker's side (ADR-0330): the halls' automatic orders from their minimums. It reads the
+ * hall's settings and orders through sales' own create path.
+ */
+@Module({
+  imports: [IdentityModule, CatalogModule, InventoryModule, SalesModule, JobsWorkerModule],
+  providers: [PosHallOrdersService, HallMinJob, PosJobsBootstrap],
+})
+export class PosWorkerModule {}

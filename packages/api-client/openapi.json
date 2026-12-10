@@ -44480,6 +44480,56 @@
         ]
       }
     },
+    "/api/v1/pos/conversions/settings/hall-min/run": {
+      "post": {
+        "operationId": "PosConversions_runHallMin",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PosHallMinResult"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Одоо шалгах» (ADR-0330): every hall with «Автомат захиалга» on orders what fell to its\nminimum now, as the hourly job does; answers what each hall did.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/conversions": {
       "get": {
         "operationId": "PosConversions_list",
@@ -53605,6 +53655,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "MIN",
                 "OUT",
                 "SURGE",
                 "OVERSTOCK",
@@ -93279,6 +93330,14 @@
             "type": "string",
             "nullable": true
           },
+          "autoReason": {
+            "nullable": true,
+            "enum": [
+              "HALL_MIN"
+            ],
+            "type": "string",
+            "description": "ADR-0330: the system made it by itself (HALL_MIN: a hall at its minimums)"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -93346,6 +93405,7 @@
           "discountTotal",
           "lineCount",
           "createdByName",
+          "autoReason",
           "createdAt",
           "stageEnteredAt",
           "stock",
@@ -110178,6 +110238,10 @@
           },
           "customerName": {
             "type": "string"
+          },
+          "autoMin": {
+            "type": "boolean",
+            "description": "ADR-0330: the hall orders by itself from its minimums"
           }
         },
         "required": [
@@ -110188,7 +110252,8 @@
           "stageId",
           "stageName",
           "customerId",
-          "customerName"
+          "customerName",
+          "autoMin"
         ]
       },
       "PosConversionOptionWarehouse": {
@@ -110294,12 +110359,80 @@
           "customerId": {
             "type": "number",
             "minimum": 1
+          },
+          "autoMin": {
+            "type": "boolean",
+            "description": "ADR-0330; absent: kept"
           }
         },
         "required": [
           "pipelineId",
           "stageId",
           "customerId"
+        ]
+      },
+      "PosHallMinOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "lines"
+        ]
+      },
+      "PosHallMinResult": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "low": {
+            "type": "number",
+            "description": "Products at or below their minimum here"
+          },
+          "alreadyOrdered": {
+            "type": "number",
+            "description": "Of them, already on an open order of the hall"
+          },
+          "nothingFree": {
+            "type": "number",
+            "description": "Of them, nothing free in their home warehouse"
+          },
+          "notSellable": {
+            "type": "number",
+            "description": "Of them, not on sale"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHallMinOrder"
+            }
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "description": "A refusal code"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "low",
+          "alreadyOrdered",
+          "nothingFree",
+          "notSellable",
+          "orders",
+          "error"
         ]
       },
       "PosConversion": {
@@ -121479,6 +121612,10 @@
       "ReorderAlertCounts": {
         "type": "object",
         "properties": {
+          "MIN": {
+            "type": "number",
+            "description": "ADR-0330: the home warehouse at its own minimum"
+          },
           "OUT": {
             "type": "number"
           },
@@ -121503,6 +121640,7 @@
           }
         },
         "required": [
+          "MIN",
           "OUT",
           "LATE",
           "SURGE",
@@ -121752,6 +121890,13 @@
             "type": "number",
             "description": "Σ of the counts: the menu’s badge"
           },
+          "atMin": {
+            "description": "ADR-0330: the home warehouse at or below its own minimum, on the way counted",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderAlertProduct"
+            }
+          },
           "out": {
             "description": "At most 200 per line",
             "type": "array",
@@ -121807,6 +121952,7 @@
         "required": [
           "counts",
           "total",
+          "atMin",
           "out",
           "late",
           "surge",
@@ -135106,6 +135252,8 @@
           "EBARIMT_CELL_CONFLICT",
           "EBARIMT_FILE_CHANGED",
           "PICK_INCOMPLETE",
+          "HALL_ALREADY_ORDERED",
+          "HALL_NOTHING_TO_ORDER",
           "COUNT_SESSIONS_OPEN",
           "COUNT_SESSION_REQUIRED",
           "COUNT_BARCODE_REQUIRED",
