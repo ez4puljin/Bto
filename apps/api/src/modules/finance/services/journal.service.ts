@@ -602,7 +602,17 @@ export class JournalService {
         onBankStatement: await this.onBankStatement(id),
       }),
       corrects: link?.newEntryId === id ? linkOf('original') : null,
-      correctedBy: link?.originalEntryId === id ? linkOf('new') : null,
+      // Every version carries the transaction's first number (ADR-0333).
+      correctedBy:
+        link !== undefined && link.originalEntryId === id
+          ? {
+              id: link.newEntryId,
+              number: summary.number,
+              reason: link.reason,
+              byName: linkBy,
+              at: link.createdAt,
+            }
+          : null,
       history: (await this.correctionChains([id])).get(id) ?? [],
       lines: entry.lines.map((line) => {
         const customerId = line.partyId === null ? null : (customerOf.get(line.partyId) ?? null);

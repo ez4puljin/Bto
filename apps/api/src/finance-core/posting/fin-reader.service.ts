@@ -7,7 +7,7 @@ import { type CompanyScope, type FinExecutor, resolveCompany } from '../context/
 import type { FinCallContext } from '../context/call-context';
 import { FIN_DB, type FinDb, type FinTx } from '../db/fin-db';
 import { monthOf } from '../ledger/periods';
-import { notCancelled } from './report-reader.service';
+import { notCorrected } from './report-reader.service';
 import { lockPartiesInTx } from './sub-ledger';
 
 /** A party as a source knows it (`BTO`, `customer:412`). */
@@ -793,7 +793,7 @@ export class FinReader {
         LEFT JOIN fin.document_types ot ON ot.company_id = o.company_id AND ot.id = o.document_type_id
         LEFT JOIN fin.source_systems os ON os.id = o.source_system_id
        WHERE l.company_id = ${companyId} AND l.party_id = ${partyId} AND a.control = ${control}
-         AND ${notCancelled(sql`e`)}`;
+         AND ${notCorrected(sql`e`)}`;
   }
 
   private async partyBalanceBefore(
