@@ -4,9 +4,10 @@
  * their name («K7M3Бат»). The bank statement reads the code back and marks the line with the till
  * by itself, so the floor organiser's «Кассын тайлан» counts it without anyone choosing the till.
  *
- * The code says the till and the business day, nothing else: the same code all day at one till.
- * It is worked out from the two, never stored, so the till server and the centre need nothing
- * but this file to agree on it.
+ * The code says the till, nothing else: each till keeps its own code for good (owner
+ * 2026-12-11 «4 тэмдэгттэй код нь тогтмол байна. касс тус бүр дээр»), so it can stand on a sign at
+ * the counter. It is worked out from the till's id, never stored, so the till server and the centre
+ * need nothing but this file to agree on it.
  *
  * Shape: letter, digit, letter, digit. The letters are only the ten that look the same on a Latin
  * and a Mongolian Cyrillic keyboard (A B C E H K M P T X), so a customer may type either; the
@@ -30,25 +31,16 @@ const LOOKALIKES: Record<string, string> = {
   Х: 'X',
 };
 
-/** Tills and days the code can tell apart: till ids 1–31, days in a 32-day cycle. */
-const TILLS = 32;
-const DAYS = 32;
-/** A check digit (0–5) beside the till and the day: five codes in six are not a till's. */
+/** Till ids 1–1023 have a code; a check value (one in six) makes five shapes in six no till's. */
+const TILLS = 1024;
 const CHECKS = 6;
-const SPACE = TILLS * DAYS * CHECKS; // 6144, of the 10·8·10·8 = 6400 shapes
-/** A fixed shuffle of the space, so neighbouring tills and days do not look alike. */
+const SPACE = TILLS * CHECKS; // 6144, of the 10·8·10·8 = 6400 shapes
+/** A fixed shuffle of the space, so neighbouring tills do not look alike. */
 const MULTIPLIER = 1913;
 const OFFSET = 2741;
 
 /** The largest till id that has a code. */
 export const TRANSFER_CODE_MAX_TILL_ID = TILLS - 1;
-
-function dayNumber(day: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  if (!match) return null;
-  const [, y, m, d] = match;
-  return Math.floor(Date.UTC(+(y ?? 0), +(m ?? 1) - 1, +(d ?? 1)) / 86_400_000);
-}
 
 const mod = (value: number, by: number) => ((value % by) + by) % by;
 
@@ -63,17 +55,12 @@ function inverse(value: number, by: number): number {
 }
 const UNSHUFFLE = inverse(MULTIPLIER, SPACE);
 
-const checkOf = (payload: number) => mod(payload * 5 + Math.floor(payload / 7) * 3 + 4, CHECKS);
+const checkOf = (tillId: number) => mod(tillId * 5 + Math.floor(tillId / 7) * 3 + 4, CHECKS);
 
-/**
- * The code of a till's day, or null for a till id the code cannot hold (0 or above 31).
- * `day` is the business day, `YYYY-MM-DD` in Ulaanbaatar.
- */
-export function tillTransferCode(tillId: number, day: string): string | null {
-  const days = dayNumber(day);
-  if (days === null || !Number.isInteger(tillId) || tillId < 1 || tillId >= TILLS) return null;
-  const payload = tillId * DAYS + mod(days, DAYS);
-  const value = mod((payload * CHECKS + checkOf(payload)) * MULTIPLIER + OFFSET, SPACE);
+/** The till's code, the same every day; null for a till id it cannot hold (0 or above 1023). */
+export function tillTransferCode(tillId: number): string | null {
+  if (!Number.isInteger(tillId) || tillId < 1 || tillId >= TILLS) return null;
+  const value = mod((tillId * CHECKS + checkOf(tillId)) * MULTIPLIER + OFFSET, SPACE);
   const d2 = value % 8;
   const l2 = Math.floor(value / 8) % 10;
   const d1 = Math.floor(value / 80) % 8;
@@ -81,8 +68,8 @@ export function tillTransferCode(tillId: number, day: string): string | null {
   return `${LETTERS[l1]}${DIGITS[d1]}${LETTERS[l2]}${DIGITS[d2]}`;
 }
 
-/** The till and the day (within 32 days) a code stands for; null when it is no till's code. */
-function decode(code: string): { tillId: number; dayCycle: number } | null {
+/** The till a code stands for; null when it is no till's code. */
+function decode(code: string): number | null {
   const [a, b, c, d] = [...code];
   const l1 = LETTERS.indexOf(a ?? '');
   const d1 = DIGITS.indexOf(b ?? '');
@@ -92,11 +79,9 @@ function decode(code: string): { tillId: number; dayCycle: number } | null {
   const value = ((l1 * 8 + d1) * 10 + l2) * 8 + d2;
   if (value >= SPACE) return null;
   const raw = mod((value - OFFSET) * UNSHUFFLE, SPACE);
-  const payload = Math.floor(raw / CHECKS);
-  if (raw % CHECKS !== checkOf(payload)) return null;
-  const tillId = Math.floor(payload / DAYS);
-  if (tillId < 1) return null;
-  return { tillId, dayCycle: payload % DAYS };
+  const tillId = Math.floor(raw / CHECKS);
+  if (tillId < 1 || raw % CHECKS !== checkOf(tillId)) return null;
+  return tillId;
 }
 
 const normalise = (text: string) =>
@@ -106,21 +91,17 @@ const normalise = (text: string) =>
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /**
- * The till a bank transfer's description names by its code, read against the line's own business
- * day: the code's day may be up to one day after it (a clock's edge) or three days before it (a
- * transfer the bank booked late). Null when no code, or codes of two tills, are found.
+ * The till a bank transfer's description names by its code. Null when no code, or codes of two
+ * tills, are found.
  */
-export function tillOfTransferText(description: string, lineDay: string): number | null {
-  const days = dayNumber(lineDay);
-  if (days === null || description === '') return null;
+export function tillOfTransferText(description: string): number | null {
+  if (description === '') return null;
   const text = normalise(description);
   const found = new Set<number>();
   for (let index = 0; index + 4 <= text.length; index += 1) {
     if (index > 0 && WORD_CHAR.test(text[index - 1] ?? '')) continue;
-    const hit = decode(text.slice(index, index + 4));
-    if (!hit) continue;
-    const back = mod(days - hit.dayCycle, DAYS);
-    if (back <= 3 || back === DAYS - 1) found.add(hit.tillId);
+    const tillId = decode(text.slice(index, index + 4));
+    if (tillId !== null) found.add(tillId);
   }
   return found.size === 1 ? ([...found][0] ?? null) : null;
 }
