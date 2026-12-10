@@ -308,6 +308,20 @@ export class SalesOrderPartDto {
 
 @ApiSchema({ name: 'SalesOrderLine' })
 export class SalesOrderLineDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Frozen base units per BOX from the sold unit or an unambiguous priced BOX part; null when unknown',
+  })
+  boxFactorSnapshot?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Expiry variant barcode, otherwise the current ordered-unit barcode (primary first), falling back to the base unit; null when none is registered',
+  })
+  barcode?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) expiryBarcode?: string | null;
   @ApiProperty() id: number;
   @ApiProperty() lineNo: number;

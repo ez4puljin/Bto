@@ -24738,6 +24738,10 @@ export interface components {
             applied: components["schemas"]["SalesOrderApplied"][];
         };
         SalesOrderLine: {
+            /** @description Frozen base units per BOX from the sold unit or an unambiguous priced BOX part; null when unknown */
+            boxFactorSnapshot?: string | null;
+            /** @description Expiry variant barcode, otherwise the current ordered-unit barcode (primary first), falling back to the base unit; null when none is registered */
+            barcode?: string | null;
             expiryBarcode?: string | null;
             id: number;
             lineNo: number;

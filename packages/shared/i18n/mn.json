@@ -6355,6 +6355,11 @@
     }
   },
   "sales": {
+    "deliveryPrint": {
+      "boxSuffix": "Х",
+      "pieceSuffix": "Ш",
+      "barcode": "Баркод"
+    },
     "export": {
       "sheet": "Захиалгын бараа",
       "title": "Захиалгын бараа",

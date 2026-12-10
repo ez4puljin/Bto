@@ -92577,6 +92577,16 @@
       "SalesOrderLine": {
         "type": "object",
         "properties": {
+          "boxFactorSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Frozen base units per BOX from the sold unit or an unambiguous priced BOX part; null when unknown"
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expiry variant barcode, otherwise the current ordered-unit barcode (primary first), falling back to the base unit; null when none is registered"
+          },
           "expiryBarcode": {
             "type": "string",
             "nullable": true
