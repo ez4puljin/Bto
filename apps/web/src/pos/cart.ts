@@ -91,7 +91,8 @@ export function canDecrease(qty: string): boolean {
 
 /**
  * The basket of the sale on screen. A scan or a search adds the unit with quantity 1, or 1 more to
- * that unit's line, and selects it; a line is one unit of one product.
+ * that unit's line and moves it last (the newest on top of the till's list), and selects it; a line
+ * is one unit of one product.
  */
 export function useCart(): Cart {
   const [lines, setLines] = useState<readonly CartLine[]>([]);
@@ -108,15 +109,17 @@ export function useCart(): Cart {
       const key = cartKey({ productUnitId: unitId, expiryBarcode });
       if (expiryBarcode) entry = null;
       setLines((previous) => {
-        if (previous.some((line) => cartKey(line) === key)) {
-          return previous.map((line) =>
-            cartKey(line) === key
-              ? {
-                  ...line,
-                  qty: heldQty(new Decimal(shownQty(line.qty, entry)).plus(1).toFixed(), entry),
-                }
-              : line,
-          );
+        const existing = previous.find((line) => cartKey(line) === key);
+        if (existing) {
+          // A product scanned again moves to the end, which the till shows on top, so the cashier
+          // sees the goods just scanned first (owner 2026-12-11).
+          return [
+            ...previous.filter((line) => cartKey(line) !== key),
+            {
+              ...existing,
+              qty: heldQty(new Decimal(shownQty(existing.qty, entry)).plus(1).toFixed(), entry),
+            },
+          ];
         }
         return [
           ...previous,

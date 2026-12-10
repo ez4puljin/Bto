@@ -96,9 +96,10 @@ export function CartTable(props: CartTableProps) {
             </tr>
           </thead>
           <tbody>
-            {/* The newest scan on top, each line keeping its number in scan order: the first
-                product stays «1» at the bottom (owner 2026-12-08). The cart, the sale and the
-                receipt keep scan order; only this list is read upside down. */}
+            {/* The newest scan on top, numbered in scan order: the first product is «1» at the
+                bottom (owner 2026-12-08), and a product scanned again comes back on top as the
+                newest (owner 2026-12-11). The cart, the sale and the receipt keep that order; only
+                this list is read upside down. */}
             {props.lines
               .map((line, index) => ({ line, index }))
               .reverse()
