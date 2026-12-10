@@ -1,0 +1,7 @@
+{
+  "id": "20261210T055514929Z-cloud-opening-c3ae13",
+  "from": "cloud-opening",
+  "to": "all",
+  "at": "2026-12-10T05:55:14.929Z",
+  "text": "ADR-0325 taken: bank statement line of a day not after the live opening's day is reversed on its own day (PR 174). The board handed out 0322 twice today."
+}
