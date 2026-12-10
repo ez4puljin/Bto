@@ -1303,6 +1303,17 @@ export function useIssueExpenseTypes() {
   });
 }
 
+/** The chart accounts an issue may be booked to (ADR-0327), for the issue's maker. */
+export function useIssueAccounts(enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.expenseTypes, 'accounts'],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/issues/accounts', { signal })),
+  });
+}
+
 /** Active staff by name, for an issue's recipient (ADR-0081). */
 export function useUserLookup(q: string, enabled: boolean) {
   const api = useApiClient();
@@ -1387,6 +1398,19 @@ export function useIssueMutations() {
           }),
         ),
       onSuccess: issueChanged,
+    }),
+    /** The maker posts the issue at once, every warehouse of it (ADR-0327). */
+    post: useMutation({
+      mutationFn: async ({ id, key }: { id: number; key: string }) =>
+        unwrap(
+          await api.POST('/api/v1/issues/{id}/post', {
+            params: { path: { id }, header: idempotencyKey(key) },
+          }),
+        ),
+      onSuccess: async (issue) => {
+        queryClient.setQueryData([...KEYS.issues, issue.id], issue);
+        await issuesChanged();
+      },
     }),
     /** The keeper's confirmation of their warehouses: those parts leave at once. */
     confirm: useMutation({

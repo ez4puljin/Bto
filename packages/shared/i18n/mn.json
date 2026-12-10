@@ -4095,7 +4095,16 @@
       "returnAmount": "Буцаах дүн",
       "returnTotal": "Нийт буцаах дүн",
       "lastReceiptPrice": "Сүүлийн орлогын үнэ: {{price}}",
-      "returnPriceLabel": "{{product}}: буцаах үнэ"
+      "returnPriceLabel": "{{product}}: буцаах үнэ",
+      "accountSupplier": "Нийлүүлэгчийн өглөг (буцаалт)",
+      "accountOfType": "Зардлын төрлийн данс: {{account}}",
+      "accountOfTypePlain": "Зардлын төрлийн данс",
+      "entryWarehouse": "Дараагийн бараа гарах агуулах",
+      "entryWarehouseHome": "Барааны өөрийн агуулах",
+      "post": "Батлах",
+      "postTitle": "Зарлагыг батлах уу?",
+      "postDescription": "Бараа сонгосон агуулахуудаас шууд хасагдаж, зарлага бүртгэгдэнэ. Няравын баталгаа шаардлагагүй.",
+      "posted": "Зарлага батлагдлаа"
     },
     "counts": {
       "title": "Тооллого",

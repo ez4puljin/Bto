@@ -26,10 +26,16 @@ type Detail = Schemas['IssueDetail'];
 
 const issues = mn.inventory.issues;
 const COLA_UNIT = `${COLA.name} (хайрцаг)`;
+const WH2 = { ...WH1, id: 2, code: 'WH2', name: 'Хоёр дахь агуулах' };
 
 const editorRoutes = {
   'GET /api/v1/warehouses': warehouses,
   'GET /api/v1/issues/expense-types': () => json(TYPES),
+  'GET /api/v1/issues/accounts': () =>
+    json([
+      { code: '710101', name: 'Борлуулалтын зардал' },
+      { code: '720101', name: 'Ерөнхий зардал' },
+    ]),
 };
 
 const scanBox = () => screen.getByRole('textbox', { name: mn.inventory.scanLabel });
@@ -283,7 +289,7 @@ describe('a new issue (one window like the receipt)', () => {
     expect(await screen.findByText('730201 · Дотоод хэрэгцээний бараа')).toBeInTheDocument();
   });
 
-  it('takes the keys of the window: F2 to the search, Ctrl+Enter to the sending dialog', async () => {
+  it('takes the keys of the window: F2 to the search, Ctrl+Enter to the posting dialog', async () => {
     renderApp(
       '/inventory/issues/7',
       signedIn(ACCOUNTANT_ME, { ...editorRoutes, 'GET /api/v1/issues/7': () => json(DRAFT) }),
@@ -294,46 +300,80 @@ describe('a new issue (one window like the receipt)', () => {
     expect(screen.getByRole('searchbox', { name: mn.inventory.productSearch })).toHaveFocus();
     await user.keyboard('{Control>}{Enter}{/Control}');
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('button', { name: issues.send })).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: issues.post })).toBeInTheDocument();
   });
 });
 
-describe('sending an issue (ADR-0117 #1)', () => {
-  it('sends with Enter and an Idempotency-Key; the keepers take it from there', async () => {
+describe('posting an issue (ADR-0327)', () => {
+  it('books the issue to a chosen account and adds lines to a chosen warehouse', async () => {
     let issue = DRAFT;
     const fetchMock = signedIn(ACCOUNTANT_ME, {
       ...editorRoutes,
       'GET /api/v1/issues/7': () => json(issue),
-      'POST /api/v1/issues/7/send': () => {
-        issue = SENT;
+      'PATCH /api/v1/issues/7': () => {
+        issue = { ...DRAFT, accountCode: '720101' };
+        return json(issue);
+      },
+      'GET /api/v1/warehouses': () => list([WH1, WH2]),
+      'POST /api/v1/issues/7/lines': () => json(issue),
+      'GET /api/v1/barcodes/4006381333931': () => json(COLA_BOX),
+    });
+    renderApp('/inventory/issues/7', fetchMock);
+    const user = userEvent.setup();
+    const card = await header();
+    const account = card.getByLabelText(issues.account);
+    await waitFor(() => expect(within(account).getAllByRole('option')).toHaveLength(3));
+    await user.selectOptions(account, '720101');
+    await waitFor(() => expect(calls(fetchMock, 'PATCH', '/api/v1/issues/7')).toHaveLength(1));
+    expect(await bodyOf(calls(fetchMock, 'PATCH', '/api/v1/issues/7')[0])).toEqual({
+      accountCode: '720101',
+    });
+    // The draft holds the product in WH1 already: a line from WH2 is a new line there.
+    const entry = screen.getByRole('combobox', { name: issues.entryWarehouse });
+    await waitFor(() => expect(within(entry).getAllByRole('option')).toHaveLength(3));
+    await user.selectOptions(entry, String(WH2.id));
+    await user.type(scanBox(), '4006381333931{Enter}');
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/api/v1/issues/7/lines')).toHaveLength(1));
+    expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/issues/7/lines')[0])).toMatchObject({
+      warehouseId: WH2.id,
+    });
+  });
+
+  it('posts with Enter and an Idempotency-Key; no keeper confirms', async () => {
+    let issue = DRAFT;
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...editorRoutes,
+      'GET /api/v1/issues/7': () => json(issue),
+      'POST /api/v1/issues/7/post': () => {
+        issue = POSTED;
         return json(issue);
       },
     });
     renderApp('/inventory/issues/7', fetchMock);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: issues.send }));
+    await user.click(await screen.findByRole('button', { name: issues.post }));
     const dialog = within(await screen.findByRole('dialog'));
-    await waitFor(() => expect(dialog.getByRole('button', { name: issues.send })).toHaveFocus());
+    await waitFor(() => expect(dialog.getByRole('button', { name: issues.post })).toHaveFocus());
     await user.keyboard('{Enter}');
-    expect(await screen.findByRole('status')).toHaveTextContent(issues.sent);
-    const posts = calls(fetchMock, 'POST', '/api/v1/issues/7/send');
+    expect(await screen.findByRole('status')).toHaveTextContent(issues.posted);
+    const posts = calls(fetchMock, 'POST', '/api/v1/issues/7/post');
     expect(posts).toHaveLength(1);
     expect(posts[0]!.headers.get('Idempotency-Key')).toMatch(UUID);
-    expect(await screen.findByText(mn.inventory.docStatus.SENT)).toBeInTheDocument();
-    // A sent issue is still the accountant's to edit until a keeper confirms a part.
-    expect(screen.getByRole('textbox', { name: mn.inventory.scanLabel })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: issues.send })).toBeNull();
-    expect(
-      screen.getByText(
-        issues.confirmations.checked
-          .replace('{{warehouse}}', WH1.name)
-          .replace('{{checked}}', '0')
-          .replace('{{total}}', '1'),
-      ),
-    ).toBeInTheDocument();
+    expect(calls(fetchMock, 'POST', '/api/v1/issues/7/send')).toHaveLength(0);
+    expect(await screen.findByText(mn.inventory.docStatus.POSTED)).toBeInTheDocument();
+    // A posted issue reads only.
+    expect(screen.queryByRole('textbox', { name: mn.inventory.scanLabel })).toBeNull();
   });
 
-  it('names the product without a sale price in the sending dialog', async () => {
+  it('posts a sent issue’s remaining warehouses from the editor', async () => {
+    renderApp(
+      '/inventory/issues/7',
+      signedIn(ACCOUNTANT_ME, { ...editorRoutes, 'GET /api/v1/issues/7': () => json(SENT) }),
+    );
+    expect(await screen.findByRole('button', { name: issues.post })).toBeEnabled();
+  });
+
+  it('names the product without a sale price in the posting dialog', async () => {
     const fetchMock = signedIn(ACCOUNTANT_ME, {
       ...editorRoutes,
       'GET /api/v1/issues/7': () =>
@@ -343,16 +383,16 @@ describe('sending an issue (ADR-0117 #1)', () => {
           expenseTypeName: 'Хүнд тооцох',
           expenseTypeCode: 'DAMAGE_CHARGE',
         }),
-      'POST /api/v1/issues/7/send': () =>
+      'POST /api/v1/issues/7/post': () =>
         problem('PRICE_MISSING', 422, { productId: 10, product: COLA.name, sku: COLA.sku }),
     });
     renderApp('/inventory/issues/7', fetchMock);
     const user = userEvent.setup();
     expect(await screen.findByRole('columnheader', { name: issues.salePrice })).toBeInTheDocument();
     expect(screen.getByText(issues.salePending)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: issues.send }));
+    await user.click(screen.getByRole('button', { name: issues.post }));
     const dialog = within(await screen.findByRole('dialog'));
-    await user.click(dialog.getByRole('button', { name: issues.send }));
+    await user.click(dialog.getByRole('button', { name: issues.post }));
     expect(await dialog.findByText(mn.errors.PRICE_MISSING)).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
@@ -417,7 +457,7 @@ describe('sending an issue (ADR-0117 #1)', () => {
       screen.getAllByRole('textbox', { name: `${mn.inventory.qty}: ${COLA_UNIT}` }),
     ).toHaveLength(1);
     expect(screen.getByLabelText(issues.lockedLine)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: issues.send })).toBeEnabled();
+    expect(screen.getByRole('button', { name: issues.post })).toBeEnabled();
     expect(screen.getByRole('button', { name: issues.cancel })).toBeDisabled();
   });
 });

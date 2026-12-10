@@ -31,6 +31,9 @@ import {
   type DamageChargeFacts,
   SALE_PRICE_READER,
   type SalePriceReader,
+  ISSUE_ACCOUNTS,
+  type IssueAccount,
+  type IssueAccounts,
   STOCK_BOOKS,
   type StockBookParty,
   type StockBooks,
@@ -90,6 +93,8 @@ export interface IssueInput {
   expenseTypeId: number;
   recipient: IssueRecipientInput;
   note?: string | null;
+  /** The chart account the issue books to (ADR-0327); absent or null: the expense type's. */
+  accountCode?: string | null;
   lines?: readonly IssueLineInput[];
 }
 
@@ -99,6 +104,8 @@ export interface IssuePatch {
   recipient?: IssueRecipientInput;
   note?: string | null;
   warehouseId?: number;
+  /** The chart account the issue books to (ADR-0327); null: back to the expense type's. */
+  accountCode?: string | null;
 }
 
 export interface IssueLine {
@@ -155,6 +162,8 @@ export interface IssueDetail {
   expenseTypeId: number;
   expenseTypeName: string;
   expenseTypeCode: string | null;
+  /** The chart account chosen on the issue (ADR-0327); null: the expense type's own. */
+  accountCode: string | null;
   recipientKind: IssueRecipientKind;
   recipientUserId: number | null;
   recipientCustomerId: number | null;
@@ -232,6 +241,7 @@ export interface IssueQuery {
 export class GoodsIssuesService implements OnModuleInit {
   private salePrices: SalePriceReader | null = null;
   private books: StockBooks | null = null;
+  private accounts: IssueAccounts | null = null;
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -262,13 +272,37 @@ export class GoodsIssuesService implements OnModuleInit {
     } catch {
       this.books = null;
     }
+    try {
+      this.accounts = this.moduleRef.get<IssueAccounts>(ISSUE_ACCOUNTS, { strict: false });
+    } catch {
+      this.accounts = null;
+    }
+  }
+
+  /** The accounts an issue may be booked to (ADR-0327); none while finance is not loaded. */
+  async accountChoices(): Promise<IssueAccount[]> {
+    return this.accounts ? this.accounts.active() : [];
+  }
+
+  /** A chosen account checked and made postable; null or absent passes through. */
+  private async prepareAccount(
+    tx: Tx,
+    ctx: AuthContext,
+    code: string | null | undefined,
+  ): Promise<string | null | undefined> {
+    if (code === undefined || code === null) return code;
+    const trimmed = code.trim();
+    if (!trimmed) return null;
+    if (!this.accounts) throw invalid('accountCode', 'exists', 'no accounts to book to');
+    return (await this.accounts.prepareInTx(tx, ctx, trimmed)).code;
   }
 
   // ----------------------------------------------------------------- the accountant's document
 
   async create(ctx: AuthContext, input: IssueInput): Promise<IssueDetail> {
     return inTransaction(this.db, async (tx) => {
-      const id = await this.createInTx(tx, ctx, input);
+      const accountCode = await this.prepareAccount(tx, ctx, input.accountCode);
+      const id = await this.createInTx(tx, ctx, { ...input, accountCode: accountCode ?? null });
       return this.get(id, tx);
     });
   }
@@ -288,6 +322,7 @@ export class GoodsIssuesService implements OnModuleInit {
         expenseTypeId: input.expenseTypeId,
         ...recipient,
         note: optionalText(input.note) ?? null,
+        accountCode: input.accountCode ?? null,
         createdBy: actorUserId(actor),
       })
       .returning();
@@ -324,10 +359,22 @@ export class GoodsIssuesService implements OnModuleInit {
           });
         }
       }
+      const accountCode = await this.prepareAccount(tx, ctx, patch.accountCode);
+      if (accountCode !== undefined && accountCode !== header.accountCode) {
+        // The books of a posted part carry its account.
+        const posted = (await this.confirmationsOf(tx, id)).filter((row) => !row.unchanged);
+        if (posted.length > 0) {
+          throw new AppError('ISSUE_WAREHOUSE_CONFIRMED', `issue ${id} has posted parts`, {
+            issueId: id,
+            warehouseId: posted[0]?.warehouseId ?? null,
+          });
+        }
+      }
       const recipient = patch.recipient ? await this.recipientOf(tx, patch.recipient) : {};
       await tx
         .update(goodsIssues)
         .set({
+          ...(accountCode === undefined ? {} : { accountCode }),
           ...(patch.issuedOn === undefined ? {} : { issuedOn: patch.issuedOn }),
           ...(patch.expenseTypeId === undefined ? {} : { expenseTypeId: patch.expenseTypeId }),
           ...(patch.warehouseId === undefined ? {} : { warehouseId: patch.warehouseId }),
@@ -448,55 +495,83 @@ export class GoodsIssuesService implements OnModuleInit {
   send(ctx: AuthContext, id: number): Promise<IssueDetail> {
     return inTransaction(this.db, async (tx) => {
       const header = await this.lockHeader(tx, id);
-      if (header.status !== 'DRAFT' && header.status !== 'RETURNED') {
-        throw stateError(header);
-      }
-      const lines = await this.linesOf(tx, id);
-      if (lines.length === 0) throw invalid('lines', 'empty', 'an issue needs at least one line');
-      const type = await this.expenseTypes.assertActive(tx, header.expenseTypeId);
-      if (type.code === DAMAGE_CHARGE_TYPE) {
-        if (header.recipientKind !== 'USER' && header.recipientKind !== 'CUSTOMER') {
-          throw new AppError('ISSUE_RECIPIENT_KIND', 'damage is charged to a user or a customer', {
-            recipientKind: header.recipientKind,
-          });
-        }
-        await this.priceLines(tx, lines);
-      }
-      if (header.recipientKind === 'SUPPLIER' && header.recipientSupplierId !== null) {
-        await this.fillReturnPrices(tx, header.recipientSupplierId, lines);
-      }
-      for (const line of lines) {
-        // A unit superseded since the line was entered refuses the send (UNIT_SUPERSEDED).
-        await this.units.toBase(line.productUnitId, line.enteredQty, tx);
-      }
-      await tx
-        .update(goodsIssues)
-        .set({
-          status: 'SENT',
-          sentAt: sql`now()`,
-          sentBy: actorUserId(ctx),
-          returnNote: null,
-          returnedAt: null,
-          returnedBy: null,
-          updatedAt: sql`now()`,
-        })
-        .where(eq(goodsIssues.id, id));
-      if (header.correctsIssueId !== null) {
-        const unchanged = await this.markUnchanged(tx, header.id, header.correctsIssueId, lines);
-        const parentLines = await this.linesOf(tx, header.correctsIssueId);
-        if (unchanged.length === warehousesOf(lines, parentLines).length) {
-          throw invalid('lines', 'unchanged', 'a correction must change something');
-        }
-      }
-      await this.audit.record(tx, ctx, {
-        action: 'SUBMIT',
-        entity: 'goods_issues',
-        entityId: id,
-        before: { status: header.status },
-        after: { status: 'SENT', lines: lines.length },
-      });
+      await this.sendLocked(tx, ctx, header);
       await this.completeIfPosted(tx, ctx, id);
       return this.get(id, tx);
+    });
+  }
+
+  /**
+   * ADR-0327 (owner 2026-12-10, «Зарлага хийсэн хэн нэгэн батлахгүй шууд хадгалагддаг байх»): the
+   * person who makes the issue posts it at once — a DRAFT or RETURNED issue is sent and every
+   * warehouse of it confirmed in one transaction, a SENT one has its remaining warehouses
+   * confirmed; no keeper's tick is asked, each line leaves from its own shelf or the one the
+   * posting picks (ADR-0081 #4). Each warehouse must be in the caller's write scope.
+   */
+  post(ctx: AuthContext, id: number): Promise<IssueDetail> {
+    return inTransaction(this.db, async (tx) => {
+      let header = await this.lockHeader(tx, id);
+      if (header.status === 'DRAFT' || header.status === 'RETURNED') {
+        await this.sendLocked(tx, ctx, header);
+        header = await this.lockHeader(tx, id);
+      } else if (header.status !== 'SENT') {
+        throw stateError(header);
+      }
+      await this.confirmLocked(tx, ctx, header, 'issuer');
+      await this.completeIfPosted(tx, ctx, id);
+      return this.get(id, tx);
+    });
+  }
+
+  /** DRAFT / RETURNED → SENT inside the caller's transaction, the header locked. */
+  private async sendLocked(tx: Tx, ctx: AuthContext, header: IssueRow): Promise<void> {
+    const id = header.id;
+    if (header.status !== 'DRAFT' && header.status !== 'RETURNED') {
+      throw stateError(header);
+    }
+    const lines = await this.linesOf(tx, id);
+    if (lines.length === 0) throw invalid('lines', 'empty', 'an issue needs at least one line');
+    const type = await this.expenseTypes.assertActive(tx, header.expenseTypeId);
+    if (type.code === DAMAGE_CHARGE_TYPE) {
+      if (header.recipientKind !== 'USER' && header.recipientKind !== 'CUSTOMER') {
+        throw new AppError('ISSUE_RECIPIENT_KIND', 'damage is charged to a user or a customer', {
+          recipientKind: header.recipientKind,
+        });
+      }
+      await this.priceLines(tx, lines);
+    }
+    if (header.recipientKind === 'SUPPLIER' && header.recipientSupplierId !== null) {
+      await this.fillReturnPrices(tx, header.recipientSupplierId, lines);
+    }
+    for (const line of lines) {
+      // A unit superseded since the line was entered refuses the send (UNIT_SUPERSEDED).
+      await this.units.toBase(line.productUnitId, line.enteredQty, tx);
+    }
+    await tx
+      .update(goodsIssues)
+      .set({
+        status: 'SENT',
+        sentAt: sql`now()`,
+        sentBy: actorUserId(ctx),
+        returnNote: null,
+        returnedAt: null,
+        returnedBy: null,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(goodsIssues.id, id));
+    if (header.correctsIssueId !== null) {
+      const unchanged = await this.markUnchanged(tx, header.id, header.correctsIssueId, lines);
+      const parentLines = await this.linesOf(tx, header.correctsIssueId);
+      if (unchanged.length === warehousesOf(lines, parentLines).length) {
+        throw invalid('lines', 'unchanged', 'a correction must change something');
+      }
+    }
+    await this.audit.record(tx, ctx, {
+      action: 'SUBMIT',
+      entity: 'goods_issues',
+      entityId: id,
+      before: { status: header.status },
+      after: { status: 'SENT', lines: lines.length },
     });
   }
 
@@ -537,6 +612,7 @@ export class GoodsIssuesService implements OnModuleInit {
           recipientSupplierId: parent.recipientSupplierId,
           recipientName: parent.recipientName,
           note: parent.note,
+          accountCode: parent.accountCode,
           correctsIssueId: parent.id,
           createdBy: actorUserId(ctx),
         })
@@ -614,54 +690,73 @@ export class GoodsIssuesService implements OnModuleInit {
           status: header.status,
         });
       }
-      const lines = await this.linesOf(tx, id);
-      const parentLines =
-        header.correctsIssueId === null ? [] : await this.linesOf(tx, header.correctsIssueId);
-      const warehouseIds = warehousesOf(lines, parentLines);
-      const mine = warehouseIds.filter((warehouseId) =>
-        this.scope.canWriteWarehouse(ctx, warehouseId),
-      );
-      if (mine.length === 0) {
-        throw new AppError('FORBIDDEN', `issue ${id} has no lines in the caller's warehouses`, {
-          reason: 'WAREHOUSE_SCOPE',
-        });
-      }
-      const confirmed = new Set((await this.confirmationsOf(tx, id)).map((row) => row.warehouseId));
-      const fresh = mine.filter((warehouseId) => !confirmed.has(warehouseId));
-      for (const warehouseId of fresh) {
-        const unchecked = lines.filter(
-          (line) => line.warehouseId === warehouseId && line.checkedAt === null,
-        ).length;
-        if (unchecked > 0) {
-          throw new AppError('ISSUE_LINES_UNCHECKED', `issue ${id} has unchecked lines`, {
-            warehouseId,
-            count: unchecked,
-          });
-        }
-      }
-      const type = await this.expenseTypes.assertActive(tx, header.expenseTypeId);
-      for (const warehouseId of fresh) {
-        await this.postPart(
-          tx,
-          ctx,
-          header,
-          type.code,
-          warehouseId,
-          lines.filter((line) => line.warehouseId === warehouseId),
-          parentLines.filter((line) => line.warehouseId === warehouseId),
-        );
-      }
-      if (fresh.length > 0) {
-        await this.audit.record(tx, ctx, {
-          action: 'CONFIRM',
-          entity: 'goods_issues',
-          entityId: id,
-          after: { warehouseIds: fresh },
-        });
-      }
+      await this.confirmLocked(tx, ctx, header, 'keeper');
       await this.completeIfPosted(tx, ctx, id);
       return this.get(id, tx);
     });
+  }
+
+  /**
+   * Posts the unconfirmed warehouses of a SENT issue, the header locked: the keeper's own (their
+   * lines ticked, ADR-0117 #1) or, for the issuer's direct posting, every one (ADR-0327).
+   */
+  private async confirmLocked(
+    tx: Tx,
+    ctx: AuthContext,
+    header: IssueRow,
+    by: 'keeper' | 'issuer',
+  ): Promise<void> {
+    const id = header.id;
+    const lines = await this.linesOf(tx, id);
+    const parentLines =
+      header.correctsIssueId === null ? [] : await this.linesOf(tx, header.correctsIssueId);
+    const warehouseIds = warehousesOf(lines, parentLines);
+    const mine =
+      by === 'issuer'
+        ? warehouseIds
+        : warehouseIds.filter((warehouseId) => this.scope.canWriteWarehouse(ctx, warehouseId));
+    if (mine.length === 0) {
+      throw new AppError('FORBIDDEN', `issue ${id} has no lines in the caller's warehouses`, {
+        reason: 'WAREHOUSE_SCOPE',
+      });
+    }
+    const confirmed = new Set((await this.confirmationsOf(tx, id)).map((row) => row.warehouseId));
+    const fresh = mine.filter((warehouseId) => !confirmed.has(warehouseId));
+    // The issuer posts every warehouse at once (ADR-0327), each in their write scope, no tick.
+    if (by === 'issuer') {
+      for (const warehouseId of fresh) this.scope.assertCanWriteWarehouse(ctx, warehouseId);
+    }
+    for (const warehouseId of by === 'issuer' ? [] : fresh) {
+      const unchecked = lines.filter(
+        (line) => line.warehouseId === warehouseId && line.checkedAt === null,
+      ).length;
+      if (unchecked > 0) {
+        throw new AppError('ISSUE_LINES_UNCHECKED', `issue ${id} has unchecked lines`, {
+          warehouseId,
+          count: unchecked,
+        });
+      }
+    }
+    const type = await this.expenseTypes.assertActive(tx, header.expenseTypeId);
+    for (const warehouseId of fresh) {
+      await this.postPart(
+        tx,
+        ctx,
+        header,
+        type.code,
+        warehouseId,
+        lines.filter((line) => line.warehouseId === warehouseId),
+        parentLines.filter((line) => line.warehouseId === warehouseId),
+      );
+    }
+    if (fresh.length > 0) {
+      await this.audit.record(tx, ctx, {
+        action: 'CONFIRM',
+        entity: 'goods_issues',
+        entityId: id,
+        after: { warehouseIds: fresh, ...(by === 'issuer' ? { direct: true } : {}) },
+      });
+    }
   }
 
   /** The keeper sends a sent issue back to the accountant with a note (ADR-0117 #1). */
@@ -862,6 +957,7 @@ export class GoodsIssuesService implements OnModuleInit {
       expenseTypeId: header.expenseTypeId,
       expenseTypeName: expenseType.name,
       expenseTypeCode: expenseType.code,
+      accountCode: header.accountCode,
       recipientKind: header.recipientKind,
       recipientUserId: header.recipientUserId,
       recipientCustomerId: header.recipientCustomerId,

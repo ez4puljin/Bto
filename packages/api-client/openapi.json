@@ -7498,6 +7498,46 @@
         ]
       }
     },
+    "/api/v1/issues/accounts": {
+      "get": {
+        "operationId": "Issues_accounts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IssueAccount"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The chart accounts an issue may be booked to (ADR-0327), by code.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/issues": {
       "get": {
         "operationId": "Issues_list",
@@ -7865,6 +7905,61 @@
           }
         ],
         "summary": "DRAFT / RETURNED → SENT: the keepers may confirm (ADR-0117 #1).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/issues/{id}/post": {
+      "post": {
+        "operationId": "Issues_post",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The issuer posts the issue at once, every warehouse of it (ADR-0327): no keeper confirms;\nidempotent so a retried click never posts twice.",
         "tags": [
           "inventory"
         ]
@@ -70607,6 +70702,21 @@
           }
         }
       },
+      "IssueAccount": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
       "IssueSummary": {
         "type": "object",
         "properties": {
@@ -70917,6 +71027,11 @@
             "type": "string",
             "nullable": true
           },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "The chart account chosen on the issue (ADR-0327); null: the expense type’s own"
+          },
           "recipientKind": {
             "enum": [
               "USER",
@@ -71049,6 +71164,7 @@
           "expenseTypeId",
           "expenseTypeName",
           "expenseTypeCode",
+          "accountCode",
           "recipientKind",
           "recipientUserId",
           "recipientCustomerId",
@@ -71171,6 +71287,12 @@
             "items": {
               "$ref": "#/components/schemas/IssueLineRequest"
             }
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20,
+            "description": "The chart account the issue books to (ADR-0327); null: the expense type’s own"
           }
         },
         "required": [
@@ -71202,6 +71324,12 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20,
+            "description": "The chart account the issue books to (ADR-0327); null: the expense type’s own"
           }
         }
       },

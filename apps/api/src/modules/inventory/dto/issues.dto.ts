@@ -36,6 +36,13 @@ export class IssueExpenseTypeDto {
   @ApiProperty() sortOrder: number;
 }
 
+/** A chart account an issue may be booked to (ADR-0327). */
+@ApiSchema({ name: 'IssueAccount' })
+export class IssueAccountDto {
+  @ApiProperty() code: string;
+  @ApiProperty() name: string;
+}
+
 @ApiSchema({ name: 'IssueExpenseTypeCreateRequest' })
 export class CreateIssueExpenseTypeDto {
   @ApiProperty({ maxLength: 100 }) @Transform(trimmed) @IsString() @MaxLength(100) name: string;
@@ -139,6 +146,12 @@ export class IssueDetailDto {
   @ApiProperty() expenseTypeId: number;
   @ApiProperty() expenseTypeName: string;
   @ApiProperty({ type: String, nullable: true }) expenseTypeCode: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The chart account chosen on the issue (ADR-0327); null: the expense type’s own',
+  })
+  accountCode: string | null;
   @ApiProperty({ enum: ISSUE_RECIPIENT_KINDS }) recipientKind: IssueRecipientKind;
   @ApiProperty({ type: Number, nullable: true }) recipientUserId: number | null;
   @ApiProperty({ type: Number, nullable: true }) recipientCustomerId: number | null;
@@ -299,6 +312,17 @@ export class CreateIssueDto {
   @ValidateNested({ each: true })
   @Type(() => IssueLineRequestDto)
   lines?: IssueLineRequestDto[];
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: 20,
+    description: 'The chart account the issue books to (ADR-0327); null: the expense type’s own',
+  })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(20)
+  accountCode?: string | null;
 }
 
 @ApiSchema({ name: 'IssueUpdateRequest' })
@@ -324,6 +348,17 @@ export class UpdateIssueDto {
   @IsString()
   @MaxLength(500)
   note?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: 20,
+    description: 'The chart account the issue books to (ADR-0327); null: the expense type’s own',
+  })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(20)
+  accountCode?: string | null;
 }
 
 @ApiSchema({ name: 'IssueLineUpdateRequest' })

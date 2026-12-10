@@ -1100,6 +1100,11 @@ export const goodsIssues = pgTable(
     returnedBy: userRef('returned_by'),
     /** The posted issue this one corrects (ADR-0117 #5); null for an ordinary issue. */
     correctsIssueId: ref('corrects_issue_id').references((): AnyPgColumn => goodsIssues.id),
+    /**
+     * The account the issue's value is booked to, by the chart's code (ADR-0327); null: the
+     * expense type's own account. A supplier return keeps its payable (ADR-0305).
+     */
+    accountCode: text('account_code'),
     ...postingColumns(),
   },
   (t) => [
@@ -1109,6 +1114,10 @@ export const goodsIssues = pgTable(
     index('goods_issues_corrects_idx').on(t.correctsIssueId),
     check('goods_issues_status', inList(t.status, ISSUE_STATUSES)),
     check('goods_issues_recipient_kind', inList(t.recipientKind, ISSUE_RECIPIENT_KINDS)),
+    check(
+      'goods_issues_account_code',
+      sql`${t.accountCode} IS NULL OR length(${t.accountCode}) BETWEEN 1 AND 20`,
+    ),
     check(
       'goods_issues_recipient',
       sql`(${t.recipientUserId} IS NOT NULL) = (${t.recipientKind} = 'USER')

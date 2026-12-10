@@ -63,6 +63,7 @@ import {
   type IssueRecipientKind,
   type IssueUpdate,
   useCustomerLookup,
+  useIssueAccounts,
   useIssueExpenseTypes,
   useIssueMutations,
   useIssueSnapshot,
@@ -102,7 +103,7 @@ const HEADER_GRID = 'grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3';
  * up; on a till PC's 1024px two rows of three, the recipient taking two of the second (ADR-0201).
  */
 const STRIP_GRID =
-  'grid gap-2 sm:grid-cols-2 lg:grid-cols-3 lg:max-xl:[&>:nth-child(4)]:col-span-2 xl:grid-cols-[9.5rem_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1.9fr)_minmax(0,1fr)]';
+  'grid gap-2 sm:grid-cols-2 lg:grid-cols-3 lg:max-xl:[&>:nth-child(4)]:col-span-2 xl:grid-cols-[9.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1.9fr)]';
 /** The rows' fields a little lower than the entry's, so the lines keep one height and more fit. */
 const DENSE_ROWS =
   '[&_tbody_.native-select]:h-7.5 [&_tbody_[data-slot=input]]:h-7.5 [&_tbody_td]:py-0.5';
@@ -135,7 +136,14 @@ function fieldError(problem: ProblemDetails | null, path: string): ValidationMes
   return 'validation.required';
 }
 
-const HEADER_FIELDS = ['issuedOn', 'expenseTypeId', 'recipient', 'note', 'warehouseId'];
+const HEADER_FIELDS = [
+  'issuedOn',
+  'expenseTypeId',
+  'recipient',
+  'note',
+  'warehouseId',
+  'accountCode',
+];
 const namesField = (problem: ProblemDetails | null) =>
   HEADER_FIELDS.some((path) => errorsAt(problem, path).length > 0);
 /** Whether a refusal belongs to the header card (a field or a header code). */
@@ -218,7 +226,8 @@ function ReadOnlyHeader({ detail }: { detail: IssueDetail }) {
   const accountOf = useAccountLabel();
   const none = t('common.none');
   const kind = t(`inventory.issues.recipientKinds.${detail.recipientKind}`);
-  const account = accountOf(detail.expenseTypeId);
+  const typed = accountOf(detail.expenseTypeId);
+  const account = detail.accountCode ?? typed;
   const items: [string, ReactNode][] = [
     [t('inventory.date'), detail.issuedOn],
     [t('inventory.issues.defaultWarehouse'), detail.warehouseName],
@@ -531,6 +540,11 @@ function DraftEditor(props: {
   const [expenseTypeId, setExpenseTypeId] = useState<number | undefined>(detail?.expenseTypeId);
   const [recipient, setRecipientState] = useState<RecipientState>(() => recipientOf(detail));
   const [note, setNote] = useState(detail?.note ?? '');
+  // ADR-0327: the account the issue books to (empty: its type's) and the warehouse the next lines
+  // leave from (empty: each product's home).
+  const [accountCode, setAccountCode] = useState(detail?.accountCode ?? '');
+  const [entryWarehouse, setEntryWarehouse] = useState<number | undefined>(undefined);
+  const accounts = useIssueAccounts(true);
   const [headerProblem, setHeaderProblem] = useState<ProblemDetails | null>(null);
   const [required, setRequired] = useState({ warehouse: false, type: false, recipient: false });
   const [focusRecipient, setFocusRecipient] = useState(false);
@@ -556,7 +570,14 @@ function DraftEditor(props: {
     request !== null &&
     dateMessage(issuedOn) === undefined;
   const choices = typeChoices(types.data ?? [], detail?.expenseTypeId);
-  const account = accountOf(expenseTypeId);
+  const typeAccount = accountOf(expenseTypeId);
+  const chosenAccount = accounts.data?.find((row) => row.code === accountCode);
+  const account =
+    accountCode === ''
+      ? typeAccount
+      : chosenAccount
+        ? `${chosenAccount.code} · ${chosenAccount.name}`
+        : accountCode;
 
   // A line added shows where it landed: the lines scroll to it and it flashes once.
   const lastId = lines.at(-1)?.id ?? null;
@@ -587,7 +608,7 @@ function DraftEditor(props: {
       event.preventDefault();
       event.stopPropagation();
       saveNew();
-    } else if (detail.status !== 'SENT' && lines.length > 0 && request !== null) {
+    } else if (lines.length > 0 && request !== null) {
       event.preventDefault();
       event.stopPropagation();
       askSend();
@@ -647,6 +668,7 @@ function DraftEditor(props: {
         expenseTypeId,
         recipient: request,
         ...(note.trim() ? { note: note.trim() } : {}),
+        ...(accountCode ? { accountCode } : {}),
         ...(first ? { lines: [first] } : {}),
       });
       draftId.current = issue.id;
@@ -664,14 +686,25 @@ function DraftEditor(props: {
     }
   };
 
-  /** Adds to the product's line (unless its warehouse is frozen), or a new line. */
-  const addUnit = async (productUnitId: number, amount: string): Promise<boolean> => {
+  /**
+   * Adds to the product's line (unless its warehouse is frozen), or a new line; with a warehouse
+   * chosen on the entry row (ADR-0327) only that warehouse's line counts and a new one goes there.
+   */
+  const addUnit = async (
+    productUnitId: number,
+    amount: string,
+    warehouse: number | undefined,
+  ): Promise<boolean> => {
     const id = draftId.current;
-    if (id === null) return createDraft({ productUnitId, enteredQty: amount });
+    const at = warehouse === undefined ? {} : { warehouseId: warehouse };
+    if (id === null) return createDraft({ productUnitId, enteredQty: amount, ...at });
     const issue = snapshot(id) ?? detail;
     const locked = postedWarehouses(issue ?? null);
     const same = issue?.lines.find(
-      (line) => line.productUnitId === productUnitId && !locked.has(line.warehouseId),
+      (line) =>
+        line.productUnitId === productUnitId &&
+        !locked.has(line.warehouseId) &&
+        (warehouse === undefined || line.warehouseId === warehouse),
     );
     if (same) {
       await mutations.updateLine.mutateAsync({
@@ -679,7 +712,10 @@ function DraftEditor(props: {
         body: { enteredQty: new Decimal(same.enteredQty).plus(amount).toString() },
       });
     } else {
-      await mutations.addLine.mutateAsync({ id, body: { productUnitId, enteredQty: amount } });
+      await mutations.addLine.mutateAsync({
+        id,
+        body: { productUnitId, enteredQty: amount, ...at },
+      });
     }
     return true;
   };
@@ -718,6 +754,7 @@ function DraftEditor(props: {
 
   const onScan = (code: string) => {
     const entry = takeQty();
+    const warehouse = entryWarehouse;
     enqueue(async () => {
       setMissing(null);
       setInvalidQty(false);
@@ -738,7 +775,7 @@ function DraftEditor(props: {
         entry.giveBack();
         return;
       }
-      if (!(await addUnit(resolved.unit.id, entry.amount))) {
+      if (!(await addUnit(resolved.unit.id, entry.amount, warehouse))) {
         entry.giveBack();
         return;
       }
@@ -772,10 +809,11 @@ function DraftEditor(props: {
       return;
     }
     const amount = entry.amount;
+    const warehouse = entryWarehouse;
     enqueue(async () => {
       setInvalidQty(false);
       setNeedHeader(false);
-      if (await addUnit(productUnitId, amount)) setAdded({ qty: amount, unit, name });
+      if (await addUnit(productUnitId, amount, warehouse)) setAdded({ qty: amount, unit, name });
     });
   };
 
@@ -804,13 +842,14 @@ function DraftEditor(props: {
     action.clear();
     setConfirm('send');
   };
+  // ADR-0327 (owner 2026-12-10): the maker's «Батлах» posts the issue at once, no keeper confirms.
   const send = () =>
     void action.run(async () => {
       const id = draftId.current;
       if (id === null) return;
-      await mutations.send.mutateAsync({ id, key: sendKey });
+      await mutations.post.mutateAsync({ id, key: sendKey });
       setConfirm(null);
-      toast.success(t('inventory.issues.sent'));
+      toast.success(t('inventory.issues.posted'));
     });
   const cancel = () =>
     void action.run(async () => {
@@ -830,6 +869,15 @@ function DraftEditor(props: {
     if (body === null) return;
     setRequired((previous) => ({ ...previous, recipient: false }));
     if (detail !== null) patchHeader({ recipient: body }, () => setRecipientState(before));
+  };
+
+  /** A new account choice (ADR-0327), saved on a draft at once; a refusal undoes it. */
+  const changeAccount = (next: string) => {
+    const before = accountCode;
+    setAccountCode(next);
+    if (detail !== null && next !== (detail.accountCode ?? '')) {
+      patchHeader({ accountCode: next || null }, () => setAccountCode(before));
+    }
   };
 
   const leaveName = () => {
@@ -976,6 +1024,39 @@ function DraftEditor(props: {
             </NativeSelect>
           </FormField>
           <FormField
+            label={t('inventory.issues.account')}
+            htmlFor="issue-account"
+            error={fieldError(headerProblem, 'accountCode')}
+          >
+            {recipient.kind === 'SUPPLIER' ? (
+              // A supplier return lowers the payable (ADR-0305); no other account is chosen.
+              <NativeSelect id="issue-account" disabled value="">
+                <option value="">{t('inventory.issues.accountSupplier')}</option>
+              </NativeSelect>
+            ) : (
+              <NativeSelect
+                id="issue-account"
+                disabled={partlyPosted}
+                value={accountCode}
+                onChange={(event) => changeAccount(event.target.value)}
+              >
+                <option value="">
+                  {typeAccount
+                    ? t('inventory.issues.accountOfType', { account: typeAccount })
+                    : t('inventory.issues.accountOfTypePlain')}
+                </option>
+                {accountCode !== '' && !chosenAccount ? (
+                  <option value={accountCode}>{accountCode}</option>
+                ) : null}
+                {(accounts.data ?? []).map((row) => (
+                  <option key={row.code} value={row.code}>
+                    {`${row.code} · ${row.name}`}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </FormField>
+          <FormField
             label={t('inventory.issues.recipient')}
             htmlFor="issue-recipient"
             error={recipientError}
@@ -1097,6 +1178,14 @@ function DraftEditor(props: {
                               }
                             />
                           </div>
+                          <WarehouseSelect
+                            options={warehouses.options.filter((option) => !frozen.has(option.id))}
+                            value={entryWarehouse}
+                            label={t('inventory.issues.entryWarehouse')}
+                            emptyLabel={t('inventory.issues.entryWarehouseHome')}
+                            className="w-48 shrink-0"
+                            onChange={setEntryWarehouse}
+                          />
                         </div>
                       </TableCell>
                       <TableCell className={ENTRY_CELL}>
@@ -1265,18 +1354,16 @@ function DraftEditor(props: {
                   >
                     {t('inventory.issues.cancel')}
                   </Button>
-                  {detail.status === 'SENT' ? null : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={lines.length === 0 || request === null}
-                      aria-keyshortcuts="Control+Enter"
-                      onClick={askSend}
-                    >
-                      {t('inventory.issues.send')}
-                      <Kbd>{t('inventory.receipt.panel.keys.post')}</Kbd>
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={lines.length === 0 || request === null}
+                    aria-keyshortcuts="Control+Enter"
+                    onClick={askSend}
+                  >
+                    {t('inventory.issues.post')}
+                    <Kbd>{t('inventory.receipt.panel.keys.post')}</Kbd>
+                  </Button>
                 </>
               )}
             </div>
@@ -1286,10 +1373,10 @@ function DraftEditor(props: {
       <ConfirmDialog
         open={confirm === 'send'}
         variant="default"
-        title={t('inventory.issues.sendTitle')}
-        description={t('inventory.issues.sendDescription')}
-        confirmLabel={t('inventory.issues.send')}
-        pending={mutations.send.isPending}
+        title={t('inventory.issues.postTitle')}
+        description={t('inventory.issues.postDescription')}
+        confirmLabel={t('inventory.issues.post')}
+        pending={mutations.post.isPending}
         problem={action.problem}
         onConfirm={send}
         onClose={() => setConfirm(null)}

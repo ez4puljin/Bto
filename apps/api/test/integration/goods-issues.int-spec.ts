@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { businessDate, businessYear } from '@tugeel/shared/time';
+import { Decimal } from '@tugeel/shared/money';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { FIN_DB, type FinDb, reconcileBooks } from '../../src/finance-core';
@@ -399,6 +400,74 @@ describe('goods issues', () => {
       await http().get('/api/v1/issues').query({ pending: '1' }).set(bearer(keeper1)).expect(200)
     ).body as { data: { id: number }[] };
     expect(pending.data.map((row) => row.id)).not.toContain(draft.id);
+  });
+
+  it('posts at once by its maker, every warehouse, to the account chosen on it (ADR-0327)', async () => {
+    const offered = (
+      await http().get('/api/v1/issues/accounts').set(bearer(accountant)).expect(200)
+    ).body as { code: string; name: string }[];
+    expect(offered.map((row) => row.code)).toContain('730202');
+    await http().get('/api/v1/issues/accounts').set(bearer(worker)).expect(403);
+    const base = {
+      warehouseId: wh1.id,
+      expenseTypeId: typeId('INTERNAL_USE'),
+      recipient: { kind: 'USER', userId: staffId },
+      lines: [
+        { productUnitId: unitOf(cola, 'PCS').id, enteredQty: '1' },
+        { productUnitId: unitOf(water, 'PCS').id, enteredQty: '1' },
+      ],
+    };
+    expect(
+      (await create(accountant, { ...base, accountCode: 'NOPE' }).expect(422)).body,
+    ).toMatchObject({ code: 'VALIDATION_FAILED' });
+    const draft = (await create(accountant, { ...base, accountCode: '730202' }).expect(201))
+      .body as IssueJson & { accountCode: string | null };
+    expect(draft.accountCode).toBe('730202');
+    const colaBefore = await onHand(wh1.id, cola.id);
+    const waterBefore = await onHand(wh2.id, water.id);
+    await http()
+      .post(`/api/v1/issues/${draft.id}/post`)
+      .set(bearer(keeper1))
+      .set(idempotency())
+      .expect(403);
+    const key = idempotency();
+    const posted = (
+      await http()
+        .post(`/api/v1/issues/${draft.id}/post`)
+        .set(bearer(accountant))
+        .set(key)
+        .expect(200)
+    ).body as IssueJson;
+    // No keeper's tick and no send: both warehouses leave at once under one number.
+    expect(posted.status).toBe('POSTED');
+    expect(posted.number).toMatch(/^GI-/);
+    expect(posted.confirmations.map((row) => row.warehouseId)).toEqual([wh1.id, wh2.id]);
+    expect(
+      (
+        await http()
+          .post(`/api/v1/issues/${draft.id}/post`)
+          .set(bearer(accountant))
+          .set(key)
+          .expect(200)
+      ).body,
+    ).toEqual(posted);
+    expect(
+      new Decimal(colaBefore ?? 0).minus((await onHand(wh1.id, cola.id)) ?? 0).toFixed(3),
+    ).toBe('1.000');
+    expect(
+      new Decimal(waterBefore ?? 0).minus((await onHand(wh2.id, water.id)) ?? 0).toFixed(3),
+    ).toBe('1.000');
+    // The value books to the chosen account, not the type's 730201.
+    expect(await finLines('STOCK', `GI:${draft.id}:%`)).toEqual({
+      '140101': '-1500.00',
+      '730202': '1500.00',
+    });
+    // A posted issue posts no more.
+    await http()
+      .post(`/api/v1/issues/${draft.id}/post`)
+      .set(bearer(accountant))
+      .set(idempotency())
+      .expect(409);
   });
 
   it('refuses to cancel once a part left; removing the rest completes the document', async () => {

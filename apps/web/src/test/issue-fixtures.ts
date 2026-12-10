@@ -40,6 +40,7 @@ export const DRAFT: Detail = {
   expenseTypeId: 1,
   expenseTypeName: 'Дотоод хэрэглээ',
   expenseTypeCode: 'INTERNAL_USE',
+  accountCode: null,
   recipientKind: 'OTHER',
   recipientUserId: null,
   recipientCustomerId: null,
