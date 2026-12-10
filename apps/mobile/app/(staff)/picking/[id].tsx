@@ -152,7 +152,6 @@ export default function PickingPartScreen() {
     const lineInfo = infoOf(item.id);
     const binId = binOf(lineInfo, bins[item.id]);
     const bin = lineInfo?.bins.find((entry) => entry.id === binId);
-    const reservedShort = item.qtyApproved !== item.qtyBase;
     const picked = counts[item.id] ?? item.qtyPicked;
     const split = bonusSplitOf(item);
     return (
@@ -204,12 +203,6 @@ export default function PickingPartScreen() {
                       qty: formatQty(item.qtyBase),
                       unit: item.baseUnitName,
                     }),
-                reservedShort
-                  ? t('mobile.picking.part.reserved', {
-                      qty: formatQty(item.qtyApproved),
-                      unit: item.baseUnitName,
-                    })
-                  : null,
               ]
                 .filter((entry): entry is string => entry !== null)
                 .join(' · ')}
