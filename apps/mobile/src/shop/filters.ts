@@ -15,6 +15,11 @@ export interface ShopFilters {
   inStock: boolean;
   /** «Бонустай бараа» (ADR-0217): only products an N+M program marks today; absent is off. */
   bonus?: boolean;
+  /**
+   * «Заалд дууссан» (owner 2026-12-10): none at the seller's own location, free in the home
+   * warehouse; absent is off.
+   */
+  ownOut?: boolean;
 }
 
 /** What the shop asks the server: the filters and the search. */
@@ -58,7 +63,8 @@ export function activeCount(filters: ShopFilters): number {
     (filters.warehouseId !== null ? 1 : 0) +
     (filters.supplierIds.length > 0 ? 1 : 0) +
     (filters.inStock ? 1 : 0) +
-    (filters.bonus ? 1 : 0)
+    (filters.bonus ? 1 : 0) +
+    (filters.ownOut ? 1 : 0)
   );
 }
 
@@ -96,6 +102,7 @@ export function filtersFrom(value: unknown): ShopFilters | null {
     supplierIds: positiveIds(stored.supplierIds),
     inStock: stored.inStock === true,
     ...(stored.bonus === true ? { bonus: true } : {}),
+    ...(stored.ownOut === true ? { ownOut: true } : {}),
   };
 }
 

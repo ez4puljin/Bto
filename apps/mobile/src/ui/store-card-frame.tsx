@@ -24,6 +24,8 @@ export interface CardPrice {
 
 export interface CardStock {
   text: string;
+  /** A second, grey line under it (the seller's own location's stock). */
+  sub?: string | null;
   dot: string;
   color: string;
 }
@@ -115,9 +117,16 @@ export function StoreCardFrame({
         <View style={styles.bottom}>
           <View style={styles.stock}>
             <View style={[styles.stockDot, { backgroundColor: stock.dot }]} />
-            <Text style={[storeType.cardStock, { color: stock.color }]} numberOfLines={1}>
-              {stock.text}
-            </Text>
+            <View style={styles.stockTexts}>
+              <Text style={[storeType.cardStock, { color: stock.color }]} numberOfLines={1}>
+                {stock.text}
+              </Text>
+              {stock.sub ? (
+                <Text style={[storeType.cardStock, styles.stockSub]} numberOfLines={1}>
+                  {stock.sub}
+                </Text>
+              ) : null}
+            </View>
           </View>
           {action}
         </View>
@@ -240,6 +249,8 @@ const styles = StyleSheet.create({
   },
   stock: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 1 },
   stockDot: { width: 6, height: 6, borderRadius: 3 },
+  stockTexts: { flexShrink: 1 },
+  stockSub: { color: colors.muted },
   newBadge: {
     height: 20,
     paddingHorizontal: spacing.sm,

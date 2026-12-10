@@ -73,6 +73,8 @@ export interface RepProductJson {
   sku: string;
   sellable: boolean;
   available: string;
+  /** The caller's own STORE warehouses' stock; null without one. */
+  ownStock: string | null;
   isNew: boolean;
   homeWarehouseId: number | null;
   basePrice: string | null;

@@ -10862,6 +10862,9 @@
       "add": "{{name}} нэмэх",
       "cardStock": "{{n}} {{unit}}",
       "cardOut": "Дууссан",
+      "cardHome": "Агуулах {{count}}",
+      "cardOwn": "Заал {{n}} {{unit}}",
+      "ownOutChip": "Заалд дууссан",
       "cardBlocked": "Боломжгүй"
     },
     "cart": {
@@ -11193,6 +11196,7 @@
       "suppliers": "Нийлүүлэгч",
       "chosen": "{{n}} сонгосон",
       "inStock": "Зөвхөн үлдэгдэлтэй",
+      "ownOut": "Өөрийн байршилд дууссан, агуулахад байгаа",
       "show": "Бараа харуулах",
       "showCount": "{{n}} бараа харуулах",
       "none": "Тохирох бараа алга",
@@ -11218,6 +11222,7 @@
       "per": "/ {{unit}}",
       "codeCategory": "{{sku}} · {{category}}",
       "stock": "Үлдэгдэл {{n}} {{unit}}",
+      "ownStock": "Өөрийн байршил {{n}} {{unit}}",
       "noPrice": "Энэ нэгжид үнэ тогтоогоогүй",
       "packPrice": "{{unit}} нь {{n}} {{base}}: {{amount}}₮",
       "inPack": "1 {{unit}} {{n}} {{base}} · {{base}} нь {{amount}}₮",
