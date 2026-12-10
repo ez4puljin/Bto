@@ -435,3 +435,8 @@ ADR-0178: the same file, «keeps every line’s first ordered quantity» (a draf
 - **Customer app, sales reps:** the 24-hour re-quote applies once a submit no longer confirms at once. (App orders are priced again at the office's confirmation anyway, ADR-0079 #5.)
 - **Delivery 7 (rep zones):** `GET /sales-rep/customers/:id` and the customer check of a rep's order read the customer by id; they must go through `CustomersService.visibleTo` once it scopes reps to zones.
 - **Delivery 9:** the POS page («ПОС борлуулалт»).
+
+## 11. Orders the system makes and the hall's "never twice" (ADR-0330)
+
+- `sales_orders.auto_reason` (`HALL_MIN`; null for a person's order) is on the board card (`autoReason`, «Автомат: доод үлдэгдэл»).
+- `createInTx` checks every order placed on a TRANSFER pipeline against the hall's other open orders (any transfer pipeline into the same warehouse, DRAFT … PACKED, not archived), in its transaction: an automatic order drops what is already asked for (`HALL_NOTHING_TO_ORDER` when nothing is left); a person's order takes its products off an automatic order whose picking has not begun (`withdrawAutoLinesInTx`: lines deleted, totals and reservations replaced, picks synced; an emptied one cancelled by `hall-min`) and drops its own line of a product an automatic order is picking (409 `HALL_ALREADY_ORDERED` when nothing is left). Two persons' orders are not compared.

@@ -21,12 +21,14 @@ import {
   ConversionLocationRequestDto,
   ConversionPageDto,
   ConversionSettingsDto,
+  HallMinResultDto,
 } from '../dto/conversions.dto';
 import {
   type ConversionDetail,
   type ConversionRow,
   PosConversionsService,
 } from '../services/pos-conversions.service';
+import { PosHallOrdersService } from '../services/pos-hall-orders.service';
 
 const WORK = 'pos.conversions.manage';
 const SETTINGS = 'pos.manage';
@@ -80,7 +82,10 @@ function detailDto(detail: ConversionDetail): ConversionDetailDto {
 @ApiTags('pos')
 @Controller('pos/conversions')
 export class PosConversionsController {
-  constructor(private readonly conversions: PosConversionsService) {}
+  constructor(
+    private readonly conversions: PosConversionsService,
+    private readonly halls: PosHallOrdersService,
+  ) {}
 
   /** Where each hall's orders go, and the choices (the halls and their transfer pipelines). */
   @Get('settings')
@@ -104,6 +109,19 @@ export class PosConversionsController {
   ): Promise<ConversionSettingsDto> {
     await this.conversions.setLocation(ctx, warehouseId, body);
     return this.settings();
+  }
+
+  /**
+   * «Одоо шалгах» (ADR-0330): every hall with «Автомат захиалга» on orders what fell to its
+   * minimum now, as the hourly job does; answers what each hall did.
+   */
+  @Post('settings/hall-min/run')
+  @RequirePermission(SETTINGS)
+  @Idempotent()
+  @HttpCode(200)
+  @ApiOkResponse({ type: [HallMinResultDto] })
+  async runHallMin(): Promise<HallMinResultDto[]> {
+    return this.halls.runAll();
   }
 
   @Get()

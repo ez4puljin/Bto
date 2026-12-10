@@ -122,8 +122,9 @@ const WAREHOUSES = [
 }));
 
 const ALERTS: Schemas['ReorderAlerts'] = {
-  counts: { OUT: 1, LATE: 1, SURGE: 0, OVERSTOCK: 2, TRANSFER: 0, NO_SUPPLIER: 0, PLAN: 0 },
+  counts: { MIN: 0, OUT: 1, LATE: 1, SURGE: 0, OVERSTOCK: 2, TRANSFER: 0, NO_SUPPLIER: 0, PLAN: 0 },
   total: 4,
+  atMin: [],
   out: [],
   late: [
     {

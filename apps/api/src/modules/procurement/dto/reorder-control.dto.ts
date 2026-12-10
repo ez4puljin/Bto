@@ -440,6 +440,7 @@ export class AlertsQueryDto {
 
 @ApiSchema({ name: 'ReorderAlertCounts' })
 export class AlertCountsDto {
+  @ApiProperty({ description: 'ADR-0330: the home warehouse at its own minimum' }) MIN: number;
   @ApiProperty() OUT: number;
   @ApiProperty() LATE: number;
   @ApiProperty() SURGE: number;
@@ -509,6 +510,11 @@ export class AlertPlanDto {
 export class AlertsDto {
   @ApiProperty({ type: AlertCountsDto }) counts: AlertCountsDto;
   @ApiProperty({ description: 'Σ of the counts: the menu’s badge' }) total: number;
+  @ApiProperty({
+    type: [AlertProductDto],
+    description: 'ADR-0330: the home warehouse at or below its own minimum, on the way counted',
+  })
+  atMin: AlertProductDto[];
   @ApiProperty({ type: [AlertProductDto], description: 'At most 200 per line' })
   out: AlertProductDto[];
   @ApiProperty({ type: [AlertLateDto] }) late: AlertLateDto[];

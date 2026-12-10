@@ -1,6 +1,6 @@
 // Public surface of the pos module (docs/modules/pos.md, ADR-0063, ADR-0064). Modules import only
 // this file; named exports only (ESLint G2 rejects `export *`).
-export { PosHttpModule, PosModule } from './pos.module';
+export { PosHttpModule, PosModule, PosWorkerModule } from './pos.module';
 export type {
   Accepted,
   EbarimtFacts,

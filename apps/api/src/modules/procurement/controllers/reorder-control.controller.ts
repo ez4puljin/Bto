@@ -92,6 +92,7 @@ const alertsDto = (value: ReorderAlerts): AlertsDto => {
   return {
     counts: value.counts,
     total: value.total,
+    atMin: value.atMin.map(product),
     out: value.out.map(product),
     late: value.late.map((row) => ({ ...row, expectedAt: row.expectedAt.toISOString() })),
     surge: value.surge.map((row) => ({

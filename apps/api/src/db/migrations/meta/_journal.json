@@ -1226,6 +1226,13 @@
       "when": 1796896813421,
       "tag": "0183_supplier_return_menu",
       "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1796918833212,
+      "tag": "0184_hall_min_orders",
+      "breakpoints": true
     }
   ]
 }

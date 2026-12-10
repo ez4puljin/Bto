@@ -3,6 +3,7 @@ import { ModuleRef } from '@nestjs/core';
 import { Decimal } from '@tugeel/shared/money';
 import { normalizeMnPhone } from '@tugeel/shared/phone';
 import {
+  type AutoOrderReason,
   FINISHED_STATUSES,
   type Fulfilment,
   isCancellable,
@@ -39,6 +40,7 @@ import {
   type AuthContext,
   OrgService,
   ScopeService,
+  systemActor,
 } from '../../identity';
 import {
   BinsService,
@@ -186,6 +188,20 @@ export interface ProductOrderInfo {
   available: Decimal;
 }
 
+/** ADR-0330: the label of what the hall's automatic ordering did (status events, the audit). */
+export const HALL_MIN_LABEL = 'hall-min';
+/** ADR-0330: a hall's order is open (its goods still to come) in these statuses. */
+const HALL_OPEN_STATUSES: readonly OrderStatus[] = [
+  'DRAFT',
+  'SUBMITTED',
+  'APPROVAL_PENDING',
+  'CONFIRMED',
+  'PICKING',
+  'PACKED',
+];
+/** Products looked up at once (bound parameters). */
+const HALL_SLICE = 5_000;
+
 /** The events of an order the store sent itself (ADR-0079 #5) are labelled with the app. */
 export const CUSTOMER_APP_LABEL = 'customer-app';
 /** The label of a status event the phone AI line wrote (ADR-0232 #5). */
@@ -294,6 +310,8 @@ export class SalesOrdersService implements OnModuleInit {
       channel: OrderChannel;
       placement: () => Promise<Placement | null>;
       numberLater?: boolean;
+      /** ADR-0330: the system makes this order by itself, for this reason. */
+      autoReason?: AutoOrderReason;
     },
   ): Promise<number> {
     const header = await this.checkedHeader(tx, input);
@@ -306,6 +324,7 @@ export class SalesOrdersService implements OnModuleInit {
         createdBy: actorUserId(ctx),
         // An app order names the store's account instead of a staff author (ADR-0079 #5).
         customerUserId: ctx.kind === 'CUSTOMER' ? ctx.customerUserId : null,
+        autoReason: options.autoReason ?? null,
         ...(placement
           ? {
               pipelineId: placement.pipelineId,
@@ -317,6 +336,10 @@ export class SalesOrdersService implements OnModuleInit {
       .returning({ id: salesOrders.id });
     if (!row) throw new Error('sales order insert returned no row');
     await this.writeLines(tx, row.id, input.lines);
+    // ADR-0330: a hall's order never asks twice for what an open order of the hall already asks.
+    const dropped = placement
+      ? await this.settleHallDuplicatesInTx(tx, row.id, placement.pipelineId, options.autoReason)
+      : [];
     await this.event(tx, ctx, row.id, null, 'DRAFT', null);
     if (placement) {
       await tx.insert(salesStageMoves).values({
@@ -338,9 +361,220 @@ export class SalesOrdersService implements OnModuleInit {
         lines: input.lines.length,
         pipelineId: placement?.pipelineId ?? null,
         stageId: placement?.stageId ?? null,
+        ...(options.autoReason ? { autoReason: options.autoReason } : {}),
+        ...(dropped.length > 0 ? { hallDuplicates: dropped } : {}),
       },
     });
     return row.id;
+  }
+
+  /**
+   * ADR-0330, the hall's orders never twice. For an order just written (a draft) on a TRANSFER
+   * pipeline, against the hall's other open orders (any transfer pipeline into the same warehouse,
+   * not yet transferred, cancelled or archived):
+   * - an automatic order (`autoReason`) drops every line whose product an open order of the hall
+   *   already asks for; nothing left answers `HALL_NOTHING_TO_ORDER`;
+   * - a person's order takes the product off an open automatic order not yet being picked (the
+   *   person's quantity stands; an automatic order left empty is cancelled), and drops its own line
+   *   of a product an automatic order is already picking; nothing left answers 409
+   *   `HALL_ALREADY_ORDERED` with those orders.
+   * The orders it changes are locked FOR UPDATE in id order. Answers the products it dropped.
+   */
+  private async settleHallDuplicatesInTx(
+    tx: Tx,
+    orderId: number,
+    pipelineId: number,
+    autoReason: AutoOrderReason | undefined,
+  ): Promise<{ productId: number; orderId: number }[]> {
+    const [pipeline] = await tx
+      .select({ kind: salesPipelines.kind, hallId: salesPipelines.transferWarehouseId })
+      .from(salesPipelines)
+      .where(eq(salesPipelines.id, pipelineId));
+    if (!pipeline || pipeline.kind !== 'TRANSFER' || pipeline.hallId === null) return [];
+    const mine = await tx
+      .select({ id: salesOrderLines.id, productId: salesOrderLines.productId })
+      .from(salesOrderLines)
+      .where(eq(salesOrderLines.orderId, orderId));
+    const productIds = [...new Set(mine.map((line) => line.productId))];
+    if (productIds.length === 0) return [];
+    const others = await this.openHallLinesInTx(tx, pipeline.hallId, productIds, orderId);
+    const drop = new Map<number, number>();
+    if (autoReason !== undefined) {
+      for (const other of others) {
+        if (!drop.has(other.productId)) drop.set(other.productId, other.orderId);
+      }
+    } else {
+      const autos = [
+        ...new Set(others.filter((o) => o.autoReason !== null).map((o) => o.orderId)),
+      ].sort((a, b) => a - b);
+      const lockedOrders =
+        autos.length === 0
+          ? []
+          : await tx
+              .select()
+              .from(salesOrders)
+              .where(idIn(salesOrders.id, autos))
+              .orderBy(asc(salesOrders.id))
+              .for('update');
+      const parts = await this.picks.partsOfOrders(autos, tx);
+      const replacedBy = (await this.numberOf(tx, orderId)) ?? String(orderId);
+      for (const auto of lockedOrders) {
+        if (!HALL_OPEN_STATUSES.includes(auto.status)) continue;
+        const shared = others
+          .filter((o) => o.orderId === auto.id)
+          .map((o) => o.productId)
+          .filter((id, index, all) => all.indexOf(id) === index);
+        const started =
+          auto.status === 'PICKING' ||
+          auto.status === 'PACKED' ||
+          (parts.get(auto.id) ?? []).some((part) => part.status !== 'OPEN');
+        if (started) {
+          for (const productId of shared) if (!drop.has(productId)) drop.set(productId, auto.id);
+        } else {
+          await this.withdrawAutoLinesInTx(tx, auto, shared, replacedBy);
+        }
+      }
+    }
+    if (drop.size === 0) return [];
+    const doomed = mine.filter((line) => drop.has(line.productId)).map((line) => line.id);
+    await tx.delete(salesOrderLineParts).where(idIn(salesOrderLineParts.lineId, doomed));
+    await tx.delete(salesOrderLines).where(idIn(salesOrderLines.id, doomed));
+    if (doomed.length === mine.length) {
+      const orderIds = [...new Set(drop.values())];
+      const numbers = await Promise.all(orderIds.map((id) => this.numberOf(tx, id)));
+      throw new AppError(
+        autoReason === undefined ? 'HALL_ALREADY_ORDERED' : 'HALL_NOTHING_TO_ORDER',
+        'every product is already on an open order of the hall',
+        { orders: numbers.map((number, index) => number ?? String(orderIds[index])).join(', ') },
+      );
+    }
+    return [...drop].map(([productId, by]) => ({ productId, orderId: by }));
+  }
+
+  /**
+   * The lines of the hall's open orders (ADR-0330) for these products: orders on any TRANSFER
+   * pipeline into `hallId`, in a status before the transfer, not archived; `exceptId` left out.
+   */
+  private async openHallLinesInTx(
+    executor: Db | Tx,
+    hallId: number,
+    productIds: readonly number[],
+    exceptId: number | null,
+  ): Promise<
+    { orderId: number; productId: number; qtyBase: Decimal; autoReason: AutoOrderReason | null }[]
+  > {
+    if (productIds.length === 0) return [];
+    return executor
+      .select({
+        orderId: salesOrders.id,
+        productId: salesOrderLines.productId,
+        qtyBase: salesOrderLines.qtyBase,
+        autoReason: salesOrders.autoReason,
+      })
+      .from(salesOrderLines)
+      .innerJoin(salesOrders, eq(salesOrders.id, salesOrderLines.orderId))
+      .innerJoin(salesPipelines, eq(salesPipelines.id, salesOrders.pipelineId))
+      .where(
+        and(
+          eq(salesPipelines.kind, 'TRANSFER'),
+          eq(salesPipelines.transferWarehouseId, hallId),
+          inArray(salesOrders.status, [...HALL_OPEN_STATUSES]),
+          isNull(salesOrders.archivedAt),
+          idIn(salesOrderLines.productId, productIds),
+          ...(exceptId === null ? [] : [sql`${salesOrders.id} <> ${exceptId}`]),
+        ),
+      );
+  }
+
+  /**
+   * ADR-0330: the products of the hall `hallId` some open order of the hall already asks for, with
+   * the base units asked (the automatic order's job leaves them out).
+   */
+  async openHallDemand(
+    hallId: number,
+    productIds: readonly number[],
+  ): Promise<Map<number, Decimal>> {
+    const result = new Map<number, Decimal>();
+    for (let at = 0; at < productIds.length; at += HALL_SLICE) {
+      const rows = await this.openHallLinesInTx(
+        this.db,
+        hallId,
+        productIds.slice(at, at + HALL_SLICE),
+        null,
+      );
+      for (const row of rows) {
+        result.set(row.productId, (result.get(row.productId) ?? new Decimal(0)).plus(row.qtyBase));
+      }
+    }
+    return result;
+  }
+
+  /**
+   * ADR-0330: a person ordered what an automatic order of the hall asks for, before its picking
+   * began: those products leave the automatic order (its prices and reservations follow the lines
+   * that stay), or the automatic order is cancelled when nothing stays. The system acts.
+   */
+  private async withdrawAutoLinesInTx(
+    tx: Tx,
+    order: OrderRow,
+    productIds: readonly number[],
+    replacedBy: string,
+  ): Promise<void> {
+    const actor = systemActor(HALL_MIN_LABEL);
+    const lines = await this.linesOf(tx, order.id);
+    const wanted = new Set(productIds);
+    const gone = lines.filter((line) => wanted.has(line.productId));
+    if (gone.length === 0) return;
+    if (gone.length === lines.length) {
+      await this.cancelInTx(tx, actor, order, `Худалдагчийн захиалга ${replacedBy} орлосон`);
+      return;
+    }
+    const goneIds = gone.map((line) => line.id);
+    await tx.delete(salesOrderLineParts).where(idIn(salesOrderLineParts.lineId, goneIds));
+    await tx.delete(salesOrderLines).where(idIn(salesOrderLines.id, goneIds));
+    const kept = lines.filter((line) => !wanted.has(line.productId));
+    if (order.status !== 'DRAFT') {
+      const sums = kept.reduce(
+        (acc, line) => ({
+          subtotal: acc.subtotal.plus(line.subtotal ?? 0),
+          discountTotal: acc.discountTotal.plus(line.discountAmount ?? 0),
+          total: acc.total.plus(line.total ?? 0),
+        }),
+        { subtotal: new Decimal(0), discountTotal: new Decimal(0), total: new Decimal(0) },
+      );
+      await tx
+        .update(salesOrders)
+        .set({ ...sums, updatedAt: sql`now()` })
+        .where(eq(salesOrders.id, order.id));
+      const reserved = await this.reservations.replaceInTx(tx, {
+        docType: 'SO',
+        docId: order.id,
+        lines: kept.map((line) => ({
+          lineId: line.id,
+          warehouseId: line.warehouseId,
+          productId: line.productId,
+          qtyBase: line.qtyBase,
+        })),
+      });
+      for (const entry of reserved) {
+        await tx
+          .update(salesOrderLines)
+          .set({ qtyApproved: entry.reserved, qtyBackordered: entry.backordered })
+          .where(eq(salesOrderLines.id, entry.lineId));
+      }
+    } else {
+      await tx
+        .update(salesOrders)
+        .set({ updatedAt: sql`now()` })
+        .where(eq(salesOrders.id, order.id));
+    }
+    await this.picks.syncInTx(tx, order.id);
+    await this.audit.record(tx, actor, {
+      action: 'UPDATE',
+      entity: 'sales_orders',
+      entityId: order.id,
+      after: { hallMinWithdrawn: productIds, replacedBy },
+    });
   }
 
   /**
@@ -2133,7 +2367,7 @@ export class SalesOrdersService implements OnModuleInit {
    * A new order's number inside the transaction that created it (ADR-0057: drawn at creation), for
    * a caller that tells it on at once: the phone AI line reads it to the store (ADR-0232 #6).
    */
-  async numberOf(tx: Tx, id: number): Promise<string | null> {
+  async numberOf(tx: Db | Tx, id: number): Promise<string | null> {
     const [row] = await tx
       .select({ number: salesOrders.number })
       .from(salesOrders)

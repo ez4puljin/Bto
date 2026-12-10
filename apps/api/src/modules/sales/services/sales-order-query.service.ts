@@ -3,6 +3,7 @@ import { invoicePartsFor } from '@tugeel/shared/finance';
 import { Decimal } from '@tugeel/shared/money';
 import type { PriceBasis } from '@tugeel/shared/pricing';
 import {
+  type AutoOrderReason,
   BOARD_LIMITS,
   type CardStockState,
   cardStockState,
@@ -256,6 +257,8 @@ export interface OrderCard {
   discountTotal: Decimal | null;
   lineCount: number;
   createdByName: string | null;
+  /** ADR-0330: the system made it by itself (HALL_MIN: the hall's minimums); null: a person. */
+  autoReason: AutoOrderReason | null;
   /** When the order was made (sent in by a rep, the app or the office). */
   createdAt: Date;
   stageEnteredAt: Date;
@@ -450,6 +453,7 @@ export class SalesOrderQueryService {
       stage_entered_at: string | Date | null;
       created_by: string | number | null;
       created_at: string | Date;
+      auto_reason: AutoOrderReason | null;
       batch_id: string | number | null;
       line_count: string | number;
       picked: boolean;
@@ -465,7 +469,7 @@ export class SalesOrderQueryService {
                  ${salesOrders.subtotal}::text AS subtotal, ${salesOrders.discountTotal}::text AS discount_total,
                  ${salesOrders.stageId} AS stage_id, ${salesOrders.stageEnteredAt} AS stage_entered_at,
                  ${salesOrders.createdBy} AS created_by, ${salesOrders.batchId} AS batch_id,
-                 ${salesOrders.createdAt} AS created_at,
+                 ${salesOrders.createdAt} AS created_at, ${salesOrders.autoReason} AS auto_reason,
                  (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count,
                  EXISTS (SELECT 1 FROM ${salesOrderLines} l
                           WHERE l.order_id = ${salesOrders.id} AND l.qty_picked > 0) AS picked
@@ -549,6 +553,7 @@ export class SalesOrderQueryService {
               loading: loadings.get(int(row.id)) ?? null,
               batchId: row.batch_id === null ? null : int(row.batch_id),
               createdByName: createdBy === null ? null : (names.get(createdBy) ?? null),
+              autoReason: row.auto_reason,
               createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
               stock: cardStockState(row.status, {
                 reserved: reserved.has(int(row.id)),

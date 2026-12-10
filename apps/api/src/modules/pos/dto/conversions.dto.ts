@@ -5,6 +5,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -33,6 +34,8 @@ export class ConversionLocationDto {
   @ApiProperty() stageName: string;
   @ApiProperty() customerId: number;
   @ApiProperty() customerName: string;
+  @ApiProperty({ description: 'ADR-0330: the hall orders by itself from its minimums' })
+  autoMin: boolean;
 }
 
 @ApiSchema({ name: 'PosConversionOptionStage' })
@@ -68,6 +71,10 @@ export class ConversionLocationRequestDto {
   @ApiProperty() @IsInt() @Min(1) pipelineId: number;
   @ApiProperty() @IsInt() @Min(1) stageId: number;
   @ApiProperty() @IsInt() @Min(1) customerId: number;
+  @ApiPropertyOptional({ description: 'ADR-0330; absent: kept' })
+  @IsOptional()
+  @IsBoolean()
+  autoMin?: boolean;
 }
 
 @ApiSchema({ name: 'PosConversionOrderLineRequest' })
@@ -224,4 +231,26 @@ export class ConversionDetailDto extends ConversionDto {
   @ApiProperty({ type: [ConversionInputDto] }) inputs: ConversionInputDto[];
   @ApiProperty({ type: [ConversionGroupDto] }) groups: ConversionGroupDto[];
   @ApiProperty({ type: ConversionBalanceDto }) balance: ConversionBalanceDto;
+}
+
+@ApiSchema({ name: 'PosHallMinOrder' })
+export class HallMinOrderDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ type: String, nullable: true }) number: string | null;
+  @ApiProperty() lines: number;
+}
+
+/** What one hall's automatic order check did (ADR-0330). */
+@ApiSchema({ name: 'PosHallMinResult' })
+export class HallMinResultDto {
+  @ApiProperty() warehouseId: number;
+  @ApiProperty({ description: 'Products at or below their minimum here' }) low: number;
+  @ApiProperty({ description: 'Of them, already on an open order of the hall' })
+  alreadyOrdered: number;
+  @ApiProperty({ description: 'Of them, nothing free in their home warehouse' })
+  nothingFree: number;
+  @ApiProperty({ description: 'Of them, not on sale' }) notSellable: number;
+  @ApiProperty({ type: [HallMinOrderDto] }) orders: HallMinOrderDto[];
+  @ApiProperty({ type: String, nullable: true, description: 'A refusal code' })
+  error: string | null;
 }

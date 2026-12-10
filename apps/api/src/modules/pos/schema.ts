@@ -1595,6 +1595,12 @@ export const posConversionLocations = pgTable('pos_conversion_locations', {
   customerId: ref('customer_id')
     .notNull()
     .references(() => customers.id),
+  /**
+   * ADR-0330: the hall orders by itself — its products at or below their minimum here are put on
+   * one automatic order on this pipeline and stage, never twice. On by default (owner 2026-12-11:
+   * a product with a minimum is ordered, one without is not); the admin may switch a hall off.
+   */
+  autoMin: boolean('auto_min').notNull().default(true),
   updatedBy: userRef('updated_by'),
   updatedAt: updatedAt(),
 });

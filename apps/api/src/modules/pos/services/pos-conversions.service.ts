@@ -48,6 +48,8 @@ export interface ConversionLocation {
   stageName: string;
   customerId: number;
   customerName: string;
+  /** ADR-0330: the hall orders by itself from its products' minimums. */
+  autoMin: boolean;
 }
 
 /** The STORE warehouses and the transfer pipelines that fill each (the settings' choices). */
@@ -65,6 +67,8 @@ export interface ConversionLocationInput {
   pipelineId: number;
   stageId: number;
   customerId: number;
+  /** ADR-0330; absent: kept as it is (off for a new hall). */
+  autoMin?: boolean;
 }
 
 export interface ConversionCreateInput {
@@ -218,6 +222,7 @@ export class PosConversionsService {
         stageName: found?.stage.name ?? '',
         customerId: row.customerId,
         customerName: customers.get(row.customerId) ?? '',
+        autoMin: row.autoMin,
       };
     });
   }

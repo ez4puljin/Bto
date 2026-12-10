@@ -30,6 +30,13 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const ORDER_CHANNELS = ['ADMIN', 'CUSTOMER_APP', 'SALES_REP', 'POS', 'PHONE_AI'] as const;
 
 /**
+ * Why the system made an order by itself (ADR-0330): HALL_MIN = a supermarket hall's products fell
+ * to their minimum and were ordered from the warehouse on the hall's transfer pipeline.
+ */
+export const AUTO_ORDER_REASONS = ['HALL_MIN'] as const;
+export type AutoOrderReason = (typeof AUTO_ORDER_REASONS)[number];
+
+/**
  * The channels whose orders come from the customer without a staff author (ADR-0079 #5, ADR-0232
  * #8): they land only on a stage without an action, in a SALES pipeline every reader sees.
  */

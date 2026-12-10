@@ -11,6 +11,7 @@ import {
 import {
   AlertTriangle,
   ArrowRightLeft,
+  Bot,
   Layers,
   CalendarDays,
   Clock,
@@ -765,6 +766,15 @@ function Card({
         <Clock className="size-3.5" aria-hidden />
         <span>{t('sales.boards.card.sent', { at: formatUbMinute(card.createdAt) })}</span>
       </div>
+      {card.autoReason ? (
+        <div
+          className="mt-1 inline-flex items-center gap-1 rounded-sm bg-info-soft px-1.5 py-0.5 text-xs font-medium text-link"
+          title={t(`sales.boards.card.autoHint.${card.autoReason}`)}
+        >
+          <Bot className="size-3.5" aria-hidden />
+          <span>{t(`sales.boards.card.auto.${card.autoReason}`)}</span>
+        </div>
+      ) : null}
       <div className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
         {card.createdByName ? (
           <span className="text-foreground">
