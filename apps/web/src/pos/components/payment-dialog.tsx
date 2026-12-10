@@ -237,8 +237,7 @@ function TransferCodeNote() {
   const { t } = useTranslation();
   const session = useSession();
   const till = session.data?.till;
-  const code =
-    till?.id && session.data ? tillTransferCode(till.id, session.data.businessDate) : null;
+  const code = till?.id ? tillTransferCode(till.id) : null;
   if (!code) return null;
   return (
     <div

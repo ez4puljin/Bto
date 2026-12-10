@@ -499,7 +499,7 @@ export class BankStatementsService {
               // till's; the accountant may still change or clear the mark.
               posTillId:
                 line.kind === 'NORMAL' && line.credit.gt(0)
-                  ? tillOfTransferText(line.bankDescription, line.businessDate)
+                  ? tillOfTransferText(line.bankDescription)
                   : null,
             };
           }),
