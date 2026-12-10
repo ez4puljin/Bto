@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { invoicePartsFor } from '@tugeel/shared/finance';
 import { Decimal } from '@tugeel/shared/money';
 import type { PriceBasis } from '@tugeel/shared/pricing';
 import {
@@ -89,6 +90,8 @@ export interface OrderLine {
   qtyBackordered: Decimal;
   /** The picked counts (ADR-0056 #5); null until picked. */
   qtyPicked: Decimal | null;
+  /** The count confirmed before the part was opened again; null when never confirmed. */
+  qtyPickedBefore: Decimal | null;
   pickBinId: number | null;
   pickBinCode: string | null;
   qtyDelivered: Decimal | null;
@@ -262,6 +265,11 @@ export interface OrderCard {
   picks: CardPick[];
   /** The lines taken off that the caller sees (ADR-0175 #2), the first few named. */
   excluded: CardExcluded;
+  /**
+   * The total at the prepared quantities, what the sale bills (owner 2026-12-10: a cut shows its
+   * amount on the card); null while every counted line is at its ordered quantity.
+   */
+  preparedTotal: Decimal | null;
   /** Who loaded the order onto a truck and when (ADR-0179); null when not loaded. */
   loading: OrderLoading | null;
   /** «Ачилтаар бэлдэх» (ADR-0280): the batch the card is shown in; null alone. */
@@ -493,6 +501,7 @@ export class SalesOrderQueryService {
       visible,
     );
     const loadings = await this.loadings.loadingsOf(rows.map((row) => int(row.id)));
+    const preparedChange = await this.preparedChangeOf(rows.map((row) => int(row.id)));
     const reserved = await this.reservations.activeDocsOf(
       'SO',
       rows.map((row) => int(row.id)),
@@ -533,6 +542,10 @@ export class SalesOrderQueryService {
                   pickerName,
                 })),
               excluded: cardExcluded(excluded.get(int(row.id)) ?? []),
+              preparedTotal:
+                row.total === null || !preparedChange.has(int(row.id))
+                  ? null
+                  : new Decimal(row.total).plus(preparedChange.get(int(row.id)) ?? 0),
               loading: loadings.get(int(row.id)) ?? null,
               batchId: row.batch_id === null ? null : int(row.batch_id),
               createdByName: createdBy === null ? null : (names.get(createdBy) ?? null),
@@ -666,6 +679,56 @@ export class SalesOrderQueryService {
 
   /** Full orders, batched: lines, parts, products, units, customers, events, moves, names. */
   /** The lines still taken off these orders (ADR-0175 #2), of the warehouses the caller sees. */
+  /**
+   * By how much each order's total moves when its lines are billed at their prepared quantities
+   * (the picked count; what left, for a line sold before the counts were kept), priced the way
+   * the sale's invoice prices them (`invoicePartsFor`). Only orders with a line counted at another
+   * quantity than ordered are in the map; an unpriced line changes nothing.
+   */
+  async preparedChangeOf(orderIds: readonly number[]): Promise<Map<number, Decimal>> {
+    const result = new Map<number, Decimal>();
+    if (orderIds.length === 0) return result;
+    const lines = await this.db
+      .select()
+      .from(salesOrderLines)
+      .where(
+        and(
+          idIn(salesOrderLines.orderId, orderIds),
+          sql`coalesce(${salesOrderLines.qtyPicked}, ${salesOrderLines.qtyDelivered}) IS DISTINCT FROM ${salesOrderLines.qtyBase}`,
+          sql`coalesce(${salesOrderLines.qtyPicked}, ${salesOrderLines.qtyDelivered}) IS NOT NULL`,
+          sql`${salesOrderLines.total} IS NOT NULL`,
+        ),
+      );
+    if (lines.length === 0) return result;
+    const parts = await this.db
+      .select()
+      .from(salesOrderLineParts)
+      .where(
+        idIn(
+          salesOrderLineParts.lineId,
+          lines.map((line) => line.id),
+        ),
+      )
+      .orderBy(asc(salesOrderLineParts.lineId), asc(salesOrderLineParts.partNo));
+    const zero = new Decimal(0);
+    for (const line of lines) {
+      const prepared = line.qtyPicked ?? line.qtyDelivered ?? zero;
+      const frozen = parts.filter((part) => part.lineId === line.id);
+      let total = zero;
+      if (prepared.gt(0)) {
+        const billed = invoicePartsFor(prepared, frozen, {
+          productUnitId: line.productUnitId,
+          uomName: '',
+        });
+        if (billed.length === 0) continue;
+        total = billed.reduce((sum, part) => sum.plus(part.total), zero);
+      }
+      const change = total.minus(line.total ?? zero);
+      result.set(line.orderId, (result.get(line.orderId) ?? zero).plus(change));
+    }
+    return result;
+  }
+
   async excludedOf(
     orderIds: readonly number[],
     visible: ReadonlySet<number> | null,
@@ -950,6 +1013,7 @@ function lineView(
     qtyApproved: line.qtyApproved,
     qtyBackordered: line.qtyBackordered,
     qtyPicked: line.qtyPicked,
+    qtyPickedBefore: line.qtyPickedBefore,
     pickBinId: line.pickBinId,
     pickBinCode: line.pickBinId === null ? null : (pickBins.get(line.pickBinId) ?? null),
     qtyDelivered: line.qtyDelivered,

@@ -89586,6 +89586,11 @@
             "nullable": true,
             "description": "Base units picked; null until picked"
           },
+          "qtyPickedBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units confirmed before the part was opened again: the first figure of the next pick; null when never confirmed"
+          },
           "pickBinId": {
             "type": "number",
             "nullable": true
@@ -91339,6 +91344,11 @@
           "excluded": {
             "$ref": "#/components/schemas/SalesOrderCardExcluded"
           },
+          "preparedTotal": {
+            "type": "string",
+            "nullable": true,
+            "description": "The total at the prepared quantities, what the sale bills; null while no counted line differs from its order (owner 2026-12-10)"
+          },
           "loading": {
             "nullable": true,
             "description": "Who loaded the order onto a truck and when (ADR-0179)",
@@ -91377,6 +91387,7 @@
           "stock",
           "picks",
           "excluded",
+          "preparedTotal",
           "loading",
           "batchId"
         ]
@@ -94536,6 +94547,11 @@
           "qtyPicked": {
             "type": "string",
             "nullable": true
+          },
+          "qtyPickedBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "Confirmed before the part was opened again; the next pick starts from it"
           },
           "qty": {
             "type": "string",

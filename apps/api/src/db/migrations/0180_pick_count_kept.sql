@@ -1,0 +1,1 @@
+ALTER TABLE "sales_order_lines" ADD COLUMN "qty_picked_before" numeric(14, 3);

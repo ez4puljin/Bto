@@ -259,6 +259,8 @@ export function OrderProducts({
   const subtotal = frozen ? prepared.subtotal : (quote.data?.subtotal ?? null);
   const discountTotal = frozen ? prepared.discountTotal : (quote.data?.discountTotal ?? null);
   const orderedTotal = frozen && prepared !== order ? order.total : null;
+  const cutTotal =
+    orderedTotal !== null && total !== null ? new Decimal(orderedTotal).minus(total) : null;
 
   const rows = lines.map((line) => {
     const stored = savedById.get(line.key);
@@ -494,6 +496,12 @@ export function OrderProducts({
                   price?.discountAmount && new Decimal(price.discountAmount).gt(0)
                     ? price.discountAmount
                     : null;
+                // Owner 2026-12-10: a line prepared at another quantity than ordered says by how
+                // much its amount moved.
+                const cut =
+                  frozen && stored?.total != null && price?.total != null
+                    ? new Decimal(stored.total).minus(price.total)
+                    : null;
                 return (
                   <TableRow key={line.key} className={short ? 'bg-danger-soft/40' : undefined}>
                     <TableCell className="whitespace-normal">
@@ -541,7 +549,12 @@ export function OrderProducts({
                           onChange={(event) => update(line.key, { qty: event.target.value.trim() })}
                         />
                       ) : (
-                        <span className="font-mono font-semibold">{formatQty(line.qty)}</span>
+                        <span className="font-mono font-semibold">
+                          {t('sales.order.qtyIn', {
+                            qty: formatQty(line.qty),
+                            unit: line.unitName,
+                          })}
+                        </span>
                       )}
                       <OriginalQty
                         order={order}
@@ -630,6 +643,21 @@ export function OrderProducts({
                               })}
                             </div>
                           ) : null}
+                          {cut && !cut.isZero() ? (
+                            <div
+                              className={cn(
+                                'text-xs font-semibold',
+                                cut.gt(0) ? 'text-destructive' : 'text-success',
+                              )}
+                            >
+                              {t(
+                                cut.gt(0)
+                                  ? 'sales.panel.products.cutLine'
+                                  : 'sales.panel.products.addedLine',
+                                { amount: formatMnt(cut.abs().toFixed(0)) },
+                              )}
+                            </div>
+                          ) : null}
                         </>
                       )}
                     </TableCell>
@@ -682,6 +710,21 @@ export function OrderProducts({
             {orderedTotal !== null ? (
               <span className="ml-2 font-normal text-muted-foreground">
                 {t('sales.panel.products.orderedTotal', { total: formatMnt(orderedTotal) })}
+              </span>
+            ) : null}
+            {cutTotal && !cutTotal.isZero() ? (
+              <span
+                className={cn(
+                  'ml-2 font-semibold',
+                  cutTotal.gt(0) ? 'text-destructive' : 'text-success',
+                )}
+              >
+                {t(
+                  cutTotal.gt(0)
+                    ? 'sales.panel.products.cutLine'
+                    : 'sales.panel.products.addedLine',
+                  { amount: formatMnt(cutTotal.abs().toFixed(0)) },
+                )}
               </span>
             ) : null}
             {subtotal !== null && discountTotal !== null && new Decimal(discountTotal).gt(0) ? (

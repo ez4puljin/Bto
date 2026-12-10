@@ -152,7 +152,7 @@ export default function PickingPartScreen() {
     const lineInfo = infoOf(item.id);
     const binId = binOf(lineInfo, bins[item.id]);
     const bin = lineInfo?.bins.find((entry) => entry.id === binId);
-    const picked = counts[item.id] ?? item.qtyPicked;
+    const picked = counts[item.id] ?? item.qtyPicked ?? item.qtyPickedBefore;
     const split = bonusSplitOf(item);
     return (
       <View
