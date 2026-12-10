@@ -31,7 +31,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatUbDateTime } from '@/lib/dayjs';
-import { formatTugrik, markupPercent } from '@/lib/money';
+import { formatTugrik, markupPercent, priceFromMarkup } from '@/lib/money';
 import { problemFromError, unwrap } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
@@ -301,19 +301,31 @@ function MarkupPercent(props: { cost: string | null; price: string | null }) {
   );
 }
 
+/**
+ * «Өөр үнэ»: the clerk types the warehouse price by hand (owner 2026-12-10, it is never filled
+ * in for them). Beside it, with the cost right: the receipt's price and today's price, a percent
+ * calculator (receipt price + N % = what it comes to, next to today's price), and the percent the
+ * typed price stands above the receipt's price.
+ */
 function SetPriceDialog(props: { row: ReviewItem; onClose: () => void }) {
   const { t } = useTranslation();
   const mutations = useReviewMutations();
   const action = useAction();
-  const [price, setPrice] = useState(props.row.proposedPrice ?? props.row.currentPrice ?? '');
+  const { row } = props;
+  const [price, setPrice] = useState('');
+  const [percent, setPercent] = useState('');
+  const perUnit = t('pricing.reviews.perUnit', { unit: row.baseUomName });
+  const cost = row.purchasePrice;
+  const fromPercent = priceFromMarkup(cost, percent);
+  const typedValid = /^[1-9]\d*$/.test(price);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void action.run(async () => {
       await mutations.answer.mutateAsync({
-        eventId: props.row.eventId,
+        eventId: row.eventId,
         body: { action: 'SET', price: price.trim() },
       });
-      toast.success(t('pricing.reviews.setDone', { product: props.row.name }));
+      toast.success(t('pricing.reviews.setDone', { product: row.name }));
       props.onClose();
     });
   };
@@ -321,13 +333,70 @@ function SetPriceDialog(props: { row: ReviewItem; onClose: () => void }) {
     <DialogContent size="sm" closeLabel={t('common.close')}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <DialogHeader>
-          <DialogTitle>{t('pricing.reviews.setTitle', { product: props.row.name })}</DialogTitle>
+          <DialogTitle>{t('pricing.reviews.setTitle', { product: row.name })}</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">{t('pricing.reviews.setHint')}</p>
         <ProblemAlert problem={action.problem} />
+        <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+          {cost !== null ? (
+            <div>
+              <dt className="text-xs text-muted-foreground">
+                {t('pricing.reviews.fields.purchase')}
+              </dt>
+              <dd className="font-mono font-medium">
+                {formatTugrik(cost)}
+                <span className="text-xs text-muted-foreground">{perUnit}</span>
+              </dd>
+            </div>
+          ) : null}
+          <div>
+            <dt className="text-xs text-muted-foreground">{t('pricing.reviews.fields.current')}</dt>
+            <dd className="font-mono font-medium">
+              {row.currentPrice === null ? '' : formatTugrik(row.currentPrice)}{' '}
+              <span className="text-xs">
+                <MarkupPercent cost={cost} price={row.currentPrice} />
+              </span>
+            </dd>
+          </div>
+        </dl>
+        {cost !== null ? (
+          <div className="grid grid-cols-2 items-end gap-3">
+            <FormField label={t('pricing.reviews.calc.percent')} htmlFor="review-percent">
+              <Input
+                id="review-percent"
+                inputMode="decimal"
+                value={percent}
+                placeholder="0"
+                onChange={(event) => setPercent(event.target.value.replace(/[^\d.]/g, ''))}
+              />
+            </FormField>
+            <div className="pb-2 text-sm">
+              <span className="block text-xs text-muted-foreground">
+                {t('pricing.reviews.calc.result')}
+              </span>
+              <span className="font-mono font-semibold">
+                {fromPercent === null ? '—' : formatTugrik(fromPercent)}
+              </span>
+              {fromPercent !== null && row.currentPrice !== null ? (
+                <span className="ml-2 text-xs text-muted-foreground">
+                  {t('pricing.reviews.calc.versusCurrent', {
+                    price: formatTugrik(row.currentPrice),
+                  })}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
         <FormField
-          label={`${t('pricing.reviews.price')}${t('pricing.reviews.perUnit', { unit: props.row.baseUomName })}`}
+          label={`${t('pricing.reviews.price')}${perUnit}`}
           htmlFor="review-price"
+          hint={
+            cost !== null && typedValid ? (
+              <span>
+                {t('pricing.reviews.calc.typedMarkup')} <MarkupPercent cost={cost} price={price} />
+              </span>
+            ) : undefined
+          }
         >
           <Input
             id="review-price"
@@ -339,7 +408,7 @@ function SetPriceDialog(props: { row: ReviewItem; onClose: () => void }) {
         </FormField>
         <DialogFormFooter
           pending={mutations.answer.isPending}
-          disabled={!/^[1-9]\d*$/.test(price)}
+          disabled={!typedValid}
           submitLabel={t('common.save')}
           onCancel={props.onClose}
         />

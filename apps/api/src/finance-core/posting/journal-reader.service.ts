@@ -122,6 +122,8 @@ export class FinJournalReader {
       /** Entries with a line on an account of this journal (ADR-0150). */
       journal?: string;
       partyId?: string;
+      /** Leave out an entry taken back on its own day and that reversal (ADR-0326). */
+      hideCancelled?: boolean;
       after?: { date: string; id: number };
       limit: number;
     },
@@ -172,6 +174,13 @@ export class FinJournalReader {
     }
     if (query.partyId !== undefined) {
       filters.push(lineFilter(eq(finJournalLines.partyId, Number.parseInt(query.partyId, 10))));
+    }
+    if (query.hideCancelled) {
+      filters.push(sql`NOT EXISTS (
+        SELECT 1 FROM fin.journal_entries r
+         WHERE r.company_id = ${finJournalEntries.companyId}
+           AND r.entry_date = ${finJournalEntries.entryDate}
+           AND (r.reverses_id = ${finJournalEntries.id} OR r.id = ${finJournalEntries.reversesId}))`);
     }
     if (query.after) {
       filters.push(

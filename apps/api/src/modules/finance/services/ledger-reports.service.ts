@@ -44,6 +44,8 @@ export interface LedgerReportQuery {
   counterAccount?: string;
   /** Also rows without an opening or a turnover. */
   withEmpty?: boolean;
+  /** Also an entry taken back on its own day and that reversal (ADR-0326). */
+  withCancelled?: boolean;
 }
 
 /** The party of a row as Bto knows it. */
@@ -225,6 +227,7 @@ export class LedgerReportsService {
       partyIds,
       description: query.description,
       counterAccount: query.counterAccount,
+      withCancelled: query.withCancelled === true,
     };
   }
 

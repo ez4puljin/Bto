@@ -215,4 +215,48 @@ describe('finance journal correction', () => {
       .send({ entryDate: today, description: 'Шинэ бичилт', lines: corrected(first, '100').lines })
       .expect(403);
   });
+  it('shows a corrected entry as one line, its pair only when asked (ADR-0326)', async () => {
+    const original = await post(first, '2500');
+    const entry = (await correct(original.id, corrected(first, '2600')).expect(200))
+      .body as EntryJson;
+    const reversalId = (await entryOf(original.id)).reversedById;
+    const lines = async (withCancelled: boolean) =>
+      (
+        (
+          await http()
+            .get('/api/v1/finance/reports/ledger/lines')
+            .query({ kind: 'PARTY', from: today, to: today, accountId: debt.id, withCancelled })
+            .set(bearer(admin))
+            .expect(200)
+        ).body as { data: { entryId: number }[] }
+      ).data.map((row) => row.entryId);
+    const hidden = await lines(false);
+    expect(hidden).toContain(entry.id);
+    expect(hidden).not.toContain(original.id);
+    expect(hidden).not.toContain(reversalId);
+    const shown = await lines(true);
+    expect(shown).toEqual(expect.arrayContaining([original.id, reversalId, entry.id]));
+
+    const listed = async (hideCancelled: boolean) =>
+      (
+        (
+          await http()
+            .get('/api/v1/journal-entries')
+            .query({
+              from: today,
+              to: today,
+              journal: 'RECEIVABLE_PAYABLE',
+              hideCancelled,
+              limit: 200,
+            })
+            .set(bearer(admin))
+            .expect(200)
+        ).body as { data: { id: number }[] }
+      ).data.map((row) => row.id);
+    const list = await listed(true);
+    expect(list).toContain(entry.id);
+    expect(list).not.toContain(original.id);
+    expect(list).not.toContain(reversalId);
+    expect(await listed(false)).toEqual(expect.arrayContaining([original.id, reversalId]));
+  });
 });
