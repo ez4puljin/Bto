@@ -23,7 +23,8 @@ export interface PickDrafts {
 
 /**
  * The counts a keeper is typing, kept by line id while the order refreshes under them (the panel
- * re-reads the order as the other warehouses pick): a line gets its default — the reserved count
+ * re-reads the order as the other warehouses pick): a line gets its default — the ordered count
+ * (owner 2026-12-10: the system never lowers the prepared count by itself, whatever the stock)
  * and the proposed shelf — once, when it first appears, and what was typed is never replaced.
  */
 export function usePickDrafts(order: SalesOrder, enabled: boolean): PickDrafts {
@@ -40,7 +41,7 @@ export function usePickDrafts(order: SalesOrder, enabled: boolean): PickDrafts {
         next = {
           ...next,
           [line.id]: {
-            qty: plainDecimal(line.qtyApproved),
+            qty: plainDecimal(line.qtyBase),
             binId: String(own?.proposedBinId ?? ''),
           },
         };

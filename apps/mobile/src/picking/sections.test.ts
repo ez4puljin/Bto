@@ -91,12 +91,12 @@ describe('the confirmation body', () => {
     { lineId: 2, proposedBinId: null, bins: [{ id: 200, code: 'B-01', onHand: '2' }] },
     { lineId: 3, proposedBinId: null, bins: [] },
   ];
-  it('takes the typed count, else the reserved one, with the chosen or proposed shelf', () => {
+  it('takes the typed count, else the ordered one, with the chosen or proposed shelf', () => {
     const body = confirmBody(
       [
-        { id: 1, qtyApproved: '5' },
-        { id: 2, qtyApproved: '2' },
-        { id: 3, qtyApproved: '1' },
+        { id: 1, qtyBase: '5' },
+        { id: 2, qtyBase: '2' },
+        { id: 3, qtyBase: '1' },
       ],
       { 1: '4' },
       infos,

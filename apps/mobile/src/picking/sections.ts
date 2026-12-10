@@ -122,11 +122,11 @@ export interface ConfirmLine {
 
 /**
  * The confirmation (`POST …/picks/:warehouseId/pick`): every line of the part once, an uncounted
- * line at its reserved quantity, each with its shelf; `missingBins` counts the lines without one
+ * line at its ordered quantity (owner 2026-12-10: never lowered by the system), each with its shelf; `missingBins` counts the lines without one
  * (the server would refuse the whole part).
  */
 export function confirmBody(
-  lines: readonly Pick<PickLine, 'id' | 'qtyApproved'>[],
+  lines: readonly Pick<PickLine, 'id' | 'qtyBase'>[],
   counts: Counts,
   infos: readonly Pick<PickLineInfo, 'lineId' | 'proposedBinId' | 'bins'>[],
   bins: Readonly<Record<number, number>>,
@@ -141,7 +141,7 @@ export function confirmBody(
       bins[line.id],
     );
     if (binId === null) missingBins += 1;
-    return { lineId: line.id, qty: typed ?? line.qtyApproved, binId: binId ?? 0 };
+    return { lineId: line.id, qty: typed ?? line.qtyBase, binId: binId ?? 0 };
   });
   return { lines: body, uncounted, missingBins };
 }
