@@ -396,8 +396,10 @@ describe('confirmed order in the panel (ADR-0059)', () => {
     expect(
       within(panel).getByText(mn.sales.order.backorderedLines.replace('{{count}}', '1')),
     ).toBeInTheDocument();
-    expect(within(panel).getByText('20 ш')).toBeInTheDocument();
-    // The backorder sits under the reserved count.
+    // The count to pick is the ordered one, never what the stock covered (ADR-0316).
+    expect(within(panel).queryByText('20 ш')).toBeNull();
+    expect(within(panel).getAllByText('30 ш').length).toBeGreaterThan(0);
+    // What the stock lacked at the confirmation sits under it.
     expect(
       within(panel).getByText(mn.sales.panel.products.backorderedLine.replace('{{qty}}', '10')),
     ).toBeInTheDocument();

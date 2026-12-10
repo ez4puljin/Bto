@@ -138,6 +138,7 @@ describe('integrity: sales-rep order races', () => {
       'SELECT reserved::text FROM warehouse_stock WHERE product_id = $1 AND warehouse_id = $2',
       [product.id, wh.id],
     );
-    expect(stock.rows).toEqual([{ reserved: '30.000' }]);
+    // The lines say what the stock covered; every order is reserved whole (ADR-0316).
+    expect(stock.rows).toEqual([{ reserved: '60.000' }]);
   });
 });

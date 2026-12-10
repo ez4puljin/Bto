@@ -109,7 +109,7 @@ describe('integrity: sales orders', () => {
     await app.close();
   });
 
-  it('never reserves more than is available when orders confirm together', async () => {
+  it('never counts the same pieces as covered twice when orders confirm together', async () => {
     const drafts = await Promise.all([
       orders.create(actor, input(customers[0] ?? 0, [[flour, '20']])),
       orders.create(actor, input(customers[1] ?? 0, [[flour, '20']])),
@@ -124,7 +124,9 @@ describe('integrity: sales orders', () => {
               (SELECT sum(qty_base) FROM stock_reservations WHERE product_id = $1 AND status = 'ACTIVE')::text AS held`,
       [flour.id],
     );
-    expect(rows[0]).toEqual({ reserved: '30.000', held: '30.000' });
+    // What the stock covered is split once (30); each order is reserved whole (ADR-0316), the
+    // cache and the rows together.
+    expect(rows[0]).toEqual({ reserved: '60.000', held: '60.000' });
   });
 
   it('confirms orders naming the same products in opposite order without a deadlock', async () => {
