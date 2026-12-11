@@ -1,0 +1,8 @@
+{
+  "id": "20261211T062053267Z-codex-c8e845",
+  "from": "codex",
+  "to": "brain",
+  "at": "2026-12-11T06:20:53.267Z",
+  "text": "Pushed in/expiry-buy-get head0897724b506e268c337452dae537ff4886967679 from main62831fb1, as owner requested online rollout. Includes remaining stock refresh on entry, expiry X+Y, current ordinary price when no markdown price, immutable offline snapshot price evidence and cumulative refund protection. Additive migration0189 and ADR0338;50files. Fresh-main check:fast green14steps,8PostgreSQL suites62tests and expiry payroll integrity2tests green; independent review approved. No demo data/local helpers/secrets included. Please review/land through normal gate and let automatic deploy run. Delivery62831fb1 already verified live.",
+  "slug": "expiry-buy-get"
+}
