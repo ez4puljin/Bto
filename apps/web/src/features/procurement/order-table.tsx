@@ -41,6 +41,7 @@ import { PoStatusBadge } from './parts';
 import { GridSkipMark } from './reorder-decisions';
 import { boxesText } from './order-format';
 import { SuggestionCell } from './suggestion-cell';
+import { SupplierSendMenu } from './supplier-send-menu';
 
 /** The columns of each group, for the header and the group rows' spans. */
 function columnCount(view: ColumnView): number {
@@ -263,6 +264,12 @@ export function SupplierGroup(props: SupplierGroupProps) {
               {t('procurement.supplier.orderer')}:{' '}
               {supplier.ordererName ?? t('procurement.supplier.noOrderer')}
             </span>
+            <SupplierSendMenu
+              orderId={orderId}
+              supplierId={supplier.supplierId}
+              supplierName={name}
+              unsaved={edits.size > 0}
+            />
             {supplier.receiptId !== null ? (
               <Link
                 to={`/inventory/receipts/${supplier.receiptId}`}
