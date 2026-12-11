@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0191",
+  "who": "brain",
+  "slug": "cashier-handin-amounts",
+  "at": "2026-12-11T07:59:20.821Z"
+}
