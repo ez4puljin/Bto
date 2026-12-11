@@ -257,6 +257,7 @@ export function MovementsPage() {
           to={to}
           onFrom={(value) => update({ from: value })}
           onTo={(value) => update({ to: value })}
+          onRange={(from, to) => update({ from, to })}
         />
         {BINS_SOON ? null : binId !== undefined ? (
           <FilterChip

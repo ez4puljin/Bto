@@ -388,6 +388,7 @@ export function SupplierLedgerPage() {
           to={to}
           onFrom={(value) => setPeriod({ from: value ?? months.current.from })}
           onTo={(value) => setPeriod({ to: value ?? today })}
+          onRange={(from, to) => setPeriod({ from: from ?? months.current.from, to: to ?? today })}
         />
       </FilterBar>
       <dl
