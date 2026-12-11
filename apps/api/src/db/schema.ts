@@ -180,6 +180,7 @@ export {
 } from '../modules/finance/schema';
 export {
   posApprovalCodes,
+  posCashHandins,
   posCashiers,
   posConversionGroups,
   posConversionInputs,

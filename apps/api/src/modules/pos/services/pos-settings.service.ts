@@ -5,7 +5,7 @@ import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid } from '../../../common/errors/app-error';
-import { MoneyAccountsService } from '../../finance';
+import { GlAccountsService, MoneyAccountsService } from '../../finance';
 import { AuditService, type AuthContext, OrgService } from '../../identity';
 import { CustomersService } from '../../partners';
 import { posSettings } from '../schema';
@@ -19,6 +19,10 @@ export interface PosSettings {
   tillPartyCustomerId: number | null;
   tillPartyCustomerCode: string | null;
   tillPartyCustomerName: string | null;
+  /** ADR-0339: the account handed-in cash is received against; null = the POS_CASH role's. */
+  handinGlAccountId: number | null;
+  handinGlAccountCode: string | null;
+  handinGlAccountName: string | null;
   returnWindowDays: number;
   snapshotIntervalSec: number;
   supervisorRequired: boolean;
@@ -33,6 +37,7 @@ export interface PosSettingsPatch {
   storeWarehouseId?: number | null;
   handoverMoneyAccountId?: number | null;
   tillPartyCustomerId?: number | null;
+  handinGlAccountId?: number | null;
   returnWindowDays?: number;
   snapshotIntervalSec?: number;
   supervisorRequired?: boolean;
@@ -46,6 +51,7 @@ const DEFAULTS = {
   storeWarehouseId: null,
   handoverMoneyAccountId: null,
   tillPartyCustomerId: null,
+  handinGlAccountId: null,
   returnWindowDays: POS_LIMITS.defaultReturnWindowDays,
   snapshotIntervalSec: POS_LIMITS.defaultSnapshotIntervalSec,
   supervisorRequired: true,
@@ -64,6 +70,7 @@ export class PosSettingsService {
     private readonly org: OrgService,
     private readonly moneyAccounts: MoneyAccountsService,
     private readonly customers: CustomersService,
+    private readonly glAccounts: GlAccountsService,
   ) {}
 
   async get(executor: Db | Tx = this.db): Promise<PosSettings> {
@@ -81,6 +88,10 @@ export class PosSettingsService {
       values.tillPartyCustomerId === null
         ? undefined
         : (await this.customers.getMany([values.tillPartyCustomerId], executor))[0];
+    const handinAccount =
+      values.handinGlAccountId === null
+        ? null
+        : await this.glAccounts.get(values.handinGlAccountId, executor).catch(() => null);
     return {
       storeWarehouseId: values.storeWarehouseId,
       storeWarehouseName: warehouse?.name ?? null,
@@ -89,6 +100,9 @@ export class PosSettingsService {
       tillPartyCustomerId: values.tillPartyCustomerId,
       tillPartyCustomerCode: party?.code ?? null,
       tillPartyCustomerName: party?.name ?? null,
+      handinGlAccountId: values.handinGlAccountId,
+      handinGlAccountCode: handinAccount?.code ?? null,
+      handinGlAccountName: handinAccount?.name ?? null,
       returnWindowDays: values.returnWindowDays,
       snapshotIntervalSec: values.snapshotIntervalSec,
       supervisorRequired: values.supervisorRequired,
@@ -114,6 +128,10 @@ export class PosSettingsService {
           patch.tillPartyCustomerId === undefined
             ? before.tillPartyCustomerId
             : patch.tillPartyCustomerId,
+        handinGlAccountId:
+          patch.handinGlAccountId === undefined
+            ? before.handinGlAccountId
+            : patch.handinGlAccountId,
         returnWindowDays: patch.returnWindowDays ?? before.returnWindowDays,
         snapshotIntervalSec: patch.snapshotIntervalSec ?? before.snapshotIntervalSec,
         supervisorRequired: patch.supervisorRequired ?? before.supervisorRequired,
@@ -145,6 +163,9 @@ export class PosSettingsService {
       ) {
         throw invalid('tillPartyCustomerId', 'exists', 'an existing customer');
       }
+      if (next.handinGlAccountId !== null && next.handinGlAccountId !== before.handinGlAccountId) {
+        await this.glAccounts.activeByIds([next.handinGlAccountId], () => 'handinGlAccountId', tx);
+      }
       await tx
         .insert(posSettings)
         .values({ id: 1, ...next, updatedBy: ctx.userId, updatedAt: sql`now()` })
@@ -160,6 +181,7 @@ export class PosSettingsService {
           storeWarehouseId: before.storeWarehouseId,
           handoverMoneyAccountId: before.handoverMoneyAccountId,
           tillPartyCustomerId: before.tillPartyCustomerId,
+          handinGlAccountId: before.handinGlAccountId,
           returnWindowDays: before.returnWindowDays,
           snapshotIntervalSec: before.snapshotIntervalSec,
           supervisorRequired: before.supervisorRequired,

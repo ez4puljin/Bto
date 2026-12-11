@@ -43709,6 +43709,46 @@
         ]
       }
     },
+    "/api/v1/pos/handins/cash": {
+      "put": {
+        "operationId": "PosHandins_setCash",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinCashierCashRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0339: a cashier's cash handed in for a till and day, typed by hand where no shift of theirs\nclosed with a count; its cash receipt voucher is posted at once. null takes it back.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/handins/shifts/{id}/cash": {
       "post": {
         "operationId": "PosHandins_confirmCash",
@@ -66436,6 +66476,7 @@
           "pos.voids.review",
           "pos.conversions.manage",
           "pos.handins.confirm",
+          "pos.handins.cash",
           "pos.stockouts.charge",
           "pos.stockouts.order",
           "pos.loyalty.manage",
@@ -105421,6 +105462,19 @@
             "type": "string",
             "nullable": true
           },
+          "handinGlAccountId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0339: the account handed-in cash is received against; null = POS_CASH's"
+          },
+          "handinGlAccountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "handinGlAccountName": {
+            "type": "string",
+            "nullable": true
+          },
           "returnWindowDays": {
             "type": "number",
             "example": 14
@@ -105464,6 +105518,9 @@
           "tillPartyCustomerId",
           "tillPartyCustomerCode",
           "tillPartyCustomerName",
+          "handinGlAccountId",
+          "handinGlAccountCode",
+          "handinGlAccountName",
           "returnWindowDays",
           "snapshotIntervalSec",
           "supervisorRequired",
@@ -105488,6 +105545,11 @@
             "minimum": 1
           },
           "tillPartyCustomerId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "handinGlAccountId": {
             "type": "number",
             "nullable": true,
             "minimum": 1
@@ -109734,6 +109796,73 @@
           "handoverPaymentId"
         ]
       },
+      "PosHandinCashierCash": {
+        "type": "object",
+        "properties": {
+          "cashierUserId": {
+            "type": "number"
+          },
+          "cashierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "soldCash": {
+            "type": "string",
+            "description": "the cashier's cash sales that day, net of refunds"
+          },
+          "hasShift": {
+            "type": "boolean",
+            "description": "a shift of theirs on the till that day (its cash is the count)"
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "description": "ADR-0339: typed by hand"
+          },
+          "paymentId": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "enteredBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "enteredAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "cashierUserId",
+          "cashierName",
+          "soldCash",
+          "hasShift",
+          "amount",
+          "paymentId",
+          "paymentNumber",
+          "enteredBy",
+          "enteredAt",
+          "updatedBy",
+          "updatedAt",
+          "note"
+        ]
+      },
       "PosHandinStatement": {
         "type": "object",
         "properties": {
@@ -109801,6 +109930,12 @@
               "$ref": "#/components/schemas/PosHandinShift"
             }
           },
+          "cashiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinCashierCash"
+            }
+          },
           "transferLines": {
             "type": "number"
           },
@@ -109865,6 +110000,7 @@
           "difference",
           "cashConfirmed",
           "shifts",
+          "cashiers",
           "transferLines",
           "transferTyped",
           "transferConfirmedBy",
@@ -110182,6 +110318,41 @@
           "tillId",
           "day",
           "kind",
+          "amount"
+        ]
+      },
+      "PosHandinCashierCashRequest": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "day": {
+            "type": "string",
+            "example": "2026-12-07"
+          },
+          "cashierUserId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{1,12}$",
+            "example": "908770",
+            "description": "whole tugrik; null takes it back (its voucher is cancelled)"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "tillId",
+          "day",
+          "cashierUserId",
           "amount"
         ]
       },

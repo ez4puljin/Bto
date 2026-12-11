@@ -17,6 +17,7 @@ import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { type PosSettings, usePosMutations, usePosSettings } from './api';
+import { HandinPostingCard } from './handin-posting-card';
 import { LoyaltyTiersCard } from './loyalty-tiers-card';
 import { PaymentTypesCard } from './payment-types-card';
 import { PosTillsPanel } from './tills-page';
@@ -42,6 +43,7 @@ export function PosSettingsPage() {
             edit={(close) => <SettingsForm settings={settings.data} onClose={close} />}
           />
         ) : null}
+        {settings.data ? <HandinPostingCard settings={settings.data} /> : null}
         <PaymentTypesCard />
         <LoyaltyTiersCard />
       </div>

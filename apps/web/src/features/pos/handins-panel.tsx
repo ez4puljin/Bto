@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 import { randomUuid } from '@/lib/uuid';
 import {
   HANDIN_KINDS,
+  type HandinCashierCash,
   type HandinDay,
   type HandinFilter,
   type HandinKind,
@@ -348,7 +349,14 @@ function HandinRow({ day, kind }: { day: HandinDay; kind: HandinKind }) {
       />
       <Figure label={t('pos.handins.difference')} value={<DifferenceText value={difference} />} />
       <div className="flex min-w-0 flex-col gap-1.5">
-        {kind === 'CASH' ? <CashShifts day={day} /> : <TypedAmount day={day} kind={kind} />}
+        {kind === 'CASH' ? (
+          <>
+            <CashShifts day={day} />
+            <TypedCash day={day} />
+          </>
+        ) : (
+          <TypedAmount day={day} kind={kind} />
+        )}
         {kind === 'TRANSFER' ? <TransferLink day={day} /> : null}
       </div>
     </div>
@@ -561,5 +569,120 @@ function TypedAmount({ day, kind }: { day: HandinDay; kind: 'CARD' | 'CREDIT' | 
         <ProblemAlert problem={problemFromError(mutations.setAmount.error)} />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * ADR-0339 (owner 2026-12-11): the cashiers of the till-day whose shift did not close that day with
+ * a count; the holder of `pos.handins.cash` types what each handed in, and the cash receipt voucher
+ * is posted at once.
+ */
+function TypedCash({ day }: { day: HandinDay }) {
+  const lines = day.cashiers.filter((row) => !row.hasShift || row.amount !== null);
+  if (lines.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-2">
+      {lines.map((row) => (
+        <TypedCashLine key={row.cashierUserId} day={day} row={row} />
+      ))}
+    </ul>
+  );
+}
+
+const WHOLE = /^\d{1,12}$/;
+
+function TypedCashLine({ day, row }: { day: HandinDay; row: HandinCashierCash }) {
+  const { t } = useTranslation();
+  const canType = useHasPermission('pos.handins.cash');
+  const mutations = useHandinMutations();
+  const saved = row.amount === null ? '' : new Decimal(row.amount).toFixed(0);
+  const [amount, setAmount] = useState(saved);
+  const valid = WHOLE.test(amount) && new Decimal(amount).gt(0);
+  const name = row.cashierName ?? `#${row.cashierUserId}`;
+  const stamps = [
+    row.enteredAt
+      ? t('pos.handins.typedBy', {
+          name: row.enteredBy ?? '',
+          at: formatUbDateTime(Date.parse(row.enteredAt)),
+        })
+      : null,
+    row.updatedAt
+      ? t('pos.handins.typedChangedBy', {
+          name: row.updatedBy ?? '',
+          at: formatUbDateTime(Date.parse(row.updatedAt)),
+        })
+      : null,
+  ].filter(Boolean);
+  const save = (value: string | null) =>
+    mutations.setCash.mutate(
+      { tillId: day.tillId, day: day.day, cashierUserId: row.cashierUserId, amount: value },
+      {
+        onSuccess: () => {
+          if (value === null) setAmount('');
+          toast.success(t(value === null ? 'pos.handins.typedCleared' : 'pos.handins.typedSaved'));
+        },
+      },
+    );
+  return (
+    <li className="flex flex-col gap-1 rounded-md bg-canvas px-2 py-1.5 text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-medium">{name}</span>
+        <span className="text-[0.75rem] text-muted-foreground">
+          {t('pos.handins.typedSold', { amount: formatTugrik(row.soldCash) })}
+        </span>
+        {row.amount === null ? (
+          <span className="text-[0.75rem] text-warning">{t('pos.handins.typedMissing')}</span>
+        ) : null}
+      </div>
+      {canType ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Input
+            aria-label={t('pos.handins.typedAmountOf', { name })}
+            inputMode="numeric"
+            className="h-8 w-32 font-mono"
+            value={amount}
+            placeholder={new Decimal(row.soldCash).toFixed(0)}
+            onChange={(event) => setAmount(event.target.value.replace(/[\s,]/g, ''))}
+          />
+          <Button
+            size="sm"
+            disabled={!valid || amount === saved || mutations.setCash.isPending}
+            onClick={() => save(amount)}
+          >
+            {t('pos.handins.typedSave')}
+          </Button>
+          {row.amount !== null ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={mutations.setCash.isPending}
+              onClick={() => save(null)}
+            >
+              {t('pos.handins.clear')}
+            </Button>
+          ) : null}
+        </div>
+      ) : row.amount !== null ? (
+        <span className="font-mono tabular-nums">{formatTugrik(row.amount)}</span>
+      ) : null}
+      {row.paymentId !== null ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-[0.75rem]">
+          <Check aria-hidden className="size-3.5 text-success" />
+          <span>{t('pos.handins.typedVoucher', { number: row.paymentNumber ?? '' })}</span>
+          <Link
+            className="text-primary underline-offset-4 hover:underline"
+            to={`/finance/payments?payment=${row.paymentId}`}
+          >
+            {t('pos.handins.openVoucher')}
+          </Link>
+        </div>
+      ) : null}
+      {stamps.length > 0 ? (
+        <span className="text-[0.75rem] text-muted-foreground">{stamps.join(' · ')}</span>
+      ) : null}
+      {mutations.setCash.error ? (
+        <ProblemAlert problem={problemFromError(mutations.setCash.error)} />
+      ) : null}
+    </li>
   );
 }

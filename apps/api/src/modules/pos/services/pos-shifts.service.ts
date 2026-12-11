@@ -400,25 +400,15 @@ export class PosShiftsService {
       if (!amount.gt(0) || amount.decimalPlaces() > MONEY_SCALE) {
         throw invalid('amount', 'money', 'a positive amount with 2 decimals');
       }
-      const cashierName = (await this.names.namesOf([row.cashierUserId])).get(row.cashierUserId);
-      const posCash = await this.accounts.byRole('POS_CASH', tx);
-      const till = await this.tills.get(row.tillId, tx);
       // ADR-0310 (owner): «<the shift's day> <the till> - тушаасан бэлэн мөнгө».
-      const shiftDay = businessDate(row.closedAt ?? undefined);
-      const paidOn = input.paidOn ?? businessDate();
-      const voucher = await this.payments.recordInTx(tx, ctx, {
-        kind: 'OTHER_IN',
+      const voucher = await this.handinVoucherInTx(tx, ctx, {
+        tillId: row.tillId,
         moneyAccountId,
-        customerId: null,
-        // ADR-0300: the cash leaves the till party's account when the shift's close put it there.
-        otherCustomerId: (await this.settings.get(tx)).tillPartyCustomerId,
-        glAccountId: posCash.id,
+        day: businessDate(row.closedAt ?? undefined),
+        paidOn: input.paidOn ?? businessDate(),
         amount,
-        paidOn,
-        description: handinText(shiftDay, till.name),
+        cashierUserId: row.cashierUserId,
         reference: row.number,
-        counterpartyName: cashierName ?? null,
-        collectedBy: row.cashierUserId,
       });
       await tx
         .update(posShifts)
@@ -438,6 +428,48 @@ export class PosShiftsService {
         entityId: shiftId,
         after: { number: row.number, voucher: voucher.number, amount: amount.toFixed(MONEY_SCALE) },
       });
+    });
+  }
+
+  /**
+   * A till's handed-in cash received into a cash box (ADR-0064 #3, ADR-0339): an OTHER_IN voucher
+   * against the store's hand-in account (`pos_settings.handin_gl_account_id`, else the POS_CASH
+   * role's), on the till party when the store names one (ADR-0300), with the text «<day> <till> -
+   * тушаасан бэлэн мөнгө». The caller has checked the box.
+   */
+  async handinVoucherInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    input: {
+      tillId: number;
+      moneyAccountId: number;
+      day: string;
+      paidOn: string;
+      amount: Decimal;
+      cashierUserId: number;
+      reference: string;
+      key?: string | null;
+    },
+  ): Promise<{ id: number; number: string }> {
+    const settings = await this.settings.get(tx);
+    const glAccountId =
+      settings.handinGlAccountId ?? (await this.accounts.byRole('POS_CASH', tx)).id;
+    const till = await this.tills.get(input.tillId, tx);
+    const cashierName = (await this.names.namesOf([input.cashierUserId])).get(input.cashierUserId);
+    return this.payments.recordInTx(tx, ctx, {
+      kind: 'OTHER_IN',
+      moneyAccountId: input.moneyAccountId,
+      customerId: null,
+      // ADR-0300: the cash leaves the till party's account when the shift's close put it there.
+      otherCustomerId: settings.tillPartyCustomerId,
+      glAccountId,
+      amount: input.amount,
+      paidOn: input.paidOn,
+      description: handinText(input.day, till.name),
+      reference: input.reference,
+      counterpartyName: cashierName ?? null,
+      collectedBy: input.cashierUserId,
+      ...(input.key ? { key: input.key } : {}),
     });
   }
 

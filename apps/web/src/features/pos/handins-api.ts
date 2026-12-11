@@ -12,6 +12,7 @@ export type HandinView = Schemas['PosHandinView'];
 export type HandinDay = Schemas['PosHandinDay'];
 export type HandinTotals = Schemas['PosHandinTotals'];
 export type HandinShift = Schemas['PosHandinShift'];
+export type HandinCashierCash = Schemas['PosHandinCashierCash'];
 export type HandinMonth = Schemas['PosHandinMonth'];
 export type HandinTillAccount = Schemas['PosHandinTillAccount'];
 
@@ -84,6 +85,17 @@ export function useHandinMutations() {
         kind: 'CARD' | 'CREDIT' | 'TRANSFER';
         amount: string | null;
       }) => unwrap(await api.PUT('/api/v1/pos/handins/amount', { body })),
+      onSuccess: done,
+    }),
+    /** ADR-0339: a cashier's cash typed by hand; its cash receipt voucher is posted at once. */
+    setCash: useMutation({
+      mutationFn: async (body: {
+        tillId: number;
+        day: string;
+        cashierUserId: number;
+        amount: string | null;
+        note?: string | null;
+      }) => unwrap(await api.PUT('/api/v1/pos/handins/cash', { body })),
       onSuccess: done,
     }),
     confirmCash: useMutation({

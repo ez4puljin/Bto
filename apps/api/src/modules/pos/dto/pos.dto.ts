@@ -95,6 +95,14 @@ export class PosSettingsDto {
   tillPartyCustomerId: number | null;
   @ApiProperty({ type: String, nullable: true }) tillPartyCustomerCode: string | null;
   @ApiProperty({ type: String, nullable: true }) tillPartyCustomerName: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: "ADR-0339: the account handed-in cash is received against; null = POS_CASH's",
+  })
+  handinGlAccountId: number | null;
+  @ApiProperty({ type: String, nullable: true }) handinGlAccountCode: string | null;
+  @ApiProperty({ type: String, nullable: true }) handinGlAccountName: string | null;
   @ApiProperty({ example: 14 }) returnWindowDays: number;
   @ApiProperty({ example: 60 }) snapshotIntervalSec: number;
   @ApiProperty() supervisorRequired: boolean;
@@ -124,6 +132,11 @@ export class PosSettingsPatchDto {
   @IsInt()
   @Min(1)
   tillPartyCustomerId?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  handinGlAccountId?: number | null;
   @ApiPropertyOptional({ minimum: 0, maximum: POS_LIMITS.maxReturnWindowDays })
   @IsOptional()
   @IsInt()
