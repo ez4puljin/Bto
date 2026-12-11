@@ -365,7 +365,8 @@ function HandinRow({
         {kind === 'CASH' ? (
           <>
             <CashShifts day={day} />
-            <TypedCash day={day} />
+            {/* Owner 2026-12-11: with several cashiers each one's cash is typed in their own card. */}
+            {day.cashiers.length > 1 ? null : <TypedCash day={day} />}
           </>
         ) : cashierRow ? (
           <CashierAmount day={day} row={cashierRow} kind={kind} />
@@ -454,7 +455,13 @@ function CashierCard({ day, row }: { day: HandinDay; row: HandinCashierCash }) {
               }
             />
             <div className="min-w-0">
-              {kind === 'CASH' ? null : <CashierAmount day={day} row={row} kind={kind} />}
+              {kind !== 'CASH' ? (
+                <CashierAmount day={day} row={row} kind={kind} />
+              ) : !row.hasShift || row.amount !== null ? (
+                <ul>
+                  <TypedCashLine day={day} row={row} />
+                </ul>
+              ) : null}
             </div>
           </div>
         ))}
