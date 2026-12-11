@@ -519,7 +519,7 @@ describe('sales picking by warehouse', () => {
     await part(keeperA, draft.id, whA.id, 'take').expect(200);
     const order = await detail(keeperA, draft.id);
     const before = await onHand(cola.id);
-    // 500 counted, no shelf named: the lack is adjusted in where it is picked from.
+    // 500 counted, no shelf named: the bin it is picked from goes below zero (ADR-0341).
     await part(keeperA, draft.id, whA.id, 'pick', {
       lines: [{ lineId: order.lines[0]?.id, qty: '500', binId: 0 }],
     }).expect(200);
@@ -528,8 +528,16 @@ describe('sales picking by warehouse', () => {
       order: OrderJson;
     };
     expect(['DELIVERED', 'INVOICED']).toContain(sold.order.status);
-    // Nothing went below zero and the shelves are as they were: all 500 left with the sale.
-    expect(await onHand(cola.id)).toEqual(before);
+    // The shelves are as they were; the 500 left from RECEIVING, which is now below zero, and
+    // nothing was adjusted in for them.
+    expect(await onHand(cola.id)).toEqual(
+      expect.arrayContaining([...before, { wh: 'PKA', bin: 'RECEIVING', on_hand: '-500.000' }]),
+    );
+    const { rows: adjusted } = await sql.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM adjustments WHERE note = $1`,
+      [`SO ${(await detail(admin, draft.id)).number}`],
+    );
+    expect(adjusted[0]?.n).toBe(0);
   });
 
   it("keeps every keeper's change when they pick at once and refuses a save over a newer change", async () => {

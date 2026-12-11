@@ -212,11 +212,8 @@ export const warehouseStock = pgTable(
   (t) => [
     unique('warehouse_stock_key').on(t.warehouseId, t.productId, t.lotId).nullsNotDistinct(),
     index('warehouse_stock_product_idx').on(t.productId),
-    check('warehouse_stock_nonneg', sql`${t.onHand} >= 0 AND ${t.reserved} >= 0`),
-    check(
-      'warehouse_stock_sellable',
-      sql`${t.sellableOnHand} >= 0 AND ${t.sellableOnHand} <= ${t.onHand}`,
-    ),
+    // ADR-0341: a balance may go below zero (owner 2026-12-11); a reservation never does.
+    check('warehouse_stock_reserved_nonneg', sql`${t.reserved} >= 0`),
     check('warehouse_stock_avg_cost', sql`${t.avgCost} >= 0`),
   ],
 );
@@ -243,7 +240,7 @@ export const binStock = pgTable(
       columns: [t.warehouseId, t.binId],
       foreignColumns: [bins.warehouseId, bins.id],
     }),
-    check('bin_stock_nonneg', sql`${t.onHand} >= 0`),
+    // ADR-0341: no CHECK on `on_hand`: a shelf may go below zero.
   ],
 );
 

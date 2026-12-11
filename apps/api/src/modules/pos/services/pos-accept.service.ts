@@ -38,7 +38,6 @@ import {
   type Movement,
   StockPostingService,
   StockQueryService,
-  type SystemAdjustmentLine,
 } from '../../inventory';
 import { CustomersService, type LockedCustomer } from '../../partners';
 import { encodeEvent } from '../event-codec';
@@ -458,18 +457,10 @@ export class PosAcceptService {
 
     // ADR-0123: the goods leave (and come back onto) the till's own sales floor.
     const salesfloor = await this.bins.systemBin(till.warehouseId, 'SALESFLOOR', tx);
-    let shortfall: { id: number; number: string } | null = null;
+    // ADR-0341 (owner 2026-12-11): a sale of what the shelf lacks takes it below zero; nothing is
+    // adjusted in for it any more. What it lacked is still listed for the storekeeper.
     if (doc.kind === 'SALE') {
-      shortfall = await this.fillShortfalls(
-        tx,
-        actor,
-        till.warehouseId,
-        doc.number,
-        sale.id,
-        lines,
-        products,
-        salesfloor.id,
-      );
+      await this.recordShortfalls(tx, till.warehouseId, sale.id, lines, salesfloor.id);
     }
     const damaged = lines.some((line) => line.damaged)
       ? await this.bins.systemBin(till.warehouseId, 'DAMAGED', tx)
@@ -525,7 +516,7 @@ export class PosAcceptService {
         cashierUserId: doc.cashierUserId,
         total: doc.total.toFixed(MONEY_SCALE),
         lines: lines.length,
-        shortfall: shortfall?.number ?? null,
+        shortfall: null,
         refunds: original?.sale.number ?? null,
         ...(charged
           ? {
@@ -1134,23 +1125,19 @@ export class PosAcceptService {
   }
 
   /**
-   * The shortfall rule (ADR-0063 #5): the shelf's balances of the sold products are locked; what
-   * the sale needs beyond them is adjusted in first (`POS_SHORTFALL`, one line per product), so the
-   * sale posts in full and the storekeeper sees exactly what was missing. The store's warehouse
-   * balances of those products are locked before the shelf's bin rows, the posting's own order
-   * (architecture §5.3): taking the bin rows first deadlocked with a transfer or a bin move posting
-   * into the same SALESFLOOR.
+   * The shortfall list (ADR-0063 #5, ADR-0341): the shelf's balances of the sold products are
+   * locked; what the sale needs beyond what the shelf holds (none when it is already below zero) is
+   * listed for the storekeeper, one row per product. Nothing is adjusted in: the sale takes the
+   * shelf below zero. The store's warehouse balances of those products are locked before the
+   * shelf's bin rows, the posting's own order (architecture §5.3).
    */
-  private async fillShortfalls(
+  private async recordShortfalls(
     tx: Tx,
-    actor: Actor,
     warehouseId: number,
-    number: string,
     saleId: number,
     lines: readonly LineRow[],
-    products: ReadonlyMap<number, ProductSummary>,
     salesfloorId: number,
-  ): Promise<{ id: number; number: string } | null> {
+  ): Promise<void> {
     const needed = new Map<number, Decimal>();
     const firstLine = new Map<number, number>();
     for (const line of lines) {
@@ -1164,30 +1151,11 @@ export class PosAcceptService {
     const onHand = await this.stock.lockOnHandInBin(tx, salesfloorId, productIds);
     const shorts: { productId: number; qtyBase: Decimal }[] = [];
     for (const productId of productIds) {
-      const short = (needed.get(productId) ?? new Decimal(0)).minus(
-        onHand.get(productId) ?? new Decimal(0),
-      );
+      const held = Decimal.max(onHand.get(productId) ?? new Decimal(0), new Decimal(0));
+      const short = (needed.get(productId) ?? new Decimal(0)).minus(held);
       if (short.gt(0)) shorts.push({ productId, qtyBase: short });
     }
-    if (shorts.length === 0) return null;
-    const adjustmentLines: SystemAdjustmentLine[] = shorts.map((short) => {
-      const product = products.get(short.productId);
-      if (!product) throw notFound('product', short.productId);
-      return {
-        productId: short.productId,
-        productUnitId: product.baseUnit.id,
-        enteredQty: short.qtyBase,
-        factorSnapshot: new Decimal(1),
-        binId: salesfloorId,
-        unitCost: null,
-      };
-    });
-    const adjustment = await this.adjustments.postSystemInTx(tx, actor, {
-      warehouseId,
-      reason: 'POS_SHORTFALL',
-      note: `POS ${number}`,
-      lines: adjustmentLines,
-    });
+    if (shorts.length === 0) return;
     await tx.insert(posShortfalls).values(
       shorts.map((short) => ({
         saleId,
@@ -1195,10 +1163,9 @@ export class PosAcceptService {
         productId: short.productId,
         warehouseId,
         qtyBase: short.qtyBase,
-        adjustmentId: adjustment.id,
-        adjustmentNumber: adjustment.number,
+        adjustmentId: null,
+        adjustmentNumber: null,
       })),
     );
-    return adjustment;
   }
 }

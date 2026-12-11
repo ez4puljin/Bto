@@ -321,7 +321,8 @@ describe('stock problems', () => {
     const inStore = await listOf(accountant, store.store.id);
     expect(inStore).toHaveLength(1);
     expect(find(inStore, bread)).toMatchObject({
-      onHand: '0',
+      // The sale took the shelf below zero (ADR-0341).
+      onHand: '-3',
       redQty: '3',
       cutQty: '0',
       pending: null,

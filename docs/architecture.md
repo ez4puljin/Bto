@@ -504,7 +504,7 @@ post(tx, actor, { docs, movements }):
      -- one now() per posting gives posted_at, the Ulaanbaatar effective date and the number's year
 ```
 
-READ COMMITTED, deterministic lock order, no retries. No negative stock, no exceptions: shortages are explicit adjustment documents.
+READ COMMITTED, deterministic lock order, no retries. Since ADR-0341 (owner 2026-12-11) a balance may go below zero: a sale, pick, issue, move or transfer of what the books do not hold posts in full and nothing is adjusted in for it; a negative balance holds no FIFO layer, what leaves it is costed at the warehouse average, and what arrives fills the hole first, its cost difference booked against the cost of sales (`COST_CHANGE`). A reservation never goes below zero. (Before ADR-0341: no negative stock, shortages were explicit adjustment documents.)
 
 **Product writers** (ADR-0044 #5): a registration, the product import and its revert take products first (several by id: `CatalogImportService.lockManyInTx`, pricing's completion likewise), then `product_locations`, then `product_suppliers`; the bulk paths lock those two tables (`SHARE ROW EXCLUSIVE`) in that order, single changes take per-product advisory locks. Integrity test `registration-races` holds a registration between its location and its supplier link while a revert runs. A list segment's members (`segment_products`, ADR-0052) reference products, so inserting them takes `FOR KEY SHARE` on each product: they are inserted in one statement in ascending id order, after the segment row's `FOR UPDATE`, and never wait on a product writer out of order.
 

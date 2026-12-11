@@ -795,8 +795,10 @@ export class ShortfallDto {
   @ApiProperty() productName: string;
   @ApiProperty() warehouseId: number;
   @ApiProperty({ example: '3' }) qtyBase: string;
-  @ApiProperty() adjustmentId: number;
-  @ApiProperty({ example: 'ADJ-2026-000012' }) adjustmentNumber: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'Null since ADR-0341' })
+  adjustmentId: number | null;
+  @ApiProperty({ type: String, nullable: true, example: 'ADJ-2026-000012' })
+  adjustmentNumber: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) resolvedAt: string | null;
   @ApiProperty({ type: String, nullable: true }) resolvedByName: string | null;
   @ApiProperty({ type: String, nullable: true }) note: string | null;

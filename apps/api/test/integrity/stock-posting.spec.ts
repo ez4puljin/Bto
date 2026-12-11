@@ -151,6 +151,15 @@ describe('integrity: stock posting', () => {
     );
     return rows[0];
   };
+  /** The open FIFO layers of an item in the warehouse (ADR-0268). */
+  const layerQty = async (item: Item) => {
+    const { rows } = await sqlApp.query<{ qty: string }>(
+      `SELECT coalesce(sum(qty_left), 0)::numeric(14,3)::text AS qty FROM stock_cost_layers
+        WHERE warehouse_id = $1 AND product_id = $2`,
+      [warehouseId, item.id],
+    );
+    return rows[0]?.qty ?? '0.000';
+  };
   const binQty = async (binId: number, item: Item) => {
     const { rows } = await sqlApp.query<{ on_hand: string }>(
       `SELECT on_hand FROM bin_stock WHERE bin_id = $1 AND product_id = $2`,
@@ -175,7 +184,7 @@ describe('integrity: stock posting', () => {
     const category = await catalog.category('Ундаа');
     const pcs = await catalog.uomId('PCS');
     const box = await catalog.uomId('BOX');
-    for (let i = 1; i <= 6; i += 1) {
+    for (let i = 1; i <= 7; i += 1) {
       const product = await catalog.product({
         sku: String(500 + i),
         name: `Бараа ${i}`,
@@ -318,13 +327,44 @@ describe('integrity: stock posting', () => {
     });
   });
 
-  it('never lets two concurrent issues overdraw a bin', async () => {
+  it('loses no update when two concurrent issues overdraw a bin (ADR-0341)', async () => {
     const milk = item(2);
     await adjust(milk, 10, { unitCost: new Decimal(2000) });
     const ids = await headers(2);
     const outcomes = await Promise.all(ids.map((id) => codeOf(postAdjustment(id, milk, -7))));
-    expect(outcomes.sort()).toEqual(['STOCK_INSUFFICIENT', undefined].sort());
-    expect(await binQty(shelves[0] ?? 0, milk)).toEqual(['3.000']);
+    // Both post: the shelf goes below zero by exactly what both took, and holds no cost layer.
+    expect(outcomes).toEqual([undefined, undefined]);
+    expect(await binQty(shelves[0] ?? 0, milk)).toEqual(['-4.000']);
+    expect(await balance(milk)).toMatchObject({ on_hand: '-4.000', sellable_on_hand: '-4.000' });
+    expect(await layerQty(milk)).toBe('0.000');
+    // Stock that arrives fills the hole first and lays a layer only for the rest.
+    await adjust(milk, 6, { unitCost: new Decimal(2500) });
+    expect(await balance(milk)).toMatchObject({ on_hand: '2.000', avg_cost: '2500.0000' });
+    expect(await layerQty(milk)).toBe('2.000');
+  });
+
+  it('sells into a hole at the average and fills it from what arrives later (ADR-0341)', async () => {
+    const tea = item(6);
+    // Never received: the hole leaves at no cost.
+    await adjust(tea, -3);
+    expect(await balance(tea)).toMatchObject({ on_hand: '-3.000', avg_cost: '0.0000' });
+    expect(await layerQty(tea)).toBe('0.000');
+    // 2 arrive: still a hole of 1, no layer, the average unchanged.
+    await adjust(tea, 2, { unitCost: new Decimal(800) });
+    expect(await balance(tea)).toMatchObject({ on_hand: '-1.000', avg_cost: '0.0000' });
+    expect(await layerQty(tea)).toBe('0.000');
+    // 5 more: 1 fills the hole, 4 are on hand at their cost.
+    await adjust(tea, 5, { unitCost: new Decimal(900) });
+    expect(await balance(tea)).toMatchObject({ on_hand: '4.000', avg_cost: '900.0000' });
+    expect(await layerQty(tea)).toBe('4.000');
+    // Within one posting too: out beyond the stock, then in.
+    const id = await header('ADJ');
+    await post('ADJ', id, [
+      move('ADJ', id, tea, -6),
+      move('ADJ', id, tea, 3, { unitCost: new Decimal(1000) }),
+    ]);
+    expect(await balance(tea)).toMatchObject({ on_hand: '1.000', avg_cost: '1000.0000' });
+    expect(await layerQty(tea)).toBe('1.000');
   });
 
   it('serialises concurrent postings over the same rows and opposite orders without deadlock', async () => {

@@ -402,8 +402,8 @@ describe('sales transfer corrections', () => {
     expect(recent[0]?.orderNumber).toBe(order.number);
   });
 
-  it('adjusts in what the floor lacks, and never lowers a good a posted conversion used', async () => {
-    // The floor sold everything meanwhile: lowering still posts, the lack adjusted in as a SURPLUS.
+  it('lowers below what the floor holds, and never lowers a good a posted conversion used', async () => {
+    // The floor sold everything meanwhile: lowering still posts, below zero (ADR-0341).
     const order = await transferred('3', '2');
     const detail = await find(order.number ?? '');
     const original = detail?.transfers[0];
@@ -438,7 +438,8 @@ describe('sales transfer corrections', () => {
       note: 'Жүүс 1 л ирсэн',
       lines: [{ transferId: original.transferId, productId: juice.id, expectedQty: '2', qty: '1' }],
     }).expect(200);
-    expect(Number.parseFloat(await onHand(juice.id, store.id, 'SALESFLOOR'))).toBe(0);
+    // The empty floor gives back 1 it does not hold: below zero, nothing adjusted in (ADR-0341).
+    expect(Number.parseFloat(await onHand(juice.id, store.id, 'SALESFLOOR'))).toBe(-1);
 
     // A conversion of the order's bags is posted: the bags can be raised, never lowered.
     const stageId = stage(transferPipeline, 'Захиалга').id;

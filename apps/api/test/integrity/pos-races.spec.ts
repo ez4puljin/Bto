@@ -87,7 +87,7 @@ describe('pos races', () => {
     expect(closed?.status).toBe('APPLIED');
   });
 
-  it('never takes the shelf below zero when two tills sell the last units at once', async () => {
+  it('loses no update when two tills sell the last units at once (ADR-0341)', async () => {
     const open1 = shiftOpenEvent({
       tillCode: store.till.code,
       cashierUserId: store.cashierId,
@@ -128,8 +128,9 @@ describe('pos races', () => {
       results(store.pos.sync(store.edgeToken, [saleEvent(sale2)])),
     ]);
     expect([r1[0]?.status, r2[0]?.status]).toEqual(['APPLIED', 'APPLIED']);
-    expect(await onHand(cola)).toBe('0');
-    // Four sold, two on the shelf: exactly two were adjusted in, by whichever sale came second.
+    expect(await onHand(cola)).toBe('-2');
+    // Four sold, two on the shelf: exactly two are listed short, by whichever sale came second;
+    // nothing was adjusted in.
     const shortfalls = (await store.pos.shortfalls({ productId: cola.id })).data;
     expect(shortfalls.map((row) => row.qtyBase)).toEqual(['2']);
     const [closed] = await results(

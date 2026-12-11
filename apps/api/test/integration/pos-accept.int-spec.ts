@@ -107,7 +107,7 @@ describe('pos accept', () => {
     expect((await store.pos.sales({ shiftId: sale.shiftId })).total).toBe(1);
   });
 
-  it('fills what the shelf lacks with a POS_SHORTFALL adjustment and lists it', async () => {
+  it('sells what the shelf lacks into a negative balance and lists it (ADR-0341)', async () => {
     const doc = saleDoc(
       [{ product: bread, qty: '5' }],
       {
@@ -123,8 +123,8 @@ describe('pos accept', () => {
     const sale = await store.pos.sale(outcome?.id ?? 0);
     expect(sale.shortfallCount).toBe(1);
     expect(sale.shortfalls?.[0]).toMatchObject({ productId: bread.id, qtyBase: '3' });
-    expect(sale.shortfalls?.[0]?.adjustmentNumber).toMatch(/^ADJ-/);
-    expect(await onHand(bread)).toBe('0');
+    expect(sale.shortfalls?.[0]?.adjustmentNumber).toBeNull();
+    expect(await onHand(bread)).toBe('-3');
     const movements = (
       await store.pos
         .http()
@@ -133,12 +133,12 @@ describe('pos accept', () => {
         .set(store.pos.auth)
         .expect(200)
     ).body as { data: { movementType: string; qtyBase: string; docType: string }[] };
-    // Newest first: the sale, then the adjustment that made room for it, then the stock.
+    // Newest first: the sale, and no adjustment before it.
     expect(
       movements.data.slice(0, 2).map((row) => [row.docType, row.movementType, row.qtyBase]),
     ).toEqual([
       ['POS', 'POS_SALE', '-5'],
-      ['ADJ', 'ADJUSTMENT', '3'],
+      expect.arrayContaining([expect.not.stringMatching(/^ADJ$/)]),
     ]);
     const open = await store.pos.shortfalls({ resolved: false });
     const row = open.data.find((entry) => entry.saleId === sale.id);
@@ -455,7 +455,7 @@ describe('pos accept', () => {
     );
     const [sold] = await store.replay([saleEvent(doc)]);
     expect(sold).toMatchObject({ status: 'APPLIED', number: doc.number });
-    // The first floor's shelf did not move; the second floor's, empty, was filled by a shortfall.
+    // The first floor's shelf did not move; the second floor's, empty, went below zero (ADR-0341).
     expect(await onHand(cola)).toBe(floorBefore);
     const sale = await store.pos.sale(sold?.id ?? 0);
     expect(sale).toMatchObject({ tillCode: 'К2', shortfallCount: 1 });
@@ -470,7 +470,7 @@ describe('pos accept', () => {
     const floor2Bin = await app.get(StockQueryService).ofBin(floor2Salesfloor.id);
     expect(
       floor2Bin.lines.find((line) => line.product.id === cola.id)?.onHand.toFixed() ?? '0',
-    ).toBe('0');
+    ).toBe('-1');
   });
   it('keeps a till to its own cashiers, approvers and categories (ADR-0124)', async () => {
     const till3 = (

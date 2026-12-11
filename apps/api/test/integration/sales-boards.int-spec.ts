@@ -960,7 +960,7 @@ describe('sales boards', () => {
     ).toBe('PIPELINE_TRANSFER_STAGE_NEEDS_STORE');
   });
 
-  it('picks more than ordered and more than in stock, adjusting the lack in (owner 2026-12-08)', async () => {
+  it('picks more than ordered and more than in stock, into a negative balance (ADR-0341)', async () => {
     const created = await http()
       .post('/api/v1/adjustments')
       .set(bearer(admin))
@@ -1004,15 +1004,17 @@ describe('sales boards', () => {
         .set(idempotency())
         .send({ lines: [{ lineId, qty: qty.toFixed(), binId: shelf }] });
     // The 2 ordered are reserved; one more than what is free would take another's reservation,
-    // and more than the shelf holds would leave it below zero: the keeper's count stands, the
-    // missing part is adjusted in as a SURPLUS, and the other order keeps its 3.
+    // and more than the shelf holds leaves it below zero: the keeper's count stands, nothing is
+    // adjusted in (ADR-0341), and the other order keeps its 3.
     const most = new Decimal(2).plus(free);
     const count = shelfHolds.plus(5);
     expect(count.gt(most)).toBe(true);
     const packed = (await pick(count).expect(200)).body as OrderJson;
     expect(packed.lines[0]).toMatchObject({ qtyPicked: count.toFixed() });
     const [after] = await stockOf(water.id);
-    expect(new Decimal(after?.ws ?? '0').minus(after?.reserved ?? '0').toFixed()).toBe('0');
+    expect(new Decimal(after?.ws ?? '0').minus(after?.reserved ?? '0').toFixed()).toBe(
+      most.minus(count).toFixed(),
+    );
     expect(after?.reserved).toBe('3.000');
     const { rows: added } = await sql.query<{ reason: string; qty: string }>(
       `SELECT a.reason, sum(l.qty_base)::text AS qty FROM adjustments a
@@ -1020,7 +1022,7 @@ describe('sales boards', () => {
         WHERE a.note = $1 AND a.status = 'POSTED' GROUP BY a.reason`,
       [`SO ${draft.number ?? draft.id}`],
     );
-    expect(added).toEqual([{ reason: 'SURPLUS', qty: count.minus(most).toFixed(3) }]);
+    expect(added).toEqual([]);
   });
 
   it('frees a picked order on «Устгах» and labels what each card holds (owner 2026-12-08)', async () => {
@@ -1104,8 +1106,9 @@ describe('sales boards', () => {
     );
     await api(admin).move(draft.id, stage('Нярав Хяналт').id).expect(200);
     const held = (await stockOf(water.id))[0]?.reserved ?? '0';
+    // The whole order is reserved (ADR-0316), even when the shelf shows less (ADR-0341).
+    const approved = (await orders.get(draft.id)).lines[0]?.qtyBase ?? '0';
     await api(admin).move(draft.id, stage('Цуцалсан').id, 'Андуурсан').expect(200);
-    const approved = (await orders.get(draft.id)).lines[0]?.qtyApproved ?? '0';
     expect((await stockOf(water.id))[0]?.reserved).toBe(
       new Decimal(held).minus(approved).toFixed(3),
     );

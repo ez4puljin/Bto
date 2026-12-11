@@ -10,7 +10,7 @@ import {
   normalizeBinCode,
   type UserBinType,
 } from '@tugeel/shared/inventory';
-import { and, asc, eq, gt, inArray, isNull, like, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, like, ne, or, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { escapeLike } from '../../../common/db/like';
@@ -309,7 +309,7 @@ export class BinsService {
       const [stocked] = await tx
         .select({ id: binStock.id })
         .from(binStock)
-        .where(and(eq(binStock.binId, id), gt(binStock.onHand, sql`0`)))
+        .where(and(eq(binStock.binId, id), ne(binStock.onHand, sql`0`)))
         .limit(1);
       if (stocked)
         throw new AppError('BIN_NOT_EMPTY', `bin ${id} holds stock`, { code: before.code });

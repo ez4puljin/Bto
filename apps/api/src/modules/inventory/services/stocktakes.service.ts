@@ -306,7 +306,7 @@ export class StocktakesService {
         SELECT ${id}::bigint, bs.bin_id, bs.product_id, bs.lot_id, bs.on_hand
         FROM bin_stock bs
         WHERE bs.bin_id IN (SELECT sb.bin_id FROM stocktake_bins sb WHERE sb.stocktake_id = ${id}::bigint)
-          AND bs.on_hand > 0
+          AND bs.on_hand <> 0
         ORDER BY bs.bin_id, bs.product_id, bs.lot_id`);
       const lines = frozen.rowCount ?? 0;
       if (lines > MAX_STOCKTAKE_LINES) {

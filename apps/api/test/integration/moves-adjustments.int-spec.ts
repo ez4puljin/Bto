@@ -219,22 +219,8 @@ describe('bin moves and adjustments', () => {
     await http().get(`/api/v1/bin-moves/${first.id}`).set(bearer(worker)).expect(200);
   });
 
-  it('refuses a move beyond the shelf stock, to the same bin or across warehouses', async () => {
-    const tooMuch = await move(worker, {
-      warehouseId: wh1.id,
-      lines: [
-        {
-          productUnitId: pcs(cola),
-          enteredQty: '13',
-          fromBinId: bins['A-01-02'],
-          toBinId: bins['A-01-01'],
-        },
-      ],
-    }).expect(409);
-    expect(tooMuch.body as ProblemJson).toMatchObject({
-      code: 'STOCK_INSUFFICIENT',
-      params: { binCode: 'A-01-02', available: '12', requested: '13' },
-    });
+  // A move beyond the shelf stock goes through since ADR-0341 (negative-stock.int-spec.ts).
+  it('refuses a move to the same bin or across warehouses', async () => {
     const line = { productUnitId: pcs(cola), enteredQty: '1', fromBinId: bins['A-01-01'] };
     await move(worker, {
       warehouseId: wh1.id,
@@ -289,7 +275,7 @@ describe('bin moves and adjustments', () => {
     await action(worker, draft.id, 'cancel').expect(409);
   });
 
-  it('keeps a shortage beyond the stock submitted until the warehouse corrects it', async () => {
+  it('lets an approver return a shortage to the warehouse to correct it', async () => {
     const created = await adjust(worker, {
       warehouseId: wh1.id,
       reason: 'SHORTAGE',
@@ -298,10 +284,8 @@ describe('bin moves and adjustments', () => {
     const id = (created.body as AdjustmentJson).id;
     const lineId = (created.body as AdjustmentJson).lines[0]?.id;
     await action(worker, id, 'submit').expect(200);
-    const refused = await action(admin, id, 'post').expect(409);
-    expect((refused.body as ProblemJson).code).toBe('STOCK_INSUFFICIENT');
-    const kept = await http().get(`/api/v1/adjustments/${id}`).set(bearer(worker)).expect(200);
-    expect((kept.body as AdjustmentJson).status).toBe('SUBMITTED');
+    // Beyond the stock it would post since ADR-0341 (the shelf would go negative); the approver
+    // returns it instead.
 
     await action(worker, id, 'return').expect(403);
     const returned = await action(admin, id, 'return').expect(200);

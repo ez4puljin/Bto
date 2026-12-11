@@ -28937,9 +28937,10 @@ export interface components {
             warehouseId: number;
             /** @example 3 */
             qtyBase: string;
-            adjustmentId: number;
+            /** @description Null since ADR-0341 */
+            adjustmentId: number | null;
             /** @example ADJ-2026-000012 */
-            adjustmentNumber: string;
+            adjustmentNumber: string | null;
             /** Format: date-time */
             resolvedAt: string | null;
             resolvedByName: string | null;

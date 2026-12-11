@@ -169,8 +169,9 @@ export interface ShortfallView {
   productName: string;
   warehouseId: number;
   qtyBase: Decimal;
-  adjustmentId: number;
-  adjustmentNumber: string;
+  /** Null since ADR-0341: nothing is adjusted in for a shortfall. */
+  adjustmentId: number | null;
+  adjustmentNumber: string | null;
   resolvedAt: Date | null;
   resolvedByName: string | null;
   note: string | null;

@@ -145,16 +145,17 @@ describe('integrity: goods issue races', () => {
     await app.close();
   });
 
-  it('lets exactly one issue take the last piece', () => {
-    for (const outcome of outcomes) expect(outcome).toEqual([200, 409]);
+  it('lets both issues of the last piece post (ADR-0341)', () => {
+    for (const outcome of outcomes) expect(outcome).toEqual([200, 200]);
   });
 
-  it('never leaves the shelf below zero', async () => {
+  it('loses no update: the shelf is below zero by exactly what was overdrawn', async () => {
     const { rows } = await sql.query<{ on_hand: string }>(
       'SELECT on_hand FROM bin_stock WHERE bin_id = $1',
       [shelfId],
     );
-    expect(rows.map((row) => row.on_hand)).toEqual(['0.000']);
+    // Five rounds of one piece in and two out; the two-keeper rounds move none of it on balance.
+    expect(rows.map((row) => row.on_hand)).toEqual(['-5.000']);
   });
 
   it('posts both parts under one number when two keepers confirm at once', async () => {

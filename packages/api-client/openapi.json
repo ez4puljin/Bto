@@ -107211,10 +107211,13 @@
             "example": "3"
           },
           "adjustmentId": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "Null since ADR-0341"
           },
           "adjustmentNumber": {
             "type": "string",
+            "nullable": true,
             "example": "ADJ-2026-000012"
           },
           "resolvedAt": {

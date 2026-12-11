@@ -788,10 +788,9 @@ export const posShortfalls = pgTable(
       .notNull()
       .references(() => warehouses.id),
     qtyBase: qty('qty_base').notNull(),
-    adjustmentId: ref('adjustment_id')
-      .notNull()
-      .references(() => adjustments.id),
-    adjustmentNumber: text('adjustment_number').notNull(),
+    /** The POS_SHORTFALL adjustment that filled it; null since ADR-0341 (the shelf went negative). */
+    adjustmentId: ref('adjustment_id').references(() => adjustments.id),
+    adjustmentNumber: text('adjustment_number'),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     resolvedBy: userRef('resolved_by'),
     note: text('note'),

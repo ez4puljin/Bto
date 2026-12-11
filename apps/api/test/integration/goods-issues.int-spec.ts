@@ -739,7 +739,8 @@ describe('goods issues', () => {
     expect(await finLines('STOCK', `GI:${draft.id}:%`)).toEqual({});
   });
 
-  it('refuses more than the shelf holds and a retired type', async () => {
+  // More than the shelf holds goes through since ADR-0341 (negative-stock.int-spec.ts).
+  it('refuses a retired type', async () => {
     const extra = types.find((type) => type.name === 'Хоол ГИ');
     if (!extra) throw new Error('no added type');
     const draft = (
@@ -751,14 +752,12 @@ describe('goods issues', () => {
       }).expect(201)
     ).body as IssueJson;
     await send(accountant, draft.id).expect(200);
-    const short = await tickAndConfirm(keeper1, draft.id, 409);
-    expect(short).toMatchObject({ code: 'STOCK_INSUFFICIENT', params: { binCode: 'G-01-01' } });
     await http()
       .patch(`/api/v1/issues/expense-types/${extra.id}`)
       .set(bearer(admin))
       .send({ active: false })
       .expect(200);
-    expect((await confirm(keeper1, draft.id).expect(409)).body).toMatchObject({
+    expect(await tickAndConfirm(keeper1, draft.id, 409)).toMatchObject({
       code: 'EXPENSE_TYPE_INACTIVE',
     });
     await http().post(`/api/v1/issues/${draft.id}/cancel`).set(bearer(accountant)).expect(200);

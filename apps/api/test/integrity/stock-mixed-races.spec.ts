@@ -517,14 +517,16 @@ describe('integrity: mixed stock races', () => {
     }
     // A deadlock or any error without a business code would be listed here.
     expect(failures).toEqual([]);
-    // Stock is ample everywhere and the shortfall rule fills the shelf: nothing has a reason to be
-    // refused, and every till sale is accepted whatever it races.
+    // Stock is ample everywhere and a sale may take the shelf below zero (ADR-0341): nothing has a
+    // reason to be refused, and every till sale is accepted whatever it races.
     expect(refusals).toEqual([]);
     expect(tillOutcomes).toEqual(Array.from({ length: ROUNDS * 2 }, () => 'APPLIED'));
-    // The shelf never went below zero: sales beyond it were adjusted in first.
-    for (const row of await salesfloorOnHand()) {
-      expect(new Decimal(row.on_hand).gte(0)).toBe(true);
-    }
+    // Nothing was adjusted in for the shelf, and every balance is the ledger's (below).
+    const { rows: adjusted } = await sql.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM adjustments WHERE reason = 'POS_SHORTFALL'`,
+    );
+    expect(adjusted[0]?.n).toBe(0);
+    expect((await salesfloorOnHand()).length).toBeGreaterThan(0);
     await expectReconciled(app);
   });
 });
