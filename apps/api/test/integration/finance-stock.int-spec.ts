@@ -643,6 +643,58 @@ describe('finance stock and cost', () => {
     await inventoryMatches();
   });
 
+  it('sells beyond the stock at the average and books the difference when the goods arrive (ADR-0341)', async () => {
+    // 1 on the shelf at 700; 4 sold: 1 from its layer, 3 from the hole at the average.
+    const tea = await flow.product('8979', 'Цай ФС', '1000', '1');
+    const draft = await flow.draft(shop, [{ productUnitId: flow.pcs(tea), qty: '4' }]);
+    await flow.sell(draft.id, { 0: '4' });
+    expect(await stockLines('SO', draft.id)).toEqual({
+      '140101': '-2800.00',
+      '610101': '2800.00',
+    });
+    const { rows: hole } = await sql.query<{ on_hand: string }>(
+      `SELECT on_hand::text FROM warehouse_stock WHERE product_id = $1`,
+      [tea.id],
+    );
+    expect(hole[0]?.on_hand).toBe('-3.000');
+    // 5 found at 900: 3 fill the hole (left at 700, arrived at 900: 600 more cost of sales), 2 stay.
+    const created = await http()
+      .post('/api/v1/adjustments')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        warehouseId: flow.wh.id,
+        reason: 'SURPLUS',
+        lines: [
+          {
+            productUnitId: flow.pcs(tea),
+            enteredQty: '5',
+            binId: flow.shelf.id,
+            unitCost: '900',
+          },
+        ],
+      })
+      .expect(201);
+    const id = (created.body as { id: number }).id;
+    await http().post(`/api/v1/adjustments/${id}/submit`).set(bearer(admin)).expect(200);
+    await http()
+      .post(`/api/v1/adjustments/${id}/post`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({})
+      .expect(200);
+    expect(await stockLines('ADJ', id)).toEqual({
+      '140101': '3900.00',
+      '511030': '-4500.00',
+      '610101': '600.00',
+    });
+    const { rows: after } = await sql.query<{ on_hand: string; avg_cost: string }>(
+      `SELECT on_hand::text, avg_cost::text FROM warehouse_stock WHERE product_id = $1`,
+      [tea.id],
+    );
+    expect(after[0]).toEqual({ on_hand: '2.000', avg_cost: '900.0000' });
+  });
+
   it('keeps the inventory account at the stock’s value', async () => {
     const books = Number.parseFloat((await balance('140101')) ?? '0');
     const stock = Number.parseFloat((await stockValue()) ?? '0');

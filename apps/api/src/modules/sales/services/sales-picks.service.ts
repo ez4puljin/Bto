@@ -27,7 +27,6 @@ import {
   ReservationService,
   StockPostingService,
   StockQueryService,
-  type SystemAdjustmentLine,
 } from '../../inventory';
 import { CustomersService } from '../../partners';
 import {
@@ -585,68 +584,15 @@ export class SalesPicksService {
       movements.push(...pickLegs(order.id, line, base.id, entry.qty, bin.id, staging));
     }
     // Owner 2026-12-08 («Ингэж болдог байх ёстой»): a keeper's count goes through even when the
-    // shelf shows less. What the shelf lacks is adjusted in first as a SURPLUS (the goods were
-    // there, the books did not know), as a till's shortfall is (ADR-0063 #5), so stock never goes
-    // below zero and the pick posts in full.
-    const picked = new Map<number, Map<number, Decimal>>();
-    for (const movement of movements) {
-      if (movement.movementType !== 'PICK_OUT') continue;
-      const ofBin = picked.get(movement.binId) ?? new Map<number, Decimal>();
-      ofBin.set(
-        movement.productId,
-        (ofBin.get(movement.productId) ?? new Decimal(0)).plus(movement.qtyBase.negated()),
-      );
-      picked.set(movement.binId, ofBin);
-    }
-    const shortages: { binId: number; productId: number; qtyBase: Decimal }[] = [];
-    if (picked.size > 0) {
-      const productIds = [...new Set([...picked.values()].flatMap((ofBin) => [...ofBin.keys()]))];
-      const binOrder = [...picked.keys()].sort((a, b) => a - b);
-      // The posting's own lock order: missing rows, warehouse balances, then bins (§5.3).
-      for (const binId of binOrder) {
-        await this.posting.ensureBalanceRows(tx, warehouseId, binId, [
-          ...(picked.get(binId)?.keys() ?? []),
-        ]);
-      }
-      await this.stock.lockWarehouseBalances(
-        tx,
-        warehouseId,
-        [...productIds].sort((a, b) => a - b),
-      );
-      for (const binId of binOrder) {
-        const ofBin = picked.get(binId) ?? new Map<number, Decimal>();
-        const onHand = await this.stock.lockOnHandInBin(tx, binId, [...ofBin.keys()]);
-        for (const [productId, qty] of ofBin) {
-          const short = qty.minus(onHand.get(productId) ?? 0);
-          if (short.gt(0)) shortages.push({ binId, productId, qtyBase: short });
-        }
-      }
-    }
-    await this.fillShortages(tx, ctx, order, warehouseId, shortages, products);
+    // shelf shows less. Since ADR-0341 (owner 2026-12-11) nothing is adjusted in for it: the shelf
+    // and the warehouse go below zero, and the goods that arrive later fill the hole.
     await this.posting.post(tx, ctx, {
       docs: [{ docType: 'SO', docId: order.id, external: true }],
       movements,
       reservationConsume: { docType: 'SO', docLineIds: lines.map((line) => line.id) },
     });
     // Picked above the ordered quantity: the extra comes from free stock, never from another
-    // order's reservation (owner 2026-12-07). Where the warehouse's free stock fell below zero,
-    // that much is adjusted in too, onto the shelf it was picked from (owner 2026-12-08).
-    const over = input.flatMap((entry) => {
-      const line = byLine.get(entry.lineId);
-      return line && entry.qty.gt(line.qtyBase) ? [{ productId: line.productId, entry }] : [];
-    });
-    if (over.length > 0) {
-      const free = await this.stock.freeInTx(tx, warehouseId, [
-        ...new Set(over.map((item) => item.productId)),
-      ]);
-      const more: { binId: number; productId: number; qtyBase: Decimal }[] = [];
-      for (const [productId, left] of free) {
-        const binId = over.find((item) => item.productId === productId)?.entry.binId ?? 0;
-        if (left.isNegative() && binId > 0)
-          more.push({ binId, productId, qtyBase: left.negated() });
-      }
-      await this.fillShortages(tx, ctx, order, warehouseId, more, products);
-    }
+    // order's reservation (owner 2026-12-07); free stock may fall below zero (ADR-0341).
     for (const entry of input) {
       await tx
         .update(salesOrderLines)
@@ -748,36 +694,6 @@ export class SalesPicksService {
       totalBefore: order.total,
       totalAfter: order.total,
       actorId: actorUserId(actor),
-    });
-  }
-
-  /** A SURPLUS adjustment of what the shelves lacked for an order's pick (owner 2026-12-08). */
-  private async fillShortages(
-    tx: Tx,
-    actor: AuthContext,
-    order: OrderRow,
-    warehouseId: number,
-    shortages: readonly { binId: number; productId: number; qtyBase: Decimal }[],
-    products: ReadonlyMap<number, { baseUnit: { id: number } | null }>,
-  ): Promise<void> {
-    if (shortages.length === 0) return;
-    const lines: SystemAdjustmentLine[] = shortages.map((short) => {
-      const base = products.get(short.productId)?.baseUnit;
-      if (!base) throw notFound('product', short.productId);
-      return {
-        productId: short.productId,
-        productUnitId: base.id,
-        enteredQty: short.qtyBase,
-        factorSnapshot: new Decimal(1),
-        binId: short.binId,
-        unitCost: null,
-      };
-    });
-    await this.adjustments.postSystemInTx(tx, actor, {
-      warehouseId,
-      reason: 'SURPLUS',
-      note: `SO ${order.number ?? order.id}`,
-      lines,
     });
   }
 

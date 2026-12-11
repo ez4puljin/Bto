@@ -155,7 +155,7 @@ describe('inventory schema constraints', () => {
     ).toBe(CHECK);
   });
 
-  it('keeps one balance row per key with a NULL lot and never lets a balance go negative', async () => {
+  it('keeps one balance row per key with a NULL lot and never lets a reservation go negative', async () => {
     const shelf = await bin(wh1, 'C-01-01');
     for (let i = 0; i < 2; i += 1) {
       await app.query(
@@ -173,17 +173,18 @@ describe('inventory schema constraints', () => {
       `SELECT (SELECT count(*) FROM warehouse_stock) + (SELECT count(*) FROM bin_stock) AS count`,
     );
     expect(rows[0]?.count).toBe('2');
-    expect(
-      await sqlStateOf(app.query(`UPDATE bin_stock SET on_hand = -1 WHERE bin_id = $1`, [shelf])),
-    ).toBe(CHECK);
+    // ADR-0341: a balance may go below zero; a reservation may not.
+    await app.query(`UPDATE bin_stock SET on_hand = -1 WHERE bin_id = $1`, [shelf]);
+    await app.query(
+      `UPDATE warehouse_stock SET on_hand = -1, sellable_on_hand = -1 WHERE warehouse_id = $1`,
+      [wh1],
+    );
     expect(
       await sqlStateOf(
-        app.query(
-          `UPDATE warehouse_stock SET on_hand = 5, sellable_on_hand = 6 WHERE warehouse_id = $1`,
-          [wh1],
-        ),
+        app.query(`UPDATE warehouse_stock SET reserved = -1 WHERE warehouse_id = $1`, [wh1]),
       ),
     ).toBe(CHECK);
+    await app.query(`UPDATE bin_stock SET on_hand = 0 WHERE bin_id = $1`, [shelf]);
     // A shortage may leave more reserved than sellable (D2).
     await app.query(
       `UPDATE warehouse_stock SET on_hand = 5, sellable_on_hand = 2, reserved = 4 WHERE warehouse_id = $1`,

@@ -1289,6 +1289,13 @@
       "when": 1796978812618,
       "tag": "0192_ebarimt_print_secrets",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1796980335582,
+      "tag": "0193_negative_stock",
+      "breakpoints": true
     }
   ]
 }

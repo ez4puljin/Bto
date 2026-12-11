@@ -386,6 +386,8 @@ export class StockPostingService implements OnModuleInit {
     const movements = [...input.movements];
     // The ledger rows written, with their ids: the books value each document from them (F4).
     const written: { row: typeof stockLedger.$inferInsert; id: number }[] = [];
+    // ADR-0341: per booked document, what filling negative balances moved the cost of sales by.
+    const costChanges = new Map<string, Decimal>();
     // 1b. The reservations to consume, read without a lock: only the document's own writers touch
     //     them, and every one of them holds the document's header row (ADR-0056 #6).
     const consume = input.reservationConsume;
@@ -409,7 +411,7 @@ export class StockPostingService implements OnModuleInit {
         }
       }
 
-      // 3. Missing cache rows, only where stock arrives, in key order.
+      // 3. Missing cache rows, in key order.
       await this.ensureCacheRows(tx, movements);
 
       // 4. Lock balances: warehouse rows, then bin rows, each in key order.
@@ -427,30 +429,13 @@ export class StockPostingService implements OnModuleInit {
         ? await this.consumeReservations(tx, consume, movements, warehouseRows)
         : new Map<string, Decimal>();
 
-      // 5. New quantities; nothing may go below zero.
+      // 5. New quantities. A balance may go below zero (owner 2026-12-11, ADR-0341): a sale, a pick or
+      //    a transfer of what the books do not hold posts in full and leaves the shelf negative;
+      //    nothing is adjusted in to cover it. The stock that arrives later fills the hole first.
       const binDelta = new Map<string, Decimal>();
       for (const movement of movements) {
         const key = bsKey(movement.warehouseId, movement.binId, movement.productId, movement.lotId);
         binDelta.set(key, (binDelta.get(key) ?? ZERO).plus(movement.qtyBase));
-      }
-      for (const [key, delta] of binDelta) {
-        const row = binRows.get(key);
-        const available = row?.onHand ?? ZERO;
-        if (available.plus(delta).isNegative()) {
-          const [warehouseId, binId, productId] = key.split(':').map(toId);
-          const bin = binStates.get(binId ?? 0);
-          throw new AppError(
-            'STOCK_INSUFFICIENT',
-            `bin ${bin?.code ?? binId} holds ${available.toFixed()}`,
-            {
-              binCode: bin?.code ?? null,
-              warehouseId: warehouseId ?? null,
-              productId: productId ?? null,
-              available: available.toFixed(),
-              requested: delta.negated().toFixed(),
-            },
-          );
-        }
       }
 
       // 6. Costs, movement by movement (outbound legs first within a line), first in first out
@@ -547,6 +532,28 @@ export class StockPostingService implements OnModuleInit {
             let need = movement.qtyBase;
             const pieces =
               movement.unitCost === undefined ? (outboundPieces.get(lineKey) ?? []) : [];
+            // ADR-0341: a negative balance is a hole of goods already gone at the average; what
+            // arrives fills it first and lays no layer for that part. The cost the hole left at and
+            // the cost it is filled at differ: the difference goes against the cost of sales.
+            if (balance.onHand.isNegative()) {
+              const hole = Decimal.min(need, balance.onHand.negated());
+              let left = hole;
+              let filled = ZERO;
+              while (left.gt(0) && pieces.length > 0) {
+                const piece = pieces[0];
+                if (!piece) break;
+                const taken = Decimal.min(left, piece.qty);
+                filled = filled.plus(taken.times(piece.unitCost));
+                left = left.minus(taken);
+                if (taken.equals(piece.qty)) pieces.shift();
+                else piece.qty = piece.qty.minus(taken);
+              }
+              filled = filled.plus(left.times(unitCost));
+              need = need.minus(hole);
+              const docKey = bookDocKey(movement.docType, movement.docId, movement.movementType);
+              const change = valueOf(hole, balance.avg).minus(filled.toDecimalPlaces(2));
+              costChanges.set(docKey, (costChanges.get(docKey) ?? ZERO).plus(change));
+            }
             while (need.gt(0) && pieces.length > 0) {
               const piece = pieces[0];
               if (!piece) break;
@@ -673,7 +680,7 @@ export class StockPostingService implements OnModuleInit {
     }
     // 10. The books (F4, ADR-0097): each document's stock value, in this transaction.
     if (this.books && written.length > 0) {
-      for (const facts of await this.bookFacts(tx, written, numbers, effectiveDate)) {
+      for (const facts of await this.bookFacts(tx, written, numbers, effectiveDate, costChanges)) {
         await this.books.stockPostedInTx(tx, actor, facts);
       }
     }
@@ -744,17 +751,17 @@ export class StockPostingService implements OnModuleInit {
     written: readonly { row: typeof stockLedger.$inferInsert; id: number }[],
     numbers: ReadonlyMap<number, string>,
     effectiveDate: string,
+    costChanges: ReadonlyMap<string, Decimal> = new Map(),
   ): Promise<StockPostedFacts[]> {
     // A correction's reversal rows (ADR-0117 #5) are the corrected issue's type and party, booked
     // as a document of their own beside the new content.
     const byDoc = new Map<string, { row: typeof stockLedger.$inferInsert; id: number }[]>();
     for (const entry of written) {
-      const reversal = entry.row.movementType === 'GOODS_ISSUE_REVERSAL' ? ':R' : '';
-      const key = `${entry.row.docType}:${entry.row.docId}${reversal}`;
+      const key = bookDocKey(entry.row.docType, entry.row.docId, entry.row.movementType);
       byDoc.set(key, [...(byDoc.get(key) ?? []), entry]);
     }
     const facts: StockPostedFacts[] = [];
-    for (const entries of byDoc.values()) {
+    for (const [docKey, entries] of byDoc) {
       const first = entries[0];
       if (!first) continue;
       const docType = first.row.docType;
@@ -824,6 +831,9 @@ export class StockPostingService implements OnModuleInit {
         const line = sums.get(`${kind}:`);
         sums.set(`${kind}:`, { kind, value: (line?.value ?? ZERO).plus(neutral) });
       }
+      const costChange = costChanges.get(docKey) ?? ZERO;
+      if (!costChange.isZero())
+        sums.set('COST_CHANGE:', { kind: 'COST_CHANGE', value: costChange });
       const lines = [...sums.values()].filter((line) => !line.value.isZero());
       if (lines.length === 0) continue;
       facts.push({
@@ -1175,7 +1185,8 @@ export class StockPostingService implements OnModuleInit {
           discountAmount: result.discountAmount,
           valueBefore: result.valueBefore,
           valueDelta: result.valueDelta,
-          onHandAt: balance?.onHand ?? ZERO,
+          // A negative balance (ADR-0341) holds none of the line.
+          onHandAt: Decimal.max(balance?.onHand ?? ZERO, ZERO),
           absorbed: result.absorbed,
           variance: result.variance,
           avgBefore: result.avgBefore,
@@ -1965,15 +1976,16 @@ export class StockPostingService implements OnModuleInit {
       layers AS (
         SELECT warehouse_id, product_id, lot_id, sum(qty_left) AS qty
           FROM stock_cost_layers WHERE qty_left > 0 GROUP BY warehouse_id, product_id, lot_id),
-      -- ADR-0268: the open cost layers hold exactly what the ledger says is on hand.
+      -- ADR-0268: the open cost layers hold exactly what the ledger says is on hand; a negative
+      -- balance (ADR-0341) holds no layer.
       layer_diff AS (
         SELECT 'LAYERS' AS level, coalesce(k.warehouse_id, c.warehouse_id) AS warehouse_id, NULL::bigint AS bin_id,
                coalesce(k.product_id, c.product_id) AS product_id, coalesce(k.lot_id, c.lot_id) AS lot_id,
-               coalesce(k.qty, 0) AS ledger, coalesce(c.qty, 0) AS cache
+               greatest(coalesce(k.qty, 0), 0) AS ledger, coalesce(c.qty, 0) AS cache
           FROM wh_ledger k
           FULL JOIN layers c ON c.warehouse_id = k.warehouse_id AND c.product_id = k.product_id
                             AND coalesce(c.lot_id, 0) = coalesce(k.lot_id, 0)
-         WHERE coalesce(k.qty, 0) <> coalesce(c.qty, 0))
+         WHERE greatest(coalesce(k.qty, 0), 0) <> coalesce(c.qty, 0))
       SELECT level, warehouse_id::text, bin_id::text, product_id::text, lot_id::text, ledger::text, cache::text
         FROM (SELECT * FROM bin_diff UNION ALL SELECT * FROM wh_diff UNION ALL SELECT * FROM sellable_diff
               UNION ALL SELECT * FROM reserved_diff UNION ALL SELECT * FROM layer_diff) d
@@ -2397,9 +2409,10 @@ export class StockPostingService implements OnModuleInit {
   }
 
   private async ensureCacheRows(tx: Tx, movements: readonly Movement[]): Promise<void> {
+    // Every leg since ADR-0341: an outbound leg may take a balance below zero, so its rows must exist.
     await this.insertCacheRows(
       tx,
-      movements.filter((movement) => movement.qtyBase.gt(0)),
+      movements.filter((movement) => !movement.qtyBase.isZero()),
     );
   }
 
@@ -2637,6 +2650,14 @@ interface LayerState extends CostLayer {
 }
 
 /** What one outbound leg took from one layer: its inbound pair lays it down again. */
+/**
+ * The books' document of a ledger row: a goods issue's reversal rows are booked as a document of
+ * their own (ADR-0117 #5).
+ */
+function bookDocKey(docType: string, docId: number, movementType: string): string {
+  return `${docType}:${docId}${movementType === 'GOODS_ISSUE_REVERSAL' ? ':R' : ''}`;
+}
+
 interface Piece {
   receivedAt: Date;
   seq: number;

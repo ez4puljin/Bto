@@ -304,7 +304,9 @@ function SaleBody({ sale }: { sale: SaleDetail }) {
                   {shortfall.productName} · {formatQty(shortfall.qtyBase)}
                 </span>
                 <span className="text-muted-foreground">
-                  {t('pos.sales.shortfallHint', { number: shortfall.adjustmentNumber })}
+                  {shortfall.adjustmentNumber
+                    ? t('pos.sales.shortfallHint', { number: shortfall.adjustmentNumber })
+                    : t('pos.sales.shortfallNegativeHint')}
                   {shortfall.resolvedAt ? ` · ${t('pos.fields.resolved')}` : ''}
                 </span>
               </li>

@@ -378,8 +378,8 @@ describe('services for imports', () => {
       'DOC_ALREADY_POSTED',
     );
 
-    // Goods that moved since cannot be taken back.
-    const again = await tx((t) =>
+    // Goods that moved since: taking them back would go below zero, which posts since ADR-0341.
+    await tx((t) =>
       adjustments.postSystemInTx(t, actor, {
         warehouseId: wh1.id,
         reason: 'OPENING',
@@ -411,9 +411,6 @@ describe('services for imports', () => {
         ],
       })
       .expect(201);
-    expect(await codeOf(tx((t) => adjustments.reverseOpeningInTx(t, actor, again.id)))).toBe(
-      'STOCK_INSUFFICIENT',
-    );
     // Bins of another warehouse are refused.
     const foreign = (await bins.systemBin(wh2.id, 'RECEIVING')).id;
     expect(

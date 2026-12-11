@@ -2,7 +2,7 @@ import type { SegmentCondition } from '@tugeel/shared/segments';
 import { Inject, Injectable } from '@nestjs/common';
 import { COST_SCALE, valueOf } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
-import { and, desc, eq, gt, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, ne, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { idIn } from '../../../common/db/days';
 import { OrgService } from '../../identity';
@@ -233,7 +233,8 @@ export class StockQueryService {
       })
       .from(binStock)
       .innerJoin(bins, eq(bins.id, binStock.binId))
-      .where(and(eq(binStock.productId, productId), gt(binStock.onHand, ZERO)))
+      // A negative shelf is shown too (ADR-0341).
+      .where(and(eq(binStock.productId, productId), ne(binStock.onHand, ZERO)))
       .orderBy(binStock.warehouseId, bins.code, binStock.lotId);
     return { ...withTotals(product, balances), bins: rows };
   }
@@ -327,7 +328,7 @@ export class StockQueryService {
     const rows = await this.db
       .select({ productId: binStock.productId, lotId: binStock.lotId, onHand: binStock.onHand })
       .from(binStock)
-      .where(and(eq(binStock.binId, binId), gt(binStock.onHand, ZERO)));
+      .where(and(eq(binStock.binId, binId), ne(binStock.onHand, ZERO)));
     const products = new Map(
       (await this.catalog.getMany([...new Set(rows.map((row) => row.productId))])).map(
         (product) => [product.id, product],
@@ -606,9 +607,9 @@ export class StockQueryService {
 
   // -------------------------------------------------------------------------------------------
 
-  /** The products with stock on hand in one warehouse, or in any, ascending. */
+  /** The products with stock on hand (or below zero, ADR-0341) in one warehouse, or in any. */
   private async idsHolding(warehouseId: number | undefined): Promise<number[]> {
-    const filters: SQL[] = [gt(warehouseStock.onHand, ZERO)];
+    const filters: SQL[] = [ne(warehouseStock.onHand, ZERO)];
     if (warehouseId) filters.push(eq(warehouseStock.warehouseId, warehouseId));
     const rows = await this.db
       .selectDistinct({ productId: warehouseStock.productId })
@@ -618,12 +619,12 @@ export class StockQueryService {
     return rows.map((row) => row.productId);
   }
 
-  /** Products holding stock (in one warehouse or any), paged by product id. */
+  /** Products holding stock or below zero (ADR-0341), in one warehouse or any, by product id. */
   private async inStock(
     query: StockQuery,
     limit: number,
   ): Promise<{ data: ProductStock[]; nextCursor: string | null }> {
-    const filters: SQL[] = [gt(warehouseStock.onHand, ZERO)];
+    const filters: SQL[] = [ne(warehouseStock.onHand, ZERO)];
     if (query.warehouseId) filters.push(eq(warehouseStock.warehouseId, query.warehouseId));
     const after = decodeCursor(query.cursor);
     if (typeof after?.productId === 'number') {

@@ -15,7 +15,6 @@ import {
   ProductLocationsService,
   StockPostingService,
   StockQueryService,
-  type SystemAdjustmentLine,
   type TransferDetail,
   TransfersService,
 } from '../../inventory';
@@ -283,7 +282,6 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
             qty: change.before.minus(change.after),
             binId: floor.id,
           }));
-          await this.fill(tx, ctx, detail.destWarehouseId, lines, baseOf, original.number);
           returned = await this.transfers.pushInTx(tx, ctx, {
             sourceWarehouseId: detail.destWarehouseId,
             destWarehouseId: original.sourceWarehouseId,
@@ -294,7 +292,6 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
               binId: line.binId,
             })),
           });
-          await this.fillFree(tx, ctx, detail.destWarehouseId, lines, baseOf, original.number);
         }
 
         let extra: TransferDetail | null = null;
@@ -321,7 +318,6 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
               fixed.get(change.productId) ??
               receiving.id,
           }));
-          await this.fill(tx, ctx, original.sourceWarehouseId, lines, baseOf, original.number);
           extra = await this.transfers.pushInTx(tx, ctx, {
             sourceWarehouseId: original.sourceWarehouseId,
             destWarehouseId: detail.destWarehouseId,
@@ -332,7 +328,6 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
               binId: line.binId,
             })),
           });
-          await this.fillFree(tx, ctx, original.sourceWarehouseId, lines, baseOf, original.number);
         }
 
         const [correction] = await tx
@@ -544,95 +539,5 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
           qtyAfter: line.qtyAfter,
         })),
     }));
-  }
-
-  /**
-   * What the bins lack for these lines is adjusted in as a SURPLUS before the push, under the
-   * posting's own lock order: missing rows, warehouse balances, then bins (architecture §5.3).
-   */
-  private async fill(
-    tx: Tx,
-    ctx: AuthContext,
-    warehouseId: number,
-    lines: readonly { productId: number; qty: Decimal; binId: number }[],
-    baseOf: (productId: number) => number,
-    reference: string,
-  ): Promise<void> {
-    const binIds = [...new Set(lines.map((line) => line.binId))].sort((a, b) => a - b);
-    for (const binId of binIds) {
-      await this.posting.ensureBalanceRows(
-        tx,
-        warehouseId,
-        binId,
-        lines.filter((line) => line.binId === binId).map((line) => line.productId),
-      );
-    }
-    await this.stock.lockWarehouseBalances(
-      tx,
-      warehouseId,
-      [...new Set(lines.map((line) => line.productId))].sort((a, b) => a - b),
-    );
-    const shortages: { productId: number; qty: Decimal; binId: number }[] = [];
-    for (const binId of binIds) {
-      const own = lines.filter((line) => line.binId === binId);
-      const onHand = await this.stock.lockOnHandInBin(
-        tx,
-        binId,
-        own.map((line) => line.productId),
-      );
-      for (const line of own) {
-        const short = line.qty.minus(onHand.get(line.productId) ?? ZERO);
-        if (short.gt(0)) shortages.push({ productId: line.productId, qty: short, binId });
-      }
-    }
-    await this.surplus(tx, ctx, warehouseId, shortages, baseOf, reference);
-  }
-
-  /** Where the push left the warehouse's free stock below zero, that much is adjusted in too. */
-  private async fillFree(
-    tx: Tx,
-    ctx: AuthContext,
-    warehouseId: number,
-    lines: readonly { productId: number; qty: Decimal; binId: number }[],
-    baseOf: (productId: number) => number,
-    reference: string,
-  ): Promise<void> {
-    const free = await this.stock.freeInTx(
-      tx,
-      warehouseId,
-      lines.map((line) => line.productId),
-    );
-    const shortages = lines.flatMap((line) => {
-      const left = free.get(line.productId) ?? ZERO;
-      return left.isNegative()
-        ? [{ productId: line.productId, qty: left.negated(), binId: line.binId }]
-        : [];
-    });
-    await this.surplus(tx, ctx, warehouseId, shortages, baseOf, reference);
-  }
-
-  private async surplus(
-    tx: Tx,
-    ctx: AuthContext,
-    warehouseId: number,
-    shortages: readonly { productId: number; qty: Decimal; binId: number }[],
-    baseOf: (productId: number) => number,
-    reference: string,
-  ): Promise<void> {
-    if (shortages.length === 0) return;
-    const lines: SystemAdjustmentLine[] = shortages.map((short) => ({
-      productId: short.productId,
-      productUnitId: baseOf(short.productId),
-      enteredQty: short.qty,
-      factorSnapshot: new Decimal(1),
-      binId: short.binId,
-      unitCost: null,
-    }));
-    await this.adjustments.postSystemInTx(tx, ctx, {
-      warehouseId,
-      reason: 'SURPLUS',
-      note: `TR ${reference}`,
-      lines,
-    });
   }
 }

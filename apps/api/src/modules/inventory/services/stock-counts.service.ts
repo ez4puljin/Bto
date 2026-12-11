@@ -2210,7 +2210,7 @@ export class StockCountsService implements OnModuleInit {
           and(
             eq(binStock.warehouseId, warehouseId),
             inArray(binStock.productId, part),
-            sql`${binStock.onHand} > 0`,
+            sql`${binStock.onHand} <> 0`,
             isNull(bins.archivedAt),
           ),
         );
