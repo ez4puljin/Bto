@@ -25234,6 +25234,7 @@ export interface components {
             discountTotal: string | null;
             lineCount: number;
             createdByName: string | null;
+            note: string | null;
             /**
              * @description ADR-0330: the system made it by itself (HALL_MIN: a hall at its minimums)
              * @enum {string|null}

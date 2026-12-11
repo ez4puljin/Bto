@@ -394,6 +394,7 @@ export class SalesOrderCardDto {
   discountTotal: string | null;
   @ApiProperty() lineCount: number;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({
     enum: AUTO_ORDER_REASONS,
     nullable: true,
