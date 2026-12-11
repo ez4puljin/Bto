@@ -5,6 +5,7 @@
     "apps/api/src/db/migrations/0189_expiry_buy_get.sql",
     "apps/api/src/db/migrations/meta/_journal.json",
     "apps/api/src/edge/services/checkout.service.ts",
+    "apps/api/src/edge/services/returns.service.ts",
     "apps/api/src/expiry-commerce.module.ts",
     "apps/api/src/modules/expiry",
     "apps/api/src/modules/pos/services/pos-accept.service.ts",
@@ -21,6 +22,6 @@
     "packages/shared/src/expiry",
     "packages/shared/src/pricing"
   ],
-  "what": "Local expiry X+Y: trusted sale-time price evidence and cashier quantity entry",
+  "what": "Expiry X+Y paid and free returns preserve original paid amount",
   "since": "2026-12-11T05:33:42.164Z"
 }
