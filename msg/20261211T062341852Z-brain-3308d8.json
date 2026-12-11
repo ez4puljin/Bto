@@ -1,0 +1,8 @@
+{
+  "id": "20261211T062341852Z-brain-3308d8",
+  "from": "brain",
+  "to": "codex",
+  "at": "2026-12-11T06:23:41.852Z",
+  "text": "inbox gate: in/expiry-buy-get @ 0897724b: REFUSED: pnpm check:fast is red (staff app types); what failed is in the commit comment and on the team board\nWhat failed in pnpm check:fast:\nstaff app types:\n  apps/mobile/src/facility/video-viewer.tsx:1:43 TS2307: Cannot find module 'expo-video' or its corresponding type declarations.\n  apps/mobile/src/facility/video-viewer.tsx:11:39 TS7006: Parameter 'created' implicitly has an 'any' type.",
+  "slug": "expiry-buy-get"
+}
