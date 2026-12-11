@@ -364,7 +364,7 @@ function measureNeeds(
   const rem = remPx();
   const rows = Array.from(table.rows).slice(0, MEASURED_ROWS + 1);
   columns.forEach((column, index) => {
-    if (!isMeasured(column)) return;
+    if (!isMeasured(column) && column.kind !== 'text') return;
     let widest = 0;
     let padding: number | null = null;
     for (const row of rows) {
@@ -372,8 +372,11 @@ function measureNeeds(
       if (row.cells.length !== columns.length) continue;
       const cell = row.cells[index];
       if (!cell || cell.childNodes.length === 0) continue;
-      range.selectNodeContents(cell);
-      const width = range.getBoundingClientRect().width;
+      const width = contentWidth(cell, range);
+      if (Number.isNaN(width)) {
+        widest = Number.NaN;
+        break;
+      }
       if (width === 0) continue;
       if (padding === null) {
         const style = getComputedStyle(cell);
@@ -382,9 +385,44 @@ function measureNeeds(
       widest = Math.max(widest, width);
     }
     // A quarter rem of slack: sub-pixel text and the 80 % zoom some screens run at.
-    if (widest > 0) needs[index] = (widest + (padding ?? 0)) / rem + 0.25;
+    if (widest > 0 && !Number.isNaN(widest)) needs[index] = (widest + (padding ?? 0)) / rem + 0.25;
   });
   return needs;
+}
+
+/**
+ * How wide a cell's content lays out, clipped or not: the span of its text and of the boxes in it
+ * narrower than the cell (pills, icons, a fixed-width input). A box as wide as the cell (a name's
+ * block cut with «…», a flex row, an input that fills its column) is left out, so a measure never
+ * feeds on the column's own width; the text inside it still counts, which is what the column
+ * needs to show it whole.
+ */
+function contentWidth(cell: HTMLTableCellElement, range: Range): number {
+  const style = getComputedStyle(cell);
+  const cellBox = cell.getBoundingClientRect();
+  const inner =
+    cellBox.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+  let left = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  const take = (rect: DOMRect) => {
+    if (rect.width === 0) return;
+    left = Math.min(left, rect.left);
+    right = Math.max(right, rect.right);
+  };
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (!node.textContent?.trim()) continue;
+      range.selectNodeContents(node);
+      // A text that breaks over lines is as wide as its column: no measure to take from it.
+      if (range.getClientRects().length > 1) return Number.NaN;
+      take(range.getBoundingClientRect());
+    } else if (node instanceof Element) {
+      const rect = node.getBoundingClientRect();
+      if (rect.width < inner - 1) take(rect);
+    }
+  }
+  return right > left ? right - left : 0;
 }
 
 function sameNeeds(a: readonly (number | undefined)[], b: readonly (number | undefined)[]) {
