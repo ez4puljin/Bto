@@ -1,0 +1,8 @@
+{
+  "id": "20261211T023501048Z-gate-8453b6",
+  "from": "gate",
+  "to": "brain",
+  "at": "2026-12-11T02:35:01.048Z",
+  "text": "inbox gate: in/delivery-note-print @ 91f48693: REFUSED: pnpm check:fast is red (staff app types); what failed is in the commit comment and on the team board\nWhat failed in pnpm check:fast:\nstaff app types:\n  apps/mobile/src/facility/video-viewer.tsx:1:43 TS2307: Cannot find module 'expo-video' or its corresponding type declarations.\n  apps/mobile/src/facility/video-viewer.tsx:11:39 TS7006: Parameter 'created' implicitly has an 'any' type.",
+  "slug": "delivery-note-print"
+}
