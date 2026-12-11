@@ -59,6 +59,9 @@ export interface ExpiryMarkdownView {
   channel: ExpiryChannel;
   contextId: number;
   unitPrice: string;
+  priceMode?: 'FIXED' | 'ORDINARY';
+  buyQty?: string | null;
+  freeQty?: string | null;
   qtyBudget: string;
   qtySold: string;
   qtyAvailable: string;
@@ -178,6 +181,9 @@ export interface ExpirySaleOffer {
   channel: ExpiryChannel;
   contextId: number;
   unitPrice: string;
+  priceMode?: 'FIXED' | 'ORDINARY';
+  buyQty?: string | null;
+  freeQty?: string | null;
   qtyAvailable: string;
   startsAt: string;
   stoppedAt: string | null;
@@ -196,6 +202,10 @@ export interface ExpirySaleInput {
   /** Actual sale amount, inclusive of tax, and actual VAT-exclusive revenue. */
   grossAmount: Decimal;
   revenueAmount: Decimal;
+  /** Trusted unit price frozen by the source sale, never today's price at delayed sync. */
+  baseUnitPrice?: Decimal;
+  edgeNodeId?: number;
+  snapshotVersion?: string | null;
   soldAt: Date;
 }
 export interface ExpiryReturnInput {

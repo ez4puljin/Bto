@@ -12,6 +12,7 @@ import {
 } from './discounts';
 import { type PerBasePrices, perBasePrices, type PriceProfileValues, unitPriceOf } from './profile';
 import { type LocationPriceSettings, tryLocationTerms } from './location';
+import { bonusSplit } from './bonus-quantity';
 
 /**
  * The quote (ADR-0041 #3, ADR-0048 #3–#4), pure: the api fetches the price terms, the profile
@@ -58,6 +59,8 @@ export interface QuoteLineInput {
   qtyBase: Decimal;
   /** Trusted, approved source price per base unit; excluded from every discount and threshold. */
   fixedBaseUnitPrice?: Decimal;
+  /** Only the approved source's own bonus; ordinary programs never stack on it. */
+  fixedBonus?: { n: Decimal; m: Decimal };
 }
 
 export interface QuoteContext {
@@ -317,9 +320,16 @@ export function resolveQuote(lines: readonly QuoteLineInput[], context: QuoteCon
       const base = product?.units.find((one) => one.isBase);
       if (!unit || !base || !price.isFinite() || price.lt(0))
         return { priced: false, problem: 'PRICE_MISSING' };
-      const total = price
+      const subtotal = price
         .times(line.qtyBase)
         .toDecimalPlaces(context.list === 'RETAIL' ? 2 : 0, Decimal.ROUND_HALF_UP);
+      const paid = line.fixedBonus
+        ? bonusSplit(line.qtyBase, line.fixedBonus.n, line.fixedBonus.m).paid
+        : line.qtyBase;
+      const total = price
+        .times(paid)
+        .toDecimalPlaces(context.list === 'RETAIL' ? 2 : 0, Decimal.ROUND_HALF_UP);
+      const discountAmount = subtotal.minus(total);
       return {
         priced: true,
         parts: [
@@ -331,14 +341,14 @@ export function resolveQuote(lines: readonly QuoteLineInput[], context: QuoteCon
             basis: context.list === 'RETAIL' ? 'RETAIL' : 'WAREHOUSE',
             listPrice: price,
             unitPrice: price,
-            subtotal: total,
-            discountAmount: ZERO,
+            subtotal,
+            discountAmount,
             total,
             applied: [],
           },
         ],
-        subtotal: total,
-        discountAmount: ZERO,
+        subtotal,
+        discountAmount,
         total,
       };
     });
@@ -440,6 +450,25 @@ export function resolveQuote(lines: readonly QuoteLineInput[], context: QuoteCon
     };
   });
   return { lines: results, subtotal, discountTotal: subtotal.minus(total), total, orderAmount };
+}
+
+/** One base unit at the configured location/channel price, before unrelated discount programs. */
+export function ordinaryBaseUnitPrice(line: QuoteLineInput, context: QuoteContext): Decimal | null {
+  const base = context.products.get(line.productId)?.units.find((unit) => unit.isBase);
+  if (!base) return null;
+  const result = resolveQuote(
+    [
+      {
+        productId: line.productId,
+        unitId: base.unitId,
+        qty: new Decimal(1),
+        qtyBase: new Decimal(1),
+        ...(line.locationPricing ? { locationPricing: line.locationPricing } : {}),
+      },
+    ],
+    { ...context, programs: [], coupons: [] },
+  );
+  return result.lines[0]?.priced ? result.lines[0].total : null;
 }
 
 const notAlone = (state: PartState) => !state.alone;

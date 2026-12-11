@@ -1,16 +1,22 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { expiryUrgency, type ExpiryUrgency } from '@tugeel/shared/expiry';
 import { daysBetween } from '@tugeel/shared/finance';
-import type { Decimal } from '@tugeel/shared/money';
+import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { CatalogService } from '../../catalog';
 import { OrgService, type RoleBrief, UserNamesService } from '../../identity';
 import { ProductLocationsService } from '../../inventory';
 import { ProductSuppliersService, SuppliersService } from '../../partners';
-import { expiryItemRoles, expiryItems, expiryItemUsers } from '../schema';
+import {
+  expiryItemRoles,
+  expiryItems,
+  expiryItemUsers,
+  expiryMarkdownBalances,
+  expiryMarkdowns,
+} from '../schema';
 
 export type ExpiryItemRow = typeof expiryItems.$inferSelect;
 
@@ -25,6 +31,7 @@ export interface ExpiryItemView {
   qtyFloor: Decimal;
   qtyWarehouse: Decimal;
   qtyTotal: Decimal;
+  qtyRemaining: Decimal;
   status: ExpiryItemRow['status'];
   liability: {
     type: ExpiryItemRow['liabilityType'];
@@ -78,6 +85,25 @@ export class ExpiryViewService {
     const home = await this.locations.homeOf(productIds, executor);
     const warehouseNames = await this.org.warehouseNames([...new Set(home.values())], executor);
 
+    // Balances already subtract accepted returns. Include stopped/replaced labels: stopping an
+    // offer does not undo its sales. The original observed counts stay intact (ADR-0245 #8).
+    const sold = new Map(
+      (
+        await executor
+          .select({
+            itemId: expiryMarkdowns.itemId,
+            qty: sql<string>`coalesce(sum(${expiryMarkdownBalances.qtySold}), 0)::text`,
+          })
+          .from(expiryMarkdowns)
+          .innerJoin(
+            expiryMarkdownBalances,
+            eq(expiryMarkdownBalances.markdownId, expiryMarkdowns.id),
+          )
+          .where(inArray(expiryMarkdowns.itemId, itemIds))
+          .groupBy(expiryMarkdowns.itemId)
+      ).map((row) => [row.itemId, row.qty]),
+    );
+
     const liableRoles = await executor
       .select()
       .from(expiryItemRoles)
@@ -128,6 +154,10 @@ export class ExpiryViewService {
         qtyFloor: row.qtyFloor,
         qtyWarehouse: row.qtyWarehouse,
         qtyTotal: row.qtyFloor.plus(row.qtyWarehouse),
+        qtyRemaining: Decimal.max(
+          0,
+          row.qtyFloor.plus(row.qtyWarehouse).minus(sold.get(row.id) ?? 0),
+        ),
         status: row.status,
         liability: {
           type: row.liabilityType,

@@ -101,6 +101,7 @@ export class ExpiryCommerceContexts implements ExpirySaleContexts, FixedSourcePr
         await this.prices.quote(
           {
             list: context.channel,
+            ordinaryOnly: true,
             warehouseId: context.warehouseId,
             date: today,
             pipelineId: context.channel === 'WHOLESALE' ? context.contextId : null,
@@ -125,7 +126,7 @@ export class ExpiryCommerceContexts implements ExpirySaleContexts, FixedSourcePr
   async resolve(
     executor: Db | Tx,
     input: Parameters<FixedSourcePrices['resolve']>[1],
-  ): Promise<Decimal> {
+  ): ReturnType<FixedSourcePrices['resolve']> {
     const contextId = input.list === 'RETAIL' ? input.tillId : input.pipelineId;
     if (contextId === null)
       throw invalid(
@@ -150,7 +151,12 @@ export class ExpiryCommerceContexts implements ExpirySaleContexts, FixedSourcePr
       contextId,
       at: new Date(),
     });
-    return new Decimal(offer.unitPrice);
+    return {
+      unitPrice: offer.priceMode === 'ORDINARY' ? null : new Decimal(offer.unitPrice),
+      ...(offer.buyQty && offer.freeQty
+        ? { bonus: { n: new Decimal(offer.buyQty), m: new Decimal(offer.freeQty) } }
+        : {}),
+    };
   }
 }
 
@@ -163,6 +169,12 @@ export class ExpirySalePostingAdapter implements ExpirySalePosting, PosExpiryOff
   ) {}
   lockInTx(tx: Tx): Promise<void> {
     return this.expiry.lockInTx(tx);
+  }
+  rememberPrices(
+    executor: Db | Tx,
+    evidence: Parameters<PosExpiryOffers['rememberPrices']>[1],
+  ): Promise<void> {
+    return this.expiry.rememberPosPrices(executor, evidence);
   }
   async recordSaleInTx(tx: Tx, actor: Actor, input: ExpirySaleInput) {
     if (input.sourceKind !== 'POS') return this.expiry.recordSaleInTx(tx, actor, input);

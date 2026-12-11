@@ -8,6 +8,7 @@ import type {
 } from '@tugeel/shared/expiry';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
+import { EXPIRY_ENTRY_REFRESH } from './entry-refresh';
 
 export interface ExpiryPriceContext {
   warehouseId: number;
@@ -27,7 +28,9 @@ export interface MarkdownInput {
   warehouseId: number;
   channel: ExpiryChannel;
   contextId: number;
-  unitPrice: string;
+  unitPrice?: string;
+  buyQty?: string;
+  freeQty?: string;
   payrollMonth?: string;
 }
 
@@ -44,6 +47,7 @@ export function useExpiryPrices(id: number) {
 export function useExpiryCommerce(id: number, enabled: boolean) {
   const api = useApiClient();
   return useQuery({
+    ...EXPIRY_ENTRY_REFRESH,
     queryKey: ['expiry', 'commerce', id],
     enabled,
     queryFn: async ({ signal }) =>
@@ -124,6 +128,7 @@ export function useExpiryCommerceMutations(itemId: number) {
 export function useExpiryExceptions(enabled: boolean) {
   const api = useApiClient();
   return useInfiniteQuery({
+    ...EXPIRY_ENTRY_REFRESH,
     queryKey: ['expiry', 'commerce-exceptions'],
     enabled,
     initialPageParam: undefined as string | undefined,
@@ -165,6 +170,7 @@ export function useAcknowledgeExpiryException() {
 export function useExpirySalesHistory(id: number, enabled: boolean) {
   const api = useApiClient();
   return useInfiniteQuery({
+    ...EXPIRY_ENTRY_REFRESH,
     queryKey: ['expiry', 'sales-history', id],
     enabled,
     initialPageParam: undefined as string | undefined,

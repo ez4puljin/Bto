@@ -36,10 +36,16 @@ export class ExpiryMarkdownRequestDto {
   @IsInt()
   @IsPositive()
   contextId: number;
-  @ApiProperty({ description: 'Fixed gross price for one base unit, including tax' })
+  @ApiPropertyOptional({
+    description:
+      'Fixed gross price per paid base unit; omitted uses current ordinary context price',
+  })
+  @IsOptional()
   @IsString()
   @Matches(/^(?=.*[1-9])\d{1,10}(\.\d{1,2})?$/)
-  unitPrice: string;
+  unitPrice?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^[1-9]\d{0,8}$/) buyQty?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^[1-9]\d{0,8}$/) freeQty?: string;
   @ApiPropertyOptional({ description: 'Explicit payroll month for future sold losses' })
   @IsOptional()
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
@@ -100,6 +106,9 @@ export class ExpirySaleOfferDto {
   @ApiProperty({ enum: EXPIRY_CHANNELS, enumName: 'ExpiryChannel' }) channel: ExpiryChannel;
   @ApiProperty() contextId: number;
   @ApiProperty() unitPrice: string;
+  @ApiProperty({ enum: ['FIXED', 'ORDINARY'] }) priceMode: 'FIXED' | 'ORDINARY';
+  @ApiProperty({ type: String, nullable: true }) buyQty: string | null;
+  @ApiProperty({ type: String, nullable: true }) freeQty: string | null;
   @ApiProperty() qtyAvailable: string;
   @ApiProperty({ format: 'date-time' }) startsAt: string;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) stoppedAt: string | null;

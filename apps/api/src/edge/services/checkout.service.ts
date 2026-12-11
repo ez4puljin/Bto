@@ -41,6 +41,7 @@ import {
   type QuoteResult,
   type QuoteProduct,
   applyLocationPricing,
+  ordinaryBaseUnitPrice,
   perBasePrices,
   programServes,
   resolveQuote,
@@ -343,9 +344,15 @@ export class CheckoutService {
     const quotedBonuses = lineBonuses(inputs, result, programs, products);
     const bonuses = result.lines.flatMap((line, index) =>
       line.priced
-        ? line.parts.map(() =>
-            receiptBonus(line.parts.length === 1 ? (quotedBonuses[index] ?? null) : null),
-          )
+        ? line.parts.map((part) => {
+            const bonus = line.parts.length === 1 ? (quotedBonuses[index] ?? null) : null;
+            if (!bonus || !inputs[index]?.fixedBonus) return receiptBonus(bonus);
+            return receiptBonus({
+              ...bonus,
+              freeQty: bonus.freeQtyBase,
+              paidQty: part.qtyBase.minus(bonus.freeQtyBase),
+            });
+          })
         : [],
     );
     const promotionTotal = bonuses.reduce(
@@ -627,6 +634,7 @@ export class CheckoutService {
       throw new AppError('VALIDATION_FAILED', `a cart has 1 to ${POS_LIMITS.maxLines} lines`);
     }
     const sourceQty = new Map<string, Decimal>();
+    const products = this.locationProducts(loaded, tillCode);
     const inputs = lines.map((line): QuoteLineInput => {
       const found = loaded.units.get(line.productUnitId);
       if (!found) throw notFound('product_unit', line.productUnitId);
@@ -645,13 +653,22 @@ export class CheckoutService {
           offer.barcode,
           (sourceQty.get(offer.barcode) ?? new Decimal(0)).plus(qtyBase),
         );
-      return {
+      const input: QuoteLineInput = {
         productId: found.product.id,
         unitId: line.productUnitId,
         qty,
         qtyBase,
-        ...(offer ? { fixedBaseUnitPrice: new Decimal(offer.unitPrice) } : {}),
       };
+      if (offer) {
+        input.fixedBaseUnitPrice =
+          offer.priceMode === 'ORDINARY'
+            ? (ordinaryBaseUnitPrice(input, { list: 'RETAIL', products, programs: [] }) ??
+              new Decimal(NaN))
+            : new Decimal(offer.unitPrice);
+        if (offer.buyQty && offer.freeQty)
+          input.fixedBonus = { n: new Decimal(offer.buyQty), m: new Decimal(offer.freeQty) };
+      }
+      return input;
     });
     for (const [barcode, qty] of sourceQty) {
       if (qty.gt(this.expiryOffer(loaded, barcode, tillCode).qtyAvailable))
@@ -663,7 +680,6 @@ export class CheckoutService {
         tillId: tillCode === undefined ? null : (loaded.tills.get(tillCode)?.id ?? null),
       }),
     );
-    const products = this.locationProducts(loaded, tillCode);
     const result = resolveQuote(inputs, {
       list: 'RETAIL',
       products,

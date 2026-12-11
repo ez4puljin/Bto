@@ -40,6 +40,7 @@ type SaleRow = typeof edgeSales.$inferSelect;
 interface Taken {
   qty: Decimal;
   discount: Decimal;
+  total: Decimal;
 }
 
 /**
@@ -178,7 +179,11 @@ export class EdgeReturnsService {
         const sold = sale.doc.lines.find((line) => line.lineNo === input.refundsLineNo);
         if (!sold) throw invalid(`lines[${index}].refundsLineNo`, 'exists', 'a line of the sale');
         const qty = new Decimal(input.qty);
-        const before = taken.get(sold.lineNo) ?? { qty: new Decimal(0), discount: new Decimal(0) };
+        const before = taken.get(sold.lineNo) ?? {
+          qty: new Decimal(0),
+          discount: new Decimal(0),
+          total: new Decimal(0),
+        };
         const left = new Decimal(sold.qty).minus(before.qty);
         if (qty.lte(0) || qty.gt(left)) {
           throw new AppError('POS_RETURN_EXCEEDS', `line ${sold.lineNo}: ${left.toString()} left`, {
@@ -187,10 +192,19 @@ export class EdgeReturnsService {
           });
         }
         // The rest of a line takes the rest of its discount, so the parts add up to the sale.
-        const discount = qty.eq(left)
+        const sharedDiscount = qty.eq(left)
           ? new Decimal(sold.discountAmount).minus(before.discount)
           : roundHalfUp(new Decimal(sold.discountAmount).times(qty).dividedBy(sold.qty), 0);
-        const money = lineMoney(qty, sold.unitPrice, discount);
+        const subtotal = lineMoney(qty, sold.unitPrice).subtotal;
+        const remainingTotal = Decimal.max(new Decimal(sold.total).minus(before.total), 0);
+        // Physical quantity includes bonus units. Rounding a partial discount must never
+        // refund more than was paid; the final whole-unit part takes the unrefunded money.
+        // Fractional quantities still obey the existing rounded subtotal ceiling.
+        const total = qty.eq(left)
+          ? Decimal.min(subtotal, remainingTotal)
+          : Decimal.min(Decimal.max(subtotal.minus(sharedDiscount), 0), remainingTotal);
+        const discount = subtotal.minus(total);
+        const money = { subtotal, total };
         const rate = loaded.vatRates.get(sold.productId) ?? new Decimal(sold.vatRatePct);
         return {
           lineNo: index + 1,
@@ -501,10 +515,12 @@ export class EdgeReturnsService {
         const before = taken.get(line.refundsLineNo) ?? {
           qty: new Decimal(0),
           discount: new Decimal(0),
+          total: new Decimal(0),
         };
         taken.set(line.refundsLineNo, {
           qty: before.qty.plus(line.qty),
           discount: before.discount.plus(line.discountAmount),
+          total: before.total.plus(line.total),
         });
       }
     }

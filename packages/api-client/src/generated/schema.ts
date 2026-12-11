@@ -34138,6 +34138,11 @@ export interface components {
             qtyWarehouse: string;
             /** @example 12 */
             qtyTotal: string;
+            /**
+             * @description Observed total minus linked expiry sales net of accepted returns; read-only
+             * @example 10
+             */
+            qtyRemaining?: string;
             status: components["schemas"]["ExpiryStatus"];
             liability: components["schemas"]["ExpiryLiabilityDto"];
             note: string | null;
@@ -34311,6 +34316,10 @@ export interface components {
             channel: components["schemas"]["ExpiryChannel"];
             contextId: number;
             unitPrice: string;
+            /** @enum {string} */
+            priceMode: "FIXED" | "ORDINARY";
+            buyQty: string | null;
+            freeQty: string | null;
             qtyAvailable: string;
             /** Format: date-time */
             startsAt: string;
@@ -34360,6 +34369,10 @@ export interface components {
             channel: components["schemas"]["ExpiryChannel"];
             contextId: number;
             unitPrice: string;
+            /** @enum {string} */
+            priceMode: "FIXED" | "ORDINARY";
+            buyQty: string | null;
+            freeQty: string | null;
             qtyAvailable: string;
             /** Format: date-time */
             startsAt: string;
@@ -34459,8 +34472,10 @@ export interface components {
             channel: components["schemas"]["ExpiryChannel"];
             /** @description Retail till or wholesale pipeline ID */
             contextId: number;
-            /** @description Fixed gross price for one base unit, including tax */
-            unitPrice: string;
+            /** @description Fixed gross price per paid base unit; omitted uses current ordinary context price */
+            unitPrice?: string;
+            buyQty?: string;
+            freeQty?: string;
             /** @description Explicit payroll month for future sold losses */
             payrollMonth?: string;
         };
