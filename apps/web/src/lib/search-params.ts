@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 
 /**
@@ -18,20 +18,23 @@ export function hrefWithParam(
   return `?${next.toString()}`;
 }
 
-/** Sets or clears one search parameter in place (no new history entry), keeping the others. */
+/**
+ * Sets or clears one search parameter in place (no new history entry), keeping the others. Two
+ * calls in one event both land (a single day sets `from` and `to`): each call starts from the
+ * last one's result, not from the render's parameters, which React Router would hand to both.
+ */
 export function useSetParam(): (key: string, value: string | null | undefined) => void {
-  const [, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const latest = useRef(params);
+  latest.current = params;
   return useCallback(
-    (key, value) =>
-      setParams(
-        (previous) => {
-          const next = new URLSearchParams(previous);
-          if (value) next.set(key, value);
-          else next.delete(key);
-          return next;
-        },
-        { replace: true },
-      ),
+    (key, value) => {
+      const next = new URLSearchParams(latest.current);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      latest.current = next;
+      setParams(next, { replace: true });
+    },
     [setParams],
   );
 }
