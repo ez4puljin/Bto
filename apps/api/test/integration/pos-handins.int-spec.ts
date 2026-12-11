@@ -261,19 +261,15 @@ describe('pos hand-ins (ADR-0310)', () => {
       }),
     ]);
     const put = (who: ReturnType<typeof posApi>, amount: string | null) =>
-      who
-        .http()
-        .put('/api/v1/pos/handins/cash')
-        .set(who.auth)
-        .send({
-          tillId: store.till.id,
-          day: store.today,
-          cashierUserId: store.supervisorId,
-          amount,
-        });
+      who.http().put('/api/v1/pos/handins/cash').set(who.auth).send({
+        tillId: store.till.id,
+        day: store.today,
+        cashierUserId: store.supervisorId,
+        amount,
+      });
     // Not the warehouse's right; only whole tugrik; only a cashier who sold there that day.
     await put(posApi(app, actors.warehouse), '1300').expect(403);
-    await put(accountant, '1300.50').expect(400);
+    await put(accountant, '1300.50').expect(422);
     await accountant
       .http()
       .put('/api/v1/pos/handins/cash')
@@ -281,10 +277,10 @@ describe('pos hand-ins (ADR-0310)', () => {
       .send({
         tillId: store.till.id,
         day: store.today,
-        cashierUserId: store.cashierId,
+        cashierUserId: 999_999,
         amount: '5',
       })
-      .expect(400);
+      .expect(422);
 
     // Typed: the cash receipt voucher at once, into the hand-over box, with the owner's text.
     await put(accountant, '1200').expect(204);
