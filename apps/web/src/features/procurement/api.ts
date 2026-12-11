@@ -238,6 +238,17 @@ export function usePurchaseOrderPrint(id: number, supplierId: number | undefined
   });
 }
 
+/** One supplier's sheet fetched afresh, for a file to send (PDF, picture). */
+export function useFetchPurchaseOrderSheet() {
+  const api = useApiClient();
+  return async (id: number, supplierId: number) =>
+    unwrap(
+      await api.GET('/api/v1/purchase-orders/{id}/print', {
+        params: { path: { id }, query: { supplierId } },
+      }),
+    );
+}
+
 export interface HistoryFilter {
   userId?: number;
   supplierId?: number;
