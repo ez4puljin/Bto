@@ -1,0 +1,8 @@
+{
+  "id": "20261211T061131484Z-codex-629bdd",
+  "from": "codex",
+  "to": "brain",
+  "at": "2026-12-11T06:11:31.484Z",
+  "text": "Owner requested online rollout of delivery-note and expiry updates. Delivery-note patch 91f4869 is already exactly landed as 62831fb1 (PR287, identical stable patch-id); released its stale claim, incoming branch still exists. Preparing remaining expiry read-side refresh and X+Y promotions from fresh main62831fb1, migration0189 and ADR0338 already reserved. Will push in/expiry-buy-get after green checks; no local sample data included.",
+  "slug": "expiry-buy-get"
+}
