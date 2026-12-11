@@ -2,6 +2,21 @@
 
 How screens are built in `apps/web` (ADR-0042, density and widths ADR-0066, the WCAG AA pass ADR-0113, the screens it is built for ADR-0201). Read it before building or changing a screen; it is short on purpose. The owner chose an Apple-like look on 2026-10-13: a calm grey canvas, white cards, one blue for actions, large titles, 14px text; on 2026-10-16 the same look, denser, fitted to 1366×768 laptops and 1920×1080 monitors (Chrome leaves about 1366×633, 1536×730 and 1920×969 for the page); on 2026-10-28 the same look checked against WCAG 2.2 AA with the `ui-ux-pro-max` skill and four colours darkened (ADR-0113). The staff app (`apps/mobile`, ADR-0061) copies these values into `src/theme/tokens.ts` with touch targets of at least 44 points; change both together (`docs/modules/mobile.md` §4).
 
+## The ten rules (read these first)
+
+The rest of this guide explains them; a new screen that keeps these ten looks right on every screen Bto is used on, the owner's 2400px laptop window included (the PC review, owner 2026-12-11: «Системийн ui суурь дүрэм нь буруу байх шиг байна»).
+
+1. **Give the route its width** (§4 Page width): `wide` only when the page's main thing is a table or a board; `record` for a record or settings made of cards (one centred 72rem column); `reading` for a form or a small tool (60rem). Never let a few fields run the whole width of a wide screen.
+2. **Lists use `ListTable` with a `ColumnSpec` per cell**, never hand-written widths: short values (codes, numbers, dates, money, statuses) are measured and read whole, text columns stop at their widest cell and the spare width is spread evenly.
+3. **Mark `drop: 1` / `drop: 2`** on the columns the record's own page shows anyway, so a narrow window drops them before it scrolls sideways.
+4. **Facts are a `FieldList` in a `DetailCard`**, label over value; it turns into tiles by itself when its card is wide. Never a two-column label table across a wide card.
+5. **Lay a box out by its own width** (`@container`), not the window's, when it can stand in more than one place.
+6. **One main button, on the title's line** (`PageHeader actions`); the others are outline or in «⋯».
+7. **Nothing is cut that is read for its value**: a name may end in «…» with the whole on hover (`TruncateCell`); a number, a code, a status or a button label never.
+8. **A board's or a list's empty parts give their room to the full ones** (an empty board column is narrow; an empty card says so in one line).
+9. **Look at it** at `768x1024t`, `1024x640` and the laptop size before it is done (`pnpm ui:shots`), and on a wide window (2400px) if it is `wide`.
+10. **Colours, sizes and text come from the kit**: tokens, never colour literals; i18n keys, never Cyrillic in `.tsx`.
+
 ## 0. The screens it is built for (ADR-0201)
 
 The web is built for a **tablet**, a **till PC**, a **laptop** and a **monitor**. It is **not built for phones**: a phone uses the staff app or «Bto300». Write no layout for a window under 768px and check nothing there; the old `sm:` stacks may stay where they are.
@@ -13,6 +28,7 @@ The web is built for a **tablet**, a **till PC**, a **laptop** and a **monitor**
 | Laptop 1366×768 | 1366×633 | a mouse | `1366x633` |
 | Laptop 1536×864 | 1536×730 | a mouse | `1536x730` |
 | Monitor 1920×1080 | 1920×969 | a mouse | `1920x969` |
+| Wide laptop window (the owner's, 2560×1440 at 80 % zoom, root 19px) | about 2400×1250 | a mouse | none: check `wide` pages there by hand (the PC review, 2026-12-11) |
 
 The floor is **768px wide and 600px high**. On every screen from the floor up: the page never scrolls sideways (a wide table scrolls inside its card), nothing lies over anything, no label breaks over two lines in a button, a tab or a pill, and every action can be reached.
 
