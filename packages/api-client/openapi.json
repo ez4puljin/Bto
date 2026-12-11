@@ -94419,6 +94419,10 @@
             "type": "string",
             "nullable": true
           },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
           "autoReason": {
             "nullable": true,
             "enum": [
@@ -94494,6 +94498,7 @@
           "discountTotal",
           "lineCount",
           "createdByName",
+          "note",
           "autoReason",
           "createdAt",
           "stageEnteredAt",

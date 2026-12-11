@@ -16,6 +16,7 @@ import {
   CalendarDays,
   Clock,
   Ellipsis,
+  MessageSquareText,
   Minus,
   Pencil,
   Plus,
@@ -739,6 +740,18 @@ function Card({
           </span>
         ) : null}
       </div>
+      {card.note ? (
+        // Owner 2026-12-11: the note typed when the order was sent, on the card itself; two lines
+        // at most, the whole text on hover and in the order.
+        <div
+          className="mt-1.5 flex items-start gap-1.5 rounded-sm bg-warning-soft px-1.5 py-1 text-xs text-foreground"
+          title={card.note}
+        >
+          <MessageSquareText className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
+          <span className="sr-only">{t('sales.boards.card.note')}</span>
+          <span className="line-clamp-2 min-w-0 break-words whitespace-pre-line">{card.note}</span>
+        </div>
+      ) : null}
       {card.excluded.count > 0 ? <ExcludedBlock excluded={card.excluded} /> : null}
       {PICKING_STATUSES.includes(card.status) && card.picks.length > 0 ? (
         <PickParts picks={card.picks} />
