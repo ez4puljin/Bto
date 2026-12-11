@@ -111,3 +111,48 @@ describe('fitColumns (ADR-0201)', () => {
     expect(plain.fits).toBe(false);
   });
 });
+
+describe('columnLayout with measured text (PC review 2026-12-11)', () => {
+  const COLS: ColumnSpec[] = [
+    { key: 'code', kind: 'code' },
+    { key: 'name', kind: 'text', weight: 3, min: 10, need: 16 },
+    { key: 'note', kind: 'text', weight: 1, min: 6, need: 9 },
+    { key: 'amount', kind: 'money' },
+    { key: 'go', kind: 'chevron' },
+  ];
+
+  it('stops a text column at what its cells need and spreads the rest evenly', () => {
+    // fixed 7 + 8.5 + 2.25 = 17.75, texts at their need 16 + 9 = 25: 42.75; 60 leaves 17.25.
+    const { widths } = columnLayout(COLS, 60);
+    expect(widths.reduce((a, b) => a + b, 0)).toBeCloseTo(60, 2);
+    // The chevron keeps its width; the rest grow in proportion to their widths.
+    expect(widths[4]).toBe(2.25);
+    expect(widths[1]! / widths[2]!).toBeCloseTo(16 / 9, 2);
+    expect(widths[0]! / widths[3]!).toBeCloseTo(7 / 8.5, 2);
+  });
+
+  it('shares by weight while the room is short of the needs', () => {
+    // 17.75 fixed + mins 16 = 33.75; 40 leaves 6.25: name 10 + 4.69, note 6 + 1.56 — both short.
+    const { widths } = columnLayout(COLS, 40);
+    expect(widths[1]).toBeCloseTo(14.688, 2);
+    expect(widths[2]).toBeCloseTo(7.563, 2);
+  });
+
+  it('gives what a capped column leaves to the others first', () => {
+    // 42.25 leaves 8.5: the name's share (6.375) passes its need (6 more): it stops at 16 and
+    // the note takes the other 2.5, short of its own need.
+    const { widths } = columnLayout(COLS, 42.25);
+    expect(widths[1]).toBe(16);
+    expect(widths[2]).toBe(8.5);
+  });
+
+  it('lets a spacer take the rest as before', () => {
+    const { widths } = columnLayout(
+      [...COLS.slice(0, 3), { key: 's', kind: 'spacer' }, ...COLS.slice(3)],
+      60,
+    );
+    expect(widths[1]).toBe(16);
+    expect(widths[2]).toBe(9);
+    expect(widths[3]).toBe(17.25);
+  });
+});

@@ -46,6 +46,12 @@ export interface ColumnSpec {
    * (its name, its amount, its status) nor a checkbox, the actions or the chevron.
    */
   drop?: number;
+  /**
+   * A text column's widest cell in rem, measured from the rendered rows (`ListTable`, the PC
+   * review 2026-12-11): the column takes no more of the spare width than this, so a short name
+   * leaves no wide hole before the next column. Unset: the column shares the spare by weight.
+   */
+  need?: number;
 }
 
 /** The default width in rem of every fixed kind, for 13px Inter (8.3px a mono glyph) and the cells' 12px padding. */
@@ -116,12 +122,71 @@ export function columnLayout(columns: readonly ColumnSpec[], available?: number)
   const weights = texts.reduce((sum, column) => sum + textWeight(column), 0);
   const minWidth = fixed + mins;
   const spare = available === undefined ? 0 : Math.max(0, available - minWidth);
-  const widths = columns.map((column) =>
-    isText(column)
-      ? round(textMin(column) + (weights === 0 ? 0 : (spare * textWeight(column)) / weights))
-      : round(fixedWidth(column)),
+  const capped = texts.some((column) => column.need !== undefined);
+  if (!capped || weights === 0) {
+    const widths = columns.map((column) =>
+      isText(column)
+        ? round(textMin(column) + (weights === 0 ? 0 : (spare * textWeight(column)) / weights))
+        : round(fixedWidth(column)),
+    );
+    return { widths, minWidth: round(minWidth) };
+  }
+  return { widths: cappedWidths(columns, spare), minWidth: round(minWidth) };
+}
+
+/** The kinds that never take a share of the room left over: a checkbox, a picture, the row's buttons. */
+const KEEP_WIDTH: ReadonlySet<ColumnKind> = new Set([
+  'check',
+  'image',
+  'icon',
+  'actions',
+  'chevron',
+]);
+
+/**
+ * The widths when text columns carry a measured `need`: the spare goes to the text columns by
+ * weight, each stopping at its need (a spacer or a column without a need never stops); what is
+ * still left (every text column reads whole) is spread over the columns in proportion to their
+ * widths, so the gaps between columns are even instead of one wide hole after the name.
+ */
+function cappedWidths(columns: readonly ColumnSpec[], spare: number): number[] {
+  const widths = columns.map((column) => (isText(column) ? textMin(column) : fixedWidth(column)));
+  const caps = columns.map((column) =>
+    isText(column) && column.need !== undefined && column.kind !== 'spacer'
+      ? Math.max(textMin(column), column.need)
+      : Number.POSITIVE_INFINITY,
   );
-  return { widths, minWidth: round(minWidth) };
+  let left = spare;
+  let open = columns.flatMap((column, index) => (isText(column) ? [index] : []));
+  while (left > 1e-6 && open.length > 0) {
+    const weight = open.reduce((sum, index) => sum + textWeight(columns[index] as ColumnSpec), 0);
+    const share = (index: number) => (left * textWeight(columns[index] as ColumnSpec)) / weight;
+    const full = open.filter(
+      (index) => (widths[index] as number) + share(index) >= (caps[index] as number),
+    );
+    if (full.length === 0) {
+      for (const index of open) widths[index] = (widths[index] as number) + share(index);
+      left = 0;
+      break;
+    }
+    for (const index of full) {
+      left -= (caps[index] as number) - (widths[index] as number);
+      widths[index] = caps[index] as number;
+    }
+    open = open.filter((index) => !full.includes(index));
+  }
+  if (left > 1e-6) {
+    const growing = columns.flatMap((column, index) =>
+      KEEP_WIDTH.has(column.kind) ? [] : [index],
+    );
+    const total = growing.reduce((sum, index) => sum + (widths[index] as number), 0);
+    if (total > 0) {
+      for (const index of growing) {
+        widths[index] = (widths[index] as number) + (left * (widths[index] as number)) / total;
+      }
+    }
+  }
+  return widths.map(round);
 }
 
 export interface FittedColumns {
@@ -194,7 +259,9 @@ export function withMeasuredWidths(
 ): ColumnSpec[] {
   return columns.map((column, index) => {
     const need = needs[index];
-    if (!isMeasured(column) || need === undefined) return column;
+    if (need === undefined) return column;
+    if (column.kind === 'text') return { ...column, need: round(need) };
+    if (!isMeasured(column)) return column;
     const base = fixedWidth(column);
     const width = Math.min(Math.max(base, need), Math.max(base, MEASURED_MAX));
     return width === base ? column : { ...column, width: round(width) };
