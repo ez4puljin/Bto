@@ -264,6 +264,8 @@ export interface OrderCard {
   discountTotal: Decimal | null;
   lineCount: number;
   createdByName: string | null;
+  /** The note typed when the order was sent (owner 2026-12-11: shown on the card); null when none. */
+  note: string | null;
   /** ADR-0330: the system made it by itself (HALL_MIN: the hall's minimums); null: a person. */
   autoReason: AutoOrderReason | null;
   /** When the order was made (sent in by a rep, the app or the office). */
@@ -462,6 +464,7 @@ export class SalesOrderQueryService {
       created_by: string | number | null;
       created_at: string | Date;
       auto_reason: AutoOrderReason | null;
+      note: string | null;
       batch_id: string | number | null;
       line_count: string | number;
       picked: boolean;
@@ -478,6 +481,7 @@ export class SalesOrderQueryService {
                  ${salesOrders.stageId} AS stage_id, ${salesOrders.stageEnteredAt} AS stage_entered_at,
                  ${salesOrders.createdBy} AS created_by, ${salesOrders.batchId} AS batch_id,
                  ${salesOrders.createdAt} AS created_at, ${salesOrders.autoReason} AS auto_reason,
+                 ${salesOrders.note} AS note,
                  (SELECT count(*) FROM ${salesOrderLines} l WHERE l.order_id = ${salesOrders.id}) AS line_count,
                  EXISTS (SELECT 1 FROM ${salesOrderLines} l
                           WHERE l.order_id = ${salesOrders.id} AND l.qty_picked > 0) AS picked
@@ -562,6 +566,7 @@ export class SalesOrderQueryService {
               batchId: row.batch_id === null ? null : int(row.batch_id),
               createdByName: createdBy === null ? null : (names.get(createdBy) ?? null),
               autoReason: row.auto_reason,
+              note: row.note === null || row.note.trim() === '' ? null : row.note,
               createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
               stock: cardStockState(row.status, {
                 reserved: reserved.has(int(row.id)),
