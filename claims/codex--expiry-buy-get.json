@@ -18,12 +18,14 @@
     "apps/web/src/features/expiry",
     "apps/web/src/features/expiry/expiry-barcode.tsx",
     "apps/web/src/features/news/content/2026-12-11-expiry-buy-get.md",
+    "apps/web/src/pos/cart.test.ts",
+    "apps/web/src/pos/cart.ts",
     "apps/web/src/pos/screens/sale-screen.tsx",
     "docs/decisions/0338-expiry-buy-get.md",
     "docs/modules/expiry.md",
     "packages/shared/src/expiry",
     "packages/shared/src/pricing"
   ],
-  "what": "Integration evidence for promotion refund limits",
+  "what": "Cashier paid quantity input uses approved expiry bonus",
   "since": "2026-12-11T05:33:42.164Z"
 }
