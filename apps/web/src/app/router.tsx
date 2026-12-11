@@ -593,7 +593,11 @@ export const routes: RouteObject[] = [
             element: <SupplierPage />,
           },
           { path: 'inventory/stock', handle: { width: 'wide' }, element: <StockPage /> },
-          { path: 'inventory/stock/:id', handle: { width: 'wide' }, element: <StockProductPage /> },
+          {
+            path: 'inventory/stock/:id',
+            handle: { width: 'record' },
+            element: <StockProductPage />,
+          },
           { path: 'inventory/movements', handle: { width: 'wide' }, element: <MovementsPage /> },
           { path: 'inventory/low-stock', handle: { width: 'wide' }, element: <LowStockPage /> },
           { path: 'inventory/stock-outs', handle: { width: 'wide' }, element: <StockOutsPage /> },
@@ -1580,7 +1584,7 @@ function financeRoutes(): RouteObject[] {
     },
     {
       path: 'finance/customers/:id',
-      handle: { width: 'wide' },
+      handle: { width: 'record' },
       element: read(<CustomerLedgerPage />),
     },
     {
@@ -1595,7 +1599,7 @@ function financeRoutes(): RouteObject[] {
     },
     {
       path: 'finance/suppliers/:id',
-      handle: { width: 'wide' },
+      handle: { width: 'record' },
       element: read(<SupplierLedgerPage />),
     },
     {
@@ -1612,7 +1616,7 @@ function financeRoutes(): RouteObject[] {
     { path: 'finance/accounts', handle: { width: 'wide' }, element: read(<AccountsPage />) },
     {
       path: 'finance/accounts/:id',
-      handle: { width: 'wide' },
+      handle: { width: 'record' },
       element: read(<AccountLedgerPage />),
     },
     { path: 'finance/periods', handle: { width: 'wide' }, element: read(<PeriodsPage />) },
