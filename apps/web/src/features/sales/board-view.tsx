@@ -273,14 +273,20 @@ export function BoardView({
           const more = column ? column.count - column.cards.length : 0;
           // ADR-0129 #3: the columns that hold or move stock are tinted, each action marked.
           const tone = STAGE_TONES[stage.action];
+          // An empty column gives its width to the full ones (UI review: on a PC the busy
+          // column sat past the right edge behind five empty ones). Only once the cards have
+          // loaded, so the board does not jump while it loads.
+          const empty = Boolean(cards.data) && (column?.count ?? 0) === 0;
           return (
             <section
               key={stage.id}
               aria-label={stage.name}
               data-over={over === stage.id ? 'true' : undefined}
               data-action={stage.action}
+              data-empty={empty ? 'true' : undefined}
               className={cn(
-                'flex min-h-0 w-72 shrink-0 flex-col rounded-xl p-2 data-[over=true]:ring-2 data-[over=true]:ring-ring/40',
+                'flex min-h-0 shrink-0 flex-col rounded-xl p-2 data-[over=true]:ring-2 data-[over=true]:ring-ring/40',
+                empty ? 'w-48' : 'w-72',
                 tone?.column || PLAIN_COLUMN,
               )}
               onDragOver={(event) => {
@@ -291,9 +297,13 @@ export function BoardView({
               onDragLeave={() => setOver((current) => (current === stage.id ? null : current))}
               onDrop={stage.canMove ? dropOn(stage) : undefined}
             >
-              <header className="flex h-9 shrink-0 items-center justify-between gap-1 pr-0.5 pl-2">
+              <header className="flex min-h-9 shrink-0 items-center justify-between gap-1 pr-0.5 pl-2">
                 <h2
-                  className={cn('min-w-0 truncate text-sm font-semibold', tone?.title)}
+                  className={cn(
+                    'min-w-0 text-sm font-semibold',
+                    empty ? 'line-clamp-2 break-words' : 'truncate',
+                    tone?.title,
+                  )}
                   title={stage.name}
                 >
                   {stage.name}
