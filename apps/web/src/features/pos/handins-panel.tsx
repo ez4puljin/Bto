@@ -89,7 +89,9 @@ export function HandinTiles(props: {
       }
     : null;
   const handins = useHandins(filter);
-  const [open, setOpen] = useState(false);
+  // Owner 2026-12-11 «Тушаах бэлэн мөнгө дарахад зөвхөн … бэлэн мөнгө … Бусад төлбөрийн карт ч мөн
+  // ялгаагүй»: a tile opens the dialog on its own kind only.
+  const [open, setOpen] = useState<HandinKind | null>(null);
   if (!ok) {
     return <p className="mb-3 text-xs text-muted-foreground">{t('pos.handins.pickDays')}</p>;
   }
@@ -102,7 +104,6 @@ export function HandinTiles(props: {
     ? HANDIN_KINDS.reduce((sum, kind) => sum.plus(totals.handedIn[kind]), new Decimal(0))
     : null;
   const handedMissing = totals ? HANDIN_KINDS.some((kind) => totals.missing[kind] > 0) : false;
-  const onTile = () => setOpen(true);
   const handedText = (kind: HandinKind) => {
     if (!totals) return '—';
     if (days.length > 0 && totals.missing[kind] === days.length) return null;
@@ -140,7 +141,7 @@ export function HandinTiles(props: {
               type="button"
               className={tile}
               aria-label={t('pos.handins.handedOf', { kind: t(`pos.handins.kinds.${kind}`) })}
-              onClick={onTile}
+              onClick={() => setOpen(kind)}
             >
               <div className="text-[0.75rem] leading-tight text-muted-foreground">
                 {t('pos.handins.handedOf', { kind: t(`pos.handins.kinds.${kind}`) })}
@@ -183,7 +184,7 @@ export function HandinTiles(props: {
             type="button"
             className={tile}
             aria-label={t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
-            onClick={onTile}
+            onClick={() => setOpen(kind)}
           >
             <div className="text-[0.75rem] leading-tight text-muted-foreground">
               {t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
@@ -200,10 +201,11 @@ export function HandinTiles(props: {
         ))}
       </div>
       <HandinDialog
-        open={open}
+        open={open !== null}
+        kind={open ?? undefined}
         days={days}
         cashierName={props.cashierUserId ? props.cashierName : undefined}
-        onClose={() => setOpen(false)}
+        onClose={() => setOpen(null)}
       />
     </section>
   );
@@ -223,16 +225,23 @@ function TotalLine({ label, value, warn }: { label: string; value: string; warn?
 /** The till-days of the filter, each kind's sold, handed in and difference, and the confirmations. */
 export function HandinDialog(props: {
   open: boolean;
+  /** Only this kind; every kind when left out. */
+  kind?: HandinKind | undefined;
   days: HandinDay[];
   cashierName?: string | undefined;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const kinds = props.kind ? [props.kind] : HANDIN_KINDS;
   return (
     <Dialog open={props.open} onOpenChange={(next) => (next ? undefined : props.onClose())}>
       <DialogContent size="xl" closeLabel={t('common.close')}>
         <DialogHeader>
-          <DialogTitle>{t('pos.handins.dialogTitle')}</DialogTitle>
+          <DialogTitle>
+            {props.kind
+              ? t('pos.handins.handedOf', { kind: t(`pos.handins.kinds.${props.kind}`) })
+              : t('pos.handins.dialogTitle')}
+          </DialogTitle>
           <DialogDescription>{t('pos.handins.dialogDescription')}</DialogDescription>
         </DialogHeader>
         <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
@@ -243,6 +252,7 @@ export function HandinDialog(props: {
             <HandinDayCard
               key={`${day.tillId}-${day.day}`}
               day={day}
+              kinds={kinds}
               cashierName={props.cashierName}
             />
           ))}
@@ -252,7 +262,15 @@ export function HandinDialog(props: {
   );
 }
 
-function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: string | undefined }) {
+function HandinDayCard({
+  day,
+  kinds,
+  cashierName,
+}: {
+  day: HandinDay;
+  kinds: readonly HandinKind[];
+  cashierName?: string | undefined;
+}) {
   const { t } = useTranslation();
   // ADR-0339 #5 (owner 2026-12-11 «кассчин бүрээр»): a till-day several cashiers worked is handed in
   // and confirmed cashier by cashier.
@@ -260,14 +278,10 @@ function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: str
   // Owner 2026-12-11 «Давхар харагдаж байгааг зас»: with one cashier on screen the rows above are
   // already theirs, so their inputs go into those rows and no second card repeats them.
   const onlyCashier = byCashier && day.cashiers.length === 1 ? day.cashiers[0] : undefined;
-  const total = HANDIN_KINDS.reduce(
-    (sum, kind) => sum.plus(day.difference[kind] ?? '0'),
-    new Decimal(0),
-  );
-  const handed = HANDIN_KINDS.reduce(
-    (sum, kind) => sum.plus(day.handedIn[kind] ?? '0'),
-    new Decimal(0),
-  );
+  const total = kinds.reduce((sum, kind) => sum.plus(day.difference[kind] ?? '0'), new Decimal(0));
+  const handed = kinds.reduce((sum, kind) => sum.plus(day.handedIn[kind] ?? '0'), new Decimal(0));
+  // One kind: its row says it all, so the header carries no totals.
+  const totals = kinds.length > 1;
   return (
     <section className="rounded-lg ring-1 ring-border">
       <header className="flex flex-wrap items-baseline justify-between gap-2 border-b px-3 py-2">
@@ -283,7 +297,12 @@ function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: str
             </span>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+        <div
+          className={cn(
+            'flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm',
+            !totals && 'hidden',
+          )}
+        >
           <span>
             <span className="text-muted-foreground">{t('pos.handins.totalSold')}</span>{' '}
             <span className="font-mono font-semibold tabular-nums">
@@ -303,7 +322,7 @@ function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: str
         </div>
       </header>
       <div className="divide-y">
-        {HANDIN_KINDS.map((kind) => (
+        {kinds.map((kind) => (
           <HandinRow
             key={kind}
             day={day}
@@ -318,7 +337,7 @@ function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: str
           <div className="mb-2 text-sm font-medium">{t('pos.handins.byCashier')}</div>
           <div className="grid gap-2 @container">
             {day.cashiers.map((row) => (
-              <CashierCard key={row.cashierUserId} day={day} row={row} />
+              <CashierCard key={row.cashierUserId} day={day} row={row} kinds={kinds} />
             ))}
           </div>
         </div>
@@ -386,15 +405,21 @@ type TypedKind = 'TRANSFER' | 'CARD' | 'CREDIT';
  * cashier of the till-day: what they had to hand in, what they handed in and the difference, with
  * the transfer, card and credit the organiser confirms for them.
  */
-function CashierCard({ day, row }: { day: HandinDay; row: HandinCashierCash }) {
+function CashierCard({
+  day,
+  row,
+  kinds,
+}: {
+  day: HandinDay;
+  row: HandinCashierCash;
+  kinds: readonly HandinKind[];
+}) {
   const { t } = useTranslation();
-  const due = HANDIN_KINDS.reduce((sum, kind) => sum.plus(row.sold[kind]), new Decimal(0));
-  const missing = HANDIN_KINDS.some((kind) => row.handedIn[kind] === null);
-  const handed = HANDIN_KINDS.reduce(
-    (sum, kind) => sum.plus(row.handedIn[kind] ?? '0'),
-    new Decimal(0),
-  );
-  const difference = HANDIN_KINDS.reduce(
+  const single = kinds.length === 1;
+  const due = kinds.reduce((sum, kind) => sum.plus(row.sold[kind]), new Decimal(0));
+  const missing = kinds.some((kind) => row.handedIn[kind] === null);
+  const handed = kinds.reduce((sum, kind) => sum.plus(row.handedIn[kind] ?? '0'), new Decimal(0));
+  const difference = kinds.reduce(
     (sum, kind) =>
       row.handedIn[kind] === null
         ? sum
@@ -403,7 +428,12 @@ function CashierCard({ day, row }: { day: HandinDay; row: HandinCashierCash }) {
   );
   return (
     <div className="rounded-md ring-1 ring-border">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b bg-canvas px-2 py-1.5 text-sm">
+      <div
+        className={cn(
+          'flex flex-wrap items-baseline justify-between gap-2 border-b bg-canvas px-2 py-1.5 text-sm',
+          single && 'hidden',
+        )}
+      >
         <span className="font-medium">{row.cashierName ?? `#${row.cashierUserId}`}</span>
         <span className="flex flex-wrap items-baseline gap-x-4">
           <span>
@@ -425,13 +455,20 @@ function CashierCard({ day, row }: { day: HandinDay; row: HandinCashierCash }) {
         </span>
       </div>
       <div className="divide-y">
-        {HANDIN_KINDS.map((kind) => (
+        {kinds.map((kind) => (
           <div
             key={kind}
             className="grid gap-2 px-2 py-1.5 sm:grid-cols-[7rem_repeat(3,minmax(0,7rem))_minmax(0,1fr)] sm:items-center"
           >
-            <div className="text-sm">{t(`pos.handins.kinds.${kind}`)}</div>
-            <Figure label={t('pos.handins.sold')} value={formatTugrik(row.sold[kind])} />
+            <div className={cn('text-sm', single && 'font-medium')}>
+              {single
+                ? (row.cashierName ?? `#${row.cashierUserId}`)
+                : t(`pos.handins.kinds.${kind}`)}
+            </div>
+            <Figure
+              label={single ? t('pos.handins.due') : t('pos.handins.sold')}
+              value={formatTugrik(row.sold[kind])}
+            />
             <Figure
               label={t('pos.handins.handed')}
               value={
