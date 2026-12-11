@@ -15,6 +15,7 @@ import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '..
 import {
   HandinAmountRequestDto,
   type HandinAmountsDto,
+  HandinCashierCashRequestDto,
   HandinCashRequestDto,
   type HandinDayDto,
   type HandinMaybeAmountsDto,
@@ -36,6 +37,7 @@ import {
 const READ = 'pos.read';
 const CONFIRM = 'pos.handins.confirm';
 const MANAGE = 'pos.manage';
+const TYPE_CASH = 'pos.handins.cash';
 
 const money = (value: Decimal) => value.toFixed(2);
 
@@ -81,6 +83,13 @@ function dayDto(day: HandinDay): HandinDayDto {
     transferTyped: day.transferTyped === null ? null : money(day.transferTyped),
     transferConfirmedAt: day.transferConfirmedAt?.toISOString() ?? null,
     difference: maybe(day.difference),
+    cashiers: day.cashiers.map((row) => ({
+      ...row,
+      soldCash: money(row.soldCash),
+      amount: row.amount === null ? null : money(row.amount),
+      enteredAt: row.enteredAt?.toISOString() ?? null,
+      updatedAt: row.updatedAt?.toISOString() ?? null,
+    })),
     shifts: day.shifts.map((shift) => ({
       ...shift,
       cash: shift.cash === null ? null : money(shift.cash),
@@ -152,6 +161,27 @@ export class PosHandinsController {
       day: body.day,
       kind: body.kind,
       amount: body.amount === null || body.amount === undefined ? null : new Decimal(body.amount),
+    });
+  }
+
+  /**
+   * ADR-0339: a cashier's cash handed in for a till and day, typed by hand where no shift of theirs
+   * closed with a count; its cash receipt voucher is posted at once. null takes it back.
+   */
+  @Put('cash')
+  @HttpCode(204)
+  @RequirePermission(TYPE_CASH)
+  @ApiNoContentResponse()
+  async setCash(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: HandinCashierCashRequestDto,
+  ): Promise<void> {
+    await this.handins.setCash(ctx, {
+      tillId: body.tillId,
+      day: body.day,
+      cashierUserId: body.cashierUserId,
+      amount: body.amount === null || body.amount === undefined ? null : new Decimal(body.amount),
+      note: body.note ?? null,
     });
   }
 

@@ -440,6 +440,36 @@ describe('supermarket pages (ADR-0063 #8)', () => {
           handoverPaymentId: null,
         },
       ],
+      cashiers: [
+        {
+          cashierUserId: 7,
+          cashierName: 'Кассчин',
+          soldCash: '3600.00',
+          hasShift: true,
+          amount: null,
+          paymentId: null,
+          paymentNumber: null,
+          enteredBy: null,
+          enteredAt: null,
+          updatedBy: null,
+          updatedAt: null,
+          note: null,
+        },
+        {
+          cashierUserId: 9,
+          cashierName: 'Туслах кассчин',
+          soldCash: '1300.00',
+          hasShift: false,
+          amount: '1200.00',
+          paymentId: 77,
+          paymentNumber: 'ОР-0077',
+          enteredBy: 'Нягтлан',
+          enteredAt: '2026-12-11T03:00:00.000Z',
+          updatedBy: null,
+          updatedAt: null,
+          note: null,
+        },
+      ],
       transferLines: 0,
       transferTyped: null,
       transferConfirmedBy: null,
@@ -466,6 +496,7 @@ describe('supermarket pages (ADR-0063 #8)', () => {
           },
         }),
       'PUT /api/v1/pos/handins/amount': () => new Response(null, { status: 204 }),
+      'PUT /api/v1/pos/handins/cash': () => new Response(null, { status: 204 }),
     });
     // Without a till: the totals only (owner 2026-12-09), no difference by kind.
     const first = renderApp('/pos/sales?from=2026-12-08&to=2026-12-08', fetchMock);
@@ -500,6 +531,30 @@ describe('supermarket pages (ADR-0063 #8)', () => {
         day: '2026-12-08',
         kind: 'CARD',
         amount: '1600',
+      }),
+    );
+    // ADR-0339: the cashier without a shift of their own shows the typed cash and its voucher;
+    // the one with a shift gets no input. A new amount is saved by «Хадгалах».
+    expect(
+      dialog.getByText(mn.pos.handins.typedVoucher.replace('{{number}}', 'ОР-0077')),
+    ).toBeInTheDocument();
+    expect(
+      dialog.queryByRole('textbox', {
+        name: mn.pos.handins.typedAmountOf.replace('{{name}}', 'Кассчин'),
+      }),
+    ).toBeNull();
+    const typed = dialog.getByRole('textbox', {
+      name: mn.pos.handins.typedAmountOf.replace('{{name}}', 'Туслах кассчин'),
+    });
+    await user.clear(typed);
+    await user.type(typed, '1300');
+    await user.click(dialog.getByRole('button', { name: mn.pos.handins.typedSave }));
+    await waitFor(async () =>
+      expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/pos/handins/cash')[0])).toEqual({
+        tillId: TILL.id,
+        day: '2026-12-08',
+        cashierUserId: 9,
+        amount: '1300',
       }),
     );
   });

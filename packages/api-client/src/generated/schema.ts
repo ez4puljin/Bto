@@ -11001,6 +11001,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos/handins/cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * ADR-0339: a cashier's cash handed in for a till and day, typed by hand where no shift of theirs
+         *     closed with a count; its cash receipt voucher is posted at once. null takes it back.
+         */
+        put: operations["PosHandins_setCash"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pos/handins/shifts/{id}/cash": {
         parameters: {
             query?: never;
@@ -17177,7 +17197,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
+        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
         RoleRef: {
             id: number;
             /** @description System roles only */
@@ -28370,6 +28390,10 @@ export interface components {
             tillPartyCustomerId: number | null;
             tillPartyCustomerCode: string | null;
             tillPartyCustomerName: string | null;
+            /** @description ADR-0339: the account handed-in cash is received against; null = POS_CASH's */
+            handinGlAccountId: number | null;
+            handinGlAccountCode: string | null;
+            handinGlAccountName: string | null;
             /** @example 14 */
             returnWindowDays: number;
             /** @example 60 */
@@ -28388,6 +28412,7 @@ export interface components {
             storeWarehouseId?: number | null;
             handoverMoneyAccountId?: number | null;
             tillPartyCustomerId?: number | null;
+            handinGlAccountId?: number | null;
             returnWindowDays?: number;
             snapshotIntervalSec?: number;
             supervisorRequired?: boolean;
@@ -29644,6 +29669,23 @@ export interface components {
             handoverNumber: string | null;
             handoverPaymentId: number | null;
         };
+        PosHandinCashierCash: {
+            cashierUserId: number;
+            cashierName: string | null;
+            /** @description the cashier's cash sales that day, net of refunds */
+            soldCash: string;
+            /** @description a shift of theirs on the till that day (its cash is the count) */
+            hasShift: boolean;
+            /** @description ADR-0339: typed by hand */
+            amount: string | null;
+            paymentId: number | null;
+            paymentNumber: string | null;
+            enteredBy: string | null;
+            enteredAt: string | null;
+            updatedBy: string | null;
+            updatedAt: string | null;
+            note: string | null;
+        };
         PosHandinStatement: {
             id: number;
             statementDate: string;
@@ -29664,6 +29706,7 @@ export interface components {
             difference: components["schemas"]["PosHandinMaybeAmounts"];
             cashConfirmed: boolean;
             shifts: components["schemas"]["PosHandinShift"][];
+            cashiers: components["schemas"]["PosHandinCashierCash"][];
             transferLines: number;
             transferTyped: string | null;
             transferConfirmedBy: string | null;
@@ -29752,6 +29795,18 @@ export interface components {
              * @example 2694988
              */
             amount: string | null;
+        };
+        PosHandinCashierCashRequest: {
+            tillId: number;
+            /** @example 2026-12-07 */
+            day: string;
+            cashierUserId: number;
+            /**
+             * @description whole tugrik; null takes it back (its voucher is cancelled)
+             * @example 908770
+             */
+            amount: string | null;
+            note?: string | null;
         };
         PosHandinCashRequest: {
             /**
@@ -63244,6 +63299,36 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PosHandinAmountRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosHandins_setCash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosHandinCashierCashRequest"];
             };
         };
         responses: {

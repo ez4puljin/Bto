@@ -96,6 +96,11 @@ export const posSettings = pgTable(
      * no party (the accounts are plain ones).
      */
     tillPartyCustomerId: ref('till_party_customer_id').references(() => customers.id),
+    /**
+     * ADR-0339: the account a till's handed-in cash is received against (the hand-over voucher's
+     * other side, `fin.accounts`); null = the POS_CASH role's account.
+     */
+    handinGlAccountId: ref('handin_gl_account_id'),
     returnWindowDays: smallint('return_window_days')
       .notNull()
       .default(POS_LIMITS.defaultReturnWindowDays),
@@ -1165,6 +1170,41 @@ export const posTillHandins = pgTable(
       sql`(${t.transferAmount} IS NULL) = (${t.transferConfirmedAt} IS NULL) AND (${t.transferAmount} IS NULL OR ${t.transferAmount} >= 0)`,
     ),
     check('pos_till_handins_note', sql`${textLength(t.note, POS_LIMITS.maxNote)}`),
+  ],
+);
+
+/**
+ * A cashier's cash handed in for a till and day, typed by hand (ADR-0339, owner 2026-12-11): where no
+ * shift of theirs closed that day with a count (a shift left open over several days). Saving it
+ * posts its cash receipt voucher at once; a changed amount re-posts it and keeps the newest.
+ */
+export const posCashHandins = pgTable(
+  'pos_cash_handins',
+  {
+    id: id(),
+    tillId: ref('till_id')
+      .notNull()
+      .references(() => posTills.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    cashierUserId: ref('cashier_user_id')
+      .notNull()
+      .references(() => users.id),
+    amount: money('amount').notNull(),
+    /** The cash receipt voucher (`fin` document id and number) it posted. */
+    paymentId: ref('payment_id'),
+    paymentNumber: text('payment_number'),
+    note: text('note'),
+    enteredBy: userRef('entered_by').notNull(),
+    enteredAt: timestamp('entered_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: userRef('updated_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('pos_cash_handins_till_day_cashier').on(t.tillId, t.day, t.cashierUserId),
+    index('pos_cash_handins_day_idx').on(t.day),
+    check('pos_cash_handins_amount', sql`${t.amount} > 0`),
+    check('pos_cash_handins_note', sql`${textLength(t.note, POS_LIMITS.maxNote)}`),
   ],
 );
 

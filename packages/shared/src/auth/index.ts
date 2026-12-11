@@ -150,6 +150,9 @@ export const PERMISSIONS = [
   // ADR-0310: confirming what a till handed in on a day: the shifts' cash (its hand-over voucher),
   // the card terminal's and the credit sales' amounts; reading the tills' sales and shifts with it.
   'pos.handins.confirm',
+  // ADR-0339: typing by hand the cash a cashier handed in for a till and day where no shift of
+  // theirs closed with a count; its cash receipt voucher is posted at once.
+  'pos.handins.cash',
   // ADR-0337: charging a hall's outage («Тасарсан бараа») to the staff chosen by hand.
   'pos.stockouts.charge',
   // Owner 2026-12-11: ordering a hall's outages from «Тасарсан бараа» onto its transfer pipeline.
@@ -369,6 +372,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     // The supermarket's shifts and their cash (ADR-0064 #3), and what the tills handed in (ADR-0310).
     'pos.read',
     'pos.handins.confirm',
+    'pos.handins.cash',
     // Management reports with margins (ADR-0108 #5).
     'reports.view',
     'reports.margins.view',

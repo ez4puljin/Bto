@@ -22,6 +22,16 @@ interface HandinDayJson {
   difference: Amounts;
   cashConfirmed: boolean;
   shifts: { id: number; status: string; cash: string | null; handoverPaymentId: number | null }[];
+  cashiers: {
+    cashierUserId: number;
+    soldCash: string;
+    hasShift: boolean;
+    amount: string | null;
+    paymentId: number | null;
+    paymentNumber: string | null;
+    enteredBy: string | null;
+    updatedBy: string | null;
+  }[];
 }
 interface HandinViewJson {
   days: HandinDayJson[];
@@ -207,5 +217,113 @@ describe('pos hand-ins (ADR-0310)', () => {
       daysWorked: 1,
       totals: { totalDifference: '-1000.00' },
     });
+  });
+
+  it('ADR-0339: types the cash of a cashier without a shift of their own and posts it at once', async () => {
+    const { clientId } = await store.openShift('0', 2);
+    // The supervisor sells under the cashier's shift (a shared till-day, as on 2026-12-07).
+    const sale = saleDoc(
+      [{ product: cola, qty: '1' }],
+      {
+        tillCode: store.till.code,
+        shiftClientId: clientId,
+        cashierUserId: store.supervisorId,
+        number: store.nextNumber(),
+        tenders: [{ kind: 'CASH', amount: '1300.00', tendered: '1300' }],
+      },
+      store.retailPrice,
+    );
+    const [applied] = await store.replay([saleEvent(sale)]);
+    expect(applied?.status).toBe('APPLIED');
+    const accountant = posApi(app, actors.accountant);
+    const view = async () =>
+      (
+        await accountant
+          .http()
+          .get('/api/v1/pos/handins')
+          .query({
+            from: store.today,
+            to: store.today,
+            tillId: store.till.id,
+            cashierUserId: store.supervisorId,
+          })
+          .set(accountant.auth)
+          .expect(200)
+      ).body as HandinViewJson;
+    let day = (await view()).days[0];
+    expect(day?.handedIn.CASH).toBeNull();
+    expect(day?.cashiers).toEqual([
+      expect.objectContaining({
+        cashierUserId: store.supervisorId,
+        soldCash: '1300.00',
+        hasShift: false,
+        amount: null,
+      }),
+    ]);
+    const put = (who: ReturnType<typeof posApi>, amount: string | null) =>
+      who.http().put('/api/v1/pos/handins/cash').set(who.auth).send({
+        tillId: store.till.id,
+        day: store.today,
+        cashierUserId: store.supervisorId,
+        amount,
+      });
+    // Not the warehouse's right; only whole tugrik; only a cashier who sold there that day.
+    await put(posApi(app, actors.warehouse), '1300').expect(403);
+    await put(accountant, '1300.50').expect(422);
+    await accountant
+      .http()
+      .put('/api/v1/pos/handins/cash')
+      .set(accountant.auth)
+      .send({
+        tillId: store.till.id,
+        day: store.today,
+        cashierUserId: 999_999,
+        amount: '5',
+      })
+      .expect(422);
+
+    // Typed: the cash receipt voucher at once, into the hand-over box, with the owner's text.
+    await put(accountant, '1200').expect(204);
+    day = (await view()).days[0];
+    const typed = day?.cashiers[0];
+    expect(day?.handedIn.CASH).toBe('1200.00');
+    expect(day?.difference.CASH).toBe('-100.00');
+    expect(typed).toMatchObject({ amount: '1200.00', updatedBy: null });
+    expect(typed?.enteredBy).not.toBeNull();
+    const finance = financeApi(app, actors.accountant);
+    const first = (await finance.paymentGet(typed?.paymentId ?? 0)) as PaymentJson & {
+      description: string;
+      status: string;
+    };
+    expect(first).toMatchObject({ kind: 'OTHER_IN', amount: '1200.00', paidOn: store.today });
+    expect(first.description).toBe(`${store.today} Касс 1 - тушаасан бэлэн мөнгө`);
+
+    // The same amount again changes nothing; a new amount cancels the voucher and posts the new.
+    await put(accountant, '1200').expect(204);
+    expect((await view()).days[0]?.cashiers[0]?.paymentId).toBe(typed?.paymentId);
+    await put(accountant, '1300').expect(204);
+    day = (await view()).days[0];
+    const changed = day?.cashiers[0];
+    expect(changed?.amount).toBe('1300.00');
+    expect(changed?.paymentId).not.toBe(typed?.paymentId);
+    expect(changed?.updatedBy).not.toBeNull();
+    expect(day?.difference.CASH).toBe('0.00');
+    expect(((await finance.paymentGet(typed?.paymentId ?? 0)) as { status: string }).status).toBe(
+      'VOID',
+    );
+
+    // Taken back: its voucher cancelled, the cash unknown again.
+    await put(accountant, null).expect(204);
+    day = (await view()).days[0];
+    expect(day?.handedIn.CASH).toBeNull();
+    expect(day?.cashiers[0]?.amount).toBeNull();
+    expect(((await finance.paymentGet(changed?.paymentId ?? 0)) as { status: string }).status).toBe(
+      'VOID',
+    );
+
+    // The hand-in account is the store's choice (POS_CASH's unless set).
+    const settings = (await store.pos.setSettings({ handinGlAccountId: null }).expect(200))
+      .body as { handinGlAccountId: number | null };
+    expect(settings.handinGlAccountId).toBeNull();
   });
 });

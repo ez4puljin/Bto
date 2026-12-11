@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Matches, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 import { IsDateOnly } from '../../../common/validation/date-only';
 
 const MONEY = /^\d{1,12}(\.\d{1,2})?$/;
@@ -69,6 +69,25 @@ export class HandinShiftDto {
   @ApiProperty({ type: Number, nullable: true }) handoverPaymentId: number | null;
 }
 
+@ApiSchema({ name: 'PosHandinCashierCash' })
+export class HandinCashierCashDto {
+  @ApiProperty() cashierUserId: number;
+  @ApiProperty({ type: String, nullable: true }) cashierName: string | null;
+  @ApiProperty({ description: "the cashier's cash sales that day, net of refunds" })
+  soldCash: string;
+  @ApiProperty({ description: 'a shift of theirs on the till that day (its cash is the count)' })
+  hasShift: boolean;
+  @ApiProperty({ type: String, nullable: true, description: 'ADR-0339: typed by hand' })
+  amount: string | null;
+  @ApiProperty({ type: Number, nullable: true }) paymentId: number | null;
+  @ApiProperty({ type: String, nullable: true }) paymentNumber: string | null;
+  @ApiProperty({ type: String, nullable: true }) enteredBy: string | null;
+  @ApiProperty({ type: String, nullable: true }) enteredAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) updatedBy: string | null;
+  @ApiProperty({ type: String, nullable: true }) updatedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) note: string | null;
+}
+
 @ApiSchema({ name: 'PosHandinStatement' })
 export class HandinStatementDto {
   @ApiProperty() id: number;
@@ -92,6 +111,7 @@ export class HandinDayDto {
   @ApiProperty({ type: HandinMaybeAmountsDto }) difference: HandinMaybeAmountsDto;
   @ApiProperty() cashConfirmed: boolean;
   @ApiProperty({ type: [HandinShiftDto] }) shifts: HandinShiftDto[];
+  @ApiProperty({ type: [HandinCashierCashDto] }) cashiers: HandinCashierCashDto[];
   @ApiProperty() transferLines: number;
   @ApiProperty({ type: String, nullable: true }) transferTyped: string | null;
   @ApiProperty({ type: String, nullable: true }) transferConfirmedBy: string | null;
@@ -143,6 +163,28 @@ export class HandinCashRequestDto {
   @IsString()
   @Matches(MONEY)
   amount?: string | null;
+}
+
+@ApiSchema({ name: 'PosHandinCashierCashRequest' })
+export class HandinCashierCashRequestDto {
+  @ApiProperty() @IsInt() @Min(1) tillId: number;
+  @ApiProperty({ example: '2026-12-07' }) @IsDateOnly() day: string;
+  @ApiProperty() @IsInt() @Min(1) cashierUserId: number;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '908770',
+    description: 'whole tugrik; null takes it back (its voucher is cancelled)',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,12}$/)
+  amount: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string | null;
 }
 
 @ApiSchema({ name: 'PosHandinTillAccount' })
