@@ -10,6 +10,7 @@ import {
   EbarimtRelayService,
   type PrepareRequest,
   ReceiptSecretsCache,
+  ReceiptSecretsSealer,
 } from '../../src/modules/ebarimt';
 import { systemActor } from '../../src/modules/identity';
 import { connectAs, createHttpApp, sqlStateOf } from '../harness/apps';
@@ -215,10 +216,17 @@ describe('ebarimt guards', () => {
       [String(id)],
     );
     expect(noted.rows[0]?.n).toBe('1');
-    // The secrets went to memory only: one print, and no row holds them.
-    const cache = app.get(ReceiptSecretsCache);
-    expect(cache.take(id)).toEqual({ lottery: 'TEST-LOT-7', qrData: 'TEST-QR-7' });
-    expect(cache.take(id)).toBeNull();
+    // The secrets are kept sealed for every print (ADR-0340): the row opens to them, and no row
+    // holds them in the clear.
+    const kept = await migrator.query<{ sealed: string | null }>(
+      `SELECT print_secrets_sealed AS sealed FROM ebarimt_receipts WHERE id = $1`,
+      [id],
+    );
+    expect(app.get(ReceiptSecretsSealer).open(kept.rows[0]?.sealed ?? null)).toEqual({
+      lottery: 'TEST-LOT-7',
+      qrData: 'TEST-QR-7',
+    });
+    expect(app.get(ReceiptSecretsCache).take(id)).toBeNull();
     const leaked = await migrator.query<{ n: string }>(
       `SELECT (SELECT count(*) FROM ebarimt_receipts t WHERE to_jsonb(t)::text ~ 'TEST-(LOT|QR)-|lottery|qrData')
             + (SELECT count(*) FROM audit_log t WHERE to_jsonb(t)::text ~ 'TEST-(LOT|QR)-|lottery|qrData') AS n`,

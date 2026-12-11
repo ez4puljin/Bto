@@ -16,8 +16,9 @@ type Line = components['schemas']['EbarimtReceiptLine'];
 /**
  * A wholesale e-Barimt receipt on paper (`/finance/ebarimt-receipts/:id/print`, ADR-0185): seller
  * and TIN, ДДТД, date, lines, totals with VAT and city tax apart, the buyer for a company's
- * receipt, and — on the one print while the server still holds them — the lottery after the word
- * «Сугалаа» and a sharp QR code; every later print is a copy («ХУУЛБАР»). The page asks once and
+ * receipt, and the lottery after the word «Сугалаа» with a sharp QR code on every print of a
+ * receipt whose lottery the server keeps sealed (ADR-0340); one issued before that, or whose
+ * lottery the server cannot open, is a copy («ХУУЛБАР»). The page asks once and
  * keeps the answer only while it is open: the secrets are never stored in the browser.
  */
 export function EbarimtReceiptPrintPage() {

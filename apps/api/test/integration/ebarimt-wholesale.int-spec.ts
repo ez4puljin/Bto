@@ -164,7 +164,7 @@ describe('wholesale e-Barimt through the store edge', () => {
     expect(plain.stage('Борлуулалт').ebarimt).toBe(false);
   });
 
-  it('prepares a receipt at the sale, issues it through the edge once and prints the lottery once', async () => {
+  it('prepares a receipt at the sale, issues it through the edge once and prints the lottery every time', async () => {
     const { invoice, receipt } = await receiptOf(person.id);
     expect(receipt).toMatchObject({
       sourceDocId: String(invoice.id),
@@ -217,9 +217,14 @@ describe('wholesale e-Barimt through the store edge', () => {
     const first = (await api().print(receipt.id).expect(200)).body as PrintJson;
     expect(first.secrets).toEqual({ lottery: 'TEST-LOT-1', qrData: 'TEST-QR-1' });
     expect(first.copy).toBe(false);
+    // Kept sealed (ADR-0340): every later print carries them too.
     const second = (await api().print(receipt.id).expect(200)).body as PrintJson;
-    expect(second).toMatchObject({ secrets: null, copy: true });
-    expect(second.receipt).toMatchObject({ merchantTin: FAKE_MERCHANT.tin, printable: false });
+    expect(second).toMatchObject({
+      secrets: { lottery: 'TEST-LOT-1', qrData: 'TEST-QR-1' },
+      copy: false,
+    });
+    expect(second.receipt).toMatchObject({ merchantTin: FAKE_MERCHANT.tin, printable: true });
+    expect(await api().receipt(receipt.id)).toMatchObject({ printable: true });
 
     // Nothing is left to do, and nothing is sent twice.
     expect(await relay.runOnce()).toBe('idle');
@@ -475,6 +480,11 @@ describe('wholesale e-Barimt through the store edge', () => {
       printable: false,
     });
     await api().print(issued.receipt.id).expect(409);
+    // A cancelled receipt's sealed lottery is emptied.
+    const kept = await db.execute<{ sealed: string | null }>(
+      sql`SELECT print_secrets_sealed AS sealed FROM ebarimt_receipts WHERE id = ${issued.receipt.id}`,
+    );
+    expect(kept.rows[0]?.sealed).toBeNull();
 
     // Voided before any edge took it: cancelled at once, PosAPI never hears of it.
     const waiting = await receiptOf(person.id);
@@ -520,7 +530,7 @@ describe('wholesale e-Barimt through the store edge', () => {
       .expect(401);
   });
 
-  it('keeps the lottery and the QR data in no table, no audit row and no log line', async () => {
+  it('keeps the lottery and the QR data in the clear in no table, no audit row and no log line', async () => {
     // Several receipts were issued above and one printed: the fake marks every secret.
     expect(posapi.receiptPosts().length).toBeGreaterThan(4);
     const secret = /TEST-(LOT|QR)-/;

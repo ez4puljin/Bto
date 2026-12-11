@@ -68,6 +68,11 @@ export const ebarimtReceipts = pgTable(
     /** The merchant PosAPI issued it for, as the edge reported (for the printed receipt). */
     merchantTin: text('merchant_tin'),
     merchantName: text('merchant_name'),
+    /**
+     * The lottery and QR data, sealed (ADR-0340): every print of a CONFIRMED receipt carries them;
+     * emptied when the receipt is cancelled. Never selected into an answer, an audit row or a log.
+     */
+    printSecretsSealed: text('print_secrets_sealed'),
     /** An INDETERMINATE receipt a person looked up: who and when. */
     resolvedBy: ref('resolved_by').references(() => users.id),
     resolvedAt: at('resolved_at'),

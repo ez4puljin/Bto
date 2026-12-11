@@ -138,7 +138,7 @@ DB pool budget (env `DB_POOL_MAX` / `PGBOSS_POOL_MAX` / `AI_POOL_MAX`): producti
 - Write literal Cyrillic in `.tsx` (i18n keys only); hard-code VAT or city-tax rates.
 - Write `stock_ledger` outside `StockPostingService`, or write another module's tables.
 - Make an HTTP call (PosAPI, push, an LLM) while a DB transaction is open; blind-retry a timed-out PosAPI call.
-- Persist or log e-Barimt `lottery` / `qrData` anywhere (DB, logs, Sentry, `ebarimt_submission_log`, fixtures) — the single exception is the rendered receipt bitmap in `print_jobs.payload`, nulled on ack and expired after 10 min (ADR-0022).
+- Persist or log e-Barimt `lottery` / `qrData` anywhere (DB, logs, Sentry, `ebarimt_submission_log`, fixtures) — the exceptions are the rendered receipt bitmap in `print_jobs.payload`, nulled on ack and expired after 10 min (ADR-0022), and a wholesale receipt's pair sealed in `ebarimt_receipts.print_secrets_sealed` (ADR-0340, owner 2026-12-11); never in the clear.
 - Mark a payment paid from a customer's word or any callback; only the accountant's voucher, a cash session, a till tender or a statement match records a payment (QPay only at the supermarket till, PAID only from QPay's `payment/check`, never from its callback, ADR-0290; nowhere else, ADR-0080).
 - Take a customer id from the client on a customer-app route; a customer token reads only its own store (ADR-0079).
 - Install `typescript@7` or a second TypeScript version; upgrade a major dependency inside a delivery session.

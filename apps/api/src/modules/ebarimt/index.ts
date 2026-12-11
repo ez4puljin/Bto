@@ -22,3 +22,4 @@ export {
   ReceiptSecretsCache,
   SECRETS_TTL_MS,
 } from './services/receipt-secrets.cache';
+export { ReceiptSecretsSealer } from './services/receipt-secrets.sealer';

@@ -15,6 +15,7 @@ import { type Actor, AuditService } from '../../identity';
 import { ebarimtReceipts } from '../schema';
 import { EbarimtReceiptsService, type ReceiptRow } from './ebarimt-receipts.service';
 import { ReceiptSecretsCache } from './receipt-secrets.cache';
+import { ReceiptSecretsSealer } from './receipt-secrets.sealer';
 
 /** The store edge that asks: its node id and code (pos owns the node; this module only names it). */
 export interface RelayNode {
@@ -46,6 +47,7 @@ export class EbarimtRelayService {
     private readonly audit: AuditService,
     private readonly receipts: EbarimtReceiptsService,
     private readonly secrets: ReceiptSecretsCache,
+    private readonly sealer: ReceiptSecretsSealer,
   ) {}
 
   /** When an edge last asked for work (this process's memory), for the list's hint. */
@@ -170,7 +172,17 @@ export class EbarimtRelayService {
         : this.cancelResult(tx, actor, row, facts);
     });
     if (applied && facts.op === 'ISSUE' && facts.outcome === 'ISSUED') {
-      this.secrets.put(facts.receiptId, { lottery: lottery ?? null, qrData: qrData ?? null });
+      const secrets = { lottery: lottery ?? null, qrData: qrData ?? null };
+      // Kept sealed for every later print (ADR-0340); memory only when no sealing secret is set.
+      const sealed = this.sealer.seal(secrets);
+      if (sealed !== null && facts.ddtd) {
+        await this.db
+          .update(t)
+          .set({ printSecretsSealed: sealed })
+          .where(and(eq(t.id, facts.receiptId), eq(t.status, 'CONFIRMED'), eq(t.ddtd, facts.ddtd)));
+      } else {
+        this.secrets.put(facts.receiptId, secrets);
+      }
     }
     if (applied && facts.op === 'CANCEL' && facts.outcome === 'CANCELLED') {
       this.secrets.forget(facts.receiptId);
@@ -311,6 +323,7 @@ export class EbarimtRelayService {
             cancelStatus: 'DONE',
             cancelledAt: sql`now()`,
             cancelMessage: null,
+            printSecretsSealed: null,
             updatedAt: sql`now()`,
           })
           .where(eq(t.id, row.id));

@@ -4,8 +4,14 @@ import { EbarimtReceiptsController } from './controllers/ebarimt-receipts.contro
 import { EbarimtReceiptsService } from './services/ebarimt-receipts.service';
 import { EbarimtRelayService } from './services/ebarimt-relay.service';
 import { ReceiptSecretsCache } from './services/receipt-secrets.cache';
+import { ReceiptSecretsSealer } from './services/receipt-secrets.sealer';
 
-const SERVICES = [ReceiptSecretsCache, EbarimtReceiptsService, EbarimtRelayService];
+const SERVICES = [
+  ReceiptSecretsCache,
+  ReceiptSecretsSealer,
+  EbarimtReceiptsService,
+  EbarimtRelayService,
+];
 
 /**
  * The wholesale e-Barimt receipts (docs/modules/ebarimt.md, ADR-0185, ADR-0074): keyed by the
