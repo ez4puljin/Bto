@@ -109801,6 +109801,28 @@
           "handoverPaymentId"
         ]
       },
+      "PosHandinTypedAmounts": {
+        "type": "object",
+        "properties": {
+          "TRANSFER": {
+            "type": "string",
+            "nullable": true
+          },
+          "CARD": {
+            "type": "string",
+            "nullable": true
+          },
+          "CREDIT": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "TRANSFER",
+          "CARD",
+          "CREDIT"
+        ]
+      },
       "PosHandinCashierCash": {
         "type": "object",
         "properties": {
@@ -109814,6 +109836,28 @@
           "soldCash": {
             "type": "string",
             "description": "the cashier's cash sales that day, net of refunds"
+          },
+          "sold": {
+            "description": "ADR-0339 #5: the cashier's own sales",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinAmounts"
+              }
+            ]
+          },
+          "handedIn": {
+            "$ref": "#/components/schemas/PosHandinMaybeAmounts"
+          },
+          "typed": {
+            "$ref": "#/components/schemas/PosHandinTypedAmounts"
+          },
+          "typedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "typedAt": {
+            "type": "string",
+            "nullable": true
           },
           "hasShift": {
             "type": "boolean",
@@ -109857,6 +109901,11 @@
           "cashierUserId",
           "cashierName",
           "soldCash",
+          "sold",
+          "handedIn",
+          "typed",
+          "typedBy",
+          "typedAt",
           "hasShift",
           "amount",
           "paymentId",
@@ -110317,6 +110366,12 @@
             "nullable": true,
             "example": "2694988",
             "description": "null takes it back"
+          },
+          "cashierUserId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "ADR-0339 #5: the cashier's own amount; absent: the till-day's"
           }
         },
         "required": [

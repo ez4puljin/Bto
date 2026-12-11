@@ -29669,11 +29669,22 @@ export interface components {
             handoverNumber: string | null;
             handoverPaymentId: number | null;
         };
+        PosHandinTypedAmounts: {
+            TRANSFER: string | null;
+            CARD: string | null;
+            CREDIT: string | null;
+        };
         PosHandinCashierCash: {
             cashierUserId: number;
             cashierName: string | null;
             /** @description the cashier's cash sales that day, net of refunds */
             soldCash: string;
+            /** @description ADR-0339 #5: the cashier's own sales */
+            sold: components["schemas"]["PosHandinAmounts"];
+            handedIn: components["schemas"]["PosHandinMaybeAmounts"];
+            typed: components["schemas"]["PosHandinTypedAmounts"];
+            typedBy: string | null;
+            typedAt: string | null;
             /** @description a shift of theirs on the till that day (its cash is the count) */
             hasShift: boolean;
             /** @description ADR-0339: typed by hand */
@@ -29795,6 +29806,8 @@ export interface components {
              * @example 2694988
              */
             amount: string | null;
+            /** @description ADR-0339 #5: the cashier's own amount; absent: the till-day's */
+            cashierUserId?: number | null;
         };
         PosHandinCashierCashRequest: {
             tillId: number;

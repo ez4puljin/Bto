@@ -69,12 +69,25 @@ export class HandinShiftDto {
   @ApiProperty({ type: Number, nullable: true }) handoverPaymentId: number | null;
 }
 
+@ApiSchema({ name: 'PosHandinTypedAmounts' })
+export class HandinTypedAmountsDto {
+  @ApiProperty({ type: String, nullable: true }) TRANSFER: string | null;
+  @ApiProperty({ type: String, nullable: true }) CARD: string | null;
+  @ApiProperty({ type: String, nullable: true }) CREDIT: string | null;
+}
+
 @ApiSchema({ name: 'PosHandinCashierCash' })
 export class HandinCashierCashDto {
   @ApiProperty() cashierUserId: number;
   @ApiProperty({ type: String, nullable: true }) cashierName: string | null;
   @ApiProperty({ description: "the cashier's cash sales that day, net of refunds" })
   soldCash: string;
+  @ApiProperty({ type: HandinAmountsDto, description: "ADR-0339 #5: the cashier's own sales" })
+  sold: HandinAmountsDto;
+  @ApiProperty({ type: HandinMaybeAmountsDto }) handedIn: HandinMaybeAmountsDto;
+  @ApiProperty({ type: HandinTypedAmountsDto }) typed: HandinTypedAmountsDto;
+  @ApiProperty({ type: String, nullable: true }) typedBy: string | null;
+  @ApiProperty({ type: String, nullable: true }) typedAt: string | null;
   @ApiProperty({ description: 'a shift of theirs on the till that day (its cash is the count)' })
   hasShift: boolean;
   @ApiProperty({ type: String, nullable: true, description: 'ADR-0339: typed by hand' })
@@ -149,6 +162,15 @@ export class HandinAmountRequestDto {
   @IsString()
   @Matches(MONEY)
   amount: string | null;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: "ADR-0339 #5: the cashier's own amount; absent: the till-day's",
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  cashierUserId?: number | null;
 }
 
 @ApiSchema({ name: 'PosHandinCashRequest' })
