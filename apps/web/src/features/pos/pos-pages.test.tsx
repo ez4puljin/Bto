@@ -526,7 +526,11 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     expect(within(handed('CARD')).getByText(mn.pos.handins.notEntered)).toBeInTheDocument();
     expect(section.getAllByText('-600₮').length).toBeGreaterThan(0);
     await user.click(handed('CARD'));
-    const dialog = within(await screen.findByRole('dialog', { name: mn.pos.handins.dialogTitle }));
+    // Owner 2026-12-11: a tile opens the dialog on its own kind only.
+    const kindTitle = (kind: 'CASH' | 'CARD') =>
+      mn.pos.handins.handedOf.replace('{{kind}}', mn.pos.handins.kinds[kind]);
+    const dialog = within(await screen.findByRole('dialog', { name: kindTitle('CARD') }));
+    expect(dialog.queryByText(mn.pos.handins.kinds.CASH)).toBeNull();
     // ADR-0339 #5: a till-day of two cashiers is confirmed cashier by cashier.
     expect(dialog.getByText(mn.pos.handins.byCashier)).toBeInTheDocument();
     const card = dialog.getByRole('textbox', {
@@ -546,22 +550,29 @@ describe('supermarket pages (ADR-0063 #8)', () => {
         cashierUserId: 7,
       }),
     );
+    await user.click(dialog.getByRole('button', { name: mn.common.close }));
+    // The mock does not return the confirmed amount, so the input still reads as unsaved.
+    await user.click(await screen.findByRole('button', { name: mn.common.discard.confirm }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(handed('CASH'));
+    const cash = within(await screen.findByRole('dialog', { name: kindTitle('CASH') }));
+    expect(cash.queryByText(mn.pos.handins.kinds.CARD)).toBeNull();
     // ADR-0339: the cashier without a shift of their own shows the typed cash and its voucher;
     // the one with a shift gets no input. A new amount is saved by «Хадгалах».
     expect(
-      dialog.getByText(mn.pos.handins.typedVoucher.replace('{{number}}', 'ОР-0077')),
+      cash.getByText(mn.pos.handins.typedVoucher.replace('{{number}}', 'ОР-0077')),
     ).toBeInTheDocument();
     expect(
-      dialog.queryByRole('textbox', {
+      cash.queryByRole('textbox', {
         name: mn.pos.handins.typedAmountOf.replace('{{name}}', 'Кассчин'),
       }),
     ).toBeNull();
-    const typed = dialog.getByRole('textbox', {
+    const typed = cash.getByRole('textbox', {
       name: mn.pos.handins.typedAmountOf.replace('{{name}}', 'Туслах кассчин'),
     });
     await user.clear(typed);
     await user.type(typed, '1300');
-    await user.click(dialog.getByRole('button', { name: mn.pos.handins.typedSave }));
+    await user.click(cash.getByRole('button', { name: mn.pos.handins.typedSave }));
     await waitFor(async () =>
       expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/pos/handins/cash')[0])).toEqual({
         tillId: TILL.id,
