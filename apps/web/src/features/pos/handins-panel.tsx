@@ -257,6 +257,9 @@ function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: str
   // ADR-0339 #5 (owner 2026-12-11 «кассчин бүрээр»): a till-day several cashiers worked is handed in
   // and confirmed cashier by cashier.
   const byCashier = day.cashiers.length > 1 || day.sharedWith.length > 0;
+  // Owner 2026-12-11 «Давхар харагдаж байгааг зас»: with one cashier on screen the rows above are
+  // already theirs, so their inputs go into those rows and no second card repeats them.
+  const onlyCashier = byCashier && day.cashiers.length === 1 ? day.cashiers[0] : undefined;
   const total = HANDIN_KINDS.reduce(
     (sum, kind) => sum.plus(day.difference[kind] ?? '0'),
     new Decimal(0),
@@ -301,10 +304,16 @@ function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: str
       </header>
       <div className="divide-y">
         {HANDIN_KINDS.map((kind) => (
-          <HandinRow key={kind} day={day} kind={kind} byCashier={byCashier} />
+          <HandinRow
+            key={kind}
+            day={day}
+            kind={kind}
+            byCashier={byCashier}
+            cashierRow={onlyCashier}
+          />
         ))}
       </div>
-      {byCashier ? (
+      {byCashier && day.cashiers.length > 1 ? (
         <div className="border-t px-3 py-2">
           <div className="mb-2 text-sm font-medium">{t('pos.handins.byCashier')}</div>
           <div className="grid gap-2 @container">
@@ -322,10 +331,12 @@ function HandinRow({
   day,
   kind,
   byCashier,
+  cashierRow,
 }: {
   day: HandinDay;
   kind: HandinKind;
   byCashier: boolean;
+  cashierRow?: HandinCashierCash | undefined;
 }) {
   const { t } = useTranslation();
   const sold = day.sold[kind];
@@ -356,6 +367,8 @@ function HandinRow({
             <CashShifts day={day} />
             <TypedCash day={day} />
           </>
+        ) : cashierRow ? (
+          <CashierAmount day={day} row={cashierRow} kind={kind} />
         ) : byCashier ? null : (
           <TypedAmount day={day} kind={kind} />
         )}
