@@ -7,16 +7,20 @@
     "apps/api/src/edge/services/checkout.service.ts",
     "apps/api/src/expiry-commerce.module.ts",
     "apps/api/src/modules/expiry",
+    "apps/api/src/modules/pos/services/pos-accept.service.ts",
     "apps/api/src/modules/pricing/services/price-quote.service.ts",
+    "apps/api/src/modules/sales/services/sales-orders.service.ts",
     "apps/api/test/harness/expiry-commerce.ts",
     "apps/api/test/integration/expiry-buy-get.int-spec.ts",
     "apps/web/src/features/expiry",
+    "apps/web/src/features/expiry/expiry-barcode.tsx",
     "apps/web/src/features/news/content/2026-12-11-expiry-buy-get.md",
+    "apps/web/src/pos/screens/sale-screen.tsx",
     "docs/decisions/0338-expiry-buy-get.md",
     "docs/modules/expiry.md",
     "packages/shared/src/expiry",
     "packages/shared/src/pricing"
   ],
-  "what": "Local-only expiry buy X get Y free; physical quantity budget, optional markdown price, no deployment yet",
+  "what": "Local expiry X+Y: trusted sale-time price evidence and cashier quantity entry",
   "since": "2026-12-11T05:33:42.164Z"
 }
