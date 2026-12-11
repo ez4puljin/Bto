@@ -33,7 +33,12 @@ import { idIn } from '../../../common/db/days';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagination/page';
-import { CatalogService, type ProductSummary, UnitConversionService } from '../../catalog';
+import {
+  BarcodeService,
+  CatalogService,
+  type ProductSummary,
+  UnitConversionService,
+} from '../../catalog';
 import { type Actor, type AuthContext, UserNamesService } from '../../identity';
 import { BinsService, ReservationService } from '../../inventory';
 import { type PickPart, SalesPicksService } from './sales-picks.service';
@@ -72,6 +77,8 @@ export interface OrderPart {
 }
 
 export interface OrderLine {
+  boxFactorSnapshot?: Decimal | null;
+  barcode?: string | null;
   expiryBarcode: string | null;
   id: number;
   lineNo: number;
@@ -329,6 +336,7 @@ export class SalesOrderQueryService {
     private readonly picks: SalesPicksService,
     private readonly loadings: SalesLoadingService,
     private readonly reservations: ReservationService,
+    private readonly barcodes: BarcodeService,
   ) {}
 
   /**
@@ -822,9 +830,29 @@ export class SalesOrderQueryService {
       ),
     );
     const units = await this.units.describe(
-      [...new Set(lines.map((line) => line.productUnitId))],
+      [
+        ...new Set([
+          ...lines.map((line) => line.productUnitId),
+          ...parts.map((part) => part.productUnitId),
+        ]),
+      ],
       executor,
     );
+    const barcodeRows = await this.barcodes.ofUnits(
+      [
+        ...new Set([
+          ...lines.map((line) => line.productUnitId),
+          ...[...products.values()].map((product) => product.baseUnit.id),
+        ]),
+      ],
+      executor,
+    );
+    const barcodes = new Map<number, string>();
+    for (const barcode of barcodeRows) {
+      if (barcode.isPrimary || !barcodes.has(barcode.productUnitId)) {
+        barcodes.set(barcode.productUnitId, barcode.code);
+      }
+    }
     const customers = new Map(
       (
         await this.customers.getMany(
@@ -932,7 +960,7 @@ export class SalesOrderQueryService {
           access.canEdit(order) || (access.ctx?.permissions.has('sales.boards.manage') ?? false),
         lines: lines
           .filter((line) => line.orderId === order.id && seesWarehouse(line.warehouseId))
-          .map((line) => lineView(line, products, units, parts, pickBins)),
+          .map((line) => lineView(line, products, units, parts, pickBins, barcodes)),
         picks: (picks.get(order.id) ?? []).filter((part) => seesWarehouse(part.warehouseId)),
         excludedLines: excluded.get(order.id) ?? [],
         loading: loadings.get(order.id) ?? null,
@@ -992,19 +1020,38 @@ function cardExcluded(lines: readonly ExcludedLine[]): CardExcluded {
   };
 }
 
-function lineView(
+export function lineView(
   line: LineRow,
   products: ReadonlyMap<number, ProductSummary>,
-  units: ReadonlyMap<number, { uomName: string }>,
+  units: ReadonlyMap<number, { uomName: string; uomCode?: string | null }>,
   parts: readonly (typeof salesOrderLineParts.$inferSelect)[],
   pickBins: ReadonlyMap<number, string>,
+  barcodes: ReadonlyMap<number, string>,
 ): OrderLine {
   const product = products.get(line.productId);
+  // Only the historical sold/priced BOX unit identifies packaging. A BLOCK or arbitrary
+  // conversion is not a box, and a current catalog factor must never replace a frozen one.
+  const boxFactors =
+    units.get(line.productUnitId)?.uomCode === 'BOX'
+      ? [line.factorSnapshot]
+      : parts
+          .filter(
+            (part) => part.lineId === line.id && units.get(part.productUnitId)?.uomCode === 'BOX',
+          )
+          .map((part) => part.factorSnapshot);
+  const knownBoxes = [...new Set(boxFactors.map((factor) => factor.toString()))];
+  const boxFactor = knownBoxes.length === 1 ? new Decimal(knownBoxes[0]!) : null;
   return {
     id: line.id,
     lineNo: line.lineNo,
     productId: line.productId,
     productSku: product?.sku ?? '',
+    boxFactorSnapshot: boxFactor?.gt(1) && boxFactor.isInteger() ? boxFactor : null,
+    barcode:
+      line.expiryBarcode ??
+      barcodes.get(line.productUnitId) ??
+      (product ? barcodes.get(product.baseUnit.id) : undefined) ??
+      null,
     productName: product?.name ?? '',
     productUnitId: line.productUnitId,
     expiryBarcode: line.expiryBarcode,

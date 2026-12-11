@@ -23,6 +23,7 @@ import { formatMnt, plainDecimal } from '@/lib/money';
 import { QrCode } from '@/pos/components/qr-code';
 import type { SalesOrder, SalesOrderLine } from './api';
 import { bonusSplitOf } from './pick-drafts';
+import { deliveryParts, deliveryQuantity } from './delivery-lines';
 
 /** The order's facts a document prints (a real order or the editor's made-up one). */
 export type DocumentOrder = Pick<
@@ -59,7 +60,7 @@ export type DocumentOrder = Pick<
     | 'qtyDelivered'
     | 'qtyBase'
   > &
-    Partial<Pick<SalesOrderLine, 'freeQtyBase'>> & {
+    Partial<Pick<SalesOrderLine, 'freeQtyBase' | 'barcode' | 'boxFactorSnapshot'>> & {
       parts: (Pick<SalesOrderLine['parts'][number], 'qty' | 'uomName' | 'unitPrice' | 'total'> &
         Partial<Pick<SalesOrderLine['parts'][number], 'qtyBase'>>)[];
     })[];
@@ -370,7 +371,9 @@ function OrderInfo({
     fields.createdBy && order.createdByName
       ? { label: t('sales.order.createdBy'), value: order.createdByName }
       : null,
-    fields.note && order.note ? { label: t('sales.order.note'), value: order.note } : null,
+    context.kind !== 'DELIVERY_NOTE' && fields.note && order.note
+      ? { label: t('sales.order.note'), value: order.note }
+      : null,
   ].filter((row): row is { label: string; value: string } => row !== null);
   if (rows.length === 0) return null;
   return (
@@ -391,28 +394,6 @@ function OrderInfo({
 }
 
 type Line = DocumentOrder['lines'][number];
-type Part = Line['parts'][number];
-
-/**
- * A delivery note's priced parts in the base unit (owner 2026-12-08: a line ordered and picked in
- * boxes prints in pieces on the final sales document): the base quantity and the price of one
- * base unit (2 decimals), the part's total unchanged. A part already in the base unit, or one
- * whose base quantity is unknown, stays as it is.
- */
-function partsInBase(line: Line): Part[] {
-  return line.parts.map((part) => {
-    if (part.qtyBase === undefined || new Decimal(part.qtyBase).eq(part.qty)) return part;
-    const base = new Decimal(part.qtyBase);
-    if (base.lte(0)) return part;
-    return {
-      ...part,
-      qty: part.qtyBase,
-      uomName: line.baseUnitName,
-      unitPrice: new Decimal(part.unitPrice).mul(part.qty).div(base).toDecimalPlaces(2).toFixed(2),
-    };
-  });
-}
-
 /** The lines: the chosen columns in their order; a pick list in sections per warehouse. */
 function Lines({
   block,
@@ -438,18 +419,18 @@ function Lines({
       case 'NO':
         return String(number);
       case 'SKU':
-        return line.productSku;
+        return kind === 'DELIVERY_NOTE' ? line.barcode || '-' : line.productSku;
       case 'PRODUCT':
         return line.productName;
       case 'QTY':
         if (kind !== 'DELIVERY_NOTE') return qty(line.qty, line.unitName);
         return line.parts.length > 0
-          ? partsInBase(line).map((part, index) => (
+          ? deliveryParts(line).map((part, index) => (
               <span key={index} className="block">
-                {qty(part.qty, part.uomName)}
+                {deliveryQuantity(part.qty, part.uomName, line.boxFactorSnapshot)}
               </span>
             ))
-          : qty(line.qtyBase, line.baseUnitName);
+          : deliveryQuantity(line.qtyBase, line.baseUnitName, line.boxFactorSnapshot);
       case 'BASE_QTY': {
         // The ordered quantity, reserved whole (ADR-0316); an N+M line says its split (ADR-0217).
         const split = bonusSplitOf(line);
@@ -467,18 +448,28 @@ function Lines({
       case 'PICKED':
         return line.qtyPicked === null ? '☐ ______' : plainDecimal(line.qtyPicked);
       case 'UNIT_PRICE':
-        return (kind === 'DELIVERY_NOTE' ? partsInBase(line) : line.parts).map((part, index) => (
+        return (kind === 'DELIVERY_NOTE' ? deliveryParts(line) : line.parts).map((part, index) => (
           <span key={index} className="block">
-            {money(part.unitPrice)}
+            {part.unitPrice === null ? '' : money(part.unitPrice)}
           </span>
         ));
       case 'TOTAL':
+        if (kind === 'DELIVERY_NOTE' && line.parts.length > 0) {
+          return deliveryParts(line).map((part, index) => (
+            <span key={index} className="block">
+              {part.total === null ? '' : money(part.total)}
+            </span>
+          ));
+        }
         return line.total === null ? '' : money(line.total);
       case 'DELIVERED':
         return delivered(line);
     }
   };
-  const header = (key: DocumentColumn) => t(`sales.documentTemplates.columns.${key}`);
+  const header = (key: DocumentColumn) =>
+    kind === 'DELIVERY_NOTE' && key === 'SKU'
+      ? t('sales.deliveryPrint.barcode')
+      : t(`sales.documentTemplates.columns.${key}`);
   const groups =
     kind === 'PICK_LIST' && block.byWarehouse
       ? [...new Set(order.lines.map((line) => line.warehouseId))].map((warehouseId) => {
@@ -493,16 +484,108 @@ function Lines({
         })
       : [{ key: 'all', title: null, lines: order.lines }];
 
-  if (narrow) {
-    // The roll (ADR-0058): the product on top; a delivery note's priced parts as «qty × price»
-    // with their totals; the other columns as short «name: value» pieces.
-    const priced = kind === 'DELIVERY_NOTE';
-    const rest = columns.filter(
-      (key) =>
-        key !== 'PRODUCT' &&
-        key !== 'NO' &&
-        !(priced && (key === 'QTY' || key === 'UNIT_PRICE' || key === 'TOTAL')),
+  if (narrow && kind === 'DELIVERY_NOTE') {
+    const details = columns.filter(
+      (key) => !['NO', 'SKU', 'PRODUCT', 'QTY', 'UNIT_PRICE', 'TOTAL'].includes(key),
     );
+    const prices = columns.filter((key) => ['QTY', 'UNIT_PRICE', 'TOTAL'].includes(key));
+    const border = 'border border-foreground px-1 py-0.5';
+    return (
+      <table className="mt-2 w-full table-fixed border-collapse text-left text-[0.95em] leading-tight">
+        <thead>
+          <tr>
+            {columns.includes('SKU') ? (
+              <th colSpan={2} className={cn(border, 'font-medium')}>
+                {header('SKU')}
+              </th>
+            ) : null}
+            <th colSpan={columns.includes('SKU') ? 4 : 6} className={cn(border, 'font-medium')}>
+              {header('PRODUCT')}
+            </th>
+          </tr>
+          <tr>
+            {prices.map((key, index) => (
+              <th
+                key={key}
+                colSpan={
+                  index === prices.length - 1
+                    ? 6 - Math.floor(6 / prices.length) * index
+                    : Math.floor(6 / prices.length)
+                }
+                className={cn(border, 'text-right font-medium')}
+              >
+                {header(key)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {order.lines.map((line, index) => (
+          <tbody key={line.id} className="break-inside-avoid">
+            <tr>
+              {columns.includes('SKU') ? (
+                <td
+                  colSpan={2}
+                  className={cn(
+                    border,
+                    'font-mono text-[0.72em] tracking-tight',
+                    (line.barcode?.length ?? 0) > 14 ? 'break-all' : 'whitespace-nowrap',
+                  )}
+                >
+                  {cell('SKU', line, index + 1)}
+                </td>
+              ) : null}
+              <td
+                colSpan={columns.includes('SKU') ? 4 : 6}
+                className={cn(border, 'break-words font-semibold')}
+              >
+                {columns.includes('NO') ? `${index + 1}. ` : ''}
+                {line.productName}
+              </td>
+            </tr>
+            {deliveryParts(line).map((part, at) => (
+              <tr key={at}>
+                {prices.map((key, position) => (
+                  <td
+                    key={key}
+                    colSpan={
+                      position === prices.length - 1
+                        ? 6 - Math.floor(6 / prices.length) * position
+                        : Math.floor(6 / prices.length)
+                    }
+                    className={cn(border, 'text-right tabular-nums')}
+                  >
+                    {key === 'QTY'
+                      ? deliveryQuantity(part.qty, part.uomName, line.boxFactorSnapshot)
+                      : key === 'UNIT_PRICE'
+                        ? part.unitPrice === null
+                          ? ''
+                          : formatMnt(part.unitPrice)
+                        : part.total === null
+                          ? ''
+                          : formatMnt(part.total)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {details.map((key) => {
+              const value = cell(key, line, index + 1);
+              return value ? (
+                <tr key={key}>
+                  <td colSpan={6} className={border}>
+                    {`${header(key)}: `}
+                    {value}
+                  </td>
+                </tr>
+              ) : null;
+            })}
+          </tbody>
+        ))}
+      </table>
+    );
+  }
+
+  if (narrow) {
+    const rest = columns.filter((key) => key !== 'PRODUCT' && key !== 'NO');
     const plain = (key: DocumentColumn, line: Line, number: number): string => {
       const value = cell(key, line, number);
       return typeof value === 'string' ? value : '';
@@ -516,44 +599,12 @@ function Lines({
             ) : null}
             <ol>
               {group.lines.map((line, index) => (
-                // A pick list's lines carry no rule between them (owner 2026-12-07); a delivery
-                // note keeps its dashed rules.
-                <li
-                  key={line.id}
-                  className={cn('py-1', priced && 'border-b border-dashed border-foreground')}
-                >
+                // A pick list's lines carry no rule between them (owner 2026-12-07).
+                <li key={line.id} className="py-1">
                   <p className="font-semibold">
                     {columns.includes('NO') ? `${index + 1}. ` : ''}
                     {line.productName}
                   </p>
-                  {priced
-                    ? (line.parts.length > 0
-                        ? partsInBase(line)
-                        : [
-                            {
-                              qty: line.qtyBase,
-                              uomName: line.baseUnitName,
-                              unitPrice: null,
-                              total: line.total,
-                            },
-                          ]
-                      ).map((part, at) => (
-                        <p key={at} className="flex justify-between gap-2">
-                          <span>
-                            {columns.includes('UNIT_PRICE') && part.unitPrice !== null
-                              ? t('sales.print.partLine', {
-                                  qty: plainDecimal(part.qty),
-                                  unit: part.uomName,
-                                  price: formatMnt(part.unitPrice),
-                                })
-                              : qty(part.qty, part.uomName)}
-                          </span>
-                          {columns.includes('TOTAL') && part.total !== null ? (
-                            <span className="font-mono">{money(part.total)}</span>
-                          ) : null}
-                        </p>
-                      ))
-                    : null}
                   {rest.length > 0 ? (
                     <p className="flex flex-wrap justify-between gap-x-3">
                       {rest.map((key) => {

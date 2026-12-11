@@ -113,7 +113,13 @@ function Editor({ template }: { template: DocumentTemplateDetail }) {
         case 'LINES':
           return block.columns
             .filter((column) => column.on)
-            .map((column) => t(`sales.documentTemplates.columns.${column.key}`))
+            .map((column) =>
+              t(
+                kind === 'DELIVERY_NOTE' && column.key === 'SKU'
+                  ? 'sales.deliveryPrint.barcode'
+                  : `sales.documentTemplates.columns.${column.key}`,
+              ),
+            )
             .join(', ');
         case 'DIVIDER':
           return t(`templateEditor.rules.${block.rule}`);
@@ -128,7 +134,7 @@ function Editor({ template }: { template: DocumentTemplateDetail }) {
         ? datesSummary(block as { from?: string | null; to?: string | null })
         : null,
   };
-  const order = sampleOrder(withNote);
+  const order = sampleOrder(kind === 'PICK_LIST' && withNote);
   const draw = (layout: DocumentLayout, narrow: boolean) => (
     <DocumentView
       kind={kind}
@@ -196,11 +202,13 @@ function Editor({ template }: { template: DocumentTemplateDetail }) {
             onChange={setPaper}
             name={t('sales.print.paper')}
           />
-          <CheckToggle
-            label={t('sales.documentTemplates.sampleNote')}
-            checked={withNote}
-            onChange={setWithNote}
-          />
+          {kind === 'PICK_LIST' ? (
+            <CheckToggle
+              label={t('sales.documentTemplates.sampleNote')}
+              checked={withNote}
+              onChange={setWithNote}
+            />
+          ) : null}
         </>
       }
       preview={(layout) =>
@@ -234,7 +242,7 @@ function BlockOptions(props: {
   onChange: (patch: Record<string, unknown>) => void;
 }) {
   const { t } = useTranslation();
-  const { block, disabled, onChange } = props;
+  const { block, kind, disabled, onChange } = props;
   const about = (
     <p className="text-sm text-muted-foreground">
       {t(`sales.documentTemplates.about.${block.type}`)}
@@ -288,15 +296,17 @@ function BlockOptions(props: {
       return (
         <div className="flex flex-col gap-3">
           {about}
-          {DOCUMENT_INFO_FIELDS.map((key) => (
-            <SwitchRow
-              key={key}
-              label={t(`sales.documentTemplates.infoFields.${key}`)}
-              checked={block.fields[key]}
-              disabled={disabled}
-              onChange={(value) => onChange({ fields: { ...block.fields, [key]: value } })}
-            />
-          ))}
+          {DOCUMENT_INFO_FIELDS.filter((key) => kind !== 'DELIVERY_NOTE' || key !== 'note').map(
+            (key) => (
+              <SwitchRow
+                key={key}
+                label={t(`sales.documentTemplates.infoFields.${key}`)}
+                checked={block.fields[key]}
+                disabled={disabled}
+                onChange={(value) => onChange({ fields: { ...block.fields, [key]: value } })}
+              />
+            ),
+          )}
         </div>
       );
     case 'LINES':
@@ -305,7 +315,11 @@ function BlockOptions(props: {
           {about}
           <ol className="divide-y divide-border rounded-lg border border-border">
             {block.columns.map((column, index) => {
-              const name = t(`sales.documentTemplates.columns.${column.key}`);
+              const name = t(
+                kind === 'DELIVERY_NOTE' && column.key === 'SKU'
+                  ? 'sales.deliveryPrint.barcode'
+                  : `sales.documentTemplates.columns.${column.key}`,
+              );
               const locked = DOCUMENT_REQUIRED_COLUMNS.includes(column.key);
               const swap = (to: number) => {
                 const next = [...block.columns];
