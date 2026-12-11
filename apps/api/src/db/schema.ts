@@ -181,6 +181,7 @@ export {
 export {
   posApprovalCodes,
   posCashHandins,
+  posCashierHandins,
   posCashiers,
   posConversionGroups,
   posConversionInputs,

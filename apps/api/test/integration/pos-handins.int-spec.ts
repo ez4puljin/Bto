@@ -25,6 +25,8 @@ interface HandinDayJson {
   cashiers: {
     cashierUserId: number;
     soldCash: string;
+    sold: Record<string, string>;
+    typed: Record<string, string | null>;
     hasShift: boolean;
     amount: string | null;
     paymentId: number | null;
@@ -320,6 +322,38 @@ describe('pos hand-ins (ADR-0310)', () => {
     expect(((await finance.paymentGet(changed?.paymentId ?? 0)) as { status: string }).status).toBe(
       'VOID',
     );
+
+    // ADR-0339 #5: the transfer, card and credit are confirmed cashier by cashier on a shared day.
+    await accountant
+      .http()
+      .put('/api/v1/pos/handins/amount')
+      .set(accountant.auth)
+      .send({
+        tillId: store.till.id,
+        day: store.today,
+        kind: 'CARD',
+        amount: '0',
+        cashierUserId: store.supervisorId,
+      })
+      .expect(204);
+    day = (await view()).days[0];
+    expect(day?.handedIn.CARD).toBe('0.00');
+    expect(day?.cashiers[0]).toMatchObject({
+      sold: { CASH: '1300.00', CARD: '0.00' },
+      typed: { CARD: '0.00', TRANSFER: null },
+    });
+    await accountant
+      .http()
+      .put('/api/v1/pos/handins/amount')
+      .set(accountant.auth)
+      .send({
+        tillId: store.till.id,
+        day: store.today,
+        kind: 'CARD',
+        amount: '1',
+        cashierUserId: 999_999,
+      })
+      .expect(422);
 
     // The hand-in account is the store's choice (POS_CASH's unless set).
     const settings = (await store.pos.setSettings({ handinGlAccountId: null }).expect(200))

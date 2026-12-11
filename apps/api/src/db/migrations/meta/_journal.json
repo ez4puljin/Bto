@@ -1275,6 +1275,13 @@
       "when": 1796973615491,
       "tag": "0190_till_cash_handins",
       "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1796975990636,
+      "tag": "0191_cashier_handins",
+      "breakpoints": true
     }
   ]
 }

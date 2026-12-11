@@ -86,6 +86,14 @@ function dayDto(day: HandinDay): HandinDayDto {
     cashiers: day.cashiers.map((row) => ({
       ...row,
       soldCash: money(row.soldCash),
+      sold: amounts(row.sold),
+      handedIn: maybe(row.handedIn),
+      typed: {
+        TRANSFER: row.typed.TRANSFER === null ? null : money(row.typed.TRANSFER),
+        CARD: row.typed.CARD === null ? null : money(row.typed.CARD),
+        CREDIT: row.typed.CREDIT === null ? null : money(row.typed.CREDIT),
+      },
+      typedAt: row.typedAt?.toISOString() ?? null,
       amount: row.amount === null ? null : money(row.amount),
       enteredAt: row.enteredAt?.toISOString() ?? null,
       updatedAt: row.updatedAt?.toISOString() ?? null,
@@ -161,6 +169,7 @@ export class PosHandinsController {
       day: body.day,
       kind: body.kind,
       amount: body.amount === null || body.amount === undefined ? null : new Decimal(body.amount),
+      cashierUserId: body.cashierUserId ?? null,
     });
   }
 

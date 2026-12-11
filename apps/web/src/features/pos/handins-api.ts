@@ -84,6 +84,7 @@ export function useHandinMutations() {
         day: string;
         kind: 'CARD' | 'CREDIT' | 'TRANSFER';
         amount: string | null;
+        cashierUserId?: number;
       }) => unwrap(await api.PUT('/api/v1/pos/handins/amount', { body })),
       onSuccess: done,
     }),

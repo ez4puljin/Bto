@@ -254,6 +254,9 @@ export function HandinDialog(props: {
 
 function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: string | undefined }) {
   const { t } = useTranslation();
+  // ADR-0339 #5 (owner 2026-12-11 «кассчин бүрээр»): a till-day several cashiers worked is handed in
+  // and confirmed cashier by cashier.
+  const byCashier = day.cashiers.length > 1 || day.sharedWith.length > 0;
   const total = HANDIN_KINDS.reduce(
     (sum, kind) => sum.plus(day.difference[kind] ?? '0'),
     new Decimal(0),
@@ -296,44 +299,43 @@ function HandinDayCard({ day, cashierName }: { day: HandinDay; cashierName?: str
           </span>
         </div>
       </header>
-      {day.sharedWith.length > 0 ? (
-        <p className="border-b px-3 py-2 text-xs text-warning">
-          {t('pos.handins.sharedDay', { names: day.sharedWith.join(', ') })}
-        </p>
-      ) : null}
       <div className="divide-y">
         {HANDIN_KINDS.map((kind) => (
-          <HandinRow key={kind} day={day} kind={kind} />
+          <HandinRow key={kind} day={day} kind={kind} byCashier={byCashier} />
         ))}
       </div>
+      {byCashier ? (
+        <div className="border-t px-3 py-2">
+          <div className="mb-2 text-sm font-medium">{t('pos.handins.byCashier')}</div>
+          <div className="grid gap-2 @container">
+            {day.cashiers.map((row) => (
+              <CashierCard key={row.cashierUserId} day={day} row={row} />
+            ))}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
 
-function HandinRow({ day, kind }: { day: HandinDay; kind: HandinKind }) {
+function HandinRow({
+  day,
+  kind,
+  byCashier,
+}: {
+  day: HandinDay;
+  kind: HandinKind;
+  byCashier: boolean;
+}) {
   const { t } = useTranslation();
-  // Under a cashier's filter on a day others worked the till too, the transfer, card and credit
-  // rows are the whole till's (they are typed and matched by till and day).
-  const whole = kind !== 'CASH' && day.sharedWith.length > 0;
-  const sold = whole ? day.tillSold[kind] : day.sold[kind];
-  const handed = whole ? day.tillHandedIn[kind] : day.handedIn[kind];
-  const difference = whole
-    ? handed === null
-      ? null
-      : new Decimal(handed).minus(sold).toFixed(2)
-    : day.difference[kind];
+  const sold = day.sold[kind];
+  const handed = day.handedIn[kind];
+  const difference = day.difference[kind];
   const provisional =
     kind === 'TRANSFER' && handed !== null && day.transferLines === 0 && day.transferTyped !== null;
   return (
     <div className="grid gap-2 px-3 py-2 @container sm:grid-cols-[8rem_repeat(3,minmax(0,8rem))_minmax(0,1fr)] sm:items-center">
-      <div className="text-sm font-medium">
-        {t(`pos.handins.kinds.${kind}`)}
-        {whole ? (
-          <div className="text-[0.75rem] font-normal text-muted-foreground">
-            {t('pos.handins.wholeTill')}
-          </div>
-        ) : null}
-      </div>
+      <div className="text-sm font-medium">{t(`pos.handins.kinds.${kind}`)}</div>
       <Figure label={t('pos.handins.sold')} value={formatTugrik(sold)} />
       <Figure
         label={provisional ? t('pos.handins.handedProvisional') : t('pos.handins.handed')}
@@ -354,11 +356,167 @@ function HandinRow({ day, kind }: { day: HandinDay; kind: HandinKind }) {
             <CashShifts day={day} />
             <TypedCash day={day} />
           </>
-        ) : (
+        ) : byCashier ? null : (
           <TypedAmount day={day} kind={kind} />
         )}
         {kind === 'TRANSFER' ? <TransferLink day={day} /> : null}
       </div>
+    </div>
+  );
+}
+
+type TypedKind = 'TRANSFER' | 'CARD' | 'CREDIT';
+
+/**
+ * ADR-0339 #5 (owner 2026-12-11 «Гол касс бүрийн тушаах болон тушаасан нийт зөрүүг гаргах»): one
+ * cashier of the till-day: what they had to hand in, what they handed in and the difference, with
+ * the transfer, card and credit the organiser confirms for them.
+ */
+function CashierCard({ day, row }: { day: HandinDay; row: HandinCashierCash }) {
+  const { t } = useTranslation();
+  const due = HANDIN_KINDS.reduce((sum, kind) => sum.plus(row.sold[kind]), new Decimal(0));
+  const missing = HANDIN_KINDS.some((kind) => row.handedIn[kind] === null);
+  const handed = HANDIN_KINDS.reduce(
+    (sum, kind) => sum.plus(row.handedIn[kind] ?? '0'),
+    new Decimal(0),
+  );
+  const difference = HANDIN_KINDS.reduce(
+    (sum, kind) =>
+      row.handedIn[kind] === null
+        ? sum
+        : sum.plus(new Decimal(row.handedIn[kind] ?? '0').minus(row.sold[kind])),
+    new Decimal(0),
+  );
+  return (
+    <div className="rounded-md ring-1 ring-border">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b bg-canvas px-2 py-1.5 text-sm">
+        <span className="font-medium">{row.cashierName ?? `#${row.cashierUserId}`}</span>
+        <span className="flex flex-wrap items-baseline gap-x-4">
+          <span>
+            <span className="text-muted-foreground">{t('pos.handins.due')}</span>{' '}
+            <span className="font-mono font-semibold tabular-nums">
+              {formatTugrik(due.toFixed(2))}
+            </span>
+          </span>
+          <span>
+            <span className="text-muted-foreground">{t('pos.handins.handed')}</span>{' '}
+            <span className={cn('font-mono font-semibold tabular-nums', missing && 'text-warning')}>
+              {formatTugrik(handed.toFixed(2))}
+            </span>
+          </span>
+          <span>
+            <span className="text-muted-foreground">{t('pos.handins.totalDifference')}</span>{' '}
+            <DifferenceText value={difference.toFixed(2)} className="font-semibold" />
+          </span>
+        </span>
+      </div>
+      <div className="divide-y">
+        {HANDIN_KINDS.map((kind) => (
+          <div
+            key={kind}
+            className="grid gap-2 px-2 py-1.5 sm:grid-cols-[7rem_repeat(3,minmax(0,7rem))_minmax(0,1fr)] sm:items-center"
+          >
+            <div className="text-sm">{t(`pos.handins.kinds.${kind}`)}</div>
+            <Figure label={t('pos.handins.sold')} value={formatTugrik(row.sold[kind])} />
+            <Figure
+              label={t('pos.handins.handed')}
+              value={
+                row.handedIn[kind] === null ? (
+                  <span className="text-warning">{t('pos.handins.notEntered')}</span>
+                ) : (
+                  formatTugrik(row.handedIn[kind] ?? '0')
+                )
+              }
+            />
+            <Figure
+              label={t('pos.handins.difference')}
+              value={
+                <DifferenceText
+                  value={
+                    row.handedIn[kind] === null
+                      ? null
+                      : new Decimal(row.handedIn[kind] ?? '0').minus(row.sold[kind]).toFixed(2)
+                  }
+                />
+              }
+            />
+            <div className="min-w-0">
+              {kind === 'CASH' ? null : <CashierAmount day={day} row={row} kind={kind} />}
+            </div>
+          </div>
+        ))}
+      </div>
+      {row.typedAt ? (
+        <div className="border-t px-2 py-1 text-[0.75rem] text-muted-foreground">
+          {t('pos.handins.confirmedBy', {
+            name: row.typedBy ?? '',
+            at: formatUbDateTime(Date.parse(row.typedAt)),
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CashierAmount({
+  day,
+  row,
+  kind,
+}: {
+  day: HandinDay;
+  row: HandinCashierCash;
+  kind: TypedKind;
+}) {
+  const { t } = useTranslation();
+  const canConfirm = useHasPermission('pos.handins.confirm');
+  const mutations = useHandinMutations();
+  const typed = row.typed[kind];
+  const [amount, setAmount] = useState(typed ?? '');
+  if (!canConfirm) return null;
+  const valid = MONEY.test(amount);
+  const name = row.cashierName ?? `#${row.cashierUserId}`;
+  const send = (value: string | null) =>
+    mutations.setAmount.mutate(
+      { tillId: day.tillId, day: day.day, kind, amount: value, cashierUserId: row.cashierUserId },
+      {
+        onSuccess: () => {
+          if (value === null) setAmount('');
+          toast.success(
+            t(value === null ? 'pos.handins.amountCleared' : 'pos.handins.amountSaved'),
+          );
+        },
+      },
+    );
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Input
+        aria-label={t('pos.handins.cashierAmountOf', {
+          kind: t(`pos.handins.kinds.${kind}`),
+          name,
+        })}
+        inputMode="decimal"
+        className="h-8 w-32 font-mono"
+        value={amount}
+        placeholder={row.sold[kind]}
+        onChange={(event) => setAmount(event.target.value.trim())}
+      />
+      <Button
+        size="sm"
+        disabled={!valid || mutations.setAmount.isPending}
+        onClick={() => send(amount)}
+      >
+        {t('pos.handins.confirm')}
+      </Button>
+      {typed !== null ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={mutations.setAmount.isPending}
+          onClick={() => send(null)}
+        >
+          {t('pos.handins.clear')}
+        </Button>
+      ) : null}
     </div>
   );
 }

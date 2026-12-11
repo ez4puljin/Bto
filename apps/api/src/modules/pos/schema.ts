@@ -1209,6 +1209,38 @@ export const posCashHandins = pgTable(
 );
 
 /**
+ * A cashier's transfer, card or credit handed in for a till and day, typed by the floor organiser
+ * (ADR-0339 #5, owner 2026-12-11: «кассчин бүрээр»): the cashier's own confirmation; posts nothing.
+ * The till-day's own row (`pos_till_handins`) stays for a till worked by one cashier and for the
+ * bank statement's transfers.
+ */
+export const posCashierHandins = pgTable(
+  'pos_cashier_handins',
+  {
+    id: id(),
+    tillId: ref('till_id')
+      .notNull()
+      .references(() => posTills.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    cashierUserId: ref('cashier_user_id')
+      .notNull()
+      .references(() => users.id),
+    kind: text('kind', { enum: ['TRANSFER', 'CARD', 'CREDIT'] }).notNull(),
+    amount: money('amount').notNull(),
+    confirmedBy: userRef('confirmed_by').notNull(),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('pos_cashier_handins_key').on(t.tillId, t.day, t.cashierUserId, t.kind),
+    index('pos_cashier_handins_day_idx').on(t.day),
+    check('pos_cashier_handins_kind', sql`${t.kind} IN ('TRANSFER','CARD','CREDIT')`),
+    check('pos_cashier_handins_amount', sql`${t.amount} >= 0`),
+  ],
+);
+
+/**
  * A batch of the till's codes the admin created (ADR-0110): discount coupons (a percentage or
  * tugriks off the basket) or a partner's vouchers (a face value the partner is billed in full),
  * valid between two Ulaanbaatar days. Stopped, never deleted.

@@ -445,6 +445,11 @@ describe('supermarket pages (ADR-0063 #8)', () => {
           cashierUserId: 7,
           cashierName: 'Кассчин',
           soldCash: '3600.00',
+          sold: { CASH: '3600.00', TRANSFER: '0.00', CARD: '1600.00', CREDIT: '0.00' },
+          handedIn: { CASH: '3000.00', TRANSFER: '0.00', CARD: null, CREDIT: '0.00' },
+          typed: { TRANSFER: null, CARD: null, CREDIT: null },
+          typedBy: null,
+          typedAt: null,
           hasShift: true,
           amount: null,
           paymentId: null,
@@ -459,6 +464,11 @@ describe('supermarket pages (ADR-0063 #8)', () => {
           cashierUserId: 9,
           cashierName: 'Туслах кассчин',
           soldCash: '1300.00',
+          sold: { CASH: '1300.00', TRANSFER: '0.00', CARD: '0.00', CREDIT: '0.00' },
+          handedIn: { CASH: '1200.00', TRANSFER: '0.00', CARD: '0.00', CREDIT: '0.00' },
+          typed: { TRANSFER: null, CARD: null, CREDIT: null },
+          typedBy: null,
+          typedAt: null,
           hasShift: false,
           amount: '1200.00',
           paymentId: 77,
@@ -517,20 +527,23 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     expect(section.getAllByText('-600₮').length).toBeGreaterThan(0);
     await user.click(handed('CARD'));
     const dialog = within(await screen.findByRole('dialog', { name: mn.pos.handins.dialogTitle }));
-    await user.type(
-      dialog.getByRole('textbox', {
-        name: mn.pos.handins.amountOf.replace('{{kind}}', mn.pos.handins.kinds.CARD),
-      }),
-      '1600',
-    );
-    const confirms = dialog.getAllByRole('button', { name: mn.pos.handins.confirm });
-    await user.click(confirms[confirms.length - 2] as HTMLElement);
+    // ADR-0339 #5: a till-day of two cashiers is confirmed cashier by cashier.
+    expect(dialog.getByText(mn.pos.handins.byCashier)).toBeInTheDocument();
+    const card = dialog.getByRole('textbox', {
+      name: mn.pos.handins.cashierAmountOf
+        .replace('{{name}}', 'Кассчин')
+        .replace('{{kind}}', mn.pos.handins.kinds.CARD),
+    });
+    await user.type(card, '1600');
+    const row = card.closest('div') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: mn.pos.handins.confirm }));
     await waitFor(async () =>
       expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/pos/handins/amount')[0])).toEqual({
         tillId: TILL.id,
         day: '2026-12-08',
         kind: 'CARD',
         amount: '1600',
+        cashierUserId: 7,
       }),
     );
     // ADR-0339: the cashier without a shift of their own shows the typed cash and its voucher;
