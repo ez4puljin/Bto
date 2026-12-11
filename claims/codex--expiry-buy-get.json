@@ -21,6 +21,7 @@
     "apps/api/test/integration/pos-expiry-return-money.int-spec.ts",
     "apps/web/src/features/expiry",
     "apps/web/src/features/expiry/expiry-barcode.tsx",
+    "apps/web/src/features/guide/content/inventory/60-expiry-markdown.md",
     "apps/web/src/features/news/content/2026-12-11-expiry-buy-get.md",
     "apps/web/src/pos/cart.test.ts",
     "apps/web/src/pos/cart.ts",
@@ -31,6 +32,6 @@
     "packages/shared/src/pos/edge.ts",
     "packages/shared/src/pricing"
   ],
-  "what": "Register expiry snapshot price evidence schema",
+  "what": "Explain expiry X+Y and sale-time price selection in staff guide",
   "since": "2026-12-11T05:33:42.164Z"
 }
