@@ -9,7 +9,9 @@
     "apps/api/src/expiry-commerce.module.ts",
     "apps/api/src/modules/expiry",
     "apps/api/src/modules/finance/services/credit-notes.service.ts",
+    "apps/api/src/modules/pos/expiry-offers.ts",
     "apps/api/src/modules/pos/services/pos-accept.service.ts",
+    "apps/api/src/modules/pos/services/pos-snapshot.service.ts",
     "apps/api/src/modules/pricing/services/price-quote.service.ts",
     "apps/api/src/modules/sales/services/sales-orders.service.ts",
     "apps/api/test/harness/expiry-commerce.ts",
@@ -25,8 +27,9 @@
     "docs/decisions/0338-expiry-buy-get.md",
     "docs/modules/expiry.md",
     "packages/shared/src/expiry",
+    "packages/shared/src/pos/edge.ts",
     "packages/shared/src/pricing"
   ],
-  "what": "Wholesale partial promotion refunds preserve original gross amount",
+  "what": "Expiry promotion sale-time ordinary price evidence for offline tills",
   "since": "2026-12-11T05:33:42.164Z"
 }
