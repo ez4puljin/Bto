@@ -26,6 +26,7 @@ import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagina
 import { type Actor, actorUserId, AuditService, type AuthContext } from '../../identity';
 import { ebarimtReceipts } from '../schema';
 import { ReceiptSecretsCache, type ReceiptSecrets } from './receipt-secrets.cache';
+import { ReceiptSecretsSealer } from './receipt-secrets.sealer';
 
 export type ReceiptRow = typeof ebarimtReceipts.$inferSelect;
 
@@ -135,6 +136,7 @@ export class EbarimtReceiptsService {
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
     private readonly secrets: ReceiptSecretsCache,
+    private readonly sealer: ReceiptSecretsSealer,
   ) {}
 
   // ----------------------------------------------------------------- inside the caller's tx
@@ -389,8 +391,9 @@ export class EbarimtReceiptsService {
   }
 
   /**
-   * The receipt for printing (`finance.read`): the lottery and QR data on the one print while the
-   * api still holds them, a copy otherwise. Only a CONFIRMED receipt prints.
+   * The receipt for printing (`finance.read`): the lottery and QR data on every print while they
+   * are kept sealed (ADR-0340), else on the one print while the api's memory still holds them, a
+   * copy otherwise. Only a CONFIRMED receipt prints.
    */
   async printable(id: number): Promise<PrintableReceipt> {
     const receipt = await this.get(id);
@@ -412,9 +415,15 @@ export class EbarimtReceiptsService {
       merchantTin = known?.tin ?? null;
       merchantName = known?.name ?? null;
     }
-    const secrets = this.secrets.take(id);
+    // Every print carries them while they are kept sealed (ADR-0340); else the one print from memory.
+    const [kept] = await this.db
+      .select({ sealed: t.printSecretsSealed })
+      .from(t)
+      .where(and(eq(t.id, id), eq(t.status, 'CONFIRMED')));
+    const sealed = this.sealer.open(kept?.sealed ?? null);
+    const secrets = sealed ?? this.secrets.take(id);
     return {
-      receipt: { ...receipt, merchantTin, merchantName, printable: false },
+      receipt: { ...receipt, merchantTin, merchantName, printable: sealed !== null },
       secrets,
       copy: secrets === null,
     };
@@ -532,6 +541,7 @@ export class EbarimtReceiptsService {
                 cancelStatus: 'DONE',
                 cancelledAt: sql`now()`,
                 cancelMessage: 'recorded by hand',
+                printSecretsSealed: null,
                 updatedAt: sql`now()`,
               },
         )
@@ -631,7 +641,8 @@ export class EbarimtReceiptsService {
       cancelReason: row.cancelReason,
       cancelMessage: row.cancelMessage,
       cancelledAt: row.cancelledAt,
-      printable: status === 'CONFIRMED' && this.secrets.has(row.id),
+      printable:
+        status === 'CONFIRMED' && (row.printSecretsSealed !== null || this.secrets.has(row.id)),
       createdAt: row.createdAt,
     };
   }

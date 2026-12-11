@@ -216,7 +216,8 @@ function useEbarimtActions() {
  * «Санхүү → e-Barimt баримт» (ADR-0185): the wholesale receipts the store edge issues at the store
  * PosAPI. The accountant sees what waits, prepares a refused one again, decides on one PosAPI left
  * unanswered after looking it up on ebarimt.mn (it is never sent again unasked), follows a
- * cancellation, and prints — with the lottery and the QR code once, a copy afterwards.
+ * cancellation, and prints — with the lottery and the QR code whenever the server keeps them
+ * (ADR-0340), a copy otherwise.
  */
 export function EbarimtReceiptsPage() {
   const { t } = useTranslation();
