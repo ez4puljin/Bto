@@ -53,6 +53,7 @@ const toItemDto = (view: ExpiryItemView): ExpiryItemDto => ({
   qtyFloor: view.qtyFloor.toFixed(),
   qtyWarehouse: view.qtyWarehouse.toFixed(),
   qtyTotal: view.qtyTotal.toFixed(),
+  qtyRemaining: view.qtyRemaining.toFixed(),
   createdAt: view.createdAt.toISOString(),
   updatedAt: view.updatedAt.toISOString(),
   archivedAt: view.archivedAt?.toISOString() ?? null,

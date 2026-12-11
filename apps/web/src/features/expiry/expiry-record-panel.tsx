@@ -278,6 +278,7 @@ function RecordBody(props: {
     // history stands beside the form where the panel itself is wide enough (ADR-0201).
     <div className="@container flex flex-col gap-5">
       <FactChips facts={factsOf(t, item)} />
+      <p className="text-sm text-muted-foreground">{t('expiry.remainingHint')}</p>
       <div className="grid gap-5 @[52rem]:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-5">
           <PanelSection title={t('expiry.panel.formTitle')}>
@@ -319,6 +320,14 @@ function RecordBody(props: {
 function factsOf(t: TFunction, item: ExpiryItem) {
   const none = t('common.none');
   return [
+    {
+      label: t('expiry.columns.qtyRemaining'),
+      value: (
+        <span className="font-mono font-bold">
+          {item.qtyRemaining === undefined ? '—' : formatQty(item.qtyRemaining)}
+        </span>
+      ),
+    },
     { label: t('expiry.panel.sku'), value: item.product.sku },
     { label: t('expiry.panel.unit'), value: item.product.baseUomName },
     { label: t('expiry.columns.supplier'), value: item.supplier?.name ?? none },

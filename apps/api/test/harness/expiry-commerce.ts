@@ -22,7 +22,9 @@ export async function approveExpiry(
     liableUserIds: number[];
     qty?: string;
     costAmount?: string;
-    unitPrice?: string;
+    unitPrice?: string | null;
+    buyQty?: string;
+    freeQty?: string;
     payrollMonth?: string;
     freeGoods?: boolean;
     purchaseDiscount?: string;
@@ -111,7 +113,8 @@ export async function approveExpiry(
         warehouseId: input.warehouseId,
         channel: input.channel,
         contextId: input.contextId,
-        unitPrice: input.unitPrice ?? '50',
+        ...(input.unitPrice === null ? {} : { unitPrice: input.unitPrice ?? '50' }),
+        ...(input.buyQty ? { buyQty: input.buyQty, freeQty: input.freeQty } : {}),
         payrollMonth: input.payrollMonth ?? businessDate().slice(0, 7),
       })
       .expect(201)

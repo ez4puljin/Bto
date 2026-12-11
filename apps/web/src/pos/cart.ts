@@ -53,7 +53,6 @@ export interface PaidEntry {
 }
 
 export function paidEntryOf(quoted: EdgeQuotedLine | undefined): PaidEntry | null {
-  if (quoted?.expiryBarcode) return null;
   const bonus = quoted?.bonus;
   return bonus?.paidEntry ? { n: new Decimal(bonus.n), m: new Decimal(bonus.m) } : null;
 }
@@ -107,7 +106,6 @@ export function useCart(): Cart {
     ) => {
       const unit = product.units.find((one) => one.unitId === unitId);
       const key = cartKey({ productUnitId: unitId, expiryBarcode });
-      if (expiryBarcode) entry = null;
       setLines((previous) => {
         const existing = previous.find((line) => cartKey(line) === key);
         if (existing) {

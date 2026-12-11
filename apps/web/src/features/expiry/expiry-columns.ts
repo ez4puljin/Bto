@@ -9,6 +9,7 @@ export const EXPIRY_COLUMN_KEYS = [
   'daysLeft',
   'qtyFloor',
   'qtyWarehouse',
+  'qtyRemaining',
   'qtyTotal',
   'status',
   'liability',
@@ -31,10 +32,12 @@ export const DEFAULT_HIDDEN_EXPIRY_COLUMNS: readonly ExpiryColumnKey[] = [
   'liability',
   'createdBy',
   'createdAt',
+  'qtyTotal',
 ];
 
 /** On a screen of 1600px or more the note fits too (ADR-0119). */
 export const WIDE_DEFAULT_HIDDEN_EXPIRY_COLUMNS: readonly ExpiryColumnKey[] = [
+  'qtyTotal',
   'supplier',
   'liability',
   'createdBy',
@@ -48,6 +51,7 @@ export const WIDE_DEFAULT_HIDDEN_EXPIRY_COLUMNS: readonly ExpiryColumnKey[] = [
  */
 export const FULL_SCREEN = '(min-width: 1900px)';
 export const FULL_DEFAULT_HIDDEN_EXPIRY_COLUMNS: readonly ExpiryColumnKey[] = [
+  'qtyTotal',
   'liability',
   'createdAt',
 ];
@@ -65,10 +69,10 @@ const QTY_WIDTH = 5.5;
  * in their cell («172 хоног / өнгөрсөн»), a row having two lines anyway; a cell of the status holds
  * the longest pill, and a count holds «123,456» or «1,234.56» whole, as its cell gives no other way
  * to read it. In a table too narrow for the default set the floor's and the warehouse's counts
- * leave first (the total stays), then the status: a row is read for its date and its days, and the
+ * leave first (the current remaining count stays), then the status: a row is read for its date and its days, and the
  * record's panel shows the rest (ADR-0201). The default set is 56.5rem beside the panel at 1366;
  * without the panel a till PC (about 55.5rem) holds its 54rem whole, and a tablet upright (about
- * 40rem) keeps the product, the date, the days and the total, 34rem. The sums are checked against
+ * 40rem) keeps the product, the date, the days and the remaining count, 34rem. The sums are checked against
  * the screens in `expiry-page.test.tsx`.
  */
 export const EXPIRY_COLUMN_SPECS: Record<ExpiryColumnKey, ColumnSpec> = {
@@ -80,6 +84,7 @@ export const EXPIRY_COLUMN_SPECS: Record<ExpiryColumnKey, ColumnSpec> = {
   qtyFloor: { key: 'qtyFloor', kind: 'qty', width: QTY_WIDTH, drop: 1 },
   qtyWarehouse: { key: 'qtyWarehouse', kind: 'qty', width: QTY_WIDTH, drop: 1 },
   qtyTotal: { key: 'qtyTotal', kind: 'qty', width: QTY_WIDTH },
+  qtyRemaining: { key: 'qtyRemaining', kind: 'qty', width: QTY_WIDTH },
   status: { key: 'status', kind: 'status', width: 11.5, drop: 2 },
   liability: { key: 'liability', kind: 'text', weight: 2, min: 9 },
   createdBy: { key: 'createdBy', kind: 'text', weight: 1, min: 6 },
@@ -117,6 +122,11 @@ export function isDefaultSet(
   return hidden.size === defaults.length && defaults.every((key) => hidden.has(key));
 }
 
-const NUMERIC: readonly ExpiryColumnKey[] = ['qtyFloor', 'qtyWarehouse', 'qtyTotal'];
+const NUMERIC: readonly ExpiryColumnKey[] = [
+  'qtyFloor',
+  'qtyWarehouse',
+  'qtyTotal',
+  'qtyRemaining',
+];
 
 export const isNumericColumn = (key: ExpiryColumnKey): boolean => NUMERIC.includes(key);

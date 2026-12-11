@@ -118,6 +118,11 @@ export class ExpiryItemDto {
   @ApiProperty({ example: '12' }) qtyFloor: string;
   @ApiProperty({ example: '0' }) qtyWarehouse: string;
   @ApiProperty({ example: '12' }) qtyTotal: string;
+  @ApiPropertyOptional({
+    example: '10',
+    description: 'Observed total minus linked expiry sales net of accepted returns; read-only',
+  })
+  qtyRemaining?: string;
   @ApiProperty({ enum: EXPIRY_STATUSES, enumName: 'ExpiryStatus' }) status: ExpiryStatus;
   @ApiProperty({ type: ExpiryLiabilityDto }) liability: ExpiryLiabilityDto;
   @ApiProperty({ type: String, nullable: true }) note: string | null;

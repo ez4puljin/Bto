@@ -198,6 +198,7 @@ export function ExpiryPage() {
         }
       />
       <ExpiryCommerceExceptions />
+      <p className="mb-3 text-sm text-muted-foreground">{t('expiry.remainingHint')}</p>
       <ExpiryTiles summary={summary.data} view={filter.view} onView={setView} />
       <div className="flex items-start gap-4">
         <ExpiryFilterPanel
@@ -248,7 +249,13 @@ export function ExpiryPage() {
               <TableHeader>
                 <TableRow>
                   {columns.map((key) => (
-                    <TableHead key={key} className={cn(isNumericColumn(key) && 'text-right')}>
+                    <TableHead
+                      key={key}
+                      className={cn(
+                        isNumericColumn(key) && 'text-right',
+                        key === 'qtyRemaining' && 'whitespace-normal',
+                      )}
+                    >
                       {t(`expiry.columns.${key}`)}
                     </TableHead>
                   ))}
@@ -482,6 +489,12 @@ function ExpiryCell(props: { column: ExpiryColumnKey; item: ExpiryItem; href: st
     case 'qtyTotal':
       return (
         <TableCell className="text-right font-mono font-bold">{formatQty(item.qtyTotal)}</TableCell>
+      );
+    case 'qtyRemaining':
+      return (
+        <TableCell className="text-right font-mono font-bold">
+          {item.qtyRemaining === undefined ? '—' : formatQty(item.qtyRemaining)}
+        </TableCell>
       );
     case 'status':
       return (

@@ -223,7 +223,7 @@ export function SaleScreen(props: {
       cart.add(
         product,
         unitId,
-        expiryBarcode ? null : paidEntryOf(quoted.get(unitId)),
+        paidEntryOf(quoted.get(cartLineKey({ productUnitId: unitId, expiryBarcode }))),
         expiryBarcode,
       );
       setScanError(null);
