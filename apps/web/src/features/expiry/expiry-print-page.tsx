@@ -20,7 +20,7 @@ export function ExpiryPrintPage() {
   const [params] = useSearchParams();
   const filter = parseExpiryFilter(params);
   const items = useAllExpiryItems(filter);
-  const summary = useExpirySummary();
+  const summary = useExpirySummary(false);
   const rows = items.data;
   const title = t('expiry.printPage.title');
   return (
@@ -93,6 +93,9 @@ function PrintTable({ rows }: { rows: readonly ExpiryItem[] }) {
               <td className="px-1 py-0.5 text-right font-mono">{formatQty(item.qtyFloor)}</td>
               <td className="px-1 py-0.5 text-right font-mono">{formatQty(item.qtyWarehouse)}</td>
               <td className="px-1 py-0.5 text-right font-mono font-bold">
+                {item.qtyRemaining === undefined ? '—' : formatQty(item.qtyRemaining)}
+              </td>
+              <td className="px-1 py-0.5 text-right font-mono font-bold">
                 {formatQty(item.qtyTotal)}
               </td>
               <td className="px-1 py-0.5">{t(`expiry.status.${item.status}`)}</td>
@@ -129,6 +132,10 @@ function PrintRoll({ rows }: { rows: readonly ExpiryItem[] }) {
             <span>{item.expiryDate}</span>
           </p>
           <p>{daysText(t, item.daysLeft)}</p>
+          <p className="font-bold">
+            {t('expiry.columns.qtyRemaining')}:{' '}
+            {item.qtyRemaining === undefined ? '—' : formatQty(item.qtyRemaining)}
+          </p>
           <p className="flex justify-between gap-2">
             <span>
               {t('expiry.history.qty', {

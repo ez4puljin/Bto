@@ -14,6 +14,7 @@ import {
   resolveQuote,
   wholeUnitOf,
   applyLocationPricing,
+  ordinaryBaseUnitPrice,
 } from '@tugeel/shared/pricing';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -32,6 +33,8 @@ import { SupplierPricingService } from './supplier-pricing.service';
 import { PRICE_CONTEXT_WAREHOUSE, type PriceContextWarehouse } from './base-price-ports';
 
 export interface QuoteRequest {
+  /** Internal approved-source preview: configured prices only, never other programs. */
+  ordinaryOnly?: boolean;
   list: PriceList;
   /** The Ulaanbaatar business date whose prices, profiles and programs apply. */
   date: string;
@@ -61,7 +64,7 @@ export interface FixedSourcePrices {
       pipelineId: number | null;
       tillId: number | null;
     },
-  ): Promise<Decimal>;
+  ): Promise<{ unitPrice: Decimal | null; bonus?: { n: Decimal; m: Decimal } }>;
 }
 
 /** A priced part with its unit's name and factor, as an order line would freeze it. */
@@ -171,12 +174,13 @@ export class PriceQuoteService implements OnModuleInit {
       request.date,
       executor,
     );
-    const programs = (await this.programs.inForce(request.list, request.date, executor)).filter(
-      (program) =>
-        programServes(program, request.list, {
-          pipelineId: request.pipelineId ?? null,
-          tillId: request.tillId ?? null,
-        }),
+    const programs = (
+      request.ordinaryOnly ? [] : await this.programs.inForce(request.list, request.date, executor)
+    ).filter((program) =>
+      programServes(program, request.list, {
+        pipelineId: request.pipelineId ?? null,
+        tillId: request.tillId ?? null,
+      }),
     );
     const sets = await this.targets.productSets(programs, executor);
     const subtrees = new Map<number, ReadonlySet<number>>();
@@ -247,7 +251,7 @@ export class PriceQuoteService implements OnModuleInit {
           'unavailable',
           'approved source pricing is unavailable',
         );
-      line.fixedBaseUnitPrice = await this.fixedSources.resolve(executor, {
+      const source = await this.fixedSources.resolve(executor, {
         barcode,
         productId: line.productId,
         productUnitId: line.unitId,
@@ -256,6 +260,11 @@ export class PriceQuoteService implements OnModuleInit {
         pipelineId: request.pipelineId ?? null,
         tillId: request.tillId ?? null,
       });
+      line.fixedBaseUnitPrice =
+        source.unitPrice ??
+        ordinaryBaseUnitPrice(line, { list: request.list, products, programs: [] }) ??
+        new Decimal(NaN);
+      if (source.bonus) line.fixedBonus = source.bonus;
     }
     const result = resolveQuote(inputs, {
       list: request.list,

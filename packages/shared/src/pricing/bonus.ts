@@ -3,6 +3,8 @@ import { type QuoteLineInput, type QuoteProduct, type QuoteResult, targetsProduc
 import { dealLabel } from './deals';
 import { allocate, type QuoteProgram } from './discounts';
 import { locationTerms } from './location';
+import { bonusSplit } from './bonus-quantity';
+export { bonusSplit } from './bonus-quantity';
 
 /**
  * N+M at the till by the quantity the customer pays for (owner 2026-11-17). The engine stays as
@@ -19,17 +21,6 @@ const ZERO = new Decimal(0);
 export function bonusTotalFromPaid(paid: Decimal, n: Decimal, m: Decimal): Decimal {
   if (!paid.gt(0) || !n.gt(0) || !m.gt(0)) return paid;
   return paid.plus(paid.dividedToIntegerBy(n).times(m));
-}
-
-/** A quantity as the engine splits it: floor(total / (N+M)) × M free, the rest charged. */
-export function bonusSplit(
-  total: Decimal,
-  n: Decimal,
-  m: Decimal,
-): { paid: Decimal; free: Decimal } {
-  if (!total.gt(0) || !n.gt(0) || !m.gt(0)) return { paid: total, free: ZERO };
-  const free = total.dividedToIntegerBy(n.plus(m)).times(m);
-  return { paid: total.minus(free), free };
 }
 
 /** «2+1», as the product badges name the program (`dealLabel`). */
@@ -156,6 +147,23 @@ export function lineBonuses(
   }
 
   return lines.map((line, index) => {
+    if (line.fixedBaseUnitPrice !== undefined && line.fixedBonus) {
+      const priced = result.lines[index];
+      if (!priced?.priced) return null;
+      const unit = products.get(line.productId)?.units.find((one) => one.unitId === line.unitId);
+      if (!unit) return null;
+      const split = bonusSplit(line.qtyBase, line.fixedBonus.n, line.fixedBonus.m);
+      const freeQty = split.free.div(unit.factor).toDecimalPlaces(3, Decimal.ROUND_DOWN);
+      return {
+        n: line.fixedBonus.n,
+        m: line.fixedBonus.m,
+        freeQty,
+        paidQty: line.qty.minus(freeQty),
+        freeQtyBase: split.free,
+        freeAmount: priced.subtotal.minus(priced.total),
+        paidEntry: unit.isBase,
+      };
+    }
     const entry = held[index];
     if (!entry) return null;
     const unit = products.get(line.productId)?.units.find((one) => one.unitId === line.unitId);

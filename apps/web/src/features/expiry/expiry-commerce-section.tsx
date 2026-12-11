@@ -4,6 +4,7 @@ import {
   type ExpiryReceiptSource,
 } from '@tugeel/shared/expiry';
 import { Decimal } from '@tugeel/shared/money';
+import { bonusSplit } from '@tugeel/shared/pricing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
@@ -173,6 +174,8 @@ function CommerceBody(
   });
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
+  const [buyQty, setBuyQty] = useState('');
+  const [freeQty, setFreeQty] = useState('');
   const [contextKey, setContextKey] = useState('');
   const [month, setMonth] = useState('');
   const [shown, setShown] = useState(false);
@@ -183,7 +186,7 @@ function CommerceBody(
   const key = useRef(randomUuid());
   const stopKeys = useRef(new Map<number, string>());
   const sourceDirty = sourceId !== baseline.id || sourceQty !== baseline.qty;
-  const markdownDirty = Boolean(qty || price || contextKey || month);
+  const markdownDirty = Boolean(qty || price || buyQty || freeQty || contextKey || month);
   const dirty = sourceDirty || markdownDirty || Object.values(exceptionDirty).some(Boolean);
   const onExceptionDirty = useCallback((id: number, changed: boolean) => {
     setExceptionDirty((previous) => {
@@ -229,10 +232,20 @@ function CommerceBody(
   const sourceValid = Boolean(
     selected && positiveQty(sourceQty) && new Decimal(sourceQty).lte(selected.qtyBase),
   );
+  const hasBonus = /^[1-9]\d{0,8}$/.test(buyQty) && /^[1-9]\d{0,8}$/.test(freeQty);
+  const bonusValid =
+    (!buyQty && !freeQty) ||
+    (hasBonus && positiveQty(qty) && new Decimal(qty).gte(new Decimal(buyQty).plus(freeQty)));
+  const preview =
+    hasBonus && positiveQty(qty)
+      ? bonusSplit(new Decimal(qty), new Decimal(buyQty), new Decimal(freeQty))
+      : null;
   const valid =
     positiveQty(qty) &&
-    /^\d{1,10}(\.\d{1,2})?$/.test(price) &&
-    new Decimal(price).gt(0) &&
+    bonusValid &&
+    (price
+      ? /^\d{1,10}(\.\d{1,2})?$/.test(price) && new Decimal(price).gt(0)
+      : hasBonus && context?.unitPrice != null) &&
     context !== undefined &&
     /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
   const saveSource = async () => {
@@ -285,7 +298,8 @@ function CommerceBody(
             warehouseId: context.warehouseId,
             channel: context.channel,
             contextId: context.contextId,
-            unitPrice: price,
+            ...(price ? { unitPrice: price } : {}),
+            ...(hasBonus ? { buyQty, freeQty } : {}),
             payrollMonth: month,
           },
         });
@@ -301,6 +315,8 @@ function CommerceBody(
       key.current = randomUuid();
       setQty('');
       setPrice('');
+      setBuyQty('');
+      setFreeQty('');
       setContextKey('');
       setMonth('');
       setShown(false);
@@ -451,8 +467,9 @@ function CommerceBody(
               />
             </FormField>
             <FormField
-              label={t('expiry.commerce.salePrice', { unit: item.product.baseUomName })}
+              label={t('expiry.buyGet.optionalPrice', { unit: item.product.baseUomName })}
               htmlFor="expiry-markdown-price"
+              hint={t('expiry.buyGet.priceHint')}
             >
               <MoneyInput
                 id="expiry-markdown-price"
@@ -465,6 +482,43 @@ function CommerceBody(
               />
             </FormField>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField label={t('expiry.buyGet.buyQty')} htmlFor="expiry-buy-qty">
+              <Input
+                id="expiry-buy-qty"
+                inputMode="numeric"
+                value={buyQty}
+                onChange={(e) => {
+                  startApprovalEdit();
+                  setBuyQty(e.target.value);
+                }}
+              />
+            </FormField>
+            <FormField label={t('expiry.buyGet.freeQty')} htmlFor="expiry-free-qty">
+              <Input
+                id="expiry-free-qty"
+                inputMode="numeric"
+                value={freeQty}
+                onChange={(e) => {
+                  startApprovalEdit();
+                  setFreeQty(e.target.value);
+                }}
+              />
+            </FormField>
+          </div>
+          <p className="text-xs text-muted-foreground">{t('expiry.buyGet.budgetHint')}</p>
+          {preview ? (
+            <p className="rounded-lg bg-muted p-3 text-sm">
+              {t('expiry.buyGet.preview', {
+                total: formatQty(qty),
+                paid: formatQty(preview.paid.toFixed()),
+                free: formatQty(preview.free.toFixed()),
+              })}
+            </p>
+          ) : null}
+          {!price && hasBonus ? (
+            <p className="text-sm text-muted-foreground">{t('expiry.buyGet.ordinaryPrice')}</p>
+          ) : null}
           <FormField
             label={t('expiry.commerce.payrollMonth')}
             htmlFor="expiry-markdown-month"
@@ -513,12 +567,22 @@ function CommerceBody(
         <div key={offer.id} className="flex flex-col gap-3 rounded-xl border p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">
-              {formatMnt(offer.unitPrice)} / {item.product.baseUomName}
+              {offer.priceMode === 'ORDINARY'
+                ? t('expiry.buyGet.ordinaryPrice')
+                : `${formatMnt(offer.unitPrice)} / ${item.product.baseUomName}`}
             </span>
             <Badge variant={offer.stoppedAt ? 'outline' : 'success'}>
               {t(offer.stoppedAt ? 'expiry.commerce.stopped' : 'expiry.commerce.active')}
             </Badge>
           </div>
+          {offer.buyQty && offer.freeQty ? (
+            <p className="font-medium">
+              {t('expiry.buyGet.rule', {
+                buy: formatQty(offer.buyQty),
+                free: formatQty(offer.freeQty),
+              })}
+            </p>
+          ) : null}
           <p className="text-xs text-muted-foreground">
             {
               props.prices.find(
@@ -559,7 +623,19 @@ function CommerceBody(
           <ExpiryBarcodeLabel
             barcode={offer.barcode}
             name={item.product.name}
-            price={formatMnt(offer.unitPrice)}
+            price={
+              offer.priceMode === 'ORDINARY'
+                ? t('expiry.buyGet.ordinaryPrice')
+                : formatMnt(offer.unitPrice)
+            }
+            promotion={
+              offer.buyQty && offer.freeQty
+                ? t('expiry.buyGet.rule', {
+                    buy: formatQty(offer.buyQty),
+                    free: formatQty(offer.freeQty),
+                  })
+                : undefined
+            }
             expiryDate={offer.expiryDate}
           />
           {canPayroll ? (

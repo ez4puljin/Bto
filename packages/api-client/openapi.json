@@ -126174,6 +126174,11 @@
             "type": "string",
             "example": "12"
           },
+          "qtyRemaining": {
+            "type": "string",
+            "example": "10",
+            "description": "Observed total minus linked expiry sales net of accepted returns; read-only"
+          },
           "status": {
             "allOf": [
               {
@@ -126792,6 +126797,21 @@
           "unitPrice": {
             "type": "string"
           },
+          "priceMode": {
+            "enum": [
+              "FIXED",
+              "ORDINARY"
+            ],
+            "type": "string"
+          },
+          "buyQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "freeQty": {
+            "type": "string",
+            "nullable": true
+          },
           "qtyAvailable": {
             "type": "string"
           },
@@ -126816,6 +126836,9 @@
           "channel",
           "contextId",
           "unitPrice",
+          "priceMode",
+          "buyQty",
+          "freeQty",
           "qtyAvailable",
           "startsAt",
           "stoppedAt"
@@ -127001,6 +127024,21 @@
           "unitPrice": {
             "type": "string"
           },
+          "priceMode": {
+            "enum": [
+              "FIXED",
+              "ORDINARY"
+            ],
+            "type": "string"
+          },
+          "buyQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "freeQty": {
+            "type": "string",
+            "nullable": true
+          },
           "qtyAvailable": {
             "type": "string"
           },
@@ -127055,6 +127093,9 @@
           "channel",
           "contextId",
           "unitPrice",
+          "priceMode",
+          "buyQty",
+          "freeQty",
           "qtyAvailable",
           "startsAt",
           "stoppedAt",
@@ -127412,7 +127453,15 @@
           "unitPrice": {
             "type": "string",
             "pattern": "^(?=.*[1-9])\\d{1,10}(\\.\\d{1,2})?$",
-            "description": "Fixed gross price for one base unit, including tax"
+            "description": "Fixed gross price per paid base unit; omitted uses current ordinary context price"
+          },
+          "buyQty": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,8}$"
+          },
+          "freeQty": {
+            "type": "string",
+            "pattern": "^[1-9]\\d{0,8}$"
           },
           "payrollMonth": {
             "type": "string",
@@ -127429,8 +127478,7 @@
           "qtyBase",
           "warehouseId",
           "channel",
-          "contextId",
-          "unitPrice"
+          "contextId"
         ]
       },
       "ExpiryExceptionResolutionDto": {

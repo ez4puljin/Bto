@@ -1819,6 +1819,34 @@ export class SalesOrdersService implements OnModuleInit {
     const id = order.id;
     const lines = await this.linesOf(tx, id);
     if (lines.some((line) => line.expiryBarcode)) await this.expiry().lockInTx(tx);
+    // Expiry offers price the goods actually leaving, including bonus units. Reprice at sale
+    // so a partial pick cannot retain a whole bundle discount or an old ordinary price.
+    const markedPicked = lines.filter(
+      (line) => line.expiryBarcode && (line.qtyPicked ?? new Decimal(0)).gt(0),
+    );
+    let repricedTotals: { subtotal: Decimal; discountTotal: Decimal; total: Decimal } | null = null;
+    if (markedPicked.length) {
+      await this.freezePrices(
+        tx,
+        order,
+        markedPicked.map((line) => ({
+          lineId: line.id,
+          productUnitId: line.productUnitId,
+          qty: (line.qtyPicked ?? new Decimal(0)).div(line.factorSnapshot),
+          today: true,
+        })),
+        businessDate(),
+        businessDate(),
+      );
+      repricedTotals = (await this.linesOf(tx, id)).reduce(
+        (sum, line) => ({
+          subtotal: sum.subtotal.plus(line.subtotal ?? 0),
+          discountTotal: sum.discountTotal.plus(line.discountAmount ?? 0),
+          total: sum.total.plus(line.total ?? 0),
+        }),
+        { subtotal: new Decimal(0), discountTotal: new Decimal(0), total: new Decimal(0) },
+      );
+    }
     const products = new Map(
       (
         await this.catalog.getMany(
@@ -1856,6 +1884,15 @@ export class SalesOrdersService implements OnModuleInit {
       docs: [{ docType: 'SO', docId: id, external: true }],
       movements,
     });
+    if (repricedTotals) {
+      const customer = await this.customers.lockForUpdate(tx, order.customerId);
+      await this.assertCredit(tx, customer, id, repricedTotals.total);
+      await tx
+        .update(salesOrders)
+        .set({ ...repricedTotals, updatedAt: sql`now()` })
+        .where(eq(salesOrders.id, id));
+      Object.assign(order, repricedTotals);
+    }
     await tx
       .update(salesOrderLines)
       .set({ qtyDelivered: sql`coalesce(qty_picked, 0)` })
@@ -1914,6 +1951,7 @@ export class SalesOrdersService implements OnModuleInit {
           qtyBase: sold.qtyDelivered,
           grossAmount,
           revenueAmount,
+          baseUnitPrice: sold.parts[0]?.unitPrice.div(sold.parts[0].factorSnapshot),
           soldAt,
         });
       }

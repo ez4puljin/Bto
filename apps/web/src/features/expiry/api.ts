@@ -11,6 +11,7 @@ import { useApiClient } from '@/app/api-client-context';
 import { ATTENTION_KEY } from '@/features/home/api';
 import { unwrap } from '@/lib/problem';
 import type { ExpiryFilter } from './helpers';
+import { EXPIRY_ENTRY_REFRESH } from './entry-refresh';
 
 type Schemas = components['schemas'];
 
@@ -49,9 +50,10 @@ const listQuery = (filter: ExpiryFilter) => ({
 });
 
 /** The four counts and the server's business date (never the browser's clock). */
-export function useExpirySummary() {
+export function useExpirySummary(refreshOnEntry = true) {
   const api = useApiClient();
   return useQuery({
+    ...(refreshOnEntry ? EXPIRY_ENTRY_REFRESH : {}),
     queryKey: KEYS.summary,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/expiry/summary', { signal })),
   });
@@ -89,6 +91,7 @@ export function useExpiryFilterName() {
 export function useExpiryItems(filter: ExpiryFilter) {
   const api = useApiClient();
   return useInfiniteQuery({
+    ...EXPIRY_ENTRY_REFRESH,
     queryKey: [...KEYS.lists, 'keyset', filter],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) =>
@@ -147,6 +150,7 @@ export function useProductOpenExpiry(productId: number | null) {
 export function useExpiryItem(id: number | null) {
   const api = useApiClient();
   return useQuery({
+    ...EXPIRY_ENTRY_REFRESH,
     queryKey: KEYS.item(id),
     enabled: id !== null,
     queryFn: async ({ signal }) =>
@@ -162,6 +166,7 @@ export function useExpiryItem(id: number | null) {
 export function useExpiryHistory(id: number | null) {
   const api = useApiClient();
   return useQuery({
+    ...EXPIRY_ENTRY_REFRESH,
     queryKey: KEYS.history(id),
     enabled: id !== null,
     queryFn: async ({ signal }) =>

@@ -200,6 +200,9 @@ export const expiryMarkdowns = pgTable(
     contextId: ref('context_id').notNull(),
     qtyBudget: qty('qty_budget').notNull(),
     unitPrice: money('unit_price').notNull(),
+    priceMode: text('price_mode', { enum: ['FIXED', 'ORDINARY'] }),
+    buyQty: qty('buy_qty'),
+    freeQty: qty('free_qty'),
     payrollMonth: text('payroll_month'),
     liableUsers: jsonValue('liable_users').notNull(),
     startsAt: at('starts_at').notNull().defaultNow(),
@@ -214,6 +217,14 @@ export const expiryMarkdowns = pgTable(
     ),
     check('expiry_markdowns_channel', sql`${t.channel} IN ('RETAIL','WHOLESALE')`),
     check(
+      'expiry_markdowns_price_mode',
+      sql`${t.priceMode} IS NULL OR ${t.priceMode} IN ('FIXED','ORDINARY')`,
+    ),
+    check(
+      'expiry_markdowns_bonus',
+      sql`(${t.buyQty} IS NULL AND ${t.freeQty} IS NULL) OR (${t.buyQty} IS NOT NULL AND ${t.freeQty} IS NOT NULL AND ${t.buyQty} > 0 AND ${t.freeQty} > 0 AND ${t.buyQty} = trunc(${t.buyQty}) AND ${t.freeQty} = trunc(${t.freeQty}) AND ${t.buyQty} <> 'NaN'::numeric AND ${t.freeQty} <> 'NaN'::numeric)`,
+    ),
+    check(
       'expiry_markdowns_month',
       sql`${t.payrollMonth} IS NULL OR ${t.payrollMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`,
     ),
@@ -227,6 +238,26 @@ export const expiryMarkdownStops = pgTable('expiry_markdown_stops', {
   stoppedAt: at('stopped_at').notNull().defaultNow(),
   stoppedBy: userRef('stopped_by'),
 });
+/** Narrow immutable evidence of the ordinary price actually sent to an authenticated edge. */
+export const expiryPosPriceEvidence = pgTable(
+  'expiry_pos_price_evidence',
+  {
+    nodeId: ref('node_id').notNull(),
+    snapshotVersion: text('snapshot_version').notNull(),
+    markdownId: ref('markdown_id')
+      .notNull()
+      .references(() => expiryMarkdowns.id),
+    unitPrice: money('unit_price').notNull(),
+    issuedAt: at('issued_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.nodeId, t.snapshotVersion, t.markdownId] }),
+    check(
+      'expiry_pos_price_evidence_values',
+      sql`${t.nodeId} > 0 AND length(${t.snapshotVersion}) BETWEEN 1 AND 100 AND ${t.unitPrice} > 0 AND ${t.unitPrice} <> 'NaN'::numeric`,
+    ),
+  ],
+);
 export const expiryMarkdownBalances = pgTable(
   'expiry_markdown_balances',
   {

@@ -184,6 +184,16 @@ export class CreditNotesService {
           rows.flatMap((row) => (row.orderLineId === null ? [] : [row.orderLineId])),
         );
       }
+      const refunded = await tx
+        .select({
+          lineId: creditNoteLines.invoiceLineId,
+          total: sql<string>`sum(${creditNoteLines.total})::text`,
+        })
+        .from(creditNoteLines)
+        .innerJoin(creditNotes, eq(creditNotes.id, creditNoteLines.creditNoteId))
+        .where(eq(creditNotes.invoiceId, invoice.id))
+        .groupBy(creditNoteLines.invoiceLineId);
+      const refundedMoney = new Map(refunded.map((row) => [row.lineId, new Decimal(row.total)]));
       const lines = input.lines.map((line, index) => {
         const row = byId.get(line.invoiceLineId);
         if (!row) {
@@ -199,10 +209,16 @@ export class CreditNotesService {
           );
         }
         const subtotal = toWholeMnt(row.unitPrice.times(line.qty));
-        const discountAmount = line.qty.eq(row.qty)
+        const sharedDiscount = line.qty.eq(row.qty)
           ? row.discountAmount
           : toWholeMnt(row.discountAmount.times(line.qty).div(row.qty));
-        const total = subtotal.minus(discountAmount);
+        const remainingTotal = Decimal.max(row.total.minus(refundedMoney.get(row.id) ?? 0), 0);
+        // Bonus quantities are physical units, not additional paid units. The last return
+        // takes the remaining amount, within its existing rounded subtotal ceiling.
+        const total = qtyBase.eq(remaining)
+          ? Decimal.min(subtotal, remainingTotal)
+          : Decimal.min(Decimal.max(subtotal.minus(sharedDiscount), 0), remainingTotal);
+        const discountAmount = subtotal.minus(total);
         const split = taxSplit(total, row.vatRatePct, row.cityTaxRatePct);
         return {
           lineNo: index + 1,
@@ -308,12 +324,23 @@ export class CreditNotesService {
       if (!locked) throw notFound('invoice', invoice.id);
       this.assertIssued(locked);
       for (const line of lines) {
-        await tx
+        const original = byId.get(line.invoiceLineId);
+        if (!original) throw new Error('credit note source line disappeared');
+        const [updated] = await tx
           .update(invoiceLines)
           .set({
             returnedBase: sql`${invoiceLines.returnedBase} + ${line.qtyBase.toFixed(3)}::numeric`,
           })
-          .where(eq(invoiceLines.id, line.invoiceLineId));
+          .where(
+            and(
+              eq(invoiceLines.id, line.invoiceLineId),
+              eq(invoiceLines.returnedBase, original.returnedBase),
+            ),
+          )
+          .returning({ id: invoiceLines.id });
+        // Preserve stock → customer → invoice lock order. If another return committed
+        // after our source read, roll back its stale amounts, stock and expiry reversal.
+        if (!updated) throw invalid('lines', 'changed', 'the invoice was returned; reload it');
       }
       // The note settles its own invoice up to what is open; the rest stays the customer's credit.
       const allocated = Decimal.min(totals.total, locked.openAmount);

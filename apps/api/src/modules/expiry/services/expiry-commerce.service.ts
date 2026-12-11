@@ -8,6 +8,7 @@ import {
   type ExpiryMarkdownView,
 } from '@tugeel/shared/expiry';
 import { Decimal, roundHalfUp } from '@tugeel/shared/money';
+import { bonusSplit } from '@tugeel/shared/pricing';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -41,6 +42,7 @@ import {
   expirySaleAllocations,
   expiryReturnAllocations,
   expirySaleExceptions,
+  expiryPosPriceEvidence,
 } from '../schema';
 import { ExpiryItemsService } from './expiry-items.service';
 import { ExpiryCommerceGate } from './expiry-commerce-gate.service';
@@ -98,6 +100,27 @@ export class ExpiryCommerceService {
    * inventory/finance posting. It also serializes multi-source batches with approvals. */
   async lockInTx(tx: Tx): Promise<void> {
     await this.gate.lockInTx(tx);
+  }
+  async rememberPosPrices(
+    executor: Db | Tx,
+    evidence: readonly {
+      nodeId: number;
+      snapshotVersion: string;
+      markdownId: number;
+      unitPrice: string;
+      issuedAt: Date;
+    }[],
+  ): Promise<void> {
+    if (!evidence.length) return;
+    await executor
+      .insert(expiryPosPriceEvidence)
+      .values(
+        evidence.map((row) => ({
+          ...row,
+          unitPrice: new Decimal(row.unitPrice),
+        })),
+      )
+      .onConflictDoNothing();
   }
 
   private payroll(): ExpiryPayrollSource {
@@ -332,10 +355,23 @@ export class ExpiryCommerceService {
   ): Promise<ExpiryCommerceView> {
     this.assertMoney(ctx);
     this.scope.assertCanWriteWarehouse(ctx, input.warehouseId);
-    const qty = new Decimal(input.qtyBase),
-      price = new Decimal(input.unitPrice);
+    const qty = new Decimal(input.qtyBase);
+    const buyQty = input.buyQty ? new Decimal(input.buyQty) : null;
+    const freeQty = input.freeQty ? new Decimal(input.freeQty) : null;
+    if ((buyQty === null) !== (freeQty === null))
+      throw invalid('buyQty', 'pair', 'buy and free quantities must both be present');
+    if (
+      (buyQty && (!buyQty.isInteger() || !buyQty.gt(0))) ||
+      (freeQty && (!freeQty.isInteger() || !freeQty.gt(0)))
+    )
+      throw invalid('buyQty', 'whole', 'buy and free quantities must be positive whole units');
+    if (!input.unitPrice && !buyQty)
+      throw invalid(
+        'unitPrice',
+        'required',
+        'an ordinary-price approval needs a buy/get promotion',
+      );
     finite(qty, 'qtyBase', true);
-    finite(price, 'unitPrice', true);
     await inTransaction(this.db, async (tx) => {
       await this.lockInTx(tx);
       const item = await this.item(tx, id, true);
@@ -374,6 +410,18 @@ export class ExpiryCommerceService {
       if (!unit) throw invalid('productId', 'baseUnit', 'product has no base unit');
       if (!unit.fractional && !qty.isInteger())
         throw invalid('qtyBase', 'whole', 'base unit requires whole quantity');
+      if (buyQty && freeQty && qty.lt(buyQty.plus(freeQty)))
+        throw invalid(
+          'qtyBase',
+          'bundle',
+          'approved physical quantity must fit one complete bundle',
+        );
+      const quotedPrice =
+        input.unitPrice ?? (await this.contexts().quote(tx, item.productId, context)).unitPrice;
+      if (quotedPrice === null)
+        throw invalid('unitPrice', 'missing', 'ordinary context price is not configured');
+      const price = new Decimal(quotedPrice);
+      finite(price, 'unitPrice', true);
       const old = await tx
         .select()
         .from(expiryMarkdowns)
@@ -409,8 +457,12 @@ export class ExpiryCommerceService {
       if (net === null)
         throw invalid('contextId', 'quote', 'this context cannot price the product');
       finite(new Decimal(net), 'netUnitPrice');
-      const belowCost = new Decimal(net).mul(source.qtyBase).lt(source.current.accountingAmount);
-      if (belowCost && (!people.length || !input.payrollMonth))
+      const paidShare = buyQty && freeQty ? buyQty.div(buyQty.plus(freeQty)) : new Decimal(1);
+      const belowCost = new Decimal(net)
+        .mul(paidShare)
+        .mul(source.qtyBase)
+        .lt(source.current.accountingAmount);
+      if ((belowCost || !input.unitPrice) && (!people.length || !input.payrollMonth))
         throw invalid(
           'payrollMonth',
           'liability',
@@ -433,6 +485,9 @@ export class ExpiryCommerceService {
           contextId: input.contextId,
           qtyBudget: qty,
           unitPrice: price,
+          priceMode: input.unitPrice ? 'FIXED' : 'ORDINARY',
+          buyQty,
+          freeQty,
           payrollMonth: input.payrollMonth ?? null,
           liableUsers: people,
           createdBy: ctx.userId,
@@ -540,6 +595,9 @@ export class ExpiryCommerceService {
       channel: row.channel,
       contextId: row.contextId,
       unitPrice: row.unitPrice.toFixed(),
+      priceMode: row.priceMode ?? 'FIXED',
+      buyQty: row.buyQty?.toFixed() ?? null,
+      freeQty: row.freeQty?.toFixed() ?? null,
       qtyAvailable: Decimal.max(
         0,
         Decimal.min(globalRemaining, row.qtyBudget.minus(balance?.qtySold ?? 0)),
@@ -661,6 +719,7 @@ export class ExpiryCommerceService {
       grossAmount: input.grossAmount.toFixed(),
       revenueAmount: input.revenueAmount.toFixed(),
       soldAt: input.soldAt.toISOString(),
+      ...(input.baseUnitPrice ? { baseUnitPrice: input.baseUnitPrice.toFixed() } : {}),
     };
     const [exception] = await tx.select().from(expirySaleExceptions).where(identity);
     if (exception) {
@@ -720,10 +779,38 @@ export class ExpiryCommerceService {
     }
     const [row] = await tx.select().from(expiryMarkdowns).where(eq(expiryMarkdowns.id, id));
     if (!row) throw notFound('expiry markdown', id);
-    if (
-      !roundHalfUp(row.unitPrice.mul(input.qtyBase), input.sourceKind === 'POS' ? 2 : 0).eq(
-        input.grossAmount,
+    const paid =
+      row.buyQty && row.freeQty
+        ? bonusSplit(input.qtyBase, row.buyQty, row.freeQty).paid
+        : input.qtyBase;
+    const chargedPrice = row.priceMode === 'ORDINARY' ? input.baseUnitPrice : row.unitPrice;
+    if (row.priceMode === 'ORDINARY' && input.sourceKind === 'POS') {
+      const [evidence] =
+        input.edgeNodeId && input.snapshotVersion
+          ? await tx
+              .select()
+              .from(expiryPosPriceEvidence)
+              .where(
+                and(
+                  eq(expiryPosPriceEvidence.nodeId, input.edgeNodeId),
+                  eq(expiryPosPriceEvidence.snapshotVersion, input.snapshotVersion),
+                  eq(expiryPosPriceEvidence.markdownId, id),
+                ),
+              )
+          : [];
+      if (
+        !evidence ||
+        !chargedPrice ||
+        !evidence.unitPrice.eq(chargedPrice) ||
+        input.soldAt < evidence.issuedAt
       )
+        return unallocated('EXPIRY_PRICE_EVIDENCE_MISSING');
+    }
+    if (
+      !chargedPrice ||
+      !chargedPrice.isFinite() ||
+      chargedPrice.lte(0) ||
+      !roundHalfUp(chargedPrice.mul(paid), input.sourceKind === 'POS' ? 2 : 0).eq(input.grossAmount)
     ) {
       if (input.sourceKind === 'POS') return unallocated('EXPIRY_PRICE_MISMATCH');
       throw conflict('EXPIRY_PRICE_MISMATCH');

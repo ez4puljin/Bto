@@ -385,6 +385,9 @@ export class PosAcceptService {
           channel: 'RETAIL',
           contextId: till.id,
           qtyBase: line.qty.times(line.factorSnapshot),
+          baseUnitPrice: line.unitPrice.div(line.factorSnapshot),
+          edgeNodeId: node.id,
+          snapshotVersion: doc.snapshotVersion,
           grossAmount: line.total,
           revenueAmount: line.total.minus(line.vatAmount),
           soldAt: doc.soldAt,
@@ -1054,6 +1057,16 @@ export class PosAcceptService {
       .for('update');
     const byLineNo = new Map(soldLines.map((line) => [line.lineNo, line]));
     const taking = new Map<number, Decimal>();
+    const refunded = await tx
+      .select({
+        lineId: posSaleLines.refundsLineId,
+        total: sql<string>`sum(${posSaleLines.total})::text`,
+      })
+      .from(posSaleLines)
+      .innerJoin(posSales, eq(posSales.id, posSaleLines.saleId))
+      .where(and(eq(posSales.refundsSaleId, sale.id), eq(posSales.kind, 'RETURN')))
+      .groupBy(posSaleLines.refundsLineId);
+    const takingMoney = new Map(refunded.map((row) => [row.lineId, new Decimal(row.total)]));
     doc.lines.forEach((line, index) => {
       const sold = line.refundsLineNo === null ? undefined : byLineNo.get(line.refundsLineNo);
       if (!sold) throw invalid(`lines[${index}].refundsLineNo`, 'exists', 'a line of the sale');
@@ -1077,6 +1090,20 @@ export class PosAcceptService {
           remaining: remaining.toFixed(QTY_SCALE),
           requested: sum.toFixed(QTY_SCALE),
         });
+      }
+      const total = (takingMoney.get(sold.id) ?? new Decimal(0)).plus(line.total);
+      takingMoney.set(sold.id, total);
+      if (total.gt(sold.total)) {
+        throw new AppError(
+          'POS_TOTALS_MISMATCH',
+          `line ${line.lineNo}: refund exceeds paid amount`,
+          {
+            lineNo: line.lineNo,
+            field: 'total',
+            expected: sold.total.toFixed(MONEY_SCALE),
+            got: total.toFixed(MONEY_SCALE),
+          },
+        );
       }
     });
     return { sale, lines: byLineNo };

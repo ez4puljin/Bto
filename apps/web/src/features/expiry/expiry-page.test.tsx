@@ -1,4 +1,4 @@
-import { focusManager } from '@tanstack/react-query';
+import { focusManager, onlineManager } from '@tanstack/react-query';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
@@ -54,6 +54,7 @@ const ITEM: Item = {
   qtyFloor: '12',
   qtyWarehouse: '3',
   qtyTotal: '15',
+  qtyRemaining: '15',
   status: 'REVIEW',
   liability: { type: 'NONE', roles: [], users: [], note: null },
   note: 'Лангуун дээр',
@@ -221,11 +222,128 @@ const SCANS = {
 describe('ExpiryPage', () => {
   beforeEach(() => sessionStorage.clear());
   afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    focusManager.setFocused(undefined);
+    onlineManager.setOnline(true);
     vi.restoreAllMocks();
     // Not `unstubAllGlobals`: the test setup's ResizeObserver is a stub too.
     vi.stubGlobal('matchMedia', undefined);
   });
 
+  it('refreshes remaining quantity, commerce and sales on focus, including an accepted return', async () => {
+    let current: Item = {
+      ...ITEM,
+      qtyFloor: '30',
+      qtyWarehouse: '6',
+      qtyTotal: '36',
+      qtyRemaining: '36',
+    };
+    let history: components['schemas']['ExpirySalesRowDto'][] = [];
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...ROUTES,
+      'GET /api/v1/expiry/items': () => page([current]),
+      'GET /api/v1/expiry/items/1': () => json(current),
+      'GET /api/v1/expiry/items/1/sales-history': () => json({ data: history, nextCursor: null }),
+    });
+    renderApp(`${PAGE}?item=1`, fetchMock);
+    const panel = within(await screen.findByRole('dialog'));
+    const remaining = (await panel.findByText(mn.expiry.columns.qtyRemaining)).parentElement!;
+    expect(within(remaining).getByText('36')).toBeInTheDocument();
+    await panel.findByText(mn.expiry.salesHistory.empty);
+    const commerceReads = calls(fetchMock, 'GET', '/api/v1/expiry/items/1/commerce').length;
+    current = { ...current, qtyRemaining: '34' };
+    history = [
+      {
+        id: 1,
+        kind: 'SALE',
+        occurredAt: '2026-12-11T02:00:00Z',
+        qtyBase: '2',
+        unitPrice: '1000',
+        totalAmount: '2000',
+        warehouseId: 3,
+        warehouseName: 'Төв агуулах',
+        channel: 'RETAIL',
+        contextId: 1,
+        contextName: 'Касс 1',
+        saleId: '1',
+      },
+    ];
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(within(remaining).getByText('34')).toBeInTheDocument());
+    const listRow = screen
+      .getAllByText(ITEM.product.name)
+      .find((node) => node.closest('tr'))!
+      .closest('tr')!;
+    expect(within(listRow).getByText('34')).toBeInTheDocument();
+    expect(await panel.findByText(/Касс 1/)).toBeInTheDocument();
+    expect(calls(fetchMock, 'GET', '/api/v1/expiry/items/1/commerce').length).toBeGreaterThan(
+      commerceReads,
+    );
+    current = { ...current, qtyRemaining: '35' };
+    history = [
+      ...history,
+      { ...history[0]!, id: 2, kind: 'RETURN', qtyBase: '1', unitPrice: null, totalAmount: null },
+    ];
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(within(remaining).getByText('35')).toBeInTheDocument());
+    expect(within(listRow).getByText('35')).toBeInTheDocument();
+    expect(await panel.findByText(mn.expiry.salesHistory.RETURN)).toBeInTheDocument();
+    expect(panel.getByLabelText(FLOOR)).toHaveValue('30');
+    expect(panel.getByLabelText(WAREHOUSE)).toHaveValue('6');
+  });
+
+  it('refreshes on re-entry and reconnect without periodic requests', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let current = ITEM;
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...ROUTES,
+      'GET /api/v1/expiry/items': () => page([current]),
+    });
+    const { router } = renderApp(PAGE, fetchMock);
+    await screen.findByText(ITEM.product.name);
+    const reads = () => calls(fetchMock, 'GET', '/api/v1/expiry/items').length;
+    const initial = reads();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(reads()).toBe(initial);
+    await act(async () => {
+      await router.navigate('/');
+    });
+    current = { ...ITEM, qtyRemaining: '13' };
+    await act(async () => {
+      await router.navigate(PAGE);
+    });
+    await waitFor(() => expect(reads()).toBeGreaterThan(initial));
+    const row = (await screen.findByText(ITEM.product.name)).closest('tr')!;
+    await waitFor(() => expect(within(row).getByText('13')).toBeInTheDocument());
+    const reopened = reads();
+    act(() => onlineManager.setOnline(false));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(reads()).toBe(reopened);
+    current = { ...ITEM, qtyRemaining: '14' };
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(within(row).getByText('14')).toBeInTheDocument());
+    cleanup();
+    const unmounted = reads();
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(reads()).toBe(unmounted);
+  });
   it('shows itemless return diagnostics without implying acknowledgement repairs an employee charge', async () => {
     let acknowledged = false;
     const fetchMock = signedIn(ADMIN_ME, {
@@ -484,7 +602,7 @@ describe('ExpiryPage', () => {
         'product',
         'expiryDate',
         'daysLeft',
-        'qtyTotal',
+        'qtyRemaining',
         'chevron',
       ]);
       // A set the user chose is shown as chosen: nothing leaves it.
@@ -494,7 +612,7 @@ describe('ExpiryPage', () => {
 
     it('keep a seven-character count whole, as its cell has no other way to read it', () => {
       // 1.5rem of a 5.5rem cell is padding; «123,456» takes about 3.65rem at 17px.
-      for (const key of ['qtyFloor', 'qtyWarehouse', 'qtyTotal'] as const) {
+      for (const key of ['qtyFloor', 'qtyWarehouse', 'qtyTotal', 'qtyRemaining'] as const) {
         expect(EXPIRY_COLUMN_SPECS[key].width).toBeGreaterThanOrEqual(5.5);
       }
     });
@@ -1253,7 +1371,7 @@ describe('ExpiryPage', () => {
       await user.type(note, 'Шинэ тайлбар');
 
       // A newer record arrives in the background while the person types.
-      current = { ...ITEM, qtyWarehouse: '5', qtyTotal: '17', editVersion: 2 };
+      current = { ...ITEM, qtyWarehouse: '5', qtyTotal: '17', qtyRemaining: '13', editVersion: 2 };
       const reads = calls(fetchMock, 'GET', '/api/v1/expiry/items/1').length;
       act(() => {
         focusManager.setFocused(false);
@@ -1262,7 +1380,8 @@ describe('ExpiryPage', () => {
       await waitFor(() =>
         expect(calls(fetchMock, 'GET', '/api/v1/expiry/items/1').length).toBeGreaterThan(reads),
       );
-      focusManager.setFocused(undefined);
+      const remaining = panel.getByText(mn.expiry.columns.qtyRemaining).parentElement!;
+      expect(within(remaining).getByText('13')).toBeInTheDocument();
       expect(note).toHaveValue('Шинэ тайлбар');
       expect(warehouse).toHaveValue('3');
 
@@ -1811,6 +1930,65 @@ describe('ExpiryPage', () => {
 });
 
 describe('expiry receipt provenance and markdown approval', () => {
+  it.each(['', '700'])(
+    'publishes a buy/get offer with paid-unit price %s and a physical-quantity preview',
+    async (price) => {
+      const commerce = commerceOf(RECEIPT_SOURCE);
+      const fetchMock = signedIn(ADMIN_ME, {
+        ...ROUTES,
+        'GET /api/v1/expiry/items/1/commerce': () => json(commerce),
+        'GET /api/v1/expiry/items/1/receipt-sources': () => json({ data: [RECEIPT_SOURCE] }),
+        'GET /api/v1/expiry/items/1/prices': () =>
+          json({
+            productUnitId: 77,
+            qty: '1',
+            data: [
+              {
+                warehouseId: 3,
+                channel: 'RETAIL',
+                contextId: 6,
+                name: 'Касс 6',
+                unitPrice: '1500',
+                netUnitPrice: '1363.64',
+              },
+            ],
+          }),
+        'POST /api/v1/expiry/items/1/markdowns': () => json(commerce),
+      });
+      renderApp(`${PAGE}?item=1`, fetchMock);
+      const user = userEvent.setup();
+      await user.selectOptions(
+        await screen.findByLabelText(mn.expiry.commerce.context),
+        'RETAIL:6:3',
+      );
+      await user.type(
+        screen.getByLabelText(
+          mn.expiry.commerce.markdownQty.replace('{{unit}}', ITEM.product.baseUomName),
+        ),
+        '6',
+      );
+      await user.type(screen.getByLabelText(mn.expiry.buyGet.buyQty), '2');
+      await user.type(screen.getByLabelText(mn.expiry.buyGet.freeQty), '1');
+      if (price)
+        await user.type(
+          screen.getByLabelText(
+            mn.expiry.buyGet.optionalPrice.replace('{{unit}}', ITEM.product.baseUomName),
+          ),
+          price,
+        );
+      await user.type(screen.getByLabelText(mn.expiry.commerce.payrollMonth), '2026-12');
+      expect(screen.getByText('Нийт 6 ш: төлбөртэй 4 ш + үнэгүй 2 ш.')).toBeInTheDocument();
+      if (!price) expect(screen.getByText(mn.expiry.buyGet.ordinaryPrice)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: mn.expiry.commerce.publish }));
+      await waitFor(() =>
+        expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(1),
+      );
+      const body = await bodyOf(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')[0]);
+      expect(body).toMatchObject({ qtyBase: '6', buyQty: '2', freeQty: '1' });
+      if (price) expect(body).toHaveProperty('unitPrice', '700');
+      else expect(body).not.toHaveProperty('unitPrice');
+    },
+  );
   it('loads public context prices without requesting private costs for an ordinary employee', async () => {
     const fetchMock = signedIn(WORKER_ME, ROUTES);
     renderApp(`${PAGE}?item=1`, fetchMock);
@@ -1903,7 +2081,7 @@ describe('expiry receipt provenance and markdown approval', () => {
     );
     await user.type(
       screen.getByLabelText(
-        mn.expiry.commerce.salePrice.replace('{{unit}}', ITEM.product.baseUomName),
+        mn.expiry.buyGet.optionalPrice.replace('{{unit}}', ITEM.product.baseUomName),
       ),
       '500',
     );
@@ -1976,7 +2154,7 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
   );
   await user.type(
     screen.getByLabelText(
-      mn.expiry.commerce.salePrice.replace('{{unit}}', ITEM.product.baseUomName),
+      mn.expiry.buyGet.optionalPrice.replace('{{unit}}', ITEM.product.baseUomName),
     ),
     '500',
   );
@@ -2030,7 +2208,7 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
   ).toHaveValue('3');
   expect(
     screen.getByLabelText(
-      mn.expiry.commerce.salePrice.replace('{{unit}}', ITEM.product.baseUomName),
+      mn.expiry.buyGet.optionalPrice.replace('{{unit}}', ITEM.product.baseUomName),
     ),
   ).toHaveValue('500');
   expect(screen.getByLabelText(mn.expiry.commerce.payrollMonth)).toHaveValue('2026-11');

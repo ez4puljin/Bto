@@ -1261,6 +1261,13 @@
       "when": 1796937993775,
       "tag": "0188_reporting_corrected_pair",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1796961600000,
+      "tag": "0189_expiry_buy_get",
+      "breakpoints": true
     }
   ]
 }

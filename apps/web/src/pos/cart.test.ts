@@ -29,18 +29,18 @@ describe('expiry variants in a POS basket', () => {
     expect(result.current.selected).toBe(11);
   });
 
-  it('retains a parked expiry identity and ignores ordinary bonus paid-entry instructions for it', () => {
+  it('retains a parked expiry identity with its approved bonus paid-entry quantity', () => {
     const { result } = renderHook(() => useCart());
     act(() => result.current.add(MILK, 11, { n: new Decimal(1), m: new Decimal(1) }, 'BTOEXP-7'));
     act(() => result.current.add(MILK, 11, { n: new Decimal(1), m: new Decimal(1) }, 'BTOEXP-7'));
-    expect(result.current.lines[0]?.qty).toBe('2');
+    expect(result.current.lines[0]?.qty).toBe('4');
     const parked = result.current.lines;
     act(() => result.current.clear());
     act(() => result.current.load(parked));
     expect(result.current.selected).toBe('11:BTOEXP-7');
     expect(result.current.wire[0]).toEqual({
       productUnitId: 11,
-      qty: '2',
+      qty: '4',
       expiryBarcode: 'BTOEXP-7',
     });
     expect(kioskKeys.quote(1, result.current.wire)).not.toEqual(

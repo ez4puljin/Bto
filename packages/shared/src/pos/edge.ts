@@ -450,6 +450,9 @@ export interface SnapshotExpiryOffer {
   channel: 'RETAIL' | 'WHOLESALE';
   contextId: number;
   unitPrice: string;
+  priceMode?: 'FIXED' | 'ORDINARY';
+  buyQty?: string | null;
+  freeQty?: string | null;
   qtyAvailable: string;
   startsAt: string;
   stoppedAt: string | null;

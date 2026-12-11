@@ -8,6 +8,7 @@ export function ExpiryBarcodeLabel(props: {
   barcode: string;
   name: string;
   price: string;
+  promotion?: string;
   expiryDate: string;
 }) {
   const { t } = useTranslation();
@@ -37,6 +38,7 @@ export function ExpiryBarcodeLabel(props: {
     <div className="flex flex-col gap-2">
       <div ref={label} className="max-w-72 rounded border bg-white p-3 text-center text-black">
         <p className="text-sm font-medium">{props.name}</p>
+        {props.promotion ? <p className="text-xs font-medium">{props.promotion}</p> : null}
         <p className="text-xs">
           {t('expiry.commerce.variant')} · {props.expiryDate} · {props.price}
         </p>

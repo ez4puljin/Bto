@@ -104,6 +104,37 @@ Commerce detail's current `liableUsers` and `liabilityFingerprint` preview are r
 
 New financial audit rows record only identifiers/change flags, without purchase cost, assessed loss or employee deduction amounts. The original floor/warehouse history remains an observation: expiry publication/allocation does not post stock or decrement its counts. An explicit count correction cannot reduce the observation below already allocated sold units. The normal POS/wholesale sale and return modules continue to own stock postings.
 
+The item list/detail read model additionally exposes `qtyRemaining`: observed floor + warehouse
+minus the sum of all linked markdown balances' `qtySold` (already net of accepted returns),
+bounded at zero. Stopped/replaced labels remain included; ordinary/unattributed sales and
+unresolved return diagnostics do not invent a link. A single grouped read serves the page using
+the caller's executor. This reveals no cost or payroll data and leaves the observation/edit version
+unchanged. The web list, detail, commerce and history refresh when mounted/reopened and on
+focus/reconnect, with no recurring polling. Prints are snapshots. Unsaved forms retain their reviewed
+version and typed values; the live read-only remaining fact can update independently.
+
+
+### Buy/get promotions (ADR-0338)
+
+An approval may carry positive whole `buyQty` and `freeQty` in base units. For each marked source
+line, `floor(physical / (buy + free)) * free` units are free; the remainder is charged. Physical
+stock and expiry budgets count all units. Explicit `unitPrice` fixes the paid-unit price; omission
+selects the current ordinary location/channel base-unit price, with no other discount programs.
+The legacy approval price is only a publication preview in ORDINARY mode. The cashier-safe offer
+adds `priceMode`, `buyQty` and `freeQty`; no costs or staff data cross the boundary.
+
+POS snapshots persist narrow append-only `expiry_pos_price_evidence` keyed by authenticated node,
+snapshot version and markdown. The price comes from the exact snapshot's product/location inputs.
+Central synchronization verifies the immutable sale price against this evidence; absent or
+mismatched evidence yields `EXPIRY_PRICE_EVIDENCE_MISSING` without a payroll allocation. Price
+changes after offline checkout cannot invalidate valid evidence. An offline till still uses the
+last received ordinary price until its next successful pull. Wholesale reprices marked actual
+picked quantities at final sale and updates its header/credit check before invoicing.
+
+Below-cost checks include the free share; ORDINARY approvals always require active liable staff
+and an explicit payroll month for possible future price decreases. Existing source cost, loss
+allocation and return reversal history remain immutable. POS and wholesale returns cap cumulative
+money as well as physical quantity and use the original sale's final rounding residual.
 
 ### Completed POS failure diagnostics
 

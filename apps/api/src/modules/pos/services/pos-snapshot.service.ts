@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { type PosSnapshot, type SnapshotProgram, tillSnapshotOverrides } from '@tugeel/shared/pos';
+import {
+  type PosSnapshot,
+  type SnapshotProgram,
+  tillSnapshotOverrides,
+  quoteContextOf,
+} from '@tugeel/shared/pos';
+import { Decimal } from '@tugeel/shared/money';
+import { applyLocationPricing, ordinaryBaseUnitPrice } from '@tugeel/shared/pricing';
 import { businessDate } from '@tugeel/shared/time';
 import { asc, eq } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
@@ -267,6 +274,37 @@ export class PosSnapshotService {
       ),
     };
     const version = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 20);
-    return { version, generatedAt, ...body };
+    const snapshot = { version, generatedAt, ...body };
+    const quote = quoteContextOf(snapshot);
+    const evidence = (snapshot.expiryOffers ?? []).flatMap((offer) => {
+      if (offer.priceMode !== 'ORDINARY') return [];
+      const till = snapshot.tills.find((row) => row.id === offer.contextId);
+      if (!till) return [];
+      const products = till.locationPricing
+        ? applyLocationPricing(quote.products, till.locationPricing)
+        : quote.products;
+      const unitPrice = ordinaryBaseUnitPrice(
+        {
+          productId: offer.productId,
+          unitId: offer.productUnitId,
+          qty: new Decimal(1),
+          qtyBase: new Decimal(1),
+        },
+        { list: 'RETAIL', products, programs: [] },
+      );
+      return unitPrice?.gt(0)
+        ? [
+            {
+              nodeId: node.id,
+              snapshotVersion: version,
+              markdownId: offer.id,
+              unitPrice: unitPrice.toFixed(2),
+              issuedAt: new Date(generatedAt),
+            },
+          ]
+        : [];
+    });
+    await this.expiry().rememberPrices(this.db, evidence);
+    return snapshot;
   }
 }
