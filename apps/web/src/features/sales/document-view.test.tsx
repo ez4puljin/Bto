@@ -117,7 +117,9 @@ describe('delivery-note ruled table', () => {
     const table = within(screen.getByRole('table'));
     expect(table.getByText('-')).toBeInTheDocument();
     expect(table.getByText('2Ш')).toBeInTheDocument();
-    expect(table.getAllByText('0₮')).toHaveLength(2);
+    // A4 draws the 80 mm design too (owner 2026-12-12): the free row prints plain 0 and 0.
+    expect(table.getAllByText('0')).toHaveLength(2);
+    expect(table.getByText('Баркод')).toBeInTheDocument();
     expect(table.queryByText(/\/\s*ш/)).toBeNull();
   });
 });
