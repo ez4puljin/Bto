@@ -169,14 +169,6 @@ export function SupplierGroup(props: SupplierGroupProps) {
       ? Math.max(first.total - supplier.lineCount, 0)
       : null;
   const name = supplier.supplierName;
-  const noteAmountKey = `noteAmount:${supplier.supplierId}`;
-  const noteAmountEdit = edits.get(noteAmountKey);
-  const noteAmount =
-    noteAmountEdit?.kind === 'noteAmount'
-      ? noteAmountEdit.amount
-      : supplier.noteTotalAmount === null
-        ? ''
-        : new Decimal(supplier.noteTotalAmount).toFixed(2).replace(/\.00$/, '');
 
   const describe = (row: GridRow, isExtra: boolean) => (
     <ProductRow
@@ -290,27 +282,6 @@ export function SupplierGroup(props: SupplierGroupProps) {
                 <PackagePlus />
                 {t('procurement.detail.addExtra')}
               </Button>
-            ) : null}
-            {supplier.canPrice && first?.rights.price ? (
-              <label className="ml-auto flex items-center gap-1.5 text-[0.8125rem]">
-                <span>{t('procurement.detail.noteAmount')}</span>
-                <Input
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-label={t('procurement.detail.noteAmountOf', { name })}
-                  aria-invalid={normalizePrice(noteAmount).valid ? undefined : true}
-                  className="h-7 w-32 text-right font-mono"
-                  value={noteAmount}
-                  onChange={(event) =>
-                    props.onEdit({
-                      kind: 'noteAmount',
-                      supplierId: supplier.supplierId,
-                      amount: event.target.value,
-                      prev: supplier.noteTotalAmount,
-                    })
-                  }
-                />
-              </label>
             ) : null}
           </div>
         </TableCell>

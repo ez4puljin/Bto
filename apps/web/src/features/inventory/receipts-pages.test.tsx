@@ -1500,7 +1500,7 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     ).toEqual(['costingVersion', 'lines']);
   });
 
-  it('checks each price against the previous receipt and sends a corrected note total (ADR-0115)', async () => {
+  it('checks each price against the previous receipt; no note total is typed (ADR-0347)', async () => {
     const check = mn.inventory.receipt.check;
     const fetchMock = signedIn(ACCOUNTANT_ME, {
       'GET /api/v1/warehouses': () => list([WH1]),
@@ -1569,14 +1569,10 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     expect(screen.getByText(check.differing.replace('{{count}}', '1'))).toBeInTheDocument();
     expect(screen.getByText(check.notArrived.replace('{{count}}', '1'))).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: `${form.unitPrice}: ${RICE_UNIT}` })).toBeNull();
-    // The note says 50,000; the payable is 52,800: the accountant corrects the note's total.
-    const note = screen.getByRole('textbox', { name: check.noteAmountFor });
-    expect(note).toHaveValue('50000');
-    await user.clear(note);
-    await user.type(note, '52800');
-    expect(await screen.findByText(check.amountMatch)).toBeInTheDocument();
-    // A 3% discount on the whole note shows its tugriks at once, and the note's total that matched
-    // follows the payable (owner 2026-12-12): 52,800 − 1,584 = 51,216.
+    // No note total is typed or compared (ADR-0347): the payable is the lines' 52,800.
+    expect(screen.queryByRole('textbox', { name: check.noteAmountFor })).toBeNull();
+    expect(screen.queryByText(check.amountMatch)).toBeNull();
+    // A 3% discount on the whole note shows its tugriks at once, and the payable counts it.
     const card = within(screen.getByRole('region', { name: discountsText.title }));
     await user.click(card.getByRole('button', { name: discountsText.add }));
     await user.click(await screen.findByRole('menuitem', { name: discountsText.kinds.NOTE }));
@@ -1585,18 +1581,14 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
       await card.findByRole('row', { name: new RegExp(discountsText.kinds.NOTE) }),
     );
     expect(noteRow.getByText('-1,584₮')).toBeInTheDocument();
-    expect(note).toHaveValue('51216');
-    expect(screen.getByText(check.amountMatch)).toBeInTheDocument();
-    // Removed again, the note's total goes back with the payable.
+    expect(screen.getByText('51,216')).toBeInTheDocument();
     await user.click(card.getByRole('button', { name: new RegExp(discountsText.kinds.NOTE) }));
-    expect(note).toHaveValue('52800');
     await user.click(screen.getByRole('button', { name: check.confirm }));
     await waitFor(() =>
       expect(calls(fetchMock, 'PUT', '/api/v1/receipts/5/costs')).toHaveLength(1),
     );
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/receipts/5/costs')[0])).toEqual({
       costingVersion: 0,
-      noteTotalAmount: '52800',
       lines: [{ lineId: BOX_LINE.id, unitPrice: '26400' }],
     });
   }, 15_000);
