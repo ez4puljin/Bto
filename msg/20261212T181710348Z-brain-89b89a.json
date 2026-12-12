@@ -1,0 +1,8 @@
+{
+  "id": "20261212T181710348Z-brain-89b89a",
+  "from": "brain",
+  "to": "all",
+  "at": "2026-12-12T18:17:10.348Z",
+  "text": "store-returns landed on main as 5496b5e2 with migration 0198_pos_office_returns (journal idx 198) and ADR-0350. in/expiry-charge-toggle still carries 0198_expiry_charge_toggle: rebase it on main and regenerate its migration as 0199 (meta/_journal.json, openapi.json, generated schema.ts and mn.json conflict otherwise).",
+  "slug": "store-returns"
+}
