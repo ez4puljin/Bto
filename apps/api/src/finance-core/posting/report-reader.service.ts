@@ -201,6 +201,8 @@ export interface FinLedgerLine {
   /** The core's document behind the entry (a voucher, an opening), its number. */
   documentId: number | null;
   documentNumber: string | null;
+  /** The number the source gave that document (a receipt's, a return's), null without one. */
+  sourceDocNo: string | null;
   /** That document's attributes as its source sent them (a voucher's memo), `{}` without one. */
   documentAttributes: Record<string, string>;
   /** The line's party; on a line without one (a cash or bank line), the other side's one party. */
@@ -613,7 +615,7 @@ export class FinReports {
       SELECT l.id, l.entry_id, e.number, e.entry_date::text AS entry_date,
              e.description AS entry_description, l.description AS line_description,
              s.code AS system, e.source_doc_type, e.source_doc_id, e.document_id,
-             d.number AS document_number, d.attributes AS document_attributes,
+             d.number AS document_number, d.source_doc_no, d.attributes AS document_attributes,
              coalesce(l.party_id, c.party_id) AS party_id,
              p.name AS party_name,
              l.debit::text AS debit, l.credit::text AS credit, c.counters
@@ -649,6 +651,7 @@ export class FinReports {
         sourceDocId: row.source_doc_id === null ? null : str(row.source_doc_id),
         documentId: row.document_id === null ? null : int(row.document_id),
         documentNumber: row.document_number === null ? null : str(row.document_number),
+        sourceDocNo: row.source_doc_no === null ? null : str(row.source_doc_no),
         documentAttributes: textAttributes(row.document_attributes),
         partyId: row.party_id === null ? null : str(row.party_id),
         partyName: row.party_name === null ? null : str(row.party_name),

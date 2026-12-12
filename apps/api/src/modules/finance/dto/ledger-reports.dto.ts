@@ -192,6 +192,12 @@ export class LedgerLineDto {
   @ApiProperty({ type: String, nullable: true }) sourceDocId: string | null;
   @ApiProperty({ type: Number, nullable: true }) documentId: number | null;
   @ApiProperty({ type: String, nullable: true }) documentNumber: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "The source document's own number (a receipt's, a return's)",
+  })
+  sourceDocNo: string | null;
   @ApiProperty({ type: LedgerPartyDto, nullable: true }) party: LedgerPartyDto | null;
   @ApiProperty() debit: string;
   @ApiProperty() credit: string;

@@ -102610,6 +102610,11 @@
             "type": "string",
             "nullable": true
           },
+          "sourceDocNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "The source document's own number (a receipt's, a return's)"
+          },
           "party": {
             "nullable": true,
             "type": "object",
@@ -102653,6 +102658,7 @@
           "sourceDocId",
           "documentId",
           "documentNumber",
+          "sourceDocNo",
           "party",
           "debit",
           "credit",

@@ -27492,6 +27492,8 @@ export interface components {
             sourceDocId: string | null;
             documentId: number | null;
             documentNumber: string | null;
+            /** @description The source document's own number (a receipt's, a return's) */
+            sourceDocNo: string | null;
             party: components["schemas"]["LedgerParty"] | null;
             debit: string;
             credit: string;
