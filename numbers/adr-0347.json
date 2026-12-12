@@ -1,0 +1,7 @@
+{
+  "kind": "adr",
+  "number": "0347",
+  "who": "claude-cloud-receipt-note-amount",
+  "slug": "receipt-note-amount-removed",
+  "at": "2026-12-12T09:05:50.000Z"
+}
