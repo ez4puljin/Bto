@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { formatMnt } from '@/lib/money';
+import { formatMnt, plainDecimal } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
@@ -115,6 +115,8 @@ function PriceTermsView({ data }: { data: ProductPriceView }) {
   const whole = data.units.find((unit) => unit.productUnitId === data.wholeUnitId);
   const current = data.current;
   const hasBulk = data.table.some((row) => row.retailBulk !== null);
+  // From how many base units the supermarket's bulk price starts (owner 2026-12-12).
+  const bulkFrom = data.profile?.values?.retailBulkMinQty ?? null;
   const money = (amount: string) => t('pricing.money', { amount: formatMnt(amount) });
 
   return (
@@ -185,7 +187,12 @@ function PriceTermsView({ data }: { data: ProductPriceView }) {
               </TableHead>
               {hasBulk ? (
                 <TableHead className="text-right whitespace-normal">
-                  {t('pricing.card.columns.retailBulk')}
+                  {bulkFrom
+                    ? t('pricing.card.columns.retailBulkFrom', {
+                        qty: plainDecimal(bulkFrom),
+                        unit: base?.uomName ?? '',
+                      })
+                    : t('pricing.card.columns.retailBulk')}
                 </TableHead>
               ) : null}
             </TableRow>

@@ -5179,7 +5179,8 @@
         "unit": "Нэгж",
         "wholesale": "Бөөний",
         "retail": "Супермаркет",
-        "retailBulk": "Супермаркет бөөний"
+        "retailBulk": "Супермаркет бөөний",
+        "retailBulkFrom": "Супермаркет бөөний ({{qty}}+ {{unit}})"
       },
       "bases": {
         "WAREHOUSE": "Бүтэн",
