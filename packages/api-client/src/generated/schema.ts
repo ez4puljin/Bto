@@ -30777,6 +30777,8 @@ export interface components {
             /** @enum {string|null} */
             block: "CREDIT" | "VOUCHER" | "LOYALTY" | "EXPIRY" | null;
             lines: components["schemas"]["PosOfficeReturnableLine"][];
+            /** @description Other receipts whose number contains what was typed, newest first */
+            others: string[];
         };
         PosOfficeReturnLineRequest: {
             saleLineId: number;
@@ -65291,7 +65293,7 @@ export interface operations {
     PosOfficeReturns_sale: {
         parameters: {
             query: {
-                /** @description The receipt number as printed */
+                /** @description The receipt number as printed, or a part of it */
                 number: string;
             };
             header?: never;

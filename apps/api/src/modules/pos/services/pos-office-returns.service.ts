@@ -16,7 +16,7 @@ import {
   withinReturnWindow,
 } from '@tugeel/shared/pos';
 import { businessDate, businessYear } from '@tugeel/shared/time';
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -53,6 +53,9 @@ import { PosTillsService } from './pos-tills.service';
 const ZERO = new Decimal(0);
 const MONEY_SCALE = 2;
 const QTY_SCALE = 3;
+/** A typed part of a receipt number is searched from this many characters on. */
+const OFFICE_RETURN_SEARCH_MIN = 4;
+const OFFICE_RETURN_SEARCH_MATCHES = 11;
 
 export interface OfficeReturnSettings {
   moneyAccountId: number | null;
@@ -286,20 +289,46 @@ export class PosOfficeReturnsService {
 
   // ------------------------------------------------------------------------------ reading
 
-  /** The sale of a receipt number as the return screen opens it (a Latin «K» finds till «К»). */
-  async findSale(number: string): Promise<ReturnableSale> {
+  /**
+   * The sale the return screen opens for what was typed: the receipt whose number is exactly that,
+   * else the newest whose number contains it («261212-0866» finds «К1-261212-0866», owner
+   * 2026-12-13); the other receipts that contain it are named so the screen can offer them. A Latin
+   * «K» finds till «К».
+   */
+  async findSale(number: string): Promise<ReturnableSale & { others: string[] }> {
     const typed = number.trim();
     const candidates = [...new Set([typed, typed.toUpperCase().replace(/K/g, 'К')])];
-    const [sale] = await this.db
+    const [exact] = await this.db
       .select({ id: posSales.id })
       .from(posSales)
       .where(and(inArray(posSales.number, candidates), eq(posSales.kind, 'SALE')))
       .orderBy(desc(posSales.id))
       .limit(1);
-    if (!sale) {
+    if (exact) return { ...(await this.returnable(exact.id)), others: [] };
+    const found =
+      typed.length < OFFICE_RETURN_SEARCH_MIN
+        ? []
+        : await this.db
+            .select({ id: posSales.id, number: posSales.number })
+            .from(posSales)
+            .where(
+              and(
+                or(
+                  ...candidates.map(
+                    (candidate) =>
+                      sql`${posSales.number} ILIKE ${`%${candidate.replace(/[\\%_]/g, '\\$&')}%`}`,
+                  ),
+                ),
+                eq(posSales.kind, 'SALE'),
+              ),
+            )
+            .orderBy(desc(posSales.id))
+            .limit(OFFICE_RETURN_SEARCH_MATCHES);
+    const [first, ...rest] = found;
+    if (!first) {
       throw new AppError('NOT_FOUND', `pos sale ${typed} not found`, { number: typed });
     }
-    return this.returnable(sale.id);
+    return { ...(await this.returnable(first.id)), others: rest.map((sale) => sale.number) };
   }
 
   async returnable(saleId: number, executor: Db | Tx = this.db): Promise<ReturnableSale> {

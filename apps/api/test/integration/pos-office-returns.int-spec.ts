@@ -127,6 +127,16 @@ describe('pos office returns (ADR-0350)', () => {
     const number = await sell([{ product: cola, qty: '1' }]);
     const sale = await find(number);
     expect(sale).toMatchObject({ windowDays: 7, withinWindow: true, block: null });
+    // A part of the number finds it too (owner 2026-12-13): the day and the counter without the till.
+    const part = number.slice(number.indexOf('-') + 1);
+    expect(part.length).toBeGreaterThan(4);
+    expect(await find(part)).toMatchObject({ saleId: sale.saleId, number, others: [] });
+    await organiser
+      .http()
+      .get('/api/v1/pos/office-returns/sale')
+      .query({ number: '%_%_' })
+      .set(organiser.auth)
+      .expect(404);
     const body = {
       saleId: sale.saleId,
       mode: 'CASH',

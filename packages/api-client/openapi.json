@@ -45973,7 +45973,7 @@
             "name": "number",
             "required": true,
             "in": "query",
-            "description": "The receipt number as printed",
+            "description": "The receipt number as printed, or a part of it",
             "schema": {
               "minLength": 1,
               "maxLength": 40,
@@ -114012,6 +114012,13 @@
             "items": {
               "$ref": "#/components/schemas/PosOfficeReturnableLine"
             }
+          },
+          "others": {
+            "description": "Other receipts whose number contains what was typed, newest first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -114027,7 +114034,8 @@
           "windowDays",
           "withinWindow",
           "block",
-          "lines"
+          "lines",
+          "others"
         ]
       },
       "PosOfficeReturnLineRequest": {

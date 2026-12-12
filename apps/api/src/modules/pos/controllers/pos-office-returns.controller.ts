@@ -88,7 +88,7 @@ function detailDto(detail: OfficeReturnDetail): OfficeReturnDetailDto {
   };
 }
 
-function saleDto(sale: ReturnableSale): OfficeReturnableSaleDto {
+function saleDto(sale: ReturnableSale & { others: string[] }): OfficeReturnableSaleDto {
   return {
     saleId: sale.saleId,
     number: sale.number,
@@ -102,6 +102,7 @@ function saleDto(sale: ReturnableSale): OfficeReturnableSaleDto {
     windowDays: sale.windowDays,
     withinWindow: sale.withinWindow,
     block: sale.block,
+    others: sale.others,
     lines: sale.lines.map((line) => ({
       saleLineId: line.saleLineId,
       lineNo: line.lineNo,

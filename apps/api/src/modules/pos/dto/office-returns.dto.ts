@@ -61,7 +61,7 @@ export class OfficeReturnSettingsRequestDto {
 
 @ApiSchema({ name: 'PosOfficeReturnSaleQuery' })
 export class OfficeReturnSaleQueryDto {
-  @ApiProperty({ description: 'The receipt number as printed' })
+  @ApiProperty({ description: 'The receipt number as printed, or a part of it' })
   @Transform(trimmed)
   @IsString()
   @MinLength(1)
@@ -100,6 +100,11 @@ export class OfficeReturnableSaleDto {
   @ApiProperty() withinWindow: boolean;
   @ApiProperty({ enum: OFFICE_RETURN_BLOCKS, nullable: true }) block: OfficeReturnBlock | null;
   @ApiProperty({ type: [OfficeReturnableLineDto] }) lines: OfficeReturnableLineDto[];
+  @ApiProperty({
+    type: [String],
+    description: 'Other receipts whose number contains what was typed, newest first',
+  })
+  others: string[];
 }
 
 @ApiSchema({ name: 'PosOfficeReturnLineRequest' })
