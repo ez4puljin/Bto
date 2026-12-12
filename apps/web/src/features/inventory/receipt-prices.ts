@@ -1,9 +1,5 @@
 import { Decimal } from '@tugeel/shared/money';
-import {
-  ReceiptDiscountError,
-  allocateReceiptDiscounts,
-  noteAmountMatches,
-} from '@tugeel/shared/inventory';
+import { ReceiptDiscountError, allocateReceiptDiscounts } from '@tugeel/shared/inventory';
 import { businessDate } from '@tugeel/shared/time';
 import { type RefObject, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -158,8 +154,6 @@ export function usePostedCosts(detail: ReceiptDetail, enabled: boolean) {
     () => Object.fromEntries(lines.map((line) => [line.id, entryOfLine(line, costed)])),
     [lines, costed],
   );
-  const savedNote = detail.noteTotalAmount ?? '';
-  const [noteAmount, setNoteAmount] = useState(savedNote);
   const [shownStamp, setShownStamp] = useState(stamp);
   const [entries, setEntries] = useState<Record<number, CostEntry>>({});
   const [saved, setSaved] = useState(false);
@@ -171,7 +165,6 @@ export function usePostedCosts(detail: ReceiptDetail, enabled: boolean) {
     setShownStamp(stamp);
     setEntries({});
     setDiscounts(savedDiscounts);
-    setNoteAmount(savedNote);
     setSaved(false);
   }
 
@@ -188,47 +181,30 @@ export function usePostedCosts(detail: ReceiptDetail, enabled: boolean) {
         parseMoney(value.printedUnitPrice) !== null
       );
     });
-  const typedNote = parseMoney(noteAmount);
-  const noteChanged = typedNote !== null && typedNote !== savedNote;
   const total = amounts.reduce<Decimal>((sum, amount) => sum.plus(amount ?? 0), new Decimal(0));
   const discountChanged = discountsKey(discounts) !== discountsKey(savedDiscounts);
   // The discounts and the payable as typed now, before the save (owner 2026-12-12: a percentage
   // showed «—» and the check compared the note with the payable before the new discount).
-  const priced = (lineList: readonly DiscountDraft[]) => {
-    const totals = discountTotalsOn(
-      lines.map((line, at) => ({
-        id: line.id,
-        amount: entry(line.id).free ? null : (amounts[at] ?? null),
-      })),
-      lineList,
-    );
-    const off = (totals ?? []).reduce<Decimal>((sum, value) => sum.plus(value), new Decimal(0));
-    return { totals, payable: total.minus(off) };
+  const totals = discountTotalsOn(
+    lines.map((line, at) => ({
+      id: line.id,
+      amount: entry(line.id).free ? null : (amounts[at] ?? null),
+    })),
+    discounts,
+  );
+  const now = {
+    totals,
+    payable: total.minus(
+      (totals ?? []).reduce<Decimal>((sum, value) => sum.plus(value), new Decimal(0)),
+    ),
   };
-  const now = priced(discounts);
   const shownDiscounts: DiscountDraft[] = discounts.map((discount, index) => ({
     ...discount,
     total: now.totals?.[index]?.toFixed(2) ?? null,
   }));
-  /**
-   * A new discount list; a note total that matched the payable follows it, so the note's total
-   * and the payable stay one figure (owner 2026-12-12 «Падаан дүн, өглөгийн дүн зөрөх ёсгүй»).
-   */
-  const changeDiscounts = (next: DiscountDraft[]) => {
-    const after = priced(next);
-    if (
-      typedNote !== null &&
-      after.totals !== null &&
-      noteAmountMatches(now.payable, typedNote) &&
-      !noteAmountMatches(after.payable, typedNote)
-    ) {
-      setNoteAmount(after.payable.toFixed(2).replace(/\.00$/, ''));
-    }
-    setDiscounts(next);
-  };
+
   const dirty =
     discountChanged ||
-    noteChanged ||
     lines.some((line) => !sameEntry(entry(line.id), initial[line.id] ?? EMPTY_ENTRY));
 
   // Navigate once the save has rendered, so the leave question no longer applies.
@@ -253,7 +229,6 @@ export function usePostedCosts(detail: ReceiptDetail, enabled: boolean) {
         body: {
           costingVersion: detail.costingVersion,
           ...(discountChanged ? { discounts: discounts.map(toDiscountRequest) } : {}),
-          ...(noteChanged ? { noteTotalAmount: typedNote } : {}),
           lines: lines.map((line) => {
             const value = entry(line.id);
             if (value.free)
@@ -287,14 +262,12 @@ export function usePostedCosts(detail: ReceiptDetail, enabled: boolean) {
     entry,
     change,
     discounts: shownDiscounts,
-    changeDiscounts,
+    changeDiscounts: setDiscounts,
     /** Σ amounts less the discounts as typed now. */
     payable: now.payable,
     /** A discount exceeds the lines it applies to. */
     discountTooLarge: now.totals === null,
     complete,
-    noteAmount,
-    changeNoteAmount: setNoteAmount,
     dirty,
     saved,
     total,
