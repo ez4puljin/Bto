@@ -102252,6 +102252,11 @@
             "nullable": true,
             "description": "The voucher's own text (гүйлгээний утга) when the entry is a voucher's"
           },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "The sales order's number (the board's card) when the line is a sales invoice's"
+          },
           "system": {
             "type": "string",
             "example": "BTO"
@@ -102309,6 +102314,7 @@
           "entryDescription",
           "lineDescription",
           "memo",
+          "orderNumber",
           "system",
           "sourceDocType",
           "sourceDocId",

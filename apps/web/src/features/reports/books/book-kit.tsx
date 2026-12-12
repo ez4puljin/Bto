@@ -538,11 +538,11 @@ export function BookSheet(props: {
   return (
     <section className="flex min-h-64 flex-col rounded-xl bg-card px-4 pt-6 pb-4 shadow-card ring-1 ring-black/[0.06] min-[1600px]:px-8 min-[1600px]:pb-6 print:block print:rounded-none print:p-0 print:shadow-none print:ring-0">
       <style media="print">{`@page{size:A4 ${props.orientation};margin:10mm 8mm 12mm;@bottom-right{content:counter(page) " / " counter(pages);font-size:8pt}}`}</style>
-      <h1 className="mb-3 text-center text-[1.25rem] leading-tight font-semibold tracking-tight text-balance">
+      <h1 className="mb-3 shrink-0 text-center text-[1.25rem] leading-tight font-semibold tracking-tight text-balance">
         {props.title}
       </h1>
       {props.period ? (
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3 text-[0.8125rem]">
+        <div className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-3 text-[0.8125rem]">
           <div className="text-center">
             <p className="min-w-56 border-b border-foreground/70 px-4 font-semibold">{company}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -562,7 +562,10 @@ export function BookSheet(props: {
       ) : null}
       {props.period && filters ? (
         <p
-          className={cn('mb-3 truncate text-[0.8125rem] print:whitespace-normal', TOUCH_WRAP)}
+          className={cn(
+            'mb-3 shrink-0 truncate text-[0.8125rem] print:whitespace-normal',
+            TOUCH_WRAP,
+          )}
           title={filters}
         >
           <span className="text-muted-foreground">{t('reports.prompt.filters')}</span> {filters}

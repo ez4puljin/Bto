@@ -839,11 +839,23 @@ function LedgerDetail(props: {
             line.documentNumber,
             line.entryNumber,
           ]);
-        const parts = detailParts(
-          null,
-          [line.entryDate, party, description === party ? null : description],
-          props.omit,
-        );
+        // A sale names its board order and its customer by name and code, even when the row
+        // above already does (owner 2026-12-12).
+        const parts = line.orderNumber
+          ? detailParts(null, [
+              line.entryDate,
+              line.orderNumber,
+              line.party
+                ? line.party.code
+                  ? `${line.party.name} (${line.party.code})`
+                  : line.party.name
+                : null,
+            ])
+          : detailParts(
+              null,
+              [line.entryDate, party, description === party ? null : description],
+              props.omit,
+            );
         return (
           <DetailRow
             key={line.lineId}
