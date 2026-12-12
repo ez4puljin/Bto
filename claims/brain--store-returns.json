@@ -31,7 +31,8 @@
     "packages/shared/src/finance/index.ts",
     "packages/shared/src/inventory/index.ts",
     "packages/shared/src/pos/index.ts",
-    "packages/shared/src/pos/office-returns.ts"
+    "packages/shared/src/pos/office-returns.ts",
+    "tools/ui-shots/routes.mjs"
   ],
   "what": "brain task store-returns",
   "since": "2026-12-12T17:17:21.937Z"
