@@ -1,9 +1,0 @@
-{
-  "who": "brain",
-  "slug": "returns-layout",
-  "paths": [
-    "apps/web/src/features/pos/office-returns-page.tsx"
-  ],
-  "what": "brain task returns-layout",
-  "since": "2026-12-12T18:36:16.873Z"
-}
