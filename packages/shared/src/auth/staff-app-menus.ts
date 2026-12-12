@@ -61,6 +61,8 @@ export const STAFF_APP_MENU_RIGHTS: readonly StaffAppMenuRight[] = [
   { permission: 'pos.voids.review', menus: ['voidReviews'] },
   { permission: 'facility.shelf.photos', menus: ['shelfPhotos'] },
   { permission: 'catalog.products.register', menus: ['productNew'] },
+  // Price labels at every till's prices (owner 2026-12-12).
+  { permission: 'pricing.labels.print', menus: ['labels'] },
 ];
 
 /** The menus every staff member sees whatever their position. */
