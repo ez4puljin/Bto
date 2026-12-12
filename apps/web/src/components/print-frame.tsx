@@ -32,6 +32,8 @@ export function PrintFrame(props: {
   landscape?: boolean;
   /** false: no print dialog on load, for a page that is filled in on the screen first. */
   autoPrint?: boolean;
+  /** More controls beside «Хэвлэх», off the printout (e.g. the number of copies). */
+  toolbar?: ReactNode;
   children: (narrow: boolean) => ReactNode;
 }) {
   const { ready, error, title, printLabel, children } = props;
@@ -68,6 +70,7 @@ export function PrintFrame(props: {
       <style>{props.landscape ? LANDSCAPE_RULE : PAGE_RULES[format]}</style>
       <div className="mx-auto mb-4 flex max-w-3xl flex-wrap items-center gap-2 print:hidden">
         {props.landscape ? null : <PrintFormatToggle value={format} onChange={change} />}
+        {props.toolbar}
         <Button disabled={!ready} onClick={() => window.print()}>
           {printLabel ?? t('common.print')}
         </Button>
