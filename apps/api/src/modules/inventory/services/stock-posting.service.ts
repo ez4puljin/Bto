@@ -84,7 +84,7 @@ export interface PostingDoc {
  * numbers it — the owner holds its header row FOR UPDATE and guards its state in the same
  * transaction.
  */
-export type ExternalDocType = Extract<StockDocType, 'SO' | 'PK' | 'CN' | 'POS' | 'CV'>;
+export type ExternalDocType = Extract<StockDocType, 'SO' | 'PK' | 'CN' | 'POS' | 'CV' | 'PR'>;
 
 export interface ExternalPostingDoc {
   docType: ExternalDocType;
@@ -323,6 +323,7 @@ const DOC_ORDER: Record<PostedDocType | ExternalDocType, number> = {
   POS: 8,
   GI: 9,
   CV: 10,
+  PR: 11,
 };
 const MAX_DIFFS = 100;
 /** Rows per multi-row statement: far below the 65,535 bind parameters of one statement. */
@@ -997,6 +998,7 @@ export class StockPostingService implements OnModuleInit {
           WHEN 'POS' THEN (SELECT d.number FROM pos_sales d WHERE d.id = g.doc_id)
           WHEN 'GI' THEN (SELECT d.number FROM goods_issues d WHERE d.id = g.doc_id)
           WHEN 'CV' THEN (SELECT d.number FROM pos_conversions d WHERE d.id = g.doc_id)
+          WHEN 'PR' THEN (SELECT d.number FROM pos_office_returns d WHERE d.id = g.doc_id)
         END AS number
       FROM stock_count_lines l
       JOIN stocktakes s ON s.id = l.stocktake_id
@@ -1726,6 +1728,7 @@ export class StockPostingService implements OnModuleInit {
           WHEN 'POS' THEN (SELECT d.number FROM pos_sales d WHERE d.id = "stock_ledger"."doc_id")
           WHEN 'GI' THEN (SELECT d.number FROM goods_issues d WHERE d.id = "stock_ledger"."doc_id")
           WHEN 'CV' THEN (SELECT d.number FROM pos_conversions d WHERE d.id = "stock_ledger"."doc_id")
+          WHEN 'PR' THEN (SELECT d.number FROM pos_office_returns d WHERE d.id = "stock_ledger"."doc_id")
         END`,
         enteredQty: stockLedger.enteredQty,
         productUnitId: stockLedger.productUnitId,

@@ -808,6 +808,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { to: '/pos/handins', label: 'nav.posHandins', icon: Scale, permission: 'pos.read' },
       { to: '/pos/voids', label: 'nav.posVoids', icon: Undo2, permission: 'pos.read' },
       {
+        // A till's sale taken back at the office: money back or other goods (ADR-0350).
+        to: '/pos/office-returns',
+        label: 'nav.posOfficeReturns',
+        icon: PackageX,
+        permission: 'pos.returns.manage',
+      },
+      {
         // The sellers' deliveries from suppliers and the floor organizer's review (ADR-0272).
         to: '/pos/receivings',
         label: 'nav.posReceivings',

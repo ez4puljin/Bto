@@ -12409,7 +12409,8 @@
                 "SO",
                 "CN",
                 "POS",
-                "CV"
+                "CV",
+                "PR"
               ]
             }
           },
@@ -35503,7 +35504,8 @@
                 "AUTO_VOID",
                 "MANUAL",
                 "OPENING",
-                "AUTO_POS_SHIFT"
+                "AUTO_POS_SHIFT",
+                "AUTO_POS_RETURN"
               ]
             }
           },
@@ -45883,6 +45885,348 @@
         ]
       }
     },
+    "/api/v1/pos/office-returns/settings": {
+      "get": {
+        "operationId": "PosOfficeReturns_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosOfficeReturnSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      },
+      "put": {
+        "operationId": "PosOfficeReturns_saveSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosOfficeReturnSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosOfficeReturnSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/office-returns/sale": {
+      "get": {
+        "operationId": "PosOfficeReturns_sale",
+        "parameters": [
+          {
+            "name": "number",
+            "required": true,
+            "in": "query",
+            "description": "The receipt number as printed",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosOfficeReturnableSale"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The sale of a receipt number, with what is left of each line to take back.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/office-returns/quote": {
+      "post": {
+        "operationId": "PosOfficeReturns_quote",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosOfficeReturnRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosOfficeReturnQuote"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The sums of a return being chosen (the goods given at today's price); writes nothing.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/office-returns": {
+      "get": {
+        "operationId": "PosOfficeReturns_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "saleId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosOfficeReturnPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      },
+      "post": {
+        "operationId": "PosOfficeReturns_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosOfficeReturnRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosOfficeReturnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Буцаалт хийх»: the goods, the entry and the cash voucher at once.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/office-returns/{id}": {
+      "get": {
+        "operationId": "PosOfficeReturns_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosOfficeReturnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/dev/shifts/open": {
       "post": {
         "operationId": "PosDev_openShift",
@@ -51569,7 +51913,8 @@
                   "SO",
                   "POS",
                   "CN",
-                  "CV"
+                  "CV",
+                  "PR"
                 ]
               }
             }
@@ -51689,7 +52034,8 @@
                   "SO",
                   "POS",
                   "CN",
-                  "CV"
+                  "CV",
+                  "PR"
                 ]
               }
             }
@@ -51790,7 +52136,8 @@
                 "SO",
                 "POS",
                 "CN",
-                "CV"
+                "CV",
+                "PR"
               ]
             }
           },
@@ -66959,6 +67306,7 @@
           "pos.handins.cash",
           "pos.stockouts.charge",
           "pos.stockouts.order",
+          "pos.returns.manage",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -77563,7 +77911,8 @@
               "POS",
               "CN",
               "GI",
-              "CV"
+              "CV",
+              "PR"
             ]
           },
           "docId": {
@@ -101355,7 +101704,8 @@
               "AUTO_VOID",
               "MANUAL",
               "OPENING",
-              "AUTO_POS_SHIFT"
+              "AUTO_POS_SHIFT",
+              "AUTO_POS_RETURN"
             ],
             "type": "string"
           },
@@ -102147,7 +102497,8 @@
               "AUTO_VOID",
               "MANUAL",
               "OPENING",
-              "AUTO_POS_SHIFT"
+              "AUTO_POS_SHIFT",
+              "AUTO_POS_RETURN"
             ],
             "type": "string"
           },
@@ -102158,7 +102509,8 @@
               "PAYMENT",
               "CREDIT_NOTE",
               "JOURNAL",
-              "POS_SHIFT"
+              "POS_SHIFT",
+              "POS_RETURN"
             ],
             "type": "string"
           },
@@ -102292,7 +102644,8 @@
               "AUTO_VOID",
               "MANUAL",
               "OPENING",
-              "AUTO_POS_SHIFT"
+              "AUTO_POS_SHIFT",
+              "AUTO_POS_RETURN"
             ],
             "type": "string"
           },
@@ -102303,7 +102656,8 @@
               "PAYMENT",
               "CREDIT_NOTE",
               "JOURNAL",
-              "POS_SHIFT"
+              "POS_SHIFT",
+              "POS_RETURN"
             ],
             "type": "string"
           },
@@ -113504,6 +113858,587 @@
           "ids"
         ]
       },
+      "PosOfficeReturnSettings": {
+        "type": "object",
+        "properties": {
+          "moneyAccountId": {
+            "type": "number",
+            "nullable": true
+          },
+          "moneyAccountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "moneyAccountName": {
+            "type": "string",
+            "nullable": true
+          },
+          "windowDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "moneyAccountId",
+          "moneyAccountCode",
+          "moneyAccountName",
+          "windowDays"
+        ]
+      },
+      "PosOfficeReturnSettingsRequest": {
+        "type": "object",
+        "properties": {
+          "moneyAccountId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "An active CASH money account"
+          },
+          "windowDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 365
+          }
+        },
+        "required": [
+          "moneyAccountId",
+          "windowDays"
+        ]
+      },
+      "PosOfficeReturnableLine": {
+        "type": "object",
+        "properties": {
+          "saleLineId": {
+            "type": "number"
+          },
+          "lineNo": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "productUnitId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uomName": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "returnableQty": {
+            "type": "string",
+            "description": "In the sold unit"
+          },
+          "returnableAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "saleLineId",
+          "lineNo",
+          "productId",
+          "productUnitId",
+          "sku",
+          "name",
+          "uomName",
+          "qty",
+          "unitPrice",
+          "total",
+          "returnableQty",
+          "returnableAmount"
+        ]
+      },
+      "PosOfficeReturnableSale": {
+        "type": "object",
+        "properties": {
+          "saleId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "soldAt": {
+            "type": "string"
+          },
+          "soldDay": {
+            "type": "string"
+          },
+          "tillName": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "total": {
+            "type": "string"
+          },
+          "ebarimtStatus": {
+            "type": "string"
+          },
+          "windowDays": {
+            "type": "number"
+          },
+          "withinWindow": {
+            "type": "boolean"
+          },
+          "block": {
+            "nullable": true,
+            "enum": [
+              "CREDIT",
+              "VOUCHER",
+              "LOYALTY",
+              "EXPIRY"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosOfficeReturnableLine"
+            }
+          }
+        },
+        "required": [
+          "saleId",
+          "number",
+          "soldAt",
+          "soldDay",
+          "tillName",
+          "warehouseId",
+          "warehouseName",
+          "total",
+          "ebarimtStatus",
+          "windowDays",
+          "withinWindow",
+          "block",
+          "lines"
+        ]
+      },
+      "PosOfficeReturnLineRequest": {
+        "type": "object",
+        "properties": {
+          "saleLineId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "example": "1",
+            "description": "In the sold unit"
+          },
+          "damaged": {
+            "type": "boolean",
+            "description": "Goes to DAMAGED instead of back onto the shelf"
+          }
+        },
+        "required": [
+          "saleLineId",
+          "qty"
+        ]
+      },
+      "PosOfficeReturnGivenRequest": {
+        "type": "object",
+        "properties": {
+          "productUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "example": "1",
+            "description": "In the unit"
+          }
+        },
+        "required": [
+          "productUnitId",
+          "qty"
+        ]
+      },
+      "PosOfficeReturnRequest": {
+        "type": "object",
+        "properties": {
+          "saleId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "mode": {
+            "enum": [
+              "CASH",
+              "EXCHANGE"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosOfficeReturnLineRequest"
+            }
+          },
+          "given": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosOfficeReturnGivenRequest"
+            }
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "saleId",
+          "mode",
+          "lines"
+        ]
+      },
+      "PosOfficeReturnLine": {
+        "type": "object",
+        "properties": {
+          "side": {
+            "enum": [
+              "RETURNED",
+              "GIVEN"
+            ],
+            "type": "string"
+          },
+          "saleLineId": {
+            "type": "number",
+            "nullable": true
+          },
+          "productId": {
+            "type": "number"
+          },
+          "productUnitId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uomName": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "vatAmount": {
+            "type": "string"
+          },
+          "damaged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "side",
+          "saleLineId",
+          "productId",
+          "productUnitId",
+          "sku",
+          "name",
+          "uomName",
+          "qty",
+          "unitPrice",
+          "total",
+          "vatAmount",
+          "damaged"
+        ]
+      },
+      "PosOfficeReturnQuote": {
+        "type": "object",
+        "properties": {
+          "returned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosOfficeReturnLine"
+            }
+          },
+          "given": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosOfficeReturnLine"
+            }
+          },
+          "returnedTotal": {
+            "type": "string"
+          },
+          "givenTotal": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "string",
+            "description": "Positive: paid to the customer; negative: taken from them"
+          }
+        },
+        "required": [
+          "returned",
+          "given",
+          "returnedTotal",
+          "givenTotal",
+          "difference"
+        ]
+      },
+      "PosOfficeReturn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "saleId": {
+            "type": "number"
+          },
+          "saleNumber": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "mode": {
+            "enum": [
+              "CASH",
+              "EXCHANGE"
+            ],
+            "type": "string"
+          },
+          "returnedDay": {
+            "type": "string"
+          },
+          "returnedTotal": {
+            "type": "string"
+          },
+          "givenTotal": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "string",
+            "description": "The money that moved: positive out of the cash box, negative into it"
+          },
+          "moneyAccountName": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentId": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "journalNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiptState": {
+            "enum": [
+              "NONE",
+              "PENDING",
+              "DONE",
+              "ERROR"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "saleId",
+          "saleNumber",
+          "warehouseId",
+          "warehouseName",
+          "mode",
+          "returnedDay",
+          "returnedTotal",
+          "givenTotal",
+          "difference",
+          "moneyAccountName",
+          "paymentId",
+          "paymentNumber",
+          "journalNumber",
+          "receiptState",
+          "note",
+          "createdByName",
+          "createdAt"
+        ]
+      },
+      "PosOfficeReturnPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosOfficeReturn"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "PosOfficeReturnDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "saleId": {
+            "type": "number"
+          },
+          "saleNumber": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "mode": {
+            "enum": [
+              "CASH",
+              "EXCHANGE"
+            ],
+            "type": "string"
+          },
+          "returnedDay": {
+            "type": "string"
+          },
+          "returnedTotal": {
+            "type": "string"
+          },
+          "givenTotal": {
+            "type": "string"
+          },
+          "difference": {
+            "type": "string",
+            "description": "The money that moved: positive out of the cash box, negative into it"
+          },
+          "moneyAccountName": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentId": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "journalNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "receiptState": {
+            "enum": [
+              "NONE",
+              "PENDING",
+              "DONE",
+              "ERROR"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "returnedVat": {
+            "type": "string"
+          },
+          "givenVat": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosOfficeReturnLine"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "saleId",
+          "saleNumber",
+          "warehouseId",
+          "warehouseName",
+          "mode",
+          "returnedDay",
+          "returnedTotal",
+          "givenTotal",
+          "difference",
+          "moneyAccountName",
+          "paymentId",
+          "paymentNumber",
+          "journalNumber",
+          "receiptState",
+          "note",
+          "createdByName",
+          "createdAt",
+          "returnedVat",
+          "givenVat",
+          "lines"
+        ]
+      },
       "PosDevOpenShiftRequest": {
         "type": "object",
         "properties": {
@@ -120929,7 +121864,8 @@
               "SO",
               "POS",
               "CN",
-              "CV"
+              "CV",
+              "PR"
             ],
             "type": "string"
           },
@@ -138416,6 +139352,8 @@
           "POS_PRODUCT_NOT_ON_TILL",
           "POS_RETURN_EXCEEDS",
           "POS_RETURN_WINDOW",
+          "POS_OFFICE_RETURN_BLOCKED",
+          "POS_OFFICE_RETURN_NOT_SET",
           "POS_NUMBER_TAKEN",
           "POS_DEV_ONLY",
           "POS_PAIRING_INVALID",

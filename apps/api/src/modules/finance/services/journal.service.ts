@@ -1043,6 +1043,8 @@ function sourceOf(row: {
       return 'AUTO_CREDIT_NOTE';
     case 'POS_SHIFT':
       return 'AUTO_POS_SHIFT';
+    case 'POS_RETURN':
+      return 'AUTO_POS_RETURN';
     default:
       return 'MANUAL';
   }
@@ -1062,6 +1064,7 @@ function originOf(source: JournalSource): FinEntryOrigin {
           FIN_DOC_TYPES.SALES_INVOICE.docType,
           FIN_DOC_TYPES.SALES_RETURN.docType,
           'POS_SHIFT',
+          'POS_RETURN',
           ...VOUCHER_DOC_TYPES,
         ],
         reversal: true,
@@ -1074,6 +1077,8 @@ function originOf(source: JournalSource): FinEntryOrigin {
       return { system: BTO_SOURCE, docType: FIN_DOC_TYPES.SALES_RETURN.docType, reversal: false };
     case 'AUTO_POS_SHIFT':
       return { system: BTO_SOURCE, docType: 'POS_SHIFT', reversal: false };
+    case 'AUTO_POS_RETURN':
+      return { system: BTO_SOURCE, docType: 'POS_RETURN', reversal: false };
   }
 }
 

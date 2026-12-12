@@ -242,6 +242,7 @@ export const ROUTES = [
   { area: 'pos', name: 'pos-sales', path: '/pos/sales' },
   { area: 'pos', name: 'pos-sale-panel', path: '/pos/sales?sale={sale}', dialog: true },
   { area: 'pos', name: 'pos-voids', path: '/pos/voids' },
+  { area: 'pos', name: 'pos-office-returns', path: '/pos/office-returns' },
   { area: 'pos', name: 'pos-void-panel', path: '/pos/voids?void={void}', dialog: true },
   { area: 'pos', name: 'pos-tills', path: '/pos/tills' },
   { area: 'pos', name: 'pos-tills-new', path: '/pos/tills?new=1', dialog: true },

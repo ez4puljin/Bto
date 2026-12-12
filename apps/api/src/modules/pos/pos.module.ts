@@ -21,6 +21,7 @@ import {
   PosTillsController,
 } from './controllers/pos-admin.controller';
 import { PosConversionsController } from './controllers/pos-conversions.controller';
+import { PosOfficeReturnsController } from './controllers/pos-office-returns.controller';
 import { PosStockOutsController } from './controllers/pos-stock-outs.controller';
 import { PosDevController } from './controllers/pos-dev.controller';
 import { PosHandinsController } from './controllers/pos-handins.controller';
@@ -55,6 +56,7 @@ import { PosAcceptService } from './services/pos-accept.service';
 import { PosApprovalCodesService } from './services/pos-approval-codes.service';
 import { PosCashiersService } from './services/pos-cashiers.service';
 import { PosConversionsService } from './services/pos-conversions.service';
+import { PosOfficeReturnsService } from './services/pos-office-returns.service';
 import { PosStockOutsService } from './services/pos-stock-outs.service';
 import { PosCustomersService } from './services/pos-customers.service';
 import { PosDayCountsService } from './services/pos-day-counts.service';
@@ -107,6 +109,7 @@ const SERVICES = [
   PosConversionsService,
   PosStockOutsService,
   PosHallOrdersService,
+  PosOfficeReturnsService,
 ];
 
 /**
@@ -173,6 +176,7 @@ export class PosModule {}
     PosQpayCallbackController,
     PosConversionsController,
     PosStockOutsController,
+    PosOfficeReturnsController,
     PosDevController,
   ],
 })

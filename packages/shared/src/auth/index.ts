@@ -163,6 +163,9 @@ export const PERMISSIONS = [
   'pos.stockouts.charge',
   // Owner 2026-12-11: ordering a hall's outages from «Тасарсан бараа» onto its transfer pipeline.
   'pos.stockouts.order',
+  // ADR-0350: «Супермаркетын буцаалт»: taking a till's sale back at the office, for cash from the
+  // store's cash box or for other goods; its cash voucher is posted at once.
+  'pos.returns.manage',
   // The bonus card (ADR-0112): registering members, their PINs, blocks and hand adjustments.
   'pos.loyalty.manage',
   // App notices (ADR-0062 #5): writing, listing and withdrawing the notices the rep app shows.
@@ -454,6 +457,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     // «Тасарсан бараа»: a hall's outage charged to the staff chosen by hand (ADR-0337).
     'pos.stockouts.charge',
     'pos.stockouts.order',
+    // «Супермаркетын буцаалт» (ADR-0350).
+    'pos.returns.manage',
   ],
   // «Камерчин» (ADR-0270): checks each void against the cameras in the staff app.
   CCTV_OPERATOR: ['pos.voids.review'],

@@ -193,6 +193,7 @@ import { PosShiftsPage } from '@/features/pos/shifts-page';
 import { PosTestTillPage } from '@/features/pos/test-till-page';
 import { PosConversionDetailPage } from '@/features/pos/conversion-detail-page';
 import { PosConversionsPage } from '@/features/pos/conversions-page';
+import { PosOfficeReturnsPage } from '@/features/pos/office-returns-page';
 import { PosReceivingsPage } from '@/features/pos/receivings-page';
 import { ReceivingDayPage } from '@/features/pos/receiving-day-page';
 import { PosVoidsPage } from '@/features/pos/voids-page';
@@ -1181,6 +1182,16 @@ function posRoutes(): RouteObject[] {
           ]}
         >
           <PosReceivingsPage />
+        </RequirePermission>
+      ),
+    },
+    // A till's sale taken back at the office: money back or other goods (ADR-0350).
+    {
+      path: 'pos/office-returns',
+      handle: { width: 'wide' },
+      element: (
+        <RequirePermission permission="pos.returns.manage">
+          <PosOfficeReturnsPage />
         </RequirePermission>
       ),
     },

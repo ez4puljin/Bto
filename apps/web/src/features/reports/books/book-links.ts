@@ -7,6 +7,8 @@ export function stockDocHref(
   invoiceId?: number | null,
 ): string | null {
   switch (docType) {
+    case 'PR':
+      return '/pos/office-returns';
     case 'GR':
       return `/inventory/receipts/${docId}`;
     case 'GI':

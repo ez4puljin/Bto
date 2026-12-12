@@ -11682,6 +11682,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos/office-returns/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosOfficeReturns_settings"];
+        put: operations["PosOfficeReturns_saveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/office-returns/sale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sale of a receipt number, with what is left of each line to take back. */
+        get: operations["PosOfficeReturns_sale"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/office-returns/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The sums of a return being chosen (the goods given at today's price); writes nothing. */
+        post: operations["PosOfficeReturns_quote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/office-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosOfficeReturns_list"];
+        put?: never;
+        /** «Буцаалт хийх»: the goods, the entry and the cash voucher at once. */
+        post: operations["PosOfficeReturns_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/office-returns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosOfficeReturns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pos/dev/shifts/open": {
         parameters: {
             query?: never;
@@ -17300,7 +17383,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
+        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.returns.manage" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
         RoleRef: {
             id: number;
             /** @description System roles only */
@@ -20341,7 +20424,7 @@ export interface components {
             /** @description Incoming goods receipt line marked as free */
             freeGoods: boolean;
             /** @enum {string} */
-            docType: "GR" | "BM" | "TR" | "ADJ" | "ST" | "PK" | "TRIP" | "SO" | "POS" | "CN" | "GI" | "CV";
+            docType: "GR" | "BM" | "TR" | "ADJ" | "ST" | "PK" | "TRIP" | "SO" | "POS" | "CN" | "GI" | "CV" | "PR";
             docId: number;
             /** @example GR-2026-000001 */
             docNumber: string | null;
@@ -27130,7 +27213,7 @@ export interface components {
             entryDate: string;
             entryDescription: string;
             /** @enum {string} */
-            source: "AUTO_INVOICE" | "AUTO_PAYMENT" | "AUTO_CREDIT_NOTE" | "AUTO_VOID" | "MANUAL" | "OPENING" | "AUTO_POS_SHIFT";
+            source: "AUTO_INVOICE" | "AUTO_PAYMENT" | "AUTO_CREDIT_NOTE" | "AUTO_VOID" | "MANUAL" | "OPENING" | "AUTO_POS_SHIFT" | "AUTO_POS_RETURN";
             lineNo: number;
             /** @example 150000.00 */
             debit: string;
@@ -27360,9 +27443,9 @@ export interface components {
             entryDate: string;
             description: string;
             /** @enum {string} */
-            source: "AUTO_INVOICE" | "AUTO_PAYMENT" | "AUTO_CREDIT_NOTE" | "AUTO_VOID" | "MANUAL" | "OPENING" | "AUTO_POS_SHIFT";
+            source: "AUTO_INVOICE" | "AUTO_PAYMENT" | "AUTO_CREDIT_NOTE" | "AUTO_VOID" | "MANUAL" | "OPENING" | "AUTO_POS_SHIFT" | "AUTO_POS_RETURN";
             /** @enum {string|null} */
-            sourceType: "INVOICE" | "PAYMENT" | "CREDIT_NOTE" | "JOURNAL" | "POS_SHIFT" | null;
+            sourceType: "INVOICE" | "PAYMENT" | "CREDIT_NOTE" | "JOURNAL" | "POS_SHIFT" | "POS_RETURN" | null;
             sourceId: number | null;
             /** @description The document behind it */
             sourceNumber: string | null;
@@ -27395,9 +27478,9 @@ export interface components {
             entryDate: string;
             description: string;
             /** @enum {string} */
-            source: "AUTO_INVOICE" | "AUTO_PAYMENT" | "AUTO_CREDIT_NOTE" | "AUTO_VOID" | "MANUAL" | "OPENING" | "AUTO_POS_SHIFT";
+            source: "AUTO_INVOICE" | "AUTO_PAYMENT" | "AUTO_CREDIT_NOTE" | "AUTO_VOID" | "MANUAL" | "OPENING" | "AUTO_POS_SHIFT" | "AUTO_POS_RETURN";
             /** @enum {string|null} */
-            sourceType: "INVOICE" | "PAYMENT" | "CREDIT_NOTE" | "JOURNAL" | "POS_SHIFT" | null;
+            sourceType: "INVOICE" | "PAYMENT" | "CREDIT_NOTE" | "JOURNAL" | "POS_SHIFT" | "POS_RETURN" | null;
             sourceId: number | null;
             /** @description The document behind it */
             sourceNumber: string | null;
@@ -30653,6 +30736,152 @@ export interface components {
             /** @description The new charges (people already charged skipped) */
             ids: number[];
         };
+        PosOfficeReturnSettings: {
+            moneyAccountId: number | null;
+            moneyAccountCode: string | null;
+            moneyAccountName: string | null;
+            windowDays: number;
+        };
+        PosOfficeReturnSettingsRequest: {
+            /** @description An active CASH money account */
+            moneyAccountId: number | null;
+            windowDays: number;
+        };
+        PosOfficeReturnableLine: {
+            saleLineId: number;
+            lineNo: number;
+            productId: number;
+            productUnitId: number;
+            sku: string;
+            name: string;
+            uomName: string;
+            qty: string;
+            unitPrice: string;
+            total: string;
+            /** @description In the sold unit */
+            returnableQty: string;
+            returnableAmount: string;
+        };
+        PosOfficeReturnableSale: {
+            saleId: number;
+            number: string;
+            soldAt: string;
+            soldDay: string;
+            tillName: string;
+            warehouseId: number;
+            warehouseName: string | null;
+            total: string;
+            ebarimtStatus: string;
+            windowDays: number;
+            withinWindow: boolean;
+            /** @enum {string|null} */
+            block: "CREDIT" | "VOUCHER" | "LOYALTY" | "EXPIRY" | null;
+            lines: components["schemas"]["PosOfficeReturnableLine"][];
+        };
+        PosOfficeReturnLineRequest: {
+            saleLineId: number;
+            /**
+             * @description In the sold unit
+             * @example 1
+             */
+            qty: string;
+            /** @description Goes to DAMAGED instead of back onto the shelf */
+            damaged?: boolean;
+        };
+        PosOfficeReturnGivenRequest: {
+            productUnitId: number;
+            /**
+             * @description In the unit
+             * @example 1
+             */
+            qty: string;
+        };
+        PosOfficeReturnRequest: {
+            saleId: number;
+            /** @enum {string} */
+            mode: "CASH" | "EXCHANGE";
+            lines: components["schemas"]["PosOfficeReturnLineRequest"][];
+            given?: components["schemas"]["PosOfficeReturnGivenRequest"][];
+            note?: string | null;
+        };
+        PosOfficeReturnLine: {
+            /** @enum {string} */
+            side: "RETURNED" | "GIVEN";
+            saleLineId: number | null;
+            productId: number;
+            productUnitId: number;
+            sku: string;
+            name: string;
+            uomName: string;
+            qty: string;
+            unitPrice: string;
+            total: string;
+            vatAmount: string;
+            damaged: boolean;
+        };
+        PosOfficeReturnQuote: {
+            returned: components["schemas"]["PosOfficeReturnLine"][];
+            given: components["schemas"]["PosOfficeReturnLine"][];
+            returnedTotal: string;
+            givenTotal: string;
+            /** @description Positive: paid to the customer; negative: taken from them */
+            difference: string;
+        };
+        PosOfficeReturn: {
+            id: number;
+            number: string;
+            saleId: number;
+            saleNumber: string;
+            warehouseId: number;
+            warehouseName: string | null;
+            /** @enum {string} */
+            mode: "CASH" | "EXCHANGE";
+            returnedDay: string;
+            returnedTotal: string;
+            givenTotal: string;
+            /** @description The money that moved: positive out of the cash box, negative into it */
+            difference: string;
+            moneyAccountName: string | null;
+            paymentId: number | null;
+            paymentNumber: string | null;
+            journalNumber: string | null;
+            /** @enum {string} */
+            receiptState: "NONE" | "PENDING" | "DONE" | "ERROR";
+            note: string | null;
+            createdByName: string | null;
+            createdAt: string;
+        };
+        PosOfficeReturnPage: {
+            data: components["schemas"]["PosOfficeReturn"][];
+            nextCursor: string | null;
+        };
+        PosOfficeReturnDetail: {
+            id: number;
+            number: string;
+            saleId: number;
+            saleNumber: string;
+            warehouseId: number;
+            warehouseName: string | null;
+            /** @enum {string} */
+            mode: "CASH" | "EXCHANGE";
+            returnedDay: string;
+            returnedTotal: string;
+            givenTotal: string;
+            /** @description The money that moved: positive out of the cash box, negative into it */
+            difference: string;
+            moneyAccountName: string | null;
+            paymentId: number | null;
+            paymentNumber: string | null;
+            journalNumber: string | null;
+            /** @enum {string} */
+            receiptState: "NONE" | "PENDING" | "DONE" | "ERROR";
+            note: string | null;
+            createdByName: string | null;
+            createdAt: string;
+            returnedVat: string;
+            givenVat: string;
+            lines: components["schemas"]["PosOfficeReturnLine"][];
+        };
         PosDevOpenShiftRequest: {
             tillId: number;
             cashierUserId: number;
@@ -32712,7 +32941,7 @@ export interface components {
         };
         StockDocumentRow: {
             /** @enum {string} */
-            docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV";
+            docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV" | "PR";
             docId: number;
             number: string | null;
             date: string;
@@ -37432,7 +37661,7 @@ export interface components {
             recent: components["schemas"]["MarketingUsageRow"][];
         };
         /** @enum {string} */
-        ErrorCode: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "QUERY_TIMEOUT" | "REPORTS_BUSY" | "REPORT_VIEW_LIMIT" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_IN_PROGRESS" | "DUPLICATE_VALUE" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "SESSION_EXPIRED" | "PASSWORD_CODE_INVALID" | "PASSWORD_TOO_WEAK" | "CURRENT_PASSWORD_INCORRECT" | "LAST_ADMIN" | "SELF_EDIT_FORBIDDEN" | "ROLE_SYSTEM_READONLY" | "ROLE_IN_USE" | "ROLE_NAMED_ON_RECORDS" | "WAREHOUSE_KIND_NOT_ALLOWED" | "SETTING_NOT_EDITABLE" | "SETTING_MISSING" | "FILE_NOT_UPLOADED" | "FILE_KIND_MISMATCH" | "IN_USE" | "CATEGORY_CYCLE" | "CATEGORY_NOT_EMPTY" | "UNIT_FACTOR_INEXACT" | "UNIT_BASE_LOCKED" | "UNIT_BASE_IN_USE" | "UNIT_BASE_WHOLE_ONLY" | "BARCODE_INVALID" | "BARCODE_TAKEN" | "BARCODE_AMBIGUOUS" | "TAX_ATTRIBUTES_MISSING" | "SELECTION_TOO_LARGE" | "CUSTOMER_INACTIVE" | "SUPPLIER_INACTIVE" | "PARTNER_CODE_TAKEN" | "EXPENSE_TYPE_INACTIVE" | "CUSTOMER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_HAS_CHILDREN" | "PRODUCT_INACTIVE" | "SKU_OUT_OF_RANGE" | "SKU_RESERVED" | "SKU_RANGE_FULL" | "SKU_RANGE_OVERLAP" | "DOC_ALREADY_POSTED" | "ALREADY_POSTED" | "STOCK_INSUFFICIENT" | "BIN_LOCKED_FOR_COUNT" | "BIN_NOT_EMPTY" | "BIN_ARCHIVED" | "DOC_STATE_INVALID" | "PRODUCT_NOT_IN_WAREHOUSE" | "PRODUCT_NO_HOME" | "PRODUCT_NOT_SELLABLE" | "STAGE_IN_USE" | "BOARD_NOT_EMPTY" | "PIPELINE_IN_USE" | "ORDER_NUMBER_TAKEN" | "CUSTOMER_APP_CLOSED" | "PRODUCT_NOT_IN_APP" | "ORDER_BELOW_MINIMUM" | "PRODUCT_OUT_OF_APP_STOCK" | "ATTENDANCE_NO_SITE" | "ATTENDANCE_OUT_OF_RANGE" | "ATTENDANCE_LOCATION_IMPRECISE" | "ATTENDANCE_ALREADY_IN" | "ATTENDANCE_NOT_IN" | "ATTENDANCE_EVENT_ORDER" | "COSTING_CLOSED" | "RECEIPT_DISCOUNT_TOO_LARGE" | "RECEIPT_FROM_ORDER" | "RECEIPT_LINES_UNCHECKED" | "RECEIPT_NOTE_MISSING" | "STORE_RECEIVING_STATUS" | "STORE_RECEIVING_PHOTO_MISSING" | "STORE_RECEIVING_BATCH_STATUS" | "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS" | "STORE_RECEIVING_NO_SUPPLIER" | "SUPPLIER_RETURN_NO_LOCATION" | "PRICE_REVIEW_STALE" | "RECEIPT_NOTE_QTY_MISMATCH" | "RECEIPT_NOTHING_ARRIVED" | "RECEIPT_WAREHOUSE_CONFIRMED" | "RECEIPT_NOTE_AMOUNT_MISMATCH" | "RECEIPT_PRODUCT_INACTIVE" | "RECEIPT_LINE_EXPIRY" | "ISSUE_LINES_UNCHECKED" | "ISSUE_WAREHOUSE_CONFIRMED" | "ISSUE_PARTLY_POSTED" | "ISSUE_RECIPIENT_KIND" | "ISSUE_CORRECTION_OPEN" | "ISSUE_NOT_SENT" | "ISSUE_CORRECTED" | "ISSUE_REVISE_NOT_ALLOWED" | "PO_NOT_ARCHIVABLE" | "PO_NOT_EDITABLE" | "PO_LOAD_OVER" | "PO_BUYER_HAS_SUPPLIERS" | "PO_SUPPLIER_EMPTY" | "PO_STATUS_INVALID" | "PO_LINE_SKIPPED" | "PRODUCT_HAS_STOCK" | "SALE_PRICE_NO_TERMS" | "TRANSFER_NOTHING_SHIPPED" | "TRANSFER_LINES_UNCOUNTED" | "TRANSFER_REQUEST_EMPTY" | "HR_POLL_CLOSED" | "HR_POLL_ANSWERED" | "STOCKTAKE_BINS_UNFINISHED" | "IMPORT_FILE_INVALID" | "IMPORT_STATE_INVALID" | "IMPORT_HAS_ERRORS" | "IMPORT_BUSY" | "IMPORT_REVERT_BLOCKED" | "DISCOUNT_PROGRAM_STARTED" | "DISCOUNT_PROGRAM_OVERLAP" | "PRICE_PROFILE_ARCHIVED" | "PRICE_PROFILE_IN_USE" | "SEGMENT_INVALID" | "EXPORT_TOO_LARGE" | "SEGMENT_TOO_LARGE" | "AI_NOT_CONFIGURED" | "AI_PROVIDER_FAILED" | "AI_QUERY_FAILED" | "AI_DATA_FORBIDDEN" | "AI_BUDGET_REACHED" | "AI_USER_LIMIT_REACHED" | "AI_KEY_SECRET_MISSING" | "AI_PRICE_REQUIRED" | "PICTURE_NOT_CONFIGURED" | "PICTURE_PROVIDER_FAILED" | "MARKETING_NOT_CONFIGURED" | "MARKETING_SKILL_NOT_FOUND" | "MARKETING_BUSY" | "MARKETING_DAILY_LIMIT" | "NOTE_READING_STATE" | "SCANNER_NOT_FOUND" | "SCANNER_FAILED" | "ERKHET_NOT_CONFIGURED" | "ERKHET_KEY_SECRET_MISSING" | "ERKHET_SYNC_RUNNING" | "ERKHET_RUN_SUPERSEDED" | "SMS_NOT_CONFIGURED" | "SMS_KEY_SECRET_MISSING" | "SMS_TEMPLATE_INVALID" | "SMS_TOO_LONG" | "UNIT_SUPERSEDED" | "PRICE_MISSING" | "DISCOUNT_OVER_CAP" | "CREDIT_BLOCKED" | "CREDIT_NEEDS_APPROVAL" | "ORDER_STATE_INVALID" | "STAGE_SKIP" | "SALE_STAGE_SKIPPED" | "ORDER_IN_BATCH" | "BATCH_DISSOLVED" | "ORDER_CHANGED" | "ORDER_ALREADY_LOADED" | "ORDER_NOT_LOADABLE" | "LOAD_UNDO_FORBIDDEN" | "REPRINT_NOTHING_PREPARED" | "EBARIMT_FILE_UNREADABLE" | "EBARIMT_FILE_COLUMNS" | "EBARIMT_FILE_EMPTY" | "EBARIMT_FILE_ROW" | "EBARIMT_FILE_MONTHS" | "EBARIMT_FILE_LIMIT" | "EBARIMT_CELL_CONFLICT" | "EBARIMT_FILE_CHANGED" | "PICK_INCOMPLETE" | "HALL_ALREADY_ORDERED" | "HALL_NOTHING_TO_ORDER" | "STOCK_OUT_NOT_FOUND" | "STOCK_OUT_NOT_LIABLE" | "COUNT_SESSIONS_OPEN" | "COUNT_SESSION_REQUIRED" | "COUNT_BARCODE_REQUIRED" | "COUNT_BARCODE_MISMATCH" | "COUNT_VIDEO_REQUIRED" | "PICK_TAKEN" | "LINE_EDIT_PART_DONE" | "LINE_EDIT_STAGE" | "PICK_STATE_INVALID" | "PICKER_INVALID" | "PIPELINE_KIND_STAGE" | "PIPELINE_KIND_CHANNEL" | "PIPELINE_NO_TRANSFER_WAREHOUSE" | "PIPELINE_TRANSFER_STAGE_NEEDS_STORE" | "PIPELINE_TRANSFER_WAREHOUSE_INVALID" | "EBARIMT_ATTRIBUTES_MISSING" | "TIN_PENDING" | "EBARIMT_INDETERMINATE" | "PAYMENT_NOT_VERIFIED" | "INVOICE_STATE_INVALID" | "PAYMENT_STATE_INVALID" | "ALLOCATION_EXCEEDS" | "JOURNAL_UNBALANCED" | "JOURNAL_NOT_CORRECTABLE" | "ACCOUNT_ROLE_TAKEN" | "ACCOUNT_ROLE_MISSING" | "POS_TILL_PARTY_MISSING" | "BANK_STATEMENT_UNREADABLE" | "BANK_STATEMENT_NO_ACCOUNT" | "BANK_STATEMENT_EMPTY" | "BANK_STATEMENT_POSTED" | "BANK_STATEMENT_UNLINKED" | "BANK_STATEMENT_CURRENCY" | "BANK_LINE_LOCKED" | "BANK_LINE_POSTED" | "BANK_LINE_INCOMPLETE" | "POS_NOT_CONFIGURED" | "CONVERSION_LOCATION_MISSING" | "CONVERSION_STATE_INVALID" | "CONVERSION_GOODS_NOT_ARRIVED" | "TRANSFER_CORRECTION_STALE" | "TRANSFER_CORRECTION_CONVERTED" | "POS_TOTALS_MISMATCH" | "POS_TAX_MISMATCH" | "POS_SHIFT_STATE_INVALID" | "POS_TILL_BUSY" | "POS_TILL_INACTIVE" | "POS_CASHIER_INACTIVE" | "POS_CASHIER_NOT_ON_TILL" | "POS_SUPERVISOR_NOT_ON_TILL" | "POS_PRODUCT_NOT_ON_TILL" | "POS_RETURN_EXCEEDS" | "POS_RETURN_WINDOW" | "POS_NUMBER_TAKEN" | "POS_DEV_ONLY" | "POS_PAIRING_INVALID" | "POS_DEVICE_UNKNOWN" | "EDGE_LINK_INVALID" | "EDGE_LINK_PEPPER_MISSING" | "EDGE_ALREADY_LINKED" | "EDGE_LINK_UNREACHABLE" | "POS_PIN_INVALID" | "POS_CASHIER_LOCKED" | "POS_SESSION_EXPIRED" | "POS_SNAPSHOT_MISSING" | "POS_SUPERVISOR_REQUIRED" | "POS_APPROVAL_CODE_INVALID" | "POS_APPROVAL_CODE_NOT_HERE" | "POS_APPROVAL_CODE_OFFLINE" | "POS_APPROVAL_CODE_LOCKED" | "POS_APPROVAL_ASK_NOT_FOUND" | "POS_APPROVAL_ASK_DONE" | "POS_APPROVAL_ASK_NOT_APPROVED" | "POS_PARKED_LIMIT" | "POS_BUYER_REQUIRED" | "POS_CUSTOMER_REQUIRED" | "POS_CREDIT_OFFLINE_OVER_LIMIT" | "POS_VOUCHER_INVALID" | "POS_VOUCHER_USED" | "POS_VOUCHER_WITH_CREDIT" | "POS_RETURN_VOUCHER_PART" | "POS_VOUCHER_NOTHING_TO_CHECK" | "POS_CARD_PENDING" | "POS_CARD_NOT_CHARGED" | "POS_CARD_ATTEMPT_STATE" | "QPAY_DISABLED" | "QPAY_UNAVAILABLE" | "QPAY_REJECTED" | "POS_QPAY_OFFLINE" | "POS_QPAY_NOT_PAID" | "POS_QPAY_INVOICE_USED" | "POS_QPAY_AMOUNT_MISMATCH" | "POS_QPAY_ALREADY_PAID" | "POS_QPAY_STATE" | "POS_MEMBER_NOT_FOUND" | "POS_MEMBER_BLOCKED" | "POS_MEMBER_PHONE_TAKEN" | "POS_MEMBER_PIN_INVALID" | "POS_MEMBER_LOCKED" | "POS_POINTS_INSUFFICIENT" | "POS_POINTS_WITH_CREDIT" | "POS_LOYALTY_NOTHING_TO_CHECK" | "EBARIMT_LOOKUP_UNAVAILABLE" | "EBARIMT_TAXPAYER_NOT_FOUND" | "EBARIMT_RECEIPT_STATE_INVALID" | "EBARIMT_POSAPI_UNAVAILABLE" | "EBARIMT_STAGE_LOCKED" | "EBARIMT_BUYER_REQUIRED" | "EXPIRY_ITEM_EXISTS" | "EXPIRY_ITEM_CHANGED" | "EXPIRY_ITEM_ARCHIVED" | "FACEBOOK_NOT_CONNECTED" | "FACEBOOK_REFUSED" | "FACEBOOK_WINDOW_CLOSED";
+        ErrorCode: "BAD_REQUEST" | "VALIDATION_FAILED" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "QUERY_TIMEOUT" | "REPORTS_BUSY" | "REPORT_VIEW_LIMIT" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_KEY_IN_PROGRESS" | "DUPLICATE_VALUE" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "ACCOUNT_DISABLED" | "SESSION_EXPIRED" | "PASSWORD_CODE_INVALID" | "PASSWORD_TOO_WEAK" | "CURRENT_PASSWORD_INCORRECT" | "LAST_ADMIN" | "SELF_EDIT_FORBIDDEN" | "ROLE_SYSTEM_READONLY" | "ROLE_IN_USE" | "ROLE_NAMED_ON_RECORDS" | "WAREHOUSE_KIND_NOT_ALLOWED" | "SETTING_NOT_EDITABLE" | "SETTING_MISSING" | "FILE_NOT_UPLOADED" | "FILE_KIND_MISMATCH" | "IN_USE" | "CATEGORY_CYCLE" | "CATEGORY_NOT_EMPTY" | "UNIT_FACTOR_INEXACT" | "UNIT_BASE_LOCKED" | "UNIT_BASE_IN_USE" | "UNIT_BASE_WHOLE_ONLY" | "BARCODE_INVALID" | "BARCODE_TAKEN" | "BARCODE_AMBIGUOUS" | "TAX_ATTRIBUTES_MISSING" | "SELECTION_TOO_LARGE" | "CUSTOMER_INACTIVE" | "SUPPLIER_INACTIVE" | "PARTNER_CODE_TAKEN" | "EXPENSE_TYPE_INACTIVE" | "CUSTOMER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_INACTIVE" | "SUPPLIER_CATEGORY_HAS_CHILDREN" | "PRODUCT_INACTIVE" | "SKU_OUT_OF_RANGE" | "SKU_RESERVED" | "SKU_RANGE_FULL" | "SKU_RANGE_OVERLAP" | "DOC_ALREADY_POSTED" | "ALREADY_POSTED" | "STOCK_INSUFFICIENT" | "BIN_LOCKED_FOR_COUNT" | "BIN_NOT_EMPTY" | "BIN_ARCHIVED" | "DOC_STATE_INVALID" | "PRODUCT_NOT_IN_WAREHOUSE" | "PRODUCT_NO_HOME" | "PRODUCT_NOT_SELLABLE" | "STAGE_IN_USE" | "BOARD_NOT_EMPTY" | "PIPELINE_IN_USE" | "ORDER_NUMBER_TAKEN" | "CUSTOMER_APP_CLOSED" | "PRODUCT_NOT_IN_APP" | "ORDER_BELOW_MINIMUM" | "PRODUCT_OUT_OF_APP_STOCK" | "ATTENDANCE_NO_SITE" | "ATTENDANCE_OUT_OF_RANGE" | "ATTENDANCE_LOCATION_IMPRECISE" | "ATTENDANCE_ALREADY_IN" | "ATTENDANCE_NOT_IN" | "ATTENDANCE_EVENT_ORDER" | "COSTING_CLOSED" | "RECEIPT_DISCOUNT_TOO_LARGE" | "RECEIPT_FROM_ORDER" | "RECEIPT_LINES_UNCHECKED" | "RECEIPT_NOTE_MISSING" | "STORE_RECEIVING_STATUS" | "STORE_RECEIVING_PHOTO_MISSING" | "STORE_RECEIVING_BATCH_STATUS" | "STORE_RECEIVING_BATCH_OPEN_SUPPLIERS" | "STORE_RECEIVING_NO_SUPPLIER" | "SUPPLIER_RETURN_NO_LOCATION" | "PRICE_REVIEW_STALE" | "RECEIPT_NOTE_QTY_MISMATCH" | "RECEIPT_NOTHING_ARRIVED" | "RECEIPT_WAREHOUSE_CONFIRMED" | "RECEIPT_NOTE_AMOUNT_MISMATCH" | "RECEIPT_PRODUCT_INACTIVE" | "RECEIPT_LINE_EXPIRY" | "ISSUE_LINES_UNCHECKED" | "ISSUE_WAREHOUSE_CONFIRMED" | "ISSUE_PARTLY_POSTED" | "ISSUE_RECIPIENT_KIND" | "ISSUE_CORRECTION_OPEN" | "ISSUE_NOT_SENT" | "ISSUE_CORRECTED" | "ISSUE_REVISE_NOT_ALLOWED" | "PO_NOT_ARCHIVABLE" | "PO_NOT_EDITABLE" | "PO_LOAD_OVER" | "PO_BUYER_HAS_SUPPLIERS" | "PO_SUPPLIER_EMPTY" | "PO_STATUS_INVALID" | "PO_LINE_SKIPPED" | "PRODUCT_HAS_STOCK" | "SALE_PRICE_NO_TERMS" | "TRANSFER_NOTHING_SHIPPED" | "TRANSFER_LINES_UNCOUNTED" | "TRANSFER_REQUEST_EMPTY" | "HR_POLL_CLOSED" | "HR_POLL_ANSWERED" | "STOCKTAKE_BINS_UNFINISHED" | "IMPORT_FILE_INVALID" | "IMPORT_STATE_INVALID" | "IMPORT_HAS_ERRORS" | "IMPORT_BUSY" | "IMPORT_REVERT_BLOCKED" | "DISCOUNT_PROGRAM_STARTED" | "DISCOUNT_PROGRAM_OVERLAP" | "PRICE_PROFILE_ARCHIVED" | "PRICE_PROFILE_IN_USE" | "SEGMENT_INVALID" | "EXPORT_TOO_LARGE" | "SEGMENT_TOO_LARGE" | "AI_NOT_CONFIGURED" | "AI_PROVIDER_FAILED" | "AI_QUERY_FAILED" | "AI_DATA_FORBIDDEN" | "AI_BUDGET_REACHED" | "AI_USER_LIMIT_REACHED" | "AI_KEY_SECRET_MISSING" | "AI_PRICE_REQUIRED" | "PICTURE_NOT_CONFIGURED" | "PICTURE_PROVIDER_FAILED" | "MARKETING_NOT_CONFIGURED" | "MARKETING_SKILL_NOT_FOUND" | "MARKETING_BUSY" | "MARKETING_DAILY_LIMIT" | "NOTE_READING_STATE" | "SCANNER_NOT_FOUND" | "SCANNER_FAILED" | "ERKHET_NOT_CONFIGURED" | "ERKHET_KEY_SECRET_MISSING" | "ERKHET_SYNC_RUNNING" | "ERKHET_RUN_SUPERSEDED" | "SMS_NOT_CONFIGURED" | "SMS_KEY_SECRET_MISSING" | "SMS_TEMPLATE_INVALID" | "SMS_TOO_LONG" | "UNIT_SUPERSEDED" | "PRICE_MISSING" | "DISCOUNT_OVER_CAP" | "CREDIT_BLOCKED" | "CREDIT_NEEDS_APPROVAL" | "ORDER_STATE_INVALID" | "STAGE_SKIP" | "SALE_STAGE_SKIPPED" | "ORDER_IN_BATCH" | "BATCH_DISSOLVED" | "ORDER_CHANGED" | "ORDER_ALREADY_LOADED" | "ORDER_NOT_LOADABLE" | "LOAD_UNDO_FORBIDDEN" | "REPRINT_NOTHING_PREPARED" | "EBARIMT_FILE_UNREADABLE" | "EBARIMT_FILE_COLUMNS" | "EBARIMT_FILE_EMPTY" | "EBARIMT_FILE_ROW" | "EBARIMT_FILE_MONTHS" | "EBARIMT_FILE_LIMIT" | "EBARIMT_CELL_CONFLICT" | "EBARIMT_FILE_CHANGED" | "PICK_INCOMPLETE" | "HALL_ALREADY_ORDERED" | "HALL_NOTHING_TO_ORDER" | "STOCK_OUT_NOT_FOUND" | "STOCK_OUT_NOT_LIABLE" | "COUNT_SESSIONS_OPEN" | "COUNT_SESSION_REQUIRED" | "COUNT_BARCODE_REQUIRED" | "COUNT_BARCODE_MISMATCH" | "COUNT_VIDEO_REQUIRED" | "PICK_TAKEN" | "LINE_EDIT_PART_DONE" | "LINE_EDIT_STAGE" | "PICK_STATE_INVALID" | "PICKER_INVALID" | "PIPELINE_KIND_STAGE" | "PIPELINE_KIND_CHANNEL" | "PIPELINE_NO_TRANSFER_WAREHOUSE" | "PIPELINE_TRANSFER_STAGE_NEEDS_STORE" | "PIPELINE_TRANSFER_WAREHOUSE_INVALID" | "EBARIMT_ATTRIBUTES_MISSING" | "TIN_PENDING" | "EBARIMT_INDETERMINATE" | "PAYMENT_NOT_VERIFIED" | "INVOICE_STATE_INVALID" | "PAYMENT_STATE_INVALID" | "ALLOCATION_EXCEEDS" | "JOURNAL_UNBALANCED" | "JOURNAL_NOT_CORRECTABLE" | "ACCOUNT_ROLE_TAKEN" | "ACCOUNT_ROLE_MISSING" | "POS_TILL_PARTY_MISSING" | "BANK_STATEMENT_UNREADABLE" | "BANK_STATEMENT_NO_ACCOUNT" | "BANK_STATEMENT_EMPTY" | "BANK_STATEMENT_POSTED" | "BANK_STATEMENT_UNLINKED" | "BANK_STATEMENT_CURRENCY" | "BANK_LINE_LOCKED" | "BANK_LINE_POSTED" | "BANK_LINE_INCOMPLETE" | "POS_NOT_CONFIGURED" | "CONVERSION_LOCATION_MISSING" | "CONVERSION_STATE_INVALID" | "CONVERSION_GOODS_NOT_ARRIVED" | "TRANSFER_CORRECTION_STALE" | "TRANSFER_CORRECTION_CONVERTED" | "POS_TOTALS_MISMATCH" | "POS_TAX_MISMATCH" | "POS_SHIFT_STATE_INVALID" | "POS_TILL_BUSY" | "POS_TILL_INACTIVE" | "POS_CASHIER_INACTIVE" | "POS_CASHIER_NOT_ON_TILL" | "POS_SUPERVISOR_NOT_ON_TILL" | "POS_PRODUCT_NOT_ON_TILL" | "POS_RETURN_EXCEEDS" | "POS_RETURN_WINDOW" | "POS_OFFICE_RETURN_BLOCKED" | "POS_OFFICE_RETURN_NOT_SET" | "POS_NUMBER_TAKEN" | "POS_DEV_ONLY" | "POS_PAIRING_INVALID" | "POS_DEVICE_UNKNOWN" | "EDGE_LINK_INVALID" | "EDGE_LINK_PEPPER_MISSING" | "EDGE_ALREADY_LINKED" | "EDGE_LINK_UNREACHABLE" | "POS_PIN_INVALID" | "POS_CASHIER_LOCKED" | "POS_SESSION_EXPIRED" | "POS_SNAPSHOT_MISSING" | "POS_SUPERVISOR_REQUIRED" | "POS_APPROVAL_CODE_INVALID" | "POS_APPROVAL_CODE_NOT_HERE" | "POS_APPROVAL_CODE_OFFLINE" | "POS_APPROVAL_CODE_LOCKED" | "POS_APPROVAL_ASK_NOT_FOUND" | "POS_APPROVAL_ASK_DONE" | "POS_APPROVAL_ASK_NOT_APPROVED" | "POS_PARKED_LIMIT" | "POS_BUYER_REQUIRED" | "POS_CUSTOMER_REQUIRED" | "POS_CREDIT_OFFLINE_OVER_LIMIT" | "POS_VOUCHER_INVALID" | "POS_VOUCHER_USED" | "POS_VOUCHER_WITH_CREDIT" | "POS_RETURN_VOUCHER_PART" | "POS_VOUCHER_NOTHING_TO_CHECK" | "POS_CARD_PENDING" | "POS_CARD_NOT_CHARGED" | "POS_CARD_ATTEMPT_STATE" | "QPAY_DISABLED" | "QPAY_UNAVAILABLE" | "QPAY_REJECTED" | "POS_QPAY_OFFLINE" | "POS_QPAY_NOT_PAID" | "POS_QPAY_INVOICE_USED" | "POS_QPAY_AMOUNT_MISMATCH" | "POS_QPAY_ALREADY_PAID" | "POS_QPAY_STATE" | "POS_MEMBER_NOT_FOUND" | "POS_MEMBER_BLOCKED" | "POS_MEMBER_PHONE_TAKEN" | "POS_MEMBER_PIN_INVALID" | "POS_MEMBER_LOCKED" | "POS_POINTS_INSUFFICIENT" | "POS_POINTS_WITH_CREDIT" | "POS_LOYALTY_NOTHING_TO_CHECK" | "EBARIMT_LOOKUP_UNAVAILABLE" | "EBARIMT_TAXPAYER_NOT_FOUND" | "EBARIMT_RECEIPT_STATE_INVALID" | "EBARIMT_POSAPI_UNAVAILABLE" | "EBARIMT_STAGE_LOCKED" | "EBARIMT_BUYER_REQUIRED" | "EXPIRY_ITEM_EXISTS" | "EXPIRY_ITEM_CHANGED" | "EXPIRY_ITEM_ARCHIVED" | "FACEBOOK_NOT_CONNECTED" | "FACEBOOK_REFUSED" | "FACEBOOK_WINDOW_CLOSED";
         ProblemFieldError: {
             /** @example quantity */
             path: string;
@@ -45257,7 +45486,7 @@ export interface operations {
                 productId?: number;
                 warehouseId?: number;
                 binId?: number;
-                docType?: "GR" | "GI" | "BM" | "TR" | "ADJ" | "ST" | "SO" | "CN" | "POS" | "CV";
+                docType?: "GR" | "GI" | "BM" | "TR" | "ADJ" | "ST" | "SO" | "CN" | "POS" | "CV" | "PR";
                 from?: string;
                 to?: string;
             };
@@ -58977,7 +59206,7 @@ export interface operations {
                 limit?: number;
                 from?: string;
                 to?: string;
-                source?: "AUTO_INVOICE" | "AUTO_PAYMENT" | "AUTO_CREDIT_NOTE" | "AUTO_VOID" | "MANUAL" | "OPENING" | "AUTO_POS_SHIFT";
+                source?: "AUTO_INVOICE" | "AUTO_PAYMENT" | "AUTO_CREDIT_NOTE" | "AUTO_VOID" | "MANUAL" | "OPENING" | "AUTO_POS_SHIFT" | "AUTO_POS_RETURN";
                 accountId?: number;
                 customerId?: number;
                 journal?: components["schemas"]["AccountJournal"];
@@ -64999,6 +65228,227 @@ export interface operations {
             };
         };
     };
+    PosOfficeReturns_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosOfficeReturnSettings"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosOfficeReturns_saveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosOfficeReturnSettingsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosOfficeReturnSettings"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosOfficeReturns_sale: {
+        parameters: {
+            query: {
+                /** @description The receipt number as printed */
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosOfficeReturnableSale"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosOfficeReturns_quote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosOfficeReturnRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosOfficeReturnQuote"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosOfficeReturns_list: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+                saleId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosOfficeReturnPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosOfficeReturns_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosOfficeReturnRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosOfficeReturnDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosOfficeReturns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosOfficeReturnDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     PosDev_openShift: {
         parameters: {
             query?: never;
@@ -67899,7 +68349,7 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV")[];
+                docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV" | "PR")[];
                 warehouseIds?: number[];
                 productId?: number;
                 customerId?: number;
@@ -67936,7 +68386,7 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV")[];
+                docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV" | "PR")[];
                 warehouseIds?: number[];
                 productId?: number;
                 customerId?: number;
@@ -67971,7 +68421,7 @@ export interface operations {
     BookReports_stockDocumentLines: {
         parameters: {
             query: {
-                docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV";
+                docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV" | "PR";
                 docId: number;
                 warehouseIds?: number[];
             };

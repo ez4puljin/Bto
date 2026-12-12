@@ -213,3 +213,13 @@ Tables: `pos_conversion_locations` (per STORE warehouse: the transfer pipeline, 
 - `pos_stock_out_charges`: an outage (hall, product, `out_at` to the microsecond) charged to one person, reasons `peak`/`late` frozen; `POST /pos/stock-outs/charges` [pos.stockouts.charge, idempotent] checks the ledger and the rules (`STOCK_OUT_NOT_FOUND`, `STOCK_OUT_NOT_LIABLE`), skips a person already charged; `POST /pos/stock-outs/charges/:id/cancel`; `GET /pos/stock-outs/staff` (active staff). No DELETE for `app`.
 - The report (`/reports/stock-outs`, reporting) reads both tables.
 - `POST /pos/stock-outs/orders` [pos.stockouts.order, idempotent] (ADR-0337 #6): the ticked outages of one hall onto one order of its transfer pipeline (`PosHallOrdersService.orderStockOuts`, the person as author, ADR-0330's never-twice rules), at most the home's free stock each.
+
+## 12. Office returns (ADR-0350, migration `0198_pos_office_returns`)
+
+«Супермаркет → Супермаркетын буцаалт» (`pos.returns.manage`, FLOOR_ORGANIZER): a till sale taken back at the office by its receipt number. Tables `pos_office_returns`, `pos_office_return_lines` (RETURNED / GIVEN), `pos_office_return_settings` (cash box, `window_days` 7). Service `PosOfficeReturnsService`; routes under `/pos/office-returns`: `GET settings`, `PUT settings` [`pos.manage`], `GET sale?number=`, `POST quote` (writes nothing), `GET /`, `POST /` (Idempotency-Key), `GET :id`.
+
+- One transaction: sale and lines locked, `returned_base` raised, stock document `PR` (`RETURN_IN` to SALESFLOOR or DAMAGED of the hall that sold; `POS_SALE` out of it for goods given), journal entry `AUTO_POS_RETURN`, voucher on the cash box of the settings (`OTHER_OUT` paid to the customer, `OTHER_IN` taken; none when the exchange is equal).
+- CASH pays the returned total; EXCHANGE moves returned − given. Goods given are priced at the RETAIL price of today at the till of the sale.
+- Refused: outside the window (`POS_RETURN_WINDOW`), more than is left (`POS_RETURN_EXCEEDS`), credit / voucher / loyalty / expiry-offer sales (`POS_OFFICE_RETURN_BLOCKED`), money without a cash box (`POS_OFFICE_RETURN_NOT_SET`).
+- `pos_sales`, shifts and hand-ins are not touched. `receipt_state` PENDING marks a cash return whose e-Barimt is still to be replaced (phase 2).
+- Tests: `test/integration/pos-office-returns.int-spec.ts`.

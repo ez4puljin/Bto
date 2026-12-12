@@ -30,6 +30,10 @@ import {
   type ReceiptLayout,
   CONVERSION_LIMITS,
   CONVERSION_STATUSES,
+  OFFICE_RETURN_LIMITS,
+  OFFICE_RETURN_MODES,
+  OFFICE_RETURN_RECEIPT_STATES,
+  OFFICE_RETURN_SIDES,
 } from '@tugeel/shared/pos';
 import { REG_NO_MAX_LENGTH } from '@tugeel/shared/taxpayer';
 import { PRICE_BASES } from '@tugeel/shared/pricing';
@@ -1907,5 +1911,152 @@ export const posConversionOutputs = pgTable(
     uniqueIndex('pos_conversion_outputs_product').on(t.groupId, t.productId),
     index('pos_conversion_outputs_conversion_idx').on(t.conversionId),
     check('pos_conversion_outputs_qty', sql`${t.qtyBase} > 0`),
+  ],
+);
+
+/**
+ * «Супермаркетын буцаалт» (ADR-0350): where the office's returns pay from and how old a sale may
+ * be. One row; absent until an admin saves it (the migration writes it with the owner's box).
+ */
+export const posOfficeReturnSettings = pgTable(
+  'pos_office_return_settings',
+  {
+    id: smallint('id').primaryKey(),
+    /** The cash box a return is paid from and an exchange's difference goes through (`fin.money_accounts`). */
+    moneyAccountId: ref('money_account_id'),
+    windowDays: smallint('window_days').notNull().default(OFFICE_RETURN_LIMITS.defaultWindowDays),
+    updatedBy: userRef('updated_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('pos_office_return_settings_single', sql`${t.id} = 1`),
+    check(
+      'pos_office_return_settings_window',
+      sql`${t.windowDays} BETWEEN 0 AND ${lim(OFFICE_RETURN_LIMITS.maxWindowDays)}`,
+    ),
+  ],
+);
+
+/**
+ * A till's sale taken back at the office by the floor organiser (ADR-0350): posted at once (the
+ * stock document PR), never changed and never deleted. CASH pays `returned_total` back from the
+ * cash box; EXCHANGE hands other goods over and moves only the difference (`returned_total` less
+ * `given_total`: positive paid to the customer, negative taken from them).
+ */
+export const posOfficeReturns = pgTable(
+  'pos_office_returns',
+  {
+    id: id(),
+    /** PR-YYYY-NNNNNN. */
+    number: text('number').notNull(),
+    saleId: ref('sale_id')
+      .notNull()
+      .references(() => posSales.id),
+    /** The hall the sale sold from: the goods come back onto it and the goods given leave it. */
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    mode: text('mode', { enum: OFFICE_RETURN_MODES }).notNull(),
+    /** The Ulaanbaatar day it was made. */
+    returnedDay: text('returned_day').notNull(),
+    returnedTotal: money('returned_total').notNull(),
+    returnedVat: money('returned_vat').notNull(),
+    givenTotal: money('given_total')
+      .notNull()
+      .default(sql`0`),
+    givenVat: money('given_vat')
+      .notNull()
+      .default(sql`0`),
+    /** The cash box the money moved through; null when no money moved (an even exchange). */
+    moneyAccountId: ref('money_account_id'),
+    /** The cash voucher (`payments.id`) and its number; null when no money moved. */
+    paymentId: ref('payment_id'),
+    paymentNumber: text('payment_number'),
+    journalEntryId: ref('journal_entry_id'),
+    journalNumber: text('journal_number'),
+    receiptState: text('receipt_state', { enum: OFFICE_RETURN_RECEIPT_STATES })
+      .notNull()
+      .default('NONE'),
+    note: text('note'),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('pos_office_returns_number').on(t.number),
+    index('pos_office_returns_sale_idx').on(t.saleId),
+    index('pos_office_returns_day_idx').on(t.returnedDay, t.id),
+    check('pos_office_returns_mode', inList(t.mode, OFFICE_RETURN_MODES)),
+    check('pos_office_returns_receipt_state', inList(t.receiptState, OFFICE_RETURN_RECEIPT_STATES)),
+    check('pos_office_returns_day', sql`${t.returnedDay} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`),
+    check(
+      'pos_office_returns_money',
+      sql`${t.returnedTotal} > 0 AND ${t.returnedVat} >= 0 AND ${t.returnedVat} <= ${t.returnedTotal} AND ${t.givenTotal} >= 0 AND ${t.givenVat} >= 0 AND ${t.givenVat} <= ${t.givenTotal}`,
+    ),
+    check(
+      'pos_office_returns_given',
+      sql`${t.mode} = 'EXCHANGE' OR (${t.givenTotal} = 0 AND ${t.givenVat} = 0)`,
+    ),
+    check(
+      'pos_office_returns_payment',
+      sql`(${t.paymentId} IS NULL) = (${t.paymentNumber} IS NULL) AND (${t.paymentId} IS NULL OR ${t.moneyAccountId} IS NOT NULL)`,
+    ),
+    check(
+      'pos_office_returns_note',
+      sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND ${lim(OFFICE_RETURN_LIMITS.maxNote)}`,
+    ),
+  ],
+);
+
+/**
+ * A line of an office return: RETURNED names the sold line it takes back (its money is that
+ * line's share); GIVEN is a product handed over in an exchange at today's retail price.
+ */
+export const posOfficeReturnLines = pgTable(
+  'pos_office_return_lines',
+  {
+    id: id(),
+    returnId: ref('return_id')
+      .notNull()
+      .references(() => posOfficeReturns.id),
+    lineNo: smallint('line_no').notNull(),
+    side: text('side', { enum: OFFICE_RETURN_SIDES }).notNull(),
+    saleLineId: ref('sale_line_id').references(() => posSaleLines.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    productUnitId: ref('product_unit_id')
+      .notNull()
+      .references(() => productUnits.id),
+    productSku: text('product_sku').notNull(),
+    productName: text('product_name').notNull(),
+    uomName: text('uom_name').notNull(),
+    qty: qty('qty').notNull(),
+    factorSnapshot: factor('factor_snapshot').notNull(),
+    qtyBase: qty('qty_base').notNull(),
+    unitPrice: money('unit_price').notNull(),
+    total: money('total').notNull(),
+    vatRatePct: percent('vat_rate_pct').notNull(),
+    vatAmount: money('vat_amount').notNull(),
+    /** A returned item that goes to DAMAGED instead of back onto the shelf. */
+    damaged: boolean('damaged').notNull().default(false),
+    /** The cost the goods came back or left at (the posting's). */
+    unitCost: cost('unit_cost'),
+  },
+  (t) => [
+    uniqueIndex('pos_office_return_lines_line').on(t.returnId, t.lineNo),
+    index('pos_office_return_lines_sale_line_idx').on(t.saleLineId),
+    check('pos_office_return_lines_side', inList(t.side, OFFICE_RETURN_SIDES)),
+    check(
+      'pos_office_return_lines_sold',
+      sql`(${t.side} = 'RETURNED') = (${t.saleLineId} IS NOT NULL) AND (${t.side} = 'RETURNED' OR NOT ${t.damaged})`,
+    ),
+    check(
+      'pos_office_return_lines_qty',
+      sql`${t.qty} > 0 AND ${t.factorSnapshot} > 0 AND ${t.qtyBase} > 0`,
+    ),
+    check(
+      'pos_office_return_lines_money',
+      sql`${t.unitPrice} >= 0 AND ${t.total} >= 0 AND ${t.vatAmount} >= 0 AND ${t.vatAmount} <= ${t.total}`,
+    ),
   ],
 );

@@ -482,5 +482,8 @@ export * from './till-settings';
 // The supermarket's conversions (ADR-0309).
 export * from './conversions';
 
+// «Супермаркетын буцаалт»: a sale taken back at the office (ADR-0350).
+export * from './office-returns';
+
 // The till's transfer code of the day, read back from bank statements (ADR-0331).
 export * from './transfer-code';

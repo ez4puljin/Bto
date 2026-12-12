@@ -29,7 +29,18 @@ export const warehouseMovement: SQL = sql`l.movement_type IN (${sql.join(
 )})`;
 
 /** The stock documents a report can name (the ledger's `doc_type`). */
-export const BOOK_DOC_TYPES = ['GR', 'GI', 'TR', 'ADJ', 'ST', 'SO', 'POS', 'CN', 'CV'] as const;
+export const BOOK_DOC_TYPES = [
+  'GR',
+  'GI',
+  'TR',
+  'ADJ',
+  'ST',
+  'SO',
+  'POS',
+  'CN',
+  'CV',
+  'PR',
+] as const;
 export type BookDocType = (typeof BOOK_DOC_TYPES)[number];
 
 /** A document's number by the ledger's `doc_type` / `doc_id` (aliases given). */
@@ -45,6 +56,7 @@ export function docNumberSql(type: SQL, id: SQL): SQL {
     WHEN 'POS' THEN (SELECT d.number FROM public.pos_sales d WHERE d.id = ${id})
     WHEN 'GI' THEN (SELECT d.number FROM public.goods_issues d WHERE d.id = ${id})
     WHEN 'CV' THEN (SELECT d.number FROM public.pos_conversions d WHERE d.id = ${id})
+    WHEN 'PR' THEN (SELECT d.number FROM public.pos_office_returns d WHERE d.id = ${id})
   END`;
 }
 

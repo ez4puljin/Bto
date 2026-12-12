@@ -218,6 +218,9 @@ export const STOCK_DOC_TYPES = [
   'CN',
   'GI',
   'CV',
+  // ADR-0350: a supermarket sale taken back at the office (RETURN_IN) and the goods given in an
+  // exchange (POS_SALE), `pos_office_returns`.
+  'PR',
 ] as const;
 export type StockDocType = (typeof STOCK_DOC_TYPES)[number];
 

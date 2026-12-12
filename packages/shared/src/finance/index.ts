@@ -104,11 +104,13 @@ export const JOURNAL_SOURCES = [
   'MANUAL',
   'OPENING',
   'AUTO_POS_SHIFT',
+  // ADR-0350: a supermarket return made at the office.
+  'AUTO_POS_RETURN',
 ] as const;
 export type JournalSource = (typeof JOURNAL_SOURCES)[number];
 
 /** The documents a journal entry may come from: the numbered finance documents and a POS shift. */
-export const JOURNAL_SOURCE_DOC_TYPES = [...FINANCE_DOC_KINDS, 'POS_SHIFT'] as const;
+export const JOURNAL_SOURCE_DOC_TYPES = [...FINANCE_DOC_KINDS, 'POS_SHIFT', 'POS_RETURN'] as const;
 export type JournalSourceDocType = (typeof JOURNAL_SOURCE_DOC_TYPES)[number];
 
 export const AR_ENTRY_KINDS = [

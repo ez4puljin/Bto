@@ -1324,6 +1324,13 @@
       "when": 1797069680075,
       "tag": "0197_bank_cashier_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 198,
+      "version": "7",
+      "when": 1797096990982,
+      "tag": "0198_pos_office_returns",
+      "breakpoints": true
     }
   ]
 }
