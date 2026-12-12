@@ -10516,6 +10516,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos/sale-reviews/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosSaleReviews_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/sale-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosSaleReviews_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pos/sale-reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PosSaleReviews_get"];
+        put?: never;
+        post: operations["PosSaleReviews_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pos/approval-codes/current": {
         parameters: {
             query?: never;
@@ -29192,6 +29240,125 @@ export interface components {
             /** @enum {string} */
             outcome: "ISSUE" | "OK";
             note: string;
+        };
+        PosSaleReviewQuota: {
+            /** @description Receipts of the band checked on the day */
+            reviewed: number;
+            /** @description How many are to be checked each day */
+            target: number;
+            /** @description Receipts of the band sold on the day */
+            available: number;
+        };
+        PosSaleReviewTill: {
+            id: number;
+            /** @example K1 */
+            code: string;
+        };
+        PosSaleReviewCashier: {
+            id: number;
+            name: string;
+        };
+        PosSaleReviewOverview: {
+            /** @example 2026-12-12 */
+            day: string;
+            /**
+             * @description A sale of at least this is high-amount
+             * @example 50000.00
+             */
+            highFrom: string;
+            salesCount: number;
+            reviewedCount: number;
+            issueCount: number;
+            high: components["schemas"]["PosSaleReviewQuota"];
+            low: components["schemas"]["PosSaleReviewQuota"];
+            tills: components["schemas"]["PosSaleReviewTill"][];
+            cashiers: components["schemas"]["PosSaleReviewCashier"][];
+        };
+        PosSaleReviewTender: {
+            /** @enum {string} */
+            kind: "CASH" | "CARD" | "TRANSFER" | "CREDIT" | "VOUCHER" | "POINTS";
+            paymentTypeName: string | null;
+            /** @example 12000.00 */
+            amount: string;
+            /** @example 20000.00 */
+            tendered: string | null;
+        };
+        PosSaleReviewRow: {
+            id: number;
+            number: string;
+            /** @enum {string} */
+            kind: "SALE" | "RETURN";
+            tillId: number;
+            tillCode: string;
+            cashierUserId: number;
+            cashierName: string | null;
+            /** Format: date-time */
+            soldAt: string;
+            /** @example 2026-12-12 */
+            soldDay: string;
+            /** @example 12000.00 */
+            total: string;
+            /** @enum {string} */
+            band: "HIGH" | "LOW";
+            lineCount: number;
+            tenders: components["schemas"]["PosSaleReviewTender"][];
+            reviewedByName: string | null;
+            /** Format: date-time */
+            reviewedAt: string | null;
+            /** @enum {string|null} */
+            reviewOutcome: "ISSUE" | "OK" | null;
+            reviewNote: string | null;
+        };
+        PosSaleReviewPage: {
+            data: components["schemas"]["PosSaleReviewRow"][];
+            nextCursor: string | null;
+        };
+        PosSaleReviewLine: {
+            lineNo: number;
+            productSku: string;
+            productName: string;
+            uomName: string;
+            /** @example 2 */
+            qty: string;
+            /** @example 3500.00 */
+            unitPrice: string;
+            /** @example 0.00 */
+            discountAmount: string;
+            /** @example 7000.00 */
+            total: string;
+        };
+        PosSaleReviewDetail: {
+            id: number;
+            number: string;
+            /** @enum {string} */
+            kind: "SALE" | "RETURN";
+            tillId: number;
+            tillCode: string;
+            cashierUserId: number;
+            cashierName: string | null;
+            /** Format: date-time */
+            soldAt: string;
+            /** @example 2026-12-12 */
+            soldDay: string;
+            /** @example 12000.00 */
+            total: string;
+            /** @enum {string} */
+            band: "HIGH" | "LOW";
+            lineCount: number;
+            tenders: components["schemas"]["PosSaleReviewTender"][];
+            reviewedByName: string | null;
+            /** Format: date-time */
+            reviewedAt: string | null;
+            /** @enum {string|null} */
+            reviewOutcome: "ISSUE" | "OK" | null;
+            reviewNote: string | null;
+            /** @example 12000.00 */
+            subtotal: string;
+            /** @example 0.00 */
+            discountTotal: string;
+            approvedByName: string | null;
+            customerName: string | null;
+            lines: components["schemas"]["PosSaleReviewLine"][];
         };
         PosApprovalCode: {
             /** @example 482913 */
@@ -62167,6 +62334,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PosVoidDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosSaleReviews_overview: {
+        parameters: {
+            query: {
+                day: "TODAY" | "YESTERDAY";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosSaleReviewOverview"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosSaleReviews_list: {
+        parameters: {
+            query: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+                day: "TODAY" | "YESTERDAY";
+                tillId?: number;
+                cashierUserId?: number;
+                /** @description Checked (true) or not (false) */
+                reviewed?: "true" | "false";
+                band?: "HIGH" | "LOW";
+                outcome?: "ISSUE" | "OK";
+                sort?: "AMOUNT" | "TIME";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosSaleReviewPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosSaleReviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosSaleReviewDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosSaleReviews_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosVoidReviewBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosSaleReviewDetail"];
                 };
             };
             /** @description RFC 9457 problem details */

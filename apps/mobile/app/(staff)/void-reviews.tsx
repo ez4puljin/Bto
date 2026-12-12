@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { VOID_REVIEW_NOTE_MAX, type VoidReviewOutcome } from '@tugeel/shared/pos';
 import { CheckCircle2, Send, Video } from 'lucide-react-native';
@@ -17,22 +18,28 @@ import { Page } from '../../src/ui/layout';
 import { Sheet, SheetClose, SheetHeader } from '../../src/ui/sheet';
 import { Card, Pill } from '../../src/ui/staff-kit';
 import { StoreHeader } from '../../src/ui/store-header';
+import { SaleReviewsPanel } from '../../src/camera/sale-reviews';
 import { Text } from '../../src/ui/text';
 import { useToast } from '../../src/ui/toast';
 
 type Tab = 'open' | 'done';
+type Part = 'sales' | 'voids';
 
 /**
  * «Касс засвар» (ADR-0270): the camera operator's list of the tills' corrections — a removed line,
  * a lowered quantity, a cancelled cart — with the goods, the day and the time, the cashier and who
  * approved it. They check each one against the cameras and mark it checked; a checked one names
  * the camera operator. Since ADR-0304 (owner 2026-12-08) «Шалгасан» opens a sheet: «Асуудал
- * илэрсэн» or «Асуудалгүй», a few words on what happened, then «Илгээх».
+ * илэрсэн» or «Асуудалгүй», a few words on what happened, then «Илгээх». Since ADR-0343 (owner
+ * 2026-12-12) the menu is «Касс камер хяналт»: «Борлуулалт» first — yesterday's and today's till
+ * sales to check against the cameras, with the day's quota — and these corrections under «Засвар».
  */
 export default function VoidReviewsScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const [part, setPart] = useState<Part>('sales');
   const [tab, setTab] = useState<Tab>('open');
   const list = useVoidReviews(tab === 'done');
   const rows = list.data?.data ?? [];
@@ -46,38 +53,62 @@ export default function VoidReviewsScreen() {
           { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
         ]}
         refreshControl={
-          <RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} />
-        }
-      >
-        <Segmented<Tab>
-          label={t('mobile.voidReviews.title')}
-          options={[
-            { value: 'open', label: t('mobile.voidReviews.open') },
-            { value: 'done', label: t('mobile.voidReviews.done') },
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-        {list.isPending ? (
-          <ActivityIndicator style={styles.loading} color={colors.primary} />
-        ) : list.error ? (
-          <View style={styles.failed}>
-            <ProblemText problem={problemFrom(list.error)} />
-            <PillButton
-              title={t('common.retry')}
-              variant="soft"
-              onPress={() => void list.refetch()}
-            />
-          </View>
-        ) : rows.length === 0 ? (
-          <EmptyState
-            icon={<Video size={44} strokeWidth={1.5} color={colors.input} />}
-            title={
-              tab === 'open' ? t('mobile.voidReviews.emptyOpen') : t('mobile.voidReviews.emptyDone')
+          <RefreshControl
+            refreshing={part === 'voids' && list.isRefetching}
+            onRefresh={() =>
+              void (part === 'voids'
+                ? list.refetch()
+                : queryClient.invalidateQueries({ queryKey: ['pos', 'sale-reviews'] }))
             }
           />
+        }
+      >
+        <Segmented<Part>
+          label={t('mobile.voidReviews.title')}
+          options={[
+            { value: 'sales', label: t('mobile.voidReviews.sales') },
+            { value: 'voids', label: t('mobile.voidReviews.voids') },
+          ]}
+          value={part}
+          onChange={setPart}
+        />
+        {part === 'sales' ? (
+          <SaleReviewsPanel />
         ) : (
-          rows.map((entry) => <VoidCard key={entry.id} entry={entry} />)
+          <>
+            <Segmented<Tab>
+              label={t('mobile.voidReviews.voids')}
+              options={[
+                { value: 'open', label: t('mobile.voidReviews.open') },
+                { value: 'done', label: t('mobile.voidReviews.done') },
+              ]}
+              value={tab}
+              onChange={setTab}
+            />
+            {list.isPending ? (
+              <ActivityIndicator style={styles.loading} color={colors.primary} />
+            ) : list.error ? (
+              <View style={styles.failed}>
+                <ProblemText problem={problemFrom(list.error)} />
+                <PillButton
+                  title={t('common.retry')}
+                  variant="soft"
+                  onPress={() => void list.refetch()}
+                />
+              </View>
+            ) : rows.length === 0 ? (
+              <EmptyState
+                icon={<Video size={44} strokeWidth={1.5} color={colors.input} />}
+                title={
+                  tab === 'open'
+                    ? t('mobile.voidReviews.emptyOpen')
+                    : t('mobile.voidReviews.emptyDone')
+                }
+              />
+            ) : (
+              rows.map((entry) => <VoidCard key={entry.id} entry={entry} />)
+            )}
+          </>
         )}
       </ScrollView>
     </Page>

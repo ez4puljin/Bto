@@ -202,6 +202,7 @@ export {
   posReceiptTemplateVersions,
   posSaleLines,
   posSaleLoyalty,
+  posSaleReviews,
   posSaleVouchers,
   posSales,
   posSettings,

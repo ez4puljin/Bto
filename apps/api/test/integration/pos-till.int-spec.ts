@@ -432,6 +432,90 @@ describe('pos till tools', () => {
     });
   });
 
+  it('lets the camera operator check today’s sales against the quota (ADR-0343)', async () => {
+    const camera = await login(central, await seedUser(central, { roles: ['CCTV_OPERATOR'] }));
+    const organizer = await login(central, await seedUser(central, { roles: ['FLOOR_ORGANIZER'] }));
+    const http = () => request(central.getHttpServer());
+    const overview = async () =>
+      (
+        await http()
+          .get('/api/v1/pos/sale-reviews/overview?day=TODAY')
+          .set(bearer(camera.accessToken))
+          .expect(200)
+      ).body as {
+        highFrom: string;
+        reviewedCount: number;
+        low: { reviewed: number; target: number; available: number };
+        high: { target: number };
+        tills: { id: number }[];
+      };
+    const before = await overview();
+    expect(before).toMatchObject({ highFrom: '50000.00', high: { target: 10 } });
+    expect(before.low.target).toBe(30);
+    expect(before.tills.map((till) => till.id)).toContain(store.till.id);
+
+    const listed = (
+      await http()
+        .get(`/api/v1/pos/sale-reviews?day=TODAY&tillId=${store.till.id}&reviewed=false&band=LOW`)
+        .set(bearer(camera.accessToken))
+        .expect(200)
+    ).body as { data: { id: number; number: string; total: string; band: string }[] };
+    const row = listed.data.find((entry) => entry.number === sold.number);
+    expect(row).toMatchObject({ total: '3900.00', band: 'LOW' });
+    // The largest first.
+    const totals = listed.data.map((entry) => entry.total);
+    expect([...totals].sort((a, b) => Number(b) - Number(a))).toEqual(totals);
+
+    const detail = (
+      await http()
+        .get(`/api/v1/pos/sale-reviews/${row?.id ?? 0}`)
+        .set(bearer(camera.accessToken))
+        .expect(200)
+    ).body as { lines: unknown[]; tenders: unknown[]; reviewOutcome: string | null };
+    expect(detail.lines).toEqual([expect.objectContaining({ qty: '3', productName: 'Кола товч' })]);
+    expect(detail.tenders).toEqual([
+      expect.objectContaining({ kind: 'CASH', amount: '3900.00', tendered: '5000.00' }),
+    ]);
+    expect(detail.reviewOutcome).toBeNull();
+
+    await http()
+      .post(`/api/v1/pos/sale-reviews/${row?.id ?? 0}`)
+      .set(bearer(camera.accessToken))
+      .send({ outcome: 'OK', note: '  ' })
+      .expect(422);
+    const checked = (
+      await http()
+        .post(`/api/v1/pos/sale-reviews/${row?.id ?? 0}`)
+        .set(bearer(camera.accessToken))
+        .send({ outcome: 'OK', note: ' Бүгдийг уншуулсан ' })
+        .expect(200)
+    ).body as { reviewOutcome: string; reviewNote: string; reviewedByName: string };
+    expect(checked).toMatchObject({ reviewOutcome: 'OK', reviewNote: 'Бүгдийг уншуулсан' });
+    // Once: a second check keeps the first.
+    const repeat = (
+      await http()
+        .post(`/api/v1/pos/sale-reviews/${row?.id ?? 0}`)
+        .set(bearer(camera.accessToken))
+        .send({ outcome: 'ISSUE', note: 'Өөр' })
+        .expect(200)
+    ).body as { reviewOutcome: string };
+    expect(repeat.reviewOutcome).toBe('OK');
+    const after = await overview();
+    expect(after.low.reviewed).toBe(before.low.reviewed + 1);
+    expect(after.reviewedCount).toBe(before.reviewedCount + 1);
+    const done = (
+      await http()
+        .get('/api/v1/pos/sale-reviews?day=TODAY&reviewed=true&sort=TIME')
+        .set(bearer(camera.accessToken))
+        .expect(200)
+    ).body as { data: { id: number }[] };
+    expect(done.data.map((entry) => entry.id)).toContain(row?.id);
+    await http()
+      .get('/api/v1/pos/sale-reviews?day=TODAY')
+      .set(bearer(organizer.accessToken))
+      .expect(403);
+  });
+
   it('closes the shift with the refund out of the drawer, as the centre counts it', async () => {
     const closed = (
       await kiosk
