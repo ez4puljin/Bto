@@ -1,5 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { components } from '@tugeel/api-client';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import type { components, paths } from '@tugeel/api-client';
 import { useSignedIn } from '../state/session';
 import { unwrap } from './problem';
 
@@ -55,5 +61,76 @@ export function useReviewVoid() {
         }),
       ),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: REVIEWS }),
+  });
+}
+
+// ADR-0343 (owner 2026-12-12): «Касс камер хяналт» — the camera operator checks yesterday's and
+// today's till sales too, with the day's count against the quota of high- and low-amount receipts.
+
+export type SaleReviewRow = Schemas['PosSaleReviewRow'];
+export type SaleReviewDetail = Schemas['PosSaleReviewDetail'];
+export type SaleReviewOverview = Schemas['PosSaleReviewOverview'];
+type SaleReviewQuery = NonNullable<paths['/api/v1/pos/sale-reviews']['get']['parameters']['query']>;
+export type SaleReviewDay = SaleReviewQuery['day'];
+export type SaleReviewFilter = Omit<SaleReviewQuery, 'cursor' | 'limit'>;
+
+const SALES = ['pos', 'sale-reviews'] as const;
+
+export function useSaleReviewOverview(day: SaleReviewDay) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...SALES, 'overview', day] as const,
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/pos/sale-reviews/overview', {
+          params: { query: { day } },
+        }),
+      ),
+  });
+}
+
+export function useSaleReviews(filter: SaleReviewFilter) {
+  const { session } = useSignedIn();
+  return useInfiniteQuery({
+    queryKey: [...SALES, 'list', filter] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await session.client.GET('/api/v1/pos/sale-reviews', {
+          params: { query: { ...filter, ...(pageParam ? { cursor: pageParam } : {}), limit: 50 } },
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSaleReview(id: number | null) {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: [...SALES, 'detail', id] as const,
+    enabled: id !== null,
+    queryFn: async () =>
+      unwrap(
+        await session.client.GET('/api/v1/pos/sale-reviews/{id}', {
+          params: { path: { id: id ?? 0 } },
+        }),
+      ),
+  });
+}
+
+/** «Шалгасан» on a sale: what was found and a few words; the list and the quota are read again. */
+export function useReviewSale() {
+  const { session } = useSignedIn();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, body }: { id: number; body: VoidReviewBody }) =>
+      unwrap(
+        await session.client.POST('/api/v1/pos/sale-reviews/{id}', {
+          params: { path: { id } },
+          body,
+        }),
+      ),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: SALES }),
   });
 }

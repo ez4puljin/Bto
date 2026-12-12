@@ -163,6 +163,23 @@ export type VoidReviewOutcome = (typeof VOID_REVIEW_OUTCOMES)[number];
 /** The camera operator's note: a few words, never empty. */
 export const VOID_REVIEW_NOTE_MAX = 500;
 
+/**
+ * ADR-0343 (owner 2026-12-12): «Касс камер хяналт» — the camera operator also checks the tills'
+ * sales against the cameras: «Асуудалгүй» or «Асуудал илэрсэн», always with a few words (the same
+ * outcomes and note as a void). A sale of at least `SALE_REVIEW_HIGH_FROM` tugriks is a
+ * high-amount receipt; each Ulaanbaatar day at least `SALE_REVIEW_DAILY.HIGH` high-amount and
+ * `SALE_REVIEW_DAILY.LOW` low-amount receipts are to be checked.
+ */
+export const SALE_REVIEW_HIGH_FROM = '50000';
+export const SALE_REVIEW_DAILY = { HIGH: 10, LOW: 30 } as const;
+export const SALE_REVIEW_BANDS = ['HIGH', 'LOW'] as const;
+export type SaleReviewBand = (typeof SALE_REVIEW_BANDS)[number];
+/** The two days the camera operator works on: today and yesterday, in Ulaanbaatar. */
+export const SALE_REVIEW_DAYS = ['TODAY', 'YESTERDAY'] as const;
+export type SaleReviewDay = (typeof SALE_REVIEW_DAYS)[number];
+export const SALE_REVIEW_SORTS = ['AMOUNT', 'TIME'] as const;
+export type SaleReviewSort = (typeof SALE_REVIEW_SORTS)[number];
+
 /** What the centre answers for each replayed document. */
 export const SYNC_RESULTS = ['APPLIED', 'DUPLICATE', 'REJECTED'] as const;
 export type SyncResult = (typeof SYNC_RESULTS)[number];

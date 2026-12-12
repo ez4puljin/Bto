@@ -76,6 +76,8 @@ import { PosShiftsService } from './services/pos-shifts.service';
 import { PosSnapshotService } from './services/pos-snapshot.service';
 import { PosTillsService } from './services/pos-tills.service';
 import { PosVoidsService } from './services/pos-voids.service';
+import { PosSaleReviewsService } from './services/pos-sale-reviews.service';
+import { PosSaleReviewsController } from './controllers/pos-sale-reviews.controller';
 import { PosVouchersService } from './services/pos-vouchers.service';
 
 const SERVICES = [
@@ -87,6 +89,7 @@ const SERVICES = [
   PosShiftsService,
   PosHandinsService,
   PosVoidsService,
+  PosSaleReviewsService,
   PosApprovalCodesService,
   PosQuickButtonsService,
   PosReceiptTemplatesService,
@@ -152,6 +155,7 @@ export class PosModule {}
     PosRejectionsController,
     PosVoidsController,
     PosVoidReviewsController,
+    PosSaleReviewsController,
     PosApprovalCodesController,
     PosQuickButtonsController,
     PosVoucherBatchesController,

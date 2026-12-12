@@ -11,6 +11,7 @@ import {
   QPAY_INVOICE_STATUSES,
   TENDER_KINDS,
   VOID_REASONS,
+  VOID_REVIEW_NOTE_MAX,
   VOID_REVIEW_OUTCOMES,
   VOUCHER_BATCH_STATUSES,
   VOUCHER_EFFECTS,
@@ -935,6 +936,31 @@ export const posVoidReviews = pgTable(
       sql`${t.outcome} IS NULL OR ${inList(t.outcome, VOID_REVIEW_OUTCOMES)}`,
     ),
     check('pos_void_reviews_note', sql`(${t.outcome} IS NULL) = (${t.note} IS NULL)`),
+  ],
+);
+
+/**
+ * ADR-0343 (owner 2026-12-12): «Касс камер хяналт» — a camera operator's check of a till's sale
+ * against the cameras: what they found and a few words on it. One per sale, never changed.
+ */
+export const posSaleReviews = pgTable(
+  'pos_sale_reviews',
+  {
+    saleId: ref('sale_id')
+      .primaryKey()
+      .references(() => posSales.id),
+    reviewedBy: userRef('reviewed_by').notNull(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }).notNull().defaultNow(),
+    outcome: text('outcome', { enum: VOID_REVIEW_OUTCOMES }).notNull(),
+    note: text('note').notNull(),
+  },
+  (t) => [
+    index('pos_sale_reviews_reviewed_idx').on(t.reviewedAt),
+    check('pos_sale_reviews_outcome', inList(t.outcome, VOID_REVIEW_OUTCOMES)),
+    check(
+      'pos_sale_reviews_note',
+      sql`length(btrim(${t.note})) BETWEEN 1 AND ${sql.raw(String(VOID_REVIEW_NOTE_MAX))}`,
+    ),
   ],
 );
 

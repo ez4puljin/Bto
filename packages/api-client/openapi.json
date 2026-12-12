@@ -41794,6 +41794,290 @@
         ]
       }
     },
+    "/api/v1/pos/sale-reviews/overview": {
+      "get": {
+        "operationId": "PosSaleReviews_overview",
+        "parameters": [
+          {
+            "name": "day",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TODAY",
+                "YESTERDAY"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosSaleReviewOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/sale-reviews": {
+      "get": {
+        "operationId": "PosSaleReviews_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "day",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TODAY",
+                "YESTERDAY"
+              ]
+            }
+          },
+          {
+            "name": "tillId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "cashierUserId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "reviewed",
+            "required": false,
+            "in": "query",
+            "description": "Checked (true) or not (false)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "band",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "HIGH",
+                "LOW"
+              ]
+            }
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ISSUE",
+                "OK"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "AMOUNT",
+              "type": "string",
+              "enum": [
+                "AMOUNT",
+                "TIME"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosSaleReviewPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/sale-reviews/{id}": {
+      "get": {
+        "operationId": "PosSaleReviews_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosSaleReviewDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      },
+      "post": {
+        "operationId": "PosSaleReviews_review",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosVoidReviewBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosSaleReviewDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/approval-codes/current": {
       "get": {
         "operationId": "PosApprovalCodes_current",
@@ -108129,6 +108413,433 @@
         "required": [
           "outcome",
           "note"
+        ]
+      },
+      "PosSaleReviewQuota": {
+        "type": "object",
+        "properties": {
+          "reviewed": {
+            "type": "number",
+            "description": "Receipts of the band checked on the day"
+          },
+          "target": {
+            "type": "number",
+            "description": "How many are to be checked each day"
+          },
+          "available": {
+            "type": "number",
+            "description": "Receipts of the band sold on the day"
+          }
+        },
+        "required": [
+          "reviewed",
+          "target",
+          "available"
+        ]
+      },
+      "PosSaleReviewTill": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string",
+            "example": "K1"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ]
+      },
+      "PosSaleReviewCashier": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PosSaleReviewOverview": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "example": "2026-12-12"
+          },
+          "highFrom": {
+            "type": "string",
+            "example": "50000.00",
+            "description": "A sale of at least this is high-amount"
+          },
+          "salesCount": {
+            "type": "number"
+          },
+          "reviewedCount": {
+            "type": "number"
+          },
+          "issueCount": {
+            "type": "number"
+          },
+          "high": {
+            "$ref": "#/components/schemas/PosSaleReviewQuota"
+          },
+          "low": {
+            "$ref": "#/components/schemas/PosSaleReviewQuota"
+          },
+          "tills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosSaleReviewTill"
+            }
+          },
+          "cashiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosSaleReviewCashier"
+            }
+          }
+        },
+        "required": [
+          "day",
+          "highFrom",
+          "salesCount",
+          "reviewedCount",
+          "issueCount",
+          "high",
+          "low",
+          "tills",
+          "cashiers"
+        ]
+      },
+      "PosSaleReviewTender": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "CASH",
+              "CARD",
+              "TRANSFER",
+              "CREDIT",
+              "VOUCHER",
+              "POINTS"
+            ],
+            "type": "string"
+          },
+          "paymentTypeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string",
+            "example": "12000.00"
+          },
+          "tendered": {
+            "type": "string",
+            "nullable": true,
+            "example": "20000.00"
+          }
+        },
+        "required": [
+          "kind",
+          "paymentTypeName",
+          "amount",
+          "tendered"
+        ]
+      },
+      "PosSaleReviewRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "SALE",
+              "RETURN"
+            ],
+            "type": "string"
+          },
+          "tillId": {
+            "type": "number"
+          },
+          "tillCode": {
+            "type": "string"
+          },
+          "cashierUserId": {
+            "type": "number"
+          },
+          "cashierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "soldAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "soldDay": {
+            "type": "string",
+            "example": "2026-12-12"
+          },
+          "total": {
+            "type": "string",
+            "example": "12000.00"
+          },
+          "band": {
+            "enum": [
+              "HIGH",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "tenders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosSaleReviewTender"
+            }
+          },
+          "reviewedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "reviewOutcome": {
+            "nullable": true,
+            "enum": [
+              "ISSUE",
+              "OK"
+            ],
+            "type": "string"
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "tillId",
+          "tillCode",
+          "cashierUserId",
+          "cashierName",
+          "soldAt",
+          "soldDay",
+          "total",
+          "band",
+          "lineCount",
+          "tenders",
+          "reviewedByName",
+          "reviewedAt",
+          "reviewOutcome",
+          "reviewNote"
+        ]
+      },
+      "PosSaleReviewPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosSaleReviewRow"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "PosSaleReviewLine": {
+        "type": "object",
+        "properties": {
+          "lineNo": {
+            "type": "number"
+          },
+          "productSku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "uomName": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "example": "2"
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "3500.00"
+          },
+          "discountAmount": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "total": {
+            "type": "string",
+            "example": "7000.00"
+          }
+        },
+        "required": [
+          "lineNo",
+          "productSku",
+          "productName",
+          "uomName",
+          "qty",
+          "unitPrice",
+          "discountAmount",
+          "total"
+        ]
+      },
+      "PosSaleReviewDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "SALE",
+              "RETURN"
+            ],
+            "type": "string"
+          },
+          "tillId": {
+            "type": "number"
+          },
+          "tillCode": {
+            "type": "string"
+          },
+          "cashierUserId": {
+            "type": "number"
+          },
+          "cashierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "soldAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "soldDay": {
+            "type": "string",
+            "example": "2026-12-12"
+          },
+          "total": {
+            "type": "string",
+            "example": "12000.00"
+          },
+          "band": {
+            "enum": [
+              "HIGH",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "tenders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosSaleReviewTender"
+            }
+          },
+          "reviewedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "reviewOutcome": {
+            "nullable": true,
+            "enum": [
+              "ISSUE",
+              "OK"
+            ],
+            "type": "string"
+          },
+          "reviewNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "subtotal": {
+            "type": "string",
+            "example": "12000.00"
+          },
+          "discountTotal": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "approvedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosSaleReviewLine"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "tillId",
+          "tillCode",
+          "cashierUserId",
+          "cashierName",
+          "soldAt",
+          "soldDay",
+          "total",
+          "band",
+          "lineCount",
+          "tenders",
+          "reviewedByName",
+          "reviewedAt",
+          "reviewOutcome",
+          "reviewNote",
+          "subtotal",
+          "discountTotal",
+          "approvedByName",
+          "customerName",
+          "lines"
         ]
       },
       "PosApprovalCode": {
