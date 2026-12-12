@@ -542,6 +542,28 @@ function CashierAmount({
   // ADR-0346: a cashier who closed their day at the till declared their own sales of the kind.
   const declared = typed === null && (row.counted ?? null) !== null;
   const [amount, setAmount] = useState(typed ?? (declared ? row.sold[kind] : ''));
+  // ADR-0348: the statement's money in from the cashier's own account fills their transfer; it wins
+  // over a typed amount, so nothing is typed once it is there.
+  const statement = kind === 'TRANSFER' ? row.statementTransfer : null;
+  if (statement) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">
+          {t('pos.handins.fromCashierAccount', {
+            amount: formatTugrik(statement.amount),
+            count: statement.lineCount,
+          })}
+        </span>
+        <Link
+          to={statementHref(day)}
+          className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+        >
+          <ExternalLink aria-hidden className="size-3.5" />
+          {t('pos.handins.openStatement')}
+        </Link>
+      </div>
+    );
+  }
   if (!canConfirm) return null;
   const valid = MONEY.test(amount);
   const name = row.cashierName ?? `#${row.cashierUserId}`;

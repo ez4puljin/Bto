@@ -27,6 +27,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { IsDateOnly } from '../../../common/validation/date-only';
 
@@ -104,6 +105,12 @@ export class BankStatementLineDto {
   exportType: BankExportType | null;
   @ApiProperty({ type: Number, nullable: true, description: 'ADR-0310: the till of a transfer' })
   posTillId: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'ADR-0348: the cashier whose transfer hand-in the line is, by its sender account',
+  })
+  posCashierUserId: number | null;
   @ApiProperty({ type: Number, nullable: true }) paymentId: number | null;
   @ApiProperty({ type: Number, nullable: true }) journalEntryId: number | null;
   @ApiProperty({ type: String, nullable: true }) postedAt: string | null;
@@ -288,6 +295,32 @@ export class BankStatementRulesDto {
   @ApiProperty({ example: '30000' }) feePartyCode: string;
   @ApiProperty({ example: '30000' }) settlementPartyCode: string;
   @ApiProperty({ type: [Number] }) counterAccountIds: number[];
+}
+
+/** ADR-0348: a cashier and the bank account they send their till takings from. */
+@ApiSchema({ name: 'BankCashierAccount' })
+export class BankCashierAccountDto {
+  @ApiProperty() @IsInt() @Min(1) cashierUserId: number;
+  @ApiProperty({ example: '5890546593' })
+  @IsString()
+  @Matches(/^[0-9 -]{6,40}$/)
+  senderAccount: string;
+}
+
+@ApiSchema({ name: 'BankCashierAccountsQuery' })
+export class BankCashierAccountsQueryDto {
+  @ApiProperty() @Type(() => Number) @IsInt() @Min(1) moneyAccountId: number;
+}
+
+@ApiSchema({ name: 'BankCashierAccountsRequest' })
+export class BankCashierAccountsRequestDto {
+  @ApiProperty() @IsInt() @Min(1) moneyAccountId: number;
+  @ApiProperty({ type: [BankCashierAccountDto] })
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => BankCashierAccountDto)
+  rows: BankCashierAccountDto[];
 }
 
 @ApiSchema({ name: 'BankStatementRulesRequest' })
