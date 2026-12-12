@@ -530,7 +530,7 @@ function CashierAmount({
   const mutations = useHandinMutations();
   const typed = row.typed[kind];
   // ADR-0346: a cashier who closed their day at the till declared their own sales of the kind.
-  const declared = typed === null && row.counted !== null;
+  const declared = typed === null && (row.counted ?? null) !== null;
   const [amount, setAmount] = useState(typed ?? (declared ? row.sold[kind] : ''));
   if (!canConfirm) return null;
   const valid = MONEY.test(amount);
