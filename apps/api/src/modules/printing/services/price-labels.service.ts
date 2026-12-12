@@ -14,8 +14,11 @@ import { type PrintJobView, PrintJobsService } from './print-jobs.service';
 import { type PrintStation, PrintStationsService } from './print-stations.service';
 import { type LabelItem, TillPricesService } from './till-prices.service';
 
-/** The right over the store's tills: its holder prints for every active till (owner 2026-11-20). */
-const MANAGE = 'pos.manage';
+/**
+ * Rights whose holder prints labels for every active till: the right over the store's tills (owner
+ * 2026-11-20) and the right to print price labels itself, every seller's (owner 2026-12-12).
+ */
+const EVERY_TILL = ['pos.manage', 'pricing.labels.print'] as const;
 
 /** A till a staff member prints labels for. */
 export interface LabelTill {
@@ -23,6 +26,7 @@ export interface LabelTill {
   code: string;
   name: string;
   storeName: string;
+  warehouseId: number;
   categoryIds: number[];
 }
 
@@ -53,12 +57,13 @@ export class PriceLabelsService {
   /**
    * The caller's tills: active tills that name them as a cashier, in the till's own list
    * (ADR-0124) or in theirs (owner 2026-11-17), and that both lists admit; every active till for
-   * the holder of `pos.manage`, the right over the store's tills (owner 2026-11-20). None:
+   * the holder of `pos.manage`, the right over the store's tills (owner 2026-11-20), or of
+   * `pricing.labels.print`, the right to print labels (owner 2026-12-12). None:
    * PRINT_NO_TILL.
    */
   async tillsOf(ctx: AuthContext): Promise<LabelTill[]> {
     const all = await this.tills.list();
-    if (ctx.permissions.has(MANAGE)) {
+    if (EVERY_TILL.some((code) => ctx.permissions.has(code))) {
       const active = all.filter((till) => till.status === 'ACTIVE');
       if (active.length === 0) {
         throw new PrintError('PRINT_NO_TILL', 'no active till');
@@ -100,6 +105,28 @@ export class PriceLabelsService {
     const item = await this.prices.byCode(till, code.trim());
     if (!item) throw notFound(code);
     return item;
+  }
+
+  /**
+   * The office's label sheet (owner 2026-12-12): these products at the till's prices today, the
+   * same the till's «Үнэ шалгах» shows; `missing` are those the till does not sell or price.
+   */
+  async sheet(
+    ctx: AuthContext,
+    tillId: number,
+    productIds: readonly number[],
+  ): Promise<{ till: LabelTill; date: string; labels: LabelItem[]; missing: number[] }> {
+    const till = await this.till(ctx, tillId);
+    const ids = [...new Set(productIds)];
+    const items = await this.prices.items(till, ids);
+    const labels: LabelItem[] = [];
+    const missing: number[] = [];
+    for (const [index, id] of ids.entries()) {
+      const item = items[index];
+      if (item) labels.push(item);
+      else missing.push(id);
+    }
+    return { till, date: businessDate(), labels, missing };
   }
 
   /** The labels' bytes for the phone's own printer; each label cut after. */
@@ -219,6 +246,7 @@ function labelTill(till: Till): LabelTill {
     code: till.code,
     name: till.name,
     storeName: till.warehouseName ?? '',
+    warehouseId: till.warehouseId,
     categoryIds: till.categoryIds,
   };
 }

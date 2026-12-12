@@ -8,6 +8,7 @@ import {
   mayLoad,
   mayMoveStages,
   mayPick,
+  mayPrintLabels,
   mayRegisterProducts,
   mayRequestTransfers,
   mayStoreReceive,
@@ -114,8 +115,11 @@ export function menuOf(me: Rights): MenuGroup[] {
         // «Ээлжийн үнэлгээ» (ADR-0273): the organiser's 16:00 review; the seller's counter photos.
         ...(mayRecordFacility(me) ? [{ key: 'handover' as const, href: '/handover' }] : []),
         ...(mayTakeShelfPhotos(me) ? [{ key: 'shelfPhotos' as const, href: '/shelf' }] : []),
-        // «Үнийн шошго»: the store seller's, who prints the labels of their till's products.
-        ...(mayRequestTransfers(me) ? [{ key: 'labels' as const, href: '/labels' }] : []),
+        // «Үнийн шошго»: the store seller's, who prints the labels of their till's products; every
+        // holder of the label right too (owner 2026-12-12).
+        ...(mayRequestTransfers(me) || mayPrintLabels(me)
+          ? [{ key: 'labels' as const, href: '/labels' }]
+          : []),
         // «Үлдэгдэл» (owner 2026-12-10): the store seller's own location, its stock and movements.
         ...(mayRequestTransfers(me) ? [{ key: 'stock' as const, href: '/stock' }] : []),
         ...(mayRegisterProducts(me) ? [{ key: 'productNew' as const, href: '/products/new' }] : []),

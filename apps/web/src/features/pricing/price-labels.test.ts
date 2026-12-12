@@ -36,9 +36,12 @@ describe('price labels', () => {
       24, 24, 2,
     ]);
     expect(labelPages(labels, LABEL_SHEET_SPECS.ROLL_58.perPage)).toHaveLength(50);
+    // The Xprinter's 80 mm roll: every label on one strip, at the till's own width.
+    expect(labelPages(labels, LABEL_SHEET_SPECS.ROLL_80.perPage)).toEqual([labels]);
+    expect(LABEL_SHEET_SPECS.ROLL_80.width).toBe(72);
     // A sheet of A4 holds its labels: 3 × 70 mm across, 8 × 37 mm down.
     const { width, height, columns, perPage } = LABEL_SHEET_SPECS.A4_24;
     expect(width * columns).toBeLessThanOrEqual(210);
-    expect(height * (perPage / columns)).toBeLessThanOrEqual(297);
+    expect((height ?? 0) * (perPage / columns)).toBeLessThanOrEqual(297);
   });
 });

@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -51,6 +52,35 @@ export class PriceLabelItemDto {
   bulkQty: number | null;
   @ApiProperty({ type: Number, nullable: true, description: 'One base unit at the bulk price' })
   bulkPrice: number | null;
+}
+
+/** The office's label sheet holds at most this many products (as ADR-0182's page did). */
+export const MAX_SHEET_PRODUCTS = 5000;
+
+@ApiSchema({ name: 'PriceLabelSheetRequest' })
+export class PriceLabelSheetRequestDto {
+  @ApiProperty({ description: 'One of the caller’s tills (GET /price-labels/tills)' })
+  @IsInt()
+  @Min(1)
+  tillId: number;
+
+  @ApiProperty({ type: [Number], maxItems: MAX_SHEET_PRODUCTS })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_SHEET_PRODUCTS)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  productIds: number[];
+}
+
+@ApiSchema({ name: 'PriceLabelSheet' })
+export class PriceLabelSheetDto {
+  @ApiProperty({ type: PriceLabelTillDto }) till: PriceLabelTillDto;
+  @ApiProperty({ format: 'date', description: 'Today, the day the labels print' }) date: string;
+  @ApiProperty({ type: [PriceLabelItemDto], description: 'In the order asked' })
+  labels: PriceLabelItemDto[];
+  @ApiProperty({ type: [Number], description: 'Asked for but not sold or priced at the till' })
+  missing: number[];
 }
 
 export class PriceLabelTillQueryDto {

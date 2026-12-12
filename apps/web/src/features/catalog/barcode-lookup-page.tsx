@@ -1,5 +1,5 @@
 import type { ProblemDetails } from '@tugeel/api-client';
-import { ArrowRight, ImageOff, ScanBarcode } from 'lucide-react';
+import { ArrowRight, ImageOff, ScanBarcode, Tags } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ColumnSpec } from '@/lib/column-layout';
+import { labelsHref } from '@/features/pricing/price-labels';
 import { problemFromError } from '@/lib/problem';
 import { type BarcodeResolution, useBarcodeLookup } from './api';
 import { productStage } from './product-stage';
@@ -26,6 +27,11 @@ interface ScanEntry {
 }
 
 const RECENT_SCANS = 10;
+
+/** The label sheet of these products, at a till's prices, in a tab of its own (owner 2026-12-12). */
+function openLabels(ids: readonly number[]): void {
+  window.open(labelsHref(ids), '_blank', 'noopener');
+}
 
 /** The recent scans' columns (ADR-0119): the barcode, the product (wrapping), its unit. */
 const RECENT_COLUMNS: readonly ColumnSpec[] = [
@@ -53,6 +59,9 @@ export function BarcodeLookupPage() {
       onError: (error) => remember({ code, found: null, problem: problemFromError(error) }),
     });
   const [latest, ...older] = scans;
+  const scanned = [
+    ...new Set(scans.flatMap((entry) => (entry.found ? [entry.found.product.id] : []))),
+  ];
 
   return (
     <div className="space-y-4">
@@ -78,9 +87,17 @@ export function BarcodeLookupPage() {
       {latest ? <ScanResult entry={latest} /> : null}
       {older.length > 0 ? (
         <section className="flex flex-col gap-2">
-          <h2 className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            {t('scan.recent')}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {t('scan.recent')}
+            </h2>
+            {scanned.length > 1 ? (
+              <Button variant="outline" size="sm" onClick={() => openLabels(scanned)}>
+                <Tags />
+                {t('scan.printAllLabels', { count: scanned.length })}
+              </Button>
+            ) : null}
+          </div>
           <ListCard>
             <ListTable columns={RECENT_COLUMNS}>
               <TableHeader>
@@ -180,12 +197,18 @@ function ScanResult({ entry }: { entry: ScanEntry }) {
             </div>
           </div>
         </div>
-        <Button variant="secondary" className="self-start sm:self-center" asChild>
-          <Link to={`/catalog/products/${product.id}`}>
-            {t('scan.openProduct')}
-            <ArrowRight />
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2 self-start sm:flex-col sm:self-center">
+          <Button variant="outline" onClick={() => openLabels([product.id])}>
+            <Tags />
+            {t('scan.printLabel')}
+          </Button>
+          <Button variant="secondary" asChild>
+            <Link to={`/catalog/products/${product.id}`}>
+              {t('scan.openProduct')}
+              <ArrowRight />
+            </Link>
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

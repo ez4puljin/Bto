@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { classifyBarcode, cleanBarcode } from '@tugeel/shared/gtin';
 import { Decimal, roundHalfUp } from '@tugeel/shared/money';
 import {
+  applyLocationPricing,
   programServes,
   type QuoteLineInput,
   type QuoteProduct,
@@ -22,6 +23,7 @@ import {
   PriceProfilesService,
   ProductPricesService,
   ProgramTargetsService,
+  SupplierPricingService,
 } from '../../pricing';
 import { PRINT_LIMITS } from '../printing.rules';
 
@@ -57,6 +59,19 @@ interface Book {
   bySku: ReadonlyMap<string, number>;
   products: ReadonlyMap<number, QuoteProduct>;
   programs: readonly QuoteProgram[];
+  /**
+   * The products as a location's tills price them (its own markup rules, ADR-0286), read once per
+   * book and location: the till's server applies the same settings (`applyLocationPricing`).
+   */
+  byLocation: Map<number, Promise<ReadonlyMap<number, QuoteProduct>>>;
+}
+
+/** The till a label is priced for: its own programs, its location's rules, its categories. */
+export interface PricingTill {
+  id: number;
+  categoryIds: readonly number[];
+  /** The till's location; its price rules apply as at the till (owner 2026-12-12). */
+  warehouseId?: number;
 }
 
 /** How long one reading of the catalogue and the prices serves (the edge pulls once a minute). */
@@ -83,13 +98,11 @@ export class TillPricesService {
     private readonly profiles: PriceProfilesService,
     private readonly programs: DiscountProgramsService,
     private readonly targets: ProgramTargetsService,
+    private readonly supplierPricing: SupplierPricingService,
   ) {}
 
   /** Up to 30 products the till sells and prices whose name, code or barcode matches `q`. */
-  async search(
-    till: { id: number; categoryIds: readonly number[] },
-    q: string,
-  ): Promise<LabelItem[]> {
+  async search(till: PricingTill, q: string): Promise<LabelItem[]> {
     const book = await this.current();
     const terms = queryTerms(q);
     const first: Entry[] = [];
@@ -114,35 +127,31 @@ export class TillPricesService {
     }
     const seen = new Set<number>();
     const items: LabelItem[] = [];
+    const products = await this.productsAt(book, till);
     for (const entry of [...first, ...strict, ...loose]) {
       if (items.length >= PRINT_LIMITS.searchLimit) break;
       if (seen.has(entry.product.id)) continue;
       seen.add(entry.product.id);
-      const item = this.itemOf(book, entry, till);
+      const item = this.itemOf(book, products, entry, till);
       if (item) items.push(item);
     }
     return items;
   }
 
   /** The product with this barcode (or code) at the till, or null when it is not sold there. */
-  async byCode(
-    till: { id: number; categoryIds: readonly number[] },
-    code: string,
-  ): Promise<LabelItem | null> {
+  async byCode(till: PricingTill, code: string): Promise<LabelItem | null> {
     const book = await this.current();
     const entry = this.lookup(book, code);
-    return entry ? this.itemOf(book, entry, till) : null;
+    return entry ? this.itemOf(book, await this.productsAt(book, till), entry, till) : null;
   }
 
   /** These products at the till, in the order asked; null for one not sold or priced there. */
-  async items(
-    till: { id: number; categoryIds: readonly number[] },
-    productIds: readonly number[],
-  ): Promise<(LabelItem | null)[]> {
+  async items(till: PricingTill, productIds: readonly number[]): Promise<(LabelItem | null)[]> {
     const book = await this.current();
+    const products = await this.productsAt(book, till);
     return productIds.map((id) => {
       const entry = book.byId.get(id);
-      return entry ? this.itemOf(book, entry, till) : null;
+      return entry ? this.itemOf(book, products, entry, till) : null;
     });
   }
 
@@ -180,15 +189,32 @@ export class TillPricesService {
     return sku === undefined ? undefined : book.byId.get(sku);
   }
 
+  /** The book's products with the till's location rules applied, as the till's server has them. */
+  private productsAt(book: Book, till: PricingTill): Promise<ReadonlyMap<number, QuoteProduct>> {
+    const { warehouseId } = till;
+    if (warehouseId === undefined) return Promise.resolve(book.products);
+    let held = book.byLocation.get(warehouseId);
+    if (!held) {
+      held = this.supplierPricing
+        .locationSettings(warehouseId, undefined, book.date)
+        .then((settings) => applyLocationPricing(book.products, settings));
+      // A failed reading is not kept: the next label asks again.
+      void held.catch(() => book.byLocation.delete(warehouseId));
+      book.byLocation.set(warehouseId, held);
+    }
+    return held;
+  }
+
   private itemOf(
     book: Book,
+    products: ReadonlyMap<number, QuoteProduct>,
     entry: Entry,
-    till: { id: number; categoryIds: readonly number[] },
+    till: PricingTill,
   ): LabelItem | null {
     const { product } = entry;
     if (till.categoryIds.length > 0 && !till.categoryIds.includes(product.categoryId)) return null;
     const base = product.units.find((unit) => unit.isBase);
-    const quoted = book.products.get(product.id);
+    const quoted = products.get(product.id);
     if (!base || !quoted?.terms) return null;
     const programs = book.programs.filter((program) =>
       programServes(program, 'RETAIL', { tillId: till.id }),
@@ -200,7 +226,7 @@ export class TillPricesService {
         qty,
         qtyBase: qty,
       };
-      const result = resolveQuote([line], { list: 'RETAIL', products: book.products, programs });
+      const result = resolveQuote([line], { list: 'RETAIL', products, programs });
       const priced = result.lines[0];
       if (!priced?.priced) return null;
       return roundHalfUp(priced.total.div(qty), 0);
@@ -310,6 +336,7 @@ export class TillPricesService {
       bySku,
       products,
       programs,
+      byLocation: new Map(),
     };
   }
 }

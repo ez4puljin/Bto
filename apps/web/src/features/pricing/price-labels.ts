@@ -1,21 +1,27 @@
+import { PAGE_RULES } from '@/lib/print-format';
 import { randomUuid } from '@/lib/uuid';
 
 /**
- * The sheets a supermarket price label is printed on (ADR-0182): two sticker sheets of A4 and a
- * thermal label roll, one label per page.
+ * The sheets a supermarket price label is printed on (ADR-0182): two sticker sheets of A4, a
+ * thermal label roll, one label per page, and the 80 mm receipt roll of an Xprinter, the labels
+ * one under another as the till prints them (owner 2026-12-12).
  */
-export const LABEL_SHEETS = ['A4_24', 'A4_8', 'ROLL_58'] as const;
+export const LABEL_SHEETS = ['A4_24', 'A4_8', 'ROLL_58', 'ROLL_80'] as const;
 export type LabelSheet = (typeof LABEL_SHEETS)[number];
 
 export interface LabelSheetSpec {
   /** The CSS `@page` rule of the sheet. */
   page: string;
-  /** One label, millimetres. */
+  /** One label, millimetres; a null height grows with the label (the receipt roll). */
   width: number;
-  height: number;
+  height: number | null;
   columns: number;
   /** Labels on one page. */
   perPage: number;
+  /** The label's type size: every part of `PriceLabelCard` is sized from it. */
+  fontPt: number;
+  /** The blank kept round a label inside its cell (or between labels on the roll), millimetres. */
+  inset: number;
 }
 
 export const LABEL_SHEET_SPECS: Record<LabelSheet, LabelSheetSpec> = {
@@ -25,6 +31,8 @@ export const LABEL_SHEET_SPECS: Record<LabelSheet, LabelSheetSpec> = {
     height: 37,
     columns: 3,
     perPage: 24,
+    fontPt: 10,
+    inset: 1.5,
   },
   A4_8: {
     page: '@page { size: A4; margin: 0; }',
@@ -32,6 +40,8 @@ export const LABEL_SHEET_SPECS: Record<LabelSheet, LabelSheetSpec> = {
     height: 74,
     columns: 2,
     perPage: 8,
+    fontPt: 20,
+    inset: 3,
   },
   ROLL_58: {
     page: '@page { size: 58mm 40mm; margin: 0; }',
@@ -39,10 +49,24 @@ export const LABEL_SHEET_SPECS: Record<LabelSheet, LabelSheetSpec> = {
     height: 40,
     columns: 1,
     perPage: 1,
+    fontPt: 10.5,
+    inset: 1.5,
+  },
+  // The Xprinter's 80 mm roll prints 72 mm: the till's own label at the till's own size, one under
+  // another on one strip, black only (the driver dots any grey).
+  ROLL_80: {
+    page: PAGE_RULES.MM80,
+    width: 72,
+    height: null,
+    columns: 1,
+    perPage: Number.POSITIVE_INFINITY,
+    fontPt: 12,
+    inset: 2,
   },
 };
 
 const SHEET_KEY = 'bto.priceLabels.sheet';
+const TILL_KEY = 'bto.priceLabels.till';
 const SET_PREFIX = 'bto.priceLabels.set.';
 /** Hand-overs older than a day are swept when a new one is written. */
 const SET_AGE_MS = 24 * 60 * 60 * 1000;
@@ -64,6 +88,25 @@ export function saveLabelSheet(sheet: LabelSheet): void {
     window.localStorage.setItem(SHEET_KEY, sheet);
   } catch {
     // A browser without storage prints with the default sheet.
+  }
+}
+
+/** The till whose prices this computer printed labels at last; null before the first choice. */
+export function savedLabelTill(): number | null {
+  try {
+    const id = Number.parseInt(window.localStorage.getItem(TILL_KEY) ?? '', 10);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLabelTill(id: number): void {
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  try {
+    window.localStorage.setItem(TILL_KEY, String(id));
+  } catch {
+    // A browser without storage asks for its till each time.
   }
 }
 

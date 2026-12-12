@@ -462,4 +462,38 @@ describe('price labels and print jobs', () => {
     expect(refused.body).toMatchObject({ code: 'PRINT_NO_TILL' });
     await labelsOf(office, other.id, 'саван').expect(403);
   });
+
+  it('gives a seller every active till and prints the office sheet at the till’s prices (owner 2026-12-12)', async () => {
+    const seller = await seedUser(app, { roles: ['SELLER'] });
+    const token = (await login(app, seller)).accessToken;
+    const tills = (await http().get('/api/v1/price-labels/tills').set(bearer(token)).expect(200))
+      .body as { id: number }[];
+    expect(tills.map((till) => till.id)).toEqual(expect.arrayContaining([store.till.id, other.id]));
+    const sheet = (
+      await http()
+        .post('/api/v1/price-labels/sheet')
+        .set(bearer(token))
+        .send({ tillId: store.till.id, productIds: [cola.id, soap.id, cola.id] })
+        .expect(200)
+    ).body as {
+      till: { id: number };
+      date: string;
+      labels: { productId: number; price: number; bulkQty: number | null }[];
+      missing: number[];
+    };
+    expect(sheet.till.id).toBe(store.till.id);
+    expect(sheet.date).toBe(businessDate());
+    // Cola once, at what the till charges (its plan included); soap is not sold at this till.
+    expect(sheet.labels.map((label) => label.productId)).toEqual([cola.id]);
+    expect(String(sheet.labels[0]?.price)).toBe(per(await quoteAt(cola, '1', store.till.id), 1));
+    expect(sheet.labels[0]?.bulkQty).toBe(24);
+    expect(sheet.missing).toEqual([soap.id]);
+    // Staff without the right and named by no till print no sheet.
+    const refused = await http()
+      .post('/api/v1/price-labels/sheet')
+      .set(bearer(office))
+      .send({ tillId: store.till.id, productIds: [cola.id] })
+      .expect(403);
+    expect(refused.body).toMatchObject({ code: 'PRINT_NO_TILL' });
+  });
 });
