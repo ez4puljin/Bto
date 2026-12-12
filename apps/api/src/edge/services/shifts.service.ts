@@ -223,10 +223,13 @@ export class EdgeShiftsService {
    * `cashierUserId`, only that cashier's own (ADR-0346: each cashier counts and hands in their own
    * cash, the till's shift closes once a day).
    */
-  async summary(shift: ShiftRow, cashierUserId: number | null = null): Promise<EdgeShiftSummary> {
+  async summary(
+    shift: ShiftRow,
+    cashier: { userId: number; fullName: string } | null = null,
+  ): Promise<EdgeShiftSummary> {
     const ofShift = and(
       eq(edgeSales.shiftClientId, shift.clientId),
-      ...(cashierUserId === null ? [] : [eq(edgeSales.cashierUserId, cashierUserId)]),
+      ...(cashier === null ? [] : [eq(edgeSales.cashierUserId, cashier.userId)]),
     );
     const sale = sql`${edgeSales.kind} = 'SALE'`;
     const refund = sql`${edgeSales.kind} = 'RETURN'`;
@@ -261,7 +264,8 @@ export class EdgeShiftsService {
       number: shift.number,
       status: shift.status,
       openedAt: shift.openedAt.toISOString(),
-      cashierName: shift.cashierName,
+      // Owner 2026-12-12: the signed-in cashier's own name (their transfer's text), not the opener's.
+      cashierName: cashier?.fullName ?? shift.cashierName,
       openingFloat: shift.openingFloat.toFixed(2),
       salesCount: totals?.count ?? 0,
       creditCount: totals?.creditCount ?? 0,

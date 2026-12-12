@@ -529,7 +529,9 @@ function CashierAmount({
   const canConfirm = useHasPermission('pos.handins.confirm');
   const mutations = useHandinMutations();
   const typed = row.typed[kind];
-  const [amount, setAmount] = useState(typed ?? '');
+  // ADR-0346: a cashier who closed their day at the till declared their own sales of the kind.
+  const declared = typed === null && row.counted !== null;
+  const [amount, setAmount] = useState(typed ?? (declared ? row.sold[kind] : ''));
   if (!canConfirm) return null;
   const valid = MONEY.test(amount);
   const name = row.cashierName ?? `#${row.cashierUserId}`;
@@ -547,6 +549,9 @@ function CashierAmount({
     );
   return (
     <div className="flex flex-wrap items-center gap-1.5">
+      {declared ? (
+        <span className="w-full text-muted-foreground">{t('pos.handins.declaredAtTill')}</span>
+      ) : null}
       <Input
         aria-label={t('pos.handins.cashierAmountOf', {
           kind: t(`pos.handins.kinds.${kind}`),

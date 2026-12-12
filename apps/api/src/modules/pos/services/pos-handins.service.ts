@@ -490,10 +490,13 @@ export class PosHandinsService {
         const latest = mineTyped.sort(
           (a, b) => b.confirmedAt.getTime() - a.confirmedAt.getTime(),
         )[0];
+        // ADR-0346 (owner 2026-12-12): a cashier who closed their day at the till declared their
+        // own transfer, card and credit sales; they stand until the organiser confirms them.
+        const declared = countOf(userId) !== null;
         const handedOf = (kind: 'TRANSFER' | 'CARD' | 'CREDIT'): Decimal | null =>
           typedKinds[kind] ??
           (alone ? tillLevel[kind] : null) ??
-          (own[kind].isZero() ? ZERO : null);
+          (declared || own[kind].isZero() ? own[kind] : null);
         const cashRow =
           typed.find((row) => row.cashierUserId === userId) ??
           typedCash.find(

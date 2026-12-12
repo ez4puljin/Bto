@@ -9309,6 +9309,7 @@
       "typedMissing": "Ээлж хаагаагүй, тушаасан дүн оруулаагүй",
       "tillCountUnconfirmed": "Касс дээр тоолсон, батлаагүй",
       "tillCount": "Касс дээр тоолсон: {{amount}} ({{at}})",
+      "declaredAtTill": "Касс ээлж хаахдаа мэдүүлсэн, батлаагүй",
       "shiftCashOf": "{{shift}}: хэний мөнгө",
       "shiftCashierSaved": "{{shift}}-ийн тоолсон мөнгийг {{name}}-д бүртгэлээ",
       "shiftOpener": "{{name}} (ээлж нээсэн)",
