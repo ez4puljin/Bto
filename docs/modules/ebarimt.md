@@ -51,10 +51,10 @@ The request never holds the merchant's TIN, `posNo`, district or branch number: 
 
 | Route | Does |
 |---|---|
-| `GET /ebarimt/receipts` [`finance.read`] | the list, newest first: `status` (as a person sees it), `cancelOpen`, `type`, `q` (document or order number, buyer, TIN, ДДТД), keyset `{ data, nextCursor }` |
-| `GET /ebarimt/receipts/attention` [`finance.read`] | `pending`, `error`, `indeterminate`, `cancelOpen`, and when an edge last asked (`relaySeenAt`, `relayNodeCode`; this process's memory) |
-| `GET /ebarimt/receipts/:id` [`finance.read`] | one receipt with its lines, payments and the merchant |
-| `POST /ebarimt/receipts/:id/print` [`finance.read`] | `{ receipt, secrets, copy }`: the lottery and QR data on every call while the row's sealed value opens (ADR-0340), else on the first call while the api's memory holds them, a copy otherwise; `Cache-Control: no-store`; 409 unless CONFIRMED |
+| `GET /ebarimt/receipts` [`finance.read` or `finance.ebarimt.read`, ADR-0344] | the list, newest first: `status` (as a person sees it), `cancelOpen`, `type`, `q` (document or order number, buyer, TIN, ДДТД), keyset `{ data, nextCursor }` |
+| `GET /ebarimt/receipts/attention` [`finance.read` or `finance.ebarimt.read`, ADR-0344] | `pending`, `error`, `indeterminate`, `cancelOpen`, and when an edge last asked (`relaySeenAt`, `relayNodeCode`; this process's memory) |
+| `GET /ebarimt/receipts/:id` [`finance.read` or `finance.ebarimt.read`, ADR-0344] | one receipt with its lines, payments and the merchant |
+| `POST /ebarimt/receipts/:id/print` [`finance.read` or `finance.ebarimt.read`, ADR-0344] | `{ receipt, secrets, copy }`: the lottery and QR data on every call while the row's sealed value opens (ADR-0340), else on the first call while the api's memory holds them, a copy otherwise; `Cache-Control: no-store`; 409 unless CONFIRMED |
 | `POST /ebarimt/receipts/:id/resolve` [`finance.invoices.manage`] | an INDETERMINATE receipt: `ISSUED` with `ddtd` (20–40 digits) and `posapiDate` (`yyyy-MM-dd HH:mm:ss`), or `NOT_ISSUED` |
 | `POST /ebarimt/receipts/:id/cancel-resolve` [`finance.invoices.manage`] | a cancellation in ERROR or INDETERMINATE: `RETRY` or `CANCELLED` |
 | `POST /invoices/:id/ebarimt` [`finance.invoices.manage`] (finance) | «Дахин бэлтгэх»: an ERROR receipt rebuilt from its invoice |
@@ -75,7 +75,7 @@ The request never holds the merchant's TIN, `posNo`, district or branch number: 
 
 ## 7. Screens
 
-`/finance/ebarimt-receipts` «e-Barimt баримт» (menu «Санхүү», `finance.read`; refreshes every 15 s) and `/finance/ebarimt-receipts/:id/print`; the invoice's panel shows «e-Barimt» with the state and a link to the list; «e-Barimt гаргах» in the stage dialog (`sales.boards.ebarimt`). Since 2026-11-16 the dialog a move opens (`MoveDialogs`) shows the receipt where the sale was made: after a move onto a SALE stage with the switch on, `SaleEbarimt` (`features/finance/sale-ebarimt.tsx`) finds the order's receipt (`GET /ebarimt/receipts?q=<order number>`, every 2 s while PENDING or SENDING) and offers «НӨАТ-ын баримт хэвлэх» once it is CONFIRMED (the same print page: lottery and QR on the first print); a credit order says it has none, a person without `finance.read` is pointed to «Санхүү → e-Barimt баримт».
+`/finance/ebarimt-receipts` «e-Barimt баримт» (menu «Санхүү», `finance.read` or `finance.ebarimt.read` alone, ADR-0344; refreshes every 15 s) and `/finance/ebarimt-receipts/:id/print`; the invoice's panel shows «e-Barimt» with the state and a link to the list; «e-Barimt гаргах» in the stage dialog (`sales.boards.ebarimt`). Since 2026-11-16 the dialog a move opens (`MoveDialogs`) shows the receipt where the sale was made: after a move onto a SALE stage with the switch on, `SaleEbarimt` (`features/finance/sale-ebarimt.tsx`) finds the order's receipt (`GET /ebarimt/receipts?q=<order number>`, every 2 s while PENDING or SENDING) and offers «НӨАТ-ын баримт хэвлэх» once it is CONFIRMED (the same print page: lottery and QR on the first print); a credit order says it has none, a person without `finance.read` is pointed to «Санхүү → e-Barimt баримт».
 
 ## 8. Tests
 

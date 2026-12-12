@@ -137,6 +137,9 @@ export const PERMISSIONS = [
   // «НӨАТ хасуулах» (ADR-0240): reducing a customer's receivable by the discount of a sale they take
   // no VAT receipt for, and taking that back. No role holds it until an admin ticks it.
   'finance.vat_waiver.manage',
+  // «НӨАТ-ын баримт» alone (ADR-0344): the wholesale e-Barimt receipts' list, one receipt and its
+  // print, without the rest of «Санхүү». No role holds it until an admin ticks it.
+  'finance.ebarimt.read',
   // The supermarket POS (ADR-0063): reading tills, shifts and sales; configuring tills, cashiers,
   // PINs and the store's edge node; working a till; approving returns and no-sale drawer opens.
   'pos.read',

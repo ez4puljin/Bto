@@ -66516,6 +66516,7 @@
           "finance.periods.reopen",
           "finance.sms.send",
           "finance.vat_waiver.manage",
+          "finance.ebarimt.read",
           "pos.read",
           "pos.manage",
           "pos.till.operate",
