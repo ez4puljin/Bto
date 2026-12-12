@@ -508,12 +508,15 @@ describe('supermarket pages (ADR-0063 #8)', () => {
       'PUT /api/v1/pos/handins/amount': () => new Response(null, { status: 204 }),
       'PUT /api/v1/pos/handins/cash': () => new Response(null, { status: 204 }),
     });
-    // Without a till: the totals only (owner 2026-12-09), no difference by kind.
+    // Without a till the differences show too (owner 2026-12-12), each kind's with its gaps named.
     const first = renderApp('/pos/sales?from=2026-12-08&to=2026-12-08', fetchMock);
-    const totalsOnly = within(await screen.findByRole('region', { name: mn.pos.handins.label }));
-    expect(await totalsOnly.findByText(mn.pos.handins.pickTill)).toBeInTheDocument();
-    expect(totalsOnly.getByText('5,200₮')).toBeInTheDocument();
-    expect(totalsOnly.queryByText('-600₮')).toBeNull();
+    const anyTill = within(await screen.findByRole('region', { name: mn.pos.handins.label }));
+    expect(await anyTill.findByText('5,200₮')).toBeInTheDocument();
+    const cashDifference = anyTill.getByRole('button', {
+      name: mn.pos.handins.differenceOf.replace('{{kind}}', mn.pos.handins.kinds.CASH),
+    });
+    expect(within(cashDifference).getByText('-600₮')).toBeInTheDocument();
+    expect(anyTill.getByText(mn.pos.handins.differencePartial)).toBeInTheDocument();
     await act(() =>
       first.router.navigate(`/pos/sales?from=2026-12-08&to=2026-12-08&tillId=${TILL.id}`),
     );

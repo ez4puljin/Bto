@@ -99,7 +99,6 @@ export function HandinTiles(props: {
   const view = handins.data;
   const totals = view?.totals;
   const days = view?.days ?? [];
-  const withDifference = props.tillId !== undefined;
   const salesTotal = days.reduce((sum, day) => sum.plus(day.salesTotal), new Decimal(0));
   const handedTotal = totals
     ? HANDIN_KINDS.reduce((sum, kind) => sum.plus(totals.handedIn[kind]), new Decimal(0))
@@ -164,42 +163,53 @@ export function HandinTiles(props: {
             </button>
           );
         })}
-        {withDifference ? (
-          <div className="col-span-2 flex flex-col justify-center rounded-xl bg-card px-3 py-2 shadow-card ring-1 ring-black/[0.06] sm:col-span-3 lg:col-span-2">
-            <div className="text-[0.75rem] leading-tight text-muted-foreground">
-              {t('pos.handins.totalDifference')}
-            </div>
-            <DifferenceText
-              className="text-lg font-semibold"
-              value={totals ? totals.totalDifference : null}
-            />
+        {/* Owner 2026-12-12 «Тушаасан картны доор зөрүү карт нэмж нийт болон төлбөрийн төрөл тус
+            бүрийн зөрүүг харуулдаг болго»: the differences show for any filter, not only a till. A
+            kind's difference counts only the till-days whose hand-in is known; the others are named. */}
+        <div className="col-span-2 flex flex-col justify-center rounded-xl bg-card px-3 py-2 shadow-card ring-1 ring-black/[0.06] sm:col-span-3 lg:col-span-2">
+          <div className="text-[0.75rem] leading-tight text-muted-foreground">
+            {t('pos.handins.totalDifference')}
           </div>
-        ) : (
-          <p className="col-span-2 self-center text-xs text-muted-foreground sm:col-span-3 lg:col-span-6">
-            {t('pos.handins.pickTill')}
-          </p>
-        )}
-        {(withDifference ? HANDIN_KINDS : []).map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            className={tile}
-            aria-label={t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
-            onClick={() => setOpen(kind)}
-          >
-            <div className="text-[0.75rem] leading-tight text-muted-foreground">
-              {t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
-            </div>
-            <DifferenceText
-              className="text-lg font-semibold lg:max-xl:text-base"
-              value={
-                !totals || (days.length > 0 && totals.missing[kind] === days.length)
-                  ? null
-                  : totals.difference[kind]
-              }
-            />
-          </button>
-        ))}
+          <DifferenceText
+            className="text-lg font-semibold"
+            value={totals && days.length > 0 ? totals.totalDifference : null}
+          />
+          {handedMissing ? (
+            <div className="text-[0.75rem] text-warning">{t('pos.handins.differencePartial')}</div>
+          ) : null}
+        </div>
+        {HANDIN_KINDS.map((kind) => {
+          const missing = totals?.missing[kind] ?? 0;
+          const none = !totals || (days.length > 0 && missing === days.length);
+          return (
+            <button
+              key={kind}
+              type="button"
+              className={tile}
+              aria-label={t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
+              onClick={() => setOpen(kind)}
+            >
+              <div className="text-[0.75rem] leading-tight text-muted-foreground">
+                {t('pos.handins.differenceOf', { kind: t(`pos.handins.kinds.${kind}`) })}
+              </div>
+              {none && totals ? (
+                <div className="text-sm text-warning">
+                  {kind === 'TRANSFER' ? t('pos.handins.notMatched') : t('pos.handins.notEntered')}
+                </div>
+              ) : (
+                <DifferenceText
+                  className="text-lg font-semibold lg:max-xl:text-base"
+                  value={none || !totals ? null : totals.difference[kind]}
+                />
+              )}
+              {!none && missing > 0 ? (
+                <div className="text-[0.75rem] text-warning">
+                  {t('pos.handins.missingDays', { count: missing })}
+                </div>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
       <HandinDialog
         open={open !== null}
