@@ -108538,7 +108538,7 @@
           },
           "highFrom": {
             "type": "string",
-            "example": "50000.00",
+            "example": "100000.00",
             "description": "A sale of at least this is high-amount"
           },
           "salesCount": {

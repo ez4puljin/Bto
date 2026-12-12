@@ -29284,7 +29284,7 @@ export interface components {
             day: string;
             /**
              * @description A sale of at least this is high-amount
-             * @example 50000.00
+             * @example 100000.00
              */
             highFrom: string;
             salesCount: number;
