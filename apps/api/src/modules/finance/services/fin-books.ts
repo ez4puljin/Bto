@@ -61,6 +61,18 @@ export class FinBooks {
     return this.contexts.forStaff(ctx, rights);
   }
 
+  /**
+   * ADR-0346: a till's handed-in cash confirmed by the floor organiser (`pos.handins.confirm` /
+   * `pos.handins.cash`, asked by the route): its receipt voucher, and the void of the one it
+   * replaces, need `finance.payments.record`, lent for this call alone.
+   */
+  async handinRecorder(ctx: AuthContext): Promise<FinCallContext> {
+    const company = await this.company();
+    const rights = new Map<string, ReadonlySet<string>>(ctx.companyPermissions);
+    rights.set(company, new Set([...(rights.get(company) ?? []), 'finance.payments.record']));
+    return this.contexts.forStaff(ctx, rights);
+  }
+
   /** A transaction for the core, or undefined to let the core read with its own handle. */
   executor(executor: Db | Tx | undefined): Tx | undefined {
     return executor === undefined || executor === this.db ? undefined : (executor as Tx);

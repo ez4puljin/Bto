@@ -702,7 +702,9 @@ export class PosHandinsService {
       const amountChanged =
         input.amount === null || before === undefined || !before.amount.eq(input.amount);
       if (amountChanged && before?.paymentId) {
-        await this.payments.voidInTx(tx, ctx, before.paymentId, mn.pos.handins.cashChangedReason);
+        await this.payments.voidInTx(tx, ctx, before.paymentId, mn.pos.handins.cashChangedReason, {
+          tillHandin: true,
+        });
       }
       if (input.amount === null) {
         await tx.delete(posCashHandins).where(eq(posCashHandins.id, before?.id ?? 0));

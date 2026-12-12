@@ -25,3 +25,7 @@ On live (2026-12-10, К1 Пос1) three cashiers sold at once on one till, all u
 ## 6. Whose cash an old counted shift is (owner 2026-12-12)
 
 Before one shift a day, cashiers sharing a till closed the shift another had opened to hand in their own drawer, so the count stood under the opener (12-10 К1: К1-261210-Э3's 595,150 was another cashier's). `pos_shifts.cash_owner_user_id` (migration 0196, nullable; null = the shift's cashier) names whose cash a counted shift is; the floor organiser sets it in «Тушаасан бэлэн мөнгө» (`PUT /pos/handins/shifts/:id/cashier`, right `pos.handins.confirm`) to a cashier who sold at that till that day or back to the opener. No money moves and an existing hand-over voucher stays; only the per-cashier hand-in follows it.
+
+## 7. The floor organiser posts the hand-in voucher
+
+The hand-in voucher (a shift's «Батлах», a cashier's cash typed or confirmed) is posted for the floor organiser, who holds no finance right: `FinBooks.handinRecorder` lends `finance.payments.record` for that one call (and the void of a voucher it replaces), after the route has asked for `pos.handins.confirm` or `pos.handins.cash` — the same lending as ADR-0323 and ADR-0327.

@@ -461,21 +461,27 @@ export class PosShiftsService {
       settings.handinGlAccountId ?? (await this.accounts.byRole('POS_CASH', tx)).id;
     const till = await this.tills.get(input.tillId, tx);
     const cashierName = (await this.names.namesOf([input.cashierUserId])).get(input.cashierUserId);
-    return this.payments.recordInTx(tx, ctx, {
-      kind: 'OTHER_IN',
-      moneyAccountId: input.moneyAccountId,
-      customerId: null,
-      // ADR-0300: the cash leaves the till party's account when the shift's close put it there.
-      otherCustomerId: settings.tillPartyCustomerId,
-      glAccountId,
-      amount: input.amount,
-      paidOn: input.paidOn,
-      description: handinText(input.day, till.name),
-      reference: input.reference,
-      counterpartyName: cashierName ?? null,
-      collectedBy: input.cashierUserId,
-      ...(input.key ? { key: input.key } : {}),
-    });
+    return this.payments.recordInTx(
+      tx,
+      ctx,
+      {
+        kind: 'OTHER_IN',
+        moneyAccountId: input.moneyAccountId,
+        customerId: null,
+        // ADR-0300: the cash leaves the till party's account when the shift's close put it there.
+        otherCustomerId: settings.tillPartyCustomerId,
+        glAccountId,
+        amount: input.amount,
+        paidOn: input.paidOn,
+        description: handinText(input.day, till.name),
+        reference: input.reference,
+        counterpartyName: cashierName ?? null,
+        collectedBy: input.cashierUserId,
+        ...(input.key ? { key: input.key } : {}),
+      },
+      // ADR-0346: the floor organiser confirms it without finance rights of their own.
+      { tillHandin: true },
+    );
   }
 
   /** The shift's money from its accepted documents (live for an open shift). */
