@@ -21,7 +21,7 @@ import { ProductSuppliersCard } from '@/features/partners/product-suppliers-card
 import { useProductPrices } from '@/features/pricing/api';
 import { ProductPricesCard } from '@/features/pricing/product-prices-card';
 import { BINS_SOON, EBARIMT_PER_PRODUCT } from '@/lib/features';
-import { formatMnt, formatQty } from '@/lib/money';
+import { formatMnt, formatQty, plainDecimal } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -231,6 +231,7 @@ function ProductOverview({ detail }: { detail: ProductDetail }) {
   const baseRow =
     prices.data?.table.find((row) => row.productUnitId === priceBase?.productUnitId) ?? null;
   const current = prices.data?.current ?? null;
+  const bulkFrom = prices.data?.profile?.values?.retailBulkMinQty ?? null;
   const shelvesOf = (warehouseId: number) =>
     BINS_SOON
       ? []
@@ -277,7 +278,16 @@ function ProductOverview({ detail }: { detail: ProductDetail }) {
             </Price>
             <Price label={t('pricing.card.columns.retail')}>{perUnit(baseRow.retail)}</Price>
             {baseRow.retailBulk ? (
-              <Price label={t('pricing.card.columns.retailBulk')}>
+              <Price
+                label={
+                  bulkFrom
+                    ? t('pricing.card.columns.retailBulkFrom', {
+                        qty: plainDecimal(bulkFrom),
+                        unit: base?.uomName ?? '',
+                      })
+                    : t('pricing.card.columns.retailBulk')
+                }
+              >
                 {perUnit(baseRow.retailBulk)}
               </Price>
             ) : null}
