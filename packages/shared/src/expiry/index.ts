@@ -68,7 +68,8 @@ export interface ExpiryMarkdownView {
   startsAt: string;
   stoppedAt: string | null;
   /** Private fields are only returned by the cost-protected commerce detail. */
-  receiptLineId: number;
+  /** Null when the approval froze the product's system cost (ADR-0345), not a receipt line. */
+  receiptLineId: number | null;
   costingVersion: number;
   accountingUnitCost: string;
   payrollMonth: string | null;
@@ -81,6 +82,11 @@ export interface ExpiryCommerceView {
   source: ExpiryReceiptSource | null;
   sourceQtyBase: string | null;
   sourceVersion: number;
+  /** ADR-0345: SYSTEM freezes the product's cost as Bto holds it; RECEIPT only for records
+   * linked to a receipt line before that decision. */
+  costBasis: 'SYSTEM' | 'RECEIPT';
+  /** The product's cost in Bto per base unit, VAT excluded (stock value ÷ quantity), or null. */
+  systemUnitCost: string | null;
   markdowns: ExpiryMarkdownView[];
   exceptions: {
     id: number;

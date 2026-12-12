@@ -1303,6 +1303,13 @@
       "when": 1797052543868,
       "tag": "0194_pos_sale_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 195,
+      "version": "7",
+      "when": 1797061964672,
+      "tag": "0195_expiry_system_cost",
+      "breakpoints": true
     }
   ]
 }

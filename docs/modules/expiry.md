@@ -71,6 +71,8 @@ Both clients keep what a person typed: leaving with unsaved values asks first; a
 
 ## 8. Identified commercial expiry units (ADR-0245)
 
+**System cost (2026-12-12, ADR-0345).** No receipt is chosen any more: commerce detail returns `costBasis` and `systemUnitCost` (`ReceiptsService.expirySystemCost`, stock value ÷ quantity on hand, VAT excluded), and a record without a source publishes with `receipt_line_id` NULL, `costing_version` 1, `receipt_qty_base` = budget and `accounting_amount` = cost × budget, bounded by the observed count. Records linked before keep the receipt path below.
+
 The operator explicitly saves a posted, costed receipt line of the same product and a supported base quantity. `ReceiptsService.expirySources(productId, executor, lineId?, lock?)` is inventory's public provenance read: it returns the actual V1 gross amount and original quantity, discount/free-goods evidence, separately the latest corrected accounting cost and supplier net payable. It never treats `lastPrices` as this batch's purchase. A receipt contains no supplier campaign name or N+M pairing. Missing evidence is null/unavailable. Publishing locks the receipt header against re-costing and freezes the authoritative amount/quantity ratio and version. ADR-0236 discounts remain separate income; free goods cost zero.
 
 | Table (migration `0129`) | Purpose |

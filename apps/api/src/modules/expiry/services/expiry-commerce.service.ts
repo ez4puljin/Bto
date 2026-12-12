@@ -232,6 +232,9 @@ export class ExpiryCommerceService {
       liableUsers: liability.people,
       sourceVersion: source?.version ?? 0,
       sourceQtyBase: source?.qtyBase.toFixed() ?? null,
+      costBasis: source ? 'RECEIPT' : 'SYSTEM',
+      systemUnitCost:
+        (await this.receipts.expirySystemCost(item.productId, this.db))?.toFixed() ?? null,
       source: source
         ? ((await this.receipts.expirySources(item.productId, this.db, source.receiptLineId))[0] ??
           null)
@@ -381,21 +384,38 @@ export class ExpiryCommerceService {
         .select()
         .from(expiryItemSources)
         .where(eq(expiryItemSources.itemId, id));
-      if (!linked)
-        throw invalid('receiptLineId', 'source', 'save an explicit receipt source first');
-      if (linked.version !== input.expectedSourceVersion) throw conflict('EXPIRY_SOURCE_CHANGED');
-      if (linked.receiptLineId !== input.receiptLineId)
-        throw invalid('receiptLineId', 'source', 'the saved source line must match the approval');
-      const [source] = await this.receipts.expirySources(
-        item.productId,
-        tx,
-        input.receiptLineId,
-        true,
-      );
-      if (!source?.current)
-        throw invalid('receiptLineId', 'costed', 'a costed receipt is required');
-      if (source.current.version !== input.expectedCostingVersion)
-        throw conflict('EXPIRY_COSTING_CHANGED');
+      if ((linked?.version ?? 0) !== input.expectedSourceVersion)
+        throw conflict('EXPIRY_SOURCE_CHANGED');
+      // ADR-0345: a record linked to a receipt line before that decision keeps its line; every
+      // other record freezes the product's cost as Bto holds it, for the approved quantity.
+      let basis: {
+        receiptLineId: number | null;
+        costingVersion: number;
+        qtyBase: Decimal;
+        amount: Decimal;
+        limit: Decimal | null;
+      } | null = null;
+      if (linked) {
+        if (linked.receiptLineId !== input.receiptLineId)
+          throw invalid('receiptLineId', 'source', 'the saved source line must match the approval');
+        const [source] = await this.receipts.expirySources(
+          item.productId,
+          tx,
+          linked.receiptLineId,
+          true,
+        );
+        if (!source?.current)
+          throw invalid('receiptLineId', 'costed', 'a costed receipt is required');
+        if (source.current.version !== input.expectedCostingVersion)
+          throw conflict('EXPIRY_COSTING_CHANGED');
+        basis = {
+          receiptLineId: source.receiptLineId,
+          costingVersion: source.current.version,
+          qtyBase: new Decimal(source.qtyBase),
+          amount: new Decimal(source.current.accountingAmount),
+          limit: linked.qtyBase,
+        };
+      }
       const contexts = await this.contexts().list(tx);
       const context = contexts.find(
         (row) =>
@@ -441,7 +461,7 @@ export class ExpiryCommerceService {
         committed = committed.plus(stop ? (balance?.qtySold ?? 0) : row.qtyBudget);
       }
       if (
-        committed.plus(qty).gt(linked.qtyBase) ||
+        (basis?.limit && committed.plus(qty).gt(basis.limit)) ||
         committed.plus(qty).gt(item.qtyFloor.plus(item.qtyWarehouse))
       )
         throw invalid(
@@ -457,11 +477,19 @@ export class ExpiryCommerceService {
       if (net === null)
         throw invalid('contextId', 'quote', 'this context cannot price the product');
       finite(new Decimal(net), 'netUnitPrice');
+      if (!basis) {
+        const unitCost = await this.receipts.expirySystemCost(item.productId, tx);
+        if (!unitCost) throw invalid('productId', 'cost', 'the product has no cost in Bto yet');
+        basis = {
+          receiptLineId: null,
+          costingVersion: 1,
+          qtyBase: qty,
+          amount: roundHalfUp(unitCost.mul(qty), 2),
+          limit: null,
+        };
+      }
       const paidShare = buyQty && freeQty ? buyQty.div(buyQty.plus(freeQty)) : new Decimal(1);
-      const belowCost = new Decimal(net)
-        .mul(paidShare)
-        .mul(source.qtyBase)
-        .lt(source.current.accountingAmount);
+      const belowCost = new Decimal(net).mul(paidShare).mul(basis.qtyBase).lt(basis.amount);
       if ((belowCost || !input.unitPrice) && (!people.length || !input.payrollMonth))
         throw invalid(
           'payrollMonth',
@@ -476,10 +504,10 @@ export class ExpiryCommerceService {
           productId: item.productId,
           expiryDate: item.expiryDate,
           productUnitId: unit.id,
-          receiptLineId: source.receiptLineId,
-          costingVersion: source.current.version,
-          receiptQtyBase: new Decimal(source.qtyBase),
-          accountingAmount: new Decimal(source.current.accountingAmount),
+          receiptLineId: basis.receiptLineId,
+          costingVersion: basis.costingVersion,
+          receiptQtyBase: basis.qtyBase,
+          accountingAmount: basis.amount,
           warehouseId: input.warehouseId,
           channel: input.channel,
           contextId: input.contextId,
@@ -580,10 +608,10 @@ export class ExpiryCommerceService {
       .from(expiryMarkdownBalances)
       .innerJoin(expiryMarkdowns, eq(expiryMarkdowns.id, expiryMarkdownBalances.markdownId))
       .where(eq(expiryMarkdowns.itemId, row.itemId));
-    const globalRemaining = Decimal.min(
-      source?.qtyBase ?? 0,
-      item.qtyFloor.plus(item.qtyWarehouse),
-    ).minus(sold?.qty ?? 0);
+    const observed = item.qtyFloor.plus(item.qtyWarehouse);
+    const globalRemaining = (source ? Decimal.min(source.qtyBase, observed) : observed).minus(
+      sold?.qty ?? 0,
+    );
     return {
       id: row.id,
       itemId: row.itemId,

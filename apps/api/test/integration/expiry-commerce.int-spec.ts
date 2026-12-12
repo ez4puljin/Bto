@@ -58,6 +58,7 @@ describe('expiry commerce: proven sold units only', () => {
       unitPrice?: string;
       freeGoods?: boolean;
       purchaseDiscount?: string;
+      systemCost?: boolean;
     } = {},
   ) => {
     const p = await product();
@@ -122,6 +123,43 @@ describe('expiry commerce: proven sold units only', () => {
     await expectReconciled(app);
     await sql.end();
     await app.close();
+  });
+
+  it('freezes the product system cost when no receipt is linked and charges loss from it (ADR-0345)', async () => {
+    // Receipt 10 pcs for 1,000: Bto's cost is 100 per piece; no receipt line is chosen.
+    const f = await fixture({ systemCost: true, unitPrice: '50' });
+    expect(f.commerce.costBasis).toBe('SYSTEM');
+    expect(f.commerce.source).toBeNull();
+    expect(new Decimal(f.commerce.systemUnitCost ?? '0').toFixed(2)).toBe('100.00');
+    expect(f.markdown.receiptLineId).toBeNull();
+    expect(new Decimal(f.markdown.accountingUnitCost).toFixed(2)).toBe('100.00');
+    await record(sale(f, 'system-cost-sale', '2'));
+    const row = (
+      await sql.query<{ loss_amount: string; cost_amount: string }>(
+        'SELECT loss_amount::text,cost_amount::text FROM expiry_sale_allocations WHERE sale_id=$1',
+        ['system-cost-sale'],
+      )
+    ).rows[0];
+    expect(row).toEqual({ cost_amount: '200.00', loss_amount: '100.00' });
+    const after = await detail(f.itemId);
+    expect(after.markdowns[0]).toMatchObject({ qtySold: '2', receiptLineId: null });
+    // The database refuses a system-cost approval that claims a receipt quantity of its own.
+    const [first] = (
+      await sql.query<{ id: string }>('SELECT id::text FROM expiry_markdowns WHERE item_id=$1', [
+        f.itemId,
+      ])
+    ).rows;
+    expect(first).toBeDefined();
+    await expect(
+      sql.query(
+        `INSERT INTO expiry_markdowns (item_id,revision,product_id,expiry_date,product_unit_id,
+           costing_version,receipt_qty_base,accounting_amount,warehouse_id,channel,context_id,
+           qty_budget,unit_price,liable_users)
+         SELECT item_id,99,product_id,expiry_date,product_unit_id,1,5,1,warehouse_id,channel,
+           context_id,1,unit_price,'[]'::jsonb FROM expiry_markdowns WHERE id=$1`,
+        [first?.id],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
   });
 
   it('pages authoritative item sales and returns without leaking costs or inventing refunds', async () => {

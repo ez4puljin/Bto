@@ -34652,7 +34652,8 @@ export interface components {
             revision: number;
             qtyBudget: string;
             qtySold: string;
-            receiptLineId: number;
+            /** @description Null: the system cost (ADR-0345) */
+            receiptLineId: number | null;
             costingVersion: number;
             accountingUnitCost: string;
             /** @description Redacted without expiry.liability.manage */
@@ -34683,6 +34684,10 @@ export interface components {
             sourceVersion: number;
             sourceQtyBase: string | null;
             source: components["schemas"]["ExpiryReceiptSourceDto"] | null;
+            /** @enum {string} */
+            costBasis: "SYSTEM" | "RECEIPT";
+            /** @description The product's cost in Bto per base unit, VAT excluded (ADR-0345) */
+            systemUnitCost: string | null;
             markdowns: components["schemas"]["ExpiryMarkdownDto"][];
             exceptions: components["schemas"]["ExpirySaleExceptionDto"][];
         };
@@ -34734,10 +34739,13 @@ export interface components {
         ExpiryMarkdownRequestDto: {
             /** @description Expiry item editVersion */
             expectedVersion: number;
+            /** @description sourceVersion; zero for a record on the system cost (ADR-0345) */
             expectedSourceVersion: number;
-            expectedCostingVersion: number;
+            /** @description Only for a record linked to a receipt line before ADR-0345 */
+            expectedCostingVersion?: number;
             expectedLiabilityFingerprint: string;
-            receiptLineId: number;
+            /** @description Only for a record linked to a receipt line before ADR-0345 */
+            receiptLineId?: number;
             qtyBase: string;
             warehouseId: number;
             channel: components["schemas"]["ExpiryChannel"];

@@ -23,10 +23,25 @@ export class ExpirySourceRequestDto {
 }
 export class ExpiryMarkdownRequestDto {
   @ApiProperty({ description: 'Expiry item editVersion' }) @IsInt() @Min(1) expectedVersion: number;
-  @ApiProperty() @IsInt() @Min(1) expectedSourceVersion: number;
-  @ApiProperty() @IsInt() @Min(1) expectedCostingVersion: number;
+  @ApiProperty({ description: 'sourceVersion; zero for a record on the system cost (ADR-0345)' })
+  @IsInt()
+  @Min(0)
+  expectedSourceVersion: number;
+  @ApiPropertyOptional({
+    description: 'Only for a record linked to a receipt line before ADR-0345',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedCostingVersion?: number;
   @ApiProperty() @Matches(/^[a-f0-9]{64}$/) expectedLiabilityFingerprint: string;
-  @ApiProperty() @IsInt() @IsPositive() receiptLineId: number;
+  @ApiPropertyOptional({
+    description: 'Only for a record linked to a receipt line before ADR-0345',
+  })
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  receiptLineId?: number;
   @ApiProperty() @IsString() @Matches(EXPIRY_QTY_PATTERN) qtyBase: string;
   @ApiProperty() @IsInt() @IsPositive() warehouseId: number;
   @ApiProperty({ enum: EXPIRY_CHANNELS, enumName: 'ExpiryChannel' })
@@ -117,7 +132,8 @@ export class ExpiryMarkdownDto extends ExpirySaleOfferDto {
   @ApiProperty() revision: number;
   @ApiProperty() qtyBudget: string;
   @ApiProperty() qtySold: string;
-  @ApiProperty() receiptLineId: number;
+  @ApiProperty({ type: Number, nullable: true, description: 'Null: the system cost (ADR-0345)' })
+  receiptLineId: number | null;
   @ApiProperty() costingVersion: number;
   @ApiProperty() accountingUnitCost: string;
   @ApiProperty({
@@ -158,6 +174,13 @@ export class ExpiryCommerceDto {
   @ApiProperty({ type: String, nullable: true }) sourceQtyBase: string | null;
   @ApiProperty({ type: ExpiryReceiptSourceDto, nullable: true })
   source: ExpiryReceiptSourceDto | null;
+  @ApiProperty({ enum: ['SYSTEM', 'RECEIPT'] }) costBasis: 'SYSTEM' | 'RECEIPT';
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "The product's cost in Bto per base unit, VAT excluded (ADR-0345)",
+  })
+  systemUnitCost: string | null;
   @ApiProperty({ type: [ExpiryMarkdownDto] }) markdowns: ExpiryMarkdownDto[];
   @ApiProperty({ type: [ExpirySaleExceptionDto] }) exceptions: ExpirySaleExceptionDto[];
 }

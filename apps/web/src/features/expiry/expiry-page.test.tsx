@@ -107,6 +107,8 @@ const ROUTES = {
       source: null,
       sourceQtyBase: null,
       sourceVersion: 0,
+      costBasis: 'SYSTEM',
+      systemUnitCost: null,
       liabilityFingerprint: 'a'.repeat(64),
       liableUsers: [],
       markdowns: [],
@@ -118,6 +120,8 @@ const ROUTES = {
       source: null,
       sourceQtyBase: null,
       sourceVersion: 0,
+      costBasis: 'SYSTEM',
+      systemUnitCost: null,
       liabilityFingerprint: 'a'.repeat(64),
       liableUsers: [],
       markdowns: [],
@@ -182,6 +186,8 @@ const commerceOf = (source: typeof RECEIPT_SOURCE | null = null) => ({
   source,
   sourceQtyBase: source ? '10' : null,
   sourceVersion: source ? 1 : 0,
+  costBasis: source ? 'RECEIPT' : 'SYSTEM',
+  systemUnitCost: '1250.5' as string | null,
   markdowns: [],
   exceptions: [],
 });
@@ -2020,16 +2026,15 @@ describe('expiry receipt provenance and markdown approval', () => {
     cleanup();
     const missing = signedIn(ADMIN_ME, ROUTES);
     renderApp(`${PAGE}?item=1`, missing);
-    expect(await screen.findByText(mn.expiry.commerce.sourceUnknown)).toBeInTheDocument();
+    expect(await screen.findByText(mn.expiry.commerce.systemCostMissing)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: mn.expiry.commerce.publish })).toBeDisabled();
   });
 
-  it('explicitly links the receipt before publishing the selected quantity, fixed price and payroll month', async () => {
-    let commerce = commerceOf();
+  it('publishes on the system cost with no receipt to choose (ADR-0345)', async () => {
+    const commerce = commerceOf();
     const fetchMock = signedIn(ADMIN_ME, {
       ...ROUTES,
       'GET /api/v1/expiry/items/1/commerce': () => json(commerce),
-      'GET /api/v1/expiry/items/1/receipt-sources': () => json({ data: [RECEIPT_SOURCE] }),
       'GET /api/v1/expiry/items/1/prices': () =>
         json({
           productUnitId: 77,
@@ -2045,33 +2050,17 @@ describe('expiry receipt provenance and markdown approval', () => {
             },
           ],
         }),
-      'PUT /api/v1/expiry/items/1/source': () => {
-        commerce = commerceOf(RECEIPT_SOURCE);
-        return json(commerce);
-      },
       'POST /api/v1/expiry/items/1/markdowns': () => json(commerce),
     });
     renderApp(`${PAGE}?item=1`, fetchMock);
     const user = userEvent.setup();
-    const source = await screen.findByLabelText(mn.expiry.commerce.receipt);
-    expect(await within(source).findByRole('option', { name: /IN-0004/ })).toHaveValue('9');
-    await user.selectOptions(source, '9');
-    await user.type(
-      screen.getByLabelText(
-        mn.expiry.commerce.sourceQty.replace('{{unit}}', ITEM.product.baseUomName),
-      ),
-      '10',
+    const cost = await screen.findByText(
+      mn.expiry.commerce.systemCost.replace('{{unit}}', ITEM.product.baseUomName),
     );
-    expect(browserAsks()).toBe(true);
-    await user.click(screen.getByRole('button', { name: mn.expiry.commerce.linkSource }));
-    await waitFor(() =>
-      expect(calls(fetchMock, 'PUT', '/api/v1/expiry/items/1/source')).toHaveLength(1),
-    );
-    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/expiry/items/1/source')[0])).toEqual({
-      expectedVersion: 0,
-      receiptLineId: 9,
-      qtyBase: '10',
-    });
+    expect(cost.parentElement).toHaveTextContent('1,251');
+    expect(screen.queryByLabelText(mn.expiry.commerce.receipt)).toBeNull();
+    expect(screen.queryByRole('button', { name: mn.expiry.commerce.linkSource })).toBeNull();
+    expect(calls(fetchMock, 'GET', '/api/v1/expiry/items/1/receipt-sources')).toHaveLength(0);
     await user.selectOptions(screen.getByLabelText(mn.expiry.commerce.context), 'RETAIL:6:3');
     await user.type(
       screen.getByLabelText(
@@ -2093,10 +2082,8 @@ describe('expiry receipt provenance and markdown approval', () => {
     const posted = calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')[0];
     expect(await bodyOf(posted)).toEqual({
       expectedVersion: 1,
-      expectedSourceVersion: 1,
-      expectedCostingVersion: 2,
+      expectedSourceVersion: 0,
       expectedLiabilityFingerprint: 'a'.repeat(64),
-      receiptLineId: 9,
       qtyBase: '3',
       warehouseId: 3,
       channel: 'RETAIL',
@@ -2193,14 +2180,12 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
   expect(current.getByText(mn.expiry.commerce.originalReceivedQty).parentElement).toHaveTextContent(
     '40',
   );
-  expect(screen.getByLabelText(mn.expiry.commerce.receipt)).toHaveValue('9');
   const publish = screen.getByRole('button', { name: mn.expiry.commerce.publish });
   expect(publish).toBeDisabled();
   await user.click(publish);
   expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(0);
   await user.click(screen.getByRole('button', { name: mn.expiry.commerce.reviewCurrentBasis }));
   await waitFor(() => expect(publish).toBeEnabled());
-  expect(screen.getByLabelText(mn.expiry.commerce.receipt)).toHaveValue('10');
   expect(
     screen.getByLabelText(
       mn.expiry.commerce.markdownQty.replace('{{unit}}', ITEM.product.baseUomName),

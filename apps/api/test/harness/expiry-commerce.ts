@@ -28,6 +28,8 @@ export async function approveExpiry(
     payrollMonth?: string;
     freeGoods?: boolean;
     purchaseDiscount?: string;
+    /** ADR-0345: publish on the product's system cost, with no receipt line linked. */
+    systemCost?: boolean;
   },
 ): Promise<{
   commerce: ExpiryCommerceView;
@@ -91,13 +93,16 @@ export async function approveExpiry(
       .set(bearer(token))
       .send({ type: 'SPECIFIC', roleIds: [], userIds: input.liableUserIds })
       .expect(200);
-  const sourceCommerce = (
-    await http()
-      .put(`/api/v1/expiry/items/${item.id}/source`)
-      .set(bearer(token))
-      .send({ expectedVersion: 0, receiptLineId: line.id, qtyBase: qty })
-      .expect(200)
-  ).body as ExpiryCommerceView;
+  const sourceCommerce = input.systemCost
+    ? ((await http().get(`/api/v1/expiry/items/${item.id}/commerce`).set(bearer(token)).expect(200))
+        .body as ExpiryCommerceView)
+    : ((
+        await http()
+          .put(`/api/v1/expiry/items/${item.id}/source`)
+          .set(bearer(token))
+          .send({ expectedVersion: 0, receiptLineId: line.id, qtyBase: qty })
+          .expect(200)
+      ).body as ExpiryCommerceView);
   const commerce = (
     await http()
       .post(`/api/v1/expiry/items/${item.id}/markdowns`)
@@ -106,9 +111,13 @@ export async function approveExpiry(
       .send({
         expectedVersion: item.editVersion,
         expectedSourceVersion: sourceCommerce.sourceVersion,
-        expectedCostingVersion: sourceCommerce.source?.current?.version ?? 0,
+        ...(input.systemCost
+          ? {}
+          : {
+              expectedCostingVersion: sourceCommerce.source?.current?.version ?? 0,
+              receiptLineId: line.id,
+            }),
         expectedLiabilityFingerprint: sourceCommerce.liabilityFingerprint,
-        receiptLineId: line.id,
         qtyBase: qty,
         warehouseId: input.warehouseId,
         channel: input.channel,
