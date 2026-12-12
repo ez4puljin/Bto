@@ -19,6 +19,7 @@
     "apps/web/src/app/nav-items.ts",
     "apps/web/src/app/router.tsx",
     "apps/web/src/features/guide/content/pos/45-office-returns.md",
+    "apps/web/src/features/guide/content/pos/46-office-returns.md",
     "apps/web/src/features/news/content/2026-12-13-office-returns.md",
     "apps/web/src/features/pos/office-returns-api.ts",
     "apps/web/src/features/pos/office-returns-page.tsx",
