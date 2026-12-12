@@ -219,7 +219,7 @@ describe('pos card terminal', () => {
     await kiosk.post('/card-settlements', { id: randomUUID() }).expect(409);
     // A charge without an answer pays nothing.
     await sellOn(saleClientId, '1', { cardAttemptId: id }).expect(409);
-    expect(await open()).toMatchObject([{ id, status: 'PENDING' }]);
+    expect(await open()).toMatchObject([{ id, status: 'PENDING', terminalId: '70107480' }]);
 
     // Declined: the terminal's answer is kept as it came, and it still pays nothing.
     const declinedAnswer = { status: true, response: { response_code: '051', response_msg: 'No' } };
@@ -437,6 +437,40 @@ describe('pos card terminal', () => {
     // A settlement is no money of a sale: it is not offered to one, nor given back.
     expect(await open()).toEqual([]);
     await kiosk.post(`/card-attempts/${id}/void`).expect(409);
+  });
+
+  it('holds only the same terminal: another PC of the till charges on its own meanwhile', async () => {
+    // Owner 2026-12-12: a till (POS) has several PCs, each with its own terminal.
+    const id = randomUUID();
+    expect((await begin(totalOf('1'), randomUUID(), id).expect(200)).body).toMatchObject({
+      status: 'PENDING',
+      terminalId: '70107480',
+    });
+    const onOther = (attemptId: string) =>
+      kiosk.post('/card-attempts', {
+        id: attemptId,
+        saleClientId: randomUUID(),
+        paymentTypeId: khan.id,
+        amount: totalOf('1'),
+        terminalId: '70107481',
+      });
+    const otherId = randomUUID();
+    expect((await onOther(otherId).expect(200)).body).toMatchObject({
+      status: 'PENDING',
+      terminalId: '70107481',
+    });
+    // Each terminal still waits for its own unanswered charge.
+    await begin(totalOf('1')).expect(409);
+    await onOther(randomUUID()).expect(409);
+    const cancelled = {
+      outcome: 'DECLINED',
+      source: 'TERMINAL',
+      response: { status: true, response: { response_code: '366', response_msg: 'Cancelled' } },
+      message: 'Cancelled',
+    };
+    await finish(id, cancelled).expect(200);
+    await finish(otherId, cancelled).expect(200);
+    expect((await open()).filter((attempt) => attempt.status === 'PENDING')).toHaveLength(0);
   });
 
   it('pays a card type without a terminal as before, and takes no charge for another type', async () => {

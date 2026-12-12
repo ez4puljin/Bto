@@ -1110,6 +1110,11 @@ export interface EdgeCardAttempt {
   paymentTypeId: number | null;
   amount: string;
   cashierName: string;
+  /**
+   * The terminal it was sent to, as `get-status-info` named it; null when the terminal named none.
+   * A till (POS) may have several PCs, each with its own terminal: each PC deals only with its own.
+   */
+  terminalId?: string | null;
   createdAt: string;
   /** The sale that used it; null while it pays nothing yet. */
   usedAt: string | null;
