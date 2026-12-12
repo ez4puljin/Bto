@@ -170,7 +170,7 @@ export const VOID_REVIEW_NOTE_MAX = 500;
  * high-amount receipt; each Ulaanbaatar day at least `SALE_REVIEW_DAILY.HIGH` high-amount and
  * `SALE_REVIEW_DAILY.LOW` low-amount receipts are to be checked.
  */
-export const SALE_REVIEW_HIGH_FROM = '50000';
+export const SALE_REVIEW_HIGH_FROM = '100000';
 export const SALE_REVIEW_DAILY = { HIGH: 10, LOW: 30 } as const;
 export const SALE_REVIEW_BANDS = ['HIGH', 'LOW'] as const;
 export type SaleReviewBand = (typeof SALE_REVIEW_BANDS)[number];
