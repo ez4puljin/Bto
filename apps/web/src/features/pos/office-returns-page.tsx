@@ -90,7 +90,7 @@ export function PosOfficeReturnsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div>
       <PageHeader
         title={t('pos.officeReturns.title')}
         description={t('pos.officeReturns.description')}
@@ -103,55 +103,57 @@ export function PosOfficeReturnsPage() {
           ) : null
         }
       />
-      <form onSubmit={search} className="flex max-w-xl items-end gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <Label htmlFor="return-number">{t('pos.officeReturns.fields.number')}</Label>
-          <Input
-            id="return-number"
-            autoFocus
-            className="font-mono"
-            value={typed}
-            maxLength={40}
-            placeholder={t('pos.officeReturns.numberPlaceholder')}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-        </div>
-        <Button type="submit" pending={sale.isFetching}>
-          <Search />
-          {t('pos.officeReturns.search')}
-        </Button>
-      </form>
-      {number !== '' ? <ProblemAlert problem={problemFromError(sale.error)} /> : null}
-      {number !== '' && sale.data && sale.data.others.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">{t('pos.officeReturns.others')}</span>
-          {sale.data.others.map((other) => (
-            <Button
-              key={other}
-              variant="outline"
-              size="sm"
+      <div className="flex flex-col gap-4">
+        <form onSubmit={search} className="flex max-w-xl items-end gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Label htmlFor="return-number">{t('pos.officeReturns.fields.number')}</Label>
+            <Input
+              id="return-number"
+              autoFocus
               className="font-mono"
-              onClick={() => {
-                setTyped(other);
-                setParam('number', other);
-              }}
-            >
-              {other}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-      {number !== '' && sale.data ? (
-        <SaleCard
-          key={`${sale.data.saleId}:${sale.dataUpdatedAt}`}
-          sale={sale.data}
-          onDone={() => {
-            setTyped('');
-            setParam('number', null);
-          }}
-        />
-      ) : null}
-      <RecentReturns />
+              value={typed}
+              maxLength={40}
+              placeholder={t('pos.officeReturns.numberPlaceholder')}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </div>
+          <Button type="submit" pending={sale.isFetching}>
+            <Search />
+            {t('pos.officeReturns.search')}
+          </Button>
+        </form>
+        {number !== '' ? <ProblemAlert problem={problemFromError(sale.error)} /> : null}
+        {number !== '' && sale.data && sale.data.others.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">{t('pos.officeReturns.others')}</span>
+            {sale.data.others.map((other) => (
+              <Button
+                key={other}
+                variant="outline"
+                size="sm"
+                className="font-mono"
+                onClick={() => {
+                  setTyped(other);
+                  setParam('number', other);
+                }}
+              >
+                {other}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+        {number !== '' && sale.data ? (
+          <SaleCard
+            key={`${sale.data.saleId}:${sale.dataUpdatedAt}`}
+            sale={sale.data}
+            onDone={() => {
+              setTyped('');
+              setParam('number', null);
+            }}
+          />
+        ) : null}
+        <RecentReturns />
+      </div>
       {configuring ? <SettingsDialog onClose={() => setConfiguring(false)} /> : null}
     </div>
   );
