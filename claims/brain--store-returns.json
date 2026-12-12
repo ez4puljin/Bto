@@ -5,6 +5,7 @@
     "apps/api/src/common/errors/error-status.ts",
     "apps/api/src/db/migrations/0199_pos_office_returns.sql",
     "apps/api/src/db/migrations/meta/0199_snapshot.json",
+    "apps/api/src/db/schema.ts",
     "apps/api/src/modules/finance/services/journal.service.ts",
     "apps/api/src/modules/inventory/dto/stock.dto.ts",
     "apps/api/src/modules/inventory/services/stock-posting.service.ts",
