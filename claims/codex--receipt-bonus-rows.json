@@ -1,0 +1,31 @@
+{
+  "who": "codex",
+  "slug": "receipt-bonus-rows",
+  "paths": [
+    "apps/api/src/common/db/free-receipt.ts",
+    "apps/api/src/modules/inventory/controllers/mappers.ts",
+    "apps/api/src/modules/inventory/dto/stock.dto.ts",
+    "apps/api/src/modules/inventory/services/stock-posting.service.ts",
+    "apps/api/src/modules/reporting/dto/book-reports.dto.ts",
+    "apps/api/src/modules/reporting/services/book-workbooks.spec.ts",
+    "apps/api/src/modules/reporting/services/book-workbooks.ts",
+    "apps/api/src/modules/reporting/services/stock-balance.service.ts",
+    "apps/api/src/modules/reporting/services/stock-documents.service.ts",
+    "apps/api/test/integration/receipt-discounts.int-spec.ts",
+    "apps/api/test/integration/reporting-profit-board.int-spec.ts",
+    "apps/web/src/features/inventory/inventory-pages.test.tsx",
+    "apps/web/src/features/inventory/issues-pages.test.tsx",
+    "apps/web/src/features/inventory/movements-page.tsx",
+    "apps/web/src/features/inventory/stock-count-sheet.tsx",
+    "apps/web/src/features/news/content/2026-12-12-receipt-bonus-rows.md",
+    "apps/web/src/features/reports/books/book-format.ts",
+    "apps/web/src/features/reports/books/receipt-bonus-row.tsx",
+    "apps/web/src/features/reports/books/receipt-bonus.test.tsx",
+    "apps/web/src/features/reports/books/stock-balance-page.tsx",
+    "apps/web/src/features/reports/books/stock-documents-page.tsx",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/schema.ts"
+  ],
+  "what": "Separate supplier bonus quantities in stock reports, movement history and Excel",
+  "since": "2026-12-12T06:21:37.577Z"
+}
