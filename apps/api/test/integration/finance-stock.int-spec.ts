@@ -495,7 +495,7 @@ describe('finance stock and cost', () => {
 
   it('edits a posted receipt in place, priced or not, and keeps the books at the stock (ADR-0336)', async () => {
     const pcs = unitOf(flour, 'PCS').id;
-    const receive = async (qty: string, amount: string) => {
+    const receive = async (qty: string, amount: string, bonus?: string) => {
       const draft = (
         await http()
           .post('/api/v1/receipts')
@@ -504,7 +504,10 @@ describe('finance stock and cost', () => {
           .send({
             supplierId: supplier,
             supplierDocDate: today,
-            lines: [{ productUnitId: pcs, enteredQty: qty, docAmount: amount }],
+            lines: [
+              { productUnitId: pcs, enteredQty: qty, docAmount: amount },
+              ...(bonus ? [{ productUnitId: pcs, enteredQty: bonus, freeGoods: true }] : []),
+            ],
           })
           .expect(201)
       ).body as { id: number };
@@ -629,9 +632,9 @@ describe('finance stock and cost', () => {
       403,
     );
 
-    // A receipt not priced yet: the count changes, the price check takes the new count.
-    const pending = await receive('8', '8000');
-    const [line] = (await app.get(ReceiptsService).get(pending)).lines;
+    // A receipt not priced yet: 8 paid and 2 free become 5 paid. The price check takes the new count.
+    const pending = await receive('8', '8000', '2');
+    const line = (await app.get(ReceiptsService).get(pending)).lines.find((row) => !row.freeGoods);
     const changed = (
       await revise(pending, { lines: [{ lineId: line?.id, productUnitId: pcs, enteredQty: '5' }] })
     ).body as Detail;
@@ -640,6 +643,31 @@ describe('finance stock and cost', () => {
     expect(changed.noteTotalAmount).toBe('5000.00');
     await costReceiptAsTyped(app, admin, pending);
     expect(await owed(pending)).toBe('5000.00');
+    // The header keeps both directions. The signed product line nets the reversed bonus too.
+    const documents = await http()
+      .get('/api/v1/reports/stock-documents')
+      .query({ from: today, to: today, productId: flour.id })
+      .set(bearer(admin))
+      .expect(200);
+    expect(documents.body).toMatchObject({
+      rows: expect.arrayContaining([
+        expect.objectContaining({
+          docType: 'GR',
+          docId: pending,
+          inQty: '15',
+          freeInQty: '2',
+          outQty: '10',
+        }),
+      ]),
+    });
+    const products = await http()
+      .get('/api/v1/reports/stock-documents/lines')
+      .query({ docType: 'GR', docId: pending })
+      .set(bearer(admin))
+      .expect(200);
+    expect(products.body).toMatchObject({
+      data: [{ productId: flour.id, qty: '5', freeInQty: '0' }],
+    });
     await inventoryMatches();
   });
 

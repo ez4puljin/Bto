@@ -33,6 +33,7 @@ import {
   NUM,
   type Precision,
   quantity,
+  regularQty,
   textColumn,
 } from './book-format';
 import {
@@ -67,6 +68,7 @@ import {
   useDrill,
   usePromptDates,
 } from './book-state';
+import { ReceiptBonusRow } from './receipt-bonus-row';
 
 type Grouping = 'product' | 'warehouse' | 'category';
 const GROUPINGS: readonly Grouping[] = ['product', 'warehouse', 'category'];
@@ -503,10 +505,15 @@ function StockBalanceTable(props: {
                     <TextCell text={row.name} />
                     <TextCell text={row.unit ?? ''} className={GROUP_END} />
                     {pair(row.openingQty, row.openingValue, { balance: true })}
-                    {pair(row.inQty, row.inValue)}
+                    {pair(regularQty(row.inQty, row.freeInQty), row.inValue)}
                     {pair(row.outQty, row.outValue)}
                     {pair(row.closingQty, row.closingValue, { balance: true })}
                   </DrillRow>
+                  <ReceiptBonusRow
+                    freeInQty={row.freeInQty}
+                    quantityColumn={values ? 6 : 5}
+                    columns={span}
+                  />
                   {expanded && drillable ? (
                     <StockBalanceDetail
                       query={props.query}
@@ -569,29 +576,37 @@ function StockBalanceDetail(props: {
         );
         const incoming = !isZero(line.inQty);
         return (
-          <DetailRow
-            key={`${line.docType}:${line.docId}:${line.warehouseId}:${index}`}
-            href={stockDocHref(line.docType, line.docId)}
-            peek={stockDocPeek(line.docType, line.docId)}
-            label={detailText(null, parts)}
-          >
-            <DetailLabel number={null} parts={parts} colSpan={3} />
-            <TableCell colSpan={blank} className={GROUP_END} />
-            <TableCell className={end(!props.values)}>{quantity(line.inQty)}</TableCell>
-            {props.values ? (
-              <TableCell className={end(true)}>
-                {incoming ? amount(line.value, props.precision) : ''}
+          <Fragment key={`${line.docType}:${line.docId}:${line.warehouseId}:${index}`}>
+            <DetailRow
+              href={stockDocHref(line.docType, line.docId)}
+              peek={stockDocPeek(line.docType, line.docId)}
+              label={detailText(null, parts)}
+            >
+              <DetailLabel number={null} parts={parts} colSpan={3} />
+              <TableCell colSpan={blank} className={GROUP_END} />
+              <TableCell className={end(!props.values)}>
+                {quantity(regularQty(line.inQty, line.freeInQty))}
               </TableCell>
-            ) : null}
-            <TableCell className={end(!props.values)}>{quantity(line.outQty)}</TableCell>
-            {props.values ? (
-              <TableCell className={end(true)}>
-                {incoming ? '' : amount(line.value, props.precision)}
-              </TableCell>
-            ) : null}
-            <TableCell className={NUM}>{quantity(line.balanceQty, '0')}</TableCell>
-            {props.values ? <TableCell /> : null}
-          </DetailRow>
+              {props.values ? (
+                <TableCell className={end(true)}>
+                  {incoming ? amount(line.value, props.precision) : ''}
+                </TableCell>
+              ) : null}
+              <TableCell className={end(!props.values)}>{quantity(line.outQty)}</TableCell>
+              {props.values ? (
+                <TableCell className={end(true)}>
+                  {incoming ? '' : amount(line.value, props.precision)}
+                </TableCell>
+              ) : null}
+              <TableCell className={NUM}>{quantity(line.balanceQty, '0')}</TableCell>
+              {props.values ? <TableCell /> : null}
+            </DetailRow>
+            <ReceiptBonusRow
+              freeInQty={line.freeInQty}
+              quantityColumn={props.values ? 6 : 5}
+              columns={props.span}
+            />
+          </Fragment>
         );
       })}
       {lines.data.truncated ? (

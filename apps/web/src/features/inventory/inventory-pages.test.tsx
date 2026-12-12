@@ -148,6 +148,7 @@ describe('movement history', () => {
     overrides: Partial<Schemas['StockMovement']> &
       Pick<Schemas['StockMovement'], 'id' | 'movementType' | 'docType' | 'docId' | 'qtyBase'>,
   ): Schemas['StockMovement'] => ({
+    freeGoods: false,
     postedAt: STAMP,
     effectiveDate: '2026-10-11',
     warehouseId: 1,
@@ -189,6 +190,7 @@ describe('movement history', () => {
       docType: 'GR',
       docId: 5,
       docNumber: 'GR-2026-000001',
+      freeGoods: true,
       qtyBase: '48',
       enteredQty: '2',
       unitName: 'хайрцаг',
@@ -232,6 +234,9 @@ describe('movement history', () => {
       '/inventory/adjustments/9',
     );
     expect(screen.getByText('BM-2026-000001').closest('a')).toBeNull();
+    expect(screen.getByText(mn.reports.books.columns.freeInQty).closest('tr')).toHaveTextContent(
+      'GR-2026-000001',
+    );
     const table = within(screen.getByRole('table'));
     for (const text of [
       mn.inventory.movements.types.RECEIPT,

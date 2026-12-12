@@ -1,3 +1,4 @@
+import { Decimal } from '@tugeel/shared/money';
 import type { BookOption } from './book-api';
 
 /** «Нарийвчлал»: amounts to the tögrög's hundredths or whole. */
@@ -56,6 +57,11 @@ function roundText(value: string, digits: number): string {
   let text = rounded.toString().padStart(digits + 1, '0');
   if (digits > 0) text = `${text.slice(0, -digits)}.${text.slice(-digits)}`;
   return negative && /[1-9]/.test(text) ? `-${text}` : text;
+}
+
+/** Stock includes bonuses. Deduct them only from the incoming quantity shown above a bonus row. */
+export function regularQty(total: string, freeInQty: string | undefined): string {
+  return !freeInQty || isZero(freeInQty) ? total : new Decimal(total).minus(freeInQty).toFixed();
 }
 
 /** A quantity with thousands grouped and a real minus (blank for zero unless `zero` is given). */

@@ -3,6 +3,7 @@ import { Decimal } from '@tugeel/shared/money';
 import { sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
+import { freeReceipt } from '../../../common/db/free-receipt';
 import { notFound } from '../../../common/errors/app-error';
 import type { AuthContext } from '../../identity';
 import { type BookDocType, idsIn, warehouseMovement } from './book-sql';
@@ -44,6 +45,7 @@ export interface StockDocumentRow {
   /** The invoice of a sold order, or the one a credit note corrects. */
   invoiceId: number | null;
   inQty: string;
+  freeInQty: string;
   outQty: string;
   /** At cost; null without `reports.margins.view`. */
   inValue: string | null;
@@ -74,6 +76,8 @@ export interface StockDocumentLine {
   warehouseName: string;
   /** Signed: in positive, out negative (base units). */
   qty: string;
+  /** Free share of qty, net of receipt revisions. */
+  freeInQty: string;
   unitCost: string | null;
   value: string | null;
 }
@@ -122,6 +126,7 @@ export class StockDocumentsService {
       sql`WITH d AS (
             SELECT l.doc_type, l.doc_id, min(l.effective_date) AS day, min(l.id) AS first_id,
                    coalesce(sum(l.qty_base) FILTER (WHERE l.qty_base > 0), 0) AS in_qty,
+                   sum(l.qty_base) FILTER (WHERE ${freeReceipt('l')}) AS free_in_qty,
                    coalesce(sum(-l.qty_base) FILTER (WHERE l.qty_base < 0), 0) AS out_qty,
                    coalesce(sum(l.qty_base * l.unit_cost) FILTER (WHERE l.qty_base > 0), 0) AS in_value,
                    coalesce(sum(-l.qty_base * l.unit_cost) FILTER (WHERE l.qty_base < 0), 0) AS out_value
@@ -166,6 +171,7 @@ export class StockDocumentsService {
         partyName: textOrNull(row.party_name),
         invoiceId: intOrNull(row.invoice_id),
         inQty: dec(row.in_qty).toFixed(),
+        freeInQty: dec(row.free_in_qty).toFixed(),
         outQty: dec(row.out_qty).toFixed(),
         inValue: scope.margins ? money(inValue) : null,
         outValue: scope.margins ? money(outValue) : null,
@@ -195,6 +201,7 @@ export class StockDocumentsService {
     const rows = await rowsOf(
       this.db,
       sql`SELECT l.product_id, p.sku, p.name, u.name AS unit, l.warehouse_id, w.name AS warehouse_name,
+                 sum(l.qty_base) FILTER (WHERE ${freeReceipt('l', 'net')}) AS free_in_qty,
                  sum(l.qty_base) AS qty, sum(l.qty_base * l.unit_cost) AS value, min(l.id) AS first_id
             FROM public.stock_ledger l
             JOIN public.products p ON p.id = l.product_id
@@ -221,6 +228,7 @@ export class StockDocumentsService {
         warehouseId: int(row.warehouse_id),
         warehouseName: textOrNull(row.warehouse_name) ?? '',
         qty: qty.toFixed(),
+        freeInQty: dec(row.free_in_qty).toFixed(),
         unitCost: scope.margins && !qty.isZero() ? money(value.div(qty).abs()) : null,
         value: scope.margins ? money(value.abs()) : null,
       };

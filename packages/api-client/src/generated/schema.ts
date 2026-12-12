@@ -20303,6 +20303,8 @@ export interface components {
             lotId: number | null;
             /** @enum {string} */
             movementType: "RECEIPT" | "RECEIPT_REVERSAL" | "PUTAWAY_OUT" | "PUTAWAY_IN" | "BIN_MOVE_OUT" | "BIN_MOVE_IN" | "PICK_OUT" | "PICK_IN" | "DISPATCH_OUT" | "DISPATCH_IN" | "DELIVERY_ISSUE" | "POS_SALE" | "GOODS_ISSUE" | "GOODS_ISSUE_REVERSAL" | "TRANSFER_OUT" | "TRANSFER_IN" | "RETURN_IN" | "ADJUSTMENT" | "COUNT_CORRECTION" | "CONVERSION_OUT" | "CONVERSION_IN";
+            /** @description Incoming goods receipt line marked as free */
+            freeGoods: boolean;
             /** @enum {string} */
             docType: "GR" | "BM" | "TR" | "ADJ" | "ST" | "PK" | "TRIP" | "SO" | "POS" | "CN" | "GI" | "CV";
             docId: number;
@@ -32446,6 +32448,8 @@ export interface components {
             openingQty: string;
             openingValue: string | null;
             inQty: string;
+            /** @description Free goods included in inQty, in base units */
+            freeInQty: string;
             inValue: string | null;
             outQty: string;
             outValue: string | null;
@@ -32478,6 +32482,8 @@ export interface components {
             /** @description The supplier, customer or recipient */
             partyName: string | null;
             inQty: string;
+            /** @description Free goods included in inQty, in base units */
+            freeInQty: string;
             outQty: string;
             value: string | null;
             balanceQty: string;
@@ -32642,6 +32648,8 @@ export interface components {
             partyName: string | null;
             invoiceId: number | null;
             inQty: string;
+            /** @description Free goods included in inQty, in base units */
+            freeInQty: string;
             outQty: string;
             inValue: string | null;
             outValue: string | null;
@@ -32670,6 +32678,8 @@ export interface components {
             warehouseName: string;
             /** @description Signed: in positive, out negative */
             qty: string;
+            /** @description Free goods included in qty, in base units */
+            freeInQty: string;
             unitCost: string | null;
             value: string | null;
         };

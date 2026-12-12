@@ -632,6 +632,7 @@ describe('issue lines and costs', () => {
 describe('movement history', () => {
   it('links a goods issue movement to its issue', async () => {
     const movement: Schemas['StockMovement'] = {
+      freeGoods: false,
       id: 1,
       postedAt: STAMP,
       effectiveDate: '2026-10-18',

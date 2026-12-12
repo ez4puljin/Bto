@@ -77398,6 +77398,10 @@
               "CONVERSION_IN"
             ]
           },
+          "freeGoods": {
+            "type": "boolean",
+            "description": "Incoming goods receipt line marked as free"
+          },
           "docType": {
             "type": "string",
             "enum": [
@@ -77466,6 +77470,7 @@
           "product",
           "lotId",
           "movementType",
+          "freeGoods",
           "docType",
           "docId",
           "docNumber",
@@ -119805,6 +119810,10 @@
           "inQty": {
             "type": "string"
           },
+          "freeInQty": {
+            "type": "string",
+            "description": "Free goods included in inQty, in base units"
+          },
           "inValue": {
             "type": "string",
             "nullable": true
@@ -119836,6 +119845,7 @@
           "openingQty",
           "openingValue",
           "inQty",
+          "freeInQty",
           "inValue",
           "outQty",
           "outValue",
@@ -119939,6 +119949,10 @@
           "inQty": {
             "type": "string"
           },
+          "freeInQty": {
+            "type": "string",
+            "description": "Free goods included in inQty, in base units"
+          },
           "outQty": {
             "type": "string"
           },
@@ -119959,6 +119973,7 @@
           "warehouseName",
           "partyName",
           "inQty",
+          "freeInQty",
           "outQty",
           "value",
           "balanceQty"
@@ -120657,6 +120672,10 @@
           "inQty": {
             "type": "string"
           },
+          "freeInQty": {
+            "type": "string",
+            "description": "Free goods included in inQty, in base units"
+          },
           "outQty": {
             "type": "string"
           },
@@ -120692,6 +120711,7 @@
           "partyName",
           "invoiceId",
           "inQty",
+          "freeInQty",
           "outQty",
           "inValue",
           "outValue",
@@ -120780,6 +120800,10 @@
             "type": "string",
             "description": "Signed: in positive, out negative"
           },
+          "freeInQty": {
+            "type": "string",
+            "description": "Free goods included in qty, in base units"
+          },
           "unitCost": {
             "type": "string",
             "nullable": true
@@ -120797,6 +120821,7 @@
           "warehouseId",
           "warehouseName",
           "qty",
+          "freeInQty",
           "unitCost",
           "value"
         ]

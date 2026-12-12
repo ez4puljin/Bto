@@ -350,6 +350,11 @@ export function MovementsPage() {
                           unit: row.product.baseUnitName,
                         })}
                       </span>
+                      {row.freeGoods ? (
+                        <span className="font-sans text-xs font-medium text-primary print:text-foreground">
+                          {t('reports.books.columns.freeInQty')}
+                        </span>
+                      ) : null}
                       {row.unitName !== row.product.baseUnitName ? (
                         <span className="text-xs text-muted-foreground">
                           {t('inventory.movements.entered', {

@@ -114,6 +114,7 @@ export class StockBalanceRowDto {
   @ApiProperty() openingQty: string;
   @ApiProperty({ type: String, nullable: true }) openingValue: string | null;
   @ApiProperty() inQty: string;
+  @ApiProperty({ description: 'Free goods included in inQty, in base units' }) freeInQty: string;
   @ApiProperty({ type: String, nullable: true }) inValue: string | null;
   @ApiProperty() outQty: string;
   @ApiProperty({ type: String, nullable: true }) outValue: string | null;
@@ -156,6 +157,7 @@ export class StockBalanceLineDto {
   @ApiProperty({ type: String, nullable: true, description: 'The supplier, customer or recipient' })
   partyName: string | null;
   @ApiProperty() inQty: string;
+  @ApiProperty({ description: 'Free goods included in inQty, in base units' }) freeInQty: string;
   @ApiProperty() outQty: string;
   @ApiProperty({ type: String, nullable: true }) value: string | null;
   @ApiProperty() balanceQty: string;
@@ -399,6 +401,7 @@ export class StockDocumentRowDto {
   @ApiProperty({ type: String, nullable: true }) partyName: string | null;
   @ApiProperty({ type: Number, nullable: true }) invoiceId: number | null;
   @ApiProperty() inQty: string;
+  @ApiProperty({ description: 'Free goods included in inQty, in base units' }) freeInQty: string;
   @ApiProperty() outQty: string;
   @ApiProperty({ type: String, nullable: true }) inValue: string | null;
   @ApiProperty({ type: String, nullable: true }) outValue: string | null;
@@ -439,6 +442,7 @@ export class StockDocumentLineDto {
   @ApiProperty() warehouseId: number;
   @ApiProperty() warehouseName: string;
   @ApiProperty({ description: 'Signed: in positive, out negative' }) qty: string;
+  @ApiProperty({ description: 'Free goods included in qty, in base units' }) freeInQty: string;
   @ApiProperty({ type: String, nullable: true }) unitCost: string | null;
   @ApiProperty({ type: String, nullable: true }) value: string | null;
 }

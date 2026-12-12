@@ -32,6 +32,7 @@ import {
   NUM,
   type Precision,
   quantity,
+  regularQty,
   textColumn,
 } from './book-format';
 import {
@@ -66,6 +67,7 @@ import {
   useDrill,
   usePromptDates,
 } from './book-state';
+import { ReceiptBonusRow } from './receipt-bonus-row';
 
 const DOC_TYPES: readonly StockDocType[] = ['GR', 'GI', 'TR', 'ADJ', 'ST', 'SO', 'POS', 'CN'];
 
@@ -429,6 +431,7 @@ function StockDocumentsTable(props: {
                 <TableCell className={NUM}>{row.total === null ? '' : money(row.total)}</TableCell>
                 <TableCell className={NUM}>{row.net === null ? '' : money(row.net)}</TableCell>
               </DrillRow>
+              <ReceiptBonusRow freeInQty={row.freeInQty} quantityColumn={7} columns={span} />
               {expanded ? (
                 <DocumentDetail
                   row={row}
@@ -455,7 +458,7 @@ function StockDocumentsTable(props: {
 
 /** What a document moved: «7» in, «−1» out, «+2 / −2» both ways (a transfer). */
 function movedQty(row: StockDocumentRow): string {
-  const inQty = quantity(row.inQty);
+  const inQty = quantity(regularQty(row.inQty, row.freeInQty));
   const outQty = quantity(row.outQty);
   if (inQty && outQty) return `+${inQty} / ${MINUS}${outQty}`;
   return inQty || (outQty ? `${MINUS}${outQty}` : '');
@@ -498,27 +501,32 @@ function DocumentDetail(props: {
       {lines.data.map((line) => {
         const unit =
           props.values && line.unitCost !== null && !isZero(line.unitCost)
-            ? t('reports.books.table.unitShort', {
-                cost: amount(line.unitCost, props.precision),
-              })
+            ? t(
+                isZero(line.freeInQty)
+                  ? 'reports.books.table.unitShort'
+                  : 'reports.books.table.unitWithBonus',
+                {
+                  cost: amount(line.unitCost, props.precision),
+                },
+              )
             : null;
         const parts = detailParts(line.sku, [line.name, unit]);
         return (
-          <DetailRow
-            key={`${line.productId}:${line.warehouseId}`}
-            href={href}
-            peek={peek}
-            label={detailText(line.sku, parts)}
-          >
-            <DetailLabel number={line.sku} parts={parts} colSpan={3} />
-            <TextCell text={line.warehouseName} colSpan={3} className={GROUP_END} />
-            <TableCell className={NUM}>{quantity(line.qty)}</TableCell>
-            {props.values ? (
-              <TableCell className={NUM}>{amount(line.value, props.precision)}</TableCell>
-            ) : null}
-            <TableCell />
-            <TableCell />
-          </DetailRow>
+          <Fragment key={`${line.productId}:${line.warehouseId}`}>
+            <DetailRow href={href} peek={peek} label={detailText(line.sku, parts)}>
+              <DetailLabel number={line.sku} parts={parts} colSpan={3} />
+              <TextCell text={line.warehouseName} colSpan={3} className={GROUP_END} />
+              <TableCell className={NUM}>
+                {quantity(regularQty(line.qty, line.freeInQty))}
+              </TableCell>
+              {props.values ? (
+                <TableCell className={NUM}>{amount(line.value, props.precision)}</TableCell>
+              ) : null}
+              <TableCell />
+              <TableCell />
+            </DetailRow>
+            <ReceiptBonusRow freeInQty={line.freeInQty} quantityColumn={7} columns={props.span} />
+          </Fragment>
         );
       })}
     </>

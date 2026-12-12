@@ -337,6 +337,18 @@ describe('receipt discounts and supplier products', () => {
       netTotal: '30690.00',
     });
     expect(after.discounts).toHaveLength(1);
+    // Two valuations for each line must not double either the full receipt or its free share.
+    const report = await http()
+      .get('/api/v1/reports/stock-documents/lines')
+      .query({ docType: 'GR', docId: receipt.id })
+      .set(bearer(admin))
+      .expect(200);
+    expect(report.body).toMatchObject({
+      data: expect.arrayContaining([
+        expect.objectContaining({ productId: juice.id, qty: '12', freeInQty: '2' }),
+        expect.objectContaining({ productId: water.id, qty: '24', freeInQty: '0' }),
+      ]),
+    });
   });
 
   it('flags a discount larger than its lines on the draft and refuses it at the price check', async () => {
@@ -461,6 +473,20 @@ describe('receipt discounts and supplier products', () => {
     const [wasFree, wasPriced, unpriced] = receipt.lines.map((row) => row.id);
     // The note's amount is what the costing below makes payable (ADR-0115).
     expect((await post(receipt.id, 200, '370')).body).toMatchObject({ costingStatus: 'PENDING' });
+    const checkReport = async (freeJuice: string, freeTea: string) => {
+      const report = await http()
+        .get('/api/v1/reports/stock-documents/lines')
+        .query({ docType: 'GR', docId: receipt.id })
+        .set(bearer(admin))
+        .expect(200);
+      expect(report.body).toMatchObject({
+        data: expect.arrayContaining([
+          expect.objectContaining({ productId: juice.id, qty: '2', freeInQty: freeJuice }),
+          expect.objectContaining({ productId: tea.id, qty: '1', freeInQty: freeTea }),
+        ]),
+      });
+    };
+    await checkReport('1', '0');
     const costs = (discounts: Record<string, unknown>[]) =>
       http()
         .put(`/api/v1/receipts/${receipt.id}/costs`)
@@ -490,6 +516,7 @@ describe('receipt discounts and supplier products', () => {
       total: '400.00',
       discounts: [expect.objectContaining({ lineIds: [wasFree], total: '30.00' })],
     });
+    await checkReport('0', '1');
   });
 
   it('drops a deleted line from its discounts', async () => {

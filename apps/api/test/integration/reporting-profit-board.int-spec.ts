@@ -83,6 +83,7 @@ describe('profit board', () => {
   let topCategory: number;
   let teaCategory: number;
   let supplierId: number;
+  let bonusReceiptId: number;
   let shopId: number;
   let storeBranch: number;
   let now: InvoiceJson;
@@ -184,6 +185,7 @@ describe('profit board', () => {
         })
         .expect(201)
     ).body as { id: number };
+    bonusReceiptId = receipt.id;
     await http()
       .put(`/api/v1/receipts/${receipt.id}/discounts`)
       .set(bearer(admin))
@@ -233,6 +235,45 @@ describe('profit board', () => {
     await migrator.end();
     await appSql.end();
     await app.close();
+  });
+
+  it('shows the free share of the receipt once, without exposing costs or changing stock', async () => {
+    const query = { from: today, to: today, productId: milk.id, warehouseIds: [flow.wh.id] };
+    const doc = { docType: 'GR', docId: bonusReceiptId };
+    const incoming = { inQty: '12', freeInQty: '2' };
+    // An initial adjustment of 100 is ordinary stock. Only two of the 12 received were free.
+    for (const by of ['product', 'warehouse']) {
+      const balance = await get(viewer, '/stock-balance', { ...query, by }).expect(200);
+      expect(balance.body).toMatchObject({
+        rows: [{ productId: milk.id, inQty: '112', freeInQty: '2', inValue: null }],
+      });
+    }
+    const lines = await get(viewer, '/stock-balance/lines', query).expect(200);
+    expect(lines.body).toMatchObject({
+      rows: expect.arrayContaining([
+        expect.objectContaining({ docType: 'ADJ', freeInQty: '0' }),
+        expect.objectContaining({ ...doc, ...incoming, balanceQty: '112', value: null }),
+      ]),
+    });
+    const documents = await get(viewer, '/stock-documents', { ...query, docTypes: ['GR'] }).expect(
+      200,
+    );
+    expect(documents.body).toMatchObject({ rows: [{ ...doc, ...incoming, inValue: null }] });
+    const products = await get(viewer, '/stock-documents/lines', doc).expect(200);
+    expect(products.body).toMatchObject({
+      data: [{ productId: milk.id, qty: '12', freeInQty: '2', unitCost: null, value: null }],
+    });
+    const movements = await http()
+      .get('/api/v1/stock/movements')
+      .query({ productId: milk.id, docType: 'GR' })
+      .set(bearer(viewer))
+      .expect(200);
+    expect(movements.body).toMatchObject({
+      data: expect.arrayContaining([
+        expect.objectContaining({ ...doc, qtyBase: '10', freeGoods: false }),
+        expect.objectContaining({ ...doc, qtyBase: '2', freeGoods: true }),
+      ]),
+    });
   });
 
   it('opens only with reports.margins.view and refuses a period that is not one', async () => {

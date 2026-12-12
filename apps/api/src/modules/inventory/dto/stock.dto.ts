@@ -247,6 +247,7 @@ export class StockMovementDto {
   @ApiProperty({ type: StockProductDto }) product: StockProductDto;
   @ApiProperty({ type: Number, nullable: true }) lotId: number | null;
   @ApiProperty({ enum: Object.keys(MOVEMENT_TYPES) }) movementType: string;
+  @ApiProperty({ description: 'Incoming goods receipt line marked as free' }) freeGoods: boolean;
   @ApiProperty({ enum: STOCK_DOC_TYPES }) docType: string;
   @ApiProperty() docId: number;
   @ApiProperty({ type: String, nullable: true, example: 'GR-2026-000001' }) docNumber:

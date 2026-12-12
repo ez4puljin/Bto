@@ -409,6 +409,7 @@ export function toStockMovementDto(row: StockMovement, withCosts: boolean): Stoc
     product: toStockProductDto(row.product),
     lotId: row.lotId,
     movementType: row.movementType,
+    freeGoods: row.freeGoods,
     docType: row.docType,
     docId: row.docId,
     docNumber: row.docNumber,

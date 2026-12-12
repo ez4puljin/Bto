@@ -19,6 +19,7 @@ import { and, desc, eq, gte, inArray, isNull, lt, lte, type SQL, sql } from 'dri
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
+import { freeReceipt } from '../../../common/db/free-receipt';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid } from '../../../common/errors/app-error';
 import { databaseErrorOf } from '../../../common/errors/problem-details';
@@ -131,6 +132,7 @@ export interface LedgerMovement {
   qtyBase: Decimal;
   unitCost: Decimal;
   movementType: MovementType;
+  freeGoods: boolean;
   docType: StockDocType;
   docId: number;
   /** null for documents of later modules until they get their numbers here. */
@@ -1710,6 +1712,7 @@ export class StockPostingService implements OnModuleInit {
         qtyBase: stockLedger.qtyBase,
         unitCost: stockLedger.unitCost,
         movementType: stockLedger.movementType,
+        freeGoods: freeReceipt('stock_ledger'),
         docType: stockLedger.docType,
         docId: stockLedger.docId,
         docNumber: sql<string | null>`CASE "stock_ledger"."doc_type"

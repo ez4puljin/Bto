@@ -1,4 +1,5 @@
 import mn from '@tugeel/shared/i18n/mn.json';
+import { Decimal } from '@tugeel/shared/money';
 import {
   type ExcelColumn,
   type ExcelRow,
@@ -13,6 +14,18 @@ const NO_BOOLEANS = { yes: '', no: '' };
 const text = (name: string): ExcelColumn => ({ name, kind: 'text' });
 const number = (name: string): ExcelColumn => ({ name, kind: 'number' });
 const date = (name: string): ExcelColumn => ({ name, kind: 'date' });
+
+/** Only split the incoming quantity. Balances, costs and outgoing quantities belong to the main row. */
+function receiptRows(
+  row: { inQty: string; freeInQty: string },
+  main: (qty: string | null) => ExcelRow,
+  bonus: (qty: string) => ExcelRow,
+): ExcelRow[] {
+  const free = new Decimal(row.freeInQty);
+  if (free.isZero()) return [main(row.inQty)];
+  const paid = new Decimal(row.inQty).minus(free);
+  return [main(paid.isZero() ? null : paid.toFixed()), bonus(row.freeInQty)];
+}
 
 /** «Бараа материалын үлдэгдлийн тайлан» as an Excel sheet (values only with the cost right). */
 export function stockBalanceWorkbook(report: StockBalanceReport): Promise<Buffer> {
@@ -33,21 +46,35 @@ export function stockBalanceWorkbook(report: StockBalanceReport): Promise<Buffer
     number(L.closingQty),
     ...(values ? [number(L.closingValue)] : []),
   ];
-  const rows: ExcelRow[] = report.rows.map((row) => [
-    ...(byWarehouse ? [row.warehouseName] : []),
-    row.sku,
-    row.name,
-    row.unit,
-    row.categoryName,
-    row.openingQty,
-    ...(values ? [row.openingValue] : []),
-    row.inQty,
-    ...(values ? [row.inValue] : []),
-    row.outQty,
-    ...(values ? [row.outValue] : []),
-    row.closingQty,
-    ...(values ? [row.closingValue] : []),
-  ]);
+  const rows = report.rows.flatMap((row) => {
+    const product = [...(byWarehouse ? [row.warehouseName] : []), row.sku];
+    return receiptRows(
+      row,
+      (qty) => [
+        ...product,
+        row.name,
+        row.unit,
+        row.categoryName,
+        row.openingQty,
+        ...(values ? [row.openingValue] : []),
+        qty,
+        ...(values ? [row.inValue] : []),
+        row.outQty,
+        ...(values ? [row.outValue] : []),
+        row.closingQty,
+        ...(values ? [row.closingValue] : []),
+      ],
+      (qty) => [
+        ...product,
+        L.freeInQty,
+        row.unit,
+        row.categoryName,
+        null,
+        ...(values ? [null] : []),
+        qty,
+      ],
+    );
+  });
   return tableWorkbook(
     `${mn.reports.books.titles.stockBalance} ${report.from} – ${report.to}`,
     NO_BOOLEANS,
@@ -112,26 +139,33 @@ export function stockDocumentsWorkbook(report: StockDocumentsReport): Promise<Bu
     number(L.total),
     number(L.net),
   ];
-  const rows: ExcelRow[] = report.rows.map((row) => [
-    row.number,
-    row.date,
-    types[row.docType],
-    [
-      row.sourceWarehouse && row.destWarehouse
-        ? `${row.sourceWarehouse} → ${row.destWarehouse}`
-        : null,
-      row.note,
-    ]
-      .filter(Boolean)
-      .join(' · ') || null,
-    row.authorName,
-    row.partyName,
-    row.inQty,
-    row.outQty,
-    ...(values ? [row.inValue, row.outValue] : []),
-    row.total,
-    row.net,
-  ]);
+  const rows = report.rows.flatMap((row) => {
+    const document = [row.number, row.date, types[row.docType]];
+    const description =
+      [
+        row.sourceWarehouse && row.destWarehouse
+          ? `${row.sourceWarehouse} → ${row.destWarehouse}`
+          : null,
+        row.note,
+      ]
+        .filter(Boolean)
+        .join(' · ') || null;
+    return receiptRows(
+      row,
+      (qty) => [
+        ...document,
+        description,
+        row.authorName,
+        row.partyName,
+        qty,
+        row.outQty,
+        ...(values ? [row.inValue, row.outValue] : []),
+        row.total,
+        row.net,
+      ],
+      (qty) => [...document, L.freeInQty, row.authorName, row.partyName, qty],
+    );
+  });
   return tableWorkbook(
     `${mn.reports.books.titles.stockDocuments} ${report.from} – ${report.to}`,
     NO_BOOLEANS,

@@ -29,7 +29,9 @@ import { categoryPaths } from '@/features/catalog/category-tree';
 import { useCategories } from '@/features/catalog/api';
 import { DateRangeFilter } from '@/features/finance/date-range-filter';
 import { useStockBalanceLines } from '@/features/reports/books/book-api';
+import { quantity, regularQty } from '@/features/reports/books/book-format';
 import { stockDocHref } from '@/features/reports/books/book-links';
+import { ReceiptBonusRow } from '@/features/reports/books/receipt-bonus-row';
 import { useSegments } from '@/features/segments/api';
 import { formatUbDateTime } from '@/lib/dayjs';
 import { formatMnt, formatQty } from '@/lib/money';
@@ -753,30 +755,36 @@ function ProductReportDialog(props: {
                   defaultValue: line.docType,
                 })} ${line.docNumber ?? ''}`.trim();
                 return (
-                  <TableRow key={`${line.docType}:${line.docId}:${index}`}>
-                    <TableCell className="font-mono">{line.date}</TableCell>
-                    <TableCell>
-                      {href ? (
-                        <Link to={href} className="font-medium underline-offset-4 hover:underline">
-                          {label}
-                        </Link>
-                      ) : (
-                        label
-                      )}
-                      {props.warehouseId === undefined ? (
-                        <span className="ml-2 text-[0.75rem] text-muted-foreground">
-                          {line.warehouseName}
-                        </span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className={NUM}>
-                      {isZero(line.inQty) ? '' : formatQty(line.inQty)}
-                    </TableCell>
-                    <TableCell className={NUM}>
-                      {isZero(line.outQty) ? '' : formatQty(line.outQty)}
-                    </TableCell>
-                    <TableCell className={NUM}>{formatQty(line.balanceQty)}</TableCell>
-                  </TableRow>
+                  <Fragment key={`${line.docType}:${line.docId}:${index}`}>
+                    <TableRow>
+                      <TableCell className="font-mono">{line.date}</TableCell>
+                      <TableCell>
+                        {href ? (
+                          <Link
+                            to={href}
+                            className="font-medium underline-offset-4 hover:underline"
+                          >
+                            {label}
+                          </Link>
+                        ) : (
+                          label
+                        )}
+                        {props.warehouseId === undefined ? (
+                          <span className="ml-2 text-[0.75rem] text-muted-foreground">
+                            {line.warehouseName}
+                          </span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className={NUM}>
+                        {quantity(regularQty(line.inQty, line.freeInQty))}
+                      </TableCell>
+                      <TableCell className={NUM}>
+                        {isZero(line.outQty) ? '' : formatQty(line.outQty)}
+                      </TableCell>
+                      <TableCell className={NUM}>{formatQty(line.balanceQty)}</TableCell>
+                    </TableRow>
+                    <ReceiptBonusRow freeInQty={line.freeInQty} quantityColumn={3} columns={5} />
+                  </Fragment>
                 );
               })}
               <TableRow className="bg-muted/40 font-medium hover:bg-muted/40">

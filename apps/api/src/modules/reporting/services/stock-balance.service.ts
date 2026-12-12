@@ -3,6 +3,7 @@ import { Decimal } from '@tugeel/shared/money';
 import { type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
+import { freeReceipt } from '../../../common/db/free-receipt';
 import type { AuthContext } from '../../identity';
 import { docNumberSql, idsIn, inCategory, warehouseMovement } from './book-sql';
 import { ReportContext } from './report-context';
@@ -39,6 +40,7 @@ export interface StockBalanceRow {
   openingQty: string;
   openingValue: string | null;
   inQty: string;
+  freeInQty: string;
   inValue: string | null;
   outQty: string;
   outValue: string | null;
@@ -72,6 +74,7 @@ export interface StockBalanceLine {
   /** The document's supplier, customer or recipient. */
   partyName: string | null;
   inQty: string;
+  freeInQty: string;
   outQty: string;
   value: string | null;
   /** The quantity after this movement, from the opening. */
@@ -111,7 +114,7 @@ export class StockBalanceService {
     ]);
     const rows = await rowsOf(
       this.db,
-      sql`WITH m AS (${movementsUpTo(range.to)}),
+      sql`WITH m AS (${movementsUpTo(range)}),
           g AS (
             SELECT m.product_id, ${byWarehouse ? sql`m.warehouse_id` : sql`NULL::bigint`} AS warehouse_id,
                    ${sums(range.from)}
@@ -159,6 +162,7 @@ export class StockBalanceService {
         openingQty: openQty.toFixed(),
         openingValue: value(openValue),
         inQty: dec(row.in_qty).toFixed(),
+        freeInQty: dec(row.free_in_qty).toFixed(),
         inValue: value(inValue),
         outQty: dec(row.out_qty).toFixed(),
         outValue: value(outValue),
@@ -203,6 +207,7 @@ export class StockBalanceService {
             SELECT l.effective_date AS day, l.doc_type, l.doc_id, l.warehouse_id, w.name AS warehouse_name,
                    ${docNumberSql(sql`l.doc_type`, sql`l.doc_id`)} AS doc_number,
                    sum(l.qty_base) FILTER (WHERE l.qty_base > 0) AS in_qty,
+                   sum(l.qty_base) FILTER (WHERE ${freeReceipt('l')}) AS free_in_qty,
                    sum(-l.qty_base) FILTER (WHERE l.qty_base < 0) AS out_qty,
                    sum(l.qty_base * l.unit_cost) AS value, min(l.id) AS first_id
               FROM public.stock_ledger l
@@ -234,6 +239,7 @@ export class StockBalanceService {
           warehouseName: textOrNull(row.warehouse_name) ?? '',
           partyName: textOrNull(row.party_name),
           inQty: inQty.toFixed(),
+          freeInQty: dec(row.free_in_qty).toFixed(),
           outQty: outQty.toFixed(),
           value: scope.margins ? money(dec(row.value).abs()) : null,
           balanceQty: balance.toFixed(),
@@ -247,14 +253,15 @@ export class StockBalanceService {
  * Every quantity and value change up to `to` (alias `m`: product, warehouse, day, qty, value): the
  * warehouse movements at their unit cost, and the re-costing of stock on hand (value only).
  */
-function movementsUpTo(to: string): SQL {
+function movementsUpTo({ from, to }: DateRange): SQL {
   return sql`
     SELECT l.product_id, l.warehouse_id, l.effective_date AS day, l.qty_base AS qty,
-           l.qty_base * l.unit_cost AS value
+           l.qty_base * l.unit_cost AS value,
+           CASE WHEN l.effective_date >= ${from}::date THEN ${freeReceipt('l')} ELSE false END AS free_goods
       FROM public.stock_ledger l
      WHERE ${warehouseMovement} AND l.effective_date <= ${to}::date
     UNION ALL
-    SELECT a.product_id, a.warehouse_id, a.effective_date, 0, a.value_delta
+    SELECT a.product_id, a.warehouse_id, a.effective_date, 0, a.value_delta, false
       FROM public.stock_valuation_adjustments a
      WHERE a.value_delta <> 0 AND a.effective_date <= ${to}::date`;
 }
@@ -265,6 +272,7 @@ function sums(from: string): SQL {
     coalesce(sum(m.qty) FILTER (WHERE m.day < ${from}::date), 0) AS open_qty,
     coalesce(sum(m.value) FILTER (WHERE m.day < ${from}::date), 0) AS open_value,
     coalesce(sum(m.qty) FILTER (WHERE m.day >= ${from}::date AND m.qty > 0), 0) AS in_qty,
+    coalesce(sum(m.qty) FILTER (WHERE m.free_goods), 0) AS free_in_qty,
     coalesce(sum(m.value) FILTER (WHERE m.day >= ${from}::date
       AND (m.qty > 0 OR (m.qty = 0 AND m.value > 0))), 0) AS in_value,
     coalesce(sum(-m.qty) FILTER (WHERE m.day >= ${from}::date AND m.qty < 0), 0) AS out_qty,
