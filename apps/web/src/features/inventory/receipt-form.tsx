@@ -799,7 +799,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
           lines={arrived}
           discounts={changeable ? costs.discounts : discountsOf(detail)}
           editable={changeable}
-          tooLarge={detail.totals?.discountTooLarge}
+          tooLarge={changeable ? costs.discountTooLarge : detail.totals?.discountTooLarge}
           onChange={costs.changeDiscounts}
           pending={costs.pending}
           reference={{
@@ -859,10 +859,9 @@ function NoteAmountCheck(props: {
 }) {
   const { t } = useTranslation();
   const { detail, costs } = props;
-  const discount = new Decimal(detail.totals?.discountTotal ?? 0);
-  const payable = props.editable
-    ? costs.total.minus(discount)
-    : new Decimal(detail.totals?.netTotal ?? 0);
+  const payable = props.editable ? costs.payable : new Decimal(detail.totals?.netTotal ?? 0);
+  const gross = props.editable ? costs.total : new Decimal(detail.totals?.docTotal ?? 0);
+  const discount = gross.minus(payable);
   const typed = parseMoney(costs.noteAmount);
   const diff = typed === null ? null : payable.minus(typed);
   return (
@@ -880,6 +879,14 @@ function NoteAmountCheck(props: {
       <span className="pb-2 text-muted-foreground">
         {t('inventory.receipt.check.payable')}:{' '}
         <span className="font-mono">{formatMnt(payable.toString())}</span>
+        {discount.gt(0) ? (
+          <span className="ml-1">
+            {t('inventory.receipt.check.payableAfterDiscount', {
+              gross: formatMnt(gross.toString()),
+              discount: formatMnt(discount.toString()),
+            })}
+          </span>
+        ) : null}
       </span>
       {diff === null ? null : diff.abs().lte(1) ? (
         <Badge variant="success" className="mb-2">

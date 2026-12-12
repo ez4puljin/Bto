@@ -3408,6 +3408,7 @@
         "noteAmount": "Падааны дүн",
         "noteAmountFor": "Падааны нийт дүн (₮)",
         "payable": "Өглөг",
+        "payableAfterDiscount": "({{gross}} − хөнгөлөлт {{discount}})",
         "amountMatch": "Падааны дүнтэй таарч байна",
         "amountMismatch": "Падааны дүнгээс {{diff}}₮ зөрж байна",
         "confirm": "Үнэ батлах",
