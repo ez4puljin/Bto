@@ -163,6 +163,7 @@ export {
   salesStages,
 } from '../modules/sales/schema';
 export {
+  bankCashierAccounts,
   bankStatementLines,
   bankStatementSettings,
   bankStatements,

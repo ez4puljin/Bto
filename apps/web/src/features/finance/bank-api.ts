@@ -17,6 +17,7 @@ export type BankPostResult = Schemas['BankStatementPostResult'];
 export type BankUpload = Schemas['BankStatementUpload'];
 export type BankHistoryEntry = Schemas['BankHistoryEntry'];
 export type BankMonthTotal = Schemas['BankMonthTotal'];
+export type BankCashierAccount = Schemas['BankCashierAccount'];
 
 const ROOT = ['bank-statements'] as const;
 
@@ -103,6 +104,22 @@ export function useBankRules() {
     queryKey: [...ROOT, 'rules'],
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/finance/bank-statements/rules', { signal })),
+  });
+}
+
+/** ADR-0348: the cashiers' sender accounts set for a bank account. */
+export function useBankCashierAccounts(moneyAccountId: number | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...ROOT, 'cashier-accounts', moneyAccountId],
+    enabled: moneyAccountId !== null,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/finance/bank-statements/cashier-accounts', {
+          params: { query: { moneyAccountId: moneyAccountId ?? 0 } },
+          signal,
+        }),
+      ),
   });
 }
 
@@ -212,6 +229,15 @@ export function useBankMutations() {
       mutationFn: async (rules: BankRules) =>
         unwrap(await api.PUT('/api/v1/finance/bank-statements/rules', { body: rules })),
       onSuccess: changed,
+    }),
+    saveCashierAccounts: useMutation({
+      mutationFn: async (input: { moneyAccountId: number; rows: BankCashierAccount[] }) =>
+        unwrap(await api.PUT('/api/v1/finance/bank-statements/cashier-accounts', { body: input })),
+      onSuccess: () => {
+        void changed();
+        // The tills' hand-ins read the statement's transfers by these accounts.
+        void client.invalidateQueries({ queryKey: ['pos-handins'] });
+      },
     }),
     manifest: useMutation({
       mutationFn: async (date: string) =>

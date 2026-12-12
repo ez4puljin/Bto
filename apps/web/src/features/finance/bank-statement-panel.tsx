@@ -38,6 +38,7 @@ import { Input } from '@/components/ui/input';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useCustomerLookup } from '@/features/inventory/api';
 import { useSuppliers } from '@/features/partners/api';
+import { useCashiers } from '@/features/pos/api';
 import { useHandinTills } from '@/features/pos/handins-api';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatMnt } from '@/lib/money';
@@ -109,6 +110,12 @@ export function BankStatementPanel(props: { id: number; onClose: () => void }) {
         ? tills.data.map((till) => ({ id: till.tillId, label: `${till.code} ${till.name}` }))
         : null,
     [canSeeTills, tills.data],
+  );
+  // ADR-0348: the cashier a money-in line is the transfer of, by the sender account set for them.
+  const cashiers = useCashiers(canSeeTills);
+  const cashierNames = useMemo(
+    () => new Map((cashiers.data ?? []).map((row) => [row.userId, row.fullName])),
+    [cashiers.data],
   );
 
   const accountOptions = useMemo(() => {
@@ -346,6 +353,11 @@ export function BankStatementPanel(props: { id: number; onClose: () => void }) {
                 line={line}
                 accountOptions={accountOptions}
                 tillOptions={tillOptions}
+                cashierName={
+                  line.posCashierUserId === null
+                    ? null
+                    : (cashierNames.get(line.posCashierUserId) ?? `#${line.posCashierUserId}`)
+                }
                 manyDays={data ? data.statementDate !== data.dateTo : false}
                 editable={editable(line)}
                 canReverse={canPost}
@@ -520,6 +532,8 @@ function LineRow(props: {
   accountOptions: readonly { value: string; label: string; keys: readonly string[] }[];
   /** ADR-0310: the supermarket tills a transfer in can be marked with; null: not shown. */
   tillOptions: readonly { id: number; label: string }[] | null;
+  /** ADR-0348: the cashier whose transfer hand-in the line is (no till chosen); null: none. */
+  cashierName: string | null;
   /** A statement of one day shows only the time; the date is in its header. */
   manyDays: boolean;
   editable: boolean;
@@ -665,7 +679,12 @@ function LineRow(props: {
                 ))}
               </NativeSelect>
             ) : props.tillOptions ? (
-              <TillSelect line={line} options={props.tillOptions} onSave={props.onSave} />
+              <TillSelect
+                line={line}
+                options={props.tillOptions}
+                cashierName={props.cashierName}
+                onSave={props.onSave}
+              />
             ) : (
               <span className="text-xs text-muted-foreground">
                 {t('finance.bankStatements.receivableExport')}
@@ -692,7 +711,11 @@ function LineRow(props: {
               ? t(`finance.bankStatements.exportTypes.${line.exportType}`)
               : credit.gt(0)
                 ? (props.tillOptions?.find((till) => till.id === line.posTillId)?.label ??
-                  t('finance.bankStatements.receivableExport'))
+                  (props.cashierName
+                    ? t('finance.bankStatements.cashierAccounts.lineCashier', {
+                        name: props.cashierName,
+                      })
+                    : t('finance.bankStatements.receivableExport')))
                 : null}
           </TableCell>
         </>
@@ -1026,6 +1049,7 @@ function LinkAccount(props: { id: number; number: string; disabled: boolean }) {
 function TillSelect(props: {
   line: BankLine;
   options: readonly { id: number; label: string }[];
+  cashierName: string | null;
   onSave: (patch: BankLinePatch) => void;
 }) {
   const { t } = useTranslation();
@@ -1035,13 +1059,21 @@ function TillSelect(props: {
         lineNo: props.line.lineNo,
         field: t('finance.bankStatements.till'),
       })}
-      className={cn(COMPACT, 'pl-2.5', props.line.posTillId === null && 'text-muted-foreground')}
+      className={cn(
+        COMPACT,
+        'pl-2.5',
+        props.line.posTillId === null && !props.cashierName && 'text-muted-foreground',
+      )}
       value={props.line.posTillId ?? ''}
       onChange={(event) =>
         props.onSave({ posTillId: Number.parseInt(event.target.value, 10) || null })
       }
     >
-      <option value="">{t('finance.bankStatements.noTill')}</option>
+      <option value="">
+        {props.cashierName
+          ? t('finance.bankStatements.cashierAccounts.lineCashier', { name: props.cashierName })
+          : t('finance.bankStatements.noTill')}
+      </option>
       {props.options.map((till) => (
         <option key={till.id} value={till.id}>
           {till.label}

@@ -102,6 +102,13 @@ export class HandinTillCountDto {
   @ApiProperty({ type: [HandinNoteCountDto] }) counts: HandinNoteCountDto[];
 }
 
+/** ADR-0348: a cashier's transfers the statement shows from their sender accounts. */
+@ApiSchema({ name: 'PosHandinStatementTransfer' })
+export class HandinStatementTransferDto {
+  @ApiProperty({ example: '2291215.00' }) amount: string;
+  @ApiProperty() lineCount: number;
+}
+
 @ApiSchema({ name: 'PosHandinCashierCash' })
 export class HandinCashierCashDto {
   @ApiProperty() cashierUserId: number;
@@ -112,6 +119,8 @@ export class HandinCashierCashDto {
   sold: HandinAmountsDto;
   @ApiProperty({ type: HandinMaybeAmountsDto }) handedIn: HandinMaybeAmountsDto;
   @ApiProperty({ type: HandinTypedAmountsDto }) typed: HandinTypedAmountsDto;
+  @ApiProperty({ type: HandinStatementTransferDto, nullable: true })
+  statementTransfer: HandinStatementTransferDto | null;
   @ApiProperty({ type: String, nullable: true }) typedBy: string | null;
   @ApiProperty({ type: String, nullable: true }) typedAt: string | null;
   @ApiProperty({ description: 'a shift of theirs on the till that day (its cash is the count)' })

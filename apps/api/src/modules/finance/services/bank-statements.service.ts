@@ -11,11 +11,13 @@ import {
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { tillOfTransferText } from '@tugeel/shared/pos';
+import { addDays, businessDate } from '@tugeel/shared/time';
 import {
   and,
   asc,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -39,7 +41,13 @@ import {
   UserNamesService,
 } from '../../identity';
 import { CustomersService, SuppliersService } from '../../partners';
-import { bankStatementLines, bankStatements, bankStatementSettings, invoices } from '../schema';
+import {
+  bankCashierAccounts,
+  bankStatementLines,
+  bankStatements,
+  bankStatementSettings,
+  invoices,
+} from '../schema';
 import { dateInDescription, kindOfLine, parseBankStatement } from './bank-statement-parser';
 import { type GlAccount, GlAccountsService } from './gl-accounts.service';
 import { JournalService } from './journal.service';
@@ -119,6 +127,11 @@ export interface BankLineView {
   exportType: BankExportType | null;
   /** ADR-0310: the supermarket till this line is a transfer of; a mark the books do not take. */
   posTillId: number | null;
+  /**
+   * ADR-0348: the cashier whose transfer hand-in this money-in line is, by its counterpart account
+   * set for the statement's bank account; null when the line carries a till (the till wins).
+   */
+  posCashierUserId: number | null;
   paymentId: number | null;
   journalEntryId: number | null;
   postedAt: Date | null;
@@ -157,6 +170,20 @@ export interface TillTransferDay {
   day: string;
   amount: Decimal;
   lineCount: number;
+}
+
+/** ADR-0348: a cashier's transfer hand-ins of a day, from the lines of their sender accounts. */
+export interface CashierTransferDay {
+  cashierUserId: number;
+  day: string;
+  amount: Decimal;
+  lineCount: number;
+}
+
+/** ADR-0348: a cashier and the account they send their till takings from, for a bank account. */
+export interface BankCashierAccount {
+  cashierUserId: number;
+  senderAccount: string;
 }
 
 /** One change of a day's lines, newest first (ADR-0252): who, when, which line, what moved. */
@@ -392,6 +419,133 @@ export class BankStatementsService {
     return found ? { id: found.id, statementDate: found.statementDate } : null;
   }
 
+  /**
+   * ADR-0348 (owner 2026-12-12): each cashier's transfer hand-ins by day, from the money-in lines of
+   * a bank account whose counterpart is an account set for that cashier there. A line marked with a
+   * till stays the till's. The day is the cashier's working day: a transfer sent before 06:00
+   * Ulaanbaatar time is the day before's (the night's takings sent after midnight).
+   */
+  async cashierTransfers(input: { from: string; to: string }): Promise<CashierTransferDay[]> {
+    const mappings = await this.db.select().from(bankCashierAccounts);
+    if (mappings.length === 0) return [];
+    const books = await this.books();
+    const senders = await this.sendersOf([...new Set(mappings.map((row) => row.moneyAccountId))]);
+    const rows = await this.db
+      .select({ line: bankStatementLines, statement: bankStatements })
+      .from(bankStatementLines)
+      .innerJoin(bankStatements, eq(bankStatements.id, bankStatementLines.statementId))
+      .where(
+        and(
+          isNull(bankStatementLines.posTillId),
+          eq(bankStatementLines.kind, 'NORMAL'),
+          gt(bankStatementLines.credit, new Decimal(0)),
+          gte(bankStatementLines.businessDate, input.from),
+          lte(bankStatementLines.businessDate, addDays(input.to, 1)),
+        ),
+      );
+    const byKey = new Map<string, CashierTransferDay>();
+    for (const { line, statement } of rows) {
+      const account = moneyAccountOf(statement, books);
+      if (!account) continue;
+      const cashierUserId = cashierOfLine(line, senders.get(account.id));
+      if (cashierUserId === null) continue;
+      const day = cashierDay(line.txnAt);
+      if (day < input.from || day > input.to) continue;
+      const key = `${cashierUserId}|${day}`;
+      const found = byKey.get(key) ?? { cashierUserId, day, amount: new Decimal(0), lineCount: 0 };
+      found.amount = found.amount.plus(line.credit).minus(line.debit);
+      found.lineCount += 1;
+      byKey.set(key, found);
+    }
+    return [...byKey.values()];
+  }
+
+  /** ADR-0348: the cashiers' sender accounts set for a bank account. */
+  async cashierAccounts(moneyAccountId: number): Promise<BankCashierAccount[]> {
+    const rows = await this.db
+      .select()
+      .from(bankCashierAccounts)
+      .where(eq(bankCashierAccounts.moneyAccountId, moneyAccountId))
+      .orderBy(asc(bankCashierAccounts.id));
+    return rows.map((row) => ({
+      cashierUserId: row.cashierUserId,
+      senderAccount: row.senderAccount,
+    }));
+  }
+
+  /**
+   * ADR-0348: the cashiers' sender accounts of a bank account, saved whole: an account number
+   * belongs to one cashier; a cashier may send from several.
+   */
+  async saveCashierAccounts(
+    ctx: AuthContext,
+    moneyAccountId: number,
+    input: readonly BankCashierAccount[],
+  ): Promise<BankCashierAccount[]> {
+    const books = await this.books();
+    const account = books.money.find((row) => row.id === moneyAccountId);
+    if (!account || account.kind !== 'BANK') {
+      throw invalid('moneyAccountId', 'bank', 'a bank account');
+    }
+    const rows: BankCashierAccount[] = [];
+    const seen = new Set<string>();
+    for (const row of input) {
+      const senderAccount = row.senderAccount.replace(/\D/g, '');
+      if (!/^[0-9]{6,30}$/.test(senderAccount)) {
+        throw invalid('senderAccount', 'account', 'an account number of 6 to 30 digits');
+      }
+      if (seen.has(senderAccount)) {
+        throw invalid('senderAccount', 'unique', 'each account number once');
+      }
+      seen.add(senderAccount);
+      rows.push({ cashierUserId: row.cashierUserId, senderAccount });
+    }
+    await inTransaction(this.db, async (tx) => {
+      const before = await tx
+        .select()
+        .from(bankCashierAccounts)
+        .where(eq(bankCashierAccounts.moneyAccountId, moneyAccountId))
+        .for('update');
+      await tx
+        .delete(bankCashierAccounts)
+        .where(eq(bankCashierAccounts.moneyAccountId, moneyAccountId));
+      if (rows.length > 0) {
+        await tx
+          .insert(bankCashierAccounts)
+          .values(rows.map((row) => ({ ...row, moneyAccountId, createdBy: ctx.userId })));
+      }
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'bank_cashier_accounts',
+        entityId: moneyAccountId,
+        before: {
+          rows: before.map((row) => ({
+            cashierUserId: row.cashierUserId,
+            senderAccount: row.senderAccount,
+          })),
+        },
+        after: { rows },
+      });
+    });
+    return this.cashierAccounts(moneyAccountId);
+  }
+
+  /** ADR-0348: by bank account, each sender account number's cashier. */
+  private async sendersOf(moneyAccountIds: readonly number[]): Promise<Map<number, Senders>> {
+    const out = new Map<number, Map<string, number>>();
+    if (moneyAccountIds.length === 0) return out;
+    const rows = await this.db
+      .select()
+      .from(bankCashierAccounts)
+      .where(inArray(bankCashierAccounts.moneyAccountId, [...moneyAccountIds]));
+    for (const row of rows) {
+      const map = out.get(row.moneyAccountId) ?? new Map<string, number>();
+      map.set(row.senderAccount, row.cashierUserId);
+      out.set(row.moneyAccountId, map);
+    }
+    return out;
+  }
+
   async byDate(date: string): Promise<BankStatementSummary[]> {
     const rows = await this.db
       .select()
@@ -422,9 +576,11 @@ export class BankStatementsService {
     const statement = await this.statement(id, this.db);
     const books = await this.books();
     const lines = await this.linesOf(id, this.db);
+    const account = moneyAccountOf(statement, books);
+    const senders = account ? await this.sendersOf([account.id]) : new Map<number, Senders>();
     return {
       ...summaryOf(statement, lines, books),
-      lines: await this.views(lines, books),
+      lines: await this.views(lines, books, account ? senders.get(account.id) : undefined),
     };
   }
 
@@ -667,7 +823,10 @@ export class BankStatementsService {
       });
       return row;
     });
-    const [view] = await this.views([saved], books);
+    const statement = await this.statement(statementId, this.db);
+    const account = moneyAccountOf(statement, books);
+    const senders = account ? await this.sendersOf([account.id]) : new Map<number, Senders>();
+    const [view] = await this.views([saved], books, account ? senders.get(account.id) : undefined);
     if (!view) throw new Error('the line was not read back');
     return view;
   }
@@ -1627,7 +1786,11 @@ export class BankStatementsService {
     };
   }
 
-  private async views(lines: readonly LineRow[], books: Books): Promise<BankLineView[]> {
+  private async views(
+    lines: readonly LineRow[],
+    books: Books,
+    senders: ReadonlyMap<string, number> = new Map(),
+  ): Promise<BankLineView[]> {
     const customerIds = [...new Set(lines.flatMap((l) => (l.customerId ? [l.customerId] : [])))];
     const supplierIds = [...new Set(lines.flatMap((l) => (l.supplierId ? [l.supplierId] : [])))];
     const [customers, suppliers] = await Promise.all([
@@ -1663,6 +1826,7 @@ export class BankStatementsService {
         action: line.action,
         exportType: line.exportType,
         posTillId: line.posTillId,
+        posCashierUserId: cashierOfLine(line, senders),
         paymentId: line.paymentId,
         journalEntryId: line.journalEntryId,
         postedAt: line.postedAt,
@@ -1878,4 +2042,30 @@ async function readAll(body: Readable): Promise<Buffer> {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
   }
   return Buffer.concat(chunks);
+}
+
+/** ADR-0348: a bank account's sender account numbers (digits only) and their cashiers. */
+type Senders = ReadonlyMap<string, number>;
+
+/**
+ * ADR-0348: the cashier a line is the transfer hand-in of: a money-in line with no till whose
+ * counterpart, digits only, is a sender account set for the statement's bank account (or ends with
+ * it, the bank writing the account with a prefix such as an IBAN's).
+ */
+function cashierOfLine(line: LineRow, senders: Senders | undefined): number | null {
+  if (!senders || senders.size === 0) return null;
+  if (line.posTillId !== null || line.kind !== 'NORMAL' || !line.credit.gt(0)) return null;
+  const digits = line.bankCounterpart.replace(/\D/g, '');
+  if (digits.length < 6) return null;
+  const exact = senders.get(digits);
+  if (exact !== undefined) return exact;
+  for (const [account, cashierUserId] of senders) {
+    if (digits.endsWith(account)) return cashierUserId;
+  }
+  return null;
+}
+
+/** ADR-0348: the cashier's working day of a transfer: before 06:00 Ulaanbaatar time, the day before. */
+export function cashierDay(at: Date): string {
+  return businessDate(new Date(at.getTime() - 6 * 60 * 60 * 1000));
 }
