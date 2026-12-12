@@ -8,6 +8,7 @@
     "apps/api/src/modules/finance/schema.ts",
     "apps/api/src/modules/finance/services/credit-notes.service.ts",
     "apps/api/src/modules/finance/services/customer-returns.service.ts",
+    "apps/api/src/modules/sales/services/sales-order-query.service.ts",
     "apps/api/test/integration/finance-customer-returns.int-spec.ts",
     "apps/web/src/features/finance/customer-returns-api.ts",
     "apps/web/src/features/finance/customer-returns-page.tsx",
