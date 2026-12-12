@@ -10,6 +10,10 @@ const CREDIT_KEYS = {
   LIMIT: 'errors.CREDIT_BLOCKED_LIMIT',
 } as const;
 const money = (value: unknown) => (typeof value === 'string' ? formatMnt(value) : '');
+/** Amounts a refusal names, shown as on the rest of the screen (250,003,900, not 250003900.00). */
+const MONEY_PARAMS: Partial<Record<string, readonly string[]>> = {
+  RECEIPT_NOTE_AMOUNT_MISMATCH: ['note', 'payable'],
+};
 
 /**
  * The Mongolian message for an API error code (ADR-0011: `errors.<CODE>`). The credit refusal
@@ -28,7 +32,8 @@ export function ProblemAlert({
 }) {
   const { t, i18n } = useTranslation();
   if (!problem) return null;
-  const params = problem.params ?? {};
+  const params: Record<string, unknown> = { ...(problem.params ?? {}) };
+  for (const name of MONEY_PARAMS[problem.code] ?? []) params[name] = money(params[name]);
   // Field texts are looked up by a path built at run time, outside the typed keys.
   const plain = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const fields = (problem.errors ?? []).map((error) => {
