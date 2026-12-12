@@ -88,6 +88,7 @@ export class LedgerReportsController {
         entryDescription: row.entryDescription,
         lineDescription: row.lineDescription,
         memo: row.documentAttributes[VOUCHER_MEMO]?.trim() || null,
+        orderNumber: (row.sourceDocId && lines.orderNumbers.get(row.sourceDocId)) || null,
         system: row.system,
         sourceDocType: row.sourceDocType,
         sourceDocId: row.sourceDocId,

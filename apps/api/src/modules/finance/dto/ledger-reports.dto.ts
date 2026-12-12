@@ -181,6 +181,12 @@ export class LedgerLineDto {
     description: "The voucher's own text (гүйлгээний утга) when the entry is a voucher's",
   })
   memo: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "The sales order's number (the board's card) when the line is a sales invoice's",
+  })
+  orderNumber: string | null;
   @ApiProperty({ example: 'BTO' }) system: string;
   @ApiProperty({ type: String, nullable: true }) sourceDocType: string | null;
   @ApiProperty({ type: String, nullable: true }) sourceDocId: string | null;

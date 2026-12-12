@@ -1,6 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
+import { inArray } from 'drizzle-orm';
+import { DB } from '../../../common/db/db.tokens';
+import type { Db } from '../../../common/db/db.types';
 import {
   type ExcelColumn,
   type ExcelRow,
@@ -17,6 +20,7 @@ import {
 import { FinPartiesBridge } from '../../fin-bridge';
 import type { AuthContext } from '../../identity';
 import { CustomersService, SuppliersService } from '../../partners';
+import { invoices } from '../schema';
 import { FinBooks } from './fin-books';
 
 /** The two ledger reports (ADR-0133): receivables and payables by party, and cash and bank. */
@@ -73,6 +77,12 @@ export interface LedgerReport {
 export interface LedgerLines extends FinLedgerLines {
   /** Bto's parties of the lines, by the core's party id. */
   parties: Map<string, LedgerParty>;
+  /**
+   * The sales order (the board's card) behind each sales invoice's line, by the line's source
+   * document id: from the document's `orderNumber` attribute, or the invoice for one posted before
+   * the attribute was written (2026-12-12, owner).
+   */
+  orderNumbers: Map<string, string>;
 }
 
 /**
@@ -84,6 +94,7 @@ export interface LedgerLines extends FinLedgerLines {
 @Injectable()
 export class LedgerReportsService {
   constructor(
+    @Inject(DB) private readonly db: Db,
     private readonly books: FinBooks,
     private readonly reports: FinReports,
     private readonly parties: FinPartiesBridge,
@@ -157,7 +168,13 @@ export class LedgerReportsService {
   ): Promise<LedgerLines> {
     const filter = await this.filterOf(query);
     if (filter === null)
-      return { opening: new Decimal(0), rows: [], truncated: false, parties: new Map() };
+      return {
+        opening: new Decimal(0),
+        rows: [],
+        truncated: false,
+        parties: new Map(),
+        orderNumbers: new Map(),
+      };
     // A merged partner row (ADR-0306) opens the lines of both of its cards.
     const pair =
       query.partyId === undefined || query.partyId === 'none'
@@ -171,7 +188,36 @@ export class LedgerReportsService {
         : { partyId: query.partyId === 'none' ? null : query.partyId }),
     });
     const parties = await this.partiesOf(found.rows.flatMap((row) => (row.partyId ? [row] : [])));
-    return { ...found, parties };
+    const orderNumbers = await this.orderNumbersOf(found.rows);
+    return { ...found, parties, orderNumbers };
+  }
+
+  /** The order numbers of the sales invoices among these lines, by the line's source document id. */
+  private async orderNumbersOf(rows: FinLedgerLines['rows']): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const missing = new Map<number, string>();
+    for (const row of rows) {
+      if (row.system === 'FIN' || row.sourceDocType !== 'SALES_INVOICE' || !row.sourceDocId) {
+        continue;
+      }
+      const attribute = row.documentAttributes.orderNumber?.trim();
+      if (attribute) {
+        out.set(row.sourceDocId, attribute);
+        continue;
+      }
+      const match = /^(\d+)(?::\d+)?$/.exec(row.sourceDocId);
+      if (match?.[1]) missing.set(Number.parseInt(match[1], 10), row.sourceDocId);
+    }
+    if (missing.size === 0) return out;
+    const found = await this.db
+      .select({ id: invoices.id, orderNumber: invoices.orderNumber })
+      .from(invoices)
+      .where(inArray(invoices.id, [...missing.keys()]));
+    for (const invoice of found) {
+      const sourceDocId = missing.get(invoice.id);
+      if (sourceDocId && invoice.orderNumber) out.set(sourceDocId, invoice.orderNumber);
+    }
+    return out;
   }
 
   /** The report as an Excel sheet: one row per account × party, the totals last. */

@@ -27416,6 +27416,8 @@ export interface components {
             lineDescription: string | null;
             /** @description The voucher's own text (гүйлгээний утга) when the entry is a voucher's */
             memo: string | null;
+            /** @description The sales order's number (the board's card) when the line is a sales invoice's */
+            orderNumber: string | null;
             /** @example BTO */
             system: string;
             sourceDocType: string | null;
