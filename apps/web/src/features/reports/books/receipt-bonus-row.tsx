@@ -11,7 +11,7 @@ export function ReceiptBonusRow(props: {
   const { t } = useTranslation();
   if (isZero(props.freeInQty)) return null;
   return (
-    <TableRow className="bg-primary/5 text-xs font-medium text-primary print:break-before-avoid print:text-foreground">
+    <TableRow className="text-xs font-medium text-muted-foreground hover:bg-transparent print:break-before-avoid print:text-foreground">
       <TableCell colSpan={props.quantityColumn - 1} className="h-auto text-right">
         {t('reports.books.columns.freeInQty')}
       </TableCell>

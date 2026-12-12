@@ -431,7 +431,6 @@ function StockDocumentsTable(props: {
                 <TableCell className={NUM}>{row.total === null ? '' : money(row.total)}</TableCell>
                 <TableCell className={NUM}>{row.net === null ? '' : money(row.net)}</TableCell>
               </DrillRow>
-              <ReceiptBonusRow freeInQty={row.freeInQty} quantityColumn={7} columns={span} />
               {expanded ? (
                 <DocumentDetail
                   row={row}
@@ -440,7 +439,9 @@ function StockDocumentsTable(props: {
                   precision={props.precision}
                   span={span}
                 />
-              ) : null}
+              ) : (
+                <ReceiptBonusRow freeInQty={row.freeInQty} quantityColumn={7} columns={span} />
+              )}
             </Fragment>
           );
         })}
@@ -513,7 +514,7 @@ function DocumentDetail(props: {
         const parts = detailParts(line.sku, [line.name, unit]);
         return (
           <Fragment key={`${line.productId}:${line.warehouseId}`}>
-            <DetailRow href={href} peek={peek} label={detailText(line.sku, parts)}>
+            <DetailRow emphasized href={href} peek={peek} label={detailText(line.sku, parts)}>
               <DetailLabel number={line.sku} parts={parts} colSpan={3} />
               <TextCell text={line.warehouseName} colSpan={3} className={GROUP_END} />
               <TableCell className={NUM}>

@@ -874,6 +874,7 @@ const DETAIL_ROW =
 /** A detail row: small and lighter under the row it opened; a click opens the document behind it. */
 export function DetailRow(props: {
   href: string | null;
+  emphasized?: boolean;
   /** The record to open over the report (a side panel) instead of going to `href`. */
   peek?: RecordPeek | null;
   label: string;
@@ -899,6 +900,7 @@ export function DetailRow(props: {
       }}
       className={cn(
         DETAIL_ROW,
+        props.emphasized && 'font-medium text-foreground',
         opens &&
           'group/detail cursor-pointer hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
       )}

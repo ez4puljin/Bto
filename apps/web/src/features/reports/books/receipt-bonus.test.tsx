@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { describe, expect, it } from 'vitest';
 import { ADMIN_ME, json, renderApp, signedIn } from '@/test/render-app';
@@ -19,10 +20,13 @@ const product = { productId: 2, sku: 'P-2', name: 'Rice', unit: 'kg' };
 const bonus = mn.reports.books.columns.freeInQty;
 
 /** The first load mounts the app, then fetches the report, then its expanded detail. */
-async function expandedRows() {
+async function reportRows(bonusCount: number, detailSku?: string) {
   const table = await screen.findByRole('table', {}, { timeout: 10_000 });
   await waitFor(
-    () => expect(screen.queryAllByText(bonus, { selector: 'tbody td' })).toHaveLength(2),
+    () => {
+      if (detailSku) expect(table).toHaveTextContent(detailSku);
+      expect(screen.queryAllByText(bonus, { selector: 'tbody td' })).toHaveLength(bonusCount);
+    },
     { container: table, timeout: 10_000 },
   );
   return Array.from(table.querySelectorAll<HTMLTableRowElement>('tbody tr'), (row) =>
@@ -66,7 +70,7 @@ describe('supplier bonuses in stock reports', () => {
             }),
         }),
       );
-      const rows = await expandedRows();
+      const rows = await reportRows(2);
       for (const index of [0, 2]) {
         expect(rows[index]).toContain('10.25');
         expect(rows[index]).toContain('13.375');
@@ -116,16 +120,16 @@ describe('supplier bonuses in stock reports', () => {
           }),
       }),
     );
-    const rows = await expandedRows();
+    const rows = await reportRows(1, 'P-3');
     expect(rows[0]).toContain('10.25');
-    expect(rows[1]).toEqual([bonus, '2.125', '']);
-    expect(rows[2]).toContain('10.25');
-    expect(rows[3]?.[0]).toContain('Flour');
-    expect(rows[3]?.[2]).toBe('');
-    expect(rows[4]).toEqual([bonus, '2.125', '']);
+    expect(rows[1]).toContain('10.25');
+    expect(rows[2]?.[0]).toContain('Flour');
+    expect(rows[2]?.[2]).toBe('');
+    expect(rows[3]).toEqual([bonus, '2.125', '']);
   });
 
-  it('labels unit cost as the average over all units and shows the receipt value once in detail', async () => {
+  it('moves the bonus between the receipt and its item when collapsed and reopened', async () => {
+    const user = userEvent.setup();
     renderApp(
       `/reports/stock-documents?${period}&o=GR:1&p=0`,
       signedIn(ADMIN_ME, {
@@ -135,16 +139,16 @@ describe('supplier bonuses in stock reports', () => {
             rows: [
               {
                 ...receipt,
-                inQty: '12',
-                freeInQty: '2',
+                inQty: '6510',
+                freeInQty: '210',
                 number: 'GR-1',
-                total: '600',
-                net: '600',
-                inValue: '600',
+                total: '325500',
+                net: '325500',
+                inValue: '325500',
                 outValue: '0',
               },
             ],
-            totals: { total: '600', net: '600', inValue: '600', outValue: '0' },
+            totals: { total: '325500', net: '325500', inValue: '325500', outValue: '0' },
             truncated: false,
           }),
         'GET /api/v1/reports/stock-documents/lines': () =>
@@ -152,19 +156,33 @@ describe('supplier bonuses in stock reports', () => {
             data: [
               {
                 ...product,
+                sku: '208237',
                 warehouseName: 'Store',
-                qty: '12',
-                freeInQty: '2',
+                qty: '6510',
+                freeInQty: '210',
                 unitCost: '50',
-                value: '600',
+                value: '325500',
               },
             ],
           }),
       }),
     );
-    const rows = await expandedRows();
-    expect(rows[2]?.[0]).toContain(mn.reports.books.table.unitWithBonus.replace('{{cost}}', '50'));
-    expect(rows[2]?.slice(2)).toEqual(['10', '600', '', '']);
-    expect(rows[3]).toEqual([bonus, '2', '']);
+    const expanded = await reportRows(1, '208237');
+    expect(expanded[0]).toContain('6,300');
+    expect(expanded[1]?.[0]).toContain('208237');
+    expect(expanded[1]?.[0]).toContain(
+      mn.reports.books.table.unitWithBonus.replace('{{cost}}', '50'),
+    );
+    expect(expanded[1]?.slice(2)).toEqual(['6,300', '325,500', '', '']);
+    expect(expanded[2]).toEqual([bonus, '210', '']);
+
+    await user.click(screen.getByRole('button', { name: /GR-1/, expanded: true }));
+    await waitFor(() => expect(screen.queryByText('208237')).not.toBeInTheDocument());
+    const collapsed = await reportRows(1);
+    expect(collapsed[0]).toContain('6,300');
+    expect(collapsed[1]).toEqual([bonus, '210', '']);
+
+    await user.click(screen.getByRole('button', { name: /GR-1/, expanded: false }));
+    expect(await reportRows(1, '208237')).toEqual(expanded);
   });
 });
