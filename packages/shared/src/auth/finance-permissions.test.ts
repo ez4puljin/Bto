@@ -22,8 +22,14 @@ const NOT_GRANTED_YET = [
  * the intake as source BTO (ADR-0240).
  * `finance.journal.correct`: «Гүйлгээ засах» in Bto's finance module (ADR-0323): Bto's route asks
  * for it, and the core sees the reversal and the corrected entry under `finance.journal.manage`.
+ * `finance.ebarimt.read`: «НӨАТ-ын баримт» alone, Bto's ebarimt module (ADR-0344).
  */
-const BTO_ONLY = ['finance.sms.send', 'finance.vat_waiver.manage', 'finance.journal.correct'];
+const BTO_ONLY = [
+  'finance.sms.send',
+  'finance.vat_waiver.manage',
+  'finance.journal.correct',
+  'finance.ebarimt.read',
+];
 
 describe('finance rights (docs/modules/finance-core.md §13)', () => {
   it('lists the same strings as @tugeel/fin-contract', () => {

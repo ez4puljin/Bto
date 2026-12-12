@@ -622,7 +622,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: '/finance/ebarimt-receipts',
         label: 'nav.ebarimtReceipts',
         icon: ReceiptText,
-        permission: 'finance.read',
+        // ADR-0344: the receipts alone may be opened to one who reads nothing else of «Санхүү».
+        permission: ['finance.read', 'finance.ebarimt.read'],
       },
       { to: '/finance/cash', label: 'nav.cash', icon: WalletCards, permission: 'finance.read' },
       {

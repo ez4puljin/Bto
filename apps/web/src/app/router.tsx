@@ -208,6 +208,9 @@ import { PrintersPage } from '@/features/printing/printers-page';
 import { SystemStatusPage } from '@/features/system/system-status-page';
 import { UsagePage } from '@/features/system/usage-page';
 
+/** «НӨАТ-ын баримт» opens to «Санхүү»'s readers and to its own right alone (ADR-0344). */
+const EBARIMT_READERS = ['finance.read', 'finance.ebarimt.read'] as const;
+
 /** React Router 7 data mode. Exported for createMemoryRouter in tests. */
 /** Either right opens «Нийлүүлэгчийн буцаалт» (ADR-0328). */
 const SUPPLIER_RETURN_RIGHTS = [
@@ -429,7 +432,7 @@ export const routes: RouteObject[] = [
     path: '/finance/ebarimt-receipts/:id/print',
     element: (
       <RequireAuth>
-        <RequirePermission permission="finance.read">
+        <RequirePermission permission={EBARIMT_READERS}>
           <EbarimtReceiptPrintPage />
         </RequirePermission>
       </RequireAuth>
@@ -1575,7 +1578,11 @@ function financeRoutes(): RouteObject[] {
     {
       path: 'finance/ebarimt-receipts',
       handle: { width: 'wide' },
-      element: read(<EbarimtReceiptsPage />),
+      element: (
+        <RequirePermission permission={EBARIMT_READERS}>
+          <EbarimtReceiptsPage />
+        </RequirePermission>
+      ),
     },
     {
       path: 'finance/customers',
