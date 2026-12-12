@@ -120,8 +120,9 @@ interface Context {
  * A wholesale order's document drawn from its template's blocks (ADR-0143): the heading, the
  * order's facts, the lines with the chosen columns in their order (a pick list by warehouse), a
  * delivery note's totals, the signatures, and the admin's texts, logo, QR code, rules and spaces.
- * On A4 the lines are a table; on the 80 mm roll each line takes short rows. With no template the
- * document prints as it did before (ADR-0058).
+ * On A4 the lines are a table; on the 80 mm roll each line takes short rows; a delivery note is
+ * drawn the 80 mm way on both papers. With no template the document prints as it did before
+ * (ADR-0058).
  */
 export function DocumentView(props: {
   kind: DocumentTemplateKind;
@@ -139,6 +140,10 @@ export function DocumentView(props: {
   const printed = formatUbDateTime(props.printedAt);
   const context: Context = {
     ...props,
+    // A delivery note keeps one look on every paper (owner 2026-12-12, «яг зурагт харагдаж
+    // байгаачлан»): the 80 mm design — dashed heading, label/value facts, the bordered table with
+    // the barcode and product over the quantity, price and amount — also fills an A4 sheet.
+    narrow: props.narrow || props.kind === 'DELIVERY_NOTE',
     values: {
       number: props.order.number ?? t('sales.order.draftNo', { id: props.order.id }),
       date: printed.slice(0, 10),
