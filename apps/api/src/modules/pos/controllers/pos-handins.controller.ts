@@ -22,6 +22,7 @@ import {
   HandinMonthDto,
   HandinMonthQueryDto,
   HandinQueryDto,
+  HandinShiftCashierRequestDto,
   HandinTillAccountDto,
   HandinTillAccountRequestDto,
   type HandinTotalsDto,
@@ -94,6 +95,13 @@ function dayDto(day: HandinDay): HandinDayDto {
         CREDIT: row.typed.CREDIT === null ? null : money(row.typed.CREDIT),
       },
       typedAt: row.typedAt?.toISOString() ?? null,
+      counted: row.counted
+        ? {
+            amount: money(row.counted.amount),
+            countedAt: row.counted.countedAt.toISOString(),
+            counts: row.counted.counts,
+          }
+        : null,
       amount: row.amount === null ? null : money(row.amount),
       enteredAt: row.enteredAt?.toISOString() ?? null,
       updatedAt: row.updatedAt?.toISOString() ?? null,
@@ -192,6 +200,19 @@ export class PosHandinsController {
       amount: body.amount === null || body.amount === undefined ? null : new Decimal(body.amount),
       note: body.note ?? null,
     });
+  }
+
+  /** ADR-0346 #6: the floor organiser names whose cash a counted shift is; no money moves. */
+  @Put('shifts/:id/cashier')
+  @HttpCode(204)
+  @RequirePermission(CONFIRM)
+  @ApiNoContentResponse()
+  async setShiftCashier(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: HandinShiftCashierRequestDto,
+  ): Promise<void> {
+    await this.handins.setShiftCashier(ctx, id, body.cashierUserId);
   }
 
   /** The floor organiser confirms a closed shift's cash: its hand-over voucher (ADR-0064 #3). */

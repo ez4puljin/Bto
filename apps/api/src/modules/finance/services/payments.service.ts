@@ -238,6 +238,7 @@ export class PaymentsService implements OnModuleInit {
     tx: Tx,
     ctx: AuthContext,
     input: PaymentInput,
+    options: { tillHandin?: boolean } = {},
   ): Promise<{ id: number; number: string }> {
     const customerKind = input.kind === 'CUSTOMER_PAYMENT' || input.kind === 'CUSTOMER_REFUND';
     if (!input.amount.gt(0) || input.amount.decimalPlaces() > MONEY_SCALE) {
@@ -374,7 +375,7 @@ export class PaymentsService implements OnModuleInit {
       customerName ?? counterparty ?? memo ?? mn.finance.paymentKinds[input.kind] ?? input.kind;
     const result = await this.posting.submitInTx(
       tx,
-      this.books.user(ctx),
+      options.tillHandin ? await this.books.handinRecorder(ctx) : this.books.user(ctx),
       {
         source: { system: FIN_SOURCE, docType: type.docType, docId: input.key ?? randomUUID() },
         body: {
@@ -438,7 +439,13 @@ export class PaymentsService implements OnModuleInit {
   }
 
   /** The same inside the caller's transaction (a bank statement's line taken back, ADR-0169). */
-  async voidInTx(tx: Tx, ctx: AuthContext, id: number, reason: string): Promise<void> {
+  async voidInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    id: number,
+    reason: string,
+    options: { tillHandin?: boolean } = {},
+  ): Promise<void> {
     const trimmed = reason.trim();
     if (trimmed.length === 0 || trimmed.length > FINANCE_LIMITS.maxReason) {
       throw invalid('reason', 'length', `1 to ${FINANCE_LIMITS.maxReason} characters`);
@@ -452,7 +459,8 @@ export class PaymentsService implements OnModuleInit {
     }
     const customerId = await this.customerOf(voucher.partyId);
     if (customerId !== null) await this.customers.lockForUpdate(tx, customerId);
-    const result = await this.posting.submitInTx(tx, this.books.user(ctx), {
+    const finCtx = options.tillHandin ? await this.books.handinRecorder(ctx) : this.books.user(ctx);
+    const result = await this.posting.submitInTx(tx, finCtx, {
       source: { system: FIN_SOURCE, docType: voucher.sourceDocType, docId: voucher.sourceDocId },
       body: { action: 'REVERSE', accountingDate: businessDate(), reason: trimmed },
     });

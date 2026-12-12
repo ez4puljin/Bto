@@ -15,11 +15,14 @@ import { CentralClient, CentralError } from './central.client';
 import { CustomerStore } from './customer.store';
 import { LoyaltyStore } from './loyalty.store';
 import { OutboxService } from './outbox.service';
+import { EdgeShiftsService } from './shifts.service';
 import { SnapshotStore } from './snapshot.store';
 import { VoucherStore } from './voucher.store';
 
 const BATCH = 50;
 const HEARTBEAT_MS = 30_000;
+/** A shift left open past its day is looked for every minute (ADR-0346). */
+const DAY_END_MS = 60_000;
 /**
  * The store PosAPI: due receipts every 10 s; its own facts every 5 minutes, with a send to the tax
  * office when its last one is six hours old (ADR-0065).
@@ -63,6 +66,7 @@ export class SyncRunner implements OnApplicationBootstrap, OnApplicationShutdown
     private readonly vouchers: VoucherStore,
     private readonly loyalty: LoyaltyStore,
     private readonly relay: WholesaleRelayService,
+    private readonly shifts: EdgeShiftsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -84,6 +88,12 @@ export class SyncRunner implements OnApplicationBootstrap, OnApplicationShutdown
     this.loop('heartbeat', 5_000, async () => {
       await this.heartbeatOnce();
       return HEARTBEAT_MS;
+    });
+    // Owner 2026-12-12 (ADR-0346): the system closes a shift its day ended without.
+    this.loop('day-end', 15_000, async () => {
+      const closed = await this.shifts.closeStale();
+      if (closed > 0) this.logger.log({ closed }, 'shifts closed at the end of their day');
+      return DAY_END_MS;
     });
     if (!this.ebarimt.enabled) return;
     this.loop('posapi-info', 2_000, async () => {

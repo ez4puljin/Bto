@@ -449,6 +449,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     // What the tills handed in, checked against their sales (ADR-0310).
     'pos.read',
     'pos.handins.confirm',
+    // A cashier's cash typed and confirmed by hand where no count came from the till (ADR-0346).
+    'pos.handins.cash',
     // «Тасарсан бараа»: a hall's outage charged to the staff chosen by hand (ADR-0337).
     'pos.stockouts.charge',
     'pos.stockouts.order',

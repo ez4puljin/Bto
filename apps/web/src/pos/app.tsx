@@ -1,11 +1,13 @@
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { EdgeSession, EdgeShiftSummary } from '@tugeel/shared/pos';
 import dayjs from 'dayjs';
-import { useCallback, useState } from 'react';
-import { I18nextProvider } from 'react-i18next';
+import { LoaderCircle } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 import { BUSINESS_TZ } from '@/lib/dayjs';
 import { i18n } from '@/lib/i18n';
 import { type Cart, useCart } from './cart';
+import { KioskHeader } from './components/kiosk-header';
 import { ErrorScreen, LoadingScreen } from './components/layout';
 import { PrintProvider } from './components/receipt-print';
 import { KioskContext, type KioskServices, useCredentials, useKiosk } from './kiosk-context';
@@ -105,10 +107,16 @@ function SessionGate(props: { cart: Cart; onSignOut: () => void }) {
   const current = session.data;
   const shift = current.shift?.status === 'OPEN' ? current.shift : null;
   if (!shift) return <ShiftOpenScreen session={current} onSignOut={props.onSignOut} />;
-  // Owner 2026-12-10 (ADR-0331): a close counts one till's one day. A shift left open from an
-  // earlier day is closed before today's first sale; a cart still being paid is finished first.
+  // Owner 2026-12-12 (ADR-0346, after ADR-0331): a till's shift is one day's. One left open from an
+  // earlier day is closed by the till server itself without a count; a cart still being paid is
+  // finished first, then the till waits the few minutes until it is closed and a new one opens.
   const staleDay = shiftDayOf(shift) < current.businessDate ? shiftDayOf(shift) : null;
-  if (view === 'close' || (staleDay !== null && props.cart.lines.length === 0)) {
+  if (staleDay !== null && props.cart.lines.length === 0) {
+    return (
+      <DayEndScreen session={current} day={staleDay} onRefresh={() => void session.refetch()} />
+    );
+  }
+  if (view === 'close') {
     return (
       <ShiftCloseScreen
         session={current}
@@ -127,5 +135,26 @@ function SessionGate(props: { cart: Cart; onSignOut: () => void }) {
       onCloseShift={() => setView('close')}
       onSignOut={props.onSignOut}
     />
+  );
+}
+
+/** ADR-0346: the earlier day's shift is being closed by the till server; checked every 15 seconds. */
+function DayEndScreen(props: { session: EdgeSession; day: string; onRefresh: () => void }) {
+  const { t } = useTranslation();
+  const { onRefresh } = props;
+  useEffect(() => {
+    const timer = window.setInterval(onRefresh, 15_000);
+    return () => window.clearInterval(timer);
+  }, [onRefresh]);
+  return (
+    <div className="flex h-dvh flex-col bg-canvas">
+      <KioskHeader session={props.session} />
+      <main className="flex flex-1 items-center justify-center p-4">
+        <p role="status" className="flex items-center gap-2 text-base text-muted-foreground">
+          <LoaderCircle aria-hidden className="size-5 animate-spin" />
+          {t('posKiosk.shiftClose.dayEndClosing', { day: props.day })}
+        </p>
+      </main>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mn from '@tugeel/shared/i18n/mn.json';
-import type { EdgeSession, EdgeShiftCloseRequest } from '@tugeel/shared/pos';
+import type { EdgeDayCountRequest, EdgeSession } from '@tugeel/shared/pos';
 import { describe, expect, it } from 'vitest';
 import { wedgeScan } from '@/test/scan';
 import { SESSION_STORAGE_KEY } from './edge-client';
@@ -92,30 +92,20 @@ const TRANSFER_SESSION: EdgeSession = {
   },
 };
 
-describe('kiosk: closing the shift', () => {
-  it('posts the counted cash, shows the variance live and then the Z summary', async () => {
-    const edge = fakeEdge(
-      storeRoutes({
-        'POST /shifts/close': (call) => {
-          const body = call.body as EdgeShiftCloseRequest;
-          return json({
-            ...SHIFT,
-            status: 'CLOSED',
-            closedAt: '2026-10-17T12:00:00.000Z',
-            countedCash: body.countedCash,
-            floatKept: body.floatKept,
-            variance: '-2000.00',
-          });
-        },
-      }),
-    );
+/** ADR-0346: the cashier's count is the till's day count; the edge answers its day summary. */
+const counted = () => json({});
+
+describe('kiosk: closing the shift (ADR-0346: the cashier hands in their own cash)', () => {
+  it('posts the counted notes, shows the variance live and then the Z summary', async () => {
+    const edge = fakeEdge(storeRoutes({ 'POST /day-summary': counted }));
     const { user, print, printed } = await openShiftClose(edge);
 
     const expected = screen.getByRole('region', { name: k.shiftClose.expected });
     expect(
       within(expected).getByText(mn.pos.fields.expectedCash).nextElementSibling,
     ).toHaveTextContent('92,000₮');
-    expect(screen.getByLabelText(mn.pos.fields.floatKept)).toHaveValue('50000');
+    // The shift stays open: no change is kept, the cashier hands in all they counted.
+    expect(screen.queryByLabelText(mn.pos.fields.floatKept)).not.toBeInTheDocument();
 
     // Nothing counted yet: the close asks for the notes first.
     await user.click(screen.getByRole('button', { name: k.shiftClose.submit }));
@@ -128,18 +118,23 @@ describe('kiosk: closing the shift', () => {
     await user.type(screen.getByLabelText(mn.pos.fields.note), 'Задгай дутсан');
     await user.click(screen.getByRole('button', { name: k.shiftClose.submit }));
 
-    const ask = await screen.findByRole('dialog', { name: k.shiftClose.confirmTitle });
+    const ask = await screen.findByRole('dialog', { name: k.shiftClose.cashierConfirmTitle });
     await user.click(within(ask).getByRole('button', { name: k.shiftClose.submit }));
 
     expect(await screen.findByRole('heading', { name: k.z.title })).toBeInTheDocument();
-    expect(edge.callsTo('POST /shifts/close')[0]?.body).toEqual({
-      countedCash: '90000.00',
-      floatKept: '50000.00',
-      note: 'Задгай дутсан',
+    expect(edge.callsTo('POST /shifts/close')).toHaveLength(0);
+    const body = edge.callsTo('POST /day-summary')[0]?.body as EdgeDayCountRequest;
+    expect(body).toMatchObject({
+      day: '2026-10-17',
+      counts: [
+        { note: 20000, count: 4 },
+        { note: 10000, count: 1 },
+      ],
     });
+    expect(body.clientId).toMatch(/^[0-9a-f-]{36}$/);
     const z = screen.getByRole('region', { name: k.z.title });
     expect(within(z).getByText('Дутуу 2,000₮')).toBeInTheDocument();
-    expect(within(z).getByText(k.z.handover).nextElementSibling).toHaveTextContent('40,000₮');
+    expect(within(z).getByText(k.z.handover).nextElementSibling).toHaveTextContent('90,000₮');
     // The closing slip went to the printer at once, with the notes counted and both signatures.
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     const slip = printed[0] ?? '';
@@ -160,17 +155,7 @@ describe('kiosk: closing the shift', () => {
     const edge = fakeEdge(
       storeRoutes({
         'GET /session': () => json(TRANSFER_SESSION),
-        'POST /shifts/close': (call) => {
-          const body = call.body as EdgeShiftCloseRequest;
-          return json({
-            ...TRANSFER_SESSION.shift,
-            status: 'CLOSED',
-            closedAt: '2026-10-17T12:00:00.000Z',
-            countedCash: body.countedCash,
-            floatKept: body.floatKept,
-            variance: '0.00',
-          });
-        },
+        'POST /day-summary': counted,
       }),
     );
     const { user, print, printed } = await openShiftClose(edge);
@@ -191,10 +176,16 @@ describe('kiosk: closing the shift', () => {
     await user.type(noteField('10,000'), '1');
     await user.type(noteField('1,000'), '2');
     await user.click(screen.getByRole('button', { name: k.shiftClose.submit }));
-    const ask = await screen.findByRole('dialog', { name: k.shiftClose.confirmTitle });
+    const ask = await screen.findByRole('dialog', { name: k.shiftClose.cashierConfirmTitle });
     await user.click(within(ask).getByRole('button', { name: k.shiftClose.submit }));
     expect(await screen.findByRole('heading', { name: k.z.title })).toBeInTheDocument();
-    expect(edge.callsTo('POST /shifts/close')[0]?.body).toMatchObject({ countedCash: '92000.00' });
+    expect(edge.callsTo('POST /day-summary')[0]?.body).toMatchObject({
+      counts: [
+        { note: 20000, count: 4 },
+        { note: 10000, count: 1 },
+        { note: 1000, count: 2 },
+      ],
+    });
 
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     const slip = printed[0] ?? '';
@@ -224,23 +215,22 @@ describe('kiosk: closing the shift', () => {
 
     await user.click(screen.getByRole('button', { name: mn.common.cancel }));
     expect(await screen.findByText('Сүү 1л')).toBeInTheDocument();
-    expect(edge.callsTo('POST /shifts/close')).toHaveLength(0);
+    expect(edge.callsTo('POST /day-summary')).toHaveLength(0);
   });
 });
 
-describe('kiosk: a shift left open from an earlier day (ADR-0331)', () => {
-  it('opens on its close, without «Болих», naming the till and its own day', async () => {
+describe('kiosk: a shift left open from an earlier day (ADR-0346)', () => {
+  it('waits while the till server closes it by itself, asking nobody to count', async () => {
     const edge = fakeEdge(
       storeRoutes({
         'GET /session': () => json({ ...SESSION, businessDate: '2026-10-18' }),
       }),
     );
     renderKiosk(edge, { device: 'device-1', session: 'session-1', cashierId: CASHIER.userId });
-    await screen.findByRole('heading', { name: k.shiftClose.title, level: 1 });
     expect(
-      screen.getByText(k.shiftClose.staleDay.replace('{{day}}', '2026-10-17')),
+      await screen.findByText(k.shiftClose.dayEndClosing.replace('{{day}}', '2026-10-17')),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('close-scope')).toHaveTextContent('2026-10-17');
-    expect(screen.queryByRole('button', { name: mn.common.cancel })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: k.shiftClose.title })).not.toBeInTheDocument();
+    expect(edge.callsTo('POST /shifts/close')).toHaveLength(0);
   });
 });

@@ -99,6 +99,16 @@ export function useHandinMutations() {
       }) => unwrap(await api.PUT('/api/v1/pos/handins/cash', { body })),
       onSuccess: done,
     }),
+    setShiftCashier: useMutation({
+      mutationFn: async ({ id, cashierUserId }: { id: number; cashierUserId: number }) =>
+        unwrap(
+          await api.PUT('/api/v1/pos/handins/shifts/{id}/cashier', {
+            params: { path: { id } },
+            body: { cashierUserId },
+          }),
+        ),
+      onSuccess: done,
+    }),
     confirmCash: useMutation({
       mutationFn: async ({ id, amount, key }: { id: number; amount: string | null; key: string }) =>
         unwrap(

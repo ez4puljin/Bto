@@ -239,7 +239,8 @@ export class PosShiftsService {
         throw invalid(path, 'money', 'a non-negative amount with 2 decimals');
       }
     }
-    const note = doc.note?.trim() || null;
+    const note =
+      (doc.note?.trim() || null) ?? (doc.autoClosed ? mn.pos.shifts.autoClosedNote : null);
     if (note && note.length > POS_LIMITS.maxNote) {
       throw invalid('note', 'length', `at most ${POS_LIMITS.maxNote} characters`);
     }
@@ -250,27 +251,23 @@ export class PosShiftsService {
       cashSales: totals.cashSales,
       cashRefunds: totals.cashRefunds,
     });
-    const variance = cashVariance(doc.countedCash, expected);
+    // ADR-0346 (owner 2026-12-12): a shift the system closed at the end of its day was not counted.
+    // Its cash is booked as expected (no variance, as a close at the centre, ADR-0140) and the shift
+    // is marked: the cash handed in is confirmed per cashier and its vouchers show the difference.
+    const counted = doc.autoClosed ? expected : doc.countedCash;
+    const variance = cashVariance(counted, expected);
     const closeDay = businessDate(doc.closedAt);
-    const entry = await this.bookClose(
-      tx,
-      actor,
-      row,
-      totals,
-      doc.countedCash,
-      variance,
-      closeDay,
-      booked,
-    );
+    const entry = await this.bookClose(tx, actor, row, totals, counted, variance, closeDay, booked);
     await tx
       .update(posShifts)
       .set({
         status: 'CLOSED',
         closedAt: doc.closedAt,
-        countedCash: doc.countedCash,
-        floatKept: doc.floatKept,
+        countedCash: counted,
+        floatKept: doc.autoClosed ? new Decimal(0) : doc.floatKept,
         expectedCash: expected,
         variance,
+        autoClosed: doc.autoClosed,
         note,
         salesCount: totals.salesCount,
         returnsCount: totals.returnsCount,
@@ -302,7 +299,8 @@ export class PosShiftsService {
       entityId: row.id,
       after: {
         number: row.number,
-        countedCash: doc.countedCash.toFixed(MONEY_SCALE),
+        countedCash: counted.toFixed(MONEY_SCALE),
+        autoClosed: doc.autoClosed,
         expectedCash: expected.toFixed(MONEY_SCALE),
         variance: variance.toFixed(MONEY_SCALE),
         salesCount: totals.salesCount,
@@ -349,6 +347,7 @@ export class PosShiftsService {
           countedCash: expected,
           floatKept: new Decimal(0),
           note: note?.trim() || mn.pos.shifts.closedAtCentreNote,
+          autoClosed: false,
         },
       );
       await this.audit.record(tx, ctx, {
@@ -379,7 +378,13 @@ export class PosShiftsService {
         .where(eq(posShifts.id, shiftId))
         .for('update');
       if (!row) throw notFound('pos_shift', shiftId);
-      if (row.status !== 'CLOSED' || row.countedCash === null || row.floatKept === null) {
+      // ADR-0346: a shift the system closed carries no count; its cashiers' cash is typed instead.
+      if (
+        row.status !== 'CLOSED' ||
+        row.autoClosed ||
+        row.countedCash === null ||
+        row.floatKept === null
+      ) {
         throw new AppError('POS_SHIFT_STATE_INVALID', `shift ${row.number} is ${row.status}`, {
           status: row.status,
           number: row.number,
@@ -456,21 +461,27 @@ export class PosShiftsService {
       settings.handinGlAccountId ?? (await this.accounts.byRole('POS_CASH', tx)).id;
     const till = await this.tills.get(input.tillId, tx);
     const cashierName = (await this.names.namesOf([input.cashierUserId])).get(input.cashierUserId);
-    return this.payments.recordInTx(tx, ctx, {
-      kind: 'OTHER_IN',
-      moneyAccountId: input.moneyAccountId,
-      customerId: null,
-      // ADR-0300: the cash leaves the till party's account when the shift's close put it there.
-      otherCustomerId: settings.tillPartyCustomerId,
-      glAccountId,
-      amount: input.amount,
-      paidOn: input.paidOn,
-      description: handinText(input.day, till.name),
-      reference: input.reference,
-      counterpartyName: cashierName ?? null,
-      collectedBy: input.cashierUserId,
-      ...(input.key ? { key: input.key } : {}),
-    });
+    return this.payments.recordInTx(
+      tx,
+      ctx,
+      {
+        kind: 'OTHER_IN',
+        moneyAccountId: input.moneyAccountId,
+        customerId: null,
+        // ADR-0300: the cash leaves the till party's account when the shift's close put it there.
+        otherCustomerId: settings.tillPartyCustomerId,
+        glAccountId,
+        amount: input.amount,
+        paidOn: input.paidOn,
+        description: handinText(input.day, till.name),
+        reference: input.reference,
+        counterpartyName: cashierName ?? null,
+        collectedBy: input.cashierUserId,
+        ...(input.key ? { key: input.key } : {}),
+      },
+      // ADR-0346: the floor organiser confirms it without finance rights of their own.
+      { tillHandin: true },
+    );
   }
 
   /** The shift's money from its accepted documents (live for an open shift). */
@@ -617,23 +628,19 @@ export class PosShiftsService {
     shiftId: number,
   ): Promise<{ id: number; number: string } | null> {
     const [row] = await tx.select().from(posShifts).where(eq(posShifts.id, shiftId)).for('update');
-    if (
-      !row ||
-      row.status === 'OPEN' ||
-      row.journalEntryId !== null ||
-      row.countedCash === null ||
-      row.variance === null ||
-      row.closedAt === null
-    ) {
+    if (!row || row.status === 'OPEN' || row.journalEntryId !== null || row.closedAt === null) {
       return null;
     }
+    // ADR-0346: a shift closed by the system without a count booked its cash as expected.
+    const counted = row.countedCash ?? row.expectedCash;
+    if (counted === null) return null;
     const entry = await this.bookClose(
       tx,
       actor,
       row,
       row,
-      row.countedCash,
-      row.variance,
+      counted,
+      row.variance ?? new Decimal(0),
       businessDate(row.closedAt),
       await this.booked(row.id, tx),
     );

@@ -314,7 +314,8 @@ export class KioskController {
         name: till?.name ?? kiosk.device.tillCode,
       },
       cashier: cashierOf(kiosk),
-      shift: shift ? await this.shifts.summary(shift) : null,
+      // ADR-0346: the signed-in cashier's own figures; each cashier counts their own cash.
+      shift: shift ? await this.shifts.summary(shift, cashierOf(kiosk)) : null,
       businessDate: businessDate(),
       companyName: loaded.snapshot.company.name,
       // ADR-0289: the till's own rule and payment types over the store's.

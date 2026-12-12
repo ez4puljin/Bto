@@ -20,6 +20,7 @@ import { AuditService, type AuthContext, UserNamesService } from '../../identity
 import {
   posCashHandins,
   posCashierHandins,
+  posDayCounts,
   posSales,
   posShifts,
   posTenders,
@@ -42,7 +43,16 @@ export interface HandinShift {
   number: string;
   cashierUserId: number;
   cashierName: string | null;
+  /** ADR-0346 #6: who opened the shift (cashierUserId is whose cash it is). */
+  openedByUserId: number;
+  /** ADR-0346 #6: whom the floor organiser may name as the cash's owner: the opener and the day's cashiers. */
+  choices: { userId: number; name: string | null }[];
   status: 'OPEN' | 'CLOSED' | 'HANDED_OVER';
+  /**
+   * ADR-0346: the shift carries a cash count (closed with one at the till, or handed over). A shift
+   * still open or closed by the system at its day's end carries none: its cashiers' cash is typed.
+   */
+  counted: boolean;
   /** The cash the shift hands in: the hand-over's, else counted less the float kept; null open. */
   cash: Decimal | null;
   variance: Decimal | null;
@@ -64,6 +74,11 @@ export interface HandinCashierCash {
   typedBy: string | null;
   typedAt: Date | null;
   hasShift: boolean;
+  /**
+   * ADR-0346: the banknotes the cashier counted at the till (their latest count of the till-day);
+   * the floor organiser confirms it, or types another amount. Null: no count from the till.
+   */
+  counted: { amount: Decimal; countedAt: Date; counts: { note: number; count: number }[] } | null;
   amount: Decimal | null;
   paymentId: number | null;
   paymentNumber: string | null;
@@ -166,6 +181,11 @@ export interface HandinMonth {
 }
 
 const ZERO = new Decimal(0);
+
+/** ADR-0346: a shift closed with a count at the till (or handed over), not open or system-closed. */
+function isCounted(shift: { status: string; autoClosed: boolean }): boolean {
+  return shift.status !== 'OPEN' && !shift.autoClosed;
+}
 const zeros = (): Amounts => ({ CASH: ZERO, TRANSFER: ZERO, CARD: ZERO, CREDIT: ZERO });
 const dayOf = (at: SQL) => sql<string>`to_char((${at}) AT TIME ZONE ${BUSINESS_TZ}, 'YYYY-MM-DD')`;
 
@@ -199,87 +219,112 @@ export class PosHandinsService {
     const soldWhere = and(gte(posSales.soldDay, from), lte(posSales.soldDay, to), ...tillFilter);
     const tender = (kind: string) =>
       sql<string>`coalesce(sum(CASE WHEN ${posSales.kind} = 'RETURN' THEN -${posTenders.amount} ELSE ${posTenders.amount} END) FILTER (WHERE ${posTenders.kind} = ${kind}), 0)`;
-    const [heads, tenders, shiftRows, handins, tills, typedCash, cashierTyped] = await Promise.all([
-      this.db
-        .select({
-          tillId: posSales.tillId,
-          day: posSales.soldDay,
-          cashierUserId: posSales.cashierUserId,
-          salesCount: sql<string>`count(*) FILTER (WHERE ${posSales.kind} = 'SALE')`,
-          total: sql<string>`coalesce(sum(CASE WHEN ${posSales.kind} = 'RETURN' THEN -${posSales.total} ELSE ${posSales.total} END), 0)`,
-        })
-        .from(posSales)
-        .where(soldWhere)
-        .groupBy(posSales.tillId, posSales.soldDay, posSales.cashierUserId),
-      this.db
-        .select({
-          tillId: posSales.tillId,
-          day: posSales.soldDay,
-          cashierUserId: posSales.cashierUserId,
-          CASH: tender('CASH'),
-          TRANSFER: tender('TRANSFER'),
-          CARD: tender('CARD'),
-          CREDIT: tender('CREDIT'),
-        })
-        .from(posTenders)
-        .innerJoin(posSales, eq(posSales.id, posTenders.saleId))
-        .where(soldWhere)
-        .groupBy(posSales.tillId, posSales.soldDay, posSales.cashierUserId),
-      this.db
-        .select({
-          shift: posShifts,
-          day: dayOf(sql`coalesce(${posShifts.closedAt}, ${posShifts.openedAt})`),
-        })
-        .from(posShifts)
-        .where(
-          and(
-            or(
-              onBusinessDays(posShifts.closedAt, { from, to }),
-              and(eq(posShifts.status, 'OPEN'), onBusinessDays(posShifts.openedAt, { from, to })),
+    const [heads, tenders, rawShiftRows, handins, tills, typedCash, cashierTyped] =
+      await Promise.all([
+        this.db
+          .select({
+            tillId: posSales.tillId,
+            day: posSales.soldDay,
+            cashierUserId: posSales.cashierUserId,
+            salesCount: sql<string>`count(*) FILTER (WHERE ${posSales.kind} = 'SALE')`,
+            total: sql<string>`coalesce(sum(CASE WHEN ${posSales.kind} = 'RETURN' THEN -${posSales.total} ELSE ${posSales.total} END), 0)`,
+          })
+          .from(posSales)
+          .where(soldWhere)
+          .groupBy(posSales.tillId, posSales.soldDay, posSales.cashierUserId),
+        this.db
+          .select({
+            tillId: posSales.tillId,
+            day: posSales.soldDay,
+            cashierUserId: posSales.cashierUserId,
+            CASH: tender('CASH'),
+            TRANSFER: tender('TRANSFER'),
+            CARD: tender('CARD'),
+            CREDIT: tender('CREDIT'),
+          })
+          .from(posTenders)
+          .innerJoin(posSales, eq(posSales.id, posTenders.saleId))
+          .where(soldWhere)
+          .groupBy(posSales.tillId, posSales.soldDay, posSales.cashierUserId),
+        this.db
+          .select({
+            shift: posShifts,
+            day: dayOf(sql`coalesce(${posShifts.closedAt}, ${posShifts.openedAt})`),
+          })
+          .from(posShifts)
+          .where(
+            and(
+              or(
+                onBusinessDays(posShifts.closedAt, { from, to }),
+                and(eq(posShifts.status, 'OPEN'), onBusinessDays(posShifts.openedAt, { from, to })),
+              ),
+              ...(query.tillId ? [eq(posShifts.tillId, query.tillId)] : []),
             ),
-            ...(query.tillId ? [eq(posShifts.tillId, query.tillId)] : []),
+          )
+          .orderBy(asc(posShifts.openedAt)),
+        this.db
+          .select()
+          .from(posTillHandins)
+          .where(
+            and(
+              gte(posTillHandins.day, from),
+              lte(posTillHandins.day, to),
+              ...(query.tillId ? [eq(posTillHandins.tillId, query.tillId)] : []),
+            ),
           ),
-        )
-        .orderBy(asc(posShifts.openedAt)),
-      this.db
-        .select()
-        .from(posTillHandins)
-        .where(
-          and(
-            gte(posTillHandins.day, from),
-            lte(posTillHandins.day, to),
-            ...(query.tillId ? [eq(posTillHandins.tillId, query.tillId)] : []),
+        this.db
+          .select({
+            id: posTills.id,
+            code: posTills.code,
+            name: posTills.name,
+            transferMoneyAccountId: posTills.transferMoneyAccountId,
+          })
+          .from(posTills),
+        this.db
+          .select()
+          .from(posCashHandins)
+          .where(
+            and(
+              gte(posCashHandins.day, from),
+              lte(posCashHandins.day, to),
+              ...(query.tillId ? [eq(posCashHandins.tillId, query.tillId)] : []),
+            ),
           ),
+        this.db
+          .select()
+          .from(posCashierHandins)
+          .where(
+            and(
+              gte(posCashierHandins.day, from),
+              lte(posCashierHandins.day, to),
+              ...(query.tillId ? [eq(posCashierHandins.tillId, query.tillId)] : []),
+            ),
+          ),
+      ]);
+    // ADR-0346 #6: a counted shift's cash belongs to the cashier the floor organiser named (a
+    // cashier who closed another's shift to hand in their own drawer); the opener otherwise.
+    const openerOf = new Map(rawShiftRows.map((row) => [row.shift.id, row.shift.cashierUserId]));
+    const shiftRows = rawShiftRows.map((row) => ({
+      ...row,
+      shift: { ...row.shift, cashierUserId: row.shift.cashOwnerUserId ?? row.shift.cashierUserId },
+    }));
+    // ADR-0346 (owner 2026-12-12): each cashier's banknote count at the till, the latest of a
+    // cashier's till-day; shown to the floor organiser, who confirms it (or types another amount).
+    const dayCountRows = await this.db
+      .select()
+      .from(posDayCounts)
+      .where(
+        and(
+          gte(posDayCounts.day, from),
+          lte(posDayCounts.day, to),
+          ...(query.tillId ? [eq(posDayCounts.tillId, query.tillId)] : []),
         ),
-      this.db
-        .select({
-          id: posTills.id,
-          code: posTills.code,
-          name: posTills.name,
-          transferMoneyAccountId: posTills.transferMoneyAccountId,
-        })
-        .from(posTills),
-      this.db
-        .select()
-        .from(posCashHandins)
-        .where(
-          and(
-            gte(posCashHandins.day, from),
-            lte(posCashHandins.day, to),
-            ...(query.tillId ? [eq(posCashHandins.tillId, query.tillId)] : []),
-          ),
-        ),
-      this.db
-        .select()
-        .from(posCashierHandins)
-        .where(
-          and(
-            gte(posCashierHandins.day, from),
-            lte(posCashierHandins.day, to),
-            ...(query.tillId ? [eq(posCashierHandins.tillId, query.tillId)] : []),
-          ),
-        ),
-    ]);
+      )
+      .orderBy(asc(posDayCounts.id));
+    const tillCounts = new Map<string, typeof posDayCounts.$inferSelect>();
+    for (const row of dayCountRows) {
+      tillCounts.set(`${row.tillId}|${row.day}|${row.cashierUserId}`, row);
+    }
     const transfers = await this.bank.tillTransfers({
       from,
       to,
@@ -293,6 +338,7 @@ export class PosHandinsService {
     for (const row of handins) keys.add(key(row.tillId, row.day));
     for (const row of transfers) keys.add(key(row.tillId, row.day));
     for (const row of typedCash) keys.add(key(row.tillId, row.day));
+    for (const row of tillCounts.values()) keys.add(key(row.tillId, row.day));
     // Who worked each till-day: the sales' cashiers and the shifts' (owner 2026-12-09: a cashier's
     // filter shows that cashier's sales and cash; the typed and the bank's amounts belong to the
     // whole till-day, so they count only where the cashier worked the till that day alone).
@@ -305,6 +351,7 @@ export class PosHandinsService {
     for (const row of heads) worker(key(row.tillId, row.day), row.cashierUserId);
     for (const row of shiftRows) worker(key(row.shift.tillId, row.day), row.shift.cashierUserId);
     for (const row of typedCash) worker(key(row.tillId, row.day), row.cashierUserId);
+    for (const row of tillCounts.values()) worker(key(row.tillId, row.day), row.cashierUserId);
     for (const row of cashierTyped) worker(key(row.tillId, row.day), row.cashierUserId);
     const cashier = query.cashierUserId;
     if (cashier) {
@@ -314,7 +361,10 @@ export class PosHandinsService {
 
     const tillById = new Map(tills.map((till) => [till.id, till]));
     const userIds = new Set<number>();
-    for (const row of shiftRows) userIds.add(row.shift.cashierUserId);
+    for (const row of rawShiftRows) {
+      userIds.add(row.shift.cashierUserId);
+      if (row.shift.cashOwnerUserId) userIds.add(row.shift.cashOwnerUserId);
+    }
     for (const row of heads) userIds.add(row.cashierUserId);
     for (const row of handins) {
       if (row.cardConfirmedBy) userIds.add(row.cardConfirmedBy);
@@ -361,9 +411,17 @@ export class PosHandinsService {
           number: shift.number,
           cashierUserId: shift.cashierUserId,
           cashierName: names.get(shift.cashierUserId) ?? null,
+          openedByUserId: openerOf.get(shift.id) ?? shift.cashierUserId,
+          choices: [
+            ...new Set([
+              openerOf.get(shift.id) ?? shift.cashierUserId,
+              ...heads.filter(ofDay).map((row) => row.cashierUserId),
+            ]),
+          ].map((userId) => ({ userId, name: names.get(userId) ?? null })),
           status: shift.status,
+          counted: isCounted(shift),
           cash:
-            shift.status === 'OPEN' || shift.countedCash === null
+            shift.status === 'OPEN' || shift.autoClosed || shift.countedCash === null
               ? null
               : (shift.handoverAmount ?? shift.countedCash.minus(shift.floatKept ?? ZERO)),
           variance: shift.variance,
@@ -372,25 +430,39 @@ export class PosHandinsService {
         }));
       const handin = handins.find((row) => row.tillId === tillId && row.day === day);
       const transfer = transfers.find((row) => row.tillId === tillId && row.day === day);
-      const cash = shifts.some((shift) => shift.cash === null)
-        ? null
-        : shifts.reduce((sum, shift) => sum.plus(shift.cash ?? ZERO), ZERO);
+      // ADR-0346: only a counted shift hands in cash; the others' cashiers have theirs typed.
+      const countedShifts = shifts.filter((shift) => shift.counted);
+      const cash = countedShifts.reduce((sum, shift) => sum.plus(shift.cash ?? ZERO), ZERO);
       // ADR-0339: the cash typed by hand for a cashier of the day (no shift of theirs closed with a
       // count that day) adds to the shifts' counts.
       const typed = typedCash.filter(
         (row) => row.tillId === tillId && row.day === day && mine(row.cashierUserId),
       );
-      const typedSum = typed.reduce((sum, row) => sum.plus(row.amount), ZERO);
+      // ADR-0346: a cashier's count at the till stands for their cash until the organiser confirms
+      // it (the confirmed amount, typed, then wins).
+      const countOf = (userId: number) => tillCounts.get(`${tillId}|${day}|${userId}`) ?? null;
+      const countedOnly = [...(workers.get(k) ?? [])]
+        .filter(mine)
+        .filter((userId) => !typed.some((row) => row.cashierUserId === userId))
+        .map(countOf)
+        .filter((row) => row !== null);
+      const typedSum = typed
+        .reduce((sum, row) => sum.plus(row.amount), ZERO)
+        .plus(countedOnly.reduce((sum, row) => sum.plus(row.total), ZERO));
+      // A cashier who sold cash with neither a counted shift nor a typed amount leaves it unknown.
+      const cashUnknown = [...(workers.get(k) ?? [])].filter(mine).some((userId) => {
+        const own = tenders
+          .filter((r) => ofDay(r) && r.cashierUserId === userId)
+          .reduce((sum, r) => sum.plus(r.CASH), ZERO);
+        return (
+          !own.isZero() &&
+          !countedShifts.some((shift) => shift.cashierUserId === userId) &&
+          !typed.some((row) => row.cashierUserId === userId) &&
+          countOf(userId) === null
+        );
+      });
       const handedCash =
-        shifts.length === 0
-          ? typed.length > 0
-            ? typedSum
-            : sold.CASH.isZero()
-              ? ZERO
-              : null
-          : cash === null
-            ? null
-            : cash.plus(typedSum);
+        countedShifts.length > 0 ? cash.plus(typedSum) : cashUnknown ? null : typedSum;
       // ADR-0339 #5 (owner 2026-12-11 «кассчин бүрээр»): every cashier of the till-day with their
       // own sales and hand-in by kind. A transfer, card or credit typed for a cashier is theirs; a
       // cashier alone at the till takes the till-day's own (the statement's lines, the till typing).
@@ -418,22 +490,27 @@ export class PosHandinsService {
         const latest = mineTyped.sort(
           (a, b) => b.confirmedAt.getTime() - a.confirmedAt.getTime(),
         )[0];
+        // ADR-0346 (owner 2026-12-12): a cashier who closed their day at the till declared their
+        // own transfer, card and credit sales; they stand until the organiser confirms them.
+        const declared = countOf(userId) !== null;
         const handedOf = (kind: 'TRANSFER' | 'CARD' | 'CREDIT'): Decimal | null =>
           typedKinds[kind] ??
           (alone ? tillLevel[kind] : null) ??
-          (own[kind].isZero() ? ZERO : null);
+          (declared || own[kind].isZero() ? own[kind] : null);
         const cashRow =
           typed.find((row) => row.cashierUserId === userId) ??
           typedCash.find(
             (row) => row.tillId === tillId && row.day === day && row.cashierUserId === userId,
           );
+        // ADR-0346: only a counted shift is a cashier's hand-in; an open or system-closed one is not.
         const ownShifts = shiftRows.filter(
           (row) =>
-            row.shift.tillId === tillId && row.day === day && row.shift.cashierUserId === userId,
+            row.shift.tillId === tillId &&
+            row.day === day &&
+            row.shift.cashierUserId === userId &&
+            isCounted(row.shift),
         );
-        const shiftCash = ownShifts.some(
-          (row) => row.shift.status === 'OPEN' || row.shift.countedCash === null,
-        )
+        const shiftCash = ownShifts.some((row) => row.shift.countedCash === null)
           ? null
           : ownShifts.reduce(
               (sum, { shift }) =>
@@ -443,12 +520,13 @@ export class PosHandinsService {
                 ),
               ZERO,
             );
+        const tillCount = countOf(userId);
         const handedCashOf =
           ownShifts.length > 0
             ? shiftCash === null
               ? null
               : shiftCash.plus(cashRow?.amount ?? ZERO)
-            : (cashRow?.amount ?? (own.CASH.isZero() ? ZERO : null));
+            : (cashRow?.amount ?? tillCount?.total ?? (own.CASH.isZero() ? ZERO : null));
         return {
           cashierUserId: userId,
           cashierName: names.get(userId) ?? null,
@@ -464,6 +542,13 @@ export class PosHandinsService {
           typedBy: latest ? (names.get(latest.confirmedBy) ?? null) : null,
           typedAt: latest?.confirmedAt ?? null,
           hasShift: ownShifts.length > 0,
+          counted: tillCount
+            ? {
+                amount: tillCount.total,
+                countedAt: tillCount.countedAt,
+                counts: tillCount.counts as { note: number; count: number }[],
+              }
+            : null,
           amount: cashRow?.amount ?? null,
           paymentId: cashRow?.paymentId ?? null,
           paymentNumber: cashRow?.paymentNumber ?? null,
@@ -520,7 +605,11 @@ export class PosHandinsService {
         handedIn,
         tillHandedIn,
         difference: differenceOf(handedIn, sold),
-        cashConfirmed: shifts.length > 0 && shifts.every((shift) => shift.status === 'HANDED_OVER'),
+        cashConfirmed:
+          (countedShifts.length > 0 || typed.length > 0) &&
+          countedShifts.every((shift) => shift.status === 'HANDED_OVER') &&
+          countedOnly.length === 0 &&
+          handedCash !== null,
         shifts,
         cashiers,
         transferLines: transfer?.lineCount ?? 0,
@@ -616,7 +705,9 @@ export class PosHandinsService {
       const amountChanged =
         input.amount === null || before === undefined || !before.amount.eq(input.amount);
       if (amountChanged && before?.paymentId) {
-        await this.payments.voidInTx(tx, ctx, before.paymentId, mn.pos.handins.cashChangedReason);
+        await this.payments.voidInTx(tx, ctx, before.paymentId, mn.pos.handins.cashChangedReason, {
+          tillHandin: true,
+        });
       }
       if (input.amount === null) {
         await tx.delete(posCashHandins).where(eq(posCashHandins.id, before?.id ?? 0));
@@ -885,6 +976,59 @@ export class PosHandinsService {
           kind: input.kind,
           amount: input.amount?.toFixed(2) ?? null,
         },
+      });
+    });
+  }
+
+  /**
+   * ADR-0346 #6 (owner 2026-12-12): before one shift a day, cashiers sharing a till closed the
+   * shift another had opened to hand in their own drawer, so the count stood under the opener. The
+   * floor organiser names whose cash a counted shift is: a cashier who sold at that till that day,
+   * or the opener again. No money moves; the hand-over, if made, stays as it is.
+   */
+  async setShiftCashier(ctx: AuthContext, shiftId: number, cashierUserId: number): Promise<void> {
+    await inTransaction(this.db, async (tx) => {
+      const [shift] = await tx
+        .select()
+        .from(posShifts)
+        .where(eq(posShifts.id, shiftId))
+        .for('update');
+      if (!shift) throw notFound('pos_shift', shiftId);
+      if (shift.closedAt === null || !isCounted(shift)) {
+        throw new AppError('POS_SHIFT_STATE_INVALID', `shift ${shift.number} is ${shift.status}`, {
+          status: shift.status,
+          number: shift.number,
+        });
+      }
+      const day = businessDate(shift.closedAt);
+      if (cashierUserId !== shift.cashierUserId) {
+        const [sold] = await tx
+          .select({ id: posSales.id })
+          .from(posSales)
+          .where(
+            and(
+              eq(posSales.tillId, shift.tillId),
+              eq(posSales.soldDay, day),
+              eq(posSales.cashierUserId, cashierUserId),
+            ),
+          )
+          .limit(1);
+        if (!sold) {
+          throw invalid('cashierUserId', 'worked', 'a cashier who sold at the till that day');
+        }
+      }
+      const owner = cashierUserId === shift.cashierUserId ? null : cashierUserId;
+      if (owner === shift.cashOwnerUserId) return;
+      await tx
+        .update(posShifts)
+        .set({ cashOwnerUserId: owner, updatedAt: sql`now()` })
+        .where(eq(posShifts.id, shiftId));
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'pos_shifts',
+        entityId: shiftId,
+        before: { cashOwnerUserId: shift.cashOwnerUserId },
+        after: { cashOwnerUserId: owner },
       });
     });
   }

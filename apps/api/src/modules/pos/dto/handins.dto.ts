@@ -55,14 +55,27 @@ export class HandinTotalsDto {
   @ApiProperty({ type: HandinMissingDto }) missing: HandinMissingDto;
 }
 
+@ApiSchema({ name: 'PosHandinShiftChoice' })
+export class HandinShiftChoiceDto {
+  @ApiProperty() userId: number;
+  @ApiProperty({ type: String, nullable: true }) name: string | null;
+}
 @ApiSchema({ name: 'PosHandinShift' })
 export class HandinShiftDto {
   @ApiProperty() id: number;
   @ApiProperty() number: string;
   @ApiProperty() cashierUserId: number;
   @ApiProperty({ type: String, nullable: true }) cashierName: string | null;
+  @ApiProperty({ description: 'ADR-0346 #6: who opened it; cashierUserId is whose cash it is' })
+  openedByUserId: number;
+  @ApiProperty({ type: [HandinShiftChoiceDto] }) choices: HandinShiftChoiceDto[];
   @ApiProperty({ enum: SHIFT_STATES, enumName: 'PosHandinShiftStatus' })
   status: (typeof SHIFT_STATES)[number];
+  @ApiProperty({
+    description:
+      'ADR-0346: closed with a count at the till; false while open or closed by the system',
+  })
+  counted: boolean;
   @ApiProperty({ type: String, nullable: true }) cash: string | null;
   @ApiProperty({ type: String, nullable: true }) variance: string | null;
   @ApiProperty({ type: String, nullable: true }) handoverNumber: string | null;
@@ -74,6 +87,19 @@ export class HandinTypedAmountsDto {
   @ApiProperty({ type: String, nullable: true }) TRANSFER: string | null;
   @ApiProperty({ type: String, nullable: true }) CARD: string | null;
   @ApiProperty({ type: String, nullable: true }) CREDIT: string | null;
+}
+
+@ApiSchema({ name: 'PosHandinNoteCount' })
+export class HandinNoteCountDto {
+  @ApiProperty({ example: 20000 }) note: number;
+  @ApiProperty({ example: 12 }) count: number;
+}
+
+@ApiSchema({ name: 'PosHandinTillCount' })
+export class HandinTillCountDto {
+  @ApiProperty({ example: '558050.00' }) amount: string;
+  @ApiProperty() countedAt: string;
+  @ApiProperty({ type: [HandinNoteCountDto] }) counts: HandinNoteCountDto[];
 }
 
 @ApiSchema({ name: 'PosHandinCashierCash' })
@@ -90,6 +116,12 @@ export class HandinCashierCashDto {
   @ApiProperty({ type: String, nullable: true }) typedAt: string | null;
   @ApiProperty({ description: 'a shift of theirs on the till that day (its cash is the count)' })
   hasShift: boolean;
+  @ApiProperty({
+    type: HandinTillCountDto,
+    nullable: true,
+    description: "ADR-0346: the cashier's latest banknote count at the till, to be confirmed",
+  })
+  counted: HandinTillCountDto | null;
   @ApiProperty({ type: String, nullable: true, description: 'ADR-0339: typed by hand' })
   amount: string | null;
   @ApiProperty({ type: Number, nullable: true }) paymentId: number | null;
@@ -171,6 +203,12 @@ export class HandinAmountRequestDto {
   @IsInt()
   @Min(1)
   cashierUserId?: number | null;
+}
+
+/** ADR-0346 #6: whose cash a counted shift is. */
+@ApiSchema({ name: 'PosHandinShiftCashierRequest' })
+export class HandinShiftCashierRequestDto {
+  @ApiProperty() @IsInt() @Min(1) cashierUserId: number;
 }
 
 @ApiSchema({ name: 'PosHandinCashRequest' })

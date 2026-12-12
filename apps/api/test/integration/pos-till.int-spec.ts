@@ -15,6 +15,7 @@ import type {
   EdgeSupervisor,
 } from '@tugeel/shared/pos';
 import { posReceiptBarcode } from '@tugeel/shared/pos';
+import { EdgeShiftsService } from '../../src/edge/services/shifts.service';
 import { SyncRunner } from '../../src/edge/services/sync.runner';
 import { createHttpApp } from '../harness/apps';
 import { type ProductJson, unitOf } from '../harness/catalog';
@@ -529,6 +530,27 @@ describe('pos till tools', () => {
       status: 'CLOSED',
       cashRefunds: '2600.00',
       expectedCash: '21300.00',
+      variance: '0.00',
+    });
+  });
+
+  it('closes a shift left past its day by itself, without a count (ADR-0346)', async () => {
+    const opened = (await kiosk.post('/shifts/open', { openingFloat: '0' }).expect(200))
+      .body as EdgeShiftSummary;
+    const shifts = edge.get(EdgeShiftsService);
+    // Today the shift is the till's own: nothing to close.
+    expect(await shifts.closeStale()).toBe(0);
+    // Two days on, the till quiet: closed at the last second of its day, with no count.
+    expect(await shifts.closeStale(new Date(Date.now() + 2 * 86_400_000))).toBe(1);
+    expect(await shifts.closeStale(new Date(Date.now() + 2 * 86_400_000))).toBe(0);
+    const session = (await kiosk.get('/session').expect(200)).body as EdgeSession;
+    expect(session.shift).toBeNull();
+    expect(await sync.pushOnce()).toMatchObject({ state: 'sent', rejected: 0 });
+    const centre = await store.pos.shifts({ tillId: store.till.id });
+    expect(centre.data[0]).toMatchObject({
+      number: opened.number,
+      status: 'CLOSED',
+      expectedCash: '0.00',
       variance: '0.00',
     });
   });

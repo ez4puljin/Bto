@@ -44033,6 +44033,55 @@
         ]
       }
     },
+    "/api/v1/pos/handins/shifts/{id}/cashier": {
+      "put": {
+        "operationId": "PosHandins_setShiftCashier",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinShiftCashierRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0346 #6: the floor organiser names whose cash a counted shift is; no money moves.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/handins/shifts/{id}/cash": {
       "post": {
         "operationId": "PosHandins_confirmCash",
@@ -110521,6 +110570,22 @@
           "CREDIT"
         ]
       },
+      "PosHandinShiftChoice": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "userId",
+          "name"
+        ]
+      },
       "PosHandinShiftStatus": {
         "type": "string",
         "enum": [
@@ -110545,12 +110610,26 @@
             "type": "string",
             "nullable": true
           },
+          "openedByUserId": {
+            "type": "number",
+            "description": "ADR-0346 #6: who opened it; cashierUserId is whose cash it is"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinShiftChoice"
+            }
+          },
           "status": {
             "allOf": [
               {
                 "$ref": "#/components/schemas/PosHandinShiftStatus"
               }
             ]
+          },
+          "counted": {
+            "type": "boolean",
+            "description": "ADR-0346: closed with a count at the till; false while open or closed by the system"
           },
           "cash": {
             "type": "string",
@@ -110574,7 +110653,10 @@
           "number",
           "cashierUserId",
           "cashierName",
+          "openedByUserId",
+          "choices",
           "status",
+          "counted",
           "cash",
           "variance",
           "handoverNumber",
@@ -110601,6 +110683,46 @@
           "TRANSFER",
           "CARD",
           "CREDIT"
+        ]
+      },
+      "PosHandinNoteCount": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "number",
+            "example": 20000
+          },
+          "count": {
+            "type": "number",
+            "example": 12
+          }
+        },
+        "required": [
+          "note",
+          "count"
+        ]
+      },
+      "PosHandinTillCount": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "example": "558050.00"
+          },
+          "countedAt": {
+            "type": "string"
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinNoteCount"
+            }
+          }
+        },
+        "required": [
+          "amount",
+          "countedAt",
+          "counts"
         ]
       },
       "PosHandinCashierCash": {
@@ -110642,6 +110764,16 @@
           "hasShift": {
             "type": "boolean",
             "description": "a shift of theirs on the till that day (its cash is the count)"
+          },
+          "counted": {
+            "nullable": true,
+            "description": "ADR-0346: the cashier's latest banknote count at the till, to be confirmed",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinTillCount"
+              }
+            ]
           },
           "amount": {
             "type": "string",
@@ -110687,6 +110819,7 @@
           "typedBy",
           "typedAt",
           "hasShift",
+          "counted",
           "amount",
           "paymentId",
           "paymentNumber",
@@ -111194,6 +111327,18 @@
           "day",
           "cashierUserId",
           "amount"
+        ]
+      },
+      "PosHandinShiftCashierRequest": {
+        "type": "object",
+        "properties": {
+          "cashierUserId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "cashierUserId"
         ]
       },
       "PosHandinCashRequest": {
@@ -111781,6 +111926,10 @@
             "type": "string",
             "nullable": true,
             "maxLength": 300
+          },
+          "autoClosed": {
+            "type": "boolean",
+            "description": "ADR-0346: closed by the system at the end of its day, without a count"
           }
         },
         "required": [

@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
+import { NativeSelect } from '@/components/native-select';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatUbDateTime } from '@/lib/dayjs';
-import { formatTugrik } from '@/lib/money';
+import { formatCount, formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -528,7 +529,9 @@ function CashierAmount({
   const canConfirm = useHasPermission('pos.handins.confirm');
   const mutations = useHandinMutations();
   const typed = row.typed[kind];
-  const [amount, setAmount] = useState(typed ?? '');
+  // ADR-0346: a cashier who closed their day at the till declared their own sales of the kind.
+  const declared = typed === null && (row.counted ?? null) !== null;
+  const [amount, setAmount] = useState(typed ?? (declared ? row.sold[kind] : ''));
   if (!canConfirm) return null;
   const valid = MONEY.test(amount);
   const name = row.cashierName ?? `#${row.cashierUserId}`;
@@ -546,6 +549,9 @@ function CashierAmount({
     );
   return (
     <div className="flex flex-wrap items-center gap-1.5">
+      {declared ? (
+        <span className="w-full text-muted-foreground">{t('pos.handins.declaredAtTill')}</span>
+      ) : null}
       <Input
         aria-label={t('pos.handins.cashierAmountOf', {
           kind: t(`pos.handins.kinds.${kind}`),
@@ -639,9 +645,18 @@ function CashShift({ shift }: { shift: HandinShift }) {
       </li>
     );
   }
+  if (!shift.counted) {
+    // ADR-0346: closed by the system at its day's end; the cashiers' cash is confirmed below.
+    return (
+      <li className="text-sm text-muted-foreground">
+        {t('pos.handins.shiftAutoClosed', { shift: shift.number })}
+      </li>
+    );
+  }
   if (shift.status === 'HANDED_OVER') {
     return (
       <li className="flex flex-wrap items-center gap-1.5 text-sm">
+        <ShiftCashOwner shift={shift} />
         <Check aria-hidden className="size-4 text-success" />
         <span>
           {t('pos.handins.cashConfirmed', { shift: who, number: shift.handoverNumber ?? '' })}
@@ -659,6 +674,7 @@ function CashShift({ shift }: { shift: HandinShift }) {
   }
   return (
     <li className="flex flex-wrap items-center gap-1.5 text-sm">
+      <ShiftCashOwner shift={shift} />
       <span className="min-w-0 truncate">{who}</span>
       {canConfirm ? (
         <>
@@ -702,6 +718,54 @@ function CashShift({ shift }: { shift: HandinShift }) {
         </div>
       ) : null}
     </li>
+  );
+}
+
+/**
+ * ADR-0346 #6 (owner 2026-12-12): before one shift a day a cashier closed another's shift to hand
+ * in their own drawer; the floor organiser names whose cash the count is. No money moves.
+ */
+function ShiftCashOwner({ shift }: { shift: HandinShift }) {
+  const { t } = useTranslation();
+  const canConfirm = useHasPermission('pos.handins.confirm');
+  const mutations = useHandinMutations();
+  if (!canConfirm || shift.choices.length < 2) return null;
+  return (
+    <div className="flex w-full flex-wrap items-center gap-1.5">
+      <span className="text-muted-foreground">
+        {t('pos.handins.shiftCashOf', { shift: shift.number })}
+      </span>
+      <NativeSelect
+        aria-label={t('pos.handins.shiftCashOf', { shift: shift.number })}
+        className="h-8 w-56"
+        value={shift.cashierUserId}
+        disabled={mutations.setShiftCashier.isPending}
+        onChange={(event) => {
+          const cashierUserId = Number.parseInt(event.target.value, 10);
+          const name = shift.choices.find((row) => row.userId === cashierUserId)?.name ?? '';
+          mutations.setShiftCashier.mutate(
+            { id: shift.id, cashierUserId },
+            {
+              onSuccess: () =>
+                toast.success(t('pos.handins.shiftCashierSaved', { shift: shift.number, name })),
+            },
+          );
+        }}
+      >
+        {shift.choices.map((row) => (
+          <option key={row.userId} value={row.userId}>
+            {row.userId === shift.openedByUserId
+              ? t('pos.handins.shiftOpener', { name: row.name ?? `#${row.userId}` })
+              : (row.name ?? `#${row.userId}`)}
+          </option>
+        ))}
+      </NativeSelect>
+      {mutations.setShiftCashier.error ? (
+        <div className="w-full">
+          <ProblemAlert problem={problemFromError(mutations.setShiftCashier.error)} />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -811,7 +875,10 @@ function TypedCashLine({ day, row }: { day: HandinDay; row: HandinCashierCash })
   const canType = useHasPermission('pos.handins.cash');
   const mutations = useHandinMutations();
   const saved = row.amount === null ? '' : new Decimal(row.amount).toFixed(0);
-  const [amount, setAmount] = useState(saved);
+  // ADR-0346 (owner 2026-12-12): the cashier's count at the till fills the field; when the money
+  // given matches, «Батлах» confirms it as it is, otherwise the organiser types what was given.
+  const counted = row.counted ? new Decimal(row.counted.amount).toFixed(0) : null;
+  const [amount, setAmount] = useState(saved || counted || '');
   const valid = WHOLE.test(amount) && new Decimal(amount).gt(0);
   const name = row.cashierName ?? `#${row.cashierUserId}`;
   const stamps = [
@@ -846,9 +913,26 @@ function TypedCashLine({ day, row }: { day: HandinDay; row: HandinCashierCash })
           {t('pos.handins.typedSold', { amount: formatTugrik(row.soldCash) })}
         </span>
         {row.amount === null ? (
-          <span className="text-[0.75rem] text-warning">{t('pos.handins.typedMissing')}</span>
+          <span className="text-[0.75rem] text-warning">
+            {row.counted ? t('pos.handins.tillCountUnconfirmed') : t('pos.handins.typedMissing')}
+          </span>
         ) : null}
       </div>
+      {row.counted ? (
+        <div className="text-[0.75rem] text-muted-foreground">
+          {t('pos.handins.tillCount', {
+            amount: formatTugrik(row.counted.amount),
+            at: formatUbDateTime(Date.parse(row.counted.countedAt)),
+          })}
+          {row.counted.counts.length > 0 ? (
+            <span className="ml-1 font-mono">
+              {`(${row.counted.counts
+                .map((note) => `${formatCount(note.note)}×${formatCount(note.count)}`)
+                .join(', ')})`}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {canType ? (
         <div className="flex flex-wrap items-center gap-1.5">
           <Input
@@ -864,7 +948,9 @@ function TypedCashLine({ day, row }: { day: HandinDay; row: HandinCashierCash })
             disabled={!valid || amount === saved || mutations.setCash.isPending}
             onClick={() => save(amount)}
           >
-            {t('pos.handins.typedSave')}
+            {row.amount === null && row.counted
+              ? t('pos.handins.confirm')
+              : t('pos.handins.typedSave')}
           </Button>
           {row.amount !== null ? (
             <Button

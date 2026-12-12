@@ -166,6 +166,11 @@ export interface ShiftCloseDocWire {
   countedCash: string;
   floatKept: string;
   note: string | null;
+  /**
+   * Owner 2026-12-12 (ADR-0346): the system closed the shift at the end of its day, nobody counted
+   * the drawer; the counts above are zero and mean nothing, the cash handed in is typed later.
+   */
+  autoClosed?: boolean;
 }
 
 export interface TillBoundDocWire {

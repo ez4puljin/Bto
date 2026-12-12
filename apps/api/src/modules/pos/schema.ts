@@ -438,6 +438,17 @@ export const posShifts = pgTable(
     /** counted − expected: positive = over, negative = short. */
     variance: money('variance'),
     note: text('note'),
+    /**
+     * ADR-0346: closed by the till server at the end of its day, nobody counting the drawer: the
+     * count above is the expected cash (no variance) and the cashiers' cash is confirmed one by one.
+     */
+    autoClosed: boolean('auto_closed').notNull().default(false),
+    /**
+     * ADR-0346 #6 (owner 2026-12-12): whose cash a counted shift's count is, set by the floor
+     * organiser where a cashier closed a shift opened by another to hand in their own drawer (before
+     * one shift a day); null = the shift's cashier.
+     */
+    cashOwnerUserId: ref('cash_owner_user_id').references(() => users.id),
     salesCount: integer('sales_count').notNull().default(0),
     returnsCount: integer('returns_count').notNull().default(0),
     cashSales: money('cash_sales')
