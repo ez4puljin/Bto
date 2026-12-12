@@ -1500,7 +1500,7 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     ).toEqual(['costingVersion', 'lines']);
   });
 
-  it('checks each price against the previous receipt; no note total is typed (ADR-0342)', async () => {
+  it('checks each price against the previous receipt; no note total is typed (ADR-0347)', async () => {
     const check = mn.inventory.receipt.check;
     const fetchMock = signedIn(ACCOUNTANT_ME, {
       'GET /api/v1/warehouses': () => list([WH1]),
@@ -1569,7 +1569,7 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     expect(screen.getByText(check.differing.replace('{{count}}', '1'))).toBeInTheDocument();
     expect(screen.getByText(check.notArrived.replace('{{count}}', '1'))).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: `${form.unitPrice}: ${RICE_UNIT}` })).toBeNull();
-    // No note total is typed or compared (ADR-0342): the payable is the lines' 52,800.
+    // No note total is typed or compared (ADR-0347): the payable is the lines' 52,800.
     expect(screen.queryByRole('textbox', { name: check.noteAmountFor })).toBeNull();
     expect(screen.queryByText(check.amountMatch)).toBeNull();
     // A 3% discount on the whole note shows its tugriks at once, and the payable counts it.

@@ -850,7 +850,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
 }
 
 /**
- * What the supplier is owed, as typed now (ADR-0342, owner 2026-12-12): the lines' amounts less
+ * What the supplier is owed, as typed now (ADR-0347, owner 2026-12-12): the lines' amounts less
  * the discounts. No note total is typed or compared any more.
  */
 function PayableLine(props: { detail: ReceiptDetail; costs: PostedCosts; editable: boolean }) {

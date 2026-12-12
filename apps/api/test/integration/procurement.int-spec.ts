@@ -657,7 +657,7 @@ describe('purchase orders and receiving', () => {
       ],
     });
     // 57,600 + 3,000 = 60,600 against a note of 57,600: the note's amount is no longer checked
-    // (ADR-0342); the payable is the lines'.
+    // (ADR-0347); the payable is the lines'.
     await http()
       .put(`/api/v1/receipts/${receiptId}/costs`)
       .set(bearer(accountant))

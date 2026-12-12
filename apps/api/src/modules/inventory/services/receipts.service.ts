@@ -1197,7 +1197,7 @@ export class ReceiptsService implements OnModuleInit {
       }
       await this.checkPayment(tx, header.paymentMethod, header.moneyAccountId);
     }
-    // Only the pieces: the note's amount is no longer typed or checked (ADR-0342, owner 2026-12-12).
+    // Only the pieces: the note's amount is no longer typed or checked (ADR-0347, owner 2026-12-12).
     if (header.noteTotalQty === null) {
       throw new AppError('RECEIPT_NOTE_MISSING', `receipt ${id} has no delivery-note totals`, {
         field: 'noteTotalQty',
@@ -1522,7 +1522,7 @@ export class ReceiptsService implements OnModuleInit {
           : sum.plus((typed.get(line.id) ?? new Decimal(0)).minus(shares.get(line.id) ?? 0)),
       new Decimal(0),
     );
-    // The receipt's total is its lines' (ADR-0342, owner 2026-12-12 «Бүр авч хаях»): the note's
+    // The receipt's total is its lines' (ADR-0347, owner 2026-12-12 «Бүр авч хаях»): the note's
     // amount is no longer typed nor checked; the column keeps the payable for the lists.
     const noteTotalAmount = payable.toDecimalPlaces(2);
     if (version === 1) {
@@ -2618,7 +2618,7 @@ export class ReceiptsService implements OnModuleInit {
   /**
    * The posted receipts whose delivery note (else posting) falls in a span of days, each with what
    * the supplier is owed (ADR-0168). A receipt still waiting for its price check counts at its
-   * lines' typed amounts (ADR-0342: the note's typed total no longer counts).
+   * lines' typed amounts (ADR-0347: the note's typed total no longer counts).
    */
   async postedBetween(from: string, to: string, supplierId?: number): Promise<PostedReceiptFact[]> {
     const day = sql`coalesce(goods_receipts.supplier_doc_date, goods_receipts.effective_date)`;
@@ -2661,7 +2661,7 @@ export class ReceiptsService implements OnModuleInit {
     return rows.map(({ costingVersion, lineCount, warehouses, typedTotal, ...row }) => {
       let netAmount: Decimal | null;
       if (costingVersion > 0) netAmount = costed.get(row.id) ?? new Decimal(0);
-      // Before the price check, the lines' amounts (ADR-0342: a typed note total no longer counts).
+      // Before the price check, the lines' amounts (ADR-0347: a typed note total no longer counts).
       else netAmount = typedTotal === null ? null : (typed.get(row.id) ?? new Decimal(typedTotal));
       return {
         ...row,

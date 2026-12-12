@@ -334,7 +334,7 @@ describe('goods receipts', () => {
       code: 'CONFLICT',
       params: { costingVersion: 1 },
     });
-    // The note's amount is no longer checked (ADR-0342): a recosting stands on its lines alone.
+    // The note's amount is no longer checked (ADR-0347): a recosting stands on its lines alone.
     const recost = [
       { lineId: paid?.lineId, amount: '60000' },
       { lineId: bonus?.lineId, freeGoods: true },

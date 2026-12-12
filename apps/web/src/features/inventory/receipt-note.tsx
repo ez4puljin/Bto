@@ -30,7 +30,7 @@ function parseQty(value: string): string | null {
 /**
  * The delivery note's pieces and photo (ADR-0115): the keeper types the note's pieces from the
  * paper; they must equal the lines' (checked when the last warehouse confirms). The note's amount
- * is no longer typed (ADR-0342, owner 2026-12-12): the payable is the lines'. The photo is optional.
+ * is no longer typed (ADR-0347, owner 2026-12-12): the payable is the lines'. The photo is optional.
  * Each field is saved when left. `inline`: one row and no card of its own, for the foot of the
  * receipt window (ADR-0156), the fields named by what they hold.
  */
