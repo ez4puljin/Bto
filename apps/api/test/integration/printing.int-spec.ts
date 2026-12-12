@@ -469,25 +469,32 @@ describe('price labels and print jobs', () => {
     const tills = (await http().get('/api/v1/price-labels/tills').set(bearer(token)).expect(200))
       .body as { id: number }[];
     expect(tills.map((till) => till.id)).toEqual(expect.arrayContaining([store.till.id, other.id]));
-    const sheet = (
-      await http()
-        .post('/api/v1/price-labels/sheet')
-        .set(bearer(token))
-        .send({ tillId: store.till.id, productIds: [cola.id, soap.id, cola.id] })
-        .expect(200)
-    ).body as {
-      till: { id: number };
-      date: string;
-      labels: { productId: number; price: number; bulkQty: number | null }[];
-      missing: number[];
-    };
-    expect(sheet.till.id).toBe(store.till.id);
-    expect(sheet.date).toBe(businessDate());
-    // Cola once, at what the till charges (its plan included); soap is not sold at this till.
-    expect(sheet.labels.map((label) => label.productId)).toEqual([cola.id]);
-    expect(String(sheet.labels[0]?.price)).toBe(per(await quoteAt(cola, '1', store.till.id), 1));
-    expect(sheet.labels[0]?.bulkQty).toBe(24);
-    expect(sheet.missing).toEqual([soap.id]);
+    const sheetAt = async (tillId: number, productIds: number[]) =>
+      (
+        await http()
+          .post('/api/v1/price-labels/sheet')
+          .set(bearer(token))
+          .send({ tillId, productIds })
+          .expect(200)
+      ).body as {
+        till: { id: number };
+        date: string;
+        labels: { productId: number; price: number; bulkQty: number | null }[];
+        missing: number[];
+      };
+    // The first till sells everything: cola at what it charges, its own plan included.
+    const first = await sheetAt(store.till.id, [cola.id, cola.id]);
+    expect(first.till.id).toBe(store.till.id);
+    expect(first.date).toBe(businessDate());
+    expect(first.labels.map((label) => label.productId)).toEqual([cola.id]);
+    expect(String(first.labels[0]?.price)).toBe(per(await quoteAt(cola, '1', store.till.id), 1));
+    expect(first.labels[0]?.bulkQty).toBe(24);
+    expect(first.missing).toEqual([]);
+    // The second till sells household goods only: soap gets its label, cola is missing.
+    const second = await sheetAt(other.id, [cola.id, soap.id]);
+    expect(second.labels.map((label) => label.productId)).toEqual([soap.id]);
+    expect(String(second.labels[0]?.price)).toBe(per(await quoteAt(soap, '1', other.id), 1));
+    expect(second.missing).toEqual([cola.id]);
     // Staff without the right and named by no till print no sheet.
     const refused = await http()
       .post('/api/v1/price-labels/sheet')
