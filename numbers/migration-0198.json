@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0198",
+  "who": "codex",
+  "slug": "expiry-charge-toggle",
+  "at": "2026-12-12T10:31:48.196Z"
+}
