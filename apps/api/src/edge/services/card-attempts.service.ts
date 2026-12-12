@@ -34,8 +34,8 @@ const MASKED_PAN = /^[0-9]{0,8}[Xx*]{4,}[0-9]{0,4}$/;
  * to the terminal's service itself (`localhost` there); the edge keeps the record around it:
  *
  * - `begin` writes the charge PENDING before the terminal is asked, with the reference the
- *   terminal is given, and refuses while the till has another PENDING charge — a charge that was
- *   never answered is not sent again until the cashier has read the terminal's slip;
+ *   terminal is given, and refuses while the same terminal (with no terminal id: the till) has
+ *   another PENDING charge — a charge that was never answered is not sent again until the cashier has read the terminal's slip;
  * - `finish` keeps how it ended and the terminal's whole answer;
  * - `saveLookup` keeps what the terminal answered when asked about the charge's reference later
  *   (`getLastTransaction`: free, no money moves);
@@ -314,7 +314,18 @@ export class CardAttemptsService {
       const [pending] = await tx
         .select()
         .from(edgeCardAttempts)
-        .where(and(eq(edgeCardAttempts.tillCode, tillCode), eq(edgeCardAttempts.status, 'PENDING')))
+        .where(
+          and(
+            eq(edgeCardAttempts.tillCode, tillCode),
+            eq(edgeCardAttempts.status, 'PENDING'),
+            // A till (POS) may have several PCs, each with its own terminal: one terminal's
+            // unanswered charge holds only that terminal (owner 2026-12-12). A terminal that named
+            // no id holds the whole till, as before.
+            ...(values.terminalId === null
+              ? []
+              : [eq(edgeCardAttempts.terminalId, values.terminalId)]),
+          ),
+        )
         .for('update');
       if (pending) {
         throw new AppError('POS_CARD_PENDING', `till ${tillCode} waits for a card charge`, {
@@ -394,6 +405,7 @@ function view(row: AttemptRow): EdgeCardAttempt {
     paymentTypeId: row.paymentTypeId,
     amount: row.amount.toFixed(2),
     cashierName: row.cashierName,
+    terminalId: row.terminalId,
     createdAt: row.createdAt.toISOString(),
     usedAt: row.usedAt?.toISOString() ?? null,
     source: row.source,

@@ -525,8 +525,10 @@ export const edgeCardAttempts = pgTable(
   },
   (t) => [
     unique('edge_card_attempts_ref_no_key').on(t.refNo),
-    uniqueIndex('edge_card_attempts_one_pending_per_till')
-      .on(t.tillCode)
+    // One unanswered charge per terminal of a till: a till (POS) may have several PCs, each
+    // with its own terminal (owner 2026-12-12); a charge that named no terminal counts as ''.
+    uniqueIndex('edge_card_attempts_one_pending_per_terminal')
+      .on(t.tillCode, sql`coalesce(${t.terminalId}, '')`)
       .where(sql`status = 'PENDING'`),
     index('edge_card_attempts_till_idx').on(t.tillCode, t.createdAt),
     index('edge_card_attempts_sale_idx').on(t.saleClientId),
