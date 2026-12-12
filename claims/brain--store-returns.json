@@ -1,0 +1,19 @@
+{
+  "who": "brain",
+  "slug": "store-returns",
+  "paths": [
+    "apps/api/src/modules/pos/controllers/pos-office-returns.controller.ts",
+    "apps/api/src/modules/pos/dto/office-returns.dto.ts",
+    "apps/api/src/modules/pos/pos.module.ts",
+    "apps/api/src/modules/pos/schema.ts",
+    "apps/api/src/modules/pos/services/pos-office-returns.service.ts",
+    "apps/api/test/integration/pos-office-returns.int-spec.ts",
+    "apps/web/src/app/nav-items.ts",
+    "apps/web/src/app/router.tsx",
+    "apps/web/src/features/pos/office-returns-api.ts",
+    "apps/web/src/features/pos/office-returns-page.tsx",
+    "packages/shared/src/auth/index.ts"
+  ],
+  "what": "brain task store-returns",
+  "since": "2026-12-12T17:17:21.937Z"
+}
