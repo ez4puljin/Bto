@@ -587,25 +587,32 @@ describe('supplier receipt and location pricing settings', () => {
     expect(screen.queryByText(text.description)).not.toBeInTheDocument();
   });
 
-  it('prints the selected warehouse price instead of an unqualified global profile price', async () => {
+  it('prints the chosen till’s price, as its «Үнэ шалгах» shows it (ADR-0342)', async () => {
     const bodies: unknown[] = [];
     renderApp(
-      '/pricing/labels/print?ids=7&warehouseId=2',
+      '/pricing/labels/print?ids=7&tillId=2',
       signedIn(ADMIN_ME, {
         ...common,
-        'POST /api/v1/product-prices/labels': async (request) => {
+        'GET /api/v1/price-labels/tills': () =>
+          json([
+            { id: 1, code: 'К1', name: 'Касс 1', storeName: 'Агуулах' },
+            { id: 2, code: 'К2', name: 'Касс 2', storeName: 'Дэлгүүр' },
+          ]),
+        'POST /api/v1/price-labels/sheet': async (request) => {
           bodies.push(await request.json());
           return json({
+            till: { id: 2, code: 'К2', name: 'Касс 2', storeName: 'Дэлгүүр' },
             date: '2026-11-23',
             labels: [
               {
                 productId: 7,
-                sku: '10007',
                 name: 'Гурил',
-                unitName: 'ш',
-                retail: '12650',
-                retailBulk: null,
-                retailBulkMinQty: null,
+                code: '10007',
+                barcodes: [],
+                unit: 'ш',
+                price: 12650,
+                bulkQty: null,
+                bulkPrice: null,
               },
             ],
             missing: [],
@@ -614,7 +621,9 @@ describe('supplier receipt and location pricing settings', () => {
       }),
     );
     expect(await screen.findByText(formatTugrik('12650'))).toBeInTheDocument();
-    expect(bodies).toEqual([{ productIds: [7], warehouseId: 2 }]);
-    expect(await screen.findByRole('option', { name: 'Дэлгүүр' })).toBeInTheDocument();
+    expect(bodies).toEqual([{ tillId: 2, productIds: [7] }]);
+    expect(
+      await screen.findByRole('option', { name: 'К2 · Касс 2 · Дэлгүүр' }),
+    ).toBeInTheDocument();
   });
 });
