@@ -129,7 +129,7 @@ export class SaleReviewCashierDto {
 @ApiSchema({ name: 'PosSaleReviewOverview' })
 export class SaleReviewOverviewDto {
   @ApiProperty({ example: '2026-12-12' }) day: string;
-  @ApiProperty({ example: '50000.00', description: 'A sale of at least this is high-amount' })
+  @ApiProperty({ example: '100000.00', description: 'A sale of at least this is high-amount' })
   highFrom: string;
   @ApiProperty() salesCount: number;
   @ApiProperty() reviewedCount: number;

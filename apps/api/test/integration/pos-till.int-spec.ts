@@ -450,7 +450,7 @@ describe('pos till tools', () => {
         tills: { id: number }[];
       };
     const before = await overview();
-    expect(before).toMatchObject({ highFrom: '50000.00', high: { target: 10 } });
+    expect(before).toMatchObject({ highFrom: '100000.00', high: { target: 10 } });
     expect(before.low.target).toBe(30);
     expect(before.tills.map((till) => till.id)).toContain(store.till.id);
 
