@@ -1575,6 +1575,21 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     await user.clear(note);
     await user.type(note, '52800');
     expect(await screen.findByText(check.amountMatch)).toBeInTheDocument();
+    // A 3% discount on the whole note shows its tugriks at once, and the note's total that matched
+    // follows the payable (owner 2026-12-12): 52,800 − 1,584 = 51,216.
+    const card = within(screen.getByRole('region', { name: discountsText.title }));
+    await user.click(card.getByRole('button', { name: discountsText.add }));
+    await user.click(await screen.findByRole('menuitem', { name: discountsText.kinds.NOTE }));
+    await user.type(card.getByLabelText(discountsText.value), '3{Enter}');
+    const noteRow = within(
+      await card.findByRole('row', { name: new RegExp(discountsText.kinds.NOTE) }),
+    );
+    expect(noteRow.getByText('-1,584₮')).toBeInTheDocument();
+    expect(note).toHaveValue('51216');
+    expect(screen.getByText(check.amountMatch)).toBeInTheDocument();
+    // Removed again, the note's total goes back with the payable.
+    await user.click(card.getByRole('button', { name: new RegExp(discountsText.kinds.NOTE) }));
+    expect(note).toHaveValue('52800');
     await user.click(screen.getByRole('button', { name: check.confirm }));
     await waitFor(() =>
       expect(calls(fetchMock, 'PUT', '/api/v1/receipts/5/costs')).toHaveLength(1),
