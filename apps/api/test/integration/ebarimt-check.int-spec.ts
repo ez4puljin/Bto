@@ -295,12 +295,13 @@ describe('ebarimt check', () => {
     expect(brief.data.find((row) => row.id !== id)?.pricePending).toBe(true);
   });
 
-  it('counts a receipt before its price check at the delivery note’s total, and says so', async () => {
+  it('counts a receipt before its price check at its lines’ amounts, and says so (ADR-0347)', async () => {
     const delta = (await partnersApi(app, admin).supplier({ name: 'Дельта ЕБ' })).id;
     const id = await receipt(delta, '2026-06-10', '3000', { noteAmount: '2500.00' });
+    // A typed note amount (2,500) no longer counts: the lines' 3,000 do.
     const before = rowOf(await report([202606]), delta);
     expect(before).toMatchObject({
-      purchaseAmount: '2500.00',
+      purchaseAmount: '3000.00',
       receiptCount: 1,
       pendingCount: 1,
     });
@@ -313,7 +314,7 @@ describe('ebarimt check', () => {
           .expect(200)
       ).body as { data: { amount: string; pricePending: boolean }[] };
     expect((await brief()).data).toEqual([
-      expect.objectContaining({ amount: '2500.00', pricePending: true }),
+      expect.objectContaining({ amount: '3000.00', pricePending: true }),
     ]);
 
     // The price check settles it at the payable.

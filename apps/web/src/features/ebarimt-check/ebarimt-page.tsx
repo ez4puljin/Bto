@@ -1181,7 +1181,7 @@ export function EbarimtPage() {
                       })}
                       hint={
                         row.pendingCount > 0
-                          ? t('ebarimtCheck.cells.pending', { count: row.pendingCount })
+                          ? t('ebarimtCheck.cells.pendingLines', { count: row.pendingCount })
                           : undefined
                       }
                       onClick={() => update({ receipts: String(row.supplierId) })}
