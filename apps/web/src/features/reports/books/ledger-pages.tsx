@@ -836,9 +836,13 @@ function LedgerDetail(props: {
         const description =
           line.memo ??
           withoutNumber(line.lineDescription ?? line.entryDescription, [
+            line.sourceDocNo,
             line.documentNumber,
             line.entryNumber,
           ]);
+        // A Bto document (a receipt, a return, a stock document) is one line named by its own
+        // number (owner 2026-12-12, «баримтаар»); a voucher keeps its text.
+        const docNo = line.system === 'FIN' ? null : line.sourceDocNo;
         // A sale names its board order and its customer by name and code, even when the row
         // above already does (owner 2026-12-12).
         const parts = line.orderNumber
@@ -853,7 +857,7 @@ function LedgerDetail(props: {
             ])
           : detailParts(
               null,
-              [line.entryDate, party, description === party ? null : description],
+              [line.entryDate, docNo, party, description === party ? null : description],
               props.omit,
             );
         return (

@@ -187,9 +187,10 @@ export class LedgerReportsService {
         ? { partyIds: [pair.supplierParty, pair.customerParty] }
         : { partyId: query.partyId === 'none' ? null : query.partyId }),
     });
-    const parties = await this.partiesOf(found.rows.flatMap((row) => (row.partyId ? [row] : [])));
-    const orderNumbers = await this.orderNumbersOf(found.rows);
-    return { ...found, parties, orderNumbers };
+    const rows = byDocument(found.rows);
+    const parties = await this.partiesOf(rows.flatMap((row) => (row.partyId ? [row] : [])));
+    const orderNumbers = await this.orderNumbersOf(rows);
+    return { ...found, rows, parties, orderNumbers };
   }
 
   /** The order numbers of the sales invoices among these lines, by the line's source document id. */
@@ -384,6 +385,49 @@ export class LedgerReportsService {
     }
     return out;
   }
+}
+
+type FinLedgerLine = FinLedgerLines['rows'][number];
+
+/**
+ * One line per source document (owner 2026-12-12, «баримтаар дүнгээр»): a document posted in
+ * several entries — a supplier return's part per warehouse, a stock document's entries — is one
+ * line with its debit and credit summed, the other side's accounts joined and the balance after its
+ * last entry. Only neighbouring lines of one day, source and party merge; a voucher, a manual entry
+ * or a line without a source stays its own line.
+ */
+export function byDocument(rows: readonly FinLedgerLine[]): FinLedgerLine[] {
+  const out: FinLedgerLine[] = [];
+  let lastKey: string | null = null;
+  for (const row of rows) {
+    const key = documentKey(row);
+    const last = out.at(-1);
+    if (last && key !== null && key === lastKey) {
+      out[out.length - 1] = {
+        ...last,
+        lineDescription: last.lineDescription === row.lineDescription ? last.lineDescription : null,
+        debit: last.debit.plus(row.debit),
+        credit: last.credit.plus(row.credit),
+        counters: [...new Set([...last.counters, ...row.counters])].sort(),
+        balanceAfter: row.balanceAfter,
+      };
+      continue;
+    }
+    out.push(row);
+    lastKey = key;
+  }
+  return out;
+}
+
+/** The source document a line belongs to, null when it merges with nothing. */
+function documentKey(row: FinLedgerLine): string | null {
+  if (row.system === 'FIN' || !row.sourceDocType || !row.sourceDocId) return null;
+  const doc =
+    row.sourceDocType === 'STOCK'
+      ? /^([A-Z]+:\d+)/.exec(row.sourceDocId)?.[1]
+      : /^(\d+)/.exec(row.sourceDocId)?.[1];
+  if (!doc) return null;
+  return [row.entryDate, row.system, row.sourceDocType, doc, row.partyId ?? ''].join('|');
 }
 
 function other(partyId: string, name: string | null): LedgerParty {

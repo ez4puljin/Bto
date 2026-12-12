@@ -94,6 +94,7 @@ export class LedgerReportsController {
         sourceDocId: row.sourceDocId,
         documentId: row.documentId,
         documentNumber: row.documentNumber,
+        sourceDocNo: row.sourceDocNo,
         party: row.partyId === null ? null : (lines.parties.get(row.partyId) ?? null),
         debit: money(row.debit),
         credit: money(row.credit),
