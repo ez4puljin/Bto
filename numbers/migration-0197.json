@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0197",
+  "who": "brain",
+  "slug": "cashier-sender-accounts",
+  "at": "2026-12-12T09:18:49.020Z"
+}
