@@ -94,6 +94,13 @@ function dayDto(day: HandinDay): HandinDayDto {
         CREDIT: row.typed.CREDIT === null ? null : money(row.typed.CREDIT),
       },
       typedAt: row.typedAt?.toISOString() ?? null,
+      counted: row.counted
+        ? {
+            amount: money(row.counted.amount),
+            countedAt: row.counted.countedAt.toISOString(),
+            counts: row.counted.counts,
+          }
+        : null,
       amount: row.amount === null ? null : money(row.amount),
       enteredAt: row.enteredAt?.toISOString() ?? null,
       updatedAt: row.updatedAt?.toISOString() ?? null,

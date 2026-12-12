@@ -157,6 +157,7 @@ export class PosDevService {
         countedCash: input.countedCash,
         floatKept: input.floatKept,
         note: input.note,
+        autoClosed: false,
       });
       return shiftId;
     });

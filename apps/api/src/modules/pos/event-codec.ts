@@ -147,6 +147,7 @@ export function decodeEvent(kind: PosEventKind, clientId: string, payload: unkno
           countedCash: dec(json.countedCash),
           floatKept: dec(json.floatKept),
           note: optStr(json.note),
+          autoClosed: json.autoClosed === true,
         } satisfies ShiftCloseDoc,
       };
     case 'RECEIPT_STATUS':

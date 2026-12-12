@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Decimal } from '@tugeel/shared/money';
 import {
   DENOMINATIONS,
+  type EdgeDayCountRequest,
   type EdgeSession,
-  type EdgeShiftCloseRequest,
   type EdgeShiftSummary,
   POS_LIMITS,
   cashVariance,
@@ -21,7 +21,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { formatUbDateTime } from '@/lib/dayjs';
 import { formatCount, formatMnt, formatTugrik } from '@/lib/money';
-import { fieldMoney, parseMoney, wireMoney } from '../amounts';
+import { randomUuid } from '@/lib/uuid';
+import { wireMoney } from '../amounts';
 import { CardSettlement } from '../components/day-summary-dialog';
 import { COUNT_DIGITS, countOf } from '../notes';
 import { KioskHeader } from '../components/kiosk-header';
@@ -192,8 +193,11 @@ function TransferReminder({ transfers }: { transfers: ShiftTransfer[] }) {
 }
 
 /**
- * «Ээлж хаах»: the shift's expected figures, the cash counted in the drawer, the change kept for
- * the next shift and a note; the variance follows the count. The answer is the Z summary.
+ * «Ээлж хаах» (ADR-0346, owner 2026-12-12 «Касс ээлж хаахдаа өөрийн тушааж буй бэлэн мөнгөө
+ * дэвсгэрт бүрийн тоогоор оруулна»): the signed-in cashier's own figures and the banknotes of the
+ * cash they hand in, kept at the centre as the day count of that cashier and shown to the floor
+ * organiser, who confirms it. The till's shift stays open for the next cashier: it closes once a
+ * day, by itself at the day's end. The answer is the cashier's Z summary.
  */
 export function ShiftCloseScreen(props: {
   session: EdgeSession;
@@ -217,22 +221,31 @@ export function ShiftCloseScreen(props: {
   const { printShiftClose } = usePrint();
   // The banknotes counted, one field per note (owner 2026-12-04): their total is the cash counted.
   const [counts, setCounts] = useState<Record<number, string>>({});
-  const [floatKept, setFloatKept] = useState(() => fieldMoney(shift.openingFloat));
   const [note, setNote] = useState('');
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState(false);
+  // One count per press: a repeated request (a lost answer) keeps the same count at the centre.
+  const [clientId] = useState(randomUuid);
+  const day = props.staleDay ?? props.session.businessDate;
   const close = useMutation({
-    mutationFn: (body: EdgeShiftCloseRequest) => client.closeShift(body),
-    onSuccess: (summary, body) => {
+    mutationFn: (body: EdgeDayCountRequest) => client.countDay(body),
+    onSuccess: () => {
       setAsking(false);
+      const summary: EdgeShiftSummary = {
+        ...shift,
+        closedAt: new Date().toISOString(),
+        countedCash: wireMoney(countedAmount),
+        floatKept: '0.00',
+        variance: cashVariance(countedAmount, shift.expectedCash).toFixed(2),
+      };
       const print: ShiftClosePrint = {
         summary,
         tillCode: props.session.till.code,
         tillName: props.session.till.name,
-        day: props.staleDay ?? props.session.businessDate,
+        day,
         paymentTypes: props.session.paymentTypes ?? [],
         counts: rows,
-        note: body.note,
+        note: note.trim() || null,
       };
       printShiftClose(print, new Date().toISOString());
       props.onClosed(summary, print);
@@ -252,15 +265,13 @@ export function ShiftCloseScreen(props: {
       ...current,
       [note]: text.replace(/\D/g, '').slice(0, COUNT_DIGITS),
     }));
-  const keptAmount = parseMoney(floatKept);
-  const keptTooMuch = keptAmount !== null && keptAmount.gt(countedAmount);
   const variance = entered ? cashVariance(countedAmount, shift.expectedCash) : null;
   const blocked = props.cartCount > 0;
-  const valid = entered && keptAmount !== null && !keptTooMuch && !blocked;
+  const valid = entered && !blocked;
   const transfers = transfersOf({
     summary: shift,
     tillCode: props.session.till.code,
-    day: props.staleDay ?? props.session.businessDate,
+    day,
     paymentTypes: props.session.paymentTypes ?? [],
   });
   // ADR-0208: a till whose card type drives the bank's terminal closes the terminal's day here.
@@ -272,12 +283,8 @@ export function ShiftCloseScreen(props: {
     if (valid) setAsking(true);
   };
   const confirm = () => {
-    if (!valid || close.isPending || keptAmount === null) return;
-    close.mutate({
-      countedCash: wireMoney(countedAmount),
-      floatKept: wireMoney(keptAmount),
-      note: note.trim() || null,
-    });
+    if (!valid || close.isPending) return;
+    close.mutate({ clientId, day, counts: rows.filter((row) => row.count > 0) });
   };
 
   return (
@@ -290,13 +297,12 @@ export function ShiftCloseScreen(props: {
               {t('posKiosk.shiftClose.title')}
             </h1>
             <p className="text-[0.8125rem] text-muted-foreground">
-              {t('posKiosk.shiftClose.description', { number: shift.number })}
+              {t('posKiosk.shiftClose.cashierDescription', {
+                name: props.session.cashier.fullName,
+              })}
             </p>
             <p className="text-[0.9375rem] font-medium" data-testid="close-scope">
-              {t('posKiosk.shiftClose.scope', {
-                till: props.session.till.name,
-                day: props.staleDay ?? props.session.businessDate,
-              })}
+              {t('posKiosk.shiftClose.scope', { till: props.session.till.name, day })}
             </p>
           </div>
           {props.staleDay ? (
@@ -385,29 +391,6 @@ export function ShiftCloseScreen(props: {
                 </p>
               ) : null}
               <div className="space-y-1.5">
-                <Label htmlFor="close-float" className="text-[0.9375rem]">
-                  {t('pos.fields.floatKept')}
-                </Label>
-                <Input
-                  id="close-float"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  className="h-12 text-right font-mono text-xl md:text-xl"
-                  value={floatKept}
-                  aria-invalid={keptAmount === null || keptTooMuch}
-                  aria-describedby={
-                    keptTooMuch || keptAmount === null ? 'close-float-error' : undefined
-                  }
-                  onChange={(event) => setFloatKept(event.target.value)}
-                  onKeyDown={(event) => typeDigits(event, floatKept, setFloatKept)}
-                />
-                {keptAmount === null || keptTooMuch ? (
-                  <p id="close-float-error" className="text-sm text-destructive">
-                    {keptTooMuch ? t('posKiosk.shiftClose.floatTooMuch') : t('validation.money')}
-                  </p>
-                ) : null}
-              </div>
-              <div className="space-y-1.5">
                 <Label htmlFor="close-note" className="text-[0.9375rem]">
                   {t('pos.fields.note')}
                 </Label>
@@ -443,8 +426,8 @@ export function ShiftCloseScreen(props: {
       <ConfirmDialog
         open={asking}
         variant="default"
-        title={t('posKiosk.shiftClose.confirmTitle')}
-        description={t('posKiosk.shiftClose.confirmDescription')}
+        title={t('posKiosk.shiftClose.cashierConfirmTitle')}
+        description={t('posKiosk.shiftClose.cashierConfirmDescription')}
         confirmLabel={t('posKiosk.shiftClose.submit')}
         pending={close.isPending}
         onConfirm={confirm}

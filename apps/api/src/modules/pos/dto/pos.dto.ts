@@ -1356,6 +1356,12 @@ export class ShiftCloseDocDto {
   @IsString()
   @MaxLength(POS_LIMITS.maxNote)
   note?: string | null;
+  @ApiPropertyOptional({
+    description: 'ADR-0346: closed by the system at the end of its day, without a count',
+  })
+  @IsOptional()
+  @IsBoolean()
+  autoClosed?: boolean;
 }
 
 @ApiSchema({ name: 'PosReceiptStatusDoc' })

@@ -110552,6 +110552,10 @@
               }
             ]
           },
+          "counted": {
+            "type": "boolean",
+            "description": "ADR-0346: closed with a count at the till; false while open or closed by the system"
+          },
           "cash": {
             "type": "string",
             "nullable": true
@@ -110575,6 +110579,7 @@
           "cashierUserId",
           "cashierName",
           "status",
+          "counted",
           "cash",
           "variance",
           "handoverNumber",
@@ -110601,6 +110606,46 @@
           "TRANSFER",
           "CARD",
           "CREDIT"
+        ]
+      },
+      "PosHandinNoteCount": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "number",
+            "example": 20000
+          },
+          "count": {
+            "type": "number",
+            "example": 12
+          }
+        },
+        "required": [
+          "note",
+          "count"
+        ]
+      },
+      "PosHandinTillCount": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "example": "558050.00"
+          },
+          "countedAt": {
+            "type": "string"
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinNoteCount"
+            }
+          }
+        },
+        "required": [
+          "amount",
+          "countedAt",
+          "counts"
         ]
       },
       "PosHandinCashierCash": {
@@ -110642,6 +110687,16 @@
           "hasShift": {
             "type": "boolean",
             "description": "a shift of theirs on the till that day (its cash is the count)"
+          },
+          "counted": {
+            "nullable": true,
+            "description": "ADR-0346: the cashier's latest banknote count at the till, to be confirmed",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinTillCount"
+              }
+            ]
           },
           "amount": {
             "type": "string",
@@ -110687,6 +110742,7 @@
           "typedBy",
           "typedAt",
           "hasShift",
+          "counted",
           "amount",
           "paymentId",
           "paymentNumber",
@@ -111781,6 +111837,10 @@
             "type": "string",
             "nullable": true,
             "maxLength": 300
+          },
+          "autoClosed": {
+            "type": "boolean",
+            "description": "ADR-0346: closed by the system at the end of its day, without a count"
           }
         },
         "required": [

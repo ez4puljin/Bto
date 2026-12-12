@@ -135,6 +135,8 @@ export interface ShiftCloseDoc {
   countedCash: Decimal;
   floatKept: Decimal;
   note: string | null;
+  /** ADR-0346: closed by the system at the end of its day without a count. */
+  autoClosed: boolean;
 }
 
 export interface ReceiptStatusDoc {

@@ -8,8 +8,8 @@ import {
   expectedCash,
   posShiftNumber,
 } from '@tugeel/shared/pos';
-import { businessDate } from '@tugeel/shared/time';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { addDays, businessDate, businessInstant } from '@tugeel/shared/time';
+import { and, asc, eq, lt, sql } from 'drizzle-orm';
 import { AppError } from '../../common/errors/app-error';
 import { EDGE_DB, type EdgeDb, type EdgeTx, inEdgeTransaction } from '../db/edge-db';
 import { edgeSales, edgeShifts } from '../db/schema';
@@ -20,6 +20,17 @@ import { nextSequence } from './sequences';
 import { SnapshotStore, storePaymentTypesOf } from './snapshot.store';
 
 type ShiftRow = typeof edgeShifts.$inferSelect;
+
+/**
+ * A shift past its day is closed only once its till has been quiet this long: a cart paid across
+ * midnight is finished first (owner 2026-12-12, ADR-0346; the tills are never stopped mid-sale).
+ */
+export const DAY_END_QUIET_MS = 10 * 60_000;
+
+/** The instant an Ulaanbaatar business day starts. */
+export function dayStart(day: string): Date {
+  return businessInstant(`${day} 00:00:00`);
+}
 
 /**
  * A till's shift on the edge (ADR-0064): opened with the float in the drawer, closed with the cash
@@ -98,6 +109,63 @@ export class EdgeShiftsService {
     return this.summary(row);
   }
 
+  /**
+   * Owner 2026-12-12 (ADR-0346): «Касс нэг өдөр нэг л удаа ээлж хаадаг байна. Хэрэв тухайн өдөрт
+   * ээлж хаагүй өдөр дуусвал систем автоматаар ээлж хаана. Тушаасан бэлэн мөнгө хоосон ороогүй гэж
+   * ээлж хаагдана.» Every shift still open from an earlier business day is closed without a count,
+   * at the last second of its day (or at its last sale, when a cart was paid after midnight), once
+   * its till has been quiet for {@link DAY_END_QUIET_MS}. The centre books its cash as expected and
+   * the cash handed in is typed afterwards. Returns how many were closed.
+   */
+  async closeStale(now: Date = new Date()): Promise<number> {
+    const stale = await this.db
+      .select()
+      .from(edgeShifts)
+      .where(
+        and(eq(edgeShifts.status, 'OPEN'), lt(edgeShifts.openedAt, dayStart(businessDate(now)))),
+      );
+    let closed = 0;
+    for (const shift of stale) {
+      const [last] = await this.db
+        .select({ at: sql<Date | null>`max(${edgeSales.soldAt})` })
+        .from(edgeSales)
+        .where(eq(edgeSales.shiftClientId, shift.clientId));
+      const lastSale = last?.at ? new Date(last.at) : null;
+      if (lastSale && now.getTime() - lastSale.getTime() < DAY_END_QUIET_MS) continue;
+      const dayEnd = new Date(dayStart(addDays(businessDate(shift.openedAt), 1)).getTime() - 1_000);
+      const closedAt = lastSale && lastSale > dayEnd ? lastSale : dayEnd;
+      const done = await inEdgeTransaction(this.db, async (tx) => {
+        const [open] = await tx
+          .select()
+          .from(edgeShifts)
+          .where(and(eq(edgeShifts.clientId, shift.clientId), eq(edgeShifts.status, 'OPEN')))
+          .for('update');
+        if (!open) return false;
+        await tx
+          .update(edgeShifts)
+          .set({ status: 'CLOSED', closedAt, countedCash: null, floatKept: null, note: null })
+          .where(eq(edgeShifts.clientId, open.clientId));
+        await this.outbox.enqueue(tx, {
+          kind: 'SHIFT_CLOSED',
+          clientId: open.clientId,
+          shiftClosed: {
+            clientId: open.clientId,
+            closedAt: closedAt.toISOString(),
+            countedCash: '0.00',
+            floatKept: '0.00',
+            note: null,
+            autoClosed: true,
+          },
+        });
+        return true;
+      });
+      if (!done) continue;
+      this.cache.forgetTill(shift.tillCode);
+      closed += 1;
+    }
+    return closed;
+  }
+
   async close(
     tillCode: string,
     input: { countedCash: Decimal; floatKept: Decimal; note: string | null },
@@ -150,8 +218,16 @@ export class EdgeShiftsService {
     return this.summary(row);
   }
 
-  /** The shift's figures from its sales and returns on this edge (the Z of the till). */
-  async summary(shift: ShiftRow): Promise<EdgeShiftSummary> {
+  /**
+   * The shift's figures from its sales and returns on this edge (the Z of the till). With
+   * `cashierUserId`, only that cashier's own (ADR-0346: each cashier counts and hands in their own
+   * cash, the till's shift closes once a day).
+   */
+  async summary(shift: ShiftRow, cashierUserId: number | null = null): Promise<EdgeShiftSummary> {
+    const ofShift = and(
+      eq(edgeSales.shiftClientId, shift.clientId),
+      ...(cashierUserId === null ? [] : [eq(edgeSales.cashierUserId, cashierUserId)]),
+    );
     const sale = sql`${edgeSales.kind} = 'SALE'`;
     const refund = sql`${edgeSales.kind} = 'RETURN'`;
     const [totals] = await this.db
@@ -172,7 +248,7 @@ export class EdgeShiftsService {
         pointsRefunds: sql<string>`coalesce(sum(${edgeSales.pointsAmount}) FILTER (WHERE ${refund}), 0)::text`,
       })
       .from(edgeSales)
-      .where(eq(edgeSales.shiftClientId, shift.clientId));
+      .where(ofShift);
     const cashSales = new Decimal(totals?.cash ?? '0');
     const cashRefunds = new Decimal(totals?.refunds ?? '0');
     const expected = expectedCash({
@@ -205,7 +281,7 @@ export class EdgeShiftsService {
         await this.db
           .select({ kind: edgeSales.kind, doc: edgeSales.doc })
           .from(edgeSales)
-          .where(eq(edgeSales.shiftClientId, shift.clientId))
+          .where(ofShift)
           .orderBy(asc(edgeSales.soldAt)),
         // Every type of the store, for the order: a type the till no longer offers keeps its row.
         storePaymentTypesOf(this.store.peek()),

@@ -29858,6 +29858,8 @@ export interface components {
             cashierUserId: number;
             cashierName: string | null;
             status: components["schemas"]["PosHandinShiftStatus"];
+            /** @description ADR-0346: closed with a count at the till; false while open or closed by the system */
+            counted: boolean;
             cash: string | null;
             variance: string | null;
             handoverNumber: string | null;
@@ -29867,6 +29869,18 @@ export interface components {
             TRANSFER: string | null;
             CARD: string | null;
             CREDIT: string | null;
+        };
+        PosHandinNoteCount: {
+            /** @example 20000 */
+            note: number;
+            /** @example 12 */
+            count: number;
+        };
+        PosHandinTillCount: {
+            /** @example 558050.00 */
+            amount: string;
+            countedAt: string;
+            counts: components["schemas"]["PosHandinNoteCount"][];
         };
         PosHandinCashierCash: {
             cashierUserId: number;
@@ -29881,6 +29895,8 @@ export interface components {
             typedAt: string | null;
             /** @description a shift of theirs on the till that day (its cash is the count) */
             hasShift: boolean;
+            /** @description ADR-0346: the cashier's latest banknote count at the till, to be confirmed */
+            counted: components["schemas"]["PosHandinTillCount"] | null;
             /** @description ADR-0339: typed by hand */
             amount: string | null;
             paymentId: number | null;
@@ -30203,6 +30219,8 @@ export interface components {
             /** @example 50000 */
             floatKept: string;
             note?: string | null;
+            /** @description ADR-0346: closed by the system at the end of its day, without a count */
+            autoClosed?: boolean;
         };
         PosReceiptStatusDoc: {
             /** Format: uuid */

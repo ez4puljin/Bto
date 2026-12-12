@@ -132,6 +132,7 @@ export function toShiftCloseDoc(dto: ShiftCloseDocDto): ShiftCloseDoc {
     countedCash: dec(dto.countedCash),
     floatKept: dec(dto.floatKept),
     note: orNull(dto.note),
+    autoClosed: dto.autoClosed === true,
   };
 }
 

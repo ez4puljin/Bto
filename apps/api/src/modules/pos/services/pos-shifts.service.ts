@@ -239,7 +239,8 @@ export class PosShiftsService {
         throw invalid(path, 'money', 'a non-negative amount with 2 decimals');
       }
     }
-    const note = doc.note?.trim() || null;
+    const note =
+      (doc.note?.trim() || null) ?? (doc.autoClosed ? mn.pos.shifts.autoClosedNote : null);
     if (note && note.length > POS_LIMITS.maxNote) {
       throw invalid('note', 'length', `at most ${POS_LIMITS.maxNote} characters`);
     }
@@ -250,27 +251,22 @@ export class PosShiftsService {
       cashSales: totals.cashSales,
       cashRefunds: totals.cashRefunds,
     });
-    const variance = cashVariance(doc.countedCash, expected);
+    // ADR-0346 (owner 2026-12-12): a shift the system closed at the end of its day was not counted.
+    // Its cash is booked as expected (no variance, as a close at the centre, ADR-0140) and the count
+    // stays empty: the cash handed in is typed per cashier later and its voucher shows the difference.
+    const counted = doc.autoClosed ? expected : doc.countedCash;
+    const variance = cashVariance(counted, expected);
     const closeDay = businessDate(doc.closedAt);
-    const entry = await this.bookClose(
-      tx,
-      actor,
-      row,
-      totals,
-      doc.countedCash,
-      variance,
-      closeDay,
-      booked,
-    );
+    const entry = await this.bookClose(tx, actor, row, totals, counted, variance, closeDay, booked);
     await tx
       .update(posShifts)
       .set({
         status: 'CLOSED',
         closedAt: doc.closedAt,
-        countedCash: doc.countedCash,
-        floatKept: doc.floatKept,
+        countedCash: doc.autoClosed ? null : doc.countedCash,
+        floatKept: doc.autoClosed ? null : doc.floatKept,
         expectedCash: expected,
-        variance,
+        variance: doc.autoClosed ? null : variance,
         note,
         salesCount: totals.salesCount,
         returnsCount: totals.returnsCount,
@@ -302,9 +298,10 @@ export class PosShiftsService {
       entityId: row.id,
       after: {
         number: row.number,
-        countedCash: doc.countedCash.toFixed(MONEY_SCALE),
+        countedCash: doc.autoClosed ? null : doc.countedCash.toFixed(MONEY_SCALE),
+        autoClosed: doc.autoClosed,
         expectedCash: expected.toFixed(MONEY_SCALE),
-        variance: variance.toFixed(MONEY_SCALE),
+        variance: doc.autoClosed ? null : variance.toFixed(MONEY_SCALE),
         salesCount: totals.salesCount,
         returnsCount: totals.returnsCount,
         journalEntry: entry?.number ?? null,
@@ -349,6 +346,7 @@ export class PosShiftsService {
           countedCash: expected,
           floatKept: new Decimal(0),
           note: note?.trim() || mn.pos.shifts.closedAtCentreNote,
+          autoClosed: false,
         },
       );
       await this.audit.record(tx, ctx, {
@@ -617,23 +615,19 @@ export class PosShiftsService {
     shiftId: number,
   ): Promise<{ id: number; number: string } | null> {
     const [row] = await tx.select().from(posShifts).where(eq(posShifts.id, shiftId)).for('update');
-    if (
-      !row ||
-      row.status === 'OPEN' ||
-      row.journalEntryId !== null ||
-      row.countedCash === null ||
-      row.variance === null ||
-      row.closedAt === null
-    ) {
+    if (!row || row.status === 'OPEN' || row.journalEntryId !== null || row.closedAt === null) {
       return null;
     }
+    // ADR-0346: a shift closed by the system without a count booked its cash as expected.
+    const counted = row.countedCash ?? row.expectedCash;
+    if (counted === null) return null;
     const entry = await this.bookClose(
       tx,
       actor,
       row,
       row,
-      row.countedCash,
-      row.variance,
+      counted,
+      row.variance ?? new Decimal(0),
       businessDate(row.closedAt),
       await this.booked(row.id, tx),
     );

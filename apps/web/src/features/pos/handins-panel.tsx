@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatUbDateTime } from '@/lib/dayjs';
-import { formatTugrik } from '@/lib/money';
+import { formatCount, formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -639,6 +639,14 @@ function CashShift({ shift }: { shift: HandinShift }) {
       </li>
     );
   }
+  if (!shift.counted) {
+    // ADR-0346: closed by the system at its day's end; the cashiers' cash is confirmed below.
+    return (
+      <li className="text-sm text-muted-foreground">
+        {t('pos.handins.shiftAutoClosed', { shift: shift.number })}
+      </li>
+    );
+  }
   if (shift.status === 'HANDED_OVER') {
     return (
       <li className="flex flex-wrap items-center gap-1.5 text-sm">
@@ -811,7 +819,10 @@ function TypedCashLine({ day, row }: { day: HandinDay; row: HandinCashierCash })
   const canType = useHasPermission('pos.handins.cash');
   const mutations = useHandinMutations();
   const saved = row.amount === null ? '' : new Decimal(row.amount).toFixed(0);
-  const [amount, setAmount] = useState(saved);
+  // ADR-0346 (owner 2026-12-12): the cashier's count at the till fills the field; when the money
+  // given matches, «Батлах» confirms it as it is, otherwise the organiser types what was given.
+  const counted = row.counted ? new Decimal(row.counted.amount).toFixed(0) : null;
+  const [amount, setAmount] = useState(saved || counted || '');
   const valid = WHOLE.test(amount) && new Decimal(amount).gt(0);
   const name = row.cashierName ?? `#${row.cashierUserId}`;
   const stamps = [
@@ -846,9 +857,26 @@ function TypedCashLine({ day, row }: { day: HandinDay; row: HandinCashierCash })
           {t('pos.handins.typedSold', { amount: formatTugrik(row.soldCash) })}
         </span>
         {row.amount === null ? (
-          <span className="text-[0.75rem] text-warning">{t('pos.handins.typedMissing')}</span>
+          <span className="text-[0.75rem] text-warning">
+            {row.counted ? t('pos.handins.tillCountUnconfirmed') : t('pos.handins.typedMissing')}
+          </span>
         ) : null}
       </div>
+      {row.counted ? (
+        <div className="text-[0.75rem] text-muted-foreground">
+          {t('pos.handins.tillCount', {
+            amount: formatTugrik(row.counted.amount),
+            at: formatUbDateTime(Date.parse(row.counted.countedAt)),
+          })}
+          {row.counted.counts.length > 0 ? (
+            <span className="ml-1 font-mono">
+              {`(${row.counted.counts
+                .map((note) => `${formatCount(note.note)}×${formatCount(note.count)}`)
+                .join(', ')})`}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {canType ? (
         <div className="flex flex-wrap items-center gap-1.5">
           <Input
@@ -864,7 +892,9 @@ function TypedCashLine({ day, row }: { day: HandinDay; row: HandinCashierCash })
             disabled={!valid || amount === saved || mutations.setCash.isPending}
             onClick={() => save(amount)}
           >
-            {t('pos.handins.typedSave')}
+            {row.amount === null && row.counted
+              ? t('pos.handins.confirm')
+              : t('pos.handins.typedSave')}
           </Button>
           {row.amount !== null ? (
             <Button
