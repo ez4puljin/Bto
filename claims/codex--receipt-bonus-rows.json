@@ -11,6 +11,7 @@
     "apps/api/src/modules/reporting/services/book-workbooks.ts",
     "apps/api/src/modules/reporting/services/stock-balance.service.ts",
     "apps/api/src/modules/reporting/services/stock-documents.service.ts",
+    "apps/api/test/integration/finance-stock.int-spec.ts",
     "apps/api/test/integration/receipt-discounts.int-spec.ts",
     "apps/api/test/integration/reporting-profit-board.int-spec.ts",
     "apps/web/src/features/inventory/inventory-pages.test.tsx",
@@ -26,6 +27,6 @@
     "packages/api-client/openapi.json",
     "packages/api-client/src/generated/schema.ts"
   ],
-  "what": "Separate supplier bonus quantities in stock reports, movement history and Excel",
+  "what": "Separate supplier bonus quantities in stock reports incl corrections, history and Excel",
   "since": "2026-12-12T06:21:37.577Z"
 }
