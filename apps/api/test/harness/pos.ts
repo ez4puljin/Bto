@@ -237,7 +237,7 @@ export interface SaleDocOptions {
   approvedByUserId?: number | null;
   number: string;
   soldAt?: Date;
-  tenders?: { kind: 'CASH' | 'CARD'; amount: string; tendered?: string | null }[];
+  tenders?: { kind: 'CASH' | 'CARD' | 'TRANSFER'; amount: string; tendered?: string | null }[];
   refundsSaleClientId?: string | null;
   receiptType?: 'B2C' | 'B2B';
   customerTin?: string | null;

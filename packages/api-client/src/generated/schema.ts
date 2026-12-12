@@ -9379,6 +9379,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/bank-statements/cashier-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ADR-0348: the cashiers' sender accounts set for a bank account. */
+        get: operations["BankStatements_cashierAccounts"];
+        /** ADR-0348: the cashiers' sender accounts of a bank account, saved whole. */
+        put: operations["BankStatements_saveCashierAccounts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/bank-statements/month-totals": {
         parameters: {
             query?: never;
@@ -27842,6 +27860,15 @@ export interface components {
             settlementPartyCode?: string;
             counterAccountIds: number[];
         };
+        BankCashierAccount: {
+            cashierUserId: number;
+            /** @example 5890546593 */
+            senderAccount: string;
+        };
+        BankCashierAccountsRequest: {
+            moneyAccountId: number;
+            rows: components["schemas"]["BankCashierAccount"][];
+        };
         BankMonthTotal: {
             accountNumber: string;
             accountCode: string | null;
@@ -27967,6 +27994,8 @@ export interface components {
             exportType: components["schemas"]["BankExportType"] | null;
             /** @description ADR-0310: the till of a transfer */
             posTillId: number | null;
+            /** @description ADR-0348: the cashier whose transfer hand-in the line is, by its sender account */
+            posCashierUserId: number | null;
             paymentId: number | null;
             journalEntryId: number | null;
             postedAt: string | null;
@@ -29894,6 +29923,11 @@ export interface components {
             CARD: string | null;
             CREDIT: string | null;
         };
+        PosHandinStatementTransfer: {
+            /** @example 2291215.00 */
+            amount: string;
+            lineCount: number;
+        };
         PosHandinNoteCount: {
             /** @example 20000 */
             note: number;
@@ -29915,6 +29949,7 @@ export interface components {
             sold: components["schemas"]["PosHandinAmounts"];
             handedIn: components["schemas"]["PosHandinMaybeAmounts"];
             typed: components["schemas"]["PosHandinTypedAmounts"];
+            statementTransfer: components["schemas"]["PosHandinStatementTransfer"] | null;
             typedBy: string | null;
             typedAt: string | null;
             /** @description a shift of theirs on the till that day (its cash is the count) */
@@ -59842,6 +59877,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankStatementRules"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    BankStatements_cashierAccounts: {
+        parameters: {
+            query: {
+                moneyAccountId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankCashierAccount"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    BankStatements_saveCashierAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankCashierAccountsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankCashierAccount"][];
                 };
             };
             /** @description RFC 9457 problem details */

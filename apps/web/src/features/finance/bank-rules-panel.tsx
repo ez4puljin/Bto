@@ -20,6 +20,7 @@ import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { accountOption } from './account-option';
 import { useGlAccounts, useMoneyAccounts } from './api';
+import { BankCashierAccountsCard } from './bank-cashier-accounts-card';
 import { type BankRules, useBankMutations, useBankRules } from './bank-api';
 
 /**
@@ -29,6 +30,8 @@ import { type BankRules, useBankMutations, useBankRules } from './bank-api';
 export function BankRulesPanel() {
   const { t } = useTranslation();
   const rules = useBankRules();
+  // ADR-0348: the cashiers' list is the till's (pos.read, the accountant has it).
+  const canSeeCashiers = useHasPermission('pos.read');
   if (rules.error) {
     return (
       <ProblemAlert problem={problemFromError(rules.error)} onRetry={() => void rules.refetch()} />
@@ -36,11 +39,14 @@ export function BankRulesPanel() {
   }
   if (!rules.data) return null;
   return (
-    <RulesForm
-      key={JSON.stringify(rules.data)}
-      initial={rules.data}
-      title={t('finance.bankStatements.tabs.settings')}
-    />
+    <div className="mx-auto max-w-[60rem] space-y-4">
+      <RulesForm
+        key={JSON.stringify(rules.data)}
+        initial={rules.data}
+        title={t('finance.bankStatements.tabs.settings')}
+      />
+      {canSeeCashiers ? <BankCashierAccountsCard /> : null}
+    </div>
   );
 }
 

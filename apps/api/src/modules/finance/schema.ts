@@ -625,3 +625,28 @@ export const journalCorrections = pgTable(
     ),
   ],
 );
+
+/**
+ * ADR-0348 (owner 2026-12-12): the bank account a cashier sends their till takings from, set in
+ * «Банкны хуулга хаах → Тохиргоо» for the company bank account they send into (a `fin.money_accounts`
+ * id, no foreign key: the core's table). A money-in line of that account's statement whose
+ * counterpart is the sender's number is that cashier's transfer hand-in for the day; nothing is
+ * posted from it.
+ */
+export const bankCashierAccounts = pgTable(
+  'bank_cashier_accounts',
+  {
+    id: id(),
+    moneyAccountId: ref('money_account_id').notNull(),
+    cashierUserId: userRef('cashier_user_id').notNull(),
+    /** The sender's account number, digits only. */
+    senderAccount: text('sender_account').notNull(),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('bank_cashier_accounts_key').on(t.moneyAccountId, t.senderAccount),
+    index('bank_cashier_accounts_cashier_idx').on(t.cashierUserId),
+    check('bank_cashier_accounts_sender', sql`${t.senderAccount} ~ '^[0-9]{6,30}$'`),
+  ],
+);

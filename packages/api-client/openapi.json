@@ -37275,6 +37275,104 @@
         ]
       }
     },
+    "/api/v1/finance/bank-statements/cashier-accounts": {
+      "get": {
+        "operationId": "BankStatements_cashierAccounts",
+        "parameters": [
+          {
+            "name": "moneyAccountId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankCashierAccount"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0348: the cashiers' sender accounts set for a bank account.",
+        "tags": [
+          "finance"
+        ]
+      },
+      "put": {
+        "operationId": "BankStatements_saveCashierAccounts",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankCashierAccountsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankCashierAccount"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0348: the cashiers' sender accounts of a bank account, saved whole.",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/finance/bank-statements/month-totals": {
       "get": {
         "operationId": "BankStatements_monthTotals",
@@ -103752,6 +103850,44 @@
           "counterAccountIds"
         ]
       },
+      "BankCashierAccount": {
+        "type": "object",
+        "properties": {
+          "cashierUserId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "senderAccount": {
+            "type": "string",
+            "pattern": "^[0-9 -]{6,40}$",
+            "example": "5890546593"
+          }
+        },
+        "required": [
+          "cashierUserId",
+          "senderAccount"
+        ]
+      },
+      "BankCashierAccountsRequest": {
+        "type": "object",
+        "properties": {
+          "moneyAccountId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "rows": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankCashierAccount"
+            }
+          }
+        },
+        "required": [
+          "moneyAccountId",
+          "rows"
+        ]
+      },
       "BankMonthTotal": {
         "type": "object",
         "properties": {
@@ -104185,6 +104321,11 @@
             "nullable": true,
             "description": "ADR-0310: the till of a transfer"
           },
+          "posCashierUserId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ADR-0348: the cashier whose transfer hand-in the line is, by its sender account"
+          },
           "paymentId": {
             "type": "number",
             "nullable": true
@@ -104239,6 +104380,7 @@
           "action",
           "exportType",
           "posTillId",
+          "posCashierUserId",
           "paymentId",
           "journalEntryId",
           "postedAt",
@@ -110685,6 +110827,22 @@
           "CREDIT"
         ]
       },
+      "PosHandinStatementTransfer": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "example": "2291215.00"
+          },
+          "lineCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "amount",
+          "lineCount"
+        ]
+      },
       "PosHandinNoteCount": {
         "type": "object",
         "properties": {
@@ -110753,6 +110911,15 @@
           "typed": {
             "$ref": "#/components/schemas/PosHandinTypedAmounts"
           },
+          "statementTransfer": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PosHandinStatementTransfer"
+              }
+            ]
+          },
           "typedBy": {
             "type": "string",
             "nullable": true
@@ -110816,6 +110983,7 @@
           "sold",
           "handedIn",
           "typed",
+          "statementTransfer",
           "typedBy",
           "typedAt",
           "hasShift",

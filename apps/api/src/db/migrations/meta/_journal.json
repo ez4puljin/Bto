@@ -1317,6 +1317,13 @@
       "when": 1797066714937,
       "tag": "0196_pos_shifts_auto_closed",
       "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1797069680075,
+      "tag": "0197_bank_cashier_accounts",
+      "breakpoints": true
     }
   ]
 }

@@ -71,6 +71,11 @@ export interface HandinCashierCash {
   handedIn: MaybeAmounts;
   /** The transfer, card and credit the organiser typed for this cashier (null: not typed). */
   typed: { TRANSFER: Decimal | null; CARD: Decimal | null; CREDIT: Decimal | null };
+  /**
+   * ADR-0348: the cashier's transfers the bank statement shows from their sender accounts, counted
+   * on this till-day; they win over the typed transfer. Null: none arrived (yet).
+   */
+  statementTransfer: { amount: Decimal; lineCount: number } | null;
   typedBy: string | null;
   typedAt: Date | null;
   hasShift: boolean;
@@ -331,12 +336,19 @@ export class PosHandinsService {
       ...(query.tillId ? { tillIds: [query.tillId] } : {}),
     });
 
+    // ADR-0348 (owner 2026-12-12): each cashier's transfers from their sender accounts, on the till
+    // they worked that day (with several, the one where they took the most by transfer).
+    const cashierBank = await this.cashierBank(from, to);
+
     const key = (tillId: number, day: string) => `${tillId}|${day}`;
     const keys = new Set<string>();
     for (const row of heads) keys.add(key(row.tillId, row.day));
     for (const row of shiftRows) keys.add(key(row.shift.tillId, row.day));
     for (const row of handins) keys.add(key(row.tillId, row.day));
     for (const row of transfers) keys.add(key(row.tillId, row.day));
+    for (const row of cashierBank.values()) {
+      if (!query.tillId || row.tillId === query.tillId) keys.add(key(row.tillId, row.day));
+    }
     for (const row of typedCash) keys.add(key(row.tillId, row.day));
     for (const row of tillCounts.values()) keys.add(key(row.tillId, row.day));
     // Who worked each till-day: the sales' cashiers and the shifts' (owner 2026-12-09: a cashier's
@@ -353,6 +365,7 @@ export class PosHandinsService {
     for (const row of typedCash) worker(key(row.tillId, row.day), row.cashierUserId);
     for (const row of tillCounts.values()) worker(key(row.tillId, row.day), row.cashierUserId);
     for (const row of cashierTyped) worker(key(row.tillId, row.day), row.cashierUserId);
+    for (const row of cashierBank.values()) worker(key(row.tillId, row.day), row.cashierUserId);
     const cashier = query.cashierUserId;
     if (cashier) {
       for (const k of [...keys]) if (!workers.get(k)?.has(cashier)) keys.delete(k);
@@ -490,13 +503,26 @@ export class PosHandinsService {
         const latest = mineTyped.sort(
           (a, b) => b.confirmedAt.getTime() - a.confirmedAt.getTime(),
         )[0];
+        // ADR-0348: the statement's transfers from the cashier's sender accounts win over the typed
+        // amount; sent for a day they worked several tills, they count on one, the others none.
+        const bank = cashierBank.get(`${tillId}|${day}|${userId}`) ?? null;
+        const bankElsewhere =
+          bank === null &&
+          [...cashierBank.values()].some((row) => row.cashierUserId === userId && row.day === day);
         // ADR-0346 (owner 2026-12-12): a cashier who closed their day at the till declared their
         // own transfer, card and credit sales; they stand until the organiser confirms them.
         const declared = countOf(userId) !== null;
-        const handedOf = (kind: 'TRANSFER' | 'CARD' | 'CREDIT'): Decimal | null =>
-          typedKinds[kind] ??
-          (alone ? tillLevel[kind] : null) ??
-          (declared || own[kind].isZero() ? own[kind] : null);
+        const handedOf = (kind: 'TRANSFER' | 'CARD' | 'CREDIT'): Decimal | null => {
+          if (kind === 'TRANSFER' && bank) {
+            return alone && transfer ? bank.amount.plus(transfer.amount) : bank.amount;
+          }
+          return (
+            typedKinds[kind] ??
+            (kind === 'TRANSFER' && bankElsewhere ? ZERO : null) ??
+            (alone ? tillLevel[kind] : null) ??
+            (declared || own[kind].isZero() ? own[kind] : null)
+          );
+        };
         const cashRow =
           typed.find((row) => row.cashierUserId === userId) ??
           typedCash.find(
@@ -539,6 +565,7 @@ export class PosHandinsService {
             CREDIT: handedOf('CREDIT'),
           },
           typed: typedKinds,
+          statementTransfer: bank ? { amount: bank.amount, lineCount: bank.lineCount } : null,
           typedBy: latest ? (names.get(latest.confirmedBy) ?? null) : null,
           typedAt: latest?.confirmedAt ?? null,
           hasShift: ownShifts.length > 0,
@@ -563,7 +590,21 @@ export class PosHandinsService {
       // The whole till-day's: the statement's lines marked with the till win; else the cashiers'
       // typed amounts summed once any is typed (unknown while one is missing); else the till's own.
       const tillOf = (kind: 'TRANSFER' | 'CARD' | 'CREDIT'): Decimal | null => {
-        if (kind === 'TRANSFER' && transfer) return transfer.amount;
+        if (kind === 'TRANSFER') {
+          const fromBank = allCashiers.filter((row) => row.statementTransfer !== null);
+          if (fromBank.length > 0 && alone) return allCashiers[0]?.handedIn.TRANSFER ?? null;
+          if (transfer) {
+            return fromBank.reduce(
+              (sum, row) => sum.plus(row.statementTransfer?.amount ?? ZERO),
+              transfer.amount,
+            );
+          }
+          if (fromBank.length > 0) {
+            return allCashiers.some((row) => row.handedIn.TRANSFER === null)
+              ? null
+              : allCashiers.reduce((sum, row) => sum.plus(row.handedIn.TRANSFER ?? ZERO), ZERO);
+          }
+        }
         if (!alone && typedOfDay.some((row) => row.kind === kind)) {
           return allCashiers.some((row) => row.handedIn[kind] === null)
             ? null
@@ -612,7 +653,9 @@ export class PosHandinsService {
           handedCash !== null,
         shifts,
         cashiers,
-        transferLines: transfer?.lineCount ?? 0,
+        transferLines:
+          (transfer?.lineCount ?? 0) +
+          allCashiers.reduce((sum, row) => sum + (row.statementTransfer?.lineCount ?? 0), 0),
         transferTyped: handin?.transferAmount ?? null,
         transferConfirmedBy: handin?.transferConfirmedBy
           ? (names.get(handin.transferConfirmedBy) ?? null)
@@ -633,6 +676,68 @@ export class PosHandinsService {
     }
     days.sort((a, b) => b.day.localeCompare(a.day) || a.tillCode.localeCompare(b.tillCode));
     return { days, totals: totalsOf(days) };
+  }
+
+  /**
+   * ADR-0348: the cashiers' transfers from their sender accounts (the bank statement's), each put on
+   * the till the cashier worked that day: with several, the one where they took the most by
+   * transfer, then sold the most; a cashier who sold nowhere that day has it on no till. Keyed
+   * `till|day|cashier`.
+   */
+  private async cashierBank(
+    from: string,
+    to: string,
+  ): Promise<
+    Map<
+      string,
+      { tillId: number; day: string; cashierUserId: number; amount: Decimal; lineCount: number }
+    >
+  > {
+    const out = new Map<
+      string,
+      { tillId: number; day: string; cashierUserId: number; amount: Decimal; lineCount: number }
+    >();
+    const sent = await this.bank.cashierTransfers({ from, to });
+    if (sent.length === 0) return out;
+    const transfer = sql<string>`coalesce(sum(CASE WHEN ${posSales.kind} = 'RETURN' THEN -${posTenders.amount} ELSE ${posTenders.amount} END) FILTER (WHERE ${posTenders.kind} = 'TRANSFER'), 0)`;
+    const worked = await this.db
+      .select({
+        tillId: posSales.tillId,
+        day: posSales.soldDay,
+        cashierUserId: posSales.cashierUserId,
+        transfer,
+        sales: sql<string>`count(DISTINCT ${posSales.id})`,
+      })
+      .from(posSales)
+      .leftJoin(posTenders, eq(posTenders.saleId, posSales.id))
+      .where(
+        and(
+          gte(posSales.soldDay, from),
+          lte(posSales.soldDay, to),
+          inArray(posSales.cashierUserId, [...new Set(sent.map((row) => row.cashierUserId))]),
+        ),
+      )
+      .groupBy(posSales.tillId, posSales.soldDay, posSales.cashierUserId);
+    for (const row of sent) {
+      const tills = worked
+        .filter((w) => w.cashierUserId === row.cashierUserId && w.day === row.day)
+        .sort(
+          (a, b) =>
+            new Decimal(b.transfer).comparedTo(new Decimal(a.transfer)) ||
+            Number.parseInt(b.sales, 10) - Number.parseInt(a.sales, 10) ||
+            a.tillId - b.tillId,
+        );
+      const till = tills[0];
+      if (!till) continue;
+      out.set(`${till.tillId}|${row.day}|${row.cashierUserId}`, {
+        tillId: till.tillId,
+        day: row.day,
+        cashierUserId: row.cashierUserId,
+        amount: row.amount,
+        lineCount: row.lineCount,
+      });
+    }
+    return out;
   }
 
   /**

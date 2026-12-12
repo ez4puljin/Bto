@@ -25,6 +25,9 @@ import { xlsxFile } from '../../../common/excel/xlsx-file';
 import { type AuthContext, CurrentUser, Idempotent, RequirePermission } from '../../identity';
 import {
   BankCalendarDayDto,
+  BankCashierAccountDto,
+  BankCashierAccountsQueryDto,
+  BankCashierAccountsRequestDto,
   BankCalendarQueryDto,
   BankDateFileQueryDto,
   BankDateQueryDto,
@@ -125,6 +128,25 @@ export class BankStatementsController {
       feePartyCode: body.feePartyCode ?? '',
       settlementPartyCode: body.settlementPartyCode ?? '',
     });
+  }
+
+  /** ADR-0348: the cashiers' sender accounts set for a bank account. */
+  @Get('cashier-accounts')
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: [BankCashierAccountDto] })
+  cashierAccounts(@Query() query: BankCashierAccountsQueryDto): Promise<BankCashierAccountDto[]> {
+    return this.statements.cashierAccounts(query.moneyAccountId);
+  }
+
+  /** ADR-0348: the cashiers' sender accounts of a bank account, saved whole. */
+  @Put('cashier-accounts')
+  @RequirePermission(WORK)
+  @ApiOkResponse({ type: [BankCashierAccountDto] })
+  saveCashierAccounts(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: BankCashierAccountsRequestDto,
+  ): Promise<BankCashierAccountDto[]> {
+    return this.statements.saveCashierAccounts(ctx, body.moneyAccountId, body.rows);
   }
 
   /** «Сарын хөл дүн»: each bank account's month by the lines' own dates (ADR-0252). */
