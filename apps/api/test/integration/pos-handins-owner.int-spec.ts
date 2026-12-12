@@ -148,7 +148,7 @@ describe('pos hand-ins: whose cash a counted shift is (ADR-0346 #6)', () => {
     expect(cash(day, store.supervisorId)?.CASH).toBe('1300.00');
     expect(cash(day, store.cashierId)?.CASH).toBeNull();
     // The till-day's cash is unchanged: the same count, now under its owner.
-    expect(day?.handedIn.CASH).toBeNull();
+    expect(day?.handedIn.CASH).toBe('1300.00');
 
     // Back to the opener.
     await setOwner(store.cashierId).expect(204);
