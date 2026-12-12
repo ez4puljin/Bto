@@ -15,6 +15,7 @@
     "apps/web/src/features/guide/content/inventory/35-customer-returns.md",
     "apps/web/src/features/inventory/customer-return-print-page.tsx",
     "apps/web/src/features/news/content/2026-12-13-customer-returns.md",
+    "docs/decisions/ADR-0351-warehouse-customer-returns.md",
     "docs/modules/finance.md",
     "packages/shared/src/finance/customer-returns.ts"
   ],
