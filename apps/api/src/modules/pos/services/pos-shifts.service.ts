@@ -252,8 +252,8 @@ export class PosShiftsService {
       cashRefunds: totals.cashRefunds,
     });
     // ADR-0346 (owner 2026-12-12): a shift the system closed at the end of its day was not counted.
-    // Its cash is booked as expected (no variance, as a close at the centre, ADR-0140) and the count
-    // stays empty: the cash handed in is typed per cashier later and its voucher shows the difference.
+    // Its cash is booked as expected (no variance, as a close at the centre, ADR-0140) and the shift
+    // is marked: the cash handed in is confirmed per cashier and its vouchers show the difference.
     const counted = doc.autoClosed ? expected : doc.countedCash;
     const variance = cashVariance(counted, expected);
     const closeDay = businessDate(doc.closedAt);
@@ -263,10 +263,11 @@ export class PosShiftsService {
       .set({
         status: 'CLOSED',
         closedAt: doc.closedAt,
-        countedCash: doc.autoClosed ? null : doc.countedCash,
-        floatKept: doc.autoClosed ? null : doc.floatKept,
+        countedCash: counted,
+        floatKept: doc.autoClosed ? new Decimal(0) : doc.floatKept,
         expectedCash: expected,
-        variance: doc.autoClosed ? null : variance,
+        variance,
+        autoClosed: doc.autoClosed,
         note,
         salesCount: totals.salesCount,
         returnsCount: totals.returnsCount,
@@ -298,10 +299,10 @@ export class PosShiftsService {
       entityId: row.id,
       after: {
         number: row.number,
-        countedCash: doc.autoClosed ? null : doc.countedCash.toFixed(MONEY_SCALE),
+        countedCash: counted.toFixed(MONEY_SCALE),
         autoClosed: doc.autoClosed,
         expectedCash: expected.toFixed(MONEY_SCALE),
-        variance: doc.autoClosed ? null : variance.toFixed(MONEY_SCALE),
+        variance: variance.toFixed(MONEY_SCALE),
         salesCount: totals.salesCount,
         returnsCount: totals.returnsCount,
         journalEntry: entry?.number ?? null,
@@ -377,7 +378,13 @@ export class PosShiftsService {
         .where(eq(posShifts.id, shiftId))
         .for('update');
       if (!row) throw notFound('pos_shift', shiftId);
-      if (row.status !== 'CLOSED' || row.countedCash === null || row.floatKept === null) {
+      // ADR-0346: a shift the system closed carries no count; its cashiers' cash is typed instead.
+      if (
+        row.status !== 'CLOSED' ||
+        row.autoClosed ||
+        row.countedCash === null ||
+        row.floatKept === null
+      ) {
         throw new AppError('POS_SHIFT_STATE_INVALID', `shift ${row.number} is ${row.status}`, {
           status: row.status,
           number: row.number,

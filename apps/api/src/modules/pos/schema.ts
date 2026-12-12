@@ -438,6 +438,11 @@ export const posShifts = pgTable(
     /** counted − expected: positive = over, negative = short. */
     variance: money('variance'),
     note: text('note'),
+    /**
+     * ADR-0346: closed by the till server at the end of its day, nobody counting the drawer: the
+     * count above is the expected cash (no variance) and the cashiers' cash is confirmed one by one.
+     */
+    autoClosed: boolean('auto_closed').notNull().default(false),
     salesCount: integer('sales_count').notNull().default(0),
     returnsCount: integer('returns_count').notNull().default(0),
     cashSales: money('cash_sales')

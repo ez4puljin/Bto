@@ -550,10 +550,8 @@ describe('pos till tools', () => {
     expect(centre.data[0]).toMatchObject({
       number: opened.number,
       status: 'CLOSED',
-      countedCash: null,
-      floatKept: null,
-      variance: null,
       expectedCash: '0.00',
+      variance: '0.00',
     });
   });
 });

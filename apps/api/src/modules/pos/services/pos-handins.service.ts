@@ -179,12 +179,8 @@ export interface HandinMonth {
 const ZERO = new Decimal(0);
 
 /** ADR-0346: a shift closed with a count at the till (or handed over), not open or system-closed. */
-function isCounted(shift: {
-  status: string;
-  countedCash: Decimal | null;
-  handoverAmount: Decimal | null;
-}): boolean {
-  return shift.status !== 'OPEN' && (shift.countedCash !== null || shift.handoverAmount !== null);
+function isCounted(shift: { status: string; autoClosed: boolean }): boolean {
+  return shift.status !== 'OPEN' && !shift.autoClosed;
 }
 const zeros = (): Amounts => ({ CASH: ZERO, TRANSFER: ZERO, CARD: ZERO, CREDIT: ZERO });
 const dayOf = (at: SQL) => sql<string>`to_char((${at}) AT TIME ZONE ${BUSINESS_TZ}, 'YYYY-MM-DD')`;
@@ -403,8 +399,8 @@ export class PosHandinsService {
           status: shift.status,
           counted: isCounted(shift),
           cash:
-            shift.status === 'OPEN' || shift.countedCash === null
-              ? (shift.handoverAmount ?? null)
+            shift.status === 'OPEN' || shift.autoClosed || shift.countedCash === null
+              ? null
               : (shift.handoverAmount ?? shift.countedCash.minus(shift.floatKept ?? ZERO)),
           variance: shift.variance,
           handoverNumber: shift.handoverNumber,
