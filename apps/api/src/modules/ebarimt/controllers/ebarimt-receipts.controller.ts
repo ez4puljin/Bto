@@ -10,7 +10,9 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
+import type { Permission } from '@tugeel/shared/auth';
+import { AppError } from '../../../common/errors/app-error';
+import { Authenticated, type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
   EbarimtCancelResolveDto,
   EbarimtPrintableReceiptDto,
@@ -28,8 +30,24 @@ import {
   type ReceiptView,
 } from '../services/ebarimt-receipts.service';
 
-const READ = 'finance.read';
+const READ: Permission = 'finance.read';
+/** «НӨАТ-ын баримт» alone, without the rest of «Санхүү» (ADR-0344). */
+const EBARIMT_READ: Permission = 'finance.ebarimt.read';
 const MANAGE = 'finance.invoices.manage';
+
+/**
+ * `@RequirePermission` asks for every right it lists; reading and printing a receipt takes either
+ * `finance.read` or `finance.ebarimt.read` (ADR-0344), so those routes are `@Authenticated()` and
+ * check here.
+ */
+function requireReader(ctx: AuthContext): void {
+  if (!ctx.permissions.has(READ) && !ctx.permissions.has(EBARIMT_READ)) {
+    throw new AppError('FORBIDDEN', 'none of the rights this route takes', {
+      reason: 'PERMISSION',
+      permission: EBARIMT_READ,
+    });
+  }
+}
 
 export const toReceiptDto = (view: ReceiptView): EbarimtReceiptDto => ({
   id: view.id,
@@ -84,18 +102,23 @@ export class EbarimtReceiptsController {
   ) {}
 
   @Get()
-  @RequirePermission(READ)
+  @Authenticated()
   @ApiOkResponse({ type: EbarimtReceiptPageDto })
-  async list(@Query() query: EbarimtReceiptListQueryDto): Promise<EbarimtReceiptPageDto> {
+  async list(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: EbarimtReceiptListQueryDto,
+  ): Promise<EbarimtReceiptPageDto> {
+    requireReader(ctx);
     const page = await this.receipts.list(query);
     return { data: page.data.map(toReceiptDto), nextCursor: page.nextCursor };
   }
 
   // Declared before the routes of one receipt, so `attention` is never read as an id.
   @Get('attention')
-  @RequirePermission(READ)
+  @Authenticated()
   @ApiOkResponse({ type: EbarimtReceiptAttentionDto })
-  async attention(): Promise<EbarimtReceiptAttentionDto> {
+  async attention(@CurrentUser() ctx: AuthContext): Promise<EbarimtReceiptAttentionDto> {
+    requireReader(ctx);
     const seen = this.relay.lastSeen();
     return {
       ...(await this.receipts.attention()),
@@ -105,9 +128,13 @@ export class EbarimtReceiptsController {
   }
 
   @Get(':id')
-  @RequirePermission(READ)
+  @Authenticated()
   @ApiOkResponse({ type: EbarimtReceiptDetailDto })
-  async get(@Param('id', ParseIntPipe) id: number): Promise<EbarimtReceiptDetailDto> {
+  async get(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<EbarimtReceiptDetailDto> {
+    requireReader(ctx);
     return toDetailDto(await this.receipts.get(id));
   }
 
@@ -118,9 +145,13 @@ export class EbarimtReceiptsController {
   @Post(':id/print')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  @RequirePermission(READ)
+  @Authenticated()
   @ApiOkResponse({ type: EbarimtPrintableReceiptDto })
-  async print(@Param('id', ParseIntPipe) id: number): Promise<EbarimtPrintableReceiptDto> {
+  async print(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<EbarimtPrintableReceiptDto> {
+    requireReader(ctx);
     const printable = await this.receipts.printable(id);
     return {
       receipt: toDetailDto(printable.receipt),
