@@ -6,7 +6,6 @@ import {
   costingDeadline,
   formatReceiptNumber,
   lineAmountOf,
-  noteAmountMatches,
   ReceiptDiscountError,
   type ReceiptDiscountKind,
   receiptDiscountOutsideCost,
@@ -1198,9 +1197,10 @@ export class ReceiptsService implements OnModuleInit {
       }
       await this.checkPayment(tx, header.paymentMethod, header.moneyAccountId);
     }
-    if (header.noteTotalQty === null || header.noteTotalAmount === null) {
+    // Only the pieces: the note's amount is no longer typed or checked (ADR-0342, owner 2026-12-12).
+    if (header.noteTotalQty === null) {
       throw new AppError('RECEIPT_NOTE_MISSING', `receipt ${id} has no delivery-note totals`, {
-        field: header.noteTotalQty === null ? 'noteTotalQty' : 'noteTotalAmount',
+        field: 'noteTotalQty',
       });
     }
     const counted = allLines.reduce((sum, line) => sum.plus(line.qtyBase), new Decimal(0));
@@ -1481,15 +1481,6 @@ export class ReceiptsService implements OnModuleInit {
     ) {
       throw invalid('lines', 'complete', 'cost every arrived line of the receipt once');
     }
-    let noteTotalAmount =
-      input.noteTotalAmount === undefined
-        ? header.noteTotalAmount
-        : noteAmountOf(input.noteTotalAmount);
-    if (noteTotalAmount === null && !options.noteFollows) {
-      throw new AppError('RECEIPT_NOTE_MISSING', `receipt ${id} has no delivery-note total`, {
-        field: 'noteTotalAmount',
-      });
-    }
     const rates = await this.lineVatRates(tx, lines, header.vatRatePct);
     const version = header.costingVersion + 1;
     // The books take the difference from the version this costing replaces (F3, ADR-0091).
@@ -1531,14 +1522,9 @@ export class ReceiptsService implements OnModuleInit {
           : sum.plus((typed.get(line.id) ?? new Decimal(0)).minus(shares.get(line.id) ?? 0)),
       new Decimal(0),
     );
-    if (options.noteFollows) noteTotalAmount = payable.toDecimalPlaces(2);
-    if (noteTotalAmount === null) throw new Error(`receipt ${id} has no note total`);
-    if (!noteAmountMatches(payable, noteTotalAmount)) {
-      throw new AppError('RECEIPT_NOTE_AMOUNT_MISMATCH', `receipt ${id} differs from its note`, {
-        note: noteTotalAmount.toFixed(2),
-        payable: payable.toFixed(2),
-      });
-    }
+    // The receipt's total is its lines' (ADR-0342, owner 2026-12-12 «Бүр авч хаях»): the note's
+    // amount is no longer typed nor checked; the column keeps the payable for the lists.
+    const noteTotalAmount = payable.toDecimalPlaces(2);
     if (version === 1) {
       for (const line of lines) {
         const cost = given.get(line.id);
@@ -2632,7 +2618,7 @@ export class ReceiptsService implements OnModuleInit {
   /**
    * The posted receipts whose delivery note (else posting) falls in a span of days, each with what
    * the supplier is owed (ADR-0168). A receipt still waiting for its price check counts at its
-   * delivery note's total, which posting required (ADR-0170): the prices may not be typed yet.
+   * lines' typed amounts (ADR-0342: the note's typed total no longer counts).
    */
   async postedBetween(from: string, to: string, supplierId?: number): Promise<PostedReceiptFact[]> {
     const day = sql`coalesce(goods_receipts.supplier_doc_date, goods_receipts.effective_date)`;
@@ -2646,7 +2632,6 @@ export class ReceiptsService implements OnModuleInit {
         counterAccountCode: goodsReceipts.counterAccountCode,
         costingStatus: goodsReceipts.costingStatus,
         costingVersion: goodsReceipts.costingVersion,
-        noteTotalAmount: goodsReceipts.noteTotalAmount,
         createdBy: goodsReceipts.createdBy,
         note: goodsReceipts.note,
         typedTotal: sql<
@@ -2671,25 +2656,20 @@ export class ReceiptsService implements OnModuleInit {
       rows.filter((row) => row.costingVersion > 0).map((row) => row.id),
     );
     const typed = await this.typedPayables(
-      rows
-        .filter((row) => row.costingVersion === 0 && row.noteTotalAmount === null)
-        .map((row) => row.id),
+      rows.filter((row) => row.costingVersion === 0).map((row) => row.id),
     );
-    return rows.map(
-      ({ costingVersion, lineCount, warehouses, noteTotalAmount, typedTotal, ...row }) => {
-        let netAmount: Decimal | null;
-        if (costingVersion > 0) netAmount = costed.get(row.id) ?? new Decimal(0);
-        else if (noteTotalAmount !== null) netAmount = noteTotalAmount;
-        else
-          netAmount = typedTotal === null ? null : (typed.get(row.id) ?? new Decimal(typedTotal));
-        return {
-          ...row,
-          lineCount: Number.parseInt(lineCount, 10),
-          warehouses: warehouses ?? '',
-          netAmount,
-        };
-      },
-    );
+    return rows.map(({ costingVersion, lineCount, warehouses, typedTotal, ...row }) => {
+      let netAmount: Decimal | null;
+      if (costingVersion > 0) netAmount = costed.get(row.id) ?? new Decimal(0);
+      // Before the price check, the lines' amounts (ADR-0342: a typed note total no longer counts).
+      else netAmount = typedTotal === null ? null : (typed.get(row.id) ?? new Decimal(typedTotal));
+      return {
+        ...row,
+        lineCount: Number.parseInt(lineCount, 10),
+        warehouses: warehouses ?? '',
+        netAmount,
+      };
+    });
   }
 
   // -------------------------------------------------------------------------------------------

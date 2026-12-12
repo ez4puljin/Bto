@@ -656,25 +656,13 @@ describe('purchase orders and receiving', () => {
         { lineId: lineId(soap.id), amount: soapAmount },
       ],
     });
-    // 57,600 + 3,000 = 60,600 against a note of 57,600: refused beyond 1₮.
-    expect(
-      (
-        (
-          await http()
-            .put(`/api/v1/receipts/${receiptId}/costs`)
-            .set(bearer(accountant))
-            .set(idempotency())
-            .send(prices('3000'))
-            .expect(422)
-        ).body as { code: string }
-      ).code,
-    ).toBe('RECEIPT_NOTE_AMOUNT_MISMATCH');
-    // The accountant corrects the note's total (off by 0.50₮, within the tolerance).
+    // 57,600 + 3,000 = 60,600 against a note of 57,600: the note's amount is no longer checked
+    // (ADR-0342); the payable is the lines'.
     await http()
       .put(`/api/v1/receipts/${receiptId}/costs`)
       .set(bearer(accountant))
       .set(idempotency())
-      .send({ ...prices('3000'), noteTotalAmount: '60600.50' })
+      .send(prices('3000'))
       .expect(200);
     detail = supplierOf(await order(accountant, id), supplierA);
     expect(detail).toMatchObject({

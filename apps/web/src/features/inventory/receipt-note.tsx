@@ -15,7 +15,6 @@ import { toast } from '@/lib/toast';
 import { uploadFile } from '@/lib/upload';
 import { useAction } from '@/lib/use-action';
 import { type ReceiptDetail, useInventoryMutations } from './api';
-import { parseMoney } from './helpers';
 import { useWritableWarehouses } from './writable-warehouses';
 
 /** A note total in the window's foot: the height of the buttons beside it. */
@@ -29,9 +28,9 @@ function parseQty(value: string): string | null {
 }
 
 /**
- * The delivery note's totals and photo (ADR-0115): the keeper types the note's pieces and amount
- * from the paper; the pieces must equal the lines' (checked when the last warehouse confirms), the
- * amount the payable within 1₮ (checked at the accountant's price check). The photo is optional.
+ * The delivery note's pieces and photo (ADR-0115): the keeper types the note's pieces from the
+ * paper; they must equal the lines' (checked when the last warehouse confirms). The note's amount
+ * is no longer typed (ADR-0342, owner 2026-12-12): the payable is the lines'. The photo is optional.
  * Each field is saved when left. `inline`: one row and no card of its own, for the foot of the
  * receipt window (ADR-0156), the fields named by what they hold.
  */
@@ -47,21 +46,19 @@ export function ReceiptNoteCard(props: {
   const action = useAction();
   const fileInput = useRef<HTMLInputElement>(null);
   const [qty, setQty] = useState(detail.noteTotalQty ?? '');
-  const [amount, setAmount] = useState(detail.noteTotalAmount ?? '');
   const counted = new Decimal(detail.qtyBase);
   const note = detail.noteTotalQty === null ? null : new Decimal(detail.noteTotalQty);
   const diff = note === null ? null : counted.minus(note);
 
-  const save = (field: 'noteTotalQty' | 'noteTotalAmount', value: string) => {
+  const save = (value: string) => {
     const text = value.trim();
-    const parsed =
-      text === '' ? null : field === 'noteTotalQty' ? parseQty(text) : parseMoney(text);
+    const parsed = text === '' ? null : parseQty(text);
     if (text !== '' && parsed === null) return;
-    const before = field === 'noteTotalQty' ? detail.noteTotalQty : detail.noteTotalAmount;
+    const before = detail.noteTotalQty;
     if (parsed !== null && before !== null && new Decimal(parsed).equals(before)) return;
     if (parsed === null && before === null) return;
     void action.run(() =>
-      mutations.updateReceipt.mutateAsync({ id: detail.id, body: { [field]: parsed } }),
+      mutations.updateReceipt.mutateAsync({ id: detail.id, body: { noteTotalQty: parsed } }),
     );
   };
 
@@ -97,20 +94,7 @@ export function ReceiptNoteCard(props: {
       disabled={!editable}
       value={qty}
       onChange={(event) => setQty(event.target.value)}
-      onBlur={() => save('noteTotalQty', qty)}
-    />
-  );
-  const amountInput = (
-    <Input
-      id="receipt-note-amount"
-      inputMode="decimal"
-      aria-label={inline ? t('inventory.receipt.note.amount') : undefined}
-      placeholder={inline ? t('inventory.receipt.note.amount') : undefined}
-      className={inline ? INLINE_FIELD : 'font-mono'}
-      disabled={!editable}
-      value={amount}
-      onChange={(event) => setAmount(event.target.value)}
-      onBlur={() => save('noteTotalAmount', amount)}
+      onBlur={() => save(qty)}
     />
   );
   const countedText = t('inventory.receipt.note.counted', { qty: formatQty(counted.toString()) });
@@ -153,7 +137,6 @@ export function ReceiptNoteCard(props: {
           {t('inventory.receipt.note.title')}
         </span>
         {qtyInput}
-        {amountInput}
         {/* The counted total stays in view beside the check: a finger has no hover (ADR-0201). */}
         <span className="whitespace-nowrap text-muted-foreground">{countedText}</span>
         {check}
@@ -194,12 +177,9 @@ export function ReceiptNoteCard(props: {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <ProblemAlert problem={action.problem} />
-        <div className="grid items-end gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-[10rem_12rem_minmax(0,1fr)]">
+        <div className="grid items-end gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-[10rem_minmax(0,1fr)]">
           <FormField label={t('inventory.receipt.note.qty')} htmlFor="receipt-note-qty">
             {qtyInput}
-          </FormField>
-          <FormField label={t('inventory.receipt.note.amount')} htmlFor="receipt-note-amount">
-            {amountInput}
           </FormField>
           <div className="flex flex-wrap items-center gap-2 pb-1.5 text-[0.8125rem]">
             <span className="text-muted-foreground">{countedText}</span>

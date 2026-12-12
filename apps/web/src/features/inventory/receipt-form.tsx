@@ -90,6 +90,7 @@ import {
   toDiscountRequest,
   entryOfLine,
   focusNextPrice,
+  type PostedCosts,
   usePostedCosts,
 } from './receipt-prices';
 import { SaveState } from './shared';
@@ -791,7 +792,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
             </p>
           ) : null}
           {canCost ? <ReceiptTotals detail={detail} /> : null}
-          {canCost ? <NoteAmountCheck detail={detail} costs={costs} editable={changeable} /> : null}
+          {canCost ? <PayableLine detail={detail} costs={costs} editable={changeable} /> : null}
         </CardContent>
       </Card>
       {canCost ? (
@@ -849,56 +850,28 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
 }
 
 /**
- * The delivery note's total beside the payable (ADR-0115): the price check refuses a payable more
- * than 1₮ from it; the accountant may correct the note's total here (sent with the prices).
+ * What the supplier is owed, as typed now (ADR-0342, owner 2026-12-12): the lines' amounts less
+ * the discounts. No note total is typed or compared any more.
  */
-function NoteAmountCheck(props: {
-  detail: ReceiptDetail;
-  costs: ReturnType<typeof usePostedCosts>;
-  editable: boolean;
-}) {
+function PayableLine(props: { detail: ReceiptDetail; costs: PostedCosts; editable: boolean }) {
   const { t } = useTranslation();
   const { detail, costs } = props;
   const payable = props.editable ? costs.payable : new Decimal(detail.totals?.netTotal ?? 0);
   const gross = props.editable ? costs.total : new Decimal(detail.totals?.docTotal ?? 0);
   const discount = gross.minus(payable);
-  const typed = parseMoney(costs.noteAmount);
-  const diff = typed === null ? null : payable.minus(typed);
   return (
-    <div className="flex flex-wrap items-end gap-3 text-sm">
-      <FormField label={t('inventory.receipt.check.noteAmountFor')} htmlFor="receipt-check-note">
-        <Input
-          id="receipt-check-note"
-          inputMode="decimal"
-          className="w-40 font-mono"
-          disabled={!props.editable}
-          value={costs.noteAmount}
-          onChange={(event) => costs.changeNoteAmount(event.target.value)}
-        />
-      </FormField>
-      <span className="pb-2 text-muted-foreground">
-        {t('inventory.receipt.check.payable')}:{' '}
-        <span className="font-mono">{formatMnt(payable.toString())}</span>
-        {discount.gt(0) ? (
-          <span className="ml-1">
-            {t('inventory.receipt.check.payableAfterDiscount', {
-              gross: formatMnt(gross.toString()),
-              discount: formatMnt(discount.toString()),
-            })}
-          </span>
-        ) : null}
-      </span>
-      {diff === null ? null : diff.abs().lte(1) ? (
-        <Badge variant="success" className="mb-2">
-          <Check />
-          {t('inventory.receipt.check.amountMatch')}
-        </Badge>
-      ) : (
-        <Badge variant="warning" className="mb-2">
-          {t('inventory.receipt.check.amountMismatch', { diff: formatMnt(diff.toString()) })}
-        </Badge>
-      )}
-    </div>
+    <p className="text-sm text-muted-foreground">
+      {t('inventory.receipt.check.payable')}:{' '}
+      <span className="font-mono text-foreground">{formatMnt(payable.toString())}</span>
+      {discount.gt(0) ? (
+        <span className="ml-1">
+          {t('inventory.receipt.check.payableAfterDiscount', {
+            gross: formatMnt(gross.toString()),
+            discount: formatMnt(discount.toString()),
+          })}
+        </span>
+      ) : null}
+    </p>
   );
 }
 
