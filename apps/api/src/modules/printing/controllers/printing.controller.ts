@@ -34,6 +34,8 @@ import {
   PriceLabelPrintRequestDto,
   PriceLabelPrintResultDto,
   PriceLabelSearchQueryDto,
+  PriceLabelSheetDto,
+  PriceLabelSheetRequestDto,
   PriceLabelTillDto,
   PriceLabelTillQueryDto,
   PrintBridgeDoneRequestDto,
@@ -108,6 +110,31 @@ export class PriceLabelsController {
       name,
       storeName,
     }));
+  }
+
+  /**
+   * The office's label sheet (owner 2026-12-12): ticked or scanned products at the till's prices
+   * today, as its «Үнэ шалгах» shows them; PRINT_NO_TILL / PRINT_TILL_NOT_YOURS (403) as above.
+   */
+  @Post('price-labels/sheet')
+  @Authenticated()
+  @HttpCode(200)
+  @ApiOkResponse({ type: PriceLabelSheetDto })
+  async sheet(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: PriceLabelSheetRequestDto,
+  ): Promise<PriceLabelSheetDto> {
+    const { till, date, labels, missing } = await this.labels.sheet(
+      ctx,
+      body.tillId,
+      body.productIds,
+    );
+    return {
+      till: { id: till.id, code: till.code, name: till.name, storeName: till.storeName },
+      date,
+      labels: labels.map(itemDto),
+      missing,
+    };
   }
 
   /** Up to 30 products the till sells, at its prices today; `q` empty answers nothing. */

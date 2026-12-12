@@ -61540,6 +61540,53 @@
         ]
       }
     },
+    "/api/v1/price-labels/sheet": {
+      "post": {
+        "operationId": "PriceLabels_sheet",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceLabelSheetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceLabelSheet"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The office's label sheet (owner 2026-12-12): ticked or scanned products at the till's prices\ntoday, as its «Үнэ шалгах» shows them; PRINT_NO_TILL / PRINT_TILL_NOT_YOURS (403) as above.",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
     "/api/v1/price-labels/products": {
       "get": {
         "operationId": "PriceLabels_products",
@@ -66435,6 +66482,7 @@
           "pricing.manage",
           "pricing.prices.manage",
           "pricing.labels.followup",
+          "pricing.labels.print",
           "ai.ask",
           "ai.reports.manage",
           "ai.settings.manage",
@@ -132999,6 +133047,29 @@
           "storeName"
         ]
       },
+      "PriceLabelSheetRequest": {
+        "type": "object",
+        "properties": {
+          "tillId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "One of the caller’s tills (GET /price-labels/tills)"
+          },
+          "productIds": {
+            "minItems": 1,
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "tillId",
+          "productIds"
+        ]
+      },
       "PriceLabelItem": {
         "type": "object",
         "properties": {
@@ -133047,6 +133118,39 @@
           "price",
           "bulkQty",
           "bulkPrice"
+        ]
+      },
+      "PriceLabelSheet": {
+        "type": "object",
+        "properties": {
+          "till": {
+            "$ref": "#/components/schemas/PriceLabelTill"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Today, the day the labels print"
+          },
+          "labels": {
+            "description": "In the order asked",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceLabelItem"
+            }
+          },
+          "missing": {
+            "description": "Asked for but not sold or priced at the till",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "till",
+          "date",
+          "labels",
+          "missing"
         ]
       },
       "PriceLabelLine": {

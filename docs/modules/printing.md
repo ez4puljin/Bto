@@ -47,7 +47,8 @@ The app's role may not DELETE or TRUNCATE either. The store seed leaves both emp
 
 | Route | Access | Notes |
 |---|---|---|
-| `GET /price-labels/tills` | authenticated + a till | `[{ id, code, name, storeName }]` |
+| `GET /price-labels/tills` | authenticated + a till | `[{ id, code, name, storeName }]`; every active till for `pos.manage` or `pricing.labels.print` (ADR-0342) |
+| `POST /price-labels/sheet` | authenticated + that till | the office's sheet (ADR-0342): `{ tillId, productIds (≤ 5000) }` → `{ till, date, labels: items in the order asked, missing }`, 200; nothing recorded |
 | `GET /price-labels/products?tillId&q` | authenticated + that till | ≤ 30 `{ productId, name, code, barcodes[], unit, price, bulkQty, bulkPrice }`; empty `q` → `[]` |
 | `GET /price-labels/barcode/{code}?tillId` | authenticated + that till | one item, or `PRINT_PRODUCT_NOT_FOUND` |
 | `POST /price-labels/escpos` | authenticated + that till | `{ tillId, items: [{ productId, copies }], widthDots? }` → `{ data (base64), labels }`, 200 |

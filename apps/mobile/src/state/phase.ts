@@ -72,6 +72,11 @@ export function mayRequestTransfers(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(TRANSFER_RIGHT);
 }
 
+/** Price labels at every till's prices (owner 2026-12-12: every seller prints them). */
+export function mayPrintLabels(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes('pricing.labels.print');
+}
+
 /** A warehouse keeper (ADR-0132): «Бэлтгэл» is theirs; a rep or a seller may hold it too. */
 export function mayPick(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(PICK_RIGHT);

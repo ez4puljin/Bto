@@ -77,6 +77,9 @@ export const PERMISSIONS = [
   // «Үнийн өөрчлөлт» (ADR-0288): the products whose price changed with their labels' state, and
   // the morning notice of the labels nobody printed.
   'pricing.labels.followup',
+  // Price labels at a till's prices, in the staff app and on the office's sheets, for every active
+  // till (owner 2026-12-12: every seller prints them).
+  'pricing.labels.print',
   // The AI assistant (ADR-0045): asking, within the data groups the holder's roles open (ADR-0162).
   'ai.ask',
   'ai.reports.manage',
@@ -462,7 +465,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   CLEANER: ['facility.photos.take'],
   // «Худалдагч» (ADR-0273): the evening shelf photos and their own handover reviews.
   // A supplier return's lines from the seller's own location (ADR-0328).
-  SELLER: ['facility.shelf.photos', 'inventory.supplier_returns.enter'],
+  // Price labels at the till's prices (owner 2026-12-12: «Бүх худалдагч нарт үнийн шошго хэвлэх эрх»).
+  SELLER: ['facility.shelf.photos', 'inventory.supplier_returns.enter', 'pricing.labels.print'],
 };
 
 /** One admin's tick on a system role, kept as a difference from the code (ADR-0165 #2). */

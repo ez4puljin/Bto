@@ -5,12 +5,11 @@ import { useSearchParams } from 'react-router';
 import { useApiClient } from '@/app/api-client-context';
 import { SegmentedControl } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
+import { PriceLabelCard } from '@/components/price-label-card';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
-import { useWarehouses } from '@/features/identity/api';
-import { formatCount, formatQty, formatTugrik } from '@/lib/money';
+import { formatCount } from '@/lib/money';
 import { problemFromError, unwrap } from '@/lib/problem';
-import { cn } from '@/lib/utils';
 import {
   LABEL_SHEET_SPECS,
   LABEL_SHEETS,
@@ -20,49 +19,40 @@ import {
   parseLabelSheet,
   saveLabelSheet,
   savedLabelSheet,
+  savedLabelTill,
+  saveLabelTill,
   storedLabelIds,
 } from './price-labels';
 
-/** Type sizes by sheet: the price is what a shopper reads from the aisle. */
-const TYPE: Record<LabelSheet, { name: string; price: string; small: string; pad: string }> = {
-  A4_24: {
-    name: 'text-[9pt] leading-tight',
-    price: 'text-[21pt]',
-    small: 'text-[6.5pt]',
-    pad: 'px-[3mm] py-[2mm]',
-  },
-  A4_8: {
-    name: 'text-[15pt] leading-tight',
-    price: 'text-[46pt]',
-    small: 'text-[10pt]',
-    pad: 'px-[6mm] py-[5mm]',
-  },
-  ROLL_58: {
-    name: 'text-[9pt] leading-tight',
-    price: 'text-[23pt]',
-    small: 'text-[6.5pt]',
-    pad: 'px-[2.5mm] py-[2mm]',
-  },
-};
-
-function usePriceLabels(productIds: readonly number[], warehouseId: number | null) {
+/** The tills the caller prints labels for (a till's cashier, or every till with the label right). */
+function useLabelTills() {
   const api = useApiClient();
   return useQuery({
-    queryKey: ['pricing', 'labels', productIds, warehouseId],
-    enabled: productIds.length > 0,
+    queryKey: ['price-labels', 'tills'],
+    queryFn: async () => unwrap(await api.GET('/api/v1/price-labels/tills')),
+    retry: false,
+  });
+}
+
+/** The products at the till's prices today, as its «Үнэ шалгах» shows them (owner 2026-12-12). */
+function useLabelSheet(productIds: readonly number[], tillId: number | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['price-labels', 'sheet', productIds, tillId],
+    enabled: productIds.length > 0 && tillId !== null,
     queryFn: async () =>
       unwrap(
-        await api.POST('/api/v1/product-prices/labels', {
-          body: { productIds: [...productIds], ...(warehouseId === null ? {} : { warehouseId }) },
+        await api.POST('/api/v1/price-labels/sheet', {
+          body: { tillId: tillId ?? 0, productIds: [...productIds] },
         }),
       ),
   });
 }
 
 /**
- * Supermarket price labels of the ticked products for paper, without the shell (ADR-0182): the
- * name, the supermarket price, the bulk price with its quantity, the code, the unit and the day.
- * The sheet is chosen above the paper and remembered on this computer.
+ * Supermarket price labels of the ticked or scanned products for paper, without the shell
+ * (ADR-0182): at one till's prices today — the price its «Үнэ шалгах» shows — in the till's own
+ * label design (owner 2026-12-12). The sheet and the till are remembered on this computer.
  */
 export function PriceLabelsPage() {
   const { t } = useTranslation();
@@ -74,16 +64,12 @@ export function PriceLabelsPage() {
   const [sheet, setSheet] = useState<LabelSheet>(
     () => parseLabelSheet(search.get('sheet')) ?? savedLabelSheet(),
   );
-  const warehouses = useWarehouses();
-  const warehouseParam = search.get('warehouseId');
-  const warehouseId =
-    warehouseParam && /^\d{1,15}$/.test(warehouseParam) && Number(warehouseParam) > 0
-      ? Number(warehouseParam)
-      : null;
-  const warehouse = warehouses.data?.find((row) => row.id === warehouseId);
-  const labels = usePriceLabels(ids, warehouseId);
+  const tills = useLabelTills();
+  const tillParam = Number.parseInt(search.get('tillId') ?? '', 10);
+  const wanted = Number.isSafeInteger(tillParam) && tillParam > 0 ? tillParam : savedLabelTill();
+  const till = tills.data?.find((row) => row.id === wanted) ?? tills.data?.[0] ?? null;
+  const labels = useLabelSheet(ids, till?.id ?? null);
   const spec = LABEL_SHEET_SPECS[sheet];
-  const type = TYPE[sheet];
   const pages = useMemo(
     () => labelPages(labels.data?.labels ?? [], spec.perPage),
     [labels.data, spec.perPage],
@@ -92,49 +78,46 @@ export function PriceLabelsPage() {
   useEffect(() => {
     document.title = title;
   }, [title]);
-  const choose = (next: LabelSheet) => {
-    setSheet(next);
-    saveLabelSheet(next);
+  const setParam = (key: string, value: string) =>
     setSearch(
       (current) => {
         const params = new URLSearchParams(current);
-        params.set('sheet', next);
+        params.set(key, value);
         return params;
       },
       { replace: true },
     );
+  const choose = (next: LabelSheet) => {
+    setSheet(next);
+    saveLabelSheet(next);
+    setParam('sheet', next);
   };
   const count = labels.data?.labels.length ?? 0;
   const missing = labels.data?.missing.length ?? 0;
+  const noTill = tills.isError || (tills.data !== undefined && tills.data.length === 0);
+  const roll = spec.height === null;
   return (
     <div className="p-6 text-foreground print:p-0">
       <style>{spec.page}</style>
       <div className="mx-auto mb-4 flex max-w-4xl flex-wrap items-center gap-2 print:hidden">
         <NativeSelect
-          aria-label={t('pricing.settings.labelLocation')}
+          aria-label={t('pricing.labels.till')}
           className="w-auto min-w-48"
-          value={warehouseId === null ? '' : String(warehouseId)}
+          value={till ? String(till.id) : ''}
+          disabled={!tills.data?.length}
           onChange={(event) => {
             const value = event.target.value;
-            setSearch(
-              (current) => {
-                const next = new URLSearchParams(current);
-                if (value) next.set('warehouseId', value);
-                else next.delete('warehouseId');
-                return next;
-              },
-              { replace: true },
-            );
+            saveLabelTill(Number.parseInt(value, 10));
+            setParam('tillId', value);
           }}
         >
-          <option value="">{t('pricing.settings.labelLegacy')}</option>
-          {(warehouses.data ?? [])
-            .filter((row) => row.status === 'ACTIVE' && row.kind !== 'TRANSIT')
-            .map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
+          {(tills.data ?? []).map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.storeName
+                ? `${row.code} · ${row.name} · ${row.storeName}`
+                : `${row.code} · ${row.name}`}
+            </option>
+          ))}
         </NativeSelect>
         <SegmentedControl
           options={LABEL_SHEETS}
@@ -154,21 +137,27 @@ export function PriceLabelsPage() {
         </span>
       </div>
       <div className="mx-auto mb-4 max-w-4xl space-y-2 print:hidden">
-        <ProblemAlert problem={problemFromError(labels.error)} />
+        {noTill ? (
+          <p className="text-sm text-warning">{t('pricing.labels.noTill')}</p>
+        ) : (
+          <ProblemAlert problem={problemFromError(labels.error)} />
+        )}
         {ids.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('pricing.labels.empty')}</p>
         ) : null}
         {missing > 0 ? (
           <p className="text-sm text-warning">
-            {t('pricing.labels.missing', { count: formatCount(missing) })}
+            {t('pricing.labels.missingAtTill', { count: formatCount(missing) })}
           </p>
         ) : null}
-        <p className="text-[0.8125rem] text-muted-foreground">{t('pricing.labels.hint')}</p>
         <p className="text-[0.8125rem] text-muted-foreground">
-          {warehouse
-            ? `${warehouse.name} · ${t('pricing.settings.labelLocationHint')}`
-            : t('pricing.settings.labelLegacy')}
+          {t(roll ? 'pricing.labels.hintRoll80' : 'pricing.labels.hint')}
         </p>
+        {till ? (
+          <p className="text-[0.8125rem] text-muted-foreground">
+            {t('pricing.labels.tillHint', { till: `${till.code} · ${till.name}` })}
+          </p>
+        ) : null}
       </div>
       {pages.map((page, pageIndex) => (
         <div
@@ -178,36 +167,36 @@ export function PriceLabelsPage() {
           style={{
             width: `${spec.width * spec.columns}mm`,
             gridTemplateColumns: `repeat(${spec.columns}, ${spec.width}mm)`,
-            gridAutoRows: `${spec.height}mm`,
+            ...(spec.height === null
+              ? { rowGap: `${spec.inset * 2}mm` }
+              : { gridAutoRows: `${spec.height}mm` }),
             breakAfter: pageIndex === pages.length - 1 ? 'auto' : 'page',
           }}
         >
           {page.map((label) => (
             <div
               key={label.productId}
-              data-testid="price-label"
-              className={cn(
-                'flex flex-col overflow-hidden border border-dashed border-border print:border-transparent',
-                type.pad,
-              )}
+              className="flex min-h-0"
+              style={{
+                padding: roll ? 0 : `${spec.inset}mm`,
+                fontSize: `${spec.fontPt}pt`,
+                breakInside: 'avoid',
+              }}
             >
-              <div className={cn('line-clamp-2 font-semibold', type.name)}>{label.name}</div>
-              <div className={cn('mt-auto leading-none font-bold tabular-nums', type.price)}>
-                {formatTugrik(label.retail)}
-              </div>
-              {label.retailBulk !== null && label.retailBulkMinQty !== null ? (
-                <div className={cn('mt-[0.8mm] font-medium', type.name)}>
-                  {t('pricing.labels.bulk', {
-                    qty: formatQty(label.retailBulkMinQty),
-                    unit: label.unitName,
-                    price: formatTugrik(label.retailBulk),
-                  })}
-                </div>
-              ) : null}
-              <div className={cn('mt-[0.8mm] flex justify-between gap-2', type.small)}>
-                <span>{t('pricing.labels.code', { sku: label.sku, unit: label.unitName })}</span>
-                <span>{labels.data?.date ?? ''}</span>
-              </div>
+              <PriceLabelCard
+                className={roll ? undefined : 'h-full'}
+                label={{
+                  name: label.name,
+                  sku: label.code,
+                  unit: label.unit,
+                  price: String(label.price),
+                  bulk:
+                    label.bulkQty !== null && label.bulkPrice !== null
+                      ? { qty: String(label.bulkQty), price: String(label.bulkPrice) }
+                      : null,
+                  date: labels.data?.date ?? '',
+                }}
+              />
             </div>
           ))}
         </div>
