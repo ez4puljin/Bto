@@ -128092,7 +128092,9 @@
             "type": "string"
           },
           "receiptLineId": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "Null: the system cost (ADR-0345)"
           },
           "costingVersion": {
             "type": "number"
@@ -128228,6 +128230,18 @@
               }
             ]
           },
+          "costBasis": {
+            "enum": [
+              "SYSTEM",
+              "RECEIPT"
+            ],
+            "type": "string"
+          },
+          "systemUnitCost": {
+            "type": "string",
+            "nullable": true,
+            "description": "The product's cost in Bto per base unit, VAT excluded (ADR-0345)"
+          },
           "markdowns": {
             "type": "array",
             "items": {
@@ -128248,6 +128262,8 @@
           "sourceVersion",
           "sourceQtyBase",
           "source",
+          "costBasis",
+          "systemUnitCost",
           "markdowns",
           "exceptions"
         ]
@@ -128448,11 +128464,13 @@
           },
           "expectedSourceVersion": {
             "type": "number",
-            "minimum": 1
+            "minimum": 0,
+            "description": "sourceVersion; zero for a record on the system cost (ADR-0345)"
           },
           "expectedCostingVersion": {
             "type": "number",
-            "minimum": 1
+            "minimum": 1,
+            "description": "Only for a record linked to a receipt line before ADR-0345"
           },
           "expectedLiabilityFingerprint": {
             "type": "string",
@@ -128460,7 +128478,8 @@
           },
           "receiptLineId": {
             "type": "number",
-            "minimum": 1
+            "minimum": 1,
+            "description": "Only for a record linked to a receipt line before ADR-0345"
           },
           "qtyBase": {
             "type": "string"
@@ -128503,9 +128522,7 @@
         "required": [
           "expectedVersion",
           "expectedSourceVersion",
-          "expectedCostingVersion",
           "expectedLiabilityFingerprint",
-          "receiptLineId",
           "qtyBase",
           "warehouseId",
           "channel",

@@ -21,9 +21,9 @@ export interface ExpiryPriceContext {
 export interface MarkdownInput {
   expectedVersion: number;
   expectedSourceVersion: number;
-  expectedCostingVersion: number;
+  expectedCostingVersion?: number;
   expectedLiabilityFingerprint: string;
-  receiptLineId: number;
+  receiptLineId?: number;
   qtyBase: string;
   warehouseId: number;
   channel: ExpiryChannel;

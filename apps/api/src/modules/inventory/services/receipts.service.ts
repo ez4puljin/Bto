@@ -16,6 +16,7 @@ import {
   RECEIPT_NUMBER_SCOPE,
   receiptLineVat,
   receiptNumberPeriod,
+  COST_SCALE,
   unitCostOf,
   valueOf,
 } from '@tugeel/shared/inventory';
@@ -68,6 +69,7 @@ import {
   goodsReceiptRevisions,
   goodsReceipts,
   RECEIPT_STATUSES,
+  warehouseStock,
 } from '../schema';
 import { BinsService } from './bins.service';
 import type { IssueRevision, IssueRevisionChange } from './goods-issues.service';
@@ -518,6 +520,33 @@ export interface ReceiptCosting {
  */
 @Injectable()
 export class ReceiptsService implements OnModuleInit {
+  /** The product's cost as Bto holds it (ADR-0345), per base unit and VAT excluded: the value of
+   * its stock on hand ÷ that quantity over the warehouses that hold some (each balance's average is
+   * its open FIFO layers' value ÷ quantity, ADR-0268). With nothing on hand anywhere, the average
+   * of the most recently moved balance that has one. Null when the product never had a cost.
+   * This is cost data; HTTP callers must enforce inventory.costs.manage. */
+  async expirySystemCost(productId: number, executor: Db | Tx = this.db): Promise<Decimal | null> {
+    const rows = await executor
+      .select({
+        onHand: warehouseStock.onHand,
+        avgCost: warehouseStock.avgCost,
+        updatedAt: warehouseStock.updatedAt,
+      })
+      .from(warehouseStock)
+      .where(eq(warehouseStock.productId, productId));
+    let qty = new Decimal(0);
+    let value = new Decimal(0);
+    for (const row of rows)
+      if (row.onHand.gt(0) && row.avgCost.gt(0)) {
+        qty = qty.plus(row.onHand);
+        value = value.plus(valueOf(row.onHand, row.avgCost));
+      }
+    if (qty.gt(0)) return value.dividedBy(qty).toDecimalPlaces(COST_SCALE);
+    const latest = rows
+      .filter((row) => row.avgCost.gt(0))
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
+    return latest ? latest.avgCost.toDecimalPlaces(COST_SCALE) : null;
+  }
   /** Honest line provenance: a caller selects an actual posted receipt, never a latest-price guess.
    * This is cost data; HTTP callers must enforce inventory.costs.manage. Locking the header
    * serializes approval with accountant re-costing, and is only used inside the caller's tx. */

@@ -186,9 +186,8 @@ export const expiryMarkdowns = pgTable(
     productUnitId: ref('product_unit_id')
       .notNull()
       .references(() => productUnits.id),
-    receiptLineId: ref('receipt_line_id')
-      .notNull()
-      .references(() => goodsReceiptLines.id),
+    /** Null: the approval froze the product's system cost for its own quantity (ADR-0345). */
+    receiptLineId: ref('receipt_line_id').references(() => goodsReceiptLines.id),
     costingVersion: integer('costing_version').notNull(),
     /** Store the exact ratio; do not round a unit cost before sold quantity is known. */
     receiptQtyBase: qty('receipt_qty_base').notNull(),

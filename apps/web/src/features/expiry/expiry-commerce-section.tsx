@@ -3,7 +3,7 @@ import {
   type ExpiryCommerceView,
   type ExpiryReceiptSource,
 } from '@tugeel/shared/expiry';
-import { Decimal } from '@tugeel/shared/money';
+import { Decimal, roundHalfUp } from '@tugeel/shared/money';
 import { bonusSplit } from '@tugeel/shared/pricing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,7 +32,6 @@ import {
   useExpiryCommerce,
   useExpiryCommerceMutations,
   useExpiryPrices,
-  useExpiryReceiptSources,
 } from './commerce-api';
 import { ExpiryBarcodeLabel } from './expiry-barcode';
 
@@ -104,8 +103,7 @@ export function ExpiryCommerceSection(props: {
 function SourceEvidence({ source, unit }: { source: ExpiryReceiptSource | null; unit: string }) {
   const { t } = useTranslation();
   const unknown = t('expiry.commerce.unknown');
-  if (!source)
-    return <p className="text-sm text-muted-foreground">{t('expiry.commerce.sourceUnknown')}</p>;
+  if (!source) return null;
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium">
@@ -155,23 +153,14 @@ function CommerceBody(
 ) {
   const { t } = useTranslation();
   const { item, commerce, onDirty } = props;
-  const canItems = useHasPermission('expiry.items.manage');
   const canLiability = useHasPermission('expiry.liability.manage');
   const canPrices = useHasPermission('pricing.prices.manage');
   const canPayroll = useHasPermission('hr.payroll.view');
   const canPublish = canLiability && canPrices;
   const archived = item.status === 'ARCHIVED';
   const options = useExpiryLiabilityOptions(canLiability);
-  const sources = useExpiryReceiptSources(item.id, canItems && !archived);
   const mutations = useExpiryCommerceMutations(item.id);
   const action = useAction();
-  const [sourceId, setSourceId] = useState(String(commerce.source?.receiptLineId ?? ''));
-  const [sourceQty, setSourceQty] = useState(commerce.sourceQtyBase ?? '');
-  const [baseline, setBaseline] = useState({
-    id: sourceId,
-    qty: sourceQty,
-    version: commerce.sourceVersion,
-  });
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
   const [buyQty, setBuyQty] = useState('');
@@ -185,9 +174,8 @@ function CommerceBody(
   const [exceptionDirty, setExceptionDirty] = useState<Record<number, boolean>>({});
   const key = useRef(randomUuid());
   const stopKeys = useRef(new Map<number, string>());
-  const sourceDirty = sourceId !== baseline.id || sourceQty !== baseline.qty;
   const markdownDirty = Boolean(qty || price || buyQty || freeQty || contextKey || month);
-  const dirty = sourceDirty || markdownDirty || Object.values(exceptionDirty).some(Boolean);
+  const dirty = markdownDirty || Object.values(exceptionDirty).some(Boolean);
   const onExceptionDirty = useCallback((id: number, changed: boolean) => {
     setExceptionDirty((previous) => {
       if (Boolean(previous[id]) === changed) return previous;
@@ -201,15 +189,6 @@ function CommerceBody(
     onDirty(dirty);
     return () => onDirty(false);
   }, [dirty, onDirty]);
-  // Background reads advance a clean source only; a typed source keeps the version it read.
-  useEffect(() => {
-    if (sourceDirty || markdownDirty || commerce.sourceVersion === baseline.version) return;
-    const id = String(commerce.source?.receiptLineId ?? '');
-    const value = commerce.sourceQtyBase ?? '';
-    setSourceId(id);
-    setSourceQty(value);
-    setBaseline({ id, qty: value, version: commerce.sourceVersion });
-  }, [commerce, sourceDirty, markdownDirty, baseline.version]);
   useEffect(() => {
     if (!markdownDirty) {
       setApprovalBasis(null);
@@ -223,14 +202,8 @@ function CommerceBody(
     approvalRefused ||
     (approvalBasis !== null && !sameApprovalBasis(approvalBasis, item, commerce));
   const shownBasis = approvalBasis ?? approvalBasisOf(item, commerce);
-  const selected =
-    (sources.data?.data ?? []).find((row) => String(row.receiptLineId) === sourceId) ??
-    (String(commerce.source?.receiptLineId) === sourceId ? commerce.source : null);
   const context = props.prices.find(
     (row) => `${row.channel}:${row.contextId}:${row.warehouseId}` === contextKey,
-  );
-  const sourceValid = Boolean(
-    selected && positiveQty(sourceQty) && new Decimal(sourceQty).lte(selected.qtyBase),
   );
   const hasBonus = /^[1-9]\d{0,8}$/.test(buyQty) && /^[1-9]\d{0,8}$/.test(freeQty);
   const bonusValid =
@@ -248,39 +221,20 @@ function CommerceBody(
       : hasBonus && context?.unitPrice != null) &&
     context !== undefined &&
     /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
-  const saveSource = async () => {
-    setShown(true);
-    if (!sourceValid) return;
-    await action.run(async () => {
-      try {
-        const saved = await mutations.source.mutateAsync({
-          expectedVersion: baseline.version,
-          receiptLineId: Number(sourceId),
-          qtyBase: sourceQty,
-        });
-        setBaseline({ id: sourceId, qty: sourceQty, version: saved.sourceVersion });
-        toast.success(t('expiry.commerce.sourceSaved'));
-      } catch (error) {
-        const latest = await props.reload();
-        if (latest) setBaseline((read) => ({ ...read, version: latest.commerce.sourceVersion }));
-        throw error;
-      }
-    });
-  };
   const publish = async () => {
     setShown(true);
     const source = approvalBasis?.source;
     const costingVersion = approvalBasis?.costingVersion;
     const fingerprint = approvalBasis?.liabilityFingerprint;
+    // ADR-0345: only a record linked to a receipt before that decision sends its line.
+    const receiptBasis = commerce.costBasis === 'RECEIPT';
     if (
       !valid ||
       !context ||
       !approvalBasis ||
-      !source?.current ||
-      costingVersion == null ||
+      (receiptBasis ? !source?.current || costingVersion == null : !commerce.systemUnitCost) ||
       !fingerprint ||
       approvalChanged ||
-      sourceDirty ||
       props.recordDirty
     )
       return;
@@ -291,9 +245,10 @@ function CommerceBody(
           body: {
             expectedVersion: approvalBasis.itemVersion,
             expectedSourceVersion: approvalBasis.sourceVersion,
-            expectedCostingVersion: costingVersion,
+            ...(receiptBasis && source && costingVersion != null
+              ? { expectedCostingVersion: costingVersion, receiptLineId: source.receiptLineId }
+              : {}),
             expectedLiabilityFingerprint: fingerprint,
-            receiptLineId: source.receiptLineId,
             qtyBase: qty,
             warehouseId: context.warehouseId,
             channel: context.channel,
@@ -331,13 +286,6 @@ function CommerceBody(
       setApprovalBasis(approvalBasisOf(latest.item, latest.commerce));
       setApprovalRefused(false);
       key.current = randomUuid();
-      if (!sourceDirty) {
-        const id = String(latest.commerce.source?.receiptLineId ?? '');
-        const value = latest.commerce.sourceQtyBase ?? '';
-        setSourceId(id);
-        setSourceQty(value);
-        setBaseline({ id, qty: value, version: latest.commerce.sourceVersion });
-      }
     });
     setReviewing(false);
   };
@@ -345,60 +293,26 @@ function CommerceBody(
     <div className="flex flex-col gap-4">
       <ProblemAlert problem={action.problem} />
       <section aria-label={t('expiry.commerce.approvalBasis')} className="flex flex-col gap-2">
+        <FactChips
+          facts={[
+            {
+              label: t('expiry.commerce.systemCost', { unit: item.product.baseUomName }),
+              value:
+                commerce.costBasis === 'RECEIPT'
+                  ? t('expiry.commerce.receiptCostKept')
+                  : commerce.systemUnitCost != null
+                    ? formatMnt(roundHalfUp(commerce.systemUnitCost, 0).toFixed())
+                    : t('expiry.commerce.unknown'),
+            },
+          ]}
+        />
+        <p className="text-xs text-muted-foreground">{t('expiry.commerce.systemCostHint')}</p>
         <SourceEvidence
-          source={markdownDirty ? shownBasis.source : selected}
+          source={markdownDirty ? shownBasis.source : commerce.source}
           unit={props.item.product.baseUomName}
         />
         {canPublish ? <ApprovalFacts basis={shownBasis} /> : null}
       </section>
-      {canItems && !archived ? (
-        <div className="flex flex-col gap-3 rounded-xl bg-fill p-3">
-          <ProblemAlert problem={problemFromError(sources.error)} onRetry={sources.refetch} />
-          <FormField
-            label={t('expiry.commerce.receipt')}
-            htmlFor="expiry-source"
-            error={shown && !selected ? 'validation.required' : undefined}
-          >
-            <NativeSelect
-              id="expiry-source"
-              disabled={reviewing}
-              value={sourceId}
-              onChange={(e) => setSourceId(e.target.value)}
-            >
-              <option value="">{t('expiry.commerce.chooseReceipt')}</option>
-              {(sources.data?.data ?? []).map((row) => (
-                <option key={row.receiptLineId} value={row.receiptLineId}>
-                  {row.receiptNumber} · {row.receiptDate} · {formatQty(row.qtyBase)}{' '}
-                  {item.product.baseUomName}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
-          <FormField
-            label={t('expiry.commerce.sourceQty', { unit: item.product.baseUomName })}
-            htmlFor="expiry-source-qty"
-            error={shown && !sourceValid ? 'expiry.commerce.sourceQtyInvalid' : undefined}
-          >
-            <Input
-              id="expiry-source-qty"
-              disabled={reviewing}
-              inputMode="decimal"
-              value={sourceQty}
-              onChange={(e) => setSourceQty(e.target.value)}
-            />
-          </FormField>
-          <Button
-            type="button"
-            size="sm"
-            className="self-end"
-            disabled={!sourceDirty || props.recordDirty || reviewing}
-            pending={mutations.source.isPending}
-            onClick={() => void saveSource()}
-          >
-            {t('expiry.commerce.linkSource')}
-          </Button>
-        </div>
-      ) : null}
       <p className="text-sm text-muted-foreground">{t('expiry.commerce.lossRule')}</p>
       {canPublish && !archived ? (
         <form
@@ -538,10 +452,10 @@ function CommerceBody(
               {t('expiry.commerce.checkFields')}
             </p>
           ) : null}
-          {!commerce.source || !commerce.source.current ? (
-            <p className="text-sm text-warning">{t('expiry.commerce.sourceRequired')}</p>
+          {commerce.costBasis === 'SYSTEM' && commerce.systemUnitCost == null ? (
+            <p className="text-sm text-warning">{t('expiry.commerce.systemCostMissing')}</p>
           ) : null}
-          {props.recordDirty || sourceDirty ? (
+          {props.recordDirty ? (
             <p className="text-sm text-warning">{t('expiry.commerce.saveFirst')}</p>
           ) : null}
           <p className="text-xs text-muted-foreground">{t('expiry.commerce.liabilityFrozen')}</p>
@@ -549,10 +463,11 @@ function CommerceBody(
             type="submit"
             className="self-end"
             disabled={
-              !shownBasis.source?.current ||
+              (commerce.costBasis === 'RECEIPT'
+                ? !shownBasis.source?.current
+                : commerce.systemUnitCost == null) ||
               !shownBasis.liabilityFingerprint ||
               approvalChanged ||
-              sourceDirty ||
               props.recordDirty ||
               reviewing ||
               item.editVersion !== commerce.itemVersion
@@ -599,6 +514,10 @@ function CommerceBody(
               { label: t('expiry.commerce.allowedQty'), value: formatQty(offer.qtyBudget) },
               { label: t('expiry.commerce.soldQty'), value: formatQty(offer.qtySold) },
               { label: t('expiry.commerce.remainingQty'), value: formatQty(offer.qtyAvailable) },
+              {
+                label: t('expiry.commerce.frozenCost', { unit: item.product.baseUomName }),
+                value: formatMnt(roundHalfUp(offer.accountingUnitCost, 0).toFixed()),
+              },
               ...(canLiability
                 ? [
                     {
