@@ -21,3 +21,7 @@ On live (2026-12-10, К1 Пос1) three cashiers sold at once on one till, all u
 - The till's books close once a day, just after midnight; until then the till party's cash account holds the confirmed vouchers without the day's close entry.
 - A cashier who counts twice: the latest count is the one shown (every count is kept).
 - Each cashier's slip shows only their own sales; the whole till's Z for the day is not printed at the till.
+
+## 6. Whose cash an old counted shift is (owner 2026-12-12)
+
+Before one shift a day, cashiers sharing a till closed the shift another had opened to hand in their own drawer, so the count stood under the opener (12-10 К1: К1-261210-Э3's 595,150 was another cashier's). `pos_shifts.cash_owner_user_id` (migration 0196, nullable; null = the shift's cashier) names whose cash a counted shift is; the floor organiser sets it in «Тушаасан бэлэн мөнгө» (`PUT /pos/handins/shifts/:id/cashier`, right `pos.handins.confirm`) to a cashier who sold at that till that day or back to the opener. No money moves and an existing hand-over voucher stays; only the per-cashier hand-in follows it.

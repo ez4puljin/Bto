@@ -1,5 +1,5 @@
 {
-  "id": "7878dbd7-9bae-4739-bdab-00648bdf8ddd",
+  "id": "7d92ea8f-befb-4007-af85-db9234e30cbb",
   "prevId": "76d689d9-dc01-4d6a-b82e-2a6ac484c1c4",
   "version": "7",
   "dialect": "postgresql",
@@ -37048,6 +37048,12 @@
           "notNull": true,
           "default": false
         },
+        "cash_owner_user_id": {
+          "name": "cash_owner_user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "sales_count": {
           "name": "sales_count",
           "type": "integer",
@@ -37373,6 +37379,19 @@
           "tableTo": "users",
           "columnsFrom": [
             "cashier_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "pos_shifts_cash_owner_user_id_users_id_fk": {
+          "name": "pos_shifts_cash_owner_user_id_users_id_fk",
+          "tableFrom": "pos_shifts",
+          "tableTo": "users",
+          "columnsFrom": [
+            "cash_owner_user_id"
           ],
           "columnsTo": [
             "id"

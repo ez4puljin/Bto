@@ -11069,6 +11069,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pos/handins/shifts/{id}/cashier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** ADR-0346 #6: the floor organiser names whose cash a counted shift is; no money moves. */
+        put: operations["PosHandins_setShiftCashier"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pos/handins/shifts/{id}/cash": {
         parameters: {
             query?: never;
@@ -29850,6 +29867,10 @@ export interface components {
             CARD: string | null;
             CREDIT: string | null;
         };
+        PosHandinShiftChoice: {
+            userId: number;
+            name: string | null;
+        };
         /** @enum {string} */
         PosHandinShiftStatus: "OPEN" | "CLOSED" | "HANDED_OVER";
         PosHandinShift: {
@@ -29857,6 +29878,9 @@ export interface components {
             number: string;
             cashierUserId: number;
             cashierName: string | null;
+            /** @description ADR-0346 #6: who opened it; cashierUserId is whose cash it is */
+            openedByUserId: number;
+            choices: components["schemas"]["PosHandinShiftChoice"][];
             status: components["schemas"]["PosHandinShiftStatus"];
             /** @description ADR-0346: closed with a count at the till; false while open or closed by the system */
             counted: boolean;
@@ -30030,6 +30054,9 @@ export interface components {
              */
             amount: string | null;
             note?: string | null;
+        };
+        PosHandinShiftCashierRequest: {
+            cashierUserId: number;
         };
         PosHandinCashRequest: {
             /**
@@ -63721,6 +63748,38 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PosHandinCashierCashRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosHandins_setShiftCashier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosHandinShiftCashierRequest"];
             };
         };
         responses: {

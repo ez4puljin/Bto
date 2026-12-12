@@ -44033,6 +44033,55 @@
         ]
       }
     },
+    "/api/v1/pos/handins/shifts/{id}/cashier": {
+      "put": {
+        "operationId": "PosHandins_setShiftCashier",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinShiftCashierRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0346 #6: the floor organiser names whose cash a counted shift is; no money moves.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/handins/shifts/{id}/cash": {
       "post": {
         "operationId": "PosHandins_confirmCash",
@@ -110521,6 +110570,22 @@
           "CREDIT"
         ]
       },
+      "PosHandinShiftChoice": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "userId",
+          "name"
+        ]
+      },
       "PosHandinShiftStatus": {
         "type": "string",
         "enum": [
@@ -110544,6 +110609,16 @@
           "cashierName": {
             "type": "string",
             "nullable": true
+          },
+          "openedByUserId": {
+            "type": "number",
+            "description": "ADR-0346 #6: who opened it; cashierUserId is whose cash it is"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinShiftChoice"
+            }
           },
           "status": {
             "allOf": [
@@ -110578,6 +110653,8 @@
           "number",
           "cashierUserId",
           "cashierName",
+          "openedByUserId",
+          "choices",
           "status",
           "counted",
           "cash",
@@ -111250,6 +111327,18 @@
           "day",
           "cashierUserId",
           "amount"
+        ]
+      },
+      "PosHandinShiftCashierRequest": {
+        "type": "object",
+        "properties": {
+          "cashierUserId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "cashierUserId"
         ]
       },
       "PosHandinCashRequest": {

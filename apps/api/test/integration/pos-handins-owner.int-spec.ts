@@ -1,0 +1,158 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { createHttpApp } from '../harness/apps';
+import type { ProductJson } from '../harness/catalog';
+import { financeApi } from '../harness/finance';
+import { login, seedUser } from '../harness/identity';
+import { expectReconciled } from '../harness/inventory';
+import { posActors, posApi, posStore, saleDoc, saleEvent } from '../harness/pos';
+
+interface Amounts {
+  CASH: string | null;
+  TRANSFER: string | null;
+  CARD: string | null;
+  CREDIT: string | null;
+}
+interface HandinDayJson {
+  tillId: number;
+  day: string;
+  salesCount: number;
+  sold: Amounts;
+  tillSold: Amounts;
+  sharedWith: string[];
+  handedIn: Amounts;
+  difference: Amounts;
+  cashConfirmed: boolean;
+  shifts: {
+    id: number;
+    cashierUserId?: number;
+    openedByUserId?: number;
+    status: string;
+    counted?: boolean;
+    cash: string | null;
+    handoverPaymentId: number | null;
+  }[];
+  cashiers: {
+    cashierUserId: number;
+    soldCash: string;
+    sold: Record<string, string>;
+    typed: Record<string, string | null>;
+    hasShift: boolean;
+    handedIn: Amounts;
+    counted?: { amount: string; counts: { note: number; count: number }[] } | null;
+    amount: string | null;
+    paymentId: number | null;
+    paymentNumber: string | null;
+    enteredBy: string | null;
+    updatedBy: string | null;
+  }[];
+}
+interface HandinViewJson {
+  days: HandinDayJson[];
+  totals: { totalDifference: string; missing: Record<string, number>; handedIn: Amounts };
+}
+
+/**
+ * ADR-0346 #6 (owner 2026-12-12): before one shift a day, a cashier closed the shift another had
+ * opened to hand in their own drawer, so the count stood under the opener. The floor organiser
+ * names whose cash it is; no money moves. Synthetic data only.
+ */
+describe('pos hand-ins: whose cash a counted shift is (ADR-0346 #6)', () => {
+  let app: NestExpressApplication;
+  let actors: Awaited<ReturnType<typeof posActors>>;
+  let store: Awaited<ReturnType<typeof posStore>>;
+  let cola: ProductJson;
+  let organiser: string;
+  let organiserId: number;
+
+  beforeAll(async () => {
+    app = await createHttpApp();
+    actors = await posActors(app);
+    const user = await seedUser(app, { roles: ['FLOOR_ORGANIZER'] });
+    organiserId = user.id;
+    organiser = (await login(app, user)).accessToken;
+    store = await posStore(app, actors.admin, 'HW');
+    cola = await store.product('9503', 'Кола', '1000', '20');
+    const cashBox = await financeApi(app, actors.admin).cashBox('HW-CASH');
+    await store.pos.setSettings({ handoverMoneyAccountId: cashBox.id }).expect(200);
+  });
+  afterAll(async () => {
+    await expectReconciled(app);
+    await app.close();
+  });
+
+  it('moves a counted shift’s cash to the cashier whose drawer it was', async () => {
+    const { clientId, shift } = await store.openShift('0');
+    const sell = (cashierUserId: number) =>
+      saleEvent(
+        saleDoc(
+          [{ product: cola, qty: '1' }],
+          {
+            tillCode: store.till.code,
+            shiftClientId: clientId,
+            cashierUserId,
+            number: store.nextNumber(),
+            tenders: [{ kind: 'CASH', amount: '1300.00', tendered: '1300' }],
+          },
+          store.retailPrice,
+        ),
+      );
+    await store.replay([sell(store.cashierId), sell(store.supervisorId)]);
+    // The second cashier closes the first's shift with her own drawer (1300).
+    const [closed] = await store.replay([
+      {
+        kind: 'SHIFT_CLOSED',
+        clientId,
+        shiftClosed: {
+          clientId,
+          closedAt: new Date().toISOString(),
+          countedCash: '1300.00',
+          floatKept: '0.00',
+          note: null,
+        },
+      },
+    ]);
+    expect(closed?.status).toBe('APPLIED');
+
+    const who = posApi(app, organiser);
+    const view = async () =>
+      (
+        await who
+          .http()
+          .get('/api/v1/pos/handins')
+          .query({ from: store.today, to: store.today, tillId: store.till.id })
+          .set(who.auth)
+          .expect(200)
+      ).body as HandinViewJson;
+    const cash = (day: HandinDayJson | undefined, userId: number) =>
+      day?.cashiers.find((row) => row.cashierUserId === userId)?.handedIn;
+    let day = (await view()).days[0];
+    expect(day?.shifts[0]).toMatchObject({ id: shift.id, cashierUserId: store.cashierId });
+    expect(cash(day, store.cashierId)?.CASH).toBe('1300.00');
+    expect(cash(day, store.supervisorId)?.CASH).toBeNull();
+
+    const setOwner = (cashierUserId: number) =>
+      who
+        .http()
+        .put(`/api/v1/pos/handins/shifts/${shift.id}/cashier`)
+        .set(who.auth)
+        .send({ cashierUserId });
+    // Only a cashier who sold at the till that day (or the opener) can own it.
+    await setOwner(organiserId).expect(422);
+    await setOwner(store.supervisorId).expect(204);
+    day = (await view()).days[0];
+    expect(day?.shifts[0]).toMatchObject({
+      id: shift.id,
+      cashierUserId: store.supervisorId,
+      openedByUserId: store.cashierId,
+    });
+    expect(cash(day, store.supervisorId)?.CASH).toBe('1300.00');
+    expect(cash(day, store.cashierId)?.CASH).toBeNull();
+    // The till-day's cash is unchanged: the same count, now under its owner.
+    expect(day?.handedIn.CASH).toBeNull();
+
+    // Back to the opener.
+    await setOwner(store.cashierId).expect(204);
+    day = (await view()).days[0];
+    expect(cash(day, store.cashierId)?.CASH).toBe('1300.00');
+  });
+});

@@ -55,12 +55,20 @@ export class HandinTotalsDto {
   @ApiProperty({ type: HandinMissingDto }) missing: HandinMissingDto;
 }
 
+@ApiSchema({ name: 'PosHandinShiftChoice' })
+export class HandinShiftChoiceDto {
+  @ApiProperty() userId: number;
+  @ApiProperty({ type: String, nullable: true }) name: string | null;
+}
 @ApiSchema({ name: 'PosHandinShift' })
 export class HandinShiftDto {
   @ApiProperty() id: number;
   @ApiProperty() number: string;
   @ApiProperty() cashierUserId: number;
   @ApiProperty({ type: String, nullable: true }) cashierName: string | null;
+  @ApiProperty({ description: 'ADR-0346 #6: who opened it; cashierUserId is whose cash it is' })
+  openedByUserId: number;
+  @ApiProperty({ type: [HandinShiftChoiceDto] }) choices: HandinShiftChoiceDto[];
   @ApiProperty({ enum: SHIFT_STATES, enumName: 'PosHandinShiftStatus' })
   status: (typeof SHIFT_STATES)[number];
   @ApiProperty({
@@ -195,6 +203,12 @@ export class HandinAmountRequestDto {
   @IsInt()
   @Min(1)
   cashierUserId?: number | null;
+}
+
+/** ADR-0346 #6: whose cash a counted shift is. */
+@ApiSchema({ name: 'PosHandinShiftCashierRequest' })
+export class HandinShiftCashierRequestDto {
+  @ApiProperty() @IsInt() @Min(1) cashierUserId: number;
 }
 
 @ApiSchema({ name: 'PosHandinCashRequest' })

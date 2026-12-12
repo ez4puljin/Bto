@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
+import { NativeSelect } from '@/components/native-select';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -650,6 +651,7 @@ function CashShift({ shift }: { shift: HandinShift }) {
   if (shift.status === 'HANDED_OVER') {
     return (
       <li className="flex flex-wrap items-center gap-1.5 text-sm">
+        <ShiftCashOwner shift={shift} />
         <Check aria-hidden className="size-4 text-success" />
         <span>
           {t('pos.handins.cashConfirmed', { shift: who, number: shift.handoverNumber ?? '' })}
@@ -667,6 +669,7 @@ function CashShift({ shift }: { shift: HandinShift }) {
   }
   return (
     <li className="flex flex-wrap items-center gap-1.5 text-sm">
+      <ShiftCashOwner shift={shift} />
       <span className="min-w-0 truncate">{who}</span>
       {canConfirm ? (
         <>
@@ -710,6 +713,54 @@ function CashShift({ shift }: { shift: HandinShift }) {
         </div>
       ) : null}
     </li>
+  );
+}
+
+/**
+ * ADR-0346 #6 (owner 2026-12-12): before one shift a day a cashier closed another's shift to hand
+ * in their own drawer; the floor organiser names whose cash the count is. No money moves.
+ */
+function ShiftCashOwner({ shift }: { shift: HandinShift }) {
+  const { t } = useTranslation();
+  const canConfirm = useHasPermission('pos.handins.confirm');
+  const mutations = useHandinMutations();
+  if (!canConfirm || shift.choices.length < 2) return null;
+  return (
+    <div className="flex w-full flex-wrap items-center gap-1.5">
+      <span className="text-muted-foreground">
+        {t('pos.handins.shiftCashOf', { shift: shift.number })}
+      </span>
+      <NativeSelect
+        aria-label={t('pos.handins.shiftCashOf', { shift: shift.number })}
+        className="h-8 w-56"
+        value={shift.cashierUserId}
+        disabled={mutations.setShiftCashier.isPending}
+        onChange={(event) => {
+          const cashierUserId = Number.parseInt(event.target.value, 10);
+          const name = shift.choices.find((row) => row.userId === cashierUserId)?.name ?? '';
+          mutations.setShiftCashier.mutate(
+            { id: shift.id, cashierUserId },
+            {
+              onSuccess: () =>
+                toast.success(t('pos.handins.shiftCashierSaved', { shift: shift.number, name })),
+            },
+          );
+        }}
+      >
+        {shift.choices.map((row) => (
+          <option key={row.userId} value={row.userId}>
+            {row.userId === shift.openedByUserId
+              ? t('pos.handins.shiftOpener', { name: row.name ?? `#${row.userId}` })
+              : (row.name ?? `#${row.userId}`)}
+          </option>
+        ))}
+      </NativeSelect>
+      {mutations.setShiftCashier.error ? (
+        <div className="w-full">
+          <ProblemAlert problem={problemFromError(mutations.setShiftCashier.error)} />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
