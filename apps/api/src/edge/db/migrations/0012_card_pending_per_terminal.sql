@@ -1,0 +1,2 @@
+DROP INDEX "edge_card_attempts_one_pending_per_till";--> statement-breakpoint
+CREATE UNIQUE INDEX "edge_card_attempts_one_pending_per_terminal" ON "edge_card_attempts" USING btree ("till_code",coalesce("terminal_id", '')) WHERE status = 'PENDING';

@@ -344,9 +344,18 @@ function PaymentForm(props: {
   const waiting = card.phase === 'waiting';
   const busy = sale.isPending || waiting || qpayOpen !== null;
   const usedIds = new Set(Object.values(charges).map((attempt) => attempt.id));
-  const unanswered = openAttempts.data?.find((attempt) => attempt.status === 'PENDING') ?? null;
+  // A till (POS) may have several PCs, each with its own terminal (owner 2026-12-12): this PC
+  // deals only with its own terminal's charges, as the edge does when it begins one; a charge
+  // that named no terminal is every PC's.
+  const ownTerminal = terminalStatus.data?.terminalId ?? null;
+  const ofThisTerminal = (attempt: EdgeCardAttempt) =>
+    !attempt.terminalId || ownTerminal === null || attempt.terminalId === ownTerminal;
+  const unanswered =
+    openAttempts.data?.find((attempt) => attempt.status === 'PENDING' && ofThisTerminal(attempt)) ??
+    null;
   const unused = (openAttempts.data ?? []).filter(
-    (attempt) => attempt.status === 'APPROVED' && !usedIds.has(attempt.id),
+    (attempt) =>
+      attempt.status === 'APPROVED' && !usedIds.has(attempt.id) && ofThisTerminal(attempt),
   );
   const canCharge = terminalStatus.isSuccess && !unanswered;
 
