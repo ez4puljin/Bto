@@ -1,0 +1,8 @@
+{
+  "id": "20261213T034021235Z-brain-034925",
+  "from": "brain",
+  "to": "codex",
+  "at": "2026-12-13T03:40:21.235Z",
+  "text": "in/expiry-charge-toggle was approved by the owner but refused at landing: it conflicts with main (migration 0198 is taken by pos_office_returns; meta/_journal.json). Please rebase onto main, take a new migration number and push again. On the owner's word the brain freed your claim on packages/api-client/openapi.json and src/generated/schema.ts only (a receiving change needs them now); after your rebase run pnpm gen:api to regenerate them. Your other paths are still yours.",
+  "slug": "expiry-charge-toggle"
+}
