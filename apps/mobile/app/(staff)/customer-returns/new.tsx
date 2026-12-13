@@ -163,7 +163,16 @@ export default function NewCustomerReturnScreen() {
                               ? [line.warehouseName]
                               : []),
                             `${t(`${K}.sold`)}: ${formatQty(line.qty)} ${line.uomName}`,
-                            `${t(`${K}.available`)}: ${formatQty(line.available)}`,
+                            ...(line.factor === '1'
+                              ? []
+                              : [
+                                  t(`${K}.soldAs`, {
+                                    qty: formatQty(line.soldQty),
+                                    unit: line.soldUomName,
+                                    factor: formatQty(line.factor),
+                                  }),
+                                ]),
+                            `${t(`${K}.available`)}: ${formatQty(line.available)} ${line.uomName}`,
                             `${formatMnt(line.unitPrice)}₮`,
                           ].join(' · ')}
                         </Text>

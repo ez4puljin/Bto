@@ -101510,12 +101510,27 @@
           },
           "uomName": {
             "type": "string",
-            "example": "хайрцаг"
+            "example": "ш",
+            "description": "The base unit: every quantity here counts in it"
           },
           "qty": {
             "type": "string",
+            "example": "120",
+            "description": "Sold, in base units"
+          },
+          "soldQty": {
+            "type": "string",
             "example": "10",
-            "description": "Sold, in the line's unit"
+            "description": "Sold, in the line's own unit"
+          },
+          "soldUomName": {
+            "type": "string",
+            "example": "хайрцаг"
+          },
+          "factor": {
+            "type": "string",
+            "example": "12",
+            "description": "Base units in one of the line's unit"
           },
           "returned": {
             "type": "string",
@@ -101534,7 +101549,8 @@
           },
           "unitPrice": {
             "type": "string",
-            "example": "12000.00"
+            "example": "1000.00",
+            "description": "Of one base unit"
           },
           "total": {
             "type": "string",
@@ -101557,6 +101573,9 @@
           "productName",
           "uomName",
           "qty",
+          "soldQty",
+          "soldUomName",
+          "factor",
           "returned",
           "pending",
           "available",
@@ -101735,11 +101754,22 @@
           },
           "uomName": {
             "type": "string",
-            "example": "хайрцаг"
+            "example": "ш",
+            "description": "The base unit: the quantities count in it"
           },
           "soldQty": {
             "type": "string",
-            "example": "10"
+            "example": "10",
+            "description": "Sold, in the line's own unit"
+          },
+          "soldUomName": {
+            "type": "string",
+            "example": "хайрцаг"
+          },
+          "factor": {
+            "type": "string",
+            "example": "12",
+            "description": "Base units in one of the line's unit"
           },
           "qty": {
             "type": "string",
@@ -101758,7 +101788,8 @@
           },
           "unitPrice": {
             "type": "string",
-            "example": "12000.00"
+            "example": "1000.00",
+            "description": "Of one base unit"
           },
           "amount": {
             "type": "string",
@@ -101775,6 +101806,8 @@
           "productName",
           "uomName",
           "soldQty",
+          "soldUomName",
+          "factor",
           "qty",
           "qtyReceived",
           "keeperError",

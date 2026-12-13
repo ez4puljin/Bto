@@ -16,6 +16,7 @@ import {
   ScopeService,
   UserNamesService,
 } from '../../identity';
+import { UnitConversionService } from '../../catalog';
 import { BinsService, type Movement, StockPostingService } from '../../inventory';
 import { CustomersService } from '../../partners';
 import { SalesOrdersService } from '../../sales';
@@ -31,8 +32,10 @@ import { assertNotFuture } from './journal.service';
 
 export interface CreditNoteLineInput {
   invoiceLineId: number;
-  /** In the invoice line's unit. */
-  qty: Decimal;
+  /** In the invoice line's unit; left out when `qtyBase` is given. */
+  qty?: Decimal;
+  /** In base units (a warehouse return counts pieces of a line sold by the box); wins over `qty`. */
+  qtyBase?: Decimal;
   /** ADR-0351: this line's own bin of the warehouse; null or absent = the note's bin. */
   binId?: number | null;
 }
@@ -140,6 +143,7 @@ export class CreditNotesService {
     private readonly parties: FinPartiesBridge,
     private readonly reader: FinReader,
     private readonly sales: SalesOrdersService,
+    private readonly units: UnitConversionService,
   ) {}
 
   async create(ctx: AuthContext, input: CreditNoteInput): Promise<CreditNoteDetail> {
@@ -166,7 +170,8 @@ export class CreditNotesService {
         throw invalid(`lines[${index}].invoiceLineId`, 'unique', 'listed once');
       }
       seen.add(line.invoiceLineId);
-      if (!line.qty.gt(0) || line.qty.decimalPlaces() > QTY_SCALE) {
+      const given = line.qtyBase ?? line.qty;
+      if (!given || !given.gt(0) || given.decimalPlaces() > QTY_SCALE) {
         throw invalid(`lines[${index}].qty`, 'positive', 'a positive quantity with 3 decimals');
       }
     });
@@ -215,12 +220,26 @@ export class CreditNotesService {
         .where(eq(creditNotes.invoiceId, invoice.id))
         .groupBy(creditNoteLines.invoiceLineId);
       const refundedMoney = new Map(refunded.map((row) => [row.lineId, new Decimal(row.total)]));
+      // A quantity given in base units of a line sold in a larger unit (pieces out of a box) is
+      // written in the product base unit: a part of a box is no whole quantity of the box.
+      const baseUnits = input.lines.some((line) => line.qtyBase !== undefined)
+        ? await this.units.baseUnits([...new Set(rows.map((row) => row.productId))], tx)
+        : new Map<number, { unitId: number; uomName: string }>();
       const lines = input.lines.map((line, index) => {
         const row = byId.get(line.invoiceLineId);
         if (!row) {
           throw invalid(`lines[${index}].invoiceLineId`, 'ofInvoice', 'a line of the invoice');
         }
-        const qtyBase = line.qty.times(row.factorSnapshot);
+        const base =
+          line.qtyBase !== undefined && !row.factorSnapshot.eq(1)
+            ? baseUnits.get(row.productId)
+            : undefined;
+        if (line.qtyBase !== undefined && !row.factorSnapshot.eq(1) && !base) {
+          throw new Error(`product ${row.productId} has no base unit`);
+        }
+        // In the line's unit for the money; a quantity given in base units is divided back.
+        const qty = line.qtyBase ? line.qtyBase.div(row.factorSnapshot) : (line.qty as Decimal);
+        const qtyBase = line.qtyBase ?? qty.times(row.factorSnapshot);
         const remaining = row.qtyBase.minus(row.returnedBase);
         if (qtyBase.gt(remaining)) {
           throw invalid(
@@ -229,10 +248,10 @@ export class CreditNotesService {
             `at most ${remaining.div(row.factorSnapshot).toFixed()} ${row.uomName} left to return`,
           );
         }
-        const subtotal = toWholeMnt(row.unitPrice.times(line.qty));
-        const sharedDiscount = line.qty.eq(row.qty)
+        const subtotal = toWholeMnt(row.unitPrice.times(qty));
+        const sharedDiscount = qty.eq(row.qty)
           ? row.discountAmount
-          : toWholeMnt(row.discountAmount.times(line.qty).div(row.qty));
+          : toWholeMnt(row.discountAmount.times(qty).div(row.qty));
         const remainingTotal = Decimal.max(row.total.minus(refundedMoney.get(row.id) ?? 0), 0);
         // Bonus quantities are physical units, not additional paid units. The last return
         // takes the remaining amount, within its existing rounded subtotal ceiling.
@@ -245,12 +264,14 @@ export class CreditNotesService {
           lineNo: index + 1,
           invoiceLineId: row.id,
           productId: row.productId,
-          productUnitId: row.productUnitId,
-          uomName: row.uomName,
-          qty: line.qty,
-          factorSnapshot: row.factorSnapshot,
+          productUnitId: base?.unitId ?? row.productUnitId,
+          uomName: base?.uomName ?? row.uomName,
+          qty: base ? qtyBase : qty,
+          factorSnapshot: base ? new Decimal(1) : row.factorSnapshot,
           qtyBase,
-          unitPrice: row.unitPrice,
+          unitPrice: base
+            ? row.unitPrice.div(row.factorSnapshot).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+            : row.unitPrice,
           subtotal,
           discountAmount,
           total,

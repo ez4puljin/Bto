@@ -65,6 +65,8 @@ const saleDto = (sale: ReturnableSale): ReturnableSaleDto => ({
     returned: line.returned.toFixed(),
     pending: line.pending.toFixed(),
     available: line.available.toFixed(),
+    soldQty: line.soldQty.toFixed(),
+    factor: line.factor.toFixed(),
     unitPrice: line.unitPrice.toFixed(2),
     total: line.total.toFixed(2),
   })),
@@ -101,6 +103,7 @@ const returnDetailDto = (row: CustomerReturnDetail): CustomerReturnDetailDto => 
   lines: row.lines.map((line) => ({
     ...line,
     soldQty: line.soldQty.toFixed(),
+    factor: line.factor.toFixed(),
     qty: line.qty.toFixed(),
     qtyReceived: line.qtyReceived?.toFixed() ?? null,
     unitPrice: line.unitPrice.toFixed(2),

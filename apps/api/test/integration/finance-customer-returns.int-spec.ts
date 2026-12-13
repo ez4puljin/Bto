@@ -2,7 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Client } from 'pg';
 import request from 'supertest';
 import { connectAs, createHttpApp } from '../harness/apps';
-import { idempotency, type ProductJson } from '../harness/catalog';
+import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { financeApi, type InvoiceJson, type ProblemJson, salesFlow } from '../harness/finance';
 import { bearer, login, seedUser } from '../harness/identity';
 import { expectReconciled } from '../harness/inventory';
@@ -42,6 +42,11 @@ interface SaleJson {
   block: string | null;
   lines: {
     invoiceLineId: number;
+    uomName: string;
+    soldQty: string;
+    soldUomName: string;
+    factor: string;
+    unitPrice: string;
     qty: string;
     returned: string;
     pending: string;
@@ -452,5 +457,83 @@ describe('finance customer returns', () => {
       reason: 'Баримттай',
       lines: [{ invoiceLineId: line.id, qty: '1' }],
     }).expect(422);
+  });
+
+  it('a line sold by the box comes back in pieces', async () => {
+    const finance = financeApi(app, accountant);
+    const catalog = catalogApi(app, admin);
+    const boxUom = await catalog.uomId('BOX');
+    await http()
+      .post(`/api/v1/products/${milk.id}/units`)
+      .set(bearer(admin))
+      .send({ uomId: boxUom, factorToBase: '12' })
+      .expect(201);
+    const boxed = await catalog.get(milk.id);
+    const draft = await flow.draft(shop.id, [{ productUnitId: unitOf(boxed, 'BOX').id, qty: '2' }]);
+    await flow.sell(draft.id);
+    const invoice = await finance.invoiceOfOrder(draft.id);
+    if (!invoice) throw new Error('no invoice');
+    const line = lineOf(invoice);
+    // Two boxes of twelve at 1000 a piece.
+    expect(invoice.total).toBe('24000.00');
+    const before = await sellable(milk.id, flow.wh.id);
+
+    // The sale is offered in pieces: 24 of them, at the price of one.
+    expect((await saleOf({ invoiceId: invoice.id })).lines[0]).toMatchObject({
+      qty: '24',
+      available: '24',
+      soldQty: '2',
+      soldUomName: expect.any(String),
+      uomName: expect.any(String),
+      factor: '12',
+      unitPrice: '1000.00',
+    });
+    // The box is how it was sold, the piece is what a return counts in.
+    const offered = (await saleOf({ invoiceId: invoice.id })).lines[0];
+    expect(offered?.soldUomName).not.toBe(offered?.uomName);
+    // More pieces than were sold are refused; five single pieces are recorded.
+    await record(accountant, {
+      invoiceId: invoice.id,
+      reason: 'Хайрцаг дотроос гэмтэлтэй',
+      lines: [{ invoiceLineId: line.id, qty: '25' }],
+    }).expect(422);
+    const pending = (
+      await record(accountant, {
+        invoiceId: invoice.id,
+        reason: 'Хайрцаг дотроос гэмтэлтэй',
+        lines: [{ invoiceLineId: line.id, qty: '5' }],
+      }).expect(201)
+    ).body as ReturnJson;
+    expect(pending).toMatchObject({ status: 'PENDING', amount: '5000.00' });
+    expect((await saleOf({ invoiceId: invoice.id })).lines[0]).toMatchObject({
+      pending: '5',
+      available: '19',
+    });
+
+    // Four pieces arrived: four pieces are in stock and the receivable falls by their money.
+    const own = returnLine(pending, line.id);
+    const confirmed = (
+      await confirm(keeper, pending.id, flow.wh.id, [{ lineId: own.id, qty: '4' }]).expect(200)
+    ).body as ReturnJson;
+    expect(confirmed).toMatchObject({ status: 'CONFIRMED', amount: '4000.00' });
+    expect(returnLine(confirmed, line.id)).toMatchObject({ qty: '5', qtyReceived: '4' });
+    expect(Number(await sellable(milk.id, flow.wh.id)) - Number(before)).toBe(4);
+    expect(await finance.invoice(invoice.id)).toMatchObject({ openAmount: '20000.00' });
+    expect((await saleOf({ invoiceId: invoice.id })).lines[0]).toMatchObject({
+      returned: '4',
+      pending: '0',
+      available: '20',
+    });
+
+    // The rest of the sale, twenty pieces, comes back whole: nothing is left of the receivable.
+    const rest = (
+      await record(accountant, {
+        invoiceId: invoice.id,
+        reason: 'Үлдсэн нь',
+        lines: [{ invoiceLineId: line.id, qty: '20' }],
+      }).expect(201)
+    ).body as ReturnJson;
+    await confirm(keeper, rest.id, flow.wh.id, []).expect(200);
+    expect(await finance.invoice(invoice.id)).toMatchObject({ openAmount: '0.00' });
   });
 });

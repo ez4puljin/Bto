@@ -478,10 +478,21 @@ function SaleForm(props: {
                     </TableCell>
                     {severalWarehouses ? <TableCell>{line.warehouseName}</TableCell> : null}
                     <TableCell className="text-right font-mono">
-                      {formatQty(line.qty)} {line.uomName}
+                      <div>
+                        {formatQty(line.qty)} {line.uomName}
+                      </div>
+                      {line.factor === '1' ? null : (
+                        <div className="text-xs text-muted-foreground">
+                          {t(`${K}.soldAs`, {
+                            qty: formatQty(line.soldQty),
+                            unit: line.soldUomName,
+                            factor: formatQty(line.factor),
+                          })}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-mono">
-                      {formatQty(line.available)}
+                      {formatQty(line.available)} {line.uomName}
                     </TableCell>
                     <TableCell className="text-right font-mono">
                       {formatMnt(line.unitPrice)}

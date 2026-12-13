@@ -16,6 +16,7 @@ import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagination/page';
+import { UnitConversionService } from '../../catalog';
 import { EbarimtReceiptsService } from '../../ebarimt';
 import {
   AuditService,
@@ -56,16 +57,25 @@ export interface ReturnableLine {
   productId: number;
   productSku: string;
   productName: string;
+  /**
+   * The product's base unit (a piece): a return counts in it whatever unit the line was sold in,
+   * so single pieces of a box come back (owner 2026-12-13).
+   */
   uomName: string;
-  /** Sold, in the line's unit. */
+  /** Sold, in base units. */
   qty: Decimal;
-  /** Already taken back, in the line's unit. */
+  /** Already taken back, in base units. */
   returned: Decimal;
-  /** On returns whose warehouse has not answered yet, in the line's unit. */
+  /** On returns whose warehouse has not answered yet, in base units. */
   pending: Decimal;
-  /** What may still be put on a return, in the line's unit. */
+  /** What may still be put on a return, in base units. */
   available: Decimal;
+  /** The price of one base unit: the line's price divided by its factor. */
   unitPrice: Decimal;
+  /** As it was sold: the quantity in the line's unit, that unit, and its base units. */
+  soldQty: Decimal;
+  soldUomName: string;
+  factor: Decimal;
   total: Decimal;
   warehouseId: number | null;
   warehouseName: string | null;
@@ -138,9 +148,12 @@ export interface CustomerReturnLineView {
   productId: number;
   productSku: string;
   productName: string;
+  /** The product's base unit: `qty` and `qtyReceived` count in it. */
   uomName: string;
-  /** Sold on the line, in its unit. */
+  /** As it was sold: the quantity in the line's unit, that unit, and its base units. */
   soldQty: Decimal;
+  soldUomName: string;
+  factor: Decimal;
   qty: Decimal;
   qtyReceived: Decimal | null;
   keeperError: boolean;
@@ -199,6 +212,7 @@ export class CustomerReturnsService {
     private readonly notes: CreditNotesService,
     private readonly invoiceReceipts: InvoiceEbarimtService,
     private readonly receipts: EbarimtReceiptsService,
+    private readonly units: UnitConversionService,
   ) {}
 
   // ------------------------------------------------------------------ the sale
@@ -418,7 +432,7 @@ export class CustomerReturnsService {
         deferPosting: true,
         lines: arrived.map((entry) => ({
           invoiceLineId: entry.line.invoiceLineId,
-          qty: entry.qty,
+          qtyBase: entry.qty,
           binId: binOf.get(entry.line.invoiceLineId) ?? null,
         })),
       });
@@ -716,6 +730,10 @@ export class CustomerReturnsService {
       )
       .groupBy(customerReturnLines.invoiceLineId);
     const pendingOf = new Map(waiting.map((row) => [row.lineId, new Decimal(row.qty)]));
+    const baseUnits = await this.units.baseUnits(
+      [...new Set(lines.map((line) => line.productId))],
+      executor,
+    );
     const warehouses = new Map(
       (await this.org.listWarehouses({}, executor)).map((warehouse) => [
         warehouse.id,
@@ -725,7 +743,7 @@ export class CustomerReturnsService {
     return {
       ...summary,
       lines: lines.map((line) => {
-        const returned = line.returnedBase.div(line.factorSnapshot);
+        const returned = line.returnedBase;
         const pending = pendingOf.get(line.id) ?? new Decimal(0);
         return {
           invoiceLineId: line.id,
@@ -733,12 +751,15 @@ export class CustomerReturnsService {
           productId: line.productId,
           productSku: line.productSku,
           productName: line.productName,
-          uomName: line.uomName,
-          qty: line.qty,
+          uomName: baseNameOf(line, baseUnits.get(line.productId)?.uomName),
+          qty: line.qtyBase,
           returned,
           pending,
-          available: Decimal.max(line.qty.minus(returned).minus(pending), 0),
-          unitPrice: line.unitPrice,
+          available: Decimal.max(line.qtyBase.minus(returned).minus(pending), 0),
+          unitPrice: line.unitPrice.div(line.factorSnapshot),
+          soldQty: line.qty,
+          soldUomName: line.uomName,
+          factor: line.factorSnapshot,
           total: line.total,
           warehouseId: line.warehouseId,
           warehouseName:
@@ -830,6 +851,9 @@ export class CustomerReturnsService {
         .where(inArray(customerReturnLines.returnId, ids))
         .orderBy(asc(customerReturnLines.lineNo))
     ).filter(({ line }) => sees(line.warehouseId));
+    const baseUnits = await this.units.baseUnits([
+      ...new Set(lines.map(({ sold }) => sold.productId)),
+    ]);
     const noteIds = parts.flatMap((part) =>
       part.creditNoteId === null ? [] : [part.creditNoteId],
     );
@@ -889,12 +913,14 @@ export class CustomerReturnsService {
             productId: sold.productId,
             productSku: sold.productSku,
             productName: sold.productName,
-            uomName: sold.uomName,
+            uomName: baseNameOf(sold, baseUnits.get(sold.productId)?.uomName),
             soldQty: sold.qty,
+            soldUomName: sold.uomName,
+            factor: sold.factorSnapshot,
             qty: line.qty,
             qtyReceived: line.qtyReceived,
             keeperError: line.keeperError,
-            unitPrice: sold.unitPrice,
+            unitPrice: sold.unitPrice.div(sold.factorSnapshot),
             amount:
               (noteId === null ? undefined : posted.get(`${noteId}:${line.invoiceLineId}`)) ??
               shareOf(sold, line.qtyReceived ?? line.qty),
@@ -951,8 +977,13 @@ function stateInvalid(id: number, status: string): AppError {
   return new AppError('DOC_STATE_INVALID', `customer return ${id} is ${status}`, { id, status });
 }
 
-/** A sold line's money for `qty` of it, in whole MNT: what the screen shows before the posting. */
+/** A sold line's money for `qty` base units of it, in whole MNT: what the screen shows before the posting. */
 function shareOf(sold: InvoiceLineRow, qty: Decimal): Decimal {
-  if (qty.gte(sold.qty)) return sold.total;
-  return toWholeMnt(sold.total.times(qty).div(sold.qty));
+  if (qty.gte(sold.qtyBase)) return sold.total;
+  return toWholeMnt(sold.total.times(qty).div(sold.qtyBase));
+}
+
+/** The unit a return of the line counts in: its own when sold in base units, else the product's. */
+function baseNameOf(sold: InvoiceLineRow, baseName: string | undefined): string {
+  return sold.factorSnapshot.eq(1) ? sold.uomName : (baseName ?? sold.uomName);
 }

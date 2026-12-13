@@ -27191,13 +27191,28 @@ export interface components {
             productId: number;
             productSku: string;
             productName: string;
-            /** @example хайрцаг */
+            /**
+             * @description The base unit: every quantity here counts in it
+             * @example ш
+             */
             uomName: string;
             /**
-             * @description Sold, in the line's unit
-             * @example 10
+             * @description Sold, in base units
+             * @example 120
              */
             qty: string;
+            /**
+             * @description Sold, in the line's own unit
+             * @example 10
+             */
+            soldQty: string;
+            /** @example хайрцаг */
+            soldUomName: string;
+            /**
+             * @description Base units in one of the line's unit
+             * @example 12
+             */
+            factor: string;
             /**
              * @description Taken back by posted returns
              * @example 2
@@ -27213,7 +27228,10 @@ export interface components {
              * @example 7
              */
             available: string;
-            /** @example 12000.00 */
+            /**
+             * @description Of one base unit
+             * @example 1000.00
+             */
             unitPrice: string;
             /** @example 120000.00 */
             total: string;
@@ -27280,10 +27298,23 @@ export interface components {
             productId: number;
             productSku: string;
             productName: string;
-            /** @example хайрцаг */
+            /**
+             * @description The base unit: the quantities count in it
+             * @example ш
+             */
             uomName: string;
-            /** @example 10 */
+            /**
+             * @description Sold, in the line's own unit
+             * @example 10
+             */
             soldQty: string;
+            /** @example хайрцаг */
+            soldUomName: string;
+            /**
+             * @description Base units in one of the line's unit
+             * @example 12
+             */
+            factor: string;
             /**
              * @description Recorded by the accountant
              * @example 2
@@ -27296,7 +27327,10 @@ export interface components {
             qtyReceived: string | null;
             /** @description «Нярвын алдаа»: the keeper's own mistake */
             keeperError: boolean;
-            /** @example 12000.00 */
+            /**
+             * @description Of one base unit
+             * @example 1000.00
+             */
             unitPrice: string;
             /** @example 24000.00 */
             amount: string;

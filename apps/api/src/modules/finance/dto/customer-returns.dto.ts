@@ -84,14 +84,19 @@ export class ReturnableLineDto {
   @ApiProperty() productId: number;
   @ApiProperty() productSku: string;
   @ApiProperty() productName: string;
-  @ApiProperty({ example: 'хайрцаг' }) uomName: string;
-  @ApiProperty({ example: '10', description: "Sold, in the line's unit" }) qty: string;
+  @ApiProperty({ example: 'ш', description: 'The base unit: every quantity here counts in it' })
+  uomName: string;
+  @ApiProperty({ example: '120', description: 'Sold, in base units' }) qty: string;
+  @ApiProperty({ example: '10', description: "Sold, in the line's own unit" }) soldQty: string;
+  @ApiProperty({ example: 'хайрцаг' }) soldUomName: string;
+  @ApiProperty({ example: '12', description: "Base units in one of the line's unit" })
+  factor: string;
   @ApiProperty({ example: '2', description: 'Taken back by posted returns' }) returned: string;
   @ApiProperty({ example: '1', description: 'On returns waiting for the keeper' })
   pending: string;
   @ApiProperty({ example: '7', description: 'What may still be put on a return' })
   available: string;
-  @ApiProperty({ example: '12000.00' }) unitPrice: string;
+  @ApiProperty({ example: '1000.00', description: 'Of one base unit' }) unitPrice: string;
   @ApiProperty({ example: '120000.00' }) total: string;
   @ApiProperty({ type: Number, nullable: true }) warehouseId: number | null;
   @ApiProperty({ type: String, nullable: true }) warehouseName: string | null;
@@ -242,13 +247,17 @@ export class CustomerReturnLineDto {
   @ApiProperty() productId: number;
   @ApiProperty() productSku: string;
   @ApiProperty() productName: string;
-  @ApiProperty({ example: 'хайрцаг' }) uomName: string;
-  @ApiProperty({ example: '10' }) soldQty: string;
+  @ApiProperty({ example: 'ш', description: 'The base unit: the quantities count in it' })
+  uomName: string;
+  @ApiProperty({ example: '10', description: "Sold, in the line's own unit" }) soldQty: string;
+  @ApiProperty({ example: 'хайрцаг' }) soldUomName: string;
+  @ApiProperty({ example: '12', description: "Base units in one of the line's unit" })
+  factor: string;
   @ApiProperty({ example: '2', description: 'Recorded by the accountant' }) qty: string;
   @ApiProperty({ type: String, nullable: true, example: '2', description: 'Received' })
   qtyReceived: string | null;
   @ApiProperty({ description: "«Нярвын алдаа»: the keeper's own mistake" }) keeperError: boolean;
-  @ApiProperty({ example: '12000.00' }) unitPrice: string;
+  @ApiProperty({ example: '1000.00', description: 'Of one base unit' }) unitPrice: string;
   @ApiProperty({ example: '24000.00' }) amount: string;
 }
 
