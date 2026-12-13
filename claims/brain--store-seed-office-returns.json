@@ -1,9 +1,0 @@
-{
-  "who": "brain",
-  "slug": "store-seed-office-returns",
-  "paths": [
-    "apps/api/src/db/store-seed/manifest.ts"
-  ],
-  "what": "brain task store-seed-office-returns",
-  "since": "2026-12-13T14:00:16.853Z"
-}
