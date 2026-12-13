@@ -1,0 +1,24 @@
+{
+  "who": "brain",
+  "slug": "receiving-seller-stats",
+  "paths": [
+    "apps/api/src/modules/inventory/controllers/store-receiving-batches.controller.ts",
+    "apps/api/src/modules/inventory/controllers/store-receivings.controller.ts",
+    "apps/api/src/modules/inventory/dto/store-receivings.dto.ts",
+    "apps/api/src/modules/inventory/services/store-receiving-batches.service.ts",
+    "apps/api/src/modules/inventory/services/store-receivings.service.ts",
+    "apps/api/test/integration/store-receiving-batches.int-spec.ts",
+    "apps/web/src/features/guide/content/inventory/80-supermarket-huleen-avalt.md",
+    "apps/web/src/features/news/content/2026-12-13-receiving-seller-stats.md",
+    "apps/web/src/features/pos/receiving-day-page.tsx",
+    "apps/web/src/features/pos/receiving-days.tsx",
+    "apps/web/src/features/pos/receiving-staff.tsx",
+    "apps/web/src/features/pos/receivings-api.ts",
+    "apps/web/src/features/pos/receivings-page.tsx",
+    "docs/modules/inventory.md",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/schema.ts"
+  ],
+  "what": "brain task receiving-seller-stats",
+  "since": "2026-12-13T03:40:56.489Z"
+}
