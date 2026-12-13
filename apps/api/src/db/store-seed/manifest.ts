@@ -206,6 +206,10 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
 
   // --- the supermarket's tills
   'public.pos_settings': copy(),
+  'public.pos_office_return_settings': copy(
+    "the office returns' cash box and window; its one row is written by the migration (ADR-0350)",
+    { seeded: true },
+  ),
   'public.pos_stock_out_rules': copy(),
   'public.pos_edge_nodes': copy('without its token, link code and last-seen facts: linked anew', {
     set: {
