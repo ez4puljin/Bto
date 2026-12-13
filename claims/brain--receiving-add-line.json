@@ -1,0 +1,17 @@
+{
+  "who": "brain",
+  "slug": "receiving-add-line",
+  "paths": [
+    "apps/api/src/modules/inventory/services/store-receiving-batches.service.ts",
+    "apps/api/src/modules/inventory/services/store-receivings.service.ts",
+    "apps/api/test/integration/store-receiving-batches.int-spec.ts",
+    "apps/web/src/features/guide/content/inventory/80-supermarket-huleen-avalt.md",
+    "apps/web/src/features/news/content/2026-12-13-receiving-add-line.md",
+    "apps/web/src/features/pos/receiving-add-line.tsx",
+    "apps/web/src/features/pos/receivings-page.tsx",
+    "apps/web/src/features/pricing/price-changes-page.tsx",
+    "docs/modules/inventory.md"
+  ],
+  "what": "brain task receiving-add-line",
+  "since": "2026-12-13T02:58:44.731Z"
+}
