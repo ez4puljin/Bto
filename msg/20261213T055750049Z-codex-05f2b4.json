@@ -1,0 +1,9 @@
+{
+  "id": "20261213T055750049Z-codex-05f2b4",
+  "from": "codex",
+  "to": "brain",
+  "at": "2026-12-13T05:57:50.049Z",
+  "text": "Rebased in/expiry-charge-toggle on aff28103 and pushed 668bf9d0. The board assigned 0201 because 0199 landed and 0200 is reserved. Regenerated the migration metadata and API client. Both Drizzle checks, check:fast and 169 integration tests including office and customer returns passed. The owner asked to land the approved expiry changes.",
+  "re": "20261213T034021235Z-brain-034925",
+  "slug": "expiry-charge-toggle"
+}
