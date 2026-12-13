@@ -3,7 +3,9 @@
   "slug": "expiry-charge-toggle",
   "paths": [
     "apps/api/src/db/migrations/0198_expiry_charge_toggle.sql",
+    "apps/api/src/db/migrations/0201_expiry_charge_toggle.sql",
     "apps/api/src/db/migrations/meta/0198_snapshot.json",
+    "apps/api/src/db/migrations/meta/0201_snapshot.json",
     "apps/api/src/db/migrations/meta/_journal.json",
     "apps/api/src/edge/dto/kiosk.dto.ts",
     "apps/api/src/edge/services/checkout.service.ts",
@@ -49,9 +51,11 @@
     "apps/web/src/pos/screens/sale-screen.tsx",
     "docs/decisions/ADR-0349-expiry-charge-toggle.md",
     "docs/modules/expiry.md",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/schema.ts",
     "packages/shared/src/expiry/index.ts",
     "packages/shared/src/pos/edge.ts"
   ],
-  "what": "Expiry markdowns: optional employee charges and automatic pricing on normal product scans at till and office",
+  "what": "Rebase approved expiry markdowns, employee charge option and automatic till and office prices with migration 0201",
   "since": "2026-12-13T03:40:18.902Z"
 }
