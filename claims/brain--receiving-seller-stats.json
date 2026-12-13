@@ -13,6 +13,7 @@
     "apps/web/src/features/pos/receiving-day-page.tsx",
     "apps/web/src/features/pos/receiving-days.tsx",
     "apps/web/src/features/pos/receiving-staff.tsx",
+    "apps/web/src/features/pos/receiving-work.ts",
     "apps/web/src/features/pos/receivings-api.ts",
     "apps/web/src/features/pos/receivings-page.tsx",
     "docs/modules/inventory.md",
