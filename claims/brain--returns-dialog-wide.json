@@ -1,0 +1,9 @@
+{
+  "who": "brain",
+  "slug": "returns-dialog-wide",
+  "paths": [
+    "apps/web/src/features/finance/customer-returns-page.tsx"
+  ],
+  "what": "brain task returns-dialog-wide",
+  "since": "2026-12-13T04:50:06.742Z"
+}
