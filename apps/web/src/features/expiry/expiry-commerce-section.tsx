@@ -16,6 +16,7 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { FactChips, PanelSection } from '@/components/record-sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { PayrollSourceDeductions } from '@/features/payroll/source-deductions';
@@ -33,7 +34,6 @@ import {
   useExpiryCommerceMutations,
   useExpiryPrices,
 } from './commerce-api';
-import { ExpiryBarcodeLabel } from './expiry-barcode';
 
 const positiveQty = (value: string) => EXPIRY_QTY_PATTERN.test(value) && new Decimal(value).gt(0);
 const moneyOrUnknown = (value: string | null | undefined, unknown: string) =>
@@ -85,6 +85,7 @@ export function ExpiryCommerceSection(props: {
           <ProblemAlert problem={problemFromError(commerce.error)} onRetry={commerce.refetch} />
           {commerce.data ? (
             <CommerceBody
+              key={props.item.id}
               {...props}
               commerce={commerce.data}
               reload={async () => {
@@ -166,6 +167,7 @@ function CommerceBody(
   const [buyQty, setBuyQty] = useState('');
   const [freeQty, setFreeQty] = useState('');
   const [contextKey, setContextKey] = useState('');
+  const [chargeEmployees, setChargeEmployees] = useState(false);
   const [month, setMonth] = useState('');
   const [shown, setShown] = useState(false);
   const [approvalBasis, setApprovalBasis] = useState<ApprovalBasis | null>(null);
@@ -174,7 +176,7 @@ function CommerceBody(
   const [exceptionDirty, setExceptionDirty] = useState<Record<number, boolean>>({});
   const key = useRef(randomUuid());
   const stopKeys = useRef(new Map<number, string>());
-  const markdownDirty = Boolean(qty || price || buyQty || freeQty || contextKey || month);
+  const markdownDirty = Boolean(qty || price || buyQty || freeQty || contextKey || chargeEmployees);
   const dirty = markdownDirty || Object.values(exceptionDirty).some(Boolean);
   const onExceptionDirty = useCallback((id: number, changed: boolean) => {
     setExceptionDirty((previous) => {
@@ -213,6 +215,8 @@ function CommerceBody(
     hasBonus && positiveQty(qty)
       ? bonusSplit(new Decimal(qty), new Decimal(buyQty), new Decimal(freeQty))
       : null;
+  const missingPeople = chargeEmployees && shownBasis.liableUsers.length === 0;
+  const missingMonth = chargeEmployees && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month);
   const valid =
     positiveQty(qty) &&
     bonusValid &&
@@ -220,7 +224,8 @@ function CommerceBody(
       ? /^\d{1,10}(\.\d{1,2})?$/.test(price) && new Decimal(price).gt(0)
       : hasBonus && context?.unitPrice != null) &&
     context !== undefined &&
-    /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+    !missingPeople &&
+    !missingMonth;
   const publish = async () => {
     setShown(true);
     const source = approvalBasis?.source;
@@ -255,7 +260,8 @@ function CommerceBody(
             contextId: context.contextId,
             ...(price ? { unitPrice: price } : {}),
             ...(hasBonus ? { buyQty, freeQty } : {}),
-            payrollMonth: month,
+            chargeEmployees,
+            ...(chargeEmployees ? { payrollMonth: month } : {}),
           },
         });
       } catch (error) {
@@ -273,6 +279,7 @@ function CommerceBody(
       setBuyQty('');
       setFreeQty('');
       setContextKey('');
+      setChargeEmployees(false);
       setMonth('');
       setShown(false);
       toast.success(t('expiry.commerce.published'));
@@ -311,9 +318,8 @@ function CommerceBody(
           source={markdownDirty ? shownBasis.source : commerce.source}
           unit={props.item.product.baseUomName}
         />
-        {canPublish ? <ApprovalFacts basis={shownBasis} /> : null}
+        {canPublish ? <ApprovalFacts basis={shownBasis} showPeople={chargeEmployees} /> : null}
       </section>
-      <p className="text-sm text-muted-foreground">{t('expiry.commerce.lossRule')}</p>
       {canPublish && !archived ? (
         <form
           className="flex flex-col gap-3 rounded-xl border p-3"
@@ -332,7 +338,7 @@ function CommerceBody(
                 {t('expiry.commerce.approvalChanged')}
               </p>
               <SourceEvidence source={commerce.source} unit={props.item.product.baseUomName} />
-              <ApprovalFacts basis={approvalBasisOf(item, commerce)} />
+              <ApprovalFacts basis={approvalBasisOf(item, commerce)} showPeople={chargeEmployees} />
               <Button
                 type="button"
                 variant="outline"
@@ -345,7 +351,11 @@ function CommerceBody(
               </Button>
             </section>
           ) : null}
-          <FormField label={t('expiry.commerce.context')} htmlFor="expiry-sale-context">
+          <FormField
+            label={t('expiry.commerce.context')}
+            htmlFor="expiry-sale-context"
+            hint={t('expiry.commerce.autoPriceHint')}
+          >
             <NativeSelect
               id="expiry-sale-context"
               value={contextKey}
@@ -433,23 +443,49 @@ function CommerceBody(
           {!price && hasBonus ? (
             <p className="text-sm text-muted-foreground">{t('expiry.buyGet.ordinaryPrice')}</p>
           ) : null}
-          <FormField
-            label={t('expiry.commerce.payrollMonth')}
-            htmlFor="expiry-markdown-month"
-            hint={t('expiry.commerce.monthHint')}
-          >
-            <MonthInput
-              id="expiry-markdown-month"
-              value={month}
-              onChange={(value) => {
-                startApprovalEdit();
-                setMonth(value);
-              }}
-            />
-          </FormField>
-          {shown && !valid ? (
+          <div className="flex flex-col gap-2 border-t pt-3">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <Checkbox
+                checked={chargeEmployees}
+                disabled={mutations.publish.isPending}
+                onCheckedChange={(next) => {
+                  startApprovalEdit();
+                  setChargeEmployees(next === true);
+                  setMonth('');
+                  setShown(false);
+                }}
+              />
+              {t('expiry.commerce.chargeEmployees')}
+            </label>
+            {chargeEmployees ? (
+              <>
+                <p className="text-xs text-muted-foreground">{t('expiry.commerce.lossRule')}</p>
+                {missingPeople ? (
+                  <p className="text-sm text-warning" role="alert">
+                    {t('expiry.commerce.needPeople')}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {t('expiry.commerce.liabilityFrozen')}
+                  </p>
+                )}
+                <FormField
+                  label={t('expiry.commerce.payrollMonth')}
+                  htmlFor="expiry-markdown-month"
+                  hint={t('expiry.commerce.monthHint')}
+                >
+                  <MonthInput id="expiry-markdown-month" value={month} onChange={setMonth} />
+                </FormField>
+              </>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {t('expiry.commerce.noEmployeeCharge')}
+              </p>
+            )}
+          </div>
+          {shown && !valid && !missingPeople ? (
             <p className="text-sm text-destructive" role="alert">
-              {t('expiry.commerce.checkFields')}
+              {missingMonth ? t('expiry.commerce.needMonth') : t('expiry.commerce.checkOffer')}
             </p>
           ) : null}
           {commerce.costBasis === 'SYSTEM' && commerce.systemUnitCost == null ? (
@@ -458,7 +494,6 @@ function CommerceBody(
           {props.recordDirty ? (
             <p className="text-sm text-warning">{t('expiry.commerce.saveFirst')}</p>
           ) : null}
-          <p className="text-xs text-muted-foreground">{t('expiry.commerce.liabilityFrozen')}</p>
           <Button
             type="submit"
             className="self-end"
@@ -467,6 +502,7 @@ function CommerceBody(
                 ? !shownBasis.source?.current
                 : commerce.systemUnitCost == null) ||
               !shownBasis.liabilityFingerprint ||
+              missingPeople ||
               approvalChanged ||
               props.recordDirty ||
               reviewing ||
@@ -474,7 +510,7 @@ function CommerceBody(
             }
             pending={mutations.publish.isPending}
           >
-            {t('expiry.commerce.publish')}
+            {t('expiry.commerce.publishOffer')}
           </Button>
         </form>
       ) : null}
@@ -518,7 +554,15 @@ function CommerceBody(
                 label: t('expiry.commerce.frozenCost', { unit: item.product.baseUomName }),
                 value: formatMnt(roundHalfUp(offer.accountingUnitCost, 0).toFixed()),
               },
-              ...(canLiability
+              ...(canLiability && offer.chargeEmployees != null
+                ? [
+                    {
+                      label: t('expiry.commerce.chargeEmployees'),
+                      value: offer.chargeEmployees ? t('common.yes') : t('common.no'),
+                    },
+                  ]
+                : []),
+              ...(canLiability && offer.chargeEmployees !== false
                 ? [
                     {
                       label: t('expiry.commerce.payrollMonth'),
@@ -539,25 +583,7 @@ function CommerceBody(
                 : []),
             ]}
           />
-          <ExpiryBarcodeLabel
-            barcode={offer.barcode}
-            name={item.product.name}
-            price={
-              offer.priceMode === 'ORDINARY'
-                ? t('expiry.buyGet.ordinaryPrice')
-                : formatMnt(offer.unitPrice)
-            }
-            promotion={
-              offer.buyQty && offer.freeQty
-                ? t('expiry.buyGet.rule', {
-                    buy: formatQty(offer.buyQty),
-                    free: formatQty(offer.freeQty),
-                  })
-                : undefined
-            }
-            expiryDate={offer.expiryDate}
-          />
-          {canPayroll ? (
+          {canPayroll && offer.chargeEmployees !== false ? (
             <PayrollSourceDeductions sourceReference={`expiry:${item.id}/markdown:${offer.id}`} />
           ) : null}
           {canPublish && !offer.stoppedAt ? (
@@ -594,16 +620,21 @@ function CommerceBody(
   );
 }
 
-function ApprovalFacts({ basis }: { basis: ApprovalBasis }) {
+function ApprovalFacts({ basis, showPeople }: { basis: ApprovalBasis; showPeople: boolean }) {
   const { t } = useTranslation();
   return (
     <FactChips
       facts={[
         { label: t('expiry.commerce.approvalExpiryDate'), value: basis.expiryDate },
-        {
-          label: t('expiry.commerce.approvalPeople'),
-          value: basis.liableUsers.map((person) => person.fullName).join(', ') || t('common.none'),
-        },
+        ...(showPeople
+          ? [
+              {
+                label: t('expiry.commerce.approvalPeople'),
+                value:
+                  basis.liableUsers.map((person) => person.fullName).join(', ') || t('common.none'),
+              },
+            ]
+          : []),
       ]}
     />
   );

@@ -41,7 +41,6 @@ import { orderRequestOf } from './order-request';
 import { bonusSplitOf, shortOf, usePickDrafts } from './pick-drafts';
 import { atPrepared, lineAtPrepared } from './prepared';
 import { usePickerSelf } from './use-picker-self';
-import { ExpiryOrderScanner } from './expiry-order-scanner';
 
 /** A line as the table edits it; saved lines keep their id as the key. */
 interface EditLine {
@@ -60,6 +59,7 @@ type PickedFilter = (typeof PICKED_FILTERS)[number];
 
 /** What a price column shows: the parts (a pack and loose pieces may differ) and the total. */
 interface Price {
+  expiry?: boolean;
   priced: boolean;
   parts: { qty: string; uomName: string; unitPrice: string; listPrice: string }[];
   discountAmount: string | null;
@@ -219,7 +219,7 @@ export function OrderProducts({
       })),
     [askedLines],
   );
-  const quote = useLinesQuote(request, !frozen, order.pipelineId);
+  const quote = useLinesQuote(request, !frozen, order.pipelineId, order.channel === 'ADMIN');
   const priceOf = (line: EditLine): Price | null => {
     if (frozen) {
       const saved = savedById.get(line.key);
@@ -244,6 +244,7 @@ export function OrderProducts({
     if (!quoted) return null;
     return {
       priced: quoted.priced,
+      expiry: Boolean(quoted.expiryBarcode),
       parts: quoted.parts.map((part) => ({
         qty: part.qty,
         uomName: part.uomName,
@@ -336,7 +337,9 @@ export function OrderProducts({
 
   const change = (next: EditLine[]) => setEdits(next);
   const update = (key: string, patch: Partial<EditLine>) =>
-    change(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+    change(
+      lines.map((line) => (line.key === key ? { ...line, ...patch, expiryBarcode: null } : line)),
+    );
   const save = () =>
     void action.run(async () => {
       await mutations.update.mutateAsync({
@@ -409,6 +412,16 @@ export function OrderProducts({
           onPick={(product) => {
             // The search stays open for the next product.
             setAdding(true);
+            const same = lines.find(
+              (line) =>
+                line.unitId === product.baseUnit.id &&
+                (order.status === 'DRAFT' || !savedById.has(line.key)) &&
+                isQty(line.qty),
+            );
+            if (same) {
+              update(same.key, { qty: new Decimal(same.qty).plus(1).toFixed() });
+              return;
+            }
             change([
               ...lines,
               {
@@ -422,27 +435,6 @@ export function OrderProducts({
               },
             ]);
           }}
-        />
-      ) : null}
-      {editable ? (
-        <ExpiryOrderScanner
-          pipelineId={order.pipelineId}
-          onPick={(picked) =>
-            setEdits((previous) => {
-              const current = previous ?? saved;
-              const found = current.find(
-                (line) =>
-                  line.expiryBarcode === picked.expiryBarcode && line.unitId === picked.unitId,
-              );
-              return found
-                ? current.map((line) =>
-                    line.key === found.key
-                      ? { ...line, qty: new Decimal(line.qty).plus(1).toFixed() }
-                      : line,
-                  )
-                : [...current, { ...picked, key: randomUuid(), qty: '1' }];
-            })
-          }
         />
       ) : null}
       {sections.map((section) => (
@@ -509,9 +501,9 @@ export function OrderProducts({
                         {line.sku}
                       </span>
                       {line.name}
-                      {line.expiryBarcode ? (
+                      {line.expiryBarcode || price?.expiry ? (
                         <span className="block text-xs font-medium text-warning">
-                          {t('expiry.commerce.variant')} · {line.expiryBarcode}
+                          {t('expiry.commerce.variant')}
                         </span>
                       ) : null}
                       {short ? (

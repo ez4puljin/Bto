@@ -6,6 +6,7 @@ import type {
   EdgeCardAttemptRequest,
   EdgeCardAttemptResult,
   EdgeSaleRequest,
+  EdgeQuoteRequest,
   SnapshotPaymentType,
 } from '@tugeel/shared/pos';
 import { describe, expect, it, vi } from 'vitest';
@@ -28,6 +29,7 @@ import {
   printable,
   problem,
   receiptOf,
+  quoteOf,
   SESSION,
   storeRoutes,
 } from './test/fake-edge';
@@ -269,6 +271,20 @@ const salesOf = (edge: ReturnType<typeof fakeEdge>) =>
   edge.callsTo('POST /sales').map((call) => call.body as EdgeSaleRequest);
 
 describe('kiosk: a card type that drives the bank terminal (ADR-0208)', () => {
+  it('does not send money to the terminal when the quoted allocation changed before payment', async () => {
+    const { terminal } = fakeTerminal([APPROVED]);
+    let key = 'a'.repeat(64);
+    const { edge, user, pay, cards } = await openPayment(terminal, {
+      'POST /quote': (call) => json({ ...quoteOf(call.body as EdgeQuoteRequest), quoteKey: key }),
+    });
+    key = 'b'.repeat(64);
+    await payByCard(user, pay);
+    await within(pay).findByText(mn.expiry.commerce.quoteChanged);
+    expect(terminal.sale).not.toHaveBeenCalled();
+    expect(cards.attempts).toHaveLength(0);
+    expect(salesOf(edge)).toHaveLength(0);
+  });
+
   it('sends the amount to the terminal, waits, and writes the sale only after the approval', async () => {
     let answer: (outcome: TerminalOutcome) => void = () => undefined;
     const held = () => new Promise<TerminalOutcome>((resolve) => (answer = resolve));

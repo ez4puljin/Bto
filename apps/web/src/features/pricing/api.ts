@@ -271,10 +271,11 @@ export function useLinesQuote(
   lines: readonly { productUnitId: number; qty: string }[],
   enabled = true,
   pipelineId?: number | null,
+  autoExpiry = true,
 ) {
   const api = useApiClient();
   return useQuery({
-    queryKey: ['pricing', 'quote', lines, pipelineId ?? null],
+    queryKey: ['pricing', 'quote', lines, pipelineId ?? null, autoExpiry],
     enabled: enabled && lines.length > 0,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) =>
@@ -284,6 +285,7 @@ export function useLinesQuote(
             list: 'WHOLESALE',
             date: businessDate(),
             ...(pipelineId ? { pipelineId } : {}),
+            ...(!autoExpiry ? { autoExpiry: false } : {}),
             lines: [...lines],
           },
           signal,

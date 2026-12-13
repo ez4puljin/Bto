@@ -226,6 +226,9 @@ function ReturnsPanel(props: {
           <ul className="max-h-[min(22rem,45svh)] divide-y divide-border overflow-y-auto rounded-xl ring-1 ring-border">
             {sale.lines.map((line) => {
               const left = new Decimal(line.returnable);
+              const variant = line.expiryBarcode
+                ? t('expiry.commerce.returnLine', { lineNo: line.lineNo })
+                : null;
               const pick = chosen[line.lineNo] ?? { qty: '', damaged: false };
               const set = (change: Partial<Chosen>) =>
                 setChosen((previous) => ({ ...previous, [line.lineNo]: { ...pick, ...change } }));
@@ -233,11 +236,7 @@ function ReturnsPanel(props: {
                 <li key={line.lineNo} className="flex items-center gap-3 px-4 py-3">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[0.9375rem] font-medium">{line.name}</span>
-                    {line.expiryBarcode ? (
-                      <span className="block text-xs text-warning">
-                        {t('expiry.commerce.variant')} · {line.expiryBarcode}
-                      </span>
-                    ) : null}
+                    {variant ? <span className="block text-xs text-warning">{variant}</span> : null}
                     <span className="block truncate text-xs text-muted-foreground">
                       {t('posKiosk.returns.sold', {
                         qty: formatQty(line.qty),
@@ -261,7 +260,7 @@ function ReturnsPanel(props: {
                   </label>
                   <Input
                     aria-label={t('posKiosk.returns.qty', {
-                      name: `${line.name}${line.expiryBarcode ? ` · ${line.expiryBarcode}` : ''}`,
+                      name: variant ? `${line.name} · ${variant}` : line.name,
                     })}
                     inputMode="decimal"
                     autoComplete="off"

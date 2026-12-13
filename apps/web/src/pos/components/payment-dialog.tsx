@@ -80,6 +80,7 @@ export interface PaymentAttempt {
   /** What is left to pay: the cart's total less what partner vouchers pay (ADR-0110). */
   total: string;
   lines: readonly EdgeCartLine[];
+  quoteKey?: string;
   /** ADR-0110: the coupons and partner vouchers taken, and the supervisor's PIN for them. */
   codes?: readonly string[];
   vouchers?: readonly EdgeQuotedVoucher[];
@@ -341,7 +342,9 @@ function PaymentForm(props: {
   const [confirmCancel, setConfirmCancel] = useState(false);
   // One payment at a time, also between two presses of the same render.
   const working = useRef(false);
-  const waiting = card.phase === 'waiting';
+  const [checkingQuote, setCheckingQuote] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const waiting = card.phase === 'waiting' || checkingQuote;
   const busy = sale.isPending || waiting || qpayOpen !== null;
   const usedIds = new Set(Object.values(charges).map((attempt) => attempt.id));
   // A till (POS) may have several PCs, each with its own terminal (owner 2026-12-12): this PC
@@ -528,10 +531,41 @@ function PaymentForm(props: {
     setOverLimit(null);
     return added;
   };
+  // Check the allocation before requesting money. The sale still verifies it again
+  // under the source lock, including changes while the terminal is in use.
+  const verifyQuote = async () => {
+    const { lines, codes, quoteKey, total } = props.attempt;
+    props.onBusy(true);
+    setCheckingQuote(true);
+    setCheckError(null);
+    try {
+      const quote = await client.quote({
+        lines: [...lines],
+        ...(codes?.length ? { codes: [...codes] } : {}),
+      });
+      if (quote.quoteKey === quoteKey && new Decimal(quote.due ?? quote.total).eq(total))
+        return true;
+      setCheckError(t('expiry.commerce.quoteChanged'));
+      return false;
+    } catch (error) {
+      setCheckError(problemText(error));
+      return false;
+    } finally {
+      props.onBusy(false);
+      setCheckingQuote(false);
+    }
+  };
   /** ADR-0290: opens the QR of a QPay row for its amount; a fresh invoice each time. */
-  const openQpay = (row: PayRow) => {
+  const openQpay = async (row: PayRow) => {
     const amount = moneyOrZero(row.amount);
     if (!qpayType(row.type) || row.type.id === null || qpays[row.key] || !amount?.gt(0)) return;
+    if (busy || working.current) return;
+    working.current = true;
+    try {
+      if (props.attempt.quoteKey && !(await verifyQuote())) return;
+    } finally {
+      working.current = false;
+    }
     setQpayOpen({
       rowKey: row.key,
       paymentTypeId: row.type.id,
@@ -581,7 +615,7 @@ function PaymentForm(props: {
   // A QPay type's button adds its row and shows the QR at once for what is left to pay.
   const pickType = (type: PayType) => {
     const row = addRow(type);
-    if (row && qpayType(type) && !qpays[row.key]) openQpay(row);
+    if (row && qpayType(type) && !qpays[row.key]) void openQpay(row);
   };
   const updateRow = (key: number, patch: Partial<PayRow>) => {
     if (locked(key)) return;
@@ -717,6 +751,7 @@ function PaymentForm(props: {
         setCard({ phase: 'offline' });
         return null;
       }
+      if (props.attempt.quoteKey && !(await verifyQuote())) return null;
       setCard({ phase: 'waiting', name: row.type.name, amount: amount.toFixed(2) });
       props.onBusy(true);
       let result: ChargeResult;
@@ -756,6 +791,7 @@ function PaymentForm(props: {
     sale.mutate({
       clientId: props.attempt.clientId,
       lines: [...props.attempt.lines],
+      ...(props.attempt.quoteKey ? { quoteKey: props.attempt.quoteKey } : {}),
       tenders: tenders(charged),
       receiptType: creditOn ? 'B2C' : type,
       buyer: !creditOn && type === 'B2B' && buyer ? { tin: buyer.tin } : null,
@@ -902,6 +938,7 @@ function PaymentForm(props: {
   const saleProblem = (error: unknown) => {
     const problem = edgeProblemOf(error);
     const reason = problem.params?.reason;
+    if (reason === 'QUOTE_CHANGED') return t('expiry.commerce.quoteChanged');
     if (
       problem.code === 'CREDIT_BLOCKED' &&
       (reason === 'HOLD' || reason === 'LIMIT' || reason === 'INACTIVE')
@@ -984,7 +1021,10 @@ function PaymentForm(props: {
           />
         </dl>
 
-        {card.phase === 'waiting' ? (
+        {checkError ? <KioskAlert>{checkError}</KioskAlert> : null}
+        {checkingQuote ? (
+          <p role="status">{t('common.loading')}</p>
+        ) : card.phase === 'waiting' ? (
           <CardWaiting name={card.name} amount={card.amount} />
         ) : step === 'rows' && nothingDue ? (
           <p className="rounded-xl bg-success-soft px-4 py-3 text-[0.9375rem] text-success">
@@ -1143,7 +1183,7 @@ function PaymentForm(props: {
                           className="h-11 gap-2"
                           disabled={!amounts[index]?.gt(0)}
                           onMouseDown={keepFocus}
-                          onClick={() => openQpay(row)}
+                          onClick={() => void openQpay(row)}
                         >
                           <QrIcon aria-hidden className="size-5" />
                           {t('posKiosk.pay.qpay.open')}

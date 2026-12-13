@@ -31,6 +31,7 @@ export interface MarkdownInput {
   unitPrice?: string;
   buyQty?: string;
   freeQty?: string;
+  chargeEmployees: boolean;
   payrollMonth?: string;
 }
 

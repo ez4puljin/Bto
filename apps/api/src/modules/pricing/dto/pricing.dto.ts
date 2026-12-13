@@ -317,6 +317,13 @@ export class QuoteLineRequestDto {
 
 @ApiSchema({ name: 'QuoteRequest' })
 export class QuoteRequestDto {
+  @ApiPropertyOptional({
+    description:
+      'Set false when previewing a non-office order that does not use automatic expiry pricing.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  autoExpiry?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) warehouseId?: number;
   @ApiPropertyOptional({ enum: PRICE_LISTS, default: 'WHOLESALE' })
   @IsOptional()

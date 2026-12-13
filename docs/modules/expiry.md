@@ -78,14 +78,16 @@ The operator explicitly saves a posted, costed receipt line of the same product 
 | Table (migration `0129`) | Purpose |
 |---|---|
 | `expiry_item_sources` | Explicit receipt line and quantity, optimistic source version; no row for unmatched historic records. Quantity is reserved across records; publication freezes the source. |
-| `expiry_markdowns` | Immutable revision: product/base unit/date, receipt cost version and exact ratio, warehouse/channel/context, fixed gross base-unit price and budget, frozen active liable users and explicit payroll month. |
+| `expiry_markdowns` | Immutable revision of product/base unit/date, cost version and exact ratio, warehouse/channel/context, price mode, quantity budget and optional employee charge with its staff and payroll month. |
 | `expiry_markdown_stops` | Append-only stop time; does not rewrite the approval or older sales. |
 | `expiry_markdown_balances` | Actual allocated sold quantity less valid returns, independent of the original observation and stock ledger. |
 | `expiry_sale_allocations` | Immutable finalized sale evidence, actual net revenue, cost/loss and exact employee shares; unique source kind/sale/line. |
 | `expiry_return_allocations` | Immutable source return identity, original sale reference, returned quantity and cumulative employee credits. |
 | `expiry_sale_exceptions` | Durable completed offline sale which could not safely allocate; explicit one-way closure without charge and reason. No automatic retry charging. |
 
-Each approval has its own Code128 `BTOEXP-<id>` label (`formatExpiryBarcode`/`parseExpiryBarcode` in shared expiry). Catalogue barcode registration and a database check reserve this namespace. Normal product pricing and fresh stock are unaffected. Retail and wholesale consumers validate the exact product/unit conversion, warehouse, named context, effective sale time and fixed price, and exclude other programs/manual price overrides. The shared API exposes a cashier-safe offer containing only label/product/unit/price/quantity/context/date/time fields; costs, liable people and payroll details stay on the server.
+**Automatic pricing.** The cashier scans the ordinary product barcode and the wholesale operator adds the product as usual. The matching warehouse and till or wholesale pipeline use active expiry approvals up to their remaining quantity. For a sale of eight units when five are eligible, the first five receive the expiry price and the other three use the regular pricing rules. Staff issue the expiring units first, since an ordinary scan cannot identify a physical lot.
+
+The approval identifier `BTOEXP-<id>` (`formatExpiryBarcode`/`parseExpiryBarcode` in shared expiry) stays internal for pricing, sold quantities and returns. Publication no longer displays or prints labels. Catalogue barcode registration and a database check reserve this namespace. Retail and wholesale consumers validate the exact product/unit conversion, warehouse, named context, effective sale time and price. Expiry quantities exclude other programs and manual price overrides. Cashier-safe offers omit costs, liable people and payroll details.
 
 | Route | Rights and result |
 |---|---|
@@ -94,13 +96,13 @@ Each approval has its own Code128 `BTOEXP-<id>` label (`formatExpiryBarcode`/`pa
 | `GET /expiry/items/:id/prices` | Authenticated; quantity one base unit in its own cart, named retail till/wholesale pipeline+warehouse contexts and actual quote prices. `product_prices.warehousePrice` is global, not a physical warehouse dimension. |
 | `GET /expiry/barcodes/:barcode?pipelineId=` | Authenticated; current eligible wholesale `ExpirySaleOfferDto`, no private cost/payroll fields. |
 | `PUT /expiry/items/:id/source` | Costs + `expiry.items.manage`; `{ expectedVersion: sourceVersion, receiptLineId, qtyBase }`, returns commerce detail; published provenance cannot be edited. |
-| `POST /expiry/items/:id/markdowns` | Costs + liability + `pricing.prices.manage`, warehouse write scope, idempotency; `{ expectedVersion: item.editVersion, expectedSourceVersion, expectedCostingVersion, expectedLiabilityFingerprint, receiptLineId, qtyBase, warehouseId, channel, contextId, unitPrice, payrollMonth? }`, returns commerce detail. All expected values come from the operator's pinned draft basis. Below-cost publication requires active frozen employees and an explicit month. |
+| `POST /expiry/items/:id/markdowns` | Costs + liability + `pricing.prices.manage`, warehouse write scope, idempotency. Accepts `{ expectedVersion: item.editVersion, expectedSourceVersion, expectedCostingVersion?, expectedLiabilityFingerprint, receiptLineId?, qtyBase, warehouseId, channel, contextId, unitPrice?, buyQty?, freeQty?, chargeEmployees?, payrollMonth? }` and returns commerce detail. All expected values come from the operator's pinned draft basis. |
 | `POST /expiry/markdowns/:id/stop` | Same three rights/scope and idempotency; stops future use without changing past allocations or payroll. |
 | `POST /expiry/sale-exceptions/:id/resolve` | Same three rights/scope and idempotency; `{ note }` explicitly closes without an employee charge. |
 
 `ExpiryCommerceService.lockInTx(tx)` must be called before source sale/return inventory/finance work. The service then provides `resolveInTx`, `recordSaleInTx` and `recordReturnInTx` through its public index. Finalized sale allocations and `PayrollSourceDeductionsService.recordInTx` share the normal sale transaction. Acquisition loss uses the frozen exact cost ratio and **actual VAT-exclusive sale revenue**, never the ordinary selling-price reduction. Equal deduplicated frozen employees take cents in stable ID order; explicit selected payroll month persists even when no writable payroll exists.
 
-Returns reverse the original allocation's employee shares cumulatively; the final return refunds all original cents, is idempotent and restores only eligible quantity capacity. Re-costing, staff role changes, changing register liability or stopping a label never rewrites past obligations. Late offline sales before a stop may use still-unsold proven global capacity; every replacement offer is capped by shared remaining units. If no supported capacity or correct price/approval exists, the completed POS sale remains visible as an unallocated exception, with no charge beyond the evidence.
+Returns reverse the original allocation's employee shares cumulatively. The final return refunds all original cents, is idempotent and restores only eligible quantity capacity. Re-costing, staff role changes, changing register liability or stopping an approval never rewrites past obligations. Late offline sales before a stop may use still-unsold proven global capacity. Every replacement offer is capped by shared remaining units. If no supported capacity or correct price/approval exists, the completed POS sale remains visible as an unallocated exception, with no charge beyond the evidence.
 
 Commerce detail's current `liableUsers` and `liabilityFingerprint` preview are redacted without liability permission. A markdown draft pins item/source/cost versions, receipt line and that fingerprint before editing. Source quantity, receipt re-costing, liability changes or active membership drift cause 409 rather than replacing the reviewed basis. The form retains typed money/quantity/month until the operator explicitly reviews current evidence.
 
@@ -108,7 +110,7 @@ New financial audit rows record only identifiers/change flags, without purchase 
 
 The item list/detail read model additionally exposes `qtyRemaining`: observed floor + warehouse
 minus the sum of all linked markdown balances' `qtySold` (already net of accepted returns),
-bounded at zero. Stopped/replaced labels remain included; ordinary/unattributed sales and
+bounded at zero. Stopped/replaced approvals remain included. Ordinary/unattributed sales and
 unresolved return diagnostics do not invent a link. A single grouped read serves the page using
 the caller's executor. This reveals no cost or payroll data and leaves the observation/edit version
 unchanged. The web list, detail, commerce and history refresh when mounted/reopened and on
@@ -133,8 +135,10 @@ changes after offline checkout cannot invalidate valid evidence. An offline till
 last received ordinary price until its next successful pull. Wholesale reprices marked actual
 picked quantities at final sale and updates its header/credit check before invoicing.
 
-Below-cost checks include the free share; ORDINARY approvals always require active liable staff
-and an explicit payroll month for possible future price decreases. Existing source cost, loss
+New approvals default to `chargeEmployees: false` in the web form (ADR-0349). This records the
+actual loss and its cumulative reversals without payroll entries. Checked approvals require
+active liable staff and an explicit payroll month. Legacy approvals keep their original rules,
+including the free share in below-cost checks. Existing source cost, loss
 allocation and return reversal history remain immutable. POS and wholesale returns cap cumulative
 money as well as physical quantity and use the original sale's final rounding residual.
 

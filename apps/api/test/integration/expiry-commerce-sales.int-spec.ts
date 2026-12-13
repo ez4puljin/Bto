@@ -109,6 +109,8 @@ describe('expiry source sales', () => {
         })
         .expect(201)
     ).body as { id: number; code: string };
+    // A regular scan of p now takes its markdown; keep a genuinely unrelated ordinary sale.
+    const fresh = await product();
     const approval = await approve(p, { contextId: till.id });
     const offer = approval.commerce.markdowns[0];
     if (!offer) throw new Error('missing failure-test approval');
@@ -148,7 +150,7 @@ describe('expiry source sales', () => {
         clientId: randomUUID(),
         lines: [
           {
-            productUnitId: base(p),
+            productUnitId: base(marked ? p : fresh),
             qty: marked ? '2' : '1',
             ...(marked ? { expiryBarcode: offer.barcode } : {}),
           },

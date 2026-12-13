@@ -86285,6 +86285,10 @@
       "QuoteRequest": {
         "type": "object",
         "properties": {
+          "autoExpiry": {
+            "type": "boolean",
+            "description": "Set false when previewing a non-office order that does not use automatic expiry pricing."
+          },
           "warehouseId": {
             "type": "number",
             "minimum": 1
@@ -130743,6 +130747,11 @@
           "accountingUnitCost": {
             "type": "string"
           },
+          "chargeEmployees": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Null for legacy approvals or without expiry.liability.manage"
+          },
           "payrollMonth": {
             "type": "string",
             "nullable": true,
@@ -130779,6 +130788,7 @@
           "receiptLineId",
           "costingVersion",
           "accountingUnitCost",
+          "chargeEmployees",
           "payrollMonth",
           "liableUserIds"
         ]
@@ -131153,6 +131163,10 @@
           "freeQty": {
             "type": "string",
             "pattern": "^[1-9]\\d{0,8}$"
+          },
+          "chargeEmployees": {
+            "type": "boolean",
+            "description": "Charge employees for realized loss. Omitted uses the legacy approval rules."
           },
           "payrollMonth": {
             "type": "string",

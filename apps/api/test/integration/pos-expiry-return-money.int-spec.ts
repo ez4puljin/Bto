@@ -23,7 +23,7 @@ describe('expiry bonus POS return money', () => {
   let kiosk: ReturnType<typeof kioskApi>;
   let sync: SyncRunner;
   let shift: EdgeShiftSummary;
-  let barcode: string;
+  let regular: ProductJson;
   let sequence = 900;
 
   beforeAll(async () => {
@@ -48,8 +48,21 @@ describe('expiry bonus POS return money', () => {
       buyQty: '2',
       freeQty: '1',
     });
-    barcode = approval.commerce.markdowns[0]?.barcode ?? '';
-    expect(barcode).not.toBe('');
+    expect(approval.commerce.markdowns[0]?.barcode).toBeTruthy();
+    regular = await store.product('998702', 'Synthetic automatic clearance', '100', '30');
+    await approveExpiry(app, admin, {
+      productId: regular.id,
+      productUnitId: unitOf(regular, 'PCS').id,
+      receiptWarehouseId: warehouse.id,
+      warehouseId: store.store.id,
+      channel: 'RETAIL',
+      contextId: store.till.id,
+      liableUserIds: [],
+      chargeEmployees: false,
+      qty: '5',
+      costAmount: '500',
+      unitPrice: '50',
+    });
     edge = await createEdgeApp({
       databaseUrl: await edgeDatabase(),
       centralUrl: `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`,
@@ -79,12 +92,84 @@ describe('expiry bonus POS return money', () => {
     await app?.close();
   });
 
+  it('splits a single SKU across prices, protects stale checkout and credits local returns', async () => {
+    const lines = (qty: string) => [{ productUnitId: unitOf(regular, 'PCS').id, qty }];
+    const cash = (amount: string) => [{ kind: 'CASH', amount, tendered: amount }];
+    const quote = (await kiosk.post('/quote', { lines: lines('8') }).expect(200)).body;
+    expect(quote).toMatchObject({
+      total: '640.00',
+      lines: [
+        {
+          qty: '8',
+          expiryParts: [
+            { clearance: true, qty: '5', total: '250.00' },
+            { clearance: false, qty: '3', total: '390.00' },
+          ],
+        },
+      ],
+    });
+    expect(quote.quoteKey).toMatch(/^[a-f0-9]{64}$/);
+    const request = {
+      clientId: randomUUID(),
+      lines: lines('8'),
+      quoteKey: quote.quoteKey,
+      tenders: cash('640'),
+    };
+    const sale = (await kiosk.post('/sales', request).expect(200)).body.receipt as EdgeReceipt;
+    expect(sale.lines).toMatchObject([
+      { qty: '5', expiryBarcode: expect.any(String) },
+      { qty: '3' },
+    ]);
+    expect(sale.lines[1]?.expiryBarcode).toBeFalsy();
+    expect((await kiosk.post('/sales', request).expect(200)).body.receipt).toEqual(sale);
+    await kiosk.post('/sales', { ...request, clientId: randomUUID() }).expect(422);
+    const normal = (await kiosk.post('/quote', { lines: lines('1') }).expect(200)).body;
+    expect(normal.total).toBe('130.00');
+    expect(normal.lines[0].expiryParts).toBeUndefined();
+    await kiosk
+      .post('/sales', {
+        clientId: randomUUID(),
+        lines: lines('1'),
+        quoteKey: normal.quoteKey,
+        tenders: cash('130'),
+      })
+      .expect(200);
+    await kiosk
+      .post('/returns', {
+        clientId: randomUUID(),
+        refundsSaleClientId: sale.clientId,
+        lines: [{ refundsLineNo: 1, qty: '1', damaged: false }],
+        approval: { supervisorUserId: store.supervisorId, pin: '654321' },
+      })
+      .expect(200);
+    expect((await kiosk.post('/quote', { lines: lines('2') }).expect(200)).body).toMatchObject({
+      total: '180.00',
+      lines: [
+        {
+          expiryParts: [
+            { clearance: true, qty: '1' },
+            { clearance: false, qty: '1' },
+          ],
+        },
+      ],
+    });
+    expect(await sync.pushOnce()).toMatchObject({ state: 'sent', rejected: 0 });
+    const facts = await sql.query(
+      `SELECT a.qty_base::int AS sold, r.qty_base::int AS returned
+       FROM pos_sales s JOIN expiry_sale_allocations a ON a.source_kind='POS' AND a.sale_id=s.id::text
+       JOIN expiry_return_allocations r ON r.sale_allocation_id=a.id
+       WHERE s.client_id=$1`,
+      [sale.clientId],
+    );
+    expect(facts.rows).toEqual([{ sold: 5, returned: 1 }]);
+  });
+
   it('refunds 67 + 67 + 66 for physical 2+1 units, with one reversal per accepted return', async () => {
     const sale = (
       await kiosk
         .post('/sales', {
           clientId: randomUUID(),
-          lines: [{ productUnitId: unitOf(product, 'PCS').id, qty: '3', expiryBarcode: barcode }],
+          lines: [{ productUnitId: unitOf(product, 'PCS').id, qty: '3' }],
           tenders: [{ kind: 'CASH', amount: '200', tendered: '200' }],
         })
         .expect(200)

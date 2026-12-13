@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { EXPIRY_CHANNELS, EXPIRY_QTY_PATTERN, type ExpiryChannel } from '@tugeel/shared/expiry';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -11,6 +12,7 @@ import {
   Min,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class ExpirySourceRequestDto {
@@ -61,6 +63,12 @@ export class ExpiryMarkdownRequestDto {
   unitPrice?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^[1-9]\d{0,8}$/) buyQty?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^[1-9]\d{0,8}$/) freeQty?: string;
+  @ApiPropertyOptional({
+    description: 'Charge employees for realized loss. Omitted uses the legacy approval rules.',
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsBoolean()
+  chargeEmployees?: boolean;
   @ApiPropertyOptional({ description: 'Explicit payroll month for future sold losses' })
   @IsOptional()
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
@@ -136,6 +144,12 @@ export class ExpiryMarkdownDto extends ExpirySaleOfferDto {
   receiptLineId: number | null;
   @ApiProperty() costingVersion: number;
   @ApiProperty() accountingUnitCost: string;
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description: 'Null for legacy approvals or without expiry.liability.manage',
+  })
+  chargeEmployees: boolean | null;
   @ApiProperty({
     type: String,
     nullable: true,

@@ -252,16 +252,20 @@ describe('the N+M on the receipt (owner 2026-11-17)', () => {
   });
 });
 
-it.each([true, false])('prints the expiry identity on a compact=%s receipt', (compact) => {
-  const base = defaultReceiptLayout();
-  draw({ ...base, blocks: [{ type: 'LINES', compact }] }, false, (receipt) => ({
-    ...receipt,
-    lines: receipt.lines.map((line, index) =>
-      index === 0 ? { ...line, expiryBarcode: 'BTOEXP-7' } : line,
-    ),
-  }));
-  expect(screen.getByText(/BTOEXP-7/)).toHaveTextContent(mn.expiry.commerce.variant);
-});
+it.each([true, false])(
+  'marks the expiry discount without its internal code on a compact=%s receipt',
+  (compact) => {
+    const base = defaultReceiptLayout();
+    draw({ ...base, blocks: [{ type: 'LINES', compact }] }, false, (receipt) => ({
+      ...receipt,
+      lines: receipt.lines.map((line, index) =>
+        index === 0 ? { ...line, expiryBarcode: 'BTOEXP-7' } : line,
+      ),
+    }));
+    expect(screen.getByText(mn.expiry.commerce.variant)).toBeInTheDocument();
+    expect(screen.queryByText(/BTOEXP-/)).not.toBeInTheDocument();
+  },
+);
 
 describe('the Emart-like receipt (owner 2026-12-02)', () => {
   const r = mn.posKiosk.receipt;

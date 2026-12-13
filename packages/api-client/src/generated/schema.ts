@@ -22922,6 +22922,8 @@ export interface components {
             qty: string;
         };
         QuoteRequest: {
+            /** @description Set false when previewing a non-office order that does not use automatic expiry pricing. */
+            autoExpiry?: boolean;
             warehouseId?: number;
             /**
              * @default WHOLESALE
@@ -35384,6 +35386,8 @@ export interface components {
             receiptLineId: number | null;
             costingVersion: number;
             accountingUnitCost: string;
+            /** @description Null for legacy approvals or without expiry.liability.manage */
+            chargeEmployees: boolean | null;
             /** @description Redacted without expiry.liability.manage */
             payrollMonth: string | null;
             /** @description Redacted without expiry.liability.manage */
@@ -35483,6 +35487,8 @@ export interface components {
             unitPrice?: string;
             buyQty?: string;
             freeQty?: string;
+            /** @description Charge employees for realized loss. Omitted uses the legacy approval rules. */
+            chargeEmployees?: boolean;
             /** @description Explicit payroll month for future sold losses */
             payrollMonth?: string;
         };

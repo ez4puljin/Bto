@@ -1,6 +1,7 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { Decimal, roundHalfUp } from '@tugeel/shared/money';
+import { businessDate } from '@tugeel/shared/time';
 import {
   type LineBonus,
   lineBonuses,
@@ -53,6 +54,20 @@ export interface QuoteRequest {
 /** The application binds this without adding a pricing -> expiry module dependency. */
 export const FIXED_SOURCE_PRICES = Symbol('FIXED_SOURCE_PRICES');
 export interface FixedSourcePrices {
+  available(
+    executor: Db | Tx,
+    list: PriceList,
+    contextId: number,
+    productIds: number[],
+  ): Promise<
+    readonly {
+      productId: number;
+      productUnitId: number;
+      warehouseId: number;
+      barcode: string;
+      qtyAvailable: string;
+    }[]
+  >;
   resolve(
     executor: Db | Tx,
     input: {
@@ -66,6 +81,9 @@ export interface FixedSourcePrices {
     },
   ): Promise<{ unitPrice: Decimal | null; bonus?: { n: Decimal; m: Decimal } }>;
 }
+
+type SourceLine = QuoteRequest['lines'][number];
+type PlannedLine = SourceLine & { index: number };
 
 /** A priced part with its unit's name and factor, as an order line would freeze it. */
 export interface QuotedPart extends PricedPart {
@@ -153,6 +171,163 @@ export class PriceQuoteService implements OnModuleInit {
     } catch {
       this.fixedSources = null;
     }
+  }
+
+  /**
+   * Plan once on input, before pricing. The ordinary balance remains an ordinary line: the
+   * regular quote engine prices it with all applicable programs and quantity breaks.
+   * Previously split or explicitly marked products keep their exact allocation on replay.
+   */
+  async planSources(
+    lines: readonly SourceLine[],
+    list: PriceList,
+    contextId: number | null,
+    executor: Db | Tx = this.db,
+    warehouseId?: number | null,
+    reserveExisting = false,
+  ): Promise<PlannedLine[]> {
+    const original = lines.map((line, index) => ({ ...line, index }));
+    if (!contextId || !this.fixedSources || !lines.length) return original;
+    // One lookup for the entire cart. Unit/quantity validation still runs in the normal
+    // write or quote path, and before changing the unit of any split line.
+    const units = await this.units.describe(
+      lines.map((line) => line.productUnitId),
+      executor,
+    );
+    const explicit = new Set(
+      lines
+        .filter((line) => line.expiryBarcode)
+        .map((line) => units.get(line.productUnitId)?.productId),
+    );
+    const products = [
+      ...new Set(
+        lines.flatMap((line) => {
+          const id = units.get(line.productUnitId)?.productId;
+          return !line.expiryBarcode && id && (reserveExisting || !explicit.has(id)) ? [id] : [];
+        }),
+      ),
+    ];
+    if (!products.length) return original;
+    const offers = await this.fixedSources.available(executor, list, contextId, products);
+    if (!offers.length) return original;
+    const budgets = Map.groupBy(
+      offers.map((offer) => ({ ...offer, left: new Decimal(offer.qtyAvailable) })),
+      (offer) => offer.productId,
+    );
+    // Edits keep existing price sources. Only their remaining capacity is available
+    // to additions, regardless of where the stored lines appear in the request.
+    if (reserveExisting) {
+      for (const line of lines) {
+        if (!line.expiryBarcode) continue;
+        const registration = units.get(line.productUnitId);
+        const offer =
+          registration &&
+          budgets
+            .get(registration.productId)
+            ?.find((entry) => entry.barcode === line.expiryBarcode);
+        if (offer) {
+          const unit = await this.units.toBase(line.productUnitId, line.qty, executor);
+          offer.left = offer.left.minus(unit.qtyBase);
+        }
+      }
+    }
+    const planned: PlannedLine[] = [];
+    for (const line of original) {
+      const registration = units.get(line.productUnitId);
+      const candidates = registration && budgets.get(registration.productId);
+      const target = line.warehouseId ?? warehouseId;
+      const first = candidates?.[0];
+      if (
+        line.expiryBarcode ||
+        !candidates ||
+        !first ||
+        (target != null && target !== first.warehouseId) ||
+        !line.qty.gt(0)
+      ) {
+        planned.push(line);
+        continue;
+      }
+      // All candidates have already been restricted to the product's unique home / till.
+      line.warehouseId = first.warehouseId;
+      const unit = await this.units.toBase(line.productUnitId, line.qty, executor);
+      let remaining = unit.qtyBase;
+      let baseId: number | undefined;
+      for (const offer of candidates) {
+        if (offer.left.lte(0)) continue;
+        const qty = Decimal.min(remaining, offer.left);
+        offer.left = offer.left.minus(qty);
+        remaining = remaining.minus(qty);
+        baseId = offer.productUnitId;
+        // A partial pack may not be expressible in the entered unit. Both pieces must
+        // retain exact quantities, so split in the approved product's base unit.
+        planned.push(
+          qty.eq(unit.qtyBase)
+            ? { ...line, expiryBarcode: offer.barcode }
+            : { ...line, productUnitId: baseId, qty, expiryBarcode: offer.barcode },
+        );
+        if (remaining.isZero()) break;
+      }
+      if (remaining.gt(0))
+        planned.push(
+          baseId === undefined ? line : { ...line, productUnitId: baseId, qty: remaining },
+        );
+    }
+    return planned;
+  }
+
+  /** A preview keeps one response per input; each price part still shows its own quantity. */
+  async preview(request: QuoteRequest, autoExpiry = true): Promise<Quote> {
+    if (!autoExpiry || request.date !== businessDate() || request.ordinaryOnly)
+      return this.quote(request);
+    const context = request.list === 'RETAIL' ? request.tillId : request.pipelineId;
+    const lines = await this.planSources(
+      request.lines,
+      request.list,
+      context ?? null,
+      this.db,
+      request.warehouseId,
+      request.list === 'WHOLESALE',
+    );
+    const quote = await this.quote({ ...request, lines });
+    if (quote.lines.length === request.lines.length) return quote;
+    const groups = request.lines.map((): QuotedLine[] => []);
+    lines.forEach(({ index }, i) => {
+      const line = quote.lines[i];
+      if (line) groups[index]?.push(line);
+    });
+    quote.lines = groups.map((group, index) => {
+      const first = group[0];
+      const entered = request.lines[index];
+      if (!first || !entered) throw new Error('missing quoted input');
+      if (group.length === 1) return first;
+      const qtyBase = group.reduce((sum, line) => sum.plus(line.qtyBase), new Decimal(0));
+      const parts: QuotedPart[] = [];
+      let priced = true;
+      for (const row of group) {
+        if (!row.result.priced) priced = false;
+        else parts.push(...row.result.parts);
+      }
+      const sumOf = (key: 'subtotal' | 'discountAmount' | 'total') =>
+        parts.reduce((sum, part) => sum.plus(part[key]), new Decimal(0));
+      return {
+        ...first,
+        productUnitId: entered.productUnitId,
+        qty: entered.qty,
+        qtyBase,
+        factorSnapshot: qtyBase.div(entered.qty),
+        bonus: null,
+        result: priced
+          ? {
+              priced: true,
+              parts,
+              subtotal: sumOf('subtotal'),
+              discountAmount: sumOf('discountAmount'),
+              total: sumOf('total'),
+            }
+          : { priced: false, problem: 'PRICE_MISSING' },
+      };
+    });
+    return quote;
   }
 
   /**

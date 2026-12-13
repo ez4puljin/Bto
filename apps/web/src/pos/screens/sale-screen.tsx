@@ -291,6 +291,7 @@ export function SaleScreen(props: {
         clientId: pending.current.clientId,
         total: data.due ?? data.total,
         lines: cart.wire,
+        ...(data.quoteKey ? { quoteKey: data.quoteKey } : {}),
         codes,
         vouchers: data.vouchers ?? [],
         voucherApproval: given,
@@ -977,7 +978,10 @@ export function SaleScreen(props: {
       <PaymentDialog
         open={dialog === 'pay'}
         attempt={attempt}
-        onClose={closeDialog}
+        onClose={() => {
+          closeDialog();
+          if (attempt?.quoteKey) void quote.refetch();
+        }}
         onCloseAutoFocus={refocus}
         onPaid={paid}
       />

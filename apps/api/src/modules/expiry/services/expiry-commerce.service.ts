@@ -9,7 +9,7 @@ import {
 } from '@tugeel/shared/expiry';
 import { Decimal, roundHalfUp } from '@tugeel/shared/money';
 import { bonusSplit } from '@tugeel/shared/pricing';
-import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -262,6 +262,7 @@ export class ExpiryCommerceService {
       detail.liableUsers = [];
       detail.markdowns = detail.markdowns.map((row) => ({
         ...row,
+        chargeEmployees: null,
         payrollMonth: null,
         liableUserIds: [],
       }));
@@ -472,7 +473,10 @@ export class ExpiryCommerceService {
       const liability = await this.liabilitySnapshot(tx, item);
       if (liability.fingerprint !== input.expectedLiabilityFingerprint)
         throw conflict('EXPIRY_LIABILITY_CHANGED');
-      const people = liability.people;
+      // Freeze each approval independently, including when the item already names employees.
+      const chargeEmployees = input.chargeEmployees ?? null;
+      const people = chargeEmployees === false ? [] : liability.people;
+      const payrollMonth = chargeEmployees === false ? null : (input.payrollMonth ?? null);
       const net = (await this.contexts().quote(tx, item.productId, context, price)).netUnitPrice;
       if (net === null)
         throw invalid('contextId', 'quote', 'this context cannot price the product');
@@ -490,11 +494,12 @@ export class ExpiryCommerceService {
       }
       const paidShare = buyQty && freeQty ? buyQty.div(buyQty.plus(freeQty)) : new Decimal(1);
       const belowCost = new Decimal(net).mul(paidShare).mul(basis.qtyBase).lt(basis.amount);
-      if ((belowCost || !input.unitPrice) && (!people.length || !input.payrollMonth))
+      const needsPayroll = chargeEmployees ?? (belowCost || !input.unitPrice);
+      if (needsPayroll && (!people.length || !payrollMonth))
         throw invalid(
           'payrollMonth',
           'liability',
-          'below-cost approval needs active liable employees and an explicit payroll month',
+          'employee charges need active liable employees and an explicit payroll month',
         );
       const [created] = await tx
         .insert(expiryMarkdowns)
@@ -516,7 +521,8 @@ export class ExpiryCommerceService {
           priceMode: input.unitPrice ? 'FIXED' : 'ORDINARY',
           buyQty,
           freeQty,
-          payrollMonth: input.payrollMonth ?? null,
+          chargeEmployees,
+          payrollMonth,
           liableUsers: people,
           createdBy: ctx.userId,
         })
@@ -531,7 +537,7 @@ export class ExpiryCommerceService {
         action: 'CREATE',
         entity: 'expiry_markdowns',
         entityId: created.id,
-        after: { itemId: id, revision: created.revision, published: true },
+        after: { itemId: id, revision: created.revision, published: true, chargeEmployees },
       });
     });
     return this.detailFor(ctx, id);
@@ -648,10 +654,41 @@ export class ExpiryCommerceService {
       receiptLineId: row.receiptLineId,
       costingVersion: row.costingVersion,
       accountingUnitCost: row.accountingAmount.div(row.receiptQtyBase).toFixed(8),
+      chargeEmployees: row.chargeEmployees,
       payrollMonth: row.payrollMonth,
       liableUserIds: (row.liableUsers as { id: number }[]).map((user) => user.id),
     };
   }
+  /** Active offers for these products only. The order is also the allocation priority. */
+  async automaticOffers(
+    executor: Db | Tx,
+    channel: 'WHOLESALE' | 'RETAIL',
+    contextId: number,
+    productIds: number[],
+  ): Promise<ExpirySaleOffer[]> {
+    if (!productIds.length) return [];
+    const rows = await executor
+      .select({ approval: expiryMarkdowns })
+      .from(expiryMarkdowns)
+      .innerJoin(expiryItems, eq(expiryItems.id, expiryMarkdowns.itemId))
+      .leftJoin(expiryMarkdownStops, eq(expiryMarkdownStops.markdownId, expiryMarkdowns.id))
+      .innerJoin(expiryMarkdownBalances, eq(expiryMarkdownBalances.markdownId, expiryMarkdowns.id))
+      .where(
+        and(
+          eq(expiryMarkdowns.channel, channel),
+          eq(expiryMarkdowns.contextId, contextId),
+          inArray(expiryMarkdowns.productId, productIds),
+          ne(expiryItems.status, 'ARCHIVED'),
+          isNull(expiryMarkdownStops.markdownId),
+          lte(expiryMarkdowns.startsAt, new Date()),
+          sql`${expiryMarkdownBalances.qtySold} < ${expiryMarkdowns.qtyBudget}`,
+        ),
+      )
+      .orderBy(asc(expiryMarkdowns.expiryDate), asc(expiryMarkdowns.id));
+    const offers = await Promise.all(rows.map(({ approval }) => this.offer(approval, executor)));
+    return offers.filter((offer) => !offer.stoppedAt && new Decimal(offer.qtyAvailable).gt(0));
+  }
+
   async snapshots(
     executor: Db | Tx = this.db,
     filter?: { warehouseId?: number; channel?: 'RETAIL' | 'WHOLESALE'; contextId?: number },
@@ -849,11 +886,14 @@ export class ExpiryCommerceService {
     }
     const cost = roundHalfUp(row.accountingAmount.mul(input.qtyBase).div(row.receiptQtyBase), 2);
     const loss = Decimal.max(0, cost.minus(input.revenueAmount));
-    const shares = splitExpiryLoss(
-      loss,
-      (row.liableUsers as { id: number }[]).map((user) => user.id),
-    );
-    if (loss.gt(0) && !shares.length) {
+    const chargeEmployees = row.chargeEmployees !== false;
+    const shares = chargeEmployees
+      ? splitExpiryLoss(
+          loss,
+          (row.liableUsers as { id: number }[]).map((user) => user.id),
+        )
+      : [];
+    if (chargeEmployees && loss.gt(0) && !shares.length) {
       if (input.sourceKind === 'POS') return unallocated('EXPIRY_LIABILITY_UNAVAILABLE');
       throw conflict('EXPIRY_LIABILITY_UNAVAILABLE');
     }
@@ -879,7 +919,7 @@ export class ExpiryCommerceService {
       .update(expiryMarkdownBalances)
       .set({ qtySold: balance.qtySold.plus(input.qtyBase) })
       .where(eq(expiryMarkdownBalances.markdownId, id));
-    if (loss.gt(0))
+    if (chargeEmployees && loss.gt(0))
       await this.payroll().recordInTx(tx, actor, {
         sourceKind: 'EXPIRY_SALE',
         sourceKey,
@@ -953,7 +993,13 @@ export class ExpiryCommerceService {
       before,
       input.qtyBase,
     );
-    const loss = shares.reduce((sum, row) => sum.minus(row.amount), new Decimal(0));
+    // A company-only loss has no shares. Reverse the original loss cumulatively to the cent.
+    const loss =
+      markdown.chargeEmployees === false
+        ? roundHalfUp(sale.lossAmount.mul(before.plus(input.qtyBase)).div(sale.qtyBase), 2).minus(
+            roundHalfUp(sale.lossAmount.mul(before).div(sale.qtyBase), 2),
+          )
+        : shares.reduce((sum, row) => sum.minus(row.amount), new Decimal(0));
     await tx.insert(expiryReturnAllocations).values({
       saleAllocationId: sale.id,
       sourceKey,
@@ -966,7 +1012,7 @@ export class ExpiryCommerceService {
       .update(expiryMarkdownBalances)
       .set({ qtySold: sql`${expiryMarkdownBalances.qtySold} - ${input.qtyBase.toFixed()}` })
       .where(eq(expiryMarkdownBalances.markdownId, sale.markdownId));
-    if (loss.gt(0))
+    if (markdown.chargeEmployees !== false && loss.gt(0))
       await this.payroll().recordInTx(tx, actor, {
         sourceKind: 'EXPIRY_RETURN',
         sourceKey,

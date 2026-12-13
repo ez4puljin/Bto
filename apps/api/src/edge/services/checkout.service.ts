@@ -58,6 +58,14 @@ import { EbarimtService, offReceipt } from '../ebarimt/ebarimt.service';
 import { TaxpayerClient } from '../ebarimt/taxpayer.client';
 import { CardAttemptsService } from './card-attempts.service';
 import { QpayRelayService } from './qpay-relay.service';
+import {
+  activeAtTill,
+  cartDisplay,
+  cartOffers,
+  priceCart,
+  quoteKey,
+  type PricedCart,
+} from './expiry-cart';
 import { CreditGate } from './credit-gate.service';
 import { CustomerStore } from './customer.store';
 import { KioskAuthService } from './kiosk-auth.service';
@@ -207,7 +215,9 @@ export class CheckoutService {
   }
 
   quote(lines: readonly EdgeCartLine[], tillCode?: string): EdgeQuoteResponse {
-    return this.quoteOf(lines, [], tillCode);
+    const loaded = this.store.get();
+    const split = priceCart(loaded, lines, cartOffers(loaded, lines, tillCode), new Map());
+    return this.quoteOf(loaded, lines, split, [], tillCode);
   }
 
   /** ADR-0110: the quote with the coupons and partner vouchers scanned, each checked first. */
@@ -216,15 +226,31 @@ export class CheckoutService {
     codes: readonly string[],
     tillCode?: string,
   ): Promise<EdgeQuoteResponse> {
-    return this.quoteOf(lines, await this.vouchers.resolve(codes), tillCode);
+    const facts = await this.vouchers.resolve(codes);
+    const loaded = this.store.get();
+    const split = await this.splitCart(loaded, lines, tillCode);
+    return this.quoteOf(loaded, lines, split, facts, tillCode);
+  }
+
+  private async splitCart(
+    loaded: LoadedSnapshot,
+    lines: readonly EdgeCartLine[],
+    tillCode?: string,
+  ) {
+    const offers = cartOffers(loaded, lines, tillCode);
+    const consumed = offers.length
+      ? await this.consumedSince(this.db, loaded)
+      : new Map<string, Decimal>();
+    return priceCart(loaded, lines, offers, consumed);
   }
 
   private quoteOf(
-    lines: readonly EdgeCartLine[],
+    loaded: LoadedSnapshot,
+    cart: readonly EdgeCartLine[],
+    { lines, source }: PricedCart,
     facts: readonly PosVoucherFacts[],
     tillCode?: string,
   ): EdgeQuoteResponse {
-    const loaded = this.store.get();
     const { inputs, result, programs, products } = this.price(
       loaded,
       lines,
@@ -239,37 +265,39 @@ export class CheckoutService {
         ? lineVat(line.total, this.vatRate(loaded, input.productId))
         : new Decimal(0);
     });
+    const pricedLines = inputs.map((input, index) => {
+      const line = result.lines[index];
+      const found = loaded.units.get(input.unitId);
+      const priced = line?.priced === true;
+      return {
+        productId: input.productId,
+        productUnitId: input.unitId,
+        ...(lines[index]?.expiryBarcode ? { expiryBarcode: lines[index]?.expiryBarcode } : {}),
+        sku: found?.product.sku ?? '',
+        name: found?.product.name ?? '',
+        uomName: found?.unit.uomName ?? '',
+        qty: input.qty.toString(),
+        priced,
+        unitPrice:
+          priced && input.qty.gt(0)
+            ? line.total.dividedBy(input.qty).toDecimalPlaces(2).toFixed(2)
+            : null,
+        total: priced ? line.total.toFixed(2) : null,
+        discount: priced ? line.discountAmount.toFixed(2) : null,
+        bulk:
+          priced && input.fixedBaseUnitPrice === undefined
+            ? this.bulkPrices(loaded, input, line.parts, tillCode)
+            : null,
+        bulkOffer:
+          priced && input.fixedBaseUnitPrice === undefined
+            ? this.bulkOffer(loaded, input.unitId, line.parts, tillCode)
+            : null,
+        bonus: bonusWire(bonuses[index] ?? null),
+      };
+    });
     return {
-      lines: inputs.map((input, index) => {
-        const line = result.lines[index];
-        const found = loaded.units.get(input.unitId);
-        const priced = line?.priced === true;
-        return {
-          productId: input.productId,
-          productUnitId: input.unitId,
-          ...(lines[index]?.expiryBarcode ? { expiryBarcode: lines[index]?.expiryBarcode } : {}),
-          sku: found?.product.sku ?? '',
-          name: found?.product.name ?? '',
-          uomName: found?.unit.uomName ?? '',
-          qty: input.qty.toString(),
-          priced,
-          unitPrice:
-            priced && input.qty.gt(0)
-              ? line.total.dividedBy(input.qty).toDecimalPlaces(2).toFixed(2)
-              : null,
-          total: priced ? line.total.toFixed(2) : null,
-          discount: priced ? line.discountAmount.toFixed(2) : null,
-          bulk:
-            priced && input.fixedBaseUnitPrice === undefined
-              ? this.bulkPrices(loaded, input, line.parts, tillCode)
-              : null,
-          bulkOffer:
-            priced && input.fixedBaseUnitPrice === undefined
-              ? this.bulkOffer(loaded, input.unitId, line.parts, tillCode)
-              : null,
-          bonus: bonusWire(bonuses[index] ?? null),
-        };
-      }),
+      lines: cartDisplay(loaded, cart, source, pricedLines),
+      quoteKey: quoteKey(lines, result),
       subtotal: result.subtotal.toFixed(2),
       discountTotal: result.discountTotal.toFixed(2),
       total: result.total.toFixed(2),
@@ -311,12 +339,16 @@ export class CheckoutService {
     // ADR-0110: a supervisor's PIN once for the sale's codes (owner 2026-10-27), always.
     const approver = codes.length > 0 ? await this.voucherApprover(request, tillCode) : null;
     const facts = await this.vouchers.resolve(codes);
+    const { lines: pricedCart } = await this.splitCart(loaded, request.lines, tillCode);
     const { inputs, result, programs, products } = this.price(
       loaded,
-      request.lines,
+      pricedCart,
       couponsOf(facts),
       tillCode,
     );
+    if (request.quoteKey && request.quoteKey !== quoteKey(pricedCart, result)) {
+      throw this.changedQuote();
+    }
     const taken = codesTaken(facts, result);
     result.lines.forEach((line, index) => {
       if (!line.priced) {
@@ -330,7 +362,7 @@ export class CheckoutService {
       new Map([...loaded.units].map(([unitId, found]) => [unitId, { factor: found.unit.factor }])),
       (productId) => this.vatRate(loaded, productId),
       lineVat,
-      request.lines.map((line) => line.expiryBarcode),
+      pricedCart.map((line) => line.expiryBarcode),
     );
     // The quote's bulk offer of each document line (one per priced part, as `saleDocLinesOf`
     // makes them), printed on the receipt only (owner 2026-11-17).
@@ -360,7 +392,7 @@ export class CheckoutService {
       new Decimal(0),
     );
     const totals = saleTotals(lines);
-    if (request.lines.some((line) => line.expiryBarcode) && totals.total.lte(0)) {
+    if (pricedCart.some((line) => line.expiryBarcode) && totals.total.lte(0)) {
       throw invalid('lines', 'amount', 'clearance quantity must produce a positive payable total');
     }
     const tenders = this.tenders(
@@ -417,7 +449,7 @@ export class CheckoutService {
     const settings = tillSettingsOf(loaded, tillCode);
     const offered = tillPaymentTypesOf(loaded, tillCode);
     return inEdgeTransaction(this.db, async (tx) => {
-      await this.assertExpiryCapacity(tx, loaded, request.lines, tillCode);
+      await this.assertExpiryCapacity(tx, loaded, pricedCart, tillCode, !!request.quoteKey);
       const shift = await this.shifts.current(tillCode, tx);
       if (!shift) {
         throw new AppError('POS_SHIFT_STATE_INVALID', `till ${tillCode} has no open shift`, {
@@ -710,18 +742,8 @@ export class CheckoutService {
   }
 
   private expiryOffer(loaded: LoadedSnapshot, barcode: string, tillCode?: string) {
-    const till = tillCode === undefined ? undefined : loaded.tills.get(tillCode);
     const offer = loaded.snapshot.expiryOffers?.find((row) => row.barcode === barcode);
-    const now = Date.now();
-    if (
-      !till ||
-      !offer ||
-      offer.channel !== 'RETAIL' ||
-      offer.contextId !== till.id ||
-      offer.warehouseId !== till.warehouseId ||
-      now < Date.parse(offer.startsAt) ||
-      (offer.stoppedAt !== null && now >= Date.parse(offer.stoppedAt))
-    ) {
+    if (!offer || !activeAtTill(offer, loaded, tillCode, Date.now())) {
       throw invalid('expiryBarcode', 'approved', 'expiry source is unavailable at this till');
     }
     return offer;
@@ -733,6 +755,7 @@ export class CheckoutService {
     loaded: LoadedSnapshot,
     lines: readonly EdgeCartLine[],
     tillCode: string,
+    pinned: boolean,
   ): Promise<void> {
     const wanted = new Map<string, Decimal>();
     for (const line of lines) {
@@ -741,7 +764,7 @@ export class CheckoutService {
       wanted.set(
         line.expiryBarcode,
         (wanted.get(line.expiryBarcode) ?? new Decimal(0)).plus(
-          new Decimal(line.qty).times(factor),
+          new Decimal(line.qty).times(factor).toDecimalPlaces(3),
         ),
       );
     }
@@ -750,12 +773,38 @@ export class CheckoutService {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`expiry:${barcode}`}, 0))`,
       );
+    const current = this.store.get();
+    const consumed = await this.consumedSince(tx, current);
+    for (const [barcode, qty] of wanted) {
+      const offer = current.snapshot.expiryOffers?.find((o) => o.barcode === barcode);
+      if (
+        !offer ||
+        !activeAtTill(offer, current, tillCode, Date.now()) ||
+        qty.gt(new Decimal(offer.qtyAvailable).minus(Decimal.max(0, consumed.get(barcode) ?? 0)))
+      ) {
+        if (pinned) throw this.changedQuote();
+        throw invalid('expiryBarcode', 'quantity', 'approved source quantity exceeded');
+      }
+    }
+  }
+
+  private changedQuote() {
+    return new AppError('POS_TOTALS_MISMATCH', 'cart pricing has changed, refresh before paying', {
+      reason: 'QUOTE_CHANGED',
+    });
+  }
+
+  /** Sales consume the snapshot budget; unsynced returns release it, never above the published balance. */
+  private async consumedSince(tx: EdgeTx | EdgeDb, loaded: LoadedSnapshot) {
     const events = await tx
       .select({ payload: edgeOutbox.payload })
       .from(edgeOutbox)
       .where(
         and(
-          eq(edgeOutbox.kind, 'SALE'),
+          or(
+            eq(edgeOutbox.kind, 'SALE'),
+            and(eq(edgeOutbox.kind, 'RETURN'), ne(edgeOutbox.status, 'REJECTED')),
+          ),
           or(
             ne(edgeOutbox.status, 'SENT'),
             gte(edgeOutbox.sentAt, new Date(loaded.snapshot.generatedAt)),
@@ -764,22 +813,16 @@ export class CheckoutService {
       );
     const consumed = new Map<string, Decimal>();
     for (const { payload } of events) {
-      if (payload.kind !== 'SALE') continue;
+      if (payload.kind !== 'SALE' && payload.kind !== 'RETURN') continue;
       for (const line of payload.sale.lines) {
         const barcode = line.expiryBarcode;
-        if (!barcode || !wanted.has(barcode)) continue;
-        const qty = new Decimal(line.qty).times(line.factorSnapshot);
-        consumed.set(barcode, (consumed.get(barcode) ?? new Decimal(0)).plus(qty));
+        if (!barcode) continue;
+        const qty = new Decimal(line.qty).times(line.factorSnapshot).toDecimalPlaces(3);
+        const before = consumed.get(barcode) ?? new Decimal(0);
+        consumed.set(barcode, payload.kind === 'RETURN' ? before.minus(qty) : before.plus(qty));
       }
     }
-    for (const [barcode, qty] of wanted) {
-      const offer = this.expiryOffer(this.store.get(), barcode, tillCode);
-      const available = new Decimal(offer.qtyAvailable).minus(
-        Decimal.max(0, consumed.get(barcode) ?? 0),
-      );
-      if (qty.gt(available))
-        throw invalid('expiryBarcode', 'quantity', 'approved source quantity exceeded');
-    }
+    return consumed;
   }
 
   /**

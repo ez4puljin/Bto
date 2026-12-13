@@ -123,6 +123,24 @@ export class ExpiryCommerceContexts implements ExpirySaleContexts, FixedSourcePr
     return { unitPrice: gross.toFixed(2), netUnitPrice: split.net.toFixed(2) };
   }
 
+  async available(
+    executor: Db | Tx,
+    list: 'RETAIL' | 'WHOLESALE',
+    contextId: number,
+    productIds: number[],
+  ) {
+    const offers = await this.expiry.automaticOffers(executor, list, contextId, productIds);
+    if (!offers.length) return [];
+    if (list === 'RETAIL') {
+      const till = await this.tills.get(contextId, executor);
+      return offers.filter((offer) => offer.warehouseId === till.warehouseId);
+    }
+    const pipelines = await this.pipelines.saleContexts(executor);
+    if (!pipelines.some((row) => row.id === contextId)) return [];
+    const homes = await this.locations.homeOf(productIds, executor);
+    return offers.filter((offer) => homes.get(offer.productId) === offer.warehouseId);
+  }
+
   async resolve(
     executor: Db | Tx,
     input: Parameters<FixedSourcePrices['resolve']>[1],

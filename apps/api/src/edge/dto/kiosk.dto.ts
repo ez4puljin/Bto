@@ -135,6 +135,7 @@ export class CardSettlementDto {
 }
 
 export class SaleDto {
+  @IsOptional() @Matches(/^[a-f0-9]{64}$/) quoteKey?: string;
   @IsUUID() clientId: string;
 
   @ArrayMinSize(1)

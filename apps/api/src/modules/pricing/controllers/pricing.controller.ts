@@ -410,19 +410,22 @@ export class PricingController {
   async quote(@Body() body: QuoteRequestDto): Promise<QuoteDto> {
     const date = body.date ?? businessDate();
     if (!isIsoDate(date)) throw invalid('date', 'isDate', 'date must be a calendar date');
-    const quote = await this.quotes.quote({
-      list: body.list ?? 'WHOLESALE',
-      date,
-      pipelineId: body.pipelineId ?? null,
-      tillId: body.tillId ?? null,
-      warehouseId: body.warehouseId ?? null,
-      lines: body.lines.map((line) => ({
-        expiryBarcode: line.expiryBarcode ?? null,
-        productUnitId: line.productUnitId,
-        warehouseId: line.warehouseId ?? null,
-        qty: new Decimal(line.qty),
-      })),
-    });
+    const quote = await this.quotes.preview(
+      {
+        list: body.list ?? 'WHOLESALE',
+        date,
+        pipelineId: body.pipelineId ?? null,
+        tillId: body.tillId ?? null,
+        warehouseId: body.warehouseId ?? null,
+        lines: body.lines.map((line) => ({
+          expiryBarcode: line.expiryBarcode ?? null,
+          productUnitId: line.productUnitId,
+          warehouseId: line.warehouseId ?? null,
+          qty: new Decimal(line.qty),
+        })),
+      },
+      body.autoExpiry !== false,
+    );
     return toQuoteDto(quote);
   }
 }

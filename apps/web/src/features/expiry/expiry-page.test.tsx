@@ -1982,15 +1982,31 @@ describe('expiry receipt provenance and markdown approval', () => {
           ),
           price,
         );
-      await user.type(screen.getByLabelText(mn.expiry.commerce.payrollMonth), '2026-12');
+      const toggle = screen.getByRole('checkbox', { name: mn.expiry.commerce.chargeEmployees });
+      expect(toggle).not.toBeChecked();
+      expect(screen.queryByLabelText(mn.expiry.commerce.payrollMonth)).not.toBeInTheDocument();
+      if (!price) {
+        await user.click(toggle);
+        expect(screen.getByText(mn.expiry.commerce.needPeople)).toBeInTheDocument();
+        expect(
+          screen.getByRole('button', { name: mn.expiry.commerce.publishOffer }),
+        ).toBeDisabled();
+        await user.click(toggle);
+      }
       expect(screen.getByText('Нийт 6 ш: төлбөртэй 4 ш + үнэгүй 2 ш.')).toBeInTheDocument();
       if (!price) expect(screen.getByText(mn.expiry.buyGet.ordinaryPrice)).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: mn.expiry.commerce.publish }));
+      await user.click(screen.getByRole('button', { name: mn.expiry.commerce.publishOffer }));
       await waitFor(() =>
         expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(1),
       );
       const body = await bodyOf(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')[0]);
-      expect(body).toMatchObject({ qtyBase: '6', buyQty: '2', freeQty: '1' });
+      expect(body).toMatchObject({
+        qtyBase: '6',
+        buyQty: '2',
+        freeQty: '1',
+        chargeEmployees: false,
+      });
+      expect(body).not.toHaveProperty('payrollMonth');
       if (price) expect(body).toHaveProperty('unitPrice', '700');
       else expect(body).not.toHaveProperty('unitPrice');
     },
@@ -1999,6 +2015,7 @@ describe('expiry receipt provenance and markdown approval', () => {
     const fetchMock = signedIn(WORKER_ME, ROUTES);
     renderApp(`${PAGE}?item=1`, fetchMock);
     await screen.findByText(mn.expiry.commerce.prices);
+    expect(screen.queryByText(mn.expiry.commerce.chargeEmployees)).not.toBeInTheDocument();
     expect(screen.queryByText(mn.expiry.commerce.accountingCost)).toBeNull();
     expect(calls(fetchMock, 'GET', '/api/v1/expiry/items/1/commerce')).toHaveLength(0);
     expect(calls(fetchMock, 'GET', '/api/v1/expiry/items/1/receipt-sources')).toHaveLength(0);
@@ -2027,11 +2044,11 @@ describe('expiry receipt provenance and markdown approval', () => {
     const missing = signedIn(ADMIN_ME, ROUTES);
     renderApp(`${PAGE}?item=1`, missing);
     expect(await screen.findByText(mn.expiry.commerce.systemCostMissing)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: mn.expiry.commerce.publish })).toBeDisabled();
+    expect(screen.getByRole('button', { name: mn.expiry.commerce.publishOffer })).toBeDisabled();
   });
 
   it('publishes on the system cost with no receipt to choose (ADR-0345)', async () => {
-    const commerce = commerceOf();
+    const commerce = { ...commerceOf(), liableUsers: [{ id: 2, fullName: 'Worker A' }] };
     const fetchMock = signedIn(ADMIN_ME, {
       ...ROUTES,
       'GET /api/v1/expiry/items/1/commerce': () => json(commerce),
@@ -2050,7 +2067,31 @@ describe('expiry receipt provenance and markdown approval', () => {
             },
           ],
         }),
-      'POST /api/v1/expiry/items/1/markdowns': () => json(commerce),
+      'POST /api/v1/expiry/items/1/markdowns': () =>
+        json({
+          ...commerce,
+          markdowns: [
+            {
+              id: 5,
+              itemId: 1,
+              barcode: 'BTOEXP-5',
+              expiryDate: ITEM.expiryDate,
+              warehouseId: 3,
+              channel: 'RETAIL',
+              contextId: 6,
+              unitPrice: '500',
+              qtyBudget: '3',
+              qtySold: '0',
+              qtyAvailable: '3',
+              accountingUnitCost: '1250.5',
+              startsAt: '2026-12-12T03:00:00Z',
+              stoppedAt: null,
+              chargeEmployees: false,
+              payrollMonth: null,
+              liableUserIds: [],
+            },
+          ],
+        }),
     });
     renderApp(`${PAGE}?item=1`, fetchMock);
     const user = userEvent.setup();
@@ -2060,6 +2101,9 @@ describe('expiry receipt provenance and markdown approval', () => {
     expect(cost.parentElement).toHaveTextContent('1,251');
     expect(screen.queryByLabelText(mn.expiry.commerce.receipt)).toBeNull();
     expect(screen.queryByRole('button', { name: mn.expiry.commerce.linkSource })).toBeNull();
+    expect(screen.getByLabelText(mn.expiry.commerce.context)).toHaveAccessibleDescription(
+      mn.expiry.commerce.autoPriceHint,
+    );
     expect(calls(fetchMock, 'GET', '/api/v1/expiry/items/1/receipt-sources')).toHaveLength(0);
     await user.selectOptions(screen.getByLabelText(mn.expiry.commerce.context), 'RETAIL:6:3');
     await user.type(
@@ -2074,8 +2118,22 @@ describe('expiry receipt provenance and markdown approval', () => {
       ),
       '500',
     );
+    const toggle = screen.getByRole('checkbox', { name: mn.expiry.commerce.chargeEmployees });
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByText('Worker A')).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.getByText('Worker A')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: mn.expiry.commerce.publishOffer }));
+    expect(screen.getByText(mn.expiry.commerce.needMonth)).toBeInTheDocument();
+    expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(0);
     await user.type(screen.getByLabelText(mn.expiry.commerce.payrollMonth), '2026-11');
-    await user.click(screen.getByRole('button', { name: mn.expiry.commerce.publish }));
+    await user.click(toggle);
+    expect(screen.queryByLabelText(mn.expiry.commerce.payrollMonth)).not.toBeInTheDocument();
+    expect(screen.queryByText('Worker A')).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.getByLabelText(mn.expiry.commerce.payrollMonth)).toHaveValue('');
+    await user.click(toggle);
+    await user.click(screen.getByRole('button', { name: mn.expiry.commerce.publishOffer }));
     await waitFor(() =>
       expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(1),
     );
@@ -2089,9 +2147,18 @@ describe('expiry receipt provenance and markdown approval', () => {
       channel: 'RETAIL',
       contextId: 6,
       unitPrice: '500',
-      payrollMonth: '2026-11',
+      chargeEmployees: false,
     });
     expect(posted?.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    const status = await screen.findByText(mn.expiry.commerce.chargeEmployees, { selector: 'dt' });
+    expect(status.parentElement).toHaveTextContent(mn.common.no);
+    expect(screen.queryByText('BTOEXP-5')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'BTOEXP-5' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: mn.expiry.commerce.printLabel }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(mn.expiry.commerce.frozenPeople)).not.toBeInTheDocument();
+    expect(calls(fetchMock, 'GET', '/api/v1/payroll/source-deductions')).toHaveLength(0);
     expect(calls(fetchMock, 'POST', '/api/v1/payroll/source-deductions')).toHaveLength(0);
   });
 });
@@ -2145,6 +2212,7 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
     ),
     '500',
   );
+  await user.click(screen.getByRole('checkbox', { name: mn.expiry.commerce.chargeEmployees }));
   await user.type(screen.getByLabelText(mn.expiry.commerce.payrollMonth), '2026-11');
   const before = calls(fetchMock, 'GET', '/api/v1/expiry/items/1/commerce').length;
   record = { ...ITEM, editVersion: 2, expiryDate: '2026-12-15' };
@@ -2180,7 +2248,7 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
   expect(current.getByText(mn.expiry.commerce.originalReceivedQty).parentElement).toHaveTextContent(
     '40',
   );
-  const publish = screen.getByRole('button', { name: mn.expiry.commerce.publish });
+  const publish = screen.getByRole('button', { name: mn.expiry.commerce.publishOffer });
   expect(publish).toBeDisabled();
   await user.click(publish);
   expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(0);
@@ -2212,8 +2280,15 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
     channel: 'RETAIL',
     contextId: 6,
     unitPrice: '500',
+    chargeEmployees: true,
     payrollMonth: '2026-11',
   });
+  await waitFor(() =>
+    expect(
+      screen.getByRole('checkbox', { name: mn.expiry.commerce.chargeEmployees }),
+    ).not.toBeChecked(),
+  );
+  expect(screen.queryByLabelText(mn.expiry.commerce.payrollMonth)).not.toBeInTheDocument();
 });
 
 it('guards an unsaved exception note on close and clears only that note on cancel or resolve', async () => {

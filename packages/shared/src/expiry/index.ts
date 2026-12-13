@@ -72,6 +72,8 @@ export interface ExpiryMarkdownView {
   receiptLineId: number | null;
   costingVersion: number;
   accountingUnitCost: string;
+  /** Null on legacy approvals or without liability access. */
+  chargeEmployees: boolean | null;
   payrollMonth: string | null;
   liableUserIds: number[];
 }

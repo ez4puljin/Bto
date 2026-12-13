@@ -538,6 +538,57 @@ describe('kiosk: the sale screen', () => {
   });
 });
 
+it('quotes one ordinary scan as five marked down and three ordinary units, then pins that allocation for payment', async () => {
+  const quoteKey = 'a'.repeat(64);
+  const edge = await openSale({
+    'POST /quote': (call) => {
+      const quote = quoteOf(call.body as EdgeQuoteRequest);
+      const line = quote.lines[0];
+      if (line?.qty !== '8') return json(quote);
+      line.expiryParts = [
+        {
+          clearance: true,
+          qty: '5',
+          uomName: 'ш',
+          unitPrice: '500.00',
+          total: '2500.00',
+          bonus: null,
+        },
+        {
+          clearance: false,
+          qty: '3',
+          uomName: 'ш',
+          unitPrice: '3500.00',
+          total: '10500.00',
+          bonus: null,
+        },
+      ];
+      line.unitPrice = '1625.00';
+      line.total = '13000.00';
+      return json({ ...quote, total: line.total, subtotal: line.total, quoteKey });
+    },
+  });
+  const user = userEvent.setup();
+  await wedgeScan(MILK_BARCODE);
+  await user.click(await waitFor(() => qtyField('Сүү 1л (ш)')));
+  await user.keyboard('{Control>}a{/Control}8{Enter}');
+  await waitFor(() => expect(screen.getByTestId('sale-total')).toHaveTextContent('13,000₮'));
+  const table = screen.getByRole('table');
+  expect(table).toHaveTextContent(mn.expiry.commerce.variant + ' · 5 ш');
+  expect(table).toHaveTextContent(mn.expiry.commerce.regularPrice + ' · 3 ш');
+  expect(table).not.toHaveTextContent('1,625₮');
+  await user.keyboard('{F12}');
+  await screen.findByRole('dialog', { name: k.pay.title });
+  await user.keyboard('1{Enter}{Enter}');
+  await waitFor(() =>
+    expect(edge.callsTo('POST /sales')[0]?.body).toMatchObject({
+      lines: [{ productUnitId: 11, qty: '8' }],
+      quoteKey,
+      tenders: [{ amount: '13000.00' }],
+    }),
+  );
+});
+
 it('keeps a scanned expiry label distinct from fresh goods through the actual sale request', async () => {
   const barcode = 'BTOEXP-7';
   const edge = await openSale({
@@ -579,13 +630,13 @@ it('keeps a scanned expiry label distinct from fresh goods through the actual sa
   const rows = within(screen.getByRole('table')).getAllByRole('row');
   expect(rows).toHaveLength(3);
   // The newest scan on top, numbered in scan order: the first product stays «1» at the bottom.
-  expect(rows[1]).toHaveTextContent(new RegExp(`^2.*${barcode}`));
+  expect(rows[1]).toHaveTextContent(new RegExp(`^2.*${mn.expiry.commerce.variant}`));
   expect(rows[2]).toHaveTextContent(/^1/);
   expect(edge.callsTo('POST /voids')).toHaveLength(0);
-  expect(screen.getByText(new RegExp(barcode))).toBeInTheDocument();
+  expect(screen.queryByText(new RegExp(barcode))).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByTestId('sale-total')).toHaveTextContent('4,500'));
   const user = userEvent.setup();
-  const markedName = `Сүү 1л (ш) · ${barcode}`;
+  const markedName = `Сүү 1л (ш) · ${mn.expiry.commerce.variant}`;
   await user.click(
     screen.getByRole('button', { name: k.sale.increase.replace('{{name}}', markedName) }),
   );

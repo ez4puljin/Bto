@@ -6,6 +6,7 @@ import {
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
   date,
   index,
@@ -202,6 +203,8 @@ export const expiryMarkdowns = pgTable(
     priceMode: text('price_mode', { enum: ['FIXED', 'ORDINARY'] }),
     buyQty: qty('buy_qty'),
     freeQty: qty('free_qty'),
+    /** Null preserves the original policy for pre-toggle approvals (ADR-0349). */
+    chargeEmployees: boolean('charge_employees'),
     payrollMonth: text('payroll_month'),
     liableUsers: jsonValue('liable_users').notNull(),
     startsAt: at('starts_at').notNull().defaultNow(),
@@ -228,6 +231,10 @@ export const expiryMarkdowns = pgTable(
       sql`${t.payrollMonth} IS NULL OR ${t.payrollMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`,
     ),
     check('expiry_markdowns_users', sql`jsonb_typeof(${t.liableUsers}) = 'array'`),
+    check(
+      'expiry_markdowns_charge',
+      sql`${t.chargeEmployees} IS NULL OR (${t.chargeEmployees} AND ${t.payrollMonth} IS NOT NULL AND jsonb_array_length(${t.liableUsers}) > 0) OR (NOT ${t.chargeEmployees} AND ${t.payrollMonth} IS NULL AND ${t.liableUsers} = '[]'::jsonb)`,
+    ),
   ],
 );
 export const expiryMarkdownStops = pgTable('expiry_markdown_stops', {

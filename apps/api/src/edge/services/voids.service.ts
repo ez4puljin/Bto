@@ -60,7 +60,7 @@ export class EdgeVoidsService {
     reason: VoidReason,
     lines: readonly EdgeCartLine[],
   ): Promise<void> {
-    const quoted = this.checkout.quote(lines, tillCode);
+    const quoted = await this.checkout.quoteWithCodes(lines, [], tillCode);
     const docLines = quoted.lines.map((line) => {
       const unitPrice = new Decimal(line.unitPrice ?? '0');
       return {

@@ -25,6 +25,7 @@ export async function approveExpiry(
     unitPrice?: string | null;
     buyQty?: string;
     freeQty?: string;
+    chargeEmployees?: boolean;
     payrollMonth?: string;
     freeGoods?: boolean;
     purchaseDiscount?: string;
@@ -124,7 +125,10 @@ export async function approveExpiry(
         contextId: input.contextId,
         ...(input.unitPrice === null ? {} : { unitPrice: input.unitPrice ?? '50' }),
         ...(input.buyQty ? { buyQty: input.buyQty, freeQty: input.freeQty } : {}),
-        payrollMonth: input.payrollMonth ?? businessDate().slice(0, 7),
+        chargeEmployees: input.chargeEmployees,
+        payrollMonth:
+          input.payrollMonth ??
+          (input.chargeEmployees === false ? undefined : businessDate().slice(0, 7)),
       })
       .expect(201)
   ).body as ExpiryCommerceView;

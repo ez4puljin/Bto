@@ -154,13 +154,41 @@ function Editor({ order, onClose }: { order: SalesOrder; onClose: () => void }) 
   };
   // Today's prices of the products added: the rest keep the order's.
   const addedRequest = useMemo(
-    () =>
-      added
+    () => [
+      ...added
         .filter((line) => isQty(line.qty))
         .map((line) => ({ productUnitId: line.unitId, qty: line.qty })),
-    [added],
+      ...order.lines.flatMap((line) =>
+        line.expiryBarcode && !off.has(line.id)
+          ? [
+              {
+                productUnitId: line.productUnitId,
+                qty: qty[line.id] ?? line.qty,
+                expiryBarcode: line.expiryBarcode,
+              },
+            ]
+          : [],
+      ),
+      ...order.excludedLines.flatMap((line) =>
+        line.expiryBarcode && back[line.id] !== undefined
+          ? [
+              {
+                productUnitId: line.productUnitId,
+                qty: back[line.id] ?? line.qty,
+                expiryBarcode: line.expiryBarcode,
+              },
+            ]
+          : [],
+      ),
+    ],
+    [added, order.lines, off, order.excludedLines, back, qty],
   );
-  const addedQuote = useLinesQuote(addedRequest, addedRequest.length > 0, order.pipelineId);
+  const addedQuote = useLinesQuote(
+    addedRequest,
+    added.length > 0,
+    order.pipelineId,
+    order.channel === 'ADMIN',
+  );
 
   const rows: Row[] = [
     ...order.lines.map((line): Row => {

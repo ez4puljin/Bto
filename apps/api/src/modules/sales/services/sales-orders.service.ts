@@ -335,7 +335,12 @@ export class SalesOrdersService implements OnModuleInit {
       })
       .returning({ id: salesOrders.id });
     if (!row) throw new Error('sales order insert returned no row');
-    await this.writeLines(tx, row.id, input.lines);
+    // Only office sales use the office quote. Customer applications keep their own contracts.
+    const lines =
+      options.channel === 'ADMIN'
+        ? await this.saleLines(tx, placement?.pipelineId ?? null, input.lines, false)
+        : input.lines;
+    await this.writeLines(tx, row.id, lines);
     // ADR-0330: a hall's order never asks twice for what an open order of the hall already asks.
     const dropped = placement
       ? await this.settleHallDuplicatesInTx(tx, row.id, placement.pipelineId, options.autoReason)
@@ -358,7 +363,7 @@ export class SalesOrdersService implements OnModuleInit {
         ...header,
         number,
         ...(options.channel === 'ADMIN' ? {} : { channel: options.channel }),
-        lines: input.lines.length,
+        lines: lines.length,
         pipelineId: placement?.pipelineId ?? null,
         stageId: placement?.stageId ?? null,
         ...(options.autoReason ? { autoReason: options.autoReason } : {}),
@@ -612,11 +617,15 @@ export class SalesOrdersService implements OnModuleInit {
       const previous = await this.queries.detail(ctx, id, tx);
       // A picking or packed order: the warehouses whose lines change are opened again (their goods
       // back on the shelves); the other warehouses keep their picked counts (ADR-0126 #4).
+      const lines =
+        order.channel === 'ADMIN'
+          ? await this.saleLines(tx, order.pipelineId, input.lines)
+          : input.lines;
       const picking = order.status === 'PICKING' || order.status === 'PACKED';
       const kept: LineRow[] = [];
       if (picking) {
         const before = await this.linesOf(tx, id);
-        const after = await this.placedLines(tx, input.lines);
+        const after = await this.placedLines(tx, lines);
         const changed = changedWarehouses(before, after);
         await this.picks.unpickInTx(tx, ctx, order, [...changed]);
         kept.push(...before.filter((line) => !changed.has(line.warehouseId)));
@@ -634,7 +643,7 @@ export class SalesOrdersService implements OnModuleInit {
       );
       await tx.delete(salesOrderLines).where(eq(salesOrderLines.orderId, id));
       // A draft's lines are its first order; after that the first quantities carry over (ADR-0178).
-      await this.writeLines(tx, id, input.lines, order.status === 'DRAFT' ? null : replaced);
+      await this.writeLines(tx, id, lines, order.status === 'DRAFT' ? null : replaced);
       if (kept.length > 0) await this.keepPicked(tx, id, kept);
       let repriced: { total: string; backordered: number } | null = null;
       if (order.status === 'CONFIRMED' || picking) {
@@ -662,7 +671,7 @@ export class SalesOrdersService implements OnModuleInit {
         action: 'UPDATE',
         entity: 'sales_orders',
         entityId: id,
-        after: { ...header, lines: input.lines.length, ...(repriced ?? {}) },
+        after: { ...header, lines: lines.length, ...(repriced ?? {}) },
       });
       await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
     });
@@ -854,8 +863,25 @@ export class SalesOrdersService implements OnModuleInit {
         if (!qtyBase.gt(0)) throw invalid(`restore.${index}.qty`, 'min', 'a positive quantity');
         return { row, qty, qtyBase, requote: !qty.equals(row.qty) };
       });
+      // A confirmed line already assigned to a markdown must not be counted a second
+      // time when adding a line from the picking dialog.
+      const keptOffers = [
+        ...before
+          .filter((line) => line.expiryBarcode && !excluded.includes(line))
+          .map((line) => ({
+            ...line,
+            qty: changed.find((entry) => entry.line.id === line.id)?.qty ?? line.qty,
+          })),
+        ...restored.flatMap(({ row, qty }) => (row.expiryBarcode ? [{ ...row, qty }] : [])),
+      ];
+      const additions =
+        order.channel !== 'ADMIN' || !input.add.length
+          ? input.add
+          : (await this.saleLines(tx, order.pipelineId, [...keptOffers, ...input.add])).slice(
+              keptOffers.length,
+            );
       const added = [];
-      for (const [index, line] of input.add.entries()) {
+      for (const [index, line] of additions.entries()) {
         if (!line.qty.gt(0)) throw invalid(`add.${index}.qty`, 'min', 'a positive quantity');
         added.push(await this.units.toBase(line.productUnitId, line.qty, tx));
       }
@@ -992,7 +1018,7 @@ export class SalesOrdersService implements OnModuleInit {
       }
       for (const [index, line] of added.entries()) {
         lineNo += 1;
-        const qty = input.add[index]?.qty ?? line.qtyBase;
+        const qty = additions[index]?.qty ?? line.qtyBase;
         const [row] = await tx
           .insert(salesOrderLines)
           .values({
@@ -1000,7 +1026,7 @@ export class SalesOrdersService implements OnModuleInit {
             lineNo,
             productId: line.productId,
             productUnitId: line.unitId,
-            expiryBarcode: input.add[index]?.expiryBarcode ?? null,
+            expiryBarcode: additions[index]?.expiryBarcode ?? null,
             qty,
             // Added after the order was placed: no first quantity (ADR-0178).
             originalQty: null,
@@ -2532,6 +2558,28 @@ export class SalesOrdersService implements OnModuleInit {
       if (await this.picks.settleInTx(tx, actor, order)) return;
     }
     throw stateError(order, 'PACKED');
+  }
+
+  /** Allocate only when entering or editing goods; stored lines never get split again on picking or invoicing. */
+  private async saleLines(
+    tx: Tx,
+    pipelineId: number | null,
+    lines: readonly OrderLineInput[],
+    reserveExisting = true,
+  ) {
+    if (!pipelineId || !lines.length) return lines;
+    const planned = await this.quotes.planSources(
+      lines,
+      'WHOLESALE',
+      pipelineId,
+      tx,
+      null,
+      reserveExisting,
+    );
+    if (planned.length > ORDER_LIMITS.maxLines) {
+      throw invalid('lines', 'maxLines', `at most ${ORDER_LIMITS.maxLines} lines`);
+    }
+    return planned;
   }
 
   /** The lines an edit asks for, each with its product's home warehouse (where it would ship). */

@@ -370,10 +370,15 @@ it('selects the original expiry sale line when fresh and expiry goods share a pr
   await user.keyboard('{F4}');
   const dialog = await screen.findByRole('dialog', { name: k.returns.title });
   await user.type(within(dialog).getByLabelText(k.returns.number), 'K1-261017-0002{Enter}');
+  const variant = mn.expiry.commerce.returnLine.replace('{{lineNo}}', '2');
   const qty = await within(dialog).findByLabelText(
-    k.returns.qty.replace('{{name}}', `${MILK.name} · BTOEXP-7`),
+    k.returns.qty.replace('{{name}}', `${MILK.name} · ${variant}`),
   );
-  expect(within(dialog).getByText(/BTOEXP-7/)).toBeInTheDocument();
+  expect(within(dialog).getByText(variant)).toBeInTheDocument();
+  expect(within(dialog).queryByText(/BTOEXP-/)).not.toBeInTheDocument();
+  expect(within(dialog).getByLabelText(k.returns.qty.replace('{{name}}', MILK.name))).toHaveValue(
+    '',
+  );
   await user.type(qty, '1');
   await user.click(within(dialog).getByRole('button', { name: k.returns.submit }));
   await approve(user);

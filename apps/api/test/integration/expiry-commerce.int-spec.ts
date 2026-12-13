@@ -55,7 +55,11 @@ describe('expiry commerce: proven sold units only', () => {
     extra: {
       qty?: string;
       costAmount?: string;
-      unitPrice?: string;
+      unitPrice?: string | null;
+      buyQty?: string;
+      freeQty?: string;
+      liableUserIds?: number[];
+      chargeEmployees?: boolean;
       freeGoods?: boolean;
       purchaseDiscount?: string;
       systemCost?: boolean;
@@ -161,6 +165,152 @@ describe('expiry commerce: proven sold units only', () => {
       ),
     ).rejects.toMatchObject({ code: '23514' });
   });
+
+  it('publishes an ordinary-price bonus without a payroll month or liable people when explicitly unchecked', async () => {
+    const f = await fixture({
+      systemCost: true,
+      chargeEmployees: false,
+      liableUserIds: [],
+      unitPrice: null,
+      buyQty: '2',
+      freeQty: '1',
+    });
+    expect(f.markdown).toMatchObject({
+      priceMode: 'ORDINARY',
+      chargeEmployees: false,
+      payrollMonth: null,
+      liableUserIds: [],
+    });
+  });
+
+  it('requires staff and a month when checked, even for an above-cost approval', async () => {
+    const f = await fixture({ systemCost: true, chargeEmployees: false, liableUserIds: [] });
+    expect(f.markdown).toMatchObject({ chargeEmployees: false, payrollMonth: null });
+    await http()
+      .post(`/api/v1/expiry/markdowns/${f.markdown.id}/stop`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .expect(201);
+    const publish = async (payrollMonth?: string) => {
+      const basis = await detail(f.itemId);
+      return http()
+        .post(`/api/v1/expiry/items/${f.itemId}/markdowns`)
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({
+          expectedVersion: basis.itemVersion,
+          expectedSourceVersion: basis.sourceVersion,
+          expectedLiabilityFingerprint: basis.liabilityFingerprint,
+          warehouseId,
+          contextId: 456,
+          channel: 'RETAIL',
+          qtyBase: '10',
+          unitPrice: '150',
+          chargeEmployees: true,
+          payrollMonth,
+        });
+    };
+    const month = businessDate().slice(0, 7);
+    expect((await publish(month)).status).toBe(422);
+    await http()
+      .put(`/api/v1/expiry/items/${f.itemId}/liability`)
+      .set(bearer(admin))
+      .send({ type: 'SPECIFIC', roleIds: [], userIds: people })
+      .expect(200);
+    expect((await publish()).status).toBe(422);
+    expect((await publish(month)).status).toBe(201);
+    expect((await detail(f.itemId)).markdowns).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          chargeEmployees: true,
+          payrollMonth: month,
+          liableUserIds: people,
+        }),
+        expect.objectContaining({ chargeEmployees: false, payrollMonth: null, liableUserIds: [] }),
+      ]),
+    );
+  });
+
+  it.each([false, true])(
+    'preserves POS loss and cumulative return rounding with chargeEmployees=%s',
+    async (chargeEmployees) => {
+      const f = await fixture({ qty: '3', costAmount: '1', unitPrice: '0.01', chargeEmployees });
+      expect(f.markdown).toMatchObject({
+        chargeEmployees,
+        liableUserIds: chargeEmployees ? people : [],
+        payrollMonth: chargeEmployees ? businessDate().slice(0, 7) : null,
+      });
+      const saleId = `toggle-${chargeEmployees}`;
+      const input = sale(f, saleId, '3');
+      const original = await record(input);
+      expect(original.allocated).toBe(true);
+      expect(await record(input)).toEqual(original);
+      expect((await detail(f.itemId)).markdowns[0]?.qtyAvailable).toBe('0');
+      const loss = await sql.query<{ loss: string; shares: number }>(
+        'SELECT loss_amount::text AS loss, jsonb_array_length(shares) AS shares FROM expiry_sale_allocations WHERE id=$1',
+        [original.allocationId],
+      );
+      expect(loss.rows).toEqual([{ loss: '0.97', shares: chargeEmployees ? people.length : 0 }]);
+      const payroll = async () =>
+        (
+          await sql.query<{ total: string | null }>(
+            'SELECT sum(amount)::text AS total FROM payroll_source_deductions WHERE source_key LIKE $1',
+            [`%${saleId}%`],
+          )
+        ).rows[0]?.total;
+      expect(await payroll()).toBe(chargeEmployees ? '0.97' : null);
+      if (!chargeEmployees) {
+        // Check the immediate return guard before the deferred sold-balance trigger can run.
+        await sql.query('BEGIN');
+        try {
+          await expect(
+            sql.query(
+              `INSERT INTO expiry_return_allocations(sale_allocation_id,source_key,qty_base,loss_amount,shares,returned_at)
+               VALUES($1,'wrong-company-loss',1,0,'[]'::jsonb,now())`,
+              [original.allocationId],
+            ),
+          ).rejects.toMatchObject({ code: '23514' });
+        } finally {
+          await sql.query('ROLLBACK');
+        }
+      }
+      for (let i = 0; i < 3; i++) {
+        const refund = {
+          sourceKind: 'POS' as const,
+          saleId,
+          lineId: '1',
+          returnId: `${saleId}-return-${i}`,
+          returnLineId: '1',
+          qtyBase: new Decimal(1),
+          returnedAt: new Date(),
+        };
+        const reverse = () =>
+          inTransaction(db, (tx) =>
+            app
+              .get(ExpiryCommerceService)
+              .recordReturnInTx(tx, staffContext(adminId, 'ADMIN'), refund),
+          );
+        await reverse();
+        await reverse();
+        expect((await detail(f.itemId)).markdowns[0]).toMatchObject({
+          qtySold: String(2 - i),
+          qtyAvailable: String(i + 1),
+        });
+      }
+      const returns = await sql.query<{ loss: string; shares: number }>(
+        'SELECT loss_amount::text AS loss, jsonb_array_length(shares) AS shares FROM expiry_return_allocations WHERE sale_allocation_id=$1 ORDER BY id',
+        [original.allocationId],
+      );
+      expect(returns.rows).toHaveLength(3);
+      for (const row of returns.rows) expect(row.shares).toBe(chargeEmployees ? people.length : 0);
+      expect(returns.rows.reduce((sum, row) => sum.plus(row.loss), new Decimal(0)).toFixed(2)).toBe(
+        '0.97',
+      );
+      if (!chargeEmployees)
+        expect(returns.rows.map((row) => row.loss)).toEqual(['0.32', '0.33', '0.32']);
+      expect(await payroll()).toBe(chargeEmployees ? '0.00' : null);
+    },
+  );
 
   it('pages authoritative item sales and returns without leaking costs or inventing refunds', async () => {
     const f = await fixture();
@@ -292,6 +442,7 @@ describe('expiry commerce: proven sold units only', () => {
   });
   it('does not charge on publication; finalized quantities and exact replay charge once', async () => {
     const f = await fixture();
+    expect(f.markdown).toMatchObject({ chargeEmployees: null });
     expect(
       (
         await sql.query('SELECT id FROM payroll_source_deductions WHERE source_reference=$1', [

@@ -138,7 +138,7 @@ function LineActions(props: {
 }) {
   const { t } = useTranslation();
   const { line } = props;
-  const label = line ? labelOf(line) : '';
+  const label = line ? labelOf(line, t('expiry.commerce.variant')) : '';
   return (
     <div
       role="group"
@@ -195,8 +195,8 @@ function LineActions(props: {
   );
 }
 
-function labelOf(line: CartLine): string {
-  return `${line.name} (${line.uomName})${line.expiryBarcode ? ` · ${line.expiryBarcode}` : ''}`;
+function labelOf(line: CartLine, variant: string): string {
+  return `${line.name} (${line.uomName})${line.expiryBarcode ? ` · ${variant}` : ''}`;
 }
 
 function CartRow(
@@ -212,9 +212,10 @@ function CartRow(
   const [draft, setDraft] = useState<string | null>(null);
   const row = useRef<HTMLTableRowElement>(null);
   const guard = useScanGuard(props.onScan, { letters: true });
-  const label = labelOf(line);
+  const label = labelOf(line, t('expiry.commerce.variant'));
   // An answer for another quantity (the cart changed since) shows dimmed until the next one.
   const current = quoted !== undefined && new Decimal(quoted.qty).eq(line.qty);
+  const expiryParts = current && quoted.priced ? quoted.expiryParts : undefined;
   const discount = quoted?.discount && new Decimal(quoted.discount).gt(0) ? quoted.discount : null;
   const bulk = quoted?.priced ? (quoted.bulk ?? null) : null;
   // From how many base units the bulk price applies (owner 2026-11-17); an older edge sends none.
@@ -279,9 +280,29 @@ function CartRow(
             {line.uomName}
           </span>
         </div>
+        {expiryParts?.map((part, i) => (
+          <div
+            key={i}
+            className={cn(
+              'text-xs font-medium',
+              part.clearance ? 'text-warning' : 'text-muted-foreground',
+            )}
+          >
+            {part.clearance ? t('expiry.commerce.variant') : t('expiry.commerce.regularPrice')} ·{' '}
+            {formatQty(part.qty)} {part.uomName}
+            {part.bonus && new Decimal(part.bonus.freeQty).gt(0)
+              ? ' · ' +
+                t('posKiosk.sale.bonusFree', {
+                  free: formatQty(part.bonus.freeQty),
+                  uom: part.uomName,
+                  deal: bonusLabel(new Decimal(part.bonus.n), new Decimal(part.bonus.m)),
+                })
+              : null}
+          </div>
+        ))}
         {line.expiryBarcode ? (
           <span className="block text-xs font-medium text-warning">
-            {t('expiry.commerce.variant')} · {line.expiryBarcode}
+            {t('expiry.commerce.variant')}
           </span>
         ) : null}
         {deal && new Decimal(free).gt(0) ? (
@@ -330,6 +351,12 @@ function CartRow(
       >
         {quoted === undefined ? (
           <span aria-hidden>{'…'}</span>
+        ) : expiryParts ? (
+          expiryParts.map((part, i) => (
+            <span key={i} className={cn('block text-sm', part.clearance && 'text-warning')}>
+              {part.unitPrice !== null ? formatTugrik(part.unitPrice) : '…'}
+            </span>
+          ))
         ) : bulk ? (
           <>
             <span className="block text-xs leading-3.5 text-muted-foreground">

@@ -9,6 +9,7 @@ import { financeApi, type InvoiceJson, salesFlow } from '../harness/finance';
 import { bearer, login, seedUser } from '../harness/identity';
 import { expectReconciled } from '../harness/inventory';
 import { type CustomerJson, partnersApi } from '../harness/partners';
+import { orderBody } from '../harness/sales';
 
 describe('expiry bonus credit note money', () => {
   let app: NestExpressApplication;
@@ -51,9 +52,94 @@ describe('expiry bonus credit note money', () => {
     await app?.close();
   });
 
-  const sell = async (): Promise<InvoiceJson> => {
+  it('splits an ordinary product in the preview, draft, edit and sale, then falls back to ordinary pricing', async () => {
+    const other = await flow.product('998703', 'Synthetic split quantity', '100', '30');
+    const productUnitId = flow.pcs(other);
+    const quote = async (qty: string) =>
+      (
+        await request(app.getHttpServer())
+          .post('/api/v1/pricing/quote')
+          .set(bearer(admin))
+          .send({
+            list: 'WHOLESALE',
+            pipelineId: flow.pipeline.id,
+            lines: [{ productUnitId, qty }],
+          })
+          .expect(200)
+      ).body as {
+        total: string;
+        lines: { qty: string; parts: { qty: string; unitPrice: string }[] }[];
+      };
+    const ordinaryEight = await quote('8');
+    const ordinaryThree = await quote('3');
+    const approval = await approveExpiry(app, admin, {
+      productId: other.id,
+      productUnitId,
+      receiptWarehouseId: flow.wh.id,
+      warehouseId: flow.wh.id,
+      channel: 'WHOLESALE',
+      contextId: flow.pipeline.id,
+      liableUserIds: [],
+      chargeEmployees: false,
+      qty: '5',
+      costAmount: '500',
+      unitPrice: '55',
+    });
+    await request(app.getHttpServer())
+      .post('/api/v1/pricing/quote')
+      .set(bearer(admin))
+      .send({
+        list: 'WHOLESALE',
+        pipelineId: flow.pipeline.id,
+        lines: [{ productUnitId, qty: '8' }],
+        autoExpiry: false,
+      })
+      .expect(200, ordinaryEight);
+    const mixed = await quote('8');
+    expect(mixed.lines).toMatchObject([
+      { qty: '8', parts: [{ qty: '5', unitPrice: '55.00' }, { qty: '3' }] },
+    ]);
+    expect(mixed.total).toBe(new Decimal(ordinaryThree.total).plus(275).toFixed(0));
+    const draft = await flow.draft(shop.id, [{ productUnitId, qty: '8' }]);
+    expect(draft.lines).toMatchObject([{ qty: '5' }, { qty: '3' }]);
+    const existing = {
+      productUnitId,
+      qty: '1',
+      expiryBarcode: approval.commerce.markdowns[0]?.barcode,
+    };
+    const editLines = [existing, { productUnitId, qty: '7' }];
+    const preview = await request(app.getHttpServer())
+      .post('/api/v1/pricing/quote')
+      .set(bearer(admin))
+      .send({ list: 'WHOLESALE', pipelineId: flow.pipeline.id, lines: editLines })
+      .expect(200);
+    expect(preview.body).toMatchObject({
+      total: mixed.total,
+      lines: [{ qty: '1' }, { qty: '7', parts: [{ qty: '4' }, { qty: '3' }] }],
+    });
+    await flow.orders.update(draft.id, orderBody(shop.id, editLines)).expect(200);
+    expect((await flow.orders.get(draft.id)).lines).toMatchObject([
+      { qty: '1' },
+      { qty: '4' },
+      { qty: '3' },
+    ]);
+    await flow.orders
+      .update(draft.id, orderBody(shop.id, [{ productUnitId, qty: '8' }]))
+      .expect(200);
+    await flow.sell(draft.id);
+    const invoice = await financeApi(app, admin).invoiceOfOrder(draft.id);
+    expect(invoice?.total).toBe(new Decimal(mixed.total).toFixed(2));
+    const allocation = await sql.query<{ qty: string }>(
+      'SELECT qty_base::text AS qty FROM expiry_sale_allocations WHERE markdown_id=$1',
+      [approval.commerce.markdowns[0]?.id],
+    );
+    expect(allocation.rows).toEqual([{ qty: '5.000' }]);
+    expect(await quote('8')).toEqual(ordinaryEight);
+  });
+
+  const sell = async (expiryBarcode = barcode): Promise<InvoiceJson> => {
     const draft = await flow.draft(shop.id, [], {
-      lines: [{ productUnitId: flow.pcs(product), qty: '3', expiryBarcode: barcode }],
+      lines: [{ productUnitId: flow.pcs(product), qty: '3', expiryBarcode }],
     });
     await flow.sell(draft.id);
     const invoice = await financeApi(app, admin).invoiceOfOrder(draft.id);
@@ -120,5 +206,41 @@ describe('expiry bonus credit note money', () => {
     expect(credited?.lte(200)).toBe(true);
     if (remaining.gt(0)) await post(invoice, remaining.toFixed()).expect(201);
     await assertReturned(invoice);
+  });
+
+  it('keeps wholesale bonus losses and reversals off payroll when the approval opts out', async () => {
+    const approval = await approveExpiry(app, admin, {
+      productId: product.id,
+      productUnitId: flow.pcs(product),
+      receiptWarehouseId: flow.wh.id,
+      warehouseId: flow.wh.id,
+      channel: 'WHOLESALE',
+      contextId: flow.pipeline.id,
+      liableUserIds: [],
+      qty: '3',
+      costAmount: '300',
+      unitPrice: '100',
+      buyQty: '2',
+      freeQty: '1',
+      chargeEmployees: false,
+    });
+    const offer = approval.commerce.markdowns[0];
+    if (!offer) throw new Error('missing uncharged offer');
+    const invoice = await sell(offer.barcode);
+    await post(invoice).expect(201);
+    await post(invoice, '2').expect(201);
+    await assertReturned(invoice);
+    const result = await sql.query<{ loss: string; shares: number; deductions: string }>(
+      `SELECT a.loss_amount::text AS loss, jsonb_array_length(a.shares) AS shares,
+        (SELECT count(*) FROM payroll_source_deductions d WHERE d.source_key=a.source_key OR d.source_key IN (
+          SELECT r.source_key FROM expiry_return_allocations r WHERE r.sale_allocation_id=a.id
+        )) AS deductions
+      FROM expiry_sale_allocations a WHERE a.markdown_id=$1`,
+      [offer.id],
+    );
+    expect(result.rows).toHaveLength(1);
+    expect(Number(result.rows[0]?.loss)).toBeGreaterThan(0);
+    expect(result.rows[0]?.shares).toBe(0);
+    expect(Number(result.rows[0]?.deductions)).toBe(0);
   });
 });

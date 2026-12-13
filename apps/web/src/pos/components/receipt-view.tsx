@@ -218,9 +218,7 @@ function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
                   <span className="min-w-0 font-sans font-medium">
                     {lineNo(index, line)} {line.name}
                     {line.expiryBarcode ? (
-                      <span className="block text-xs">
-                        {t('expiry.commerce.variant')} · {line.expiryBarcode}
-                      </span>
+                      <span className="block text-xs">{t('expiry.commerce.variant')}</span>
                     ) : null}
                     <span className="block font-mono font-normal text-muted-foreground">
                       {t('posKiosk.receipt.lineQty', {
@@ -265,9 +263,7 @@ function BlockView({ block, info }: { block: ReceiptBlock; info: Facts }) {
                 <span className="min-w-0 font-sans font-medium break-words">
                   {line.name}
                   {line.expiryBarcode ? (
-                    <span className="block text-xs">
-                      {t('expiry.commerce.variant')} · {line.expiryBarcode}
-                    </span>
+                    <span className="block text-xs">{t('expiry.commerce.variant')}</span>
                   ) : null}
                 </span>
                 <span className="text-right whitespace-nowrap">{formatMnt(line.unitPrice)}</span>

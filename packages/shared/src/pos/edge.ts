@@ -934,6 +934,15 @@ export interface EdgeQuotedVoucher extends EdgeVoucher {
 }
 
 export interface EdgeQuotedLine {
+  /** Display of physical quantities split between expiry markdowns and ordinary pricing. */
+  expiryParts?: {
+    clearance: boolean;
+    qty: string;
+    uomName: string;
+    unitPrice: string | null;
+    total: string | null;
+    bonus: EdgeLineBonus | null;
+  }[];
   expiryBarcode?: string | null;
   productId: number;
   productUnitId: number;
@@ -974,6 +983,8 @@ export interface EdgeLineBonus {
 }
 
 export interface EdgeQuoteResponse {
+  /** Pin payment to the allocation quoted by this edge. */
+  quoteKey?: string;
   lines: EdgeQuotedLine[];
   subtotal: string;
   discountTotal: string;
@@ -1132,6 +1143,7 @@ export interface EdgeCardAttempt {
 }
 
 export interface EdgeSaleRequest {
+  quoteKey?: string;
   /** A uuid the kiosk draws once per sale: a repeated request returns the same receipt. */
   clientId: string;
   lines: EdgeCartLine[];
