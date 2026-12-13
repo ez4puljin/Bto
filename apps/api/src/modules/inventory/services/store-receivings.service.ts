@@ -111,6 +111,10 @@ export interface StoreReceivingLine {
   enteredByName: string | null;
   /** How many times the floor organizer corrected it. */
   correctionCount: number;
+  /** When it was first entered. */
+  enteredAt: Date;
+  /** The quantity before the organizer's first change of it (owner 2026-12-13); null: never. */
+  qtyBefore: Decimal | null;
 }
 
 export interface StoreReceivingSummary {
@@ -971,6 +975,26 @@ export class StoreReceivingsService implements OnModuleInit {
       [...new Set(lines.flatMap((line) => (line.enteredBy === null ? [] : [line.enteredBy])))],
       executor,
     );
+    // The seller's own quantity, before the organizer first changed it («10 → 12»).
+    const qtyBefore = new Map<number, Decimal>();
+    for (const fix of await executor
+      .select({
+        lineId: storeReceivingLineCorrections.lineId,
+        beforeQty: storeReceivingLineCorrections.beforeQty,
+        afterQty: storeReceivingLineCorrections.afterQty,
+      })
+      .from(storeReceivingLineCorrections)
+      .where(
+        and(
+          eq(storeReceivingLineCorrections.receivingId, row.id),
+          eq(storeReceivingLineCorrections.kind, 'CHANGE'),
+        ),
+      )
+      .orderBy(storeReceivingLineCorrections.id)) {
+      if (fix.afterQty !== null && !fix.beforeQty.eq(fix.afterQty) && !qtyBefore.has(fix.lineId)) {
+        qtyBefore.set(fix.lineId, fix.beforeQty);
+      }
+    }
     const showPrices = ctx === null || maySeePrices(ctx);
     const last = showPrices
       ? new Map(
@@ -1013,6 +1037,8 @@ export class StoreReceivingsService implements OnModuleInit {
         enteredById: line.enteredBy,
         enteredByName: line.enteredBy === null ? null : (enteredNames.get(line.enteredBy) ?? null),
         correctionCount: line.correctionCount,
+        enteredAt: line.createdAt,
+        qtyBefore: qtyBefore.get(line.id) ?? null,
       };
     });
   }

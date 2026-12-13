@@ -4116,6 +4116,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store-receiving-batches/{id}/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Each person's work inside the day and the organizer's corrections of it. */
+        get: operations["StoreReceivingBatches_dayWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/store-receiving-batches/{id}/suppliers": {
         parameters: {
             query?: never;
@@ -21382,6 +21399,10 @@ export interface components {
             enteredByName: string | null;
             /** @description Times the floor organizer corrected it */
             correctionCount: number;
+            /** Format: date-time */
+            enteredAt: string;
+            /** @description The quantity before the organizer first changed it */
+            qtyBefore: string | null;
         };
         StoreReceivingDetail: {
             id: number;
@@ -21480,6 +21501,8 @@ export interface components {
             linesCorrected: number;
             corrections: number;
             suppliersMatched: number;
+            /** @description Matched lines whose quantity the organizer changed */
+            qtyErrors: number;
         };
         StoreReceivingStatsDay: {
             /** Format: date */
@@ -21542,6 +21565,50 @@ export interface components {
             suppliers: components["schemas"]["StoreReceivingBatchSupplier"][];
             /** @description The OPEN suppliers' lines */
             lines: components["schemas"]["StoreReceivingBatchLine"][];
+        };
+        StoreReceivingDayStaff: {
+            userId: number;
+            name: string;
+            /** @description Lines of the day that are this person’s */
+            lines: number;
+            qtyBase: string;
+            amount: string;
+            /** @description Of them in matched suppliers */
+            linesMatched: number;
+            /** @description Lines whose quantity the organizer changed */
+            qtyErrors: number;
+            /** @description Of them in matched suppliers */
+            qtyErrorsMatched: number;
+            /** @description Lines the organizer removed */
+            removed: number;
+            /** @description Lines whose price the organizer changed */
+            priceFixes: number;
+            suppliers: number;
+            /** Format: date-time */
+            firstAt: string | null;
+            /** Format: date-time */
+            lastAt: string | null;
+        };
+        StoreReceivingDayCorrection: {
+            id: number;
+            /** @description Whose line it was */
+            userId: number;
+            /** @enum {string} */
+            kind: "CHANGE" | "DELETE";
+            productSku: string;
+            productName: string;
+            supplierName: string;
+            beforeQty: string;
+            afterQty: string | null;
+            beforeUnitPrice: string;
+            afterUnitPrice: string | null;
+            correctedByName: string | null;
+            /** Format: date-time */
+            at: string;
+        };
+        StoreReceivingDayWork: {
+            staff: components["schemas"]["StoreReceivingDayStaff"][];
+            corrections: components["schemas"]["StoreReceivingDayCorrection"][];
         };
         CreateStoreReceivingBatchDto: {
             /** @description The STORE warehouse */
@@ -47791,6 +47858,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreReceivingBatchDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StoreReceivingBatches_dayWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreReceivingDayWork"];
                 };
             };
             /** @description RFC 9457 problem details */

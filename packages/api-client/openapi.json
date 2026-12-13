@@ -15843,6 +15843,52 @@
         ]
       }
     },
+    "/api/v1/store-receiving-batches/{id}/work": {
+      "get": {
+        "operationId": "StoreReceivingBatches_dayWork",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReceivingDayWork"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Each person's work inside the day and the organizer's corrections of it.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/store-receiving-batches/{id}/suppliers": {
       "post": {
         "operationId": "StoreReceivingBatches_openSupplier",
@@ -81096,6 +81142,15 @@
           "correctionCount": {
             "type": "number",
             "description": "Times the floor organizer corrected it"
+          },
+          "enteredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "qtyBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "The quantity before the organizer first changed it"
           }
         },
         "required": [
@@ -81114,7 +81169,9 @@
           "priceChanged",
           "enteredById",
           "enteredByName",
-          "correctionCount"
+          "correctionCount",
+          "enteredAt",
+          "qtyBefore"
         ]
       },
       "StoreReceivingDetail": {
@@ -81453,6 +81510,10 @@
           },
           "suppliersMatched": {
             "type": "number"
+          },
+          "qtyErrors": {
+            "type": "number",
+            "description": "Matched lines whose quantity the organizer changed"
           }
         },
         "required": [
@@ -81463,7 +81524,8 @@
           "amountMatched",
           "linesCorrected",
           "corrections",
-          "suppliersMatched"
+          "suppliersMatched",
+          "qtyErrors"
         ]
       },
       "StoreReceivingStatsDay": {
@@ -81713,6 +81775,160 @@
           "totalAmount",
           "suppliers",
           "lines"
+        ]
+      },
+      "StoreReceivingDayStaff": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "number",
+            "description": "Lines of the day that are this person’s"
+          },
+          "qtyBase": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "linesMatched": {
+            "type": "number",
+            "description": "Of them in matched suppliers"
+          },
+          "qtyErrors": {
+            "type": "number",
+            "description": "Lines whose quantity the organizer changed"
+          },
+          "qtyErrorsMatched": {
+            "type": "number",
+            "description": "Of them in matched suppliers"
+          },
+          "removed": {
+            "type": "number",
+            "description": "Lines the organizer removed"
+          },
+          "priceFixes": {
+            "type": "number",
+            "description": "Lines whose price the organizer changed"
+          },
+          "suppliers": {
+            "type": "number"
+          },
+          "firstAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "lastAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "lines",
+          "qtyBase",
+          "amount",
+          "linesMatched",
+          "qtyErrors",
+          "qtyErrorsMatched",
+          "removed",
+          "priceFixes",
+          "suppliers",
+          "firstAt",
+          "lastAt"
+        ]
+      },
+      "StoreReceivingDayCorrection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "userId": {
+            "type": "number",
+            "description": "Whose line it was"
+          },
+          "kind": {
+            "enum": [
+              "CHANGE",
+              "DELETE"
+            ],
+            "type": "string"
+          },
+          "productSku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "beforeQty": {
+            "type": "string"
+          },
+          "afterQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "beforeUnitPrice": {
+            "type": "string"
+          },
+          "afterUnitPrice": {
+            "type": "string",
+            "nullable": true
+          },
+          "correctedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "kind",
+          "productSku",
+          "productName",
+          "supplierName",
+          "beforeQty",
+          "afterQty",
+          "beforeUnitPrice",
+          "afterUnitPrice",
+          "correctedByName",
+          "at"
+        ]
+      },
+      "StoreReceivingDayWork": {
+        "type": "object",
+        "properties": {
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingDayStaff"
+            }
+          },
+          "corrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreReceivingDayCorrection"
+            }
+          }
+        },
+        "required": [
+          "staff",
+          "corrections"
         ]
       },
       "CreateStoreReceivingBatchDto": {

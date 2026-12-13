@@ -150,6 +150,8 @@ export type StoreReceivingBatchDetail = components['schemas']['StoreReceivingBat
 export type StoreReceivingBatchSupplier = components['schemas']['StoreReceivingBatchSupplier'];
 export type StoreReceivingBatchStatus = StoreReceivingBatchSummary['status'];
 export type StoreReceivingStats = components['schemas']['StoreReceivingStats'];
+export type StoreReceivingDayWork = components['schemas']['StoreReceivingDayWork'];
+export type StoreReceivingDayStaff = components['schemas']['StoreReceivingDayStaff'];
 
 export function useStoreReceivingBatches(filter: { status?: StoreReceivingBatchStatus }) {
   const api = useApiClient();
@@ -182,6 +184,24 @@ export function useStoreReceivingBatch(id: number | null) {
       ),
     // Several sellers enter at once: the organizer's view follows them.
     refetchInterval: 15_000,
+  });
+}
+
+/** Each person's work inside a day and the organizer's corrections (owner 2026-12-13). */
+export function useStoreReceivingDayWork(id: number | null, enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEY, 'batch-work', id],
+    enabled: enabled && id !== null,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/store-receiving-batches/{id}/work', {
+          params: { path: { id: id ?? 0 } },
+          signal,
+        }),
+      ),
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -24,6 +24,7 @@ import { hrefWithParam, useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { BatchStatusBadge } from './receiving-days';
+import { DayStaffSection } from './receiving-staff';
 import { ReceivingPanel } from './receivings-page';
 import {
   type StoreReceivingBatchSupplier,
@@ -198,6 +199,9 @@ export function ReceivingDayPage() {
           />
         ) : null}
       </ListCard>
+      {day && (mayApprove || (context.data?.maySeePrices ?? false)) ? (
+        <DayStaffSection batchId={day.id} />
+      ) : null}
       <ReceivingPanel
         receivingId={openId > 0 ? openId : null}
         mayApprove={mayApprove}

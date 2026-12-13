@@ -288,6 +288,8 @@ function toDetailDto(detail: StoreReceivingDetail): StoreReceivingDetailDto {
       enteredById: line.enteredById,
       enteredByName: line.enteredByName,
       correctionCount: line.correctionCount,
+      enteredAt: line.enteredAt.toISOString(),
+      qtyBefore: line.qtyBefore?.toFixed() ?? null,
     })),
   };
 }

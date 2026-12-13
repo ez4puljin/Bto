@@ -47,7 +47,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import type { ColumnSpec } from '@/lib/column-layout';
-import { formatUbDateTime } from '@/lib/dayjs';
+import { formatUbDateTime, formatUbTime } from '@/lib/dayjs';
 import { formatCount, formatQty, formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { hrefWithParam, useSetParam } from '@/lib/search-params';
@@ -522,9 +522,21 @@ function ReceivingBody(props: {
                   {showEntered ? (
                     <TableCell className="whitespace-nowrap">
                       {line.enteredByName ?? ''}
+                      {line.enteredByName ? (
+                        <span className="ml-1 font-mono text-xs text-muted-foreground">
+                          {formatUbTime(line.enteredAt)}
+                        </span>
+                      ) : null}
                       {line.correctionCount > 0 ? (
                         <Badge variant="warning" className="ml-2">
-                          {t('pos.receivingDays.correctedCount', { count: line.correctionCount })}
+                          {line.qtyBefore !== null
+                            ? t('pos.receivingDays.staff.qtyChange', {
+                                before: formatQty(line.qtyBefore),
+                                after: formatQty(line.enteredQty),
+                              })
+                            : t('pos.receivingDays.correctedCount', {
+                                count: line.correctionCount,
+                              })}
                         </Badge>
                       ) : null}
                     </TableCell>

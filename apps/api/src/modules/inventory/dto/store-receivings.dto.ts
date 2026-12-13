@@ -162,6 +162,13 @@ export class StoreReceivingLineDto {
   @ApiProperty({ type: Number, nullable: true }) enteredById: number | null;
   @ApiProperty({ type: String, nullable: true }) enteredByName: string | null;
   @ApiProperty({ description: 'Times the floor organizer corrected it' }) correctionCount: number;
+  @ApiProperty({ type: String, format: 'date-time' }) enteredAt: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The quantity before the organizer first changed it',
+  })
+  qtyBefore: string | null;
 }
 
 @ApiSchema({ name: 'StoreReceivingSummary' })
@@ -332,6 +339,8 @@ export class StoreReceivingStaffStatDto {
   @ApiProperty() linesCorrected: number;
   @ApiProperty() corrections: number;
   @ApiProperty() suppliersMatched: number;
+  @ApiProperty({ description: 'Matched lines whose quantity the organizer changed' })
+  qtyErrors: number;
 }
 
 @ApiSchema({ name: 'StoreReceivingStatsDay' })
@@ -340,6 +349,46 @@ export class StoreReceivingStatsDayDto {
   @ApiProperty() linesMatched: number;
   @ApiProperty() corrections: number;
   @ApiProperty() amountMatched: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingDayStaff' })
+export class StoreReceivingDayStaffDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() name: string;
+  @ApiProperty({ description: 'Lines of the day that are this person’s' }) lines: number;
+  @ApiProperty() qtyBase: string;
+  @ApiProperty() amount: string;
+  @ApiProperty({ description: 'Of them in matched suppliers' }) linesMatched: number;
+  @ApiProperty({ description: 'Lines whose quantity the organizer changed' }) qtyErrors: number;
+  @ApiProperty({ description: 'Of them in matched suppliers' }) qtyErrorsMatched: number;
+  @ApiProperty({ description: 'Lines the organizer removed' }) removed: number;
+  @ApiProperty({ description: 'Lines whose price the organizer changed' }) priceFixes: number;
+  @ApiProperty() suppliers: number;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) firstAt: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastAt: string | null;
+}
+
+@ApiSchema({ name: 'StoreReceivingDayCorrection' })
+export class StoreReceivingDayCorrectionDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ description: 'Whose line it was' }) userId: number;
+  @ApiProperty({ enum: ['CHANGE', 'DELETE'] }) kind: 'CHANGE' | 'DELETE';
+  @ApiProperty() productSku: string;
+  @ApiProperty() productName: string;
+  @ApiProperty() supplierName: string;
+  @ApiProperty() beforeQty: string;
+  @ApiProperty({ type: String, nullable: true }) afterQty: string | null;
+  @ApiProperty() beforeUnitPrice: string;
+  @ApiProperty({ type: String, nullable: true }) afterUnitPrice: string | null;
+  @ApiProperty({ type: String, nullable: true }) correctedByName: string | null;
+  @ApiProperty({ type: String, format: 'date-time' }) at: string;
+}
+
+@ApiSchema({ name: 'StoreReceivingDayWork' })
+export class StoreReceivingDayWorkDto {
+  @ApiProperty({ type: [StoreReceivingDayStaffDto] }) staff: StoreReceivingDayStaffDto[];
+  @ApiProperty({ type: [StoreReceivingDayCorrectionDto] })
+  corrections: StoreReceivingDayCorrectionDto[];
 }
 
 @ApiSchema({ name: 'StoreReceivingStats' })

@@ -15,7 +15,7 @@ import {
   ScopeService,
   UserNamesService,
 } from '../../identity';
-import { UnitConversionService } from '../../catalog';
+import { CatalogService, UnitConversionService } from '../../catalog';
 import { ProductSuppliersService, SuppliersService } from '../../partners';
 import {
   goodsReceipts,
@@ -126,6 +126,48 @@ export interface StoreReceivingStaffStat {
   linesCorrected: number;
   corrections: number;
   suppliersMatched: number;
+  /** Matched lines whose quantity the organizer changed: the seller's errors (owner 2026-12-13). */
+  qtyErrors: number;
+}
+
+/** One person's work inside a day (owner 2026-12-13), matched or not yet. */
+export interface StoreReceivingDayStaff {
+  userId: number;
+  name: string;
+  lines: number;
+  qtyBase: Decimal;
+  amount: Decimal;
+  linesMatched: number;
+  /** Lines whose quantity the organizer changed after this person set it: their errors. */
+  qtyErrors: number;
+  qtyErrorsMatched: number;
+  /** Lines of theirs the organizer removed. */
+  removed: number;
+  /** Lines whose price the organizer changed. */
+  priceFixes: number;
+  suppliers: number;
+  firstAt: Date | null;
+  lastAt: Date | null;
+}
+
+export interface StoreReceivingDayCorrection {
+  id: number;
+  userId: number;
+  kind: 'CHANGE' | 'DELETE';
+  productSku: string;
+  productName: string;
+  supplierName: string;
+  beforeQty: Decimal;
+  afterQty: Decimal | null;
+  beforeUnitPrice: Decimal;
+  afterUnitPrice: Decimal | null;
+  correctedByName: string | null;
+  at: Date;
+}
+
+export interface StoreReceivingDayWork {
+  staff: StoreReceivingDayStaff[];
+  corrections: StoreReceivingDayCorrection[];
 }
 
 export interface StoreReceivingStats {
@@ -151,6 +193,7 @@ export class StoreReceivingBatchesService {
     private readonly suppliers: SuppliersService,
     private readonly userNames: UserNamesService,
     private readonly units: UnitConversionService,
+    private readonly catalog: CatalogService,
     private readonly productSuppliers: ProductSuppliersService,
     private readonly receivings: StoreReceivingsService,
   ) {}
@@ -514,11 +557,162 @@ export class StoreReceivingBatchesService {
   }
 
   /**
-   * A month's work per person (ADR-0307) from the kept daily numbers: lines matched, their base
-   * quantity and amount, lines the organizer corrected, and suppliers matched.
+   * Each person's work inside one day (owner 2026-12-13), for the organizer: the lines that are
+   * theirs (whoever set the quantity last), matched or not, and the organizer's corrections of
+   * them. An error is a line whose quantity the organizer changed; a removed line and a changed
+   * price are counted apart. The corrections themselves are listed, newest first.
    */
-  async stats(ctx: AuthContext, month: string): Promise<StoreReceivingStats> {
-    if (!MONTH.test(month)) throw invalid('month', 'month', 'a month as YYYY-MM');
+  async dayWork(ctx: AuthContext, id: number): Promise<StoreReceivingDayWork> {
+    this.assertMayReadWork(ctx);
+    const batch = await this.row(this.db, id);
+    this.assertVisible(ctx, batch);
+    const inDay = and(
+      eq(storeReceivings.batchId, id),
+      sql`${storeReceivings.status} <> 'CANCELLED'`,
+    );
+    const lines = await this.db
+      .select({
+        userId: storeReceivingLines.enteredBy,
+        lines: sql<number>`count(*)::int`,
+        qtyBase: sql<string>`coalesce(sum(${storeReceivingLines.qtyBase}), 0)::text`,
+        amount: sql<string>`coalesce(sum(${storeReceivingLines.amount}), 0)::text`,
+        linesMatched: sql<number>`count(*) FILTER (WHERE ${storeReceivings.status} = 'APPROVED')::int`,
+        suppliers: sql<number>`count(DISTINCT ${storeReceivings.id})::int`,
+        firstAt: sql<Date | null>`min(${storeReceivingLines.createdAt})`,
+        lastAt: sql<Date | null>`max(${storeReceivingLines.createdAt})`,
+      })
+      .from(storeReceivingLines)
+      .innerJoin(storeReceivings, eq(storeReceivings.id, storeReceivingLines.receivingId))
+      .where(inDay)
+      .groupBy(storeReceivingLines.enteredBy);
+    const fixes = await this.db
+      .select({
+        id: storeReceivingLineCorrections.id,
+        userId: storeReceivingLineCorrections.enteredBy,
+        correctedBy: storeReceivingLineCorrections.correctedBy,
+        kind: storeReceivingLineCorrections.kind,
+        lineId: storeReceivingLineCorrections.lineId,
+        productId: storeReceivingLineCorrections.productId,
+        beforeQty: storeReceivingLineCorrections.beforeQty,
+        afterQty: storeReceivingLineCorrections.afterQty,
+        beforeUnitPrice: storeReceivingLineCorrections.beforeUnitPrice,
+        afterUnitPrice: storeReceivingLineCorrections.afterUnitPrice,
+        at: storeReceivingLineCorrections.createdAt,
+        supplierId: storeReceivings.supplierId,
+        matched: sql<boolean>`${storeReceivings.status} = 'APPROVED'`,
+      })
+      .from(storeReceivingLineCorrections)
+      .innerJoin(storeReceivings, eq(storeReceivings.id, storeReceivingLineCorrections.receivingId))
+      .where(inDay)
+      .orderBy(desc(storeReceivingLineCorrections.id));
+
+    interface Tally {
+      qtyErrors: Set<number>;
+      qtyErrorsMatched: Set<number>;
+      priceFixes: Set<number>;
+      removed: number;
+    }
+    const tallies = new Map<number, Tally>();
+    const tallyOf = (userId: number): Tally => {
+      let tally = tallies.get(userId);
+      if (!tally) {
+        tally = {
+          qtyErrors: new Set(),
+          qtyErrorsMatched: new Set(),
+          priceFixes: new Set(),
+          removed: 0,
+        };
+        tallies.set(userId, tally);
+      }
+      return tally;
+    };
+    for (const fix of fixes) {
+      if (fix.userId === null) continue;
+      const tally = tallyOf(fix.userId);
+      if (fix.kind === 'DELETE') {
+        tally.removed += 1;
+        continue;
+      }
+      if (fix.afterQty !== null && !fix.beforeQty.eq(fix.afterQty)) {
+        tally.qtyErrors.add(fix.lineId);
+        if (fix.matched) tally.qtyErrorsMatched.add(fix.lineId);
+      }
+      if (fix.afterUnitPrice !== null && !fix.beforeUnitPrice.eq(fix.afterUnitPrice)) {
+        tally.priceFixes.add(fix.lineId);
+      }
+    }
+
+    const userIds = new Set<number>();
+    for (const row of lines) if (row.userId !== null) userIds.add(row.userId);
+    for (const fix of fixes) {
+      if (fix.userId !== null) userIds.add(fix.userId);
+      if (fix.correctedBy !== null) userIds.add(fix.correctedBy);
+    }
+    const names = await this.userNames.namesOf([...userIds]);
+    const products = new Map(
+      (await this.catalog.getMany([...new Set(fixes.map((fix) => fix.productId))])).map(
+        (product) => [product.id, product],
+      ),
+    );
+    const supplierNames = new Map(
+      (
+        await this.suppliers.getMany([
+          ...new Set(fixes.flatMap((fix) => (fix.supplierId === null ? [] : [fix.supplierId]))),
+        ])
+      ).map((supplier) => [supplier.id, supplier.name]),
+    );
+    const byUser = new Map(
+      lines.flatMap((row) => (row.userId === null ? [] : [[row.userId, row]])),
+    );
+    const staff: StoreReceivingDayStaff[] = [...new Set([...byUser.keys(), ...tallies.keys()])]
+      .map((userId) => {
+        const row = byUser.get(userId);
+        const tally = tallies.get(userId);
+        return {
+          userId,
+          name: names.get(userId) ?? '',
+          lines: row?.lines ?? 0,
+          qtyBase: new Decimal(row?.qtyBase ?? 0),
+          amount: new Decimal(row?.amount ?? 0),
+          linesMatched: row?.linesMatched ?? 0,
+          qtyErrors: tally?.qtyErrors.size ?? 0,
+          qtyErrorsMatched: tally?.qtyErrorsMatched.size ?? 0,
+          removed: tally?.removed ?? 0,
+          priceFixes: tally?.priceFixes.size ?? 0,
+          suppliers: row?.suppliers ?? 0,
+          firstAt: row?.firstAt ? new Date(row.firstAt) : null,
+          lastAt: row?.lastAt ? new Date(row.lastAt) : null,
+        };
+      })
+      .sort((a, b) => b.lines - a.lines || a.name.localeCompare(b.name));
+    return {
+      staff,
+      corrections: fixes.flatMap((fix) =>
+        fix.userId === null
+          ? []
+          : [
+              {
+                id: fix.id,
+                userId: fix.userId,
+                kind: fix.kind,
+                productSku: products.get(fix.productId)?.sku ?? '',
+                productName: products.get(fix.productId)?.name ?? '',
+                supplierName:
+                  fix.supplierId === null ? '' : (supplierNames.get(fix.supplierId) ?? ''),
+                beforeQty: fix.beforeQty,
+                afterQty: fix.afterQty,
+                beforeUnitPrice: fix.beforeUnitPrice,
+                afterUnitPrice: fix.afterUnitPrice,
+                correctedByName:
+                  fix.correctedBy === null ? null : (names.get(fix.correctedBy) ?? null),
+                at: fix.at,
+              },
+            ],
+      ),
+    };
+  }
+
+  private assertMayReadWork(ctx: AuthContext): void {
     if (
       !ctx.permissions.has(APPROVE) &&
       !ctx.permissions.has(PRICE_ALERTS) &&
@@ -528,6 +722,17 @@ export class StoreReceivingBatchesService {
         permission: APPROVE,
       });
     }
+  }
+
+  /**
+   * A month's work per person (ADR-0307) from the kept daily numbers: lines matched, their base
+   * quantity and amount, lines the organizer corrected, and suppliers matched; and, read from the
+   * corrections themselves, the matched lines whose quantity the organizer changed (the seller's
+   * errors, owner 2026-12-13), by the Ulaanbaatar day of the match.
+   */
+  async stats(ctx: AuthContext, month: string): Promise<StoreReceivingStats> {
+    if (!MONTH.test(month)) throw invalid('month', 'month', 'a month as YYYY-MM');
+    this.assertMayReadWork(ctx);
     const from = `${month}-01`;
     const to = lastDayOf(month);
     const range = and(
@@ -558,11 +763,36 @@ export class StoreReceivingBatchesService {
       .where(range)
       .groupBy(storeReceivingStaffDaily.workDate)
       .orderBy(storeReceivingStaffDaily.workDate);
+    const matchDay = sql`(${storeReceivings.approvedAt} AT TIME ZONE 'Asia/Ulaanbaatar')::date`;
+    const errors = new Map(
+      (
+        await this.db
+          .select({
+            userId: storeReceivingLineCorrections.enteredBy,
+            lines: sql<number>`count(DISTINCT ${storeReceivingLineCorrections.lineId})::int`,
+          })
+          .from(storeReceivingLineCorrections)
+          .innerJoin(
+            storeReceivings,
+            eq(storeReceivings.id, storeReceivingLineCorrections.receivingId),
+          )
+          .where(
+            and(
+              eq(storeReceivings.status, 'APPROVED'),
+              eq(storeReceivingLineCorrections.kind, 'CHANGE'),
+              sql`${storeReceivingLineCorrections.afterQty} <> ${storeReceivingLineCorrections.beforeQty}`,
+              sql`${matchDay} >= ${from}::date AND ${matchDay} <= ${to}::date`,
+            ),
+          )
+          .groupBy(storeReceivingLineCorrections.enteredBy)
+      ).flatMap((row) => (row.userId === null ? [] : [[row.userId, row.lines] as const])),
+    );
     const names = await this.userNames.namesOf(people.map((row) => row.userId));
     return {
       month,
       staff: people
         .map((row) => ({
+          qtyErrors: errors.get(row.userId) ?? 0,
           userId: row.userId,
           name: names.get(row.userId) ?? '',
           linesMatched: row.linesMatched,

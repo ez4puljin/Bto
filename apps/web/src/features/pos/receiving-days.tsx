@@ -50,6 +50,8 @@ import {
   useStoreReceivingContext,
   useStoreReceivingStats,
 } from './receivings-api';
+import { LeaderBadges } from './receiving-staff';
+import { cleanPercent, leaders } from './receiving-work';
 
 const isBatchStatus = (value: string | null): value is StoreReceivingBatchStatus =>
   STORE_RECEIVING_BATCH_STATUSES.some((entry) => entry === value);
@@ -308,6 +310,12 @@ export function ReceivingWorkTab() {
   const corrected = [...sellers]
     .filter((row) => row.corrections > 0)
     .sort((a, b) => b.corrections - a.corrections);
+  const { most, cleanest } = leaders(
+    sellers,
+    (row) => row.linesMatched,
+    (row) => row.linesMatched,
+    (row) => row.qtyErrors,
+  );
   return (
     <div className="flex flex-col gap-4">
       <FilterBar>
@@ -324,6 +332,17 @@ export function ReceivingWorkTab() {
       {stats.data && staff.length === 0 ? (
         <EmptyState icon={PackageCheck} title={t('pos.receivingDays.work.empty')} />
       ) : null}
+      <LeaderBadges
+        most={most ? { name: most.name, count: most.linesMatched } : null}
+        cleanest={
+          cleanest
+            ? {
+                name: cleanest.name,
+                percent: cleanPercent(cleanest.linesMatched, cleanest.qtyErrors) ?? '',
+              }
+            : null
+        }
+      />
       {sellers.length > 0 ? (
         <div className="grid gap-4 @container [grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr))]">
           <PeopleChart
@@ -354,6 +373,10 @@ export function ReceivingWorkTab() {
                   {t('pos.receivingDays.work.amountMatched')}
                 </TableHead>
                 <TableHead className="text-right">
+                  {t('pos.receivingDays.work.qtyErrors')}
+                </TableHead>
+                <TableHead className="text-right">{t('pos.receivingDays.work.clean')}</TableHead>
+                <TableHead className="text-right">
                   {t('pos.receivingDays.work.linesCorrected')}
                 </TableHead>
                 <TableHead className="text-right">
@@ -376,6 +399,16 @@ export function ReceivingWorkTab() {
                   </TableCell>
                   <TableCell className="text-right font-mono">
                     {formatTugrik(row.amountMatched)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono">
+                    {formatCount(row.qtyErrors)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono">
+                    {cleanPercent(row.linesMatched, row.qtyErrors) === null
+                      ? ''
+                      : t('pos.receivingDays.staff.percent', {
+                          value: cleanPercent(row.linesMatched, row.qtyErrors),
+                        })}
                   </TableCell>
                   <TableCell className="text-right font-mono">
                     {formatCount(row.linesCorrected)}

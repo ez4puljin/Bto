@@ -20,6 +20,7 @@ import {
   StoreReceivingBatchPageDto,
   StoreReceivingBatchScanDto,
   type StoreReceivingBatchSummaryDto,
+  StoreReceivingDayWorkDto,
   StoreReceivingStatsDto,
   StoreReceivingStatsQueryDto,
 } from '../dto/store-receivings.dto';
@@ -94,6 +95,35 @@ export class StoreReceivingBatchesController {
   ): Promise<StoreReceivingBatchDetailDto> {
     assertAny(ctx, READERS);
     return toDetailDto(await this.batches.get(ctx, id));
+  }
+
+  /** Each person's work inside the day and the organizer's corrections of it. */
+  @Get(':id/work')
+  @Authenticated()
+  @ApiOkResponse({ type: StoreReceivingDayWorkDto })
+  async dayWork(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<StoreReceivingDayWorkDto> {
+    assertAny(ctx, [APPROVE, PRICE_ALERTS, COSTS]);
+    const work = await this.batches.dayWork(ctx, id);
+    return {
+      staff: work.staff.map((row) => ({
+        ...row,
+        qtyBase: row.qtyBase.toFixed(),
+        amount: row.amount.toFixed(2),
+        firstAt: row.firstAt?.toISOString() ?? null,
+        lastAt: row.lastAt?.toISOString() ?? null,
+      })),
+      corrections: work.corrections.map((row) => ({
+        ...row,
+        beforeQty: row.beforeQty.toFixed(),
+        afterQty: row.afterQty?.toFixed() ?? null,
+        beforeUnitPrice: row.beforeUnitPrice.toFixed(2),
+        afterUnitPrice: row.afterUnitPrice?.toFixed(2) ?? null,
+        at: row.at.toISOString(),
+      })),
+    };
   }
 
   @Post()

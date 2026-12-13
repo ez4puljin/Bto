@@ -347,11 +347,16 @@ describe('store receiving batches', () => {
         .query({ month })
         .set(bearer(organizer))
         .expect(200)
-    ).body as { staff: { userId: number; linesMatched: number; corrections: number }[] };
+    ).body as {
+      staff: { userId: number; linesMatched: number; corrections: number; qtyErrors: number }[];
+    };
+    // B's water was changed from 10 to 12 before the match: one error of B's two matched lines.
     expect(stats.staff.find((row) => row.userId === sellerBId)).toMatchObject({
       linesMatched: 2,
       corrections: 1,
+      qtyErrors: 1,
     });
+    expect(stats.staff.find((row) => row.userId === sellerAId)).toMatchObject({ qtyErrors: 0 });
     await http()
       .get('/api/v1/store-receiving-batches/stats')
       .query({ month })
@@ -633,6 +638,53 @@ describe('store receiving batches', () => {
       [juiceLine?.lineId],
     );
     expect(fixes).toEqual([{ entered_by: String(sellerBId), corrected_by: String(organizerId) }]);
+
+    // The day's work per person: the juice is B's line and B's one error (6 → 7); the organizer's
+    // own line is no one's error; the line shows the seller's quantity before the change.
+    const work = (
+      await http()
+        .get(`/api/v1/store-receiving-batches/${dayId}/work`)
+        .set(bearer(organizer))
+        .expect(200)
+    ).body as {
+      staff: {
+        userId: number;
+        lines: number;
+        linesMatched: number;
+        qtyErrors: number;
+        qtyErrorsMatched: number;
+        removed: number;
+        priceFixes: number;
+      }[];
+      corrections: { userId: number; kind: string; beforeQty: string; afterQty: string | null }[];
+    };
+    expect(work.staff.find((row) => row.userId === sellerBId)).toMatchObject({
+      lines: 1,
+      linesMatched: 0,
+      qtyErrors: 1,
+      qtyErrorsMatched: 0,
+      removed: 0,
+      priceFixes: 0,
+    });
+    expect(work.staff.find((row) => row.userId === organizerId)).toMatchObject({
+      lines: 1,
+      qtyErrors: 0,
+    });
+    expect(work.staff.find((row) => row.userId === sellerAId)).toBeUndefined();
+    expect(work.corrections).toEqual([
+      expect.objectContaining({ userId: sellerBId, kind: 'CHANGE', beforeQty: '6', afterQty: '7' }),
+    ]);
+    const shown = (
+      await http().get(`/api/v1/store-receivings/${ruledId}`).set(bearer(organizer)).expect(200)
+    ).body as { lines: { productId: number; qtyBefore: string | null; enteredAt: string }[] };
+    expect(shown.lines.find((line) => line.productId === juice.id)).toMatchObject({
+      qtyBefore: '6',
+    });
+    // A seller does not read the work.
+    await http()
+      .get(`/api/v1/store-receiving-batches/${dayId}/work`)
+      .set(bearer(sellerA))
+      .expect(403);
 
     await http()
       .post(`/api/v1/store-receiving-batches/${dayId}/cancel`)
