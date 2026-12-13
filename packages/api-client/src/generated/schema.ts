@@ -8701,6 +8701,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerReturns_list"];
+        put?: never;
+        post: operations["CustomerReturns_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-returns/sale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerReturns_sale"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-returns/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerReturns_sales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-returns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerReturns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-returns/{id}/warehouses/{warehouseId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerReturns_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-returns/{id}/warehouses/{warehouseId}/not-arrived": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerReturns_notArrived"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customer-returns/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerReturns_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments": {
         parameters: {
             query?: never;
@@ -17383,7 +17495,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.returns.manage" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
+        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "inventory.customer_returns.enter" | "inventory.customer_returns.confirm" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.returns.manage" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
         RoleRef: {
             id: number;
             /** @description System roles only */
@@ -26947,6 +27059,244 @@ export interface components {
             /** @description Default the RETURNS bin */
             binId?: number | null;
             lines: components["schemas"]["CreditNoteLineRequest"][];
+        };
+        CustomerReturnPart: {
+            warehouseId: number;
+            warehouseName: string;
+            /** @enum {string} */
+            status: "PENDING" | "CONFIRMED" | "NOT_ARRIVED";
+            /** Format: date-time */
+            closedAt: string | null;
+            closedByName: string | null;
+            creditNoteId: number | null;
+            creditNoteNumber: string | null;
+            lineCount: number;
+            /** @example 24000.00 */
+            amount: string;
+            /** @description The reader may confirm or mark this part not arrived now */
+            mayClose: boolean;
+        };
+        CustomerReturn: {
+            id: number;
+            /** @enum {string} */
+            status: "PENDING" | "PARTIAL" | "CONFIRMED" | "NOT_ARRIVED" | "CANCELLED";
+            invoiceId: number;
+            /** @example Н-20261212-0001 */
+            invoiceNumber: string;
+            orderNumber: string | null;
+            /** @example 2026-12-12 */
+            saleDate: string;
+            customerId: number;
+            customerCode: string;
+            customerName: string;
+            reason: string;
+            /**
+             * @description Of the parts the reader sees: received once closed, recorded before
+             * @example 24000.00
+             */
+            amount: string;
+            lineCount: number;
+            /** @description Lines marked «Нярвын алдаа» */
+            keeperErrorCount: number;
+            /** @description Every warehouse's part for who records; a keeper's own warehouses only */
+            parts: components["schemas"]["CustomerReturnPart"][];
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string | null;
+            /**
+             * Format: date-time
+             * @description When the last part was closed: the receivable fell then
+             */
+            closedAt: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelledByName: string | null;
+        };
+        CustomerReturnPage: {
+            data: components["schemas"]["CustomerReturn"][];
+            nextCursor: string | null;
+        };
+        ReturnableLine: {
+            invoiceLineId: number;
+            lineNo: number;
+            productId: number;
+            productSku: string;
+            productName: string;
+            /** @example хайрцаг */
+            uomName: string;
+            /**
+             * @description Sold, in the line's unit
+             * @example 10
+             */
+            qty: string;
+            /**
+             * @description Taken back by posted returns
+             * @example 2
+             */
+            returned: string;
+            /**
+             * @description On returns waiting for the keeper
+             * @example 1
+             */
+            pending: string;
+            /**
+             * @description What may still be put on a return
+             * @example 7
+             */
+            available: string;
+            /** @example 12000.00 */
+            unitPrice: string;
+            /** @example 120000.00 */
+            total: string;
+            warehouseId: number | null;
+            warehouseName: string | null;
+        };
+        ReturnableSale: {
+            invoiceId: number;
+            /** @example Н-20261212-0001 */
+            number: string;
+            /** @example 20261212_0001 */
+            orderNumber: string | null;
+            customerId: number;
+            customerCode: string;
+            customerName: string;
+            /** @example 2026-12-12 */
+            saleDate: string;
+            /**
+             * @description The last day it may be returned
+             * @example 2027-01-12
+             */
+            deadline: string;
+            /** @example 120000.00 */
+            total: string;
+            /**
+             * @description Why the sale cannot be returned here; null when it can
+             * @enum {string|null}
+             */
+            block: "WINDOW" | "EBARIMT" | "VOID" | null;
+            lines: components["schemas"]["ReturnableLine"][];
+        };
+        ReturnableSaleSummary: {
+            invoiceId: number;
+            /** @example Н-20261212-0001 */
+            number: string;
+            /** @example 20261212_0001 */
+            orderNumber: string | null;
+            customerId: number;
+            customerCode: string;
+            customerName: string;
+            /** @example 2026-12-12 */
+            saleDate: string;
+            /**
+             * @description The last day it may be returned
+             * @example 2027-01-12
+             */
+            deadline: string;
+            /** @example 120000.00 */
+            total: string;
+            /**
+             * @description Why the sale cannot be returned here; null when it can
+             * @enum {string|null}
+             */
+            block: "WINDOW" | "EBARIMT" | "VOID" | null;
+        };
+        ReturnableSaleList: {
+            data: components["schemas"]["ReturnableSaleSummary"][];
+        };
+        CustomerReturnLine: {
+            id: number;
+            lineNo: number;
+            invoiceLineId: number;
+            warehouseId: number;
+            productId: number;
+            productSku: string;
+            productName: string;
+            /** @example хайрцаг */
+            uomName: string;
+            /** @example 10 */
+            soldQty: string;
+            /**
+             * @description Recorded by the accountant
+             * @example 2
+             */
+            qty: string;
+            /**
+             * @description Received
+             * @example 2
+             */
+            qtyReceived: string | null;
+            /** @description «Нярвын алдаа»: the keeper's own mistake */
+            keeperError: boolean;
+            /** @example 12000.00 */
+            unitPrice: string;
+            /** @example 24000.00 */
+            amount: string;
+        };
+        CustomerReturnDetail: {
+            id: number;
+            /** @enum {string} */
+            status: "PENDING" | "PARTIAL" | "CONFIRMED" | "NOT_ARRIVED" | "CANCELLED";
+            invoiceId: number;
+            /** @example Н-20261212-0001 */
+            invoiceNumber: string;
+            orderNumber: string | null;
+            /** @example 2026-12-12 */
+            saleDate: string;
+            customerId: number;
+            customerCode: string;
+            customerName: string;
+            reason: string;
+            /**
+             * @description Of the parts the reader sees: received once closed, recorded before
+             * @example 24000.00
+             */
+            amount: string;
+            lineCount: number;
+            /** @description Lines marked «Нярвын алдаа» */
+            keeperErrorCount: number;
+            /** @description Every warehouse's part for who records; a keeper's own warehouses only */
+            parts: components["schemas"]["CustomerReturnPart"][];
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string | null;
+            /**
+             * Format: date-time
+             * @description When the last part was closed: the receivable fell then
+             */
+            closedAt: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelledByName: string | null;
+            lines: components["schemas"]["CustomerReturnLine"][];
+        };
+        CustomerReturnLineRequest: {
+            invoiceLineId: number;
+            /**
+             * @description In the sold line's unit
+             * @example 2
+             */
+            qty: string;
+            /** @description «Нярвын алдаа»: the keeper's own mistake; left out = the customer's complaint */
+            keeperError?: boolean;
+        };
+        CustomerReturnRequest: {
+            invoiceId: number;
+            reason: string;
+            /** @description Lines of any of the sale's warehouses: each warehouse becomes a part */
+            lines: components["schemas"]["CustomerReturnLineRequest"][];
+        };
+        CustomerReturnReceivedLine: {
+            /** @description The return line's id */
+            lineId: number;
+            /**
+             * @description Received; never more than recorded, zero allowed
+             * @example 2
+             */
+            qty: string;
+        };
+        CustomerReturnConfirmRequest: {
+            /** @description Lines of the warehouse's part; one left out was received as recorded */
+            lines: components["schemas"]["CustomerReturnReceivedLine"][];
         };
         Payment: {
             id: number;
@@ -58376,6 +58726,273 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreditNoteDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerReturns_list: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+                /** @description WAITING: what still waits for the reader (a keeper: their own warehouses; else every open return); default ALL */
+                filter?: "WAITING" | "PARTIAL" | "CONFIRMED" | "NOT_ARRIVED" | "CANCELLED" | "ALL";
+                /** @description true: only returns with a line marked «Нярвын алдаа» */
+                keeperError?: "true" | "false";
+                customerId?: number;
+                warehouseId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReturnPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerReturns_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerReturnRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReturnDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerReturns_sale: {
+        parameters: {
+            query?: {
+                /** @description The sale's own number or its order's */
+                number?: string;
+                invoiceId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnableSale"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerReturns_sales: {
+        parameters: {
+            query: {
+                customerId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnableSaleList"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerReturns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReturnDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerReturns_confirm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+                warehouseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerReturnConfirmRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReturnDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerReturns_notArrived: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+                warehouseId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReturnDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CustomerReturns_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReturnDetail"];
                 };
             };
             /** @description RFC 9457 problem details */

@@ -38,6 +38,8 @@ import { BinMovesPage } from '@/features/inventory/moves-page';
 import { IssueConfirmPage } from '@/features/inventory/issue-confirm-page';
 import { IssuePrintPage } from '@/features/inventory/issue-print-page';
 import { IssuePage, IssuesPage } from '@/features/inventory/issues-pages';
+import { CustomerReturnPage, CustomerReturnsPage } from '@/features/finance/customer-returns-page';
+import { CustomerReturnPrintPage } from '@/features/inventory/customer-return-print-page';
 import { SupplierReturnPrintPage } from '@/features/inventory/supplier-return-print-page';
 import {
   SupplierReturnPage,
@@ -213,6 +215,12 @@ import { UsagePage } from '@/features/system/usage-page';
 const EBARIMT_READERS = ['finance.read', 'finance.ebarimt.read'] as const;
 
 /** React Router 7 data mode. Exported for createMemoryRouter in tests. */
+/** «Агуулахын буцаалт» (ADR-0351): the accountant records, the keeper confirms; either reads. */
+const CUSTOMER_RETURN_RIGHTS = [
+  'inventory.customer_returns.enter',
+  'inventory.customer_returns.confirm',
+] as const;
+
 /** Either right opens «Нийлүүлэгчийн буцаалт» (ADR-0328). */
 const SUPPLIER_RETURN_RIGHTS = [
   'inventory.supplier_returns.enter',
@@ -313,6 +321,16 @@ export const routes: RouteObject[] = [
         <RequirePermission permission="procurement.orders.read">
           <PurchaseOrderPrintPage />
         </RequirePermission>
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    // A warehouse return on paper (ADR-0351).
+    path: '/inventory/customer-returns/:id/print',
+    element: (
+      <RequireAuth>
+        <CustomerReturnPrintPage />
       </RequireAuth>
     ),
     errorElement: <RouteErrorBoundary />,
@@ -746,6 +764,25 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission={SUPPLIER_RETURN_RIGHTS}>
                 <SupplierReturnPage />
+              </RequirePermission>
+            ),
+          },
+          // «Агуулахын буцаалт» (ADR-0351): a wholesale customer's goods back against their sale.
+          {
+            path: 'inventory/customer-returns',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission={CUSTOMER_RETURN_RIGHTS}>
+                <CustomerReturnsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'inventory/customer-returns/:id',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission={CUSTOMER_RETURN_RIGHTS}>
+                <CustomerReturnPage />
               </RequirePermission>
             ),
           },

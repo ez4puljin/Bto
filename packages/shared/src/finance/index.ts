@@ -519,3 +519,6 @@ export {
   type StatementRowAccount,
   type StatementRowSpec,
 } from './statements';
+
+// «Агуулахын буцаалт»: a wholesale customer's goods back against their sale (ADR-0351).
+export * from './customer-returns';

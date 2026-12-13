@@ -1331,6 +1331,13 @@
       "when": 1797096990982,
       "tag": "0198_pos_office_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 199,
+      "version": "7",
+      "when": 1797130123241,
+      "tag": "0199_customer_returns",
+      "breakpoints": true
     }
   ]
 }

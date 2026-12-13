@@ -73,6 +73,7 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   transfers: { Icon: ArrowLeftRight, color: colors.tint.teal },
   receivings: { Icon: PackageSearch, color: colors.tint.green },
   supplierReturns: { Icon: Undo2, color: colors.tint.orange },
+  customerReturns: { Icon: PackagePlus, color: colors.tint.teal },
   conversions: { Icon: Repeat, color: colors.tint.indigo },
   expiry: { Icon: CalendarClock, color: colors.tint.red },
   counts: { Icon: ClipboardList, color: colors.tint.purple },

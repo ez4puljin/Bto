@@ -52,6 +52,8 @@ import { ArLedgerService } from './services/ar-ledger.service';
 import { BankStatementsService } from './services/bank-statements.service';
 import { CreditControlService } from './services/credit-control.service';
 import { CreditNotesService } from './services/credit-notes.service';
+import { CustomerReturnsController } from './controllers/customer-returns.controller';
+import { CustomerReturnsService } from './services/customer-returns.service';
 import { PosCreditService } from './services/pos-credit.service';
 import { PosVoucherBillingService } from './services/pos-voucher-billing.service';
 import { CustomerDebtsService } from './services/customer-debts.service';
@@ -104,6 +106,7 @@ const SERVICES = [
   MoneyAccountsService,
   PaymentsService,
   CreditNotesService,
+  CustomerReturnsService,
   PosCreditService,
   PosVoucherBillingService,
   ReceiptCounterAccountsService,
@@ -182,6 +185,7 @@ export class FinanceModule {}
   controllers: [
     InvoicesController,
     CreditNotesController,
+    CustomerReturnsController,
     PaymentsController,
     GlAccountsController,
     IssueExpenseAccountsController,

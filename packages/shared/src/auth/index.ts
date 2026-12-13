@@ -52,6 +52,11 @@ export const PERMISSIONS = [
   // the person's own location; changing any line's quantity and price and approving it.
   'inventory.supplier_returns.enter',
   'inventory.supplier_returns.approve',
+  // «Агуулахын буцаалт» (ADR-0351): a wholesale customer's goods back against their sale. `enter`
+  // records and cancels a return that waits; `confirm` is the keeper who received the goods: only
+  // that posts the stock and reduces the receivable.
+  'inventory.customer_returns.enter',
+  'inventory.customer_returns.confirm',
   // Purchase orders (ADR-0115): read; type quantities (the supplier's orderer, or a keeper for the
   // own warehouse's products while «Бэлдэж»); every supplier, statuses and orderers; the last
   // receipt price and the estimated cost beside each line.
@@ -331,6 +336,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     // The keeper sees why a product of their warehouse is on the problem list (ADR-0230).
     'problems.read',
     // Their warehouse's goods put on a supplier return being recorded (ADR-0328).
+    // «Агуулахын буцаалт» (ADR-0351): the keeper confirms what arrived.
+    'inventory.customer_returns.confirm',
     'inventory.supplier_returns.enter',
     'sales.orders.read',
     'sales.orders.pick',
@@ -353,6 +360,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     // The accountant creates and sends goods issues; the keepers confirm them (ADR-0117).
     'inventory.issues.manage',
     // A supplier return's quantities and prices, and its approval (ADR-0328).
+    // «Агуулахын буцаалт» (ADR-0351): the accountant records what the customer sends back.
+    'inventory.customer_returns.enter',
     'inventory.supplier_returns.enter',
     'inventory.supplier_returns.approve',
     // The problem list's decisions end in a goods issue, the accountant's document (ADR-0230).

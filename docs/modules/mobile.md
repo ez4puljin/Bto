@@ -208,6 +208,10 @@ For `pos.conversions.manage` (`mayConvert`; «Цэс → Хөрвүүлэлт»,
 
 «Bto300» exported for the web (`node scripts/web-export.mjs --variant customer`, base `/bto300`, its name, icons and manifest from `public-bto300/`) and served beside the staff copy under `/bto300/` (`apps/web/Dockerfile`, `deploy/store/Caddyfile.store`: camera only, `connect-src 'self'`). `CustomerSession` signs in on the browser routes `/auth/customer/web/*` (`src/api/customer-auth.web.ts`): the refresh token is the httpOnly cookie `tugeel_crt`, the stored session a marker. Its browser storage keys carry the prefix `bto300:` (`src/device/namespace.web.ts`), apart from the staff copy on the same origin.
 
+## 1r. «Агуулахын буцаалт» (ADR-0351, 2026-12-13)
+
+The staff menu's «Агуулахын буцаалт» for who holds `inventory.customer_returns.enter` or `.confirm` (`mayCustomerReturn`): `app/(staff)/customer-returns/index.tsx` (the list, «Хүлээгдэж буй» first, the status chips and «Нярвын алдаа»), `new.tsx` (the accountant finds the sale by its number, types each line's quantity, marks «Нярвын алдаа», writes the reason) and `[id].tsx` (a card per warehouse: the keeper types what arrived and confirms, or closes the part as «Ирээгүй»; the accountant cancels while nobody answered). The server sends a keeper only their own warehouses' parts. `src/api/customer-returns.ts` holds the calls; nothing is kept on the phone.
+
 ## 2. Pins (2026-10-15)
 
 | Package | Version |

@@ -12,6 +12,7 @@ import {
   mayRegisterProducts,
   mayRequestTransfers,
   mayStoreReceive,
+  mayCustomerReturn,
   maySupplierReturn,
   mayReviewVoids,
   mayShowApprovalCode,
@@ -30,6 +31,7 @@ export type MenuKey =
   | 'transfers'
   | 'receivings'
   | 'supplierReturns'
+  | 'customerReturns'
   | 'conversions'
   | 'expiry'
   | 'counts'
@@ -93,6 +95,10 @@ export function menuOf(me: Rights): MenuGroup[] {
         // «Нийлүүлэгчийн буцаалт» (ADR-0328): goods back to a supplier from one's own location.
         ...(maySupplierReturn(me)
           ? [{ key: 'supplierReturns' as const, href: '/supplier-returns' }]
+          : []),
+        // «Агуулахын буцаалт» (ADR-0351): a wholesale customer's goods back against their sale.
+        ...(mayCustomerReturn(me)
+          ? [{ key: 'customerReturns' as const, href: '/customer-returns' }]
           : []),
         // «Хөрвүүлэлт» (ADR-0309): the hall's orders to the warehouse and what they became.
         ...(mayConvert(me) ? [{ key: 'conversions' as const, href: '/conversions' }] : []),

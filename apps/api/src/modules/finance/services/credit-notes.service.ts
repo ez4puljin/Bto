@@ -33,6 +33,8 @@ export interface CreditNoteLineInput {
   invoiceLineId: number;
   /** In the invoice line's unit. */
   qty: Decimal;
+  /** ADR-0351: this line's own bin of the warehouse; null or absent = the note's bin. */
+  binId?: number | null;
 }
 
 export interface CreditNoteInput {
@@ -44,6 +46,11 @@ export interface CreditNoteInput {
   /** The bin; null = the warehouse's RETURNS bin. */
   binId: number | null;
   lines: readonly CreditNoteLineInput[];
+  /**
+   * ADR-0351: the goods go in now, the entry (and so the receivable) waits: `postDeferredInTx`
+   * posts it when the last warehouse of the note's return is closed.
+   */
+  deferPosting?: boolean;
 }
 
 export interface CreditNoteSummary {
@@ -136,6 +143,15 @@ export class CreditNotesService {
   ) {}
 
   async create(ctx: AuthContext, input: CreditNoteInput): Promise<CreditNoteDetail> {
+    const id = await inTransaction(this.db, (tx) => this.createInTx(tx, ctx, input));
+    return this.get(id);
+  }
+
+  /**
+   * The credit note in the caller's transaction (ADR-0351: a warehouse return confirms and posts
+   * in one transaction). Returns the note's id.
+   */
+  async createInTx(tx: Tx, ctx: AuthContext, input: CreditNoteInput): Promise<number> {
     const reason = input.reason.trim();
     if (reason.length === 0 || reason.length > FINANCE_LIMITS.maxReason) {
       throw invalid('reason', 'length', `1 to ${FINANCE_LIMITS.maxReason} characters`);
@@ -160,7 +176,12 @@ export class CreditNotesService {
     if (input.warehouseId === null && input.binId !== null) {
       throw invalid('binId', 'warehouse', 'a bin needs its warehouse');
     }
-    const id = await inTransaction(this.db, async (tx) => {
+    input.lines.forEach((line, index) => {
+      if (input.warehouseId === null && line.binId != null) {
+        throw invalid(`lines[${index}].binId`, 'warehouse', 'a bin needs its warehouse');
+      }
+    });
+    {
       const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, input.invoiceId));
       if (!invoice) throw notFound('invoice', input.invoiceId);
       this.assertIssued(invoice);
@@ -235,6 +256,7 @@ export class CreditNotesService {
           total,
           vatAmount: split.vat,
           cityTaxAmount: split.cityTax,
+          binId: line.binId ?? null,
         };
       });
       const sum = (pick: (line: (typeof lines)[number]) => Decimal) =>
@@ -256,6 +278,14 @@ export class CreditNotesService {
       if (bin && bin.warehouseId !== input.warehouseId) {
         throw invalid('binId', 'ofWarehouse', 'a bin of the warehouse');
       }
+      for (const binId of new Set(
+        lines.flatMap((line) => (line.binId === null ? [] : [line.binId])),
+      )) {
+        const own = await this.bins.get(binId, tx);
+        if (own.warehouseId !== input.warehouseId) {
+          throw invalid('lines', 'binOfWarehouse', 'every line bin is a bin of the warehouse');
+        }
+      }
       const number = await this.settings.allocateNumber(tx, 'CREDIT_NOTE', noteDate);
       const [note] = await tx
         .insert(creditNotes)
@@ -268,6 +298,7 @@ export class CreditNotesService {
           warehouseId: input.warehouseId,
           binId: bin?.id ?? null,
           ...totals,
+          postingDeferred: input.deferPosting === true,
           createdBy: ctx.userId,
         })
         .returning({ id: creditNotes.id });
@@ -287,7 +318,7 @@ export class CreditNotesService {
           movementType: 'RETURN_IN',
           leg: 1,
           warehouseId,
-          binId: bin.id,
+          binId: line.binId ?? bin.id,
           productId: line.productId,
           qtyBase: line.qtyBase,
           enteredQty: line.qty,
@@ -343,21 +374,26 @@ export class CreditNotesService {
         if (!updated) throw invalid('lines', 'changed', 'the invoice was returned; reload it');
       }
       // The note settles its own invoice up to what is open; the rest stays the customer's credit.
-      const allocated = Decimal.min(totals.total, locked.openAmount);
-      const entryId = await this.postCreditNoteInTx(tx, ctx, {
-        id: note.id,
-        number,
-        customerId: invoice.customerId,
-        invoiceId: invoice.id,
-        noteDate,
-        settles: allocated,
-        branchId: invoice.branchId,
-        ...totals,
-      });
-      await tx
-        .update(creditNotes)
-        .set({ journalEntryId: entryId })
-        .where(eq(creditNotes.id, note.id));
+      // A deferred note (ADR-0351) settles nothing yet: its entry is posted by `postDeferredInTx`.
+      const allocated = input.deferPosting
+        ? new Decimal(0)
+        : Decimal.min(totals.total, locked.openAmount);
+      if (!input.deferPosting) {
+        const entryId = await this.postCreditNoteInTx(tx, ctx, {
+          id: note.id,
+          number,
+          customerId: invoice.customerId,
+          invoiceId: invoice.id,
+          noteDate,
+          settles: allocated,
+          branchId: invoice.branchId,
+          ...totals,
+        });
+        await tx
+          .update(creditNotes)
+          .set({ journalEntryId: entryId })
+          .where(eq(creditNotes.id, note.id));
+      }
       await this.audit.record(tx, ctx, {
         action: 'CREATE',
         entity: 'credit_notes',
@@ -375,8 +411,56 @@ export class CreditNotesService {
         },
       });
       return note.id;
-    });
-    return this.get(id);
+    }
+  }
+
+  /**
+   * Posts the entries of notes made with `deferPosting` (ADR-0351: the last warehouse of a return
+   * was closed), in id order, dated today: each settles its invoice up to what is still open, so
+   * the receivable falls by all of them at once. Lock order: the customer, then the invoice.
+   */
+  async postDeferredInTx(tx: Tx, ctx: AuthContext, noteIds: readonly number[]): Promise<void> {
+    if (noteIds.length === 0) return;
+    const notes = await tx
+      .select()
+      .from(creditNotes)
+      .where(inArray(creditNotes.id, [...noteIds]))
+      .orderBy(asc(creditNotes.id));
+    const noteDate = businessDate();
+    for (const note of notes) {
+      if (!note.postingDeferred) continue;
+      await this.customers.lockForUpdate(tx, note.customerId);
+      const [locked] = await tx
+        .select()
+        .from(invoices)
+        .where(eq(invoices.id, note.invoiceId))
+        .for('update');
+      if (!locked) throw notFound('invoice', note.invoiceId);
+      this.assertIssued(locked);
+      const allocated = Decimal.min(note.total, locked.openAmount);
+      const entryId = await this.postCreditNoteInTx(tx, ctx, {
+        id: note.id,
+        number: note.number,
+        customerId: note.customerId,
+        invoiceId: note.invoiceId,
+        noteDate,
+        settles: allocated,
+        total: note.total,
+        vatTotal: note.vatTotal,
+        cityTaxTotal: note.cityTaxTotal,
+        branchId: locked.branchId,
+      });
+      await tx
+        .update(creditNotes)
+        .set({ journalEntryId: entryId, postingDeferred: false, noteDate })
+        .where(eq(creditNotes.id, note.id));
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'credit_notes',
+        entityId: note.id,
+        after: { posted: true, noteDate, allocated: allocated.toFixed(2) },
+      });
+    }
   }
 
   async list(

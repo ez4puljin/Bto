@@ -23,6 +23,7 @@ import {
   mayPick,
   mayRequestTransfers,
   mayStoreReceive,
+  mayCustomerReturn,
   maySupplierReturn,
   mayReviewVoids,
   mayShowApprovalCode,
@@ -54,6 +55,7 @@ export default function StaffLayout() {
   const specialist = mayCountStockProblems(me);
   const receiver = mayStoreReceive(me);
   const returner = maySupplierReturn(me);
+  const customerReturner = mayCustomerReturn(me);
   const organiser = mayRecordFacility(me);
   const cleaner = mayTakeCleaningPhotos(me);
   const codeShower = mayShowApprovalCode(me);
@@ -139,6 +141,13 @@ export default function StaffLayout() {
                     <Stack.Screen name="supplier-returns/index" />
                     <Stack.Screen name="supplier-returns/new" />
                     <Stack.Screen name="supplier-returns/[id]" />
+                  </Stack.Protected>
+
+                  {/* «Агуулахын буцаалт» (ADR-0351). */}
+                  <Stack.Protected guard={customerReturner}>
+                    <Stack.Screen name="customer-returns/index" />
+                    <Stack.Screen name="customer-returns/new" />
+                    <Stack.Screen name="customer-returns/[id]" />
                   </Stack.Protected>
 
                   <Stack.Protected guard={chatter}>

@@ -34063,6 +34063,492 @@
         ]
       }
     },
+    "/api/v1/customer-returns": {
+      "get": {
+        "operationId": "CustomerReturns_list",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "description": "WAITING: what still waits for the reader (a keeper: their own warehouses; else every open return); default ALL",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "WAITING",
+                "PARTIAL",
+                "CONFIRMED",
+                "NOT_ARRIVED",
+                "CANCELLED",
+                "ALL"
+              ]
+            }
+          },
+          {
+            "name": "keeperError",
+            "required": false,
+            "in": "query",
+            "description": "true: only returns with a line marked «Нярвын алдаа»",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReturnPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      },
+      "post": {
+        "operationId": "CustomerReturns_create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerReturnRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReturnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/customer-returns/sale": {
+      "get": {
+        "operationId": "CustomerReturns_sale",
+        "parameters": [
+          {
+            "name": "number",
+            "required": false,
+            "in": "query",
+            "description": "The sale's own number or its order's",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 60,
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnableSale"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/customer-returns/sales": {
+      "get": {
+        "operationId": "CustomerReturns_sales",
+        "parameters": [
+          {
+            "name": "customerId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnableSaleList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/customer-returns/{id}": {
+      "get": {
+        "operationId": "CustomerReturns_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReturnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/customer-returns/{id}/warehouses/{warehouseId}/confirm": {
+      "post": {
+        "operationId": "CustomerReturns_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerReturnConfirmRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReturnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/customer-returns/{id}/warehouses/{warehouseId}/not-arrived": {
+      "post": {
+        "operationId": "CustomerReturns_notArrived",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReturnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/customer-returns/{id}/cancel": {
+      "post": {
+        "operationId": "CustomerReturns_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReturnDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/payments": {
       "get": {
         "operationId": "Payments_list",
@@ -67245,6 +67731,8 @@
           "inventory.store_receivings.price_alerts",
           "inventory.supplier_returns.enter",
           "inventory.supplier_returns.approve",
+          "inventory.customer_returns.enter",
+          "inventory.customer_returns.confirm",
           "procurement.orders.read",
           "procurement.orders.edit",
           "procurement.orders.manage",
@@ -100593,6 +101081,682 @@
         "required": [
           "invoiceId",
           "reason",
+          "lines"
+        ]
+      },
+      "CustomerReturnPart": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "CONFIRMED",
+              "NOT_ARRIVED"
+            ],
+            "type": "string"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "closedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "creditNoteId": {
+            "type": "number",
+            "nullable": true
+          },
+          "creditNoteNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "string",
+            "example": "24000.00"
+          },
+          "mayClose": {
+            "type": "boolean",
+            "description": "The reader may confirm or mark this part not arrived now"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "warehouseName",
+          "status",
+          "closedAt",
+          "closedByName",
+          "creditNoteId",
+          "creditNoteNumber",
+          "lineCount",
+          "amount",
+          "mayClose"
+        ]
+      },
+      "CustomerReturn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "PARTIAL",
+              "CONFIRMED",
+              "NOT_ARRIVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "invoiceId": {
+            "type": "number"
+          },
+          "invoiceNumber": {
+            "type": "string",
+            "example": "Н-20261212-0001"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "saleDate": {
+            "type": "string",
+            "example": "2026-12-12"
+          },
+          "customerId": {
+            "type": "number"
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "example": "24000.00",
+            "description": "Of the parts the reader sees: received once closed, recorded before"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "keeperErrorCount": {
+            "type": "number",
+            "description": "Lines marked «Нярвын алдаа»"
+          },
+          "parts": {
+            "description": "Every warehouse's part for who records; a keeper's own warehouses only",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturnPart"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the last part was closed: the receivable fell then"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelledByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "invoiceId",
+          "invoiceNumber",
+          "orderNumber",
+          "saleDate",
+          "customerId",
+          "customerCode",
+          "customerName",
+          "reason",
+          "amount",
+          "lineCount",
+          "keeperErrorCount",
+          "parts",
+          "createdAt",
+          "createdByName",
+          "closedAt",
+          "cancelledAt",
+          "cancelledByName"
+        ]
+      },
+      "CustomerReturnPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturn"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "ReturnableLine": {
+        "type": "object",
+        "properties": {
+          "invoiceLineId": {
+            "type": "number"
+          },
+          "lineNo": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "productSku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "uomName": {
+            "type": "string",
+            "example": "хайрцаг"
+          },
+          "qty": {
+            "type": "string",
+            "example": "10",
+            "description": "Sold, in the line's unit"
+          },
+          "returned": {
+            "type": "string",
+            "example": "2",
+            "description": "Taken back by posted returns"
+          },
+          "pending": {
+            "type": "string",
+            "example": "1",
+            "description": "On returns waiting for the keeper"
+          },
+          "available": {
+            "type": "string",
+            "example": "7",
+            "description": "What may still be put on a return"
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "12000.00"
+          },
+          "total": {
+            "type": "string",
+            "example": "120000.00"
+          },
+          "warehouseId": {
+            "type": "number",
+            "nullable": true
+          },
+          "warehouseName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "invoiceLineId",
+          "lineNo",
+          "productId",
+          "productSku",
+          "productName",
+          "uomName",
+          "qty",
+          "returned",
+          "pending",
+          "available",
+          "unitPrice",
+          "total",
+          "warehouseId",
+          "warehouseName"
+        ]
+      },
+      "ReturnableSale": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "example": "Н-20261212-0001"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true,
+            "example": "20261212_0001"
+          },
+          "customerId": {
+            "type": "number"
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "saleDate": {
+            "type": "string",
+            "example": "2026-12-12"
+          },
+          "deadline": {
+            "type": "string",
+            "example": "2027-01-12",
+            "description": "The last day it may be returned"
+          },
+          "total": {
+            "type": "string",
+            "example": "120000.00"
+          },
+          "block": {
+            "nullable": true,
+            "enum": [
+              "WINDOW",
+              "EBARIMT",
+              "VOID"
+            ],
+            "type": "string",
+            "description": "Why the sale cannot be returned here; null when it can"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnableLine"
+            }
+          }
+        },
+        "required": [
+          "invoiceId",
+          "number",
+          "orderNumber",
+          "customerId",
+          "customerCode",
+          "customerName",
+          "saleDate",
+          "deadline",
+          "total",
+          "block",
+          "lines"
+        ]
+      },
+      "ReturnableSaleSummary": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "example": "Н-20261212-0001"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true,
+            "example": "20261212_0001"
+          },
+          "customerId": {
+            "type": "number"
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "saleDate": {
+            "type": "string",
+            "example": "2026-12-12"
+          },
+          "deadline": {
+            "type": "string",
+            "example": "2027-01-12",
+            "description": "The last day it may be returned"
+          },
+          "total": {
+            "type": "string",
+            "example": "120000.00"
+          },
+          "block": {
+            "nullable": true,
+            "enum": [
+              "WINDOW",
+              "EBARIMT",
+              "VOID"
+            ],
+            "type": "string",
+            "description": "Why the sale cannot be returned here; null when it can"
+          }
+        },
+        "required": [
+          "invoiceId",
+          "number",
+          "orderNumber",
+          "customerId",
+          "customerCode",
+          "customerName",
+          "saleDate",
+          "deadline",
+          "total",
+          "block"
+        ]
+      },
+      "ReturnableSaleList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnableSaleSummary"
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "CustomerReturnLine": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "lineNo": {
+            "type": "number"
+          },
+          "invoiceLineId": {
+            "type": "number"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "productId": {
+            "type": "number"
+          },
+          "productSku": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "uomName": {
+            "type": "string",
+            "example": "хайрцаг"
+          },
+          "soldQty": {
+            "type": "string",
+            "example": "10"
+          },
+          "qty": {
+            "type": "string",
+            "example": "2",
+            "description": "Recorded by the accountant"
+          },
+          "qtyReceived": {
+            "type": "string",
+            "nullable": true,
+            "example": "2",
+            "description": "Received"
+          },
+          "keeperError": {
+            "type": "boolean",
+            "description": "«Нярвын алдаа»: the keeper's own mistake"
+          },
+          "unitPrice": {
+            "type": "string",
+            "example": "12000.00"
+          },
+          "amount": {
+            "type": "string",
+            "example": "24000.00"
+          }
+        },
+        "required": [
+          "id",
+          "lineNo",
+          "invoiceLineId",
+          "warehouseId",
+          "productId",
+          "productSku",
+          "productName",
+          "uomName",
+          "soldQty",
+          "qty",
+          "qtyReceived",
+          "keeperError",
+          "unitPrice",
+          "amount"
+        ]
+      },
+      "CustomerReturnDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "PARTIAL",
+              "CONFIRMED",
+              "NOT_ARRIVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "invoiceId": {
+            "type": "number"
+          },
+          "invoiceNumber": {
+            "type": "string",
+            "example": "Н-20261212-0001"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "saleDate": {
+            "type": "string",
+            "example": "2026-12-12"
+          },
+          "customerId": {
+            "type": "number"
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "example": "24000.00",
+            "description": "Of the parts the reader sees: received once closed, recorded before"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "keeperErrorCount": {
+            "type": "number",
+            "description": "Lines marked «Нярвын алдаа»"
+          },
+          "parts": {
+            "description": "Every warehouse's part for who records; a keeper's own warehouses only",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturnPart"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the last part was closed: the receivable fell then"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "cancelledByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturnLine"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "invoiceId",
+          "invoiceNumber",
+          "orderNumber",
+          "saleDate",
+          "customerId",
+          "customerCode",
+          "customerName",
+          "reason",
+          "amount",
+          "lineCount",
+          "keeperErrorCount",
+          "parts",
+          "createdAt",
+          "createdByName",
+          "closedAt",
+          "cancelledAt",
+          "cancelledByName",
+          "lines"
+        ]
+      },
+      "CustomerReturnLineRequest": {
+        "type": "object",
+        "properties": {
+          "invoiceLineId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "example": "2",
+            "description": "In the sold line's unit"
+          },
+          "keeperError": {
+            "type": "boolean",
+            "description": "«Нярвын алдаа»: the keeper's own mistake; left out = the customer's complaint"
+          }
+        },
+        "required": [
+          "invoiceLineId",
+          "qty"
+        ]
+      },
+      "CustomerReturnRequest": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "lines": {
+            "minItems": 1,
+            "description": "Lines of any of the sale's warehouses: each warehouse becomes a part",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturnLineRequest"
+            }
+          }
+        },
+        "required": [
+          "invoiceId",
+          "reason",
+          "lines"
+        ]
+      },
+      "CustomerReturnReceivedLine": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The return line's id"
+          },
+          "qty": {
+            "type": "string",
+            "example": "2",
+            "description": "Received; never more than recorded, zero allowed"
+          }
+        },
+        "required": [
+          "lineId",
+          "qty"
+        ]
+      },
+      "CustomerReturnConfirmRequest": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "description": "Lines of the warehouse's part; one left out was received as recorded",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerReturnReceivedLine"
+            }
+          }
+        },
+        "required": [
           "lines"
         ]
       },

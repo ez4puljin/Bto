@@ -364,6 +364,22 @@ export class SalesOrderQueryService {
     return new Decimal(open?.total ?? 0);
   }
 
+  /**
+   * The bin each order line was picked from (ADR-0351: a warehouse return puts the goods back
+   * there); a line never picked from a bin is left out.
+   */
+  async pickBinsOfLines(
+    orderLineIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, number>> {
+    if (orderLineIds.length === 0) return new Map();
+    const rows = await executor
+      .select({ id: salesOrderLines.id, binId: salesOrderLines.pickBinId })
+      .from(salesOrderLines)
+      .where(inArray(salesOrderLines.id, [...orderLineIds]));
+    return new Map(rows.flatMap((row) => (row.binId === null ? [] : [[row.id, row.binId]])));
+  }
+
   /** The same sums for many customers at once, without a lock (the till's customer feed). */
   async openExposures(customerIds: readonly number[]): Promise<Map<number, Decimal>> {
     if (customerIds.length === 0) return new Map();

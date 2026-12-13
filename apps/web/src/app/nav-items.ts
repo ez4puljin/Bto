@@ -248,6 +248,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: ['inventory.supplier_returns.enter', 'inventory.supplier_returns.approve'],
       },
       {
+        // A wholesale customer's goods back against their sale (ADR-0351): the accountant records,
+        // the keeper confirms. Nothing of a supplier return.
+        to: '/inventory/customer-returns',
+        label: 'nav.customerReturns',
+        icon: PackagePlus,
+        permission: ['inventory.customer_returns.enter', 'inventory.customer_returns.confirm'],
+      },
+      {
         to: '/inventory/transfers',
         label: 'nav.transfers',
         icon: ArrowLeftRight,

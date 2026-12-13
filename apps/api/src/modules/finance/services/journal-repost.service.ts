@@ -85,7 +85,8 @@ export class JournalRepostService {
     for (const note of await this.db
       .select()
       .from(creditNotes)
-      .where(isNull(creditNotes.journalEntryId))
+      // A warehouse return's note waits for its last warehouse (ADR-0351): not posted here.
+      .where(and(isNull(creditNotes.journalEntryId), eq(creditNotes.postingDeferred, false)))
       .orderBy(asc(creditNotes.noteDate), asc(creditNotes.id))) {
       await inTransaction(this.db, async (tx) => {
         const [invoice] = await tx

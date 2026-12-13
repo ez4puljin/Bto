@@ -4,6 +4,9 @@ import {
   BANK_LINE_KINDS,
   COLLECTION_METHODS,
   COLLECTION_STATUSES,
+  CUSTOMER_RETURN_LIMITS,
+  CUSTOMER_RETURN_PART_STATUSES,
+  CUSTOMER_RETURN_STATUSES,
   FINANCE_LIMITS,
   INVOICE_STATUSES,
   VAT_WAIVER_DESCRIPTION_MAX,
@@ -15,6 +18,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   bigint,
+  boolean,
   check,
   date,
   index,
@@ -239,6 +243,11 @@ export const creditNotes = pgTable(
     vatTotal: money('vat_total').notNull(),
     cityTaxTotal: money('city_tax_total').notNull(),
     journalEntryId: ref('journal_entry_id'),
+    /**
+     * ADR-0351: the goods are in, the entry is not posted yet: it waits for the last warehouse
+     * of its return, and is posted with the other parts' notes then.
+     */
+    postingDeferred: boolean('posting_deferred').notNull().default(false),
     createdBy: userRef('created_by'),
     createdAt: createdAt(),
   },
@@ -285,6 +294,11 @@ export const creditNoteLines = pgTable(
     total: money('total').notNull(),
     vatAmount: money('vat_amount').notNull(),
     cityTaxAmount: money('city_tax_amount').notNull(),
+    /**
+     * ADR-0351: the bin this line's goods went back into when it is not the note's own bin (a
+     * warehouse return puts each product back where it was picked from); null = the note's bin.
+     */
+    binId: ref('bin_id').references(() => bins.id),
   },
   (t) => [
     uniqueIndex('credit_note_lines_note_line').on(t.creditNoteId, t.lineNo),
@@ -293,6 +307,124 @@ export const creditNoteLines = pgTable(
       sql`${t.qty} > 0 AND ${t.factorSnapshot} > 0 AND ${t.qtyBase} > 0`,
     ),
     check('credit_note_lines_money', sql`${t.total} = ${t.subtotal} - ${t.discountAmount}`),
+  ],
+);
+
+/**
+ * «Агуулахын буцаалт» (ADR-0351): a wholesale customer's goods coming back against one sale,
+ * whatever warehouses they left from. The accountant records it PENDING (nothing moves); each
+ * warehouse's keeper closes their own part (`customer_return_parts`). PARTIAL while some parts
+ * still wait; once all are closed it is CONFIRMED (something arrived: the parts' credit notes are
+ * posted together and the receivable falls once) or NOT_ARRIVED (nothing came). Only a PENDING
+ * return may be cancelled. Never deleted.
+ */
+export const customerReturns = pgTable(
+  'customer_returns',
+  {
+    id: id(),
+    status: text('status', { enum: CUSTOMER_RETURN_STATUSES }).notNull().default('PENDING'),
+    invoiceId: ref('invoice_id')
+      .notNull()
+      .references(() => invoices.id),
+    customerId: ref('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    reason: text('reason').notNull(),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+    /** When the last part was closed. */
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    cancelledBy: userRef('cancelled_by'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('customer_returns_status_idx').on(t.status, t.id),
+    index('customer_returns_invoice_idx').on(t.invoiceId),
+    index('customer_returns_customer_idx').on(t.customerId, t.id),
+    check('customer_returns_status', inList(t.status, CUSTOMER_RETURN_STATUSES)),
+    check(
+      'customer_returns_reason',
+      sql`length(${t.reason}) BETWEEN 1 AND ${lim(CUSTOMER_RETURN_LIMITS.maxReason)}`,
+    ),
+    check(
+      'customer_returns_closed',
+      sql`(${t.status} IN ('CONFIRMED', 'NOT_ARRIVED')) = (${t.closedAt} IS NOT NULL)`,
+    ),
+    check(
+      'customer_returns_cancelled',
+      sql`(${t.status} = 'CANCELLED') = (${t.cancelledAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * One warehouse's part of a warehouse return: its keeper confirms what arrived (CONFIRMED: the
+ * goods are in that warehouse's stock by the credit note `credit_note_id`, whose entry waits for
+ * the return's last part) or marks that nothing came (NOT_ARRIVED).
+ */
+export const customerReturnParts = pgTable(
+  'customer_return_parts',
+  {
+    id: id(),
+    returnId: ref('return_id')
+      .notNull()
+      .references(() => customerReturns.id),
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    status: text('status', { enum: CUSTOMER_RETURN_PART_STATUSES }).notNull().default('PENDING'),
+    closedBy: userRef('closed_by'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    creditNoteId: ref('credit_note_id').references(() => creditNotes.id),
+  },
+  (t) => [
+    uniqueIndex('customer_return_parts_warehouse').on(t.returnId, t.warehouseId),
+    index('customer_return_parts_waiting_idx').on(t.warehouseId, t.status),
+    uniqueIndex('customer_return_parts_credit_note').on(t.creditNoteId),
+    check('customer_return_parts_status', inList(t.status, CUSTOMER_RETURN_PART_STATUSES)),
+    check(
+      'customer_return_parts_closed',
+      sql`(${t.status} = 'PENDING') = (${t.closedAt} IS NULL) AND (${t.status} = 'CONFIRMED') = (${t.creditNoteId} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** A sold line on a warehouse return: what the customer said, then what the keeper received. */
+export const customerReturnLines = pgTable(
+  'customer_return_lines',
+  {
+    id: id(),
+    returnId: ref('return_id')
+      .notNull()
+      .references(() => customerReturns.id),
+    lineNo: smallint('line_no').notNull(),
+    invoiceLineId: ref('invoice_line_id')
+      .notNull()
+      .references(() => invoiceLines.id),
+    /** The warehouse the line was sold from: the part it belongs to. */
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    /** In the sold line's unit: what the accountant recorded. */
+    qty: qty('qty').notNull(),
+    /** What the keeper received, never more than `qty`; null until the line's part is closed. */
+    qtyReceived: qty('qty_received'),
+    /** «Нярвын алдаа»: the keeper's own mistake; false = the customer's complaint. */
+    keeperError: boolean('keeper_error').notNull().default(false),
+    /** Where the goods went in, written when the part is confirmed; never shown to people. */
+    binId: ref('bin_id').references(() => bins.id),
+  },
+  (t) => [
+    uniqueIndex('customer_return_lines_no').on(t.returnId, t.lineNo),
+    uniqueIndex('customer_return_lines_line').on(t.returnId, t.invoiceLineId),
+    index('customer_return_lines_invoice_line_idx').on(t.invoiceLineId),
+    index('customer_return_lines_keeper_error_idx')
+      .on(t.returnId)
+      .where(sql`${t.keeperError}`),
+    check(
+      'customer_return_lines_qty',
+      sql`${t.qty} > 0 AND (${t.qtyReceived} IS NULL OR (${t.qtyReceived} >= 0 AND ${t.qtyReceived} <= ${t.qty}))`,
+    ),
   ],
 );
 

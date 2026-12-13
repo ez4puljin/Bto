@@ -125,6 +125,20 @@ export function maySupplierReturn(me: Pick<Me, 'permissions'>): boolean {
   );
 }
 
+/**
+ * «Агуулахын буцаалт» (ADR-0351): the accountant records a wholesale customer's return, each
+ * warehouse's keeper confirms their own part.
+ */
+export const CUSTOMER_RETURN_ENTER_RIGHT = 'inventory.customer_returns.enter';
+export const CUSTOMER_RETURN_CONFIRM_RIGHT = 'inventory.customer_returns.confirm';
+
+export function mayCustomerReturn(me: Pick<Me, 'permissions'>): boolean {
+  return (
+    me.permissions.includes(CUSTOMER_RETURN_ENTER_RIGHT) ||
+    me.permissions.includes(CUSTOMER_RETURN_CONFIRM_RIGHT)
+  );
+}
+
 /** «Бараа хүлээн авалт» (ADR-0272): a seller who records notes or a floor organizer who approves them. */
 export function mayStoreReceive(me: Pick<Me, 'permissions'>): boolean {
   return (
