@@ -275,7 +275,7 @@ function CreateDialog(props: { onClose: () => void; onCreated: (id: number) => v
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : props.onClose())}>
-      <DialogContent size="lg" closeLabel={t('common.close')}>
+      <DialogContent size="2xl" closeLabel={t('common.close')}>
         <DialogHeader>
           <DialogTitle>{t(`${K}.create`)}</DialogTitle>
           <DialogDescription>{t(`${K}.createHint`)}</DialogDescription>
@@ -454,7 +454,7 @@ function SaleForm(props: {
         </p>
       ) : (
         <>
-          <div className="max-h-80 overflow-auto rounded-lg border border-border">
+          <div className="max-h-[50vh] overflow-auto rounded-lg border border-border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -470,7 +470,7 @@ function SaleForm(props: {
               <TableBody>
                 {lines.map(({ line, typed, qty, valid }) => (
                   <TableRow key={line.invoiceLineId}>
-                    <TableCell>
+                    <TableCell className="min-w-40 whitespace-normal">
                       <div>{line.productName}</div>
                       <div className="font-mono text-xs text-muted-foreground">
                         {line.productSku}
