@@ -384,7 +384,8 @@ export class StoreReceivingBatchesService {
   /**
    * Moves a line of an OPEN supplier of the day to another supplier (a product that had none, or
    * was grouped under the wrong one). A product with no supplier at all is linked to the chosen one,
-   * which becomes its main supplier, so its next delivery groups by itself.
+   * which becomes its main supplier, so its next delivery groups by itself; a product that has
+   * other suppliers gets the chosen one as one more (owner 2026-12-13), its main one unchanged.
    */
   async moveLine(
     ctx: AuthContext,
@@ -448,7 +449,7 @@ export class StoreReceivingBatchesService {
         after: { receivingId, supplierId },
       });
       const links = await this.productSuppliers.ofProductIds([line.productId], tx);
-      if (links.length === 0) {
+      if (!links.some((link) => link.supplier.id === supplierId)) {
         await this.productSuppliers.linkInTx(tx, ctx, line.productId, supplierId);
       }
       await this.touch(tx, id);

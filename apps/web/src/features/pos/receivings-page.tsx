@@ -1,9 +1,18 @@
 import { STORE_RECEIVING_STATUSES } from '@tugeel/shared/inventory';
-import { ArrowRightLeft, ImageIcon, PackageCheck, Pencil, Trash2 } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  ImageIcon,
+  PackageCheck,
+  Pencil,
+  Plus,
+  Trash2,
+  TrendingUp,
+} from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useApiClient } from '@/app/api-client-context';
+import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DialogFormFooter, FormField } from '@/components/form';
 import {
@@ -54,6 +63,7 @@ import {
   useStoreReceivingMutations,
   useStoreReceivings,
 } from './receivings-api';
+import { AddLineDialog } from './receiving-add-line';
 import { ReceivingDaysTab, ReceivingWorkTab } from './receiving-days';
 
 const isStatus = (value: string | null): value is StoreReceivingStatus =>
@@ -302,7 +312,12 @@ function ReceivingBody(props: {
   const showEntered = detail.lines.some((line) => line.enteredByName !== null);
   const [editing, setEditing] = useState<StoreReceivingLine | null>(null);
   const [moving, setMoving] = useState<StoreReceivingLine | null>(null);
+  const [adding, setAdding] = useState(false);
   const unassigned = detail.supplierId === null;
+  // The organizer adds what the sellers could not scan (owner 2026-12-13).
+  const mayAdd = inBatch && detail.status === 'OPEN' && props.mayApprove && !unassigned;
+  const priceUps = detail.lines.filter(isPriceUp).length;
+  const maySeeChanges = useHasPermission('pricing.labels.followup');
   const mayMove = inBatch && detail.status === 'OPEN' && (props.mayManage || props.mayApprove);
 
   const viewPhoto = () =>
@@ -399,6 +414,20 @@ function ReceivingBody(props: {
             {t('pos.receivings.priceChangedCount', { count: detail.priceChangedCount })}
           </Badge>
         ) : null}
+        {priceUps > 0 ? (
+          <Badge variant="warning">
+            <TrendingUp />
+            {t('pos.receivingDays.priceUpCount', { count: priceUps })}
+          </Badge>
+        ) : null}
+        {priceUps > 0 && detail.status === 'APPROVED' && maySeeChanges ? (
+          <Link
+            className="text-sm text-link underline-offset-2 hover:underline"
+            to="/pricing/changes"
+          >
+            {t('pos.receivingDays.priceChangesLink')}
+          </Link>
+        ) : null}
         <span className="grow" />
         {reviewing ? (
           <>
@@ -414,6 +443,12 @@ function ReceivingBody(props: {
               {inBatch ? t('pos.receivingDays.match') : t('pos.receivings.approve')}
             </Button>
           </>
+        ) : null}
+        {mayAdd ? (
+          <Button variant="outline" onClick={() => setAdding(true)}>
+            <Plus />
+            {t('pos.receivingDays.addLine')}
+          </Button>
         ) : null}
         {editable ? (
           <Button variant="ghost" onClick={() => setAsking('cancel')}>
@@ -466,6 +501,12 @@ function ReceivingBody(props: {
                     <TableCell className="text-right font-mono">
                       {line.previous ? (
                         <span className={line.priceChanged ? 'font-semibold text-warning' : ''}>
+                          {isPriceUp(line) ? (
+                            <TrendingUp
+                              className="mr-1 inline size-4"
+                              aria-label={t('pos.receivingDays.priceUp')}
+                            />
+                          ) : null}
                           {formatTugrik(line.previous.unitPrice)}
                         </span>
                       ) : (
@@ -589,6 +630,9 @@ function ReceivingBody(props: {
           <LineEditDialog receivingId={detail.id} line={editing} onClose={() => setEditing(null)} />
         ) : null}
       </Dialog>
+      <Dialog open={adding} onOpenChange={(open) => !open && setAdding(false)}>
+        {adding ? <AddLineDialog detail={detail} onClose={() => setAdding(false)} /> : null}
+      </Dialog>
       <Dialog open={moving !== null} onOpenChange={(open) => !open && setMoving(null)}>
         {moving && detail.batchId !== null ? (
           <MoveLineDialog
@@ -602,6 +646,15 @@ function ReceivingBody(props: {
         ) : null}
       </Dialog>
     </div>
+  );
+}
+
+/** The note's price is above the product's last receipt price (owner 2026-12-13). */
+function isPriceUp(line: StoreReceivingLine): boolean {
+  return (
+    line.priceChanged &&
+    line.previous !== null &&
+    Number(line.unitPrice) > Number(line.previous.unitPrice)
   );
 }
 

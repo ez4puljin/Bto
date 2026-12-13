@@ -18,7 +18,7 @@ import {
   StorageService,
   UserNamesService,
 } from '../../identity';
-import { SuppliersService } from '../../partners';
+import { ProductSuppliersService, SuppliersService } from '../../partners';
 import {
   STORE_RECEIVING_LISTENER,
   type StoreReceivingListener,
@@ -185,6 +185,7 @@ export class StoreReceivingsService implements OnModuleInit {
     private readonly scope: ScopeService,
     private readonly storage: StorageService,
     private readonly suppliers: SuppliersService,
+    private readonly productSuppliers: ProductSuppliersService,
     private readonly userNames: UserNamesService,
     private readonly receipts: ReceiptsService,
     private readonly moduleRef: ModuleRef,
@@ -381,6 +382,11 @@ export class StoreReceivingsService implements OnModuleInit {
   /**
    * `putLine` inside the caller's transaction (the day's scan, ADR-0307, puts the line into the
    * supplier the product belongs to); the quantity and price are checked by the caller.
+   *
+   * Owner 2026-12-13: the line belongs to whoever set its quantity last, so a seller who enters
+   * another's product again takes it over (the organizer's change stays a correction against the
+   * one who entered it); and a product with no supplier at all, added to a supplier of the day,
+   * is linked to that supplier (its main one), as moving it there does.
    */
   async putLineInTx(
     tx: Tx,
@@ -415,6 +421,13 @@ export class StoreReceivingsService implements OnModuleInit {
         !existing.enteredQty.eq(values.enteredQty) ||
         !existing.unitPrice.eq(values.unitPrice);
       const corrected = changed && this.isCorrection(ctx, existing);
+      const actor = actorUserId(ctx);
+      const takenOver =
+        !corrected &&
+        actor !== null &&
+        actor !== existing.enteredBy &&
+        (existing.productUnitId !== values.productUnitId ||
+          !existing.enteredQty.eq(values.enteredQty));
       if (corrected) {
         await tx.insert(storeReceivingLineCorrections).values({
           receivingId: id,
@@ -436,6 +449,7 @@ export class StoreReceivingsService implements OnModuleInit {
           ...(corrected
             ? { correctionCount: sql`${storeReceivingLines.correctionCount} + 1` }
             : {}),
+          ...(takenOver ? { enteredBy: actor } : {}),
           updatedAt: sql`now()`,
         })
         .where(eq(storeReceivingLines.id, existing.id));
@@ -453,6 +467,12 @@ export class StoreReceivingsService implements OnModuleInit {
         ...values,
         enteredBy: actorUserId(ctx),
       });
+      if (row.batchId !== null && row.supplierId !== null) {
+        const links = await this.productSuppliers.ofProductIds([converted.productId], tx);
+        if (links.length === 0) {
+          await this.productSuppliers.linkInTx(tx, ctx, converted.productId, row.supplierId);
+        }
+      }
     }
     await this.touch(tx, id);
   }

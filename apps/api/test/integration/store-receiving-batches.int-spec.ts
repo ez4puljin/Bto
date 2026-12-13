@@ -532,4 +532,111 @@ describe('store receiving batches', () => {
       .set(bearer(organizer))
       .expect(200);
   });
+
+  it('the organizer adds an unscanned product to a supplier; a line belongs to who set its quantity last', async () => {
+    const catalog = catalogApi(app, admin);
+    const inventory = inventoryApi(app, admin);
+    const made = await catalog.product({
+      sku: '9935',
+      name: 'Шинэ бараа SRB',
+      categoryId,
+      baseUomId: await catalog.uomId('PCS'),
+      units: [{ uomId: await catalog.uomId('BOX'), factorToBase: '12' }],
+    });
+    await inventory.setHome(made.id, homeId);
+    const linksOf = async (productId: number) =>
+      (
+        await sql.query<{ supplier_id: string; is_main: boolean }>(
+          `SELECT supplier_id::text, is_main FROM product_suppliers
+            WHERE product_id = $1 ORDER BY id`,
+          [productId],
+        )
+      ).rows;
+    const dayId = (
+      (
+        await http()
+          .post('/api/v1/store-receiving-batches')
+          .set(bearer(organizer))
+          .set(idempotency())
+          .send({ warehouseId: store.id, businessDate: '2026-12-13' })
+          .expect(201)
+      ).body as BatchJson
+    ).id;
+    const scan = (token: string, body: Record<string, unknown>) =>
+      http().post(`/api/v1/store-receiving-batches/${dayId}/lines`).set(bearer(token)).send(body);
+
+    // The new product is on the note but was never scanned: the organizer adds it by hand to
+    // the supplier, and it becomes that supplier's product.
+    const plainId = await openSupplier(organizer, dayId, plain);
+    expect(await linksOf(made.id)).toEqual([]);
+    const added = (
+      await putLine(organizer, plainId, {
+        productUnitId: pcs(made),
+        qty: '24',
+        unitPrice: '700',
+      }).expect(200)
+    ).body as ReceivingJson;
+    expect(added.lines.map((line) => line.productId)).toEqual([made.id]);
+    expect(await linksOf(made.id)).toEqual([{ supplier_id: String(plain), is_main: true }]);
+
+    // Juice is the plain supplier's (its first delivery linked it) but came from the ruled one
+    // today: moved there, the ruled supplier becomes one more supplier of it, the main one stays.
+    const before = await linksOf(juice.id);
+    const scanned = (
+      await scan(sellerA, { productUnitId: pcs(juice), qty: '5', unitPrice: '1500' }).expect(200)
+    ).body as { receivingId: number; supplierId: number | null };
+    expect(scanned.supplierId).toBe(plain);
+    const juiceLine = (await batchGet(dayId)).lines?.find((line) => line.productId === juice.id);
+    await http()
+      .post(`/api/v1/store-receiving-batches/${dayId}/lines/${juiceLine?.lineId}/move`)
+      .set(bearer(organizer))
+      .send({ supplierId: ruled })
+      .expect(200);
+    const after = await linksOf(juice.id);
+    expect(after).toHaveLength(before.length + 1);
+    expect(after.filter((link) => link.is_main)).toEqual(before.filter((link) => link.is_main));
+    expect(after.at(-1)).toEqual({ supplier_id: String(ruled), is_main: false });
+
+    // Seller B enters the juice again with another quantity: the line is B's from now on, and
+    // the organizer's correction of it counts against B, not against A who scanned it first.
+    const ruledId = (await batchGet(dayId)).suppliers.find((row) => row.supplierId === ruled)
+      ?.receivingId as number;
+    await putLine(sellerB, ruledId, {
+      productUnitId: pcs(juice),
+      qty: '6',
+      unitPrice: '1500',
+    }).expect(200);
+    const owner = async () =>
+      (
+        await sql.query<{ entered_by: string }>(
+          `SELECT entered_by::text FROM store_receiving_lines WHERE id = $1`,
+          [juiceLine?.lineId],
+        )
+      ).rows[0]?.entered_by;
+    expect(await owner()).toBe(String(sellerBId));
+    // A price alone does not change whose line it is.
+    await putLine(sellerA, ruledId, {
+      productUnitId: pcs(juice),
+      qty: '6',
+      unitPrice: '1600',
+    }).expect(200);
+    expect(await owner()).toBe(String(sellerBId));
+    await putLine(organizer, ruledId, {
+      productUnitId: pcs(juice),
+      qty: '7',
+      unitPrice: '1600',
+    }).expect(200);
+    expect(await owner()).toBe(String(sellerBId));
+    const { rows: fixes } = await sql.query<{ entered_by: string; corrected_by: string }>(
+      `SELECT entered_by::text, corrected_by::text FROM store_receiving_line_corrections
+        WHERE line_id = $1`,
+      [juiceLine?.lineId],
+    );
+    expect(fixes).toEqual([{ entered_by: String(sellerBId), corrected_by: String(organizerId) }]);
+
+    await http()
+      .post(`/api/v1/store-receiving-batches/${dayId}/cancel`)
+      .set(bearer(organizer))
+      .expect(200);
+  });
 });

@@ -245,8 +245,16 @@ export function PriceChangesPage() {
           <TableBody>
             {changes.isPending && dateFrom <= dateTo ? <SkeletonRows columns={9} /> : null}
             {rows.map((row) => {
-              const cause =
-                row.cause === 'receipt' && row.receiptNumber
+              // A receipt at a dearer price raised it by the supplier's rule (owner 2026-12-13).
+              const raised =
+                row.cause === 'receipt' &&
+                row.oldPrice !== null &&
+                Number(row.newPrice) > Number(row.oldPrice);
+              const cause = raised
+                ? row.receiptNumber
+                  ? t('pricing.changes.causeReceiptUp', { number: row.receiptNumber })
+                  : t('pricing.changes.causeUp')
+                : row.cause === 'receipt' && row.receiptNumber
                   ? t('pricing.changes.causeReceipt', { number: row.receiptNumber })
                   : t(`pricing.changes.causes.${row.cause}`);
               const printed =
