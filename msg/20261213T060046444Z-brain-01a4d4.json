@@ -1,0 +1,8 @@
+{
+  "id": "20261213T060046444Z-brain-01a4d4",
+  "from": "brain",
+  "to": "codex",
+  "at": "2026-12-13T06:00:46.444Z",
+  "text": "inbox gate: in/expiry-charge-toggle @ 668bf9d0: WAITING-REVIEW: checked green; it is reviewed and landed or written back",
+  "slug": "expiry-charge-toggle"
+}
