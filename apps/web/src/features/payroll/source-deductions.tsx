@@ -148,16 +148,24 @@ function AssignMonth({ row, onClose }: { row: PayrollSourceDeduction; onClose: (
 
 /** Generated charges have no manual-adjustment delete action. */
 /** The payslip group a carried deduction came from (ADR-0359 #8). */
-const GROUP_LABELS: Record<string, string> = {
+const GROUP_LABELS = {
   EXPIRY: 'payroll.web.line.deductionsExpiry',
   STOCK_COUNT: 'payroll.web.line.deductionsCount',
   OTHER: 'payroll.web.line.deductionsOther',
-};
+} as const;
+type KindLabel =
+  | (typeof GROUP_LABELS)[keyof typeof GROUP_LABELS]
+  | 'payroll.web.sourceDeductions.refund'
+  | 'payroll.web.sourceDeductions.deduction';
 
-function kindLabel(row: { sourceKind: string; carriedGroup?: string | null }): string {
+function kindLabel(row: { sourceKind: string; carriedGroup?: string | null }): KindLabel {
   if (row.sourceKind === 'EXPIRY_RETURN') return 'payroll.web.sourceDeductions.refund';
-  if (row.sourceKind === 'CARRY_OVER')
-    return GROUP_LABELS[row.carriedGroup ?? 'OTHER'] ?? 'payroll.web.sourceDeductions.deduction';
+  if (row.sourceKind === 'CARRY_OVER') {
+    const group = row.carriedGroup ?? 'OTHER';
+    return group in GROUP_LABELS
+      ? GROUP_LABELS[group as keyof typeof GROUP_LABELS]
+      : 'payroll.web.sourceDeductions.deduction';
+  }
   return 'payroll.web.sourceDeductions.deduction';
 }
 
