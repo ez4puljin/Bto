@@ -452,6 +452,15 @@ export class PurchaseOrderSummaryDto {
   })
   nextDeliveryAt: string | null;
   @ApiProperty({ description: 'Suppliers late («Хоцорсон»)' }) lateCount: number;
+  @ApiProperty({ description: 'Ordered lines' }) lineCount: number;
+  @ApiProperty({ description: "Σ ordered quantity in the lines' own unit (boxes)" })
+  boxes: string;
+  @ApiProperty({ description: 'Σ base quantity × product weight, kg (lines with a weight)' })
+  weightKg: string;
+  @ApiProperty({ description: 'Lines whose product has no weight' }) weightMissing: number;
+  @ApiProperty({ type: [String], description: 'Trucks with a load on the order' })
+  truckNames: string[];
+  @ApiProperty({ type: String, nullable: true }) createdBy: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) archivedAt: string | null;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
 }

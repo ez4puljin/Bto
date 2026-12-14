@@ -419,6 +419,8 @@ export class PurchaseOrdersController {
     return {
       data: page.data.map((order) => ({
         ...order,
+        boxes: order.boxes.toString(),
+        weightKg: order.weightKg.toFixed(2),
         nextDeliveryAt: order.nextDeliveryAt?.toISOString() ?? null,
         archivedAt: order.archivedAt?.toISOString() ?? null,
         createdAt: order.createdAt.toISOString(),

@@ -236,6 +236,8 @@ export function toReceiptSummaryDto(summary: ReceiptSummary, withCosts = false):
     origin: summary.origin,
     originRef: summary.originRef,
     lineCount: summary.lineCount,
+    weightKg: summary.weightKg.toFixed(2),
+    weightMissing: summary.weightMissing,
     ...(withCosts ? { netAmount: summary.netAmount?.toFixed(2) ?? null } : {}),
     effectiveDate: summary.effectiveDate,
     createdAt: summary.createdAt.toISOString(),

@@ -39,10 +39,12 @@ import { ProductSuppliersService, SuppliersService, type SupplierSummary } from 
 import { type OrderLoad, OrderLoadsService } from './order-loads.service';
 import {
   purchaseOrderLines,
+  purchaseOrderLoads,
   purchaseOrders,
   purchaseOrderSkips,
   purchaseOrderSuppliers,
   supplierOrderers,
+  trucks,
 } from '../schema';
 import {
   assertManage,
@@ -149,6 +151,18 @@ export interface PurchaseOrderSummary {
   nextDeliveryAt: Date | null;
   /** Suppliers whose expected delivery has passed before «Ирсэн» («Хоцорсон»). */
   lateCount: number;
+  /** Ordered lines (one product of one supplier each), as the old order list counted them. */
+  lineCount: number;
+  /** Σ ordered quantity in the lines' own unit (boxes for a box line). */
+  boxes: Decimal;
+  /** Σ base quantity × the product's weight, kg, over the lines whose product has a weight. */
+  weightKg: Decimal;
+  /** Lines whose product has no weight (left out of `weightKg`). */
+  weightMissing: number;
+  /** The trucks with a load on the order (ADR-0121), by name. */
+  truckNames: string[];
+  /** Who made the order. */
+  createdBy: string | null;
   archivedAt: Date | null;
   createdAt: Date;
 }
@@ -847,9 +861,14 @@ export class PurchaseOrdersService {
         (supplier) => [supplier.id, supplier.name],
       ),
     );
+    const totals = await this.listTotals(page.data.map((row) => row.id));
+    const creators = await this.userNames.namesOf([
+      ...new Set(page.data.flatMap((row) => (row.createdBy === null ? [] : [row.createdBy]))),
+    ]);
     const now = new Date();
     return {
       data: page.data.map((row) => {
+        const total = totals.get(row.id);
         const own = links.filter((link) => link.orderId === row.id);
         const open = own.filter(
           (link) => link.expectedDeliveryAt !== null && poStatusRank(link.status) < ARRIVED_RANK,
@@ -878,12 +897,96 @@ export class PurchaseOrdersService {
           nextDeliveryAt,
           lateCount: own.filter((link) => isDeliveryLate(link.expectedDeliveryAt, link.status, now))
             .length,
+          lineCount: total?.lineCount ?? 0,
+          boxes: total?.boxes ?? new Decimal(0),
+          weightKg: total?.weightKg ?? new Decimal(0),
+          weightMissing: total?.weightMissing ?? 0,
+          truckNames: total?.truckNames ?? [],
+          createdBy: row.createdBy === null ? null : (creators.get(row.createdBy) ?? null),
           archivedAt: row.archivedAt,
           createdAt: row.createdAt,
         };
       }),
       nextCursor: page.nextCursor,
     };
+  }
+
+  /**
+   * The list's totals per order: its lines, boxes and weight (as the order's page sums them) and
+   * the trucks it rides on.
+   */
+  private async listTotals(orderIds: readonly number[]): Promise<
+    Map<
+      number,
+      {
+        lineCount: number;
+        boxes: Decimal;
+        weightKg: Decimal;
+        weightMissing: number;
+        truckNames: string[];
+      }
+    >
+  > {
+    const totals = new Map<
+      number,
+      {
+        lineCount: number;
+        boxes: Decimal;
+        weightKg: Decimal;
+        weightMissing: number;
+        truckNames: string[];
+      }
+    >();
+    if (orderIds.length === 0) return totals;
+    const ids = [...orderIds];
+    const lines = await this.db
+      .select({
+        orderId: purchaseOrderSuppliers.orderId,
+        productId: purchaseOrderLines.productId,
+        qty: purchaseOrderLines.qty,
+        qtyBase: purchaseOrderLines.qtyBase,
+      })
+      .from(purchaseOrderLines)
+      .innerJoin(
+        purchaseOrderSuppliers,
+        eq(purchaseOrderSuppliers.id, purchaseOrderLines.orderSupplierId),
+      )
+      .where(inArray(purchaseOrderSuppliers.orderId, ids));
+    const weights = new Map(
+      (await this.catalog.getMany([...new Set(lines.map((line) => line.productId))])).map(
+        (product) => [product.id, product.weightKg],
+      ),
+    );
+    const entryOf = (orderId: number) => {
+      let entry = totals.get(orderId);
+      if (!entry) {
+        entry = {
+          lineCount: 0,
+          boxes: new Decimal(0),
+          weightKg: new Decimal(0),
+          weightMissing: 0,
+          truckNames: [],
+        };
+        totals.set(orderId, entry);
+      }
+      return entry;
+    };
+    for (const line of lines) {
+      const entry = entryOf(line.orderId);
+      entry.lineCount += 1;
+      entry.boxes = entry.boxes.plus(line.qty);
+      const weight = weights.get(line.productId) ?? null;
+      if (weight === null) entry.weightMissing += 1;
+      else entry.weightKg = entry.weightKg.plus(weight.times(line.qtyBase));
+    }
+    const loads = await this.db
+      .selectDistinct({ orderId: purchaseOrderLoads.orderId, name: trucks.name })
+      .from(purchaseOrderLoads)
+      .innerJoin(trucks, eq(trucks.id, purchaseOrderLoads.truckId))
+      .where(inArray(purchaseOrderLoads.orderId, ids));
+    for (const load of loads) entryOf(load.orderId).truckNames.push(load.name);
+    for (const entry of totals.values()) entry.truckNames.sort((a, b) => a.localeCompare(b));
+    return totals;
   }
 
   /** The order's status: the lowest of its suppliers' (ADR-0115). */
