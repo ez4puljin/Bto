@@ -135,6 +135,15 @@ function ScoringSheet({ scoring }: { scoring: PayrollScoring }) {
                       {[line.position, line.divisionName].filter(Boolean).join(' · ') ||
                         t('common.none')}
                     </p>
+                    {line.attendanceMeasured ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t('payroll.web.line.attendanceDays', {
+                          workdays: line.workdays ?? 0,
+                          attended: line.attendedDays ?? 0,
+                          late: line.lateDays ?? 0,
+                        })}
+                      </p>
+                    ) : null}
                   </div>
                   <ul className="flex flex-col gap-2.5">
                     {line.items.map((item) => {

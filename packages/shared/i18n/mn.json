@@ -19216,7 +19216,10 @@
           "pit": "ХХОАТ",
           "advance": "Урьдчилгаа",
           "net": "Гарт олгох",
-          "employer": "НДШ (ажил олгогч)"
+          "employer": "НДШ (ажил олгогч)",
+          "kpi": "KPI",
+          "bonus": "Урамшуулал",
+          "deductions": "Суутгал"
         },
         "done": {
           "recompute": "Дахин бодлоо",
@@ -19283,7 +19286,13 @@
         "otherAdditions": "Бусад нэмэгдэл",
         "deductions": "Бусад суутгал",
         "net": "Гарт олгох",
-        "employerSi": "НДШ (ажил олгогч)"
+        "employerSi": "НДШ (ажил олгогч)",
+        "bonus": "Урамшуулал",
+        "bonusHint": "Урамшуулал нийт цалинд орж, татвар ногдоно",
+        "description": "Тайлбар",
+        "addBonus": "Урамшуулал нэмэх",
+        "addDeduction": "Суутгал нэмэх",
+        "attendanceDays": "Энэ сарын ирц: ажлын өдөр {{workdays}}, ирсэн {{attended}}, хоцорсон {{late}}"
       },
       "scoring": {
         "title": "KPI үнэлгээ",

@@ -62,29 +62,15 @@ const line = (scored: boolean): Schemas['PayrollLine'] => ({
   lateDays: 2,
   items: [
     {
-      id: 11,
-      key: 'att',
-      name: 'Ирц',
-      source: 'ATTENDANCE',
-      amount: '200000.00',
-      scorePercent: '86.9',
-      basePercent: '90.9',
-      penaltyPercent: '4',
-      earned: '173800.00',
-      note: null,
-      scoredByName: null,
-      scoredAt: null,
-    },
-    {
       id: 12,
-      key: 'work',
-      name: 'Үйлчилгээний чанар',
+      key: 'kpi',
+      name: 'KPI',
       source: 'MANUAL',
-      amount: '100000.00',
+      amount: '273800.00',
       scorePercent: scored ? '100' : null,
       basePercent: null,
       penaltyPercent: null,
-      earned: scored ? '100000.00' : '0.00',
+      earned: scored ? '273800.00' : '0.00',
       note: null,
       scoredByName: null,
       scoredAt: null,
@@ -139,10 +125,14 @@ const SCORING: Schemas['PayrollScoring'] = {
       fullName: 'Кассчин Сараа',
       position: 'Кассчин',
       divisionName: 'Супермаркет',
+      attendanceMeasured: true,
+      workdays: 22,
+      attendedDays: 20,
+      lateDays: 2,
       items: [
         {
           itemId: 12,
-          name: 'Үйлчилгээний чанар',
+          name: 'KPI',
           scorePercent: null,
           note: null,
           scoredByName: null,
@@ -162,7 +152,12 @@ const routes = (scored: boolean) => ({
   'GET /api/v1/payroll/scoring/runs/3': () => json(SCORING),
   'PUT /api/v1/payroll/scoring/runs/3/scores': () => json(SCORING),
   'POST /api/v1/payroll/runs/3/approve': () => json(run(true)),
+  'POST /api/v1/payroll/runs/3/lines/7/adjustments': () => json(line(true)),
 });
+const attendance = mn.payroll.web.line.attendanceDays
+  .replace('{{workdays}}', '22')
+  .replace('{{attended}}', '20')
+  .replace('{{late}}', '2');
 
 const payTerms = (changes: Partial<Schemas['PayrollTerms']> = {}): Schemas['PayrollTerms'] => ({
   userId: 5,
@@ -364,6 +359,31 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
     );
   });
 
+  it('adds a bonus with its description, always taxed with the pay (ADR-0359 #5)', async () => {
+    const fetchMock = signedIn(HR, routes(true));
+    renderApp('/hr/payroll/runs/3?line=7', fetchMock);
+    const user = userEvent.setup();
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(attendance)).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: mn.payroll.web.line.addBonus }));
+    expect(calls(fetchMock, 'POST', '/api/v1/payroll/runs/3/lines/7/adjustments')).toHaveLength(0);
+    await user.type(dialog.getByLabelText(mn.payroll.web.line.description), 'Шилдэг кассчин');
+    await user.type(dialog.getByLabelText(mn.payroll.web.line.amount), '50000');
+    await user.click(dialog.getByRole('button', { name: mn.payroll.web.line.addBonus }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/payroll/runs/3/lines/7/adjustments')).toHaveLength(
+        1,
+      ),
+    );
+    const request = calls(fetchMock, 'POST', '/api/v1/payroll/runs/3/lines/7/adjustments')[0];
+    expect(await bodyOf(request)).toEqual({
+      kind: 'ADDITION',
+      name: 'Шилдэг кассчин',
+      amount: '50000',
+      taxable: true,
+    });
+  });
+
   it('lets a scorer enter a score with no amount on the page', async () => {
     const fetchMock = signedIn(SCORER, routes(false));
     renderApp('/hr/payroll/scoring', fetchMock);
@@ -371,9 +391,11 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
     const score = await screen.findByRole('textbox', {
       name: mn.payroll.web.scoring.scoreFor
         .replace('{{name}}', 'Кассчин Сараа')
-        .replace('{{item}}', 'Үйлчилгээний чанар'),
+        .replace('{{item}}', 'KPI'),
     });
     expect(screen.queryByText(/₮/)).toBeNull();
+    // The month's attendance stands beside the KPI percent (ADR-0359 #4).
+    expect(screen.getByText(attendance)).toBeInTheDocument();
     await user.type(score, '50');
     await user.click(screen.getByRole('button', { name: mn.payroll.web.scoring.save }));
     await waitFor(() =>

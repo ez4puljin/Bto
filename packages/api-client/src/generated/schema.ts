@@ -24949,6 +24949,11 @@ export interface components {
             fullName: string;
             position: string | null;
             divisionName: string | null;
+            /** @description False: attendance is not tracked for this person */
+            attendanceMeasured: boolean;
+            workdays: number | null;
+            attendedDays: number | null;
+            lateDays: number | null;
             items: components["schemas"]["PayrollScoringItem"][];
         };
         PayrollScoring: {

@@ -93676,6 +93676,22 @@
             "type": "string",
             "nullable": true
           },
+          "attendanceMeasured": {
+            "type": "boolean",
+            "description": "False: attendance is not tracked for this person"
+          },
+          "workdays": {
+            "type": "number",
+            "nullable": true
+          },
+          "attendedDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "lateDays": {
+            "type": "number",
+            "nullable": true
+          },
           "items": {
             "type": "array",
             "items": {
@@ -93689,6 +93705,10 @@
           "fullName",
           "position",
           "divisionName",
+          "attendanceMeasured",
+          "workdays",
+          "attendedDays",
+          "lateDays",
           "items"
         ]
       },

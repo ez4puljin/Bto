@@ -610,6 +610,11 @@ export class PayrollScoringLineDto {
   @ApiProperty() fullName: string;
   @ApiProperty({ type: String, nullable: true }) position: string | null;
   @ApiProperty({ type: String, nullable: true }) divisionName: string | null;
+  @ApiProperty({ description: 'False: attendance is not tracked for this person' })
+  attendanceMeasured: boolean;
+  @ApiProperty({ type: Number, nullable: true }) workdays: number | null;
+  @ApiProperty({ type: Number, nullable: true }) attendedDays: number | null;
+  @ApiProperty({ type: Number, nullable: true }) lateDays: number | null;
   @ApiProperty({ type: [PayrollScoringItemDto] }) items: PayrollScoringItemDto[];
 }
 

@@ -186,6 +186,10 @@ export interface PayrollScoringView {
     fullName: string;
     position: string | null;
     divisionName: string | null;
+    attendanceMeasured: boolean;
+    workdays: number | null;
+    attendedDays: number | null;
+    lateDays: number | null;
     items: {
       itemId: number;
       name: string;
@@ -354,6 +358,11 @@ export class PayrollRunsService {
           fullName: line.fullName,
           position: line.position,
           divisionName: line.divisionName,
+          // ADR-0359 #4: the month's attendance beside the KPI percent; days, never money.
+          attendanceMeasured: line.attendanceMeasured,
+          workdays: line.workdays,
+          attendedDays: line.attendedDays,
+          lateDays: line.lateDays,
           items: line.items
             .filter((item) => !isAutomaticKpiSource(item.source))
             .map((item) => ({

@@ -11,6 +11,12 @@
 - `PUT /terms/:userId` = `{ paysSocialInsurance, active, bankName?, bankAccount?, bankHolder? }`; `PUT /terms/:userId/salary` = `{ baseSalary, kpiAmount, effective: THIS_MONTH | NEXT_MONTH }`. `Terms` adds `kpiAmount`, `monthlyTotal`, `salaryMonth`, `nextKpiAmount`, `history`, the bank fields.
 - Positions carry no salary: `hr_position_salaries` and `payroll_salary_overrides` are history only (`REVOKE INSERT, UPDATE` on the position rates); the position screens lost their salary fields.
 
+### Phase 2 on the branch: KPI percent and bonuses (ADR-0359 #4, #5)
+
+- The run's sheet shows per person: «Тогтмол цалин», KPI (earned, with the month's percent under it), «Урамшуулал» (the taxable additions), «Нийт», НДШ, ХХОАТ, «Урьдчилгаа», «Суутгал» (free deductions + source deductions), «Гарт олгох», the employer's НДШ.
+- The KPI percent is the `kpi` item's score, set in the line window or by a scorer (`hr.payroll.score`, no amounts) with a note; empty = not scored, which blocks approval. The scoring view adds `attendanceMeasured`, `workdays`, `attendedDays`, `lateDays` so the month's attendance stands beside the percent.
+- A bonus («Урамшуулал») is an `ADDITION` adjustment with `taxable = true` and its description as the name; the line window offers «Урамшуулал нэмэх» and «Суутгал нэмэх» only. Old untaxed additions still show as «Нэмэгдэл».
+
 Status: the api built 2026-11-20 (branch `task/payroll-core`, migration `0119_payroll`). The web pages and the staff app's screens are separate tasks and build from this document. Nothing is posted to the books yet (finance-core D21).
 
 ## 1. Purpose

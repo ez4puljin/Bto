@@ -39,7 +39,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import {
   Table,
   TableBody,
@@ -74,12 +73,13 @@ import { PayslipSourceDeductions } from './source-deductions';
 const COLUMNS: readonly ColumnSpec[] = [
   { key: 'employee', kind: 'text', weight: 3, min: 13 },
   { key: 'base', kind: 'money', width: 8.5, drop: 2 },
-  { key: 'attendance', kind: 'money', width: 8 },
-  { key: 'work', kind: 'money', width: 7.5 },
+  { key: 'kpi', kind: 'money', width: 8 },
+  { key: 'bonus', kind: 'money', width: 7.5 },
   { key: 'gross', kind: 'money', width: 7.5 },
   { key: 'si', kind: 'money', width: 7 },
   { key: 'pit', kind: 'money', width: 7 },
   { key: 'advance', kind: 'money', width: 7.5 },
+  { key: 'deductions', kind: 'money', width: 7.5 },
   { key: 'net', kind: 'money', width: 8 },
   { key: 'employer', kind: 'money', width: 7.5, drop: 1 },
   { key: 'chevron', kind: 'chevron' },
@@ -94,9 +94,8 @@ const proratedOf = (line: PayrollLine): { days: number; total: number } | null =
     ? { days: line.salaryDays ?? 0, total: line.salaryMonthDays ?? 0 }
     : null;
 
-const attendanceOf = (line: PayrollLine) => line.items.find((item) => item.source === 'ATTENDANCE');
-const workEarned = (line: PayrollLine): string =>
-  sum(line.items.filter((item) => item.source === 'MANUAL').map((item) => item.earned));
+/** ADR-0359 #4: one KPI item (key `kpi`) = the KPI amount × the month's percent. */
+const kpiOf = (line: PayrollLine) => line.items.find((item) => item.key === 'kpi');
 
 /** The manual items nobody has scored yet, by person: what blocks the approval. */
 function unscoredOf(lines: readonly PayrollLine[]) {
@@ -144,10 +143,10 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
     ),
   );
   const [scoreErrors, setScoreErrors] = useState<Record<number, string>>({});
-  const [kind, setKind] = useState<'ADDITION' | 'DEDUCTION'>('DEDUCTION');
+  // ADR-0359 #5: an addition is a bonus («Урамшуулал»), always taxed with the pay.
+  const [kind, setKind] = useState<'ADDITION' | 'DEDUCTION'>('ADDITION');
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
-  const [taxable, setTaxable] = useState(false);
   const [adjustErrors, setAdjustErrors] = useState<Record<string, string>>({});
 
   const changed = manual.filter((item) => {
@@ -199,14 +198,13 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
         kind,
         name: name.trim(),
         amount,
-        taxable: kind === 'ADDITION' && taxable,
+        taxable: kind === 'ADDITION',
       }),
     );
     if (ok) {
       adjustKey.current = randomUuid();
       setName('');
       setAmount('');
-      setTaxable(false);
       toast.success(t('payroll.web.line.adjustmentAdded'));
     }
   };
@@ -351,6 +349,15 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                 </TableBody>
               </Table>
             </div>
+            {line.attendanceMeasured ? (
+              <p className="text-[0.8125rem] text-muted-foreground">
+                {t('payroll.web.line.attendanceDays', {
+                  workdays: line.workdays ?? 0,
+                  attended: line.attendedDays ?? 0,
+                  late: line.lateDays ?? 0,
+                })}
+              </p>
+            ) : null}
             {editable && manual.length > 0 ? (
               <div className="flex justify-end">
                 <Button
@@ -381,16 +388,11 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
               {line.adjustments.map((adjustment) => (
                 <li key={adjustment.id} className="flex items-center gap-3 px-3 py-2">
                   <Badge variant={adjustment.kind === 'ADDITION' ? 'success' : 'outline'}>
-                    {t(`payroll.web.line.kinds.${adjustment.kind}`)}
+                    {adjustment.kind === 'ADDITION' && adjustment.taxable
+                      ? t('payroll.web.line.bonus')
+                      : t(`payroll.web.line.kinds.${adjustment.kind}`)}
                   </Badge>
-                  <span className="min-w-0 flex-1 truncate">
-                    {adjustment.name}
-                    {adjustment.kind === 'ADDITION' && adjustment.taxable ? (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        {t('payroll.web.line.taxable')}
-                      </span>
-                    ) : null}
-                  </span>
+                  <span className="min-w-0 flex-1 truncate">{adjustment.name}</span>
                   <span className="font-mono">{money(adjustment.amount)}</span>
                   {editable ? (
                     <Button
@@ -422,12 +424,12 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                       setKind(event.target.value === 'ADDITION' ? 'ADDITION' : 'DEDUCTION')
                     }
                   >
-                    <option value="ADDITION">{t('payroll.web.line.kinds.ADDITION')}</option>
+                    <option value="ADDITION">{t('payroll.web.line.bonus')}</option>
                     <option value="DEDUCTION">{t('payroll.web.line.kinds.DEDUCTION')}</option>
                   </NativeSelect>
                 </FormField>
                 <FormField
-                  label={t('payroll.web.line.adjustName')}
+                  label={t('payroll.web.line.description')}
                   htmlFor="adjust-name"
                   error={adjustErrors.name}
                 >
@@ -452,21 +454,18 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                 </FormField>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                {kind === 'ADDITION' ? (
-                  <Label className="flex items-center gap-2 font-normal">
-                    <Switch checked={taxable} onCheckedChange={setTaxable} />
-                    {t('payroll.web.line.taxableSwitch')}
-                  </Label>
-                ) : (
-                  <span />
-                )}
+                <span className="text-xs text-muted-foreground">
+                  {kind === 'ADDITION' ? t('payroll.web.line.bonusHint') : null}
+                </span>
                 <Button
                   type="submit"
                   size="sm"
                   variant="secondary"
                   pending={mutations.addAdjustment.isPending}
                 >
-                  {t('payroll.web.line.addAdjustment')}
+                  {kind === 'ADDITION'
+                    ? t('payroll.web.line.addBonus')
+                    : t('payroll.web.line.addDeduction')}
                 </Button>
               </div>
             </form>
@@ -690,14 +689,15 @@ export function PayrollRunPage() {
               <TableRow>
                 <TableHead>{t('payroll.web.run.columns.employee')}</TableHead>
                 <TableHead className="text-right">{t('payroll.web.run.columns.base')}</TableHead>
-                <TableHead className="text-right">
-                  {t('payroll.web.run.columns.attendance')}
-                </TableHead>
-                <TableHead className="text-right">{t('payroll.web.run.columns.work')}</TableHead>
+                <TableHead className="text-right">{t('payroll.web.run.columns.kpi')}</TableHead>
+                <TableHead className="text-right">{t('payroll.web.run.columns.bonus')}</TableHead>
                 <TableHead className="text-right">{t('payroll.web.run.columns.gross')}</TableHead>
                 <TableHead className="text-right">{t('payroll.web.run.columns.si')}</TableHead>
                 <TableHead className="text-right">{t('payroll.web.run.columns.pit')}</TableHead>
                 <TableHead className="text-right">{t('payroll.web.run.columns.advance')}</TableHead>
+                <TableHead className="text-right">
+                  {t('payroll.web.run.columns.deductions')}
+                </TableHead>
                 <TableHead className="text-right">{t('payroll.web.run.columns.net')}</TableHead>
                 <TableHead className="text-right">
                   {t('payroll.web.run.columns.employer')}
@@ -706,9 +706,9 @@ export function PayrollRunPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {run.isPending ? <SkeletonRows columns={11} /> : null}
+              {run.isPending ? <SkeletonRows columns={12} /> : null}
               {lines.map((line) => {
-                const attendance = attendanceOf(line);
+                const kpi = kpiOf(line);
                 const prorated = proratedOf(line);
                 return (
                   <LinkRow key={line.id} to={hrefWithParam(search, 'line', String(line.id))}>
@@ -732,29 +732,26 @@ export function PayrollRunPage() {
                       ) : null}
                     </TableCell>
                     <TableCell className="text-right font-mono">
-                      {attendance ? (
-                        <>
-                          <span className="block">{money(attendance.earned)}</span>
-                          <span className="block font-sans text-xs text-muted-foreground">
-                            {percent(attendance.scorePercent)}
-                          </span>
-                        </>
-                      ) : (
-                        t('common.none')
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right font-mono">
-                      {money(workEarned(line))}
+                      <span className="block">{money(line.kpiTotal)}</span>
+                      {kpi?.scorePercent ? (
+                        <span className="block font-sans text-xs text-muted-foreground">
+                          {percent(kpi.scorePercent)}
+                        </span>
+                      ) : null}
                       {line.unscoredCount > 0 && draft ? (
                         <span className="block font-sans text-xs text-destructive">
                           {t('payroll.web.run.unscoredCount', { count: line.unscoredCount })}
                         </span>
                       ) : null}
                     </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {money(line.taxableAdditions)}
+                    </TableCell>
                     <TableCell className="text-right font-mono">{money(line.gross)}</TableCell>
                     <TableCell className="text-right font-mono">{money(line.employeeSi)}</TableCell>
                     <TableCell className="text-right font-mono">{money(line.pit)}</TableCell>
                     <TableCell className="text-right font-mono">{money(line.advance)}</TableCell>
+                    <TableCell className="text-right font-mono">{money(line.deductions)}</TableCell>
                     <TableCell className="text-right font-mono font-semibold">
                       {money(line.net)}
                     </TableCell>
@@ -768,24 +765,15 @@ export function PayrollRunPage() {
                 <TableRow>
                   <TableCell className="font-semibold">{t('payroll.web.run.totals')}</TableCell>
                   <TableCell className="text-right font-mono">{money(totals.baseSalary)}</TableCell>
+                  <TableCell className="text-right font-mono">{money(totals.kpiTotal)}</TableCell>
                   <TableCell className="text-right font-mono">
-                    {money(
-                      sum(
-                        lines.flatMap((line) =>
-                          line.items
-                            .filter((item) => item.source === 'ATTENDANCE')
-                            .map((item) => item.earned),
-                        ),
-                      ),
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {money(sum(lines.map(workEarned)))}
+                    {money(sum(lines.map((line) => line.taxableAdditions)))}
                   </TableCell>
                   <TableCell className="text-right font-mono">{money(totals.gross)}</TableCell>
                   <TableCell className="text-right font-mono">{money(totals.employeeSi)}</TableCell>
                   <TableCell className="text-right font-mono">{money(totals.pit)}</TableCell>
                   <TableCell className="text-right font-mono">{money(totals.advance)}</TableCell>
+                  <TableCell className="text-right font-mono">{money(totals.deductions)}</TableCell>
                   <TableCell className="text-right font-mono font-semibold">
                     {money(totals.net)}
                   </TableCell>

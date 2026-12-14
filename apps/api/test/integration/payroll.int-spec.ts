@@ -368,6 +368,14 @@ describe('payroll', () => {
     for (const secret of ['amount', 'earned', 'gross', 'net', 'baseSalary', '500000', '1000000']) {
       expect(text).not.toContain(secret);
     }
+    // The month's attendance stands beside the KPI percent: days, never money (ADR-0359 #4).
+    const sheetLines = (sheet.body as { lines: Record<string, unknown>[] }).lines;
+    expect(sheetLines.every((entry) => 'attendanceMeasured' in entry && 'workdays' in entry)).toBe(
+      true,
+    );
+    expect(
+      sheetLines.flatMap((entry) => entry.items as { name: string }[]).map((i) => i.name),
+    ).toEqual(['KPI', 'KPI']);
     await http()
       .get(api(`/runs/${run.id}`))
       .set(bearer(manager))
