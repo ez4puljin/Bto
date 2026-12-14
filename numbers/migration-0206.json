@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0206",
+  "who": "claude-cloud-expiry",
+  "slug": "expiry-price-loss",
+  "at": "2026-12-14T06:09:02.327Z"
+}
