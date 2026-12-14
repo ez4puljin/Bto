@@ -745,4 +745,11 @@ export class ReviseReceiptDto {
   @IsString()
   @MaxLength(500)
   reason?: string | null;
+  /** The receipt's «Гүйлгээний утга»; left out keeps it, null or '' clears it. */
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 500 })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(500)
+  note?: string | null;
 }

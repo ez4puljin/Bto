@@ -1620,7 +1620,12 @@ export class ReceiptsService implements OnModuleInit {
   revise(
     ctx: AuthContext,
     id: number,
-    input: { lines: readonly ReceiptRevisionLineInput[]; reason?: string | null },
+    input: {
+      lines: readonly ReceiptRevisionLineInput[];
+      reason?: string | null;
+      /** The new «Гүйлгээний утга»; undefined keeps it (owner 2026-12-14). */
+      note?: string | null;
+    },
   ): Promise<ReceiptDetail> {
     return inTransaction(this.db, async (tx) => {
       let header = await this.lockHeader(tx, id);
@@ -1684,7 +1689,42 @@ export class ReceiptsService implements OnModuleInit {
         (priceOf(entry)?.toFixed(2) ?? null) === (unitPriceOf(entry.source)?.toFixed(2) ?? null);
       const removed = live.filter((line) => !kept.has(line.id));
       const changed = wanted.filter((entry) => !same(entry));
-      if (removed.length === 0 && changed.length === 0) return this.get(id, tx);
+      // «Гүйлгээний утга» (owner 2026-12-14 «Батлагдсан барааны орлогоны гүйлгээний утгыг засдаг
+      // болго»): only text, so it moves no stock and no books; it goes into the same history.
+      const noteAfter = input.note === undefined ? header.note : (optionalText(input.note) ?? null);
+      const noteChange: IssueRevisionChange | null =
+        noteAfter === header.note
+          ? null
+          : {
+              kind: 'NOTE',
+              productSku: '',
+              productName: '',
+              unitName: '',
+              warehouseName: '',
+              warehouseNameBefore: null,
+              qtyBefore: null,
+              qtyAfter: null,
+              priceBefore: null,
+              priceAfter: null,
+              noteBefore: header.note,
+              noteAfter,
+            };
+      if (removed.length === 0 && changed.length === 0) {
+        if (noteChange === null) return this.get(id, tx);
+        await tx
+          .update(goodsReceipts)
+          .set({ note: noteAfter, updatedAt: new Date() })
+          .where(eq(goodsReceipts.id, id));
+        const revision = await this.saveRevision(tx, ctx, id, [noteChange], input.reason);
+        await this.audit.record(tx, ctx, {
+          action: 'REVISE',
+          entity: 'goods_receipts',
+          entityId: id,
+          before: { note: header.note },
+          after: { revision, note: noteAfter },
+        });
+        return this.get(id, tx);
+      }
       const replaced = [
         ...removed,
         ...changed.flatMap((entry) => (entry.source ? [entry.source] : [])),
@@ -1930,22 +1970,12 @@ export class ReceiptsService implements OnModuleInit {
       }
       await tx
         .update(goodsReceipts)
-        .set({ noteTotalQty, noteTotalAmount, updatedAt: now })
+        .set({ noteTotalQty, noteTotalAmount, note: noteAfter, updatedAt: now })
         .where(eq(goodsReceipts.id, id));
 
-      const [last] = await tx
-        .select({ revision: sql<number>`coalesce(max(${goodsReceiptRevisions.revision}), 0)::int` })
-        .from(goodsReceiptRevisions)
-        .where(eq(goodsReceiptRevisions.receiptId, id));
-      const revision = (last?.revision ?? 0) + 1;
+      if (noteChange) changes.push(noteChange);
       const reason = optionalText(input.reason) ?? null;
-      await tx.insert(goodsReceiptRevisions).values({
-        receiptId: id,
-        revision,
-        changes,
-        reason,
-        createdBy: by,
-      });
+      const revision = await this.saveRevision(tx, ctx, id, changes, reason);
       await this.purchases.receiptRevisedInTx(tx, ctx, {
         receiptId: id,
         number: header.number,
@@ -2083,6 +2113,29 @@ export class ReceiptsService implements OnModuleInit {
       productUnitId: base.unitId,
       factorSnapshot: new Decimal(1),
     }));
+  }
+
+  /** One more line of the receipt's «Засварын түүх»; returns its number. */
+  private async saveRevision(
+    tx: Tx,
+    ctx: AuthContext,
+    receiptId: number,
+    changes: IssueRevisionChange[],
+    reason: string | null | undefined,
+  ): Promise<number> {
+    const [last] = await tx
+      .select({ revision: sql<number>`coalesce(max(${goodsReceiptRevisions.revision}), 0)::int` })
+      .from(goodsReceiptRevisions)
+      .where(eq(goodsReceiptRevisions.receiptId, receiptId));
+    const revision = (last?.revision ?? 0) + 1;
+    await tx.insert(goodsReceiptRevisions).values({
+      receiptId,
+      revision,
+      changes,
+      reason: optionalText(reason ?? undefined) ?? null,
+      createdBy: actorUserId(ctx),
+    });
+    return revision;
   }
 
   /** The saved edits of a receipt, oldest first, with their makers' names. */

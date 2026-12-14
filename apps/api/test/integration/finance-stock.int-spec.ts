@@ -619,6 +619,22 @@ describe('finance stock and cost', () => {
       })
     ).body as Detail;
     expect(again.revisions).toHaveLength(1);
+    // «Гүйлгээний утга» alone (owner 2026-12-14): the text changes in place, the stock and the
+    // payable stay, and the history says from what to what.
+    const noted = (
+      await revise(priced, {
+        note: 'Шинэ утга',
+        lines: [{ lineId: edited.lines[0]?.id, productUnitId: pcs, enteredQty: '6' }],
+      })
+    ).body as Detail & { note: string | null };
+    expect(noted.note).toBe('Шинэ утга');
+    expect(noted.lines[0]?.id).toBe(edited.lines[0]?.id);
+    expect(noted.costingVersion).toBe(2);
+    expect(noted.revisions).toHaveLength(2);
+    expect(noted.revisions[1]?.changes).toEqual([
+      expect.objectContaining({ kind: 'NOTE', noteBefore: null, noteAfter: 'Шинэ утга' }),
+    ]);
+    expect(await owed(priced)).toBe('6600.00');
     // Prices are cost data: a keeper without the cost right cannot send one.
     const keeper = (await login(app, await seedUser(app, { roles: ['WAREHOUSE'] }))).accessToken;
     await revise(

@@ -74421,7 +74421,8 @@
             "enum": [
               "ADDED",
               "REMOVED",
-              "CHANGED"
+              "CHANGED",
+              "NOTE"
             ],
             "type": "string"
           },
@@ -74460,6 +74461,16 @@
           "priceAfter": {
             "type": "string",
             "nullable": true
+          },
+          "noteBefore": {
+            "type": "string",
+            "nullable": true,
+            "description": "NOTE: the receipt’s «Гүйлгээний утга» before the edit"
+          },
+          "noteAfter": {
+            "type": "string",
+            "nullable": true,
+            "description": "NOTE: after the edit"
           }
         },
         "required": [
@@ -77163,6 +77174,12 @@
             "nullable": true,
             "maxLength": 500,
             "description": "Why it was edited"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "description": "The receipt's «Гүйлгээний утга»; left out keeps it, null or '' clears it.",
+            "maxLength": 500
           }
         },
         "required": [

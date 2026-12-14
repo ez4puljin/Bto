@@ -107,6 +107,7 @@ function ReceiptRevisionDialog({
       }),
   );
   const [reason, setReason] = useState('');
+  const [note, setNote] = useState(detail.note ?? '');
   const [adding, setAdding] = useState(false);
   const priced = detail.costingStatus === 'COSTED';
   const change = (rowKey: string, patch: Partial<Row>) =>
@@ -127,6 +128,9 @@ function ReceiptRevisionDialog({
     if (!valid) return;
     const body: ReceiptRevise = {
       reason: reason.trim() === '' ? null : reason.trim(),
+      ...(note.trim() === (detail.note ?? '')
+        ? {}
+        : { note: note.trim() === '' ? null : note.trim() }),
       lines: [
         ...rows.map((row) => {
           const price = clean(row.price);
@@ -273,6 +277,14 @@ function ReceiptRevisionDialog({
           {rows.some(missingPrice) ? (
             <p className="text-sm text-danger">{t('inventory.revision.priceNeeded')}</p>
           ) : null}
+          <FormField label={t('inventory.receipt.form.note')} htmlFor="receipt-revision-note">
+            <Input
+              id="receipt-revision-note"
+              value={note}
+              maxLength={500}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </FormField>
           <FormField label={t('inventory.revision.reason')} htmlFor="receipt-revision-reason">
             <Input
               id="receipt-revision-reason"

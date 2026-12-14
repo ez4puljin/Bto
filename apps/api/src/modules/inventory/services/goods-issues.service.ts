@@ -155,7 +155,8 @@ export interface IssueRevisionLineInput {
 
 /** What one edit did to one line, with the names as they were (ADR-0335). */
 export interface IssueRevisionChange {
-  kind: 'ADDED' | 'REMOVED' | 'CHANGED';
+  /** `NOTE`: a receipt's «Гүйлгээний утга» changed (no product; `noteBefore` → `noteAfter`). */
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'NOTE';
   productSku: string;
   productName: string;
   unitName: string;
@@ -166,6 +167,8 @@ export interface IssueRevisionChange {
   qtyAfter: string | null;
   priceBefore: string | null;
   priceAfter: string | null;
+  noteBefore?: string | null;
+  noteAfter?: string | null;
 }
 
 /** One saved edit of a posted issue: «Засварын түүх». */

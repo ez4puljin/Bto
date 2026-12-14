@@ -19362,7 +19362,7 @@ export interface components {
         };
         IssueRevisionChange: {
             /** @enum {string} */
-            kind: "ADDED" | "REMOVED" | "CHANGED";
+            kind: "ADDED" | "REMOVED" | "CHANGED" | "NOTE";
             productSku: string;
             productName: string;
             unitName: string;
@@ -19376,6 +19376,10 @@ export interface components {
             /** @description A supplier return’s price */
             priceBefore: string | null;
             priceAfter: string | null;
+            /** @description NOTE: the receipt’s «Гүйлгээний утга» before the edit */
+            noteBefore?: string | null;
+            /** @description NOTE: after the edit */
+            noteAfter?: string | null;
         };
         IssueRevision: {
             revision: number;
@@ -20165,6 +20169,8 @@ export interface components {
             lines: components["schemas"]["ReceiptReviseLine"][];
             /** @description Why it was edited */
             reason?: string | null;
+            /** @description The receipt's «Гүйлгээний утга»; left out keeps it, null or '' clears it. */
+            note?: string | null;
         };
         ReceiptCostingLine: {
             lineId: number;
