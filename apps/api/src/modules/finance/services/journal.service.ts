@@ -37,6 +37,7 @@ import {
 import { type Actor, AuditService, type AuthContext, UserNamesService } from '../../identity';
 import { CustomersService, SuppliersService } from '../../partners';
 import { bankStatementLines, creditNotes, invoices, journalCorrections } from '../schema';
+import { reversalDayOfLine } from './bank-line-reversal';
 import { FinBooks, staffContext } from './fin-books';
 import { FinPosting, translated } from './fin-posting';
 import { GlAccountsService } from './gl-accounts.service';
@@ -542,7 +543,21 @@ export class JournalService {
     return this.get(reversalId);
   }
 
-  /** The same inside the caller's transaction: the reversing entry's id. */
+  /** The day of the live opening, the day the books start from; null while there is none. */
+  async openingDay(): Promise<string | null> {
+    const live = await this.documents.documents(this.books.source(), {
+      company: await this.books.company(),
+      typeCodes: [FIN_DOC_TYPES.OPENING.code],
+      reversed: false,
+      limit: 1,
+    });
+    return live.rows[0]?.accountingDate ?? null;
+  }
+
+  /**
+   * The same inside the caller's transaction: the reversing entry's id. A manual entry of a day the
+   * opening already holds is taken back on its own day when no date is given (ADR-0325).
+   */
   async reverseManualInTx(
     tx: Tx,
     ctx: AuthContext,
@@ -560,13 +575,21 @@ export class JournalService {
       throw invalid('entryId', 'manual', 'only a manual or opening entry is reversed by hand');
     }
     await this.assertNotReversed(tx, company, entryId, original.number);
+    const ownDay =
+      input.accountingDate === undefined && source === 'MANUAL'
+        ? reversalDayOfLine(original.entryDate, await this.openingDay())
+        : undefined;
     const result = await this.submitManual(tx, ctx, new Set(), as, {
       source: {
         system: FIN_SOURCE,
         docType: original.sourceDocType ?? MANUAL_DOC_TYPE,
         docId: original.sourceDocId ?? '',
       },
-      body: { action: 'REVERSE', accountingDate: input.accountingDate ?? businessDate(), reason },
+      body: {
+        action: 'REVERSE',
+        accountingDate: input.accountingDate ?? ownDay ?? businessDate(),
+        reason,
+      },
     });
     const reversed = Number.parseInt(result.document?.journalEntryId ?? '0', 10);
     await this.audit.record(tx, ctx, {
