@@ -15185,6 +15185,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/erkhet/last-receipt-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ErkhetPrices_lastReceiptPrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/erxes/settings": {
         parameters: {
             query?: never;
@@ -36181,6 +36197,22 @@ export interface components {
             /** @enum {string|null} */
             refusal: "NOT_CONFIGURED" | "RUNNING" | null;
             run: components["schemas"]["ErkhetOpeningRun"] | null;
+        };
+        ErkhetLastReceiptPrice: {
+            productId: number;
+            /** @description The product’s code in Erkhet */
+            erkhetCode: string;
+            /** @description Erkhet’s document number */
+            docNumber: string;
+            /**
+             * Format: date
+             * @description The Erkhet receipt’s date
+             */
+            date: string;
+            partnerName: string | null;
+            locationName: string | null;
+            /** @description Per base unit, two decimals */
+            basePrice: string;
         };
         ErxesSettings: {
             baseUrl: string;
@@ -73446,6 +73478,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErkhetOpeningStart"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetPrices_lastReceiptPrices: {
+        parameters: {
+            query: {
+                /** @description Repeated: productIds=1&productIds=2 */
+                productIds: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetLastReceiptPrice"][];
                 };
             };
             /** @description RFC 9457 problem details */

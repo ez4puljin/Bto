@@ -51,6 +51,7 @@ export type ReceiptStatus = ReceiptDetail['status'];
 export type ReceiptPaymentMethod = ReceiptDetail['paymentMethod'];
 export type ReceiptPaymentAccount = Schemas['ReceiptPaymentAccount'];
 export type LastReceiptPrice = Schemas['LastReceiptPrice'];
+export type ErkhetLastReceiptPrice = Schemas['ErkhetLastReceiptPrice'];
 export type ReceiptDiscount = Schemas['ReceiptDiscount'];
 export type ReceiptDiscountRequest = Schemas['ReceiptDiscountRequest'];
 export type BinMoveSummary = Schemas['BinMoveSummary'];
@@ -462,6 +463,44 @@ export function useLastReceiptPrices(productIds: readonly number[], enabled: boo
         }),
       ),
   });
+}
+
+/**
+ * Erkhet's last 2026 receipt price of these products (ADR-0353; cost holders only): a reference
+ * loaded once from Erkhet, none while `enabled` is false.
+ */
+export function useErkhetLastReceiptPrices(productIds: readonly number[], enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.receipts, 'erkhet-last-prices', productIds],
+    enabled: enabled && productIds.length > 0,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/erkhet/last-receipt-prices', {
+          params: { query: { productIds: [...productIds] } },
+          signal,
+        }),
+      ),
+  });
+}
+
+/** The line panel's «Өмнөх орлого»: Bto's last receipt price or Erkhet's (ADR-0353). */
+export type LastPriceHint =
+  { source: 'BTO'; price: LastReceiptPrice } | { source: 'ERKHET'; price: ErkhetLastReceiptPrice };
+
+/**
+ * The newer of Bto's last receipt price and Erkhet's, by calendar date (owner 2026-12-14,
+ * ADR-0353): on the same day Bto's wins; when only one exists it is the one.
+ */
+export function newerLastPrice(
+  bto: LastReceiptPrice | null,
+  erkhet: ErkhetLastReceiptPrice | null,
+): LastPriceHint | null {
+  if (bto && (!erkhet || bto.date.slice(0, 10) >= erkhet.date.slice(0, 10))) {
+    return { source: 'BTO', price: bto };
+  }
+  return erkhet ? { source: 'ERKHET', price: erkhet } : null;
 }
 
 /**

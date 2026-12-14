@@ -59976,6 +59976,61 @@
         ]
       }
     },
+    "/api/v1/erkhet/last-receipt-prices": {
+      "get": {
+        "operationId": "ErkhetPrices_lastReceiptPrices",
+        "parameters": [
+          {
+            "name": "productIds",
+            "required": true,
+            "in": "query",
+            "description": "Repeated: productIds=1&productIds=2",
+            "schema": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 1
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ErkhetLastReceiptPrice"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
     "/api/v1/erxes/settings": {
       "get": {
         "operationId": "Erxes_viewSettings",
@@ -133564,6 +133619,48 @@
           "started",
           "refusal",
           "run"
+        ]
+      },
+      "ErkhetLastReceiptPrice": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "erkhetCode": {
+            "type": "string",
+            "description": "The product’s code in Erkhet"
+          },
+          "docNumber": {
+            "type": "string",
+            "description": "Erkhet’s document number"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The Erkhet receipt’s date"
+          },
+          "partnerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "locationName": {
+            "type": "string",
+            "nullable": true
+          },
+          "basePrice": {
+            "type": "string",
+            "description": "Per base unit, two decimals"
+          }
+        },
+        "required": [
+          "productId",
+          "erkhetCode",
+          "docNumber",
+          "date",
+          "partnerName",
+          "locationName",
+          "basePrice"
         ]
       },
       "ErxesSettings": {

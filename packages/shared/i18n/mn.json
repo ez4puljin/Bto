@@ -3498,6 +3498,7 @@
         "onHand": "үлдэгдэл {{qty}}",
         "lastPrice": "Өмнөх орлого",
         "lastPriceValue": "{{price}}₮/{{unit}} ({{base}}₮/ш) · {{date}} · {{supplier}}",
+        "lastPriceErkhet": "{{base}}₮/ш · {{date}} · {{supplier}} · Эрхэт",
         "currentSale": "Зарах үнэ",
         "markup": "Нэмэгдэл",
         "scope": "Хайх бараа",
