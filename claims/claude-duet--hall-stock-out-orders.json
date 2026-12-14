@@ -9,16 +9,19 @@
     "apps/api/src/modules/pos/dto/conversions.dto.ts",
     "apps/api/src/modules/pos/jobs/hall-min.job.ts",
     "apps/api/src/modules/pos/schema.ts",
+    "apps/api/src/modules/pos/services/pos-conversions.service.ts",
     "apps/api/src/modules/pos/services/pos-hall-orders.service.ts",
     "apps/api/src/modules/sales/schema.ts",
     "apps/api/test/integration/pos-hall-min.int-spec.ts",
     "apps/api/test/integration/pos-hall-stock-out.int-spec.ts",
     "apps/web/src/features/guide/content/inventory/76-dood-uldegdel-avtomat-zahialga.md",
+    "apps/web/src/features/news/content/2026-12-15-hall-stock-out-orders.md",
     "apps/web/src/features/pos/conversions-api.ts",
     "apps/web/src/features/pos/conversions-page.tsx",
     "docs/decisions/ADR-0361-hall-stock-out-orders.md",
+    "docs/modules/pos.md",
     "packages/shared/src/sales/index.ts"
   ],
-  "what": "Hall stock-out automatic transfer orders (auto_stock_out), branch feat/hall-stock-out-auto-order",
+  "what": "ADR-0361: a hall orders what sold and ran out",
   "since": "2026-12-14T20:14:57.955Z"
 }
