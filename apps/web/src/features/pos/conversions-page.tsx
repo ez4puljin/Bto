@@ -1,4 +1,5 @@
 import { CONVERSION_LIMITS, CONVERSION_STATUSES } from '@tugeel/shared/pos';
+import { STOCK_OUT_DAYS } from '@tugeel/shared/sales';
 import { Repeat, Settings2, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -412,14 +413,36 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         settings.data?.warehouses.find((warehouse) => warehouse.id === id)?.name ?? String(id);
       if (results.length === 0) toast.success(t('pos.conversions.settings.runNone'));
       for (const result of results) {
-        const lines = result.orders.reduce((sum, order) => sum + order.lines, 0);
-        const text = t('pos.conversions.settings.runResult', {
-          name: nameOf(result.warehouseId),
-          low: formatCount(result.low),
-          lines: formatCount(lines),
-          ordered: formatCount(result.alreadyOrdered),
-          noStock: formatCount(result.nothingFree),
-        });
+        const location = settings.data?.locations.find(
+          (entry) => entry.warehouseId === result.warehouseId,
+        );
+        const linesOf = (reason: 'HALL_MIN' | 'HALL_STOCK_OUT') =>
+          result.orders
+            .filter((order) => order.reason === reason)
+            .reduce((sum, order) => sum + order.lines, 0);
+        const texts: string[] = [];
+        if (location?.autoMin ?? true)
+          texts.push(
+            t('pos.conversions.settings.runResult', {
+              name: nameOf(result.warehouseId),
+              low: formatCount(result.low),
+              lines: formatCount(linesOf('HALL_MIN')),
+              ordered: formatCount(result.alreadyOrdered),
+              noStock: formatCount(result.nothingFree),
+            }),
+          );
+        // ADR-0361: what sold and ran out, when the hall orders it.
+        if (location?.autoStockOut)
+          texts.push(
+            t('pos.conversions.settings.runStockOutResult', {
+              name: nameOf(result.warehouseId),
+              soldOut: formatCount(result.soldOut),
+              lines: formatCount(linesOf('HALL_STOCK_OUT')),
+              ordered: formatCount(result.soldOutAlreadyOrdered),
+              noStock: formatCount(result.soldOutNothingFree),
+            }),
+          );
+        const text = texts.join(' ');
         if (result.error)
           toast.warning(`${text} ${t(`errors.${result.error}`, { defaultValue: result.error })}`);
         else toast.success(text);
@@ -486,12 +509,27 @@ function LocationForm(props: {
   );
   // ADR-0330: on unless the admin switched the hall off; a product orders only with a minimum.
   const [autoMin, setAutoMin] = useState<boolean>(saved?.autoMin ?? true);
+  // ADR-0361: off unless the admin switches it on; «sold here» within the last 30 days unless set.
+  const [autoStockOut, setAutoStockOut] = useState<boolean>(saved?.autoStockOut ?? false);
+  const [stockOutDays, setStockOutDays] = useState<string>(
+    String(saved?.stockOutDays ?? STOCK_OUT_DAYS.default),
+  );
+  const days = Number(stockOutDays);
+  const daysValid =
+    /^\d+$/.test(stockOutDays) && days >= STOCK_OUT_DAYS.min && days <= STOCK_OUT_DAYS.max;
   const save = () =>
     void action.run(async () => {
-      if (!pipeline || !stage || !customer) return;
+      if (!pipeline || !stage || !customer || !daysValid) return;
       await mutations.setLocation.mutateAsync({
         warehouseId: props.warehouse.id,
-        body: { pipelineId: pipeline.id, stageId: stage.id, customerId: customer.id, autoMin },
+        body: {
+          pipelineId: pipeline.id,
+          stageId: stage.id,
+          customerId: customer.id,
+          autoMin,
+          autoStockOut,
+          stockOutDays: days,
+        },
       });
       toast.success(t('pos.conversions.settings.saved', { name: props.warehouse.name }));
     });
@@ -544,10 +582,45 @@ function LocationForm(props: {
               </span>
             </div>
           </FormRow>
+          <FormRow
+            label={t('pos.conversions.settings.autoStockOut')}
+            htmlFor={`${idBase}-auto-stock-out`}
+          >
+            <div className="flex min-h-10 items-center gap-2.5">
+              <Switch
+                id={`${idBase}-auto-stock-out`}
+                checked={autoStockOut}
+                onCheckedChange={setAutoStockOut}
+              />
+              <span className="text-sm text-muted-foreground">
+                {t('pos.conversions.settings.autoStockOutHint')}
+              </span>
+            </div>
+          </FormRow>
+          {autoStockOut ? (
+            <FormRow
+              label={t('pos.conversions.settings.stockOutDays')}
+              htmlFor={`${idBase}-stock-out-days`}
+            >
+              <div className="flex min-h-10 items-center gap-2.5">
+                <Input
+                  id={`${idBase}-stock-out-days`}
+                  inputMode="numeric"
+                  aria-invalid={!daysValid}
+                  className="w-24 text-right font-mono"
+                  value={stockOutDays}
+                  onChange={(event) => setStockOutDays(event.target.value.trim())}
+                />
+                <span className="text-sm text-muted-foreground">
+                  {t('pos.conversions.settings.stockOutDaysHint')}
+                </span>
+              </div>
+            </FormRow>
+          ) : null}
           <div>
             <Button
               onClick={save}
-              disabled={!pipeline || !stage || !customer}
+              disabled={!pipeline || !stage || !customer || !daysValid}
               pending={mutations.setLocation.isPending}
             >
               {t('common.save')}
