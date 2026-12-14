@@ -205,6 +205,9 @@ export const expiryMarkdowns = pgTable(
     freeQty: qty('free_qty'),
     /** Null preserves the original policy for pre-toggle approvals (ADR-0349). */
     chargeEmployees: boolean('charge_employees'),
+    /** ADR-0356: PRICE counts the loss from the system selling price (frozen in accountingAmount
+     * for the budget; an ORDINARY-price offer uses the price at sale); null keeps the old cost. */
+    lossBasis: text('loss_basis', { enum: ['PRICE'] }),
     payrollMonth: text('payroll_month'),
     liableUsers: jsonValue('liable_users').notNull(),
     startsAt: at('starts_at').notNull().defaultNow(),
@@ -218,6 +221,10 @@ export const expiryMarkdowns = pgTable(
       sql`${t.revision} > 0 AND ${t.costingVersion} > 0 AND ${t.contextId} > 0 AND ${t.qtyBudget} > 0 AND ${t.receiptQtyBase} > 0 AND ${t.unitPrice} > 0 AND ${t.accountingAmount} >= 0 AND ${t.qtyBudget} <> 'NaN'::numeric AND ${t.receiptQtyBase} <> 'NaN'::numeric AND ${t.unitPrice} <> 'NaN'::numeric AND ${t.accountingAmount} <> 'NaN'::numeric`,
     ),
     check('expiry_markdowns_channel', sql`${t.channel} IN ('RETAIL','WHOLESALE')`),
+    check(
+      'expiry_markdowns_loss_basis',
+      sql`${t.lossBasis} IS NULL OR (${t.lossBasis} = 'PRICE' AND ${t.receiptLineId} IS NULL)`,
+    ),
     check(
       'expiry_markdowns_price_mode',
       sql`${t.priceMode} IS NULL OR ${t.priceMode} IN ('FIXED','ORDINARY')`,

@@ -131445,6 +131445,14 @@
           "accountingUnitCost": {
             "type": "string"
           },
+          "lossBasis": {
+            "nullable": true,
+            "enum": [
+              "PRICE"
+            ],
+            "type": "string",
+            "description": "PRICE: loss from the system selling price (ADR-0356); null: older cost basis"
+          },
           "chargeEmployees": {
             "type": "boolean",
             "nullable": true,
@@ -131486,6 +131494,7 @@
           "receiptLineId",
           "costingVersion",
           "accountingUnitCost",
+          "lossBasis",
           "chargeEmployees",
           "payrollMonth",
           "liableUserIds"
@@ -131579,18 +131588,6 @@
               }
             ]
           },
-          "costBasis": {
-            "enum": [
-              "SYSTEM",
-              "RECEIPT"
-            ],
-            "type": "string"
-          },
-          "systemUnitCost": {
-            "type": "string",
-            "nullable": true,
-            "description": "The product's cost in Bto per base unit, VAT excluded (ADR-0345)"
-          },
           "markdowns": {
             "type": "array",
             "items": {
@@ -131611,8 +131608,6 @@
           "sourceVersion",
           "sourceQtyBase",
           "source",
-          "costBasis",
-          "systemUnitCost",
           "markdowns",
           "exceptions"
         ]

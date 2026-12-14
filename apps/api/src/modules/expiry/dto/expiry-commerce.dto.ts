@@ -145,6 +145,13 @@ export class ExpiryMarkdownDto extends ExpirySaleOfferDto {
   @ApiProperty() costingVersion: number;
   @ApiProperty() accountingUnitCost: string;
   @ApiProperty({
+    type: String,
+    enum: ['PRICE'],
+    nullable: true,
+    description: 'PRICE: loss from the system selling price (ADR-0356); null: older cost basis',
+  })
+  lossBasis: 'PRICE' | null;
+  @ApiProperty({
     type: Boolean,
     nullable: true,
     description: 'Null for legacy approvals or without expiry.liability.manage',
@@ -188,13 +195,6 @@ export class ExpiryCommerceDto {
   @ApiProperty({ type: String, nullable: true }) sourceQtyBase: string | null;
   @ApiProperty({ type: ExpiryReceiptSourceDto, nullable: true })
   source: ExpiryReceiptSourceDto | null;
-  @ApiProperty({ enum: ['SYSTEM', 'RECEIPT'] }) costBasis: 'SYSTEM' | 'RECEIPT';
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description: "The product's cost in Bto per base unit, VAT excluded (ADR-0345)",
-  })
-  systemUnitCost: string | null;
   @ApiProperty({ type: [ExpiryMarkdownDto] }) markdowns: ExpiryMarkdownDto[];
   @ApiProperty({ type: [ExpirySaleExceptionDto] }) exceptions: ExpirySaleExceptionDto[];
 }

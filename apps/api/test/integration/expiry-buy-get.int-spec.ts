@@ -169,11 +169,12 @@ describe('expiry buy/get finalized sales', () => {
     expect(
       ((await kiosk.post('/quote', { lines }).expect(200)).body as EdgeQuoteResponse).total,
     ).toBe('5200.00');
-    const allocation = await sql.query<{ revenue: string }>(
-      'select revenue_amount::text revenue from expiry_sale_allocations where markdown_id=$1',
+    const allocation = await sql.query<{ revenue: string; cost: string; loss: string }>(
+      'select revenue_amount::text revenue, cost_amount::text cost, loss_amount::text loss from expiry_sale_allocations where markdown_id=$1',
       [offer.id],
     );
-    expect(allocation.rows[0]?.revenue).toBe('2363.64');
+    // ADR-0356: 3 units at the system price at sale (1,300) less the 2,600 charged: one free unit.
+    expect(allocation.rows[0]).toEqual({ revenue: '2600.00', cost: '3900.00', loss: '1300.00' });
     const [facts] = (
       await sql.query<{ snapshot_version: string; shift_client_id: string }>(
         "select s.snapshot_version,h.client_id::text shift_client_id from pos_sales s join pos_shifts h on h.id=s.shift_id where s.till_id=$1 and s.kind='SALE' order by s.id limit 1",
