@@ -1,0 +1,7 @@
+{
+  "kind": "adr",
+  "number": "0356",
+  "who": "claude-cloud-expiry",
+  "slug": "expiry-price-loss",
+  "at": "2026-12-14T06:09:04.580Z"
+}
