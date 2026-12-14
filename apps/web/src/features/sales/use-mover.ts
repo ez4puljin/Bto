@@ -96,8 +96,13 @@ export function useMover() {
       }
       const ebarimtOrder =
         stage.action === 'SALE' && stage.ebarimt === true ? result.order.number : null;
-      if (result.print.length > 0 || ebarimtOrder) {
-        setPrint({ orderId, kinds: result.print, ebarimtOrder });
+      // The receipt prints on the sales document (ADR-0352): a VAT stage always offers it.
+      const kinds: PrintKind[] =
+        ebarimtOrder && !result.print.includes('DELIVERY_NOTE')
+          ? [...result.print, 'DELIVERY_NOTE']
+          : result.print;
+      if (kinds.length > 0 || ebarimtOrder) {
+        setPrint({ orderId, kinds, ebarimtOrder });
       }
     });
   return {

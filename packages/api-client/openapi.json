@@ -58786,6 +58786,53 @@
         ]
       }
     },
+    "/api/v1/ebarimt/receipts/orders/print": {
+      "post": {
+        "operationId": "EbarimtReceipts_printForOrders",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EbarimtOrderPrintRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EbarimtOrderPrintList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The receipts of orders for their sales documents (owner 2026-12-14, ADR-0352): the e-Barimt\nreceipt with its lottery and QR prints on the order's own document, for whoever may read the\norder. A POST, never cached, like the print of one receipt.",
+        "tags": [
+          "ebarimt"
+        ]
+      }
+    },
     "/api/v1/ebarimt/receipts/attention": {
       "get": {
         "operationId": "EbarimtReceipts_attention",
@@ -131250,39 +131297,24 @@
           "nextCursor"
         ]
       },
-      "EbarimtReceiptAttention": {
+      "EbarimtOrderPrintRequest": {
         "type": "object",
         "properties": {
-          "pending": {
-            "type": "number"
-          },
-          "error": {
-            "type": "number"
-          },
-          "indeterminate": {
-            "type": "number"
-          },
-          "cancelOpen": {
-            "type": "number"
-          },
-          "relaySeenAt": {
-            "type": "string",
-            "nullable": true,
-            "format": "date-time",
-            "description": "When a store edge last asked for work (since the api started)"
-          },
-          "relayNodeCode": {
-            "type": "string",
-            "nullable": true
+          "orderNumbers": {
+            "minItems": 1,
+            "maxItems": 100,
+            "example": [
+              "20261214_0001"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
           }
         },
         "required": [
-          "pending",
-          "error",
-          "indeterminate",
-          "cancelOpen",
-          "relaySeenAt",
-          "relayNodeCode"
+          "orderNumbers"
         ]
       },
       "EbarimtReceiptLine": {
@@ -131614,6 +131646,91 @@
           "receipt",
           "secrets",
           "copy"
+        ]
+      },
+      "EbarimtOrderPrintable": {
+        "type": "object",
+        "properties": {
+          "orderNumber": {
+            "type": "string"
+          },
+          "status": {
+            "nullable": true,
+            "enum": [
+              "PENDING",
+              "SENDING",
+              "CONFIRMED",
+              "ERROR",
+              "INDETERMINATE",
+              "CANCELLED"
+            ],
+            "type": "string",
+            "description": "The order's live receipt; null when its sale made none (credit, no e-Barimt)"
+          },
+          "printable": {
+            "nullable": true,
+            "description": "Only while the receipt is CONFIRMED",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EbarimtPrintableReceipt"
+              }
+            ]
+          }
+        },
+        "required": [
+          "orderNumber",
+          "status",
+          "printable"
+        ]
+      },
+      "EbarimtOrderPrintList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EbarimtOrderPrintable"
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "EbarimtReceiptAttention": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "number"
+          },
+          "error": {
+            "type": "number"
+          },
+          "indeterminate": {
+            "type": "number"
+          },
+          "cancelOpen": {
+            "type": "number"
+          },
+          "relaySeenAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When a store edge last asked for work (since the api started)"
+          },
+          "relayNodeCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "pending",
+          "error",
+          "indeterminate",
+          "cancelOpen",
+          "relaySeenAt",
+          "relayNodeCode"
         ]
       },
       "EbarimtReceiptResolve": {

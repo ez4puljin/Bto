@@ -351,4 +351,86 @@ describe('printing orders', () => {
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     print.mockRestore();
   });
+
+  it("prints the order's e-Barimt receipt on its delivery note once it is issued (ADR-0352)", async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    let asked = 0;
+    let body: unknown = null;
+    const receipt = {
+      id: 1,
+      sourceSystem: 'BTO',
+      sourceDocType: 'SALES_INVOICE',
+      sourceDocId: '13',
+      docNumber: 'Н-20261015-0001',
+      orderNumber: '20261015_0005',
+      buyerName: 'Номин дэлгүүр',
+      receiptType: 'B2C',
+      status: 'CONFIRMED',
+      errorCode: null,
+      message: null,
+      customerTin: null,
+      consumerNo: null,
+      total: '12000.00',
+      vatTotal: '1090.91',
+      cityTaxTotal: '0.00',
+      attempt: 1,
+      claimedAt: null,
+      claimedNodeCode: null,
+      ddtd: '1'.repeat(33),
+      posapiDate: '2026-10-15 10:00:00',
+      issuedAt: STAMP,
+      cancelStatus: null,
+      cancelReason: null,
+      cancelMessage: null,
+      cancelledAt: null,
+      printable: true,
+      createdAt: STAMP,
+      lines: [],
+      payments: [{ code: 'CASH', amount: '12000.00' }],
+      merchantTin: '20000000002',
+      merchantName: 'Туршилтын худалдагч',
+    };
+    const fetchMock = signedIn(ADMIN_ME, {
+      'GET /api/v1/warehouses': warehouses,
+      'GET /api/v1/sales-orders/5': () =>
+        json(order(5, { subtotal: '12000', total: '12000', lines: [line(1, 1)] })),
+      'POST /api/v1/ebarimt/receipts/orders/print': async (request) => {
+        asked += 1;
+        body = await request.json();
+        // The store's PosAPI answers between the two asks.
+        return json({
+          data: [
+            asked === 1
+              ? { orderNumber: '20261015_0005', status: 'PENDING', printable: null }
+              : {
+                  orderNumber: '20261015_0005',
+                  status: 'CONFIRMED',
+                  printable: {
+                    receipt,
+                    secrets: { lottery: 'TEST-LOT-1', qrData: 'TEST-QR-1' },
+                    copy: false,
+                  },
+                },
+          ],
+        });
+      },
+    });
+    renderApp('/sales/orders/5/print/DELIVERY_NOTE?format=a4', fetchMock);
+    expect(await screen.findByText(mn.sales.print.ebarimtWaiting)).toBeInTheDocument();
+    expect(print).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(
+        mn.finance.ebarimtReceipts.sheet.lottery.replace('{{lottery}}', 'TEST-LOT-1'),
+        undefined,
+        { timeout: 4000 },
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: mn.finance.ebarimtReceipts.sheet.qr }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('1'.repeat(33))).toBeInTheDocument();
+    expect(body).toEqual({ orderNumbers: ['20261015_0005'] });
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    print.mockRestore();
+  });
 });

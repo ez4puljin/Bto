@@ -15,6 +15,8 @@ import { AppError } from '../../../common/errors/app-error';
 import { Authenticated, type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
   EbarimtCancelResolveDto,
+  EbarimtOrderPrintListDto,
+  EbarimtOrderPrintRequestDto,
   EbarimtPrintableReceiptDto,
   EbarimtReceiptAttentionDto,
   EbarimtReceiptDetailDto,
@@ -34,6 +36,8 @@ const READ: Permission = 'finance.read';
 /** «НӨАТ-ын баримт» alone, without the rest of «Санхүү» (ADR-0344). */
 const EBARIMT_READ: Permission = 'finance.ebarimt.read';
 const MANAGE = 'finance.invoices.manage';
+/** Whoever reads an order prints its sales document, and with it the order's receipt (ADR-0352). */
+const ORDER_READ: Permission = 'sales.orders.read';
 
 /**
  * `@RequirePermission` asks for every right it lists; reading and printing a receipt takes either
@@ -111,6 +115,37 @@ export class EbarimtReceiptsController {
     requireReader(ctx);
     const page = await this.receipts.list(query);
     return { data: page.data.map(toReceiptDto), nextCursor: page.nextCursor };
+  }
+
+  /**
+   * The receipts of orders for their sales documents (owner 2026-12-14, ADR-0352): the e-Barimt
+   * receipt with its lottery and QR prints on the order's own document, for whoever may read the
+   * order. A POST, never cached, like the print of one receipt.
+   */
+  @Post('orders/print')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Authenticated()
+  @ApiOkResponse({ type: EbarimtOrderPrintListDto })
+  async printForOrders(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: EbarimtOrderPrintRequestDto,
+  ): Promise<EbarimtOrderPrintListDto> {
+    if (!ctx.permissions.has(ORDER_READ)) requireReader(ctx);
+    const found = await this.receipts.printableForOrders(body.orderNumbers);
+    return {
+      data: found.map((row) => ({
+        orderNumber: row.orderNumber,
+        status: row.status,
+        printable: row.printable
+          ? {
+              receipt: toDetailDto(row.printable.receipt),
+              secrets: row.printable.secrets,
+              copy: row.printable.copy,
+            }
+          : null,
+      })),
+    };
   }
 
   // Declared before the routes of one receipt, so `attention` is never read as an id.
