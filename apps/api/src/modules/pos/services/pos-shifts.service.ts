@@ -474,13 +474,17 @@ export class PosShiftsService {
       }
       if (input.amount !== null && row.handoverAmount.eq(input.amount)) return;
       const old = await this.payments.get(row.handoverPaymentId);
-      await this.payments.voidInTx(
-        tx,
-        ctx,
-        row.handoverPaymentId,
-        reason ?? mn.pos.handins.cashChangedReason,
-        { tillHandin: true, onDate: old.paidOn },
-      );
+      // A voucher already taken back in Finance («Төлбөр» → Хүчингүй) leaves the shift pointing at
+      // it: the change then only frees the shift (and books the new amount), nothing to reverse.
+      if (old.status !== 'VOID') {
+        await this.payments.voidInTx(
+          tx,
+          ctx,
+          row.handoverPaymentId,
+          reason ?? mn.pos.handins.cashChangedReason,
+          { tillHandin: true, onDate: old.paidOn },
+        );
+      }
       const voucher =
         input.amount === null
           ? null
