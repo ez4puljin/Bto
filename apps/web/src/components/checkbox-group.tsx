@@ -22,7 +22,9 @@ export function CheckboxGroup<T extends string | number>(props: {
         const id = `${props.name}-${String(option.value)}`;
         const checked = props.value.includes(option.value);
         return (
-          <div key={id} className="flex items-center gap-2 touch:min-h-10">
+          // `relative`: Radix's hidden form input beside the box stays in this row, so a list in a
+          // short scrolling box doesn't stretch the scroll of the panel around it.
+          <div key={id} className="relative flex items-center gap-2 touch:min-h-10">
             <Checkbox
               id={id}
               checked={checked}
