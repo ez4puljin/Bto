@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { ExpiryCommerceView } from '@tugeel/shared/expiry';
+import type { ExpiryCommerceView, ExpiryMarkdownListRow } from '@tugeel/shared/expiry';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
@@ -46,14 +46,6 @@ describe('expiry commerce: proven sold units only', () => {
         netUnitPrice: (override ?? ordinary).toFixed(2),
       }),
   };
-  const withOrdinary = async <T>(price: string, work: () => Promise<T>): Promise<T> => {
-    ordinary = new Decimal(price);
-    try {
-      return await work();
-    } finally {
-      ordinary = new Decimal(150);
-    }
-  };
   const product = async (): Promise<ProductJson> =>
     catalogApi(app, admin).product({
       sku: String(++serial),
@@ -73,6 +65,7 @@ describe('expiry commerce: proven sold units only', () => {
       freeGoods?: boolean;
       purchaseDiscount?: string;
       systemCost?: boolean;
+      catalogUnitPrice?: string;
     } = {},
   ) => {
     const p = await product();
@@ -139,12 +132,13 @@ describe('expiry commerce: proven sold units only', () => {
     await app.close();
   });
 
-  it('counts the loss from the system price, never from cost (ADR-0356)', async () => {
-    // Received at 100 a piece; the till's ordinary price is 150 and the markdown sells at 50.
+  it('counts the loss from the catalogue unit price, never from cost (ADR-0358 #4)', async () => {
+    // Received at 100 a piece; the catalogue unit price is 150 and the markdown sells at 50.
     const f = await fixture({ systemCost: true, unitPrice: '50' });
     expect(f.commerce.source).toBeNull();
     expect(f.markdown.receiptLineId).toBeNull();
-    expect(f.markdown.lossBasis).toBe('PRICE');
+    expect(f.markdown.lossBasis).toBe('UNIT_PRICE');
+    expect(f.markdown.lossUnitPrice).toBe('150');
     expect(new Decimal(f.markdown.accountingUnitCost).toFixed(2)).toBe('150.00');
     await record(sale(f, 'system-cost-sale', '2'));
     const row = (
@@ -153,7 +147,7 @@ describe('expiry commerce: proven sold units only', () => {
         ['system-cost-sale'],
       )
     ).rows[0];
-    // 2 × 150 at the system price less the 2 × 50 actually charged.
+    // 2 × 150 at the catalogue unit price less the 2 × 50 actually charged.
     expect(row).toEqual({ cost_amount: '300.00', loss_amount: '200.00' });
     const after = await detail(f.itemId);
     expect(after.markdowns[0]).toMatchObject({ qtySold: '2', receiptLineId: null });
@@ -244,10 +238,14 @@ describe('expiry commerce: proven sold units only', () => {
   it.each([false, true])(
     'preserves POS loss and cumulative return rounding with chargeEmployees=%s',
     async (chargeEmployees) => {
-      // System price 0.34 × 3 = 1.02 less 3 × 0.01 charged: a loss of 0.99.
-      const f = await withOrdinary('0.34', () =>
-        fixture({ qty: '3', costAmount: '1', unitPrice: '0.01', chargeEmployees }),
-      );
+      // ADR-0358 #4: catalogue unit price 1 less 0.67 charged, × 3: a loss of 0.99.
+      const f = await fixture({
+        qty: '3',
+        costAmount: '1',
+        unitPrice: '0.67',
+        chargeEmployees,
+        catalogUnitPrice: '1',
+      });
       expect(f.markdown).toMatchObject({
         chargeEmployees,
         liableUserIds: chargeEmployees ? people : [],
@@ -453,6 +451,118 @@ describe('expiry commerce: proven sold units only', () => {
     expect(redacted.liableUsers).toEqual([]);
     expect(redacted.markdowns[0]).toMatchObject({ payrollMonth: null, liableUserIds: [] });
   });
+  it('lists approvals beside the discount programs, loss and people only for their rights (ADR-0358 #1)', async () => {
+    const f = await fixture({ systemCost: true, unitPrice: '50', chargeEmployees: true });
+    const done = await fixture({ systemCost: true, unitPrice: '50', qty: '2' });
+    await record(sale(f, 'markdown-list-sale', '2'));
+    await record(sale(done, 'markdown-list-sold-out', '2'));
+    type Page = { data: ExpiryMarkdownListRow[]; nextCursor: string | null };
+    const list = async (token: string, query: Record<string, string> = {}) =>
+      (await http().get('/api/v1/expiry/markdowns').query(query).set(bearer(token)).expect(200))
+        .body as Page;
+    const rowOf = (page: Page, id: number) => page.data.find((row) => row.id === id);
+    const full = rowOf(await list(admin, { q: f.product.sku }), f.markdown.id);
+    expect(full).toMatchObject({
+      itemId: f.itemId,
+      barcode: f.markdown.barcode,
+      product: { id: f.product.id, sku: f.product.sku },
+      contextName: 'Synthetic till',
+      state: 'ACTIVE',
+      unitPrice: '50',
+      qtyBudget: '10',
+      qtySold: '2',
+      qtyAvailable: '8',
+      // 2 × 150 at the catalogue unit price less the 2 × 50 charged.
+      lossAmount: '200.00',
+      lossBasis: 'UNIT_PRICE',
+      lossUnitPrice: '150',
+      discountPercent: null,
+      chargeEmployees: true,
+    });
+    expect(full?.liableUsers.map((user) => user.id).sort((a, b) => a - b)).toEqual(people);
+    // A cashier reads the offer, never the loss or who pays for it.
+    const plain = rowOf(await list(staff, { q: f.product.sku }), f.markdown.id);
+    expect(plain).toMatchObject({
+      lossAmount: null,
+      lossBasis: null,
+      lossUnitPrice: null,
+      chargeEmployees: null,
+    });
+    expect(plain?.liableUsers).toEqual([]);
+    expect(rowOf(await list(admin, { state: 'SOLD_OUT' }), done.markdown.id)).toMatchObject({
+      state: 'SOLD_OUT',
+      qtyAvailable: '0',
+    });
+    expect(rowOf(await list(admin, { state: 'ACTIVE' }), done.markdown.id)).toBeUndefined();
+    await http()
+      .post(`/api/v1/expiry/markdowns/${f.markdown.id}/stop`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .expect(201);
+    expect(rowOf(await list(admin, { state: 'STOPPED' }), f.markdown.id)?.state).toBe('STOPPED');
+    expect(rowOf(await list(admin, { state: 'ACTIVE' }), f.markdown.id)).toBeUndefined();
+    // Newest first, one page at a time; somebody else's cursor is refused.
+    const first = await list(admin, { limit: '1' });
+    expect(first.data).toHaveLength(1);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await list(admin, { limit: '1', cursor: first.nextCursor ?? '' });
+    expect(second.data[0]?.id).toBeLessThan(first.data[0]?.id ?? 0);
+    await http()
+      .get('/api/v1/expiry/markdowns')
+      .query({ cursor: 'not-a-cursor' })
+      .set(bearer(admin))
+      .expect(422);
+    expect((await list(admin, { q: 'no product is called this' })).data).toEqual([]);
+  });
+  it('asks to check a record once its markdown sold every entered unit; a return or the archive clears it (ADR-0358 #2)', async () => {
+    const f = await fixture({ qty: '2' });
+    const item = async () =>
+      (await http().get(`/api/v1/expiry/items/${f.itemId}`).set(bearer(admin)).expect(200))
+        .body as { soldOutCheck?: boolean; qtyRemaining?: string };
+    const inView = async () =>
+      (
+        (
+          await http()
+            .get('/api/v1/expiry/items')
+            .query({ view: 'SOLD_OUT_CHECK', productId: String(f.product.id) })
+            .set(bearer(admin))
+            .expect(200)
+        ).body as { data: { id: number }[] }
+      ).data.map((row) => row.id);
+    const counts = async () =>
+      (await http().get('/api/v1/expiry/attention').set(bearer(admin)).expect(200)).body as {
+        soldOut: number;
+      };
+    expect((await item()).soldOutCheck).toBe(false);
+    const before = (await counts()).soldOut;
+    await record(sale(f, 'sold-out-check', '2'));
+    expect(await item()).toMatchObject({ soldOutCheck: true, qtyRemaining: '0' });
+    expect(await inView()).toEqual([f.itemId]);
+    expect((await counts()).soldOut).toBe(before + 1);
+    await inTransaction(db, (tx) =>
+      app.get(ExpiryCommerceService).recordReturnInTx(tx, staffContext(adminId, 'ADMIN'), {
+        sourceKind: 'POS',
+        saleId: 'sold-out-check',
+        lineId: '1',
+        returnId: 'sold-out-check-return',
+        returnLineId: '1',
+        qtyBase: new Decimal(1),
+        returnedAt: new Date(),
+      }),
+    );
+    expect((await item()).soldOutCheck).toBe(false);
+    expect(await inView()).toEqual([]);
+    await record(sale(f, 'sold-out-check-again', '1'));
+    expect((await item()).soldOutCheck).toBe(true);
+    await http()
+      .put(`/api/v1/expiry/items/${f.itemId}/status`)
+      .set(bearer(admin))
+      .send({ status: 'ARCHIVED' })
+      .expect(200);
+    expect((await item()).soldOutCheck).toBe(false);
+    expect(await inView()).toEqual([]);
+  });
+
   it('does not charge on publication; finalized quantities and exact replay charge once', async () => {
     const f = await fixture();
     expect(f.markdown).toMatchObject({ chargeEmployees: null });
@@ -485,7 +595,7 @@ describe('expiry commerce: proven sold units only', () => {
     ).rows;
     expect(JSON.stringify(audit)).not.toMatch(/accountingAmount|costAmount|lossAmount|"amount"/);
   });
-  it('freezes the system price and employees when the price and liability change later', async () => {
+  it('freezes the unit price and employees when the till price and liability change later', async () => {
     const f = await fixture();
     expect(f.markdown.accountingUnitCost).toBe('150.00000000');
     await http()
@@ -542,10 +652,13 @@ describe('expiry commerce: proven sold units only', () => {
       (await sql.query('SELECT id FROM expiry_sale_allocations WHERE sale_id=$1', ['excess'])).rows,
     ).toHaveLength(0);
   });
-  it('uses the frozen system price for sold quantity and reverses partial returns to the final original cent', async () => {
-    const f = await withOrdinary('0.34', () =>
-      fixture({ qty: '3', costAmount: '1', unitPrice: '0.01' }),
-    );
+  it('uses the frozen unit price for sold quantity and reverses partial returns to the final original cent', async () => {
+    const f = await fixture({
+      qty: '3',
+      costAmount: '1',
+      unitPrice: '0.67',
+      catalogUnitPrice: '1',
+    });
     await record(sale(f, 'thirds', '3'));
     const original = (
       await sql.query<{ loss_amount: string; cost_amount: string }>(
@@ -553,7 +666,7 @@ describe('expiry commerce: proven sold units only', () => {
         ['thirds'],
       )
     ).rows[0];
-    expect(original?.cost_amount).toBe('1.02');
+    expect(original?.cost_amount).toBe('3.00');
     expect(original?.loss_amount).toBe('0.99');
     for (let i = 0; i < 3; i++) {
       const input = {
@@ -854,6 +967,109 @@ describe('expiry commerce: proven sold units only', () => {
       liableUserIds: [],
       payrollMonth: null,
     });
+  });
+  it('prices a percent discount off the till price, charges the people picked and refuses an unpriced product (ADR-0358 #4-#6)', async () => {
+    const f = await fixture({ systemCost: true, chargeEmployees: false, liableUserIds: [] });
+    await http()
+      .post(`/api/v1/expiry/markdowns/${f.markdown.id}/stop`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .expect(201);
+    const basis = await detail(f.itemId);
+    const body = {
+      expectedVersion: basis.itemVersion,
+      expectedSourceVersion: basis.sourceVersion,
+      expectedLiabilityFingerprint: basis.liabilityFingerprint,
+      qtyBase: '4',
+      warehouseId,
+      channel: 'RETAIL',
+      contextId: 456,
+      chargeEmployees: true,
+      payrollMonth: businessDate().slice(0, 7),
+    };
+    const post = (value: Record<string, unknown>) =>
+      http()
+        .post(`/api/v1/expiry/items/${f.itemId}/markdowns`)
+        .set(bearer(admin))
+        .set(idempotency())
+        .send(value);
+    // A percent sets the price itself; it takes no fixed price, buy/get or out-of-range value.
+    await post({ ...body, discountPercent: 30, unitPrice: '10', liableUserIds: people }).expect(
+      422,
+    );
+    await post({ ...body, discountPercent: 100, liableUserIds: people }).expect(422);
+    // People are picked only when employees are charged, and must be active users.
+    await post({
+      ...body,
+      discountPercent: 30,
+      chargeEmployees: false,
+      liableUserIds: people,
+    }).expect(422);
+    await post({ ...body, discountPercent: 30, liableUserIds: [999_999_999] }).expect(422);
+    const picked = [people[0] ?? 0];
+    const published = (
+      await post({ ...body, discountPercent: 30, liableUserIds: picked }).expect(201)
+    ).body as ExpiryCommerceView;
+    // 150 at the till less 30 % is 105; the loss counts from the catalogue unit price 150.
+    expect(published.markdowns[0]).toMatchObject({
+      unitPrice: '105',
+      priceMode: 'FIXED',
+      discountPercent: 30,
+      lossBasis: 'UNIT_PRICE',
+      lossUnitPrice: '150',
+      liableUserIds: picked,
+    });
+    // The picked person becomes the record's liability, so the next approval starts from them.
+    expect(published.liableUsers.map((user) => user.id)).toEqual(picked);
+    const offer = published.markdowns[0];
+    if (!offer) throw new Error('percent approval missing');
+    await record(sale({ ...f, markdown: offer }, 'percent-sale', '2'));
+    const row = (
+      await sql.query<{ loss: string; shares: number }>(
+        'SELECT loss_amount::text AS loss, jsonb_array_length(shares) AS shares FROM expiry_sale_allocations WHERE sale_id=$1',
+        ['percent-sale'],
+      )
+    ).rows[0];
+    expect(row).toEqual({ loss: '90.00', shares: 1 });
+    // A product with no catalogue price in force cannot be approved: there is no loss basis.
+    const p = await product();
+    const unit = p.units.find((row) => row.isBase);
+    if (!unit) throw new Error('base unit missing');
+    const item = (
+      await http()
+        .post('/api/v1/expiry/items')
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({
+          productId: p.id,
+          expiryDate: f.markdown.expiryDate,
+          qtyFloor: '2',
+          qtyWarehouse: '0',
+          allowDuplicate: true,
+        })
+        .expect(201)
+    ).body as { id: number; editVersion: number };
+    const bare = await detail(item.id);
+    expect(
+      (await http().get(`/api/v1/expiry/items/${item.id}/prices`).set(bearer(admin)).expect(200))
+        .body,
+    ).toMatchObject({ catalogUnitPrice: null });
+    await http()
+      .post(`/api/v1/expiry/items/${item.id}/markdowns`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        expectedVersion: item.editVersion,
+        expectedSourceVersion: bare.sourceVersion,
+        expectedLiabilityFingerprint: bare.liabilityFingerprint,
+        qtyBase: '2',
+        warehouseId,
+        channel: 'RETAIL',
+        contextId: 456,
+        unitPrice: '50',
+        chargeEmployees: false,
+      })
+      .expect(422);
   });
   it('requires the exact source and liability basis reviewed by the operator; cost no longer matters', async () => {
     const f = await fixture();

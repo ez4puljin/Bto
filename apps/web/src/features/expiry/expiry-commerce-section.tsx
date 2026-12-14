@@ -1,7 +1,12 @@
-import { EXPIRY_QTY_PATTERN, type ExpiryCommerceView } from '@tugeel/shared/expiry';
+import {
+  EXPIRY_PERCENT_STEPS,
+  EXPIRY_QTY_PATTERN,
+  type ExpiryCommerceView,
+  expiryPercentPrice,
+} from '@tugeel/shared/expiry';
 import { Decimal, roundHalfUp } from '@tugeel/shared/money';
 import { bonusSplit } from '@tugeel/shared/pricing';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
 import { MonthInput } from '@/components/date-input';
@@ -12,6 +17,7 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { FactChips, PanelSection } from '@/components/record-sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CheckboxGroup } from '@/components/checkbox-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -30,10 +36,18 @@ import {
   useExpiryCommerceMutations,
   useExpiryPrices,
 } from './commerce-api';
+import { LossBreakdown, PercentComparison } from './expiry-loss-breakdown';
+import { decimalOrNull } from './helpers';
 
 const positiveQty = (value: string) => EXPIRY_QTY_PATTERN.test(value) && new Decimal(value).gt(0);
 const moneyOrUnknown = (value: string | null | undefined, unknown: string) =>
   value == null ? unknown : formatMnt(value);
+const PRICE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
+const PERCENT_PATTERN = /^[1-9]\d?$/;
+/** Adds who the record already names but the options no longer list (a person who has left). */
+function withNamed<T extends { id: number }>(options: readonly T[], named: readonly T[]): T[] {
+  return [...options, ...named.filter((one) => !options.some((option) => option.id === one.id))];
+}
 
 /** The public prices never fetch acquisition amounts on behalf of an ordinary shelf user. */
 export function ExpiryCommerceSection(props: {
@@ -89,6 +103,7 @@ export function ExpiryCommerceSection(props: {
                 return detail.data && item ? { commerce: detail.data, item } : undefined;
               }}
               prices={prices.data?.data ?? []}
+              catalogUnitPrice={prices.data?.catalogUnitPrice ?? null}
             />
           ) : null}
         </PanelSection>
@@ -102,6 +117,7 @@ function CommerceBody(
     commerce: ExpiryCommerceView;
     reload: () => Promise<{ commerce: ExpiryCommerceView; item: ExpiryItem } | undefined>;
     prices: ExpiryPriceContext[];
+    catalogUnitPrice: string | null;
   },
 ) {
   const { t } = useTranslation();
@@ -116,6 +132,9 @@ function CommerceBody(
   const action = useAction();
   const [qty, setQty] = useState('');
   const [price, setPrice] = useState('');
+  const [percent, setPercent] = useState('');
+  const [picked, setPicked] = useState<number[] | null>(null);
+  const [peopleFilter, setPeopleFilter] = useState('');
   const [buyQty, setBuyQty] = useState('');
   const [freeQty, setFreeQty] = useState('');
   const [contextKey, setContextKey] = useState('');
@@ -128,7 +147,9 @@ function CommerceBody(
   const [exceptionDirty, setExceptionDirty] = useState<Record<number, boolean>>({});
   const key = useRef(randomUuid());
   const stopKeys = useRef(new Map<number, string>());
-  const markdownDirty = Boolean(qty || price || buyQty || freeQty || contextKey || chargeEmployees);
+  const markdownDirty = Boolean(
+    qty || price || percent || buyQty || freeQty || contextKey || chargeEmployees || picked,
+  );
   const dirty = markdownDirty || Object.values(exceptionDirty).some(Boolean);
   const onExceptionDirty = useCallback((id: number, changed: boolean) => {
     setExceptionDirty((previous) => {
@@ -167,34 +188,49 @@ function CommerceBody(
     hasBonus && positiveQty(qty)
       ? bonusSplit(new Decimal(qty), new Decimal(buyQty), new Decimal(freeQty))
       : null;
-  // ADR-0356: the loss is the system price of every unit less what the units are sold for.
-  const lossPreview =
-    context?.unitPrice != null && positiveQty(qty) && bonusValid
-      ? (() => {
-          const system = new Decimal(context.unitPrice);
-          const paid = preview ? preview.paid : new Decimal(qty);
-          const charged =
-            price && /^\d{1,10}(\.\d{1,2})?$/.test(price) ? new Decimal(price) : system;
-          return {
-            system: system.toFixed(),
-            loss: roundHalfUp(
-              Decimal.max(0, system.mul(qty).minus(charged.mul(paid))),
-              0,
-            ).toFixed(),
-          };
-        })()
-      : null;
-  const missingPeople = chargeEmployees && shownBasis.liableUsers.length === 0;
+  // ADR-0358 #5: a percent sets the price from the till's ordinary price; it takes no fixed price
+  // and no buy/get.
+  const percentValue = PERCENT_PATTERN.test(percent) ? Number(percent) : null;
+  const percentValid = !percent || (percentValue !== null && !price && !buyQty && !freeQty);
+  const ordinary = decimalOrNull(context?.unitPrice);
+  const unitPrice = decimalOrNull(props.catalogUnitPrice);
+  const priceValid = PRICE_PATTERN.test(price) && new Decimal(price || '0').gt(0);
+  const charged = priceValid
+    ? new Decimal(price)
+    : percentValue !== null && ordinary
+      ? expiryPercentPrice(ordinary, percentValue)
+      : ordinary;
+  // ADR-0358 #6: the record's people are ticked to start with; the pick replaces them.
+  const peopleOptions = useMemo(
+    () => withNamed(options.data?.users ?? [], shownBasis.liableUsers),
+    [options.data, shownBasis.liableUsers],
+  );
+  const peopleIds = picked ?? shownBasis.liableUsers.map((person) => person.id);
+  const needle = peopleFilter.trim().toLocaleLowerCase();
+  const shownPeople = needle
+    ? peopleOptions.filter(
+        (person) =>
+          peopleIds.includes(person.id) || person.fullName.toLocaleLowerCase().includes(needle),
+      )
+    : peopleOptions;
+  const missingPeople = chargeEmployees && peopleIds.length === 0;
   const missingMonth = chargeEmployees && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month);
   const valid =
     positiveQty(qty) &&
     bonusValid &&
-    (price
-      ? /^\d{1,10}(\.\d{1,2})?$/.test(price) && new Decimal(price).gt(0)
-      : hasBonus && context?.unitPrice != null) &&
-    context?.unitPrice != null &&
+    percentValid &&
+    (price ? priceValid : percentValue !== null || (hasBonus && ordinary !== null)) &&
+    ordinary !== null &&
+    unitPrice !== null &&
     !missingPeople &&
     !missingMonth;
+  const peopleChanged =
+    picked !== null &&
+    [...picked].sort((a, b) => a - b).join() !==
+      shownBasis.liableUsers
+        .map((person) => person.id)
+        .sort((a, b) => a - b)
+        .join();
   const publish = async () => {
     setShown(true);
     const fingerprint = approvalBasis?.liabilityFingerprint;
@@ -220,8 +256,10 @@ function CommerceBody(
             channel: context.channel,
             contextId: context.contextId,
             ...(price ? { unitPrice: price } : {}),
+            ...(!price && percentValue !== null ? { discountPercent: percentValue } : {}),
             ...(hasBonus ? { buyQty, freeQty } : {}),
             chargeEmployees,
+            ...(chargeEmployees && peopleChanged ? { liableUserIds: peopleIds } : {}),
             ...(chargeEmployees ? { payrollMonth: month } : {}),
           },
         });
@@ -237,6 +275,9 @@ function CommerceBody(
       key.current = randomUuid();
       setQty('');
       setPrice('');
+      setPercent('');
+      setPicked(null);
+      setPeopleFilter('');
       setBuyQty('');
       setFreeQty('');
       setContextKey('');
@@ -344,11 +385,33 @@ function CommerceBody(
                 onValueChange={(value) => {
                   startApprovalEdit();
                   setPrice(value);
+                  if (value) setPercent('');
                 }}
                 suffix="₮"
               />
             </FormField>
           </div>
+          <FormField
+            label={t('expiry.loss.percentField')}
+            htmlFor="expiry-markdown-percent"
+            hint={t('expiry.loss.percentHint')}
+          >
+            <Input
+              id="expiry-markdown-percent"
+              inputMode="numeric"
+              value={percent}
+              onChange={(e) => {
+                startApprovalEdit();
+                setPercent(e.target.value);
+                if (e.target.value) setPrice('');
+              }}
+            />
+          </FormField>
+          {percent && !percentValid ? (
+            <p className="text-sm text-warning" role="alert">
+              {t('expiry.loss.percentInvalid')}
+            </p>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <FormField label={t('expiry.buyGet.buyQty')} htmlFor="expiry-buy-qty">
               <Input
@@ -386,13 +449,39 @@ function CommerceBody(
           {!price && hasBonus ? (
             <p className="text-sm text-muted-foreground">{t('expiry.buyGet.ordinaryPrice')}</p>
           ) : null}
-          {lossPreview ? (
-            <p className="rounded-lg bg-muted p-3 text-sm">
-              {t('expiry.commerce.priceLossPreview', {
-                system: formatMnt(lossPreview.system),
-                unit: item.product.baseUomName,
-                loss: formatMnt(lossPreview.loss),
-              })}
+          {ordinary && unitPrice && positiveQty(qty) && !price && !hasBonus ? (
+            <PercentComparison
+              ordinary={ordinary}
+              unitPrice={unitPrice}
+              qty={new Decimal(qty)}
+              selected={percentValue}
+              steps={EXPIRY_PERCENT_STEPS}
+              onPick={(next) => {
+                startApprovalEdit();
+                setPercent(String(next));
+              }}
+            />
+          ) : null}
+          {charged && unitPrice && positiveQty(qty) && bonusValid && percentValid ? (
+            <LossBreakdown
+              title={t('expiry.loss.previewTitle')}
+              unit={item.product.baseUomName}
+              unitPrice={unitPrice}
+              charged={charged}
+              qty={new Decimal(qty)}
+              buyQty={hasBonus ? new Decimal(buyQty) : null}
+              freeQty={hasBonus ? new Decimal(freeQty) : null}
+              ordinary={ordinary}
+              percent={!price ? percentValue : null}
+              people={chargeEmployees ? peopleIds.length : 0}
+            />
+          ) : null}
+          {!price && percentValue === null && hasBonus ? (
+            <p className="text-xs text-muted-foreground">{t('expiry.loss.ordinaryHint')}</p>
+          ) : null}
+          {unitPrice === null ? (
+            <p className="text-sm text-warning" role="alert">
+              {t('expiry.loss.noUnitPrice')}
             </p>
           ) : null}
           {context && context.unitPrice == null ? (
@@ -414,12 +503,44 @@ function CommerceBody(
             </label>
             {chargeEmployees ? (
               <>
-                <p className="text-xs text-muted-foreground">
-                  {t('expiry.commerce.lossRulePrice')}
-                </p>
+                <p className="text-xs text-muted-foreground">{t('expiry.loss.rule')}</p>
+                <FormField label={t('expiry.loss.people')} hint={t('expiry.loss.peopleHint')}>
+                  <Input
+                    type="search"
+                    aria-label={t('expiry.liability.peopleFilter')}
+                    placeholder={t('expiry.liability.peopleFilter')}
+                    value={peopleFilter}
+                    onChange={(event) => setPeopleFilter(event.target.value)}
+                    // A search's Enter never publishes the form around the box.
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.preventDefault();
+                    }}
+                  />
+                  <div className="max-h-44 overflow-y-auto rounded-lg border border-border p-2">
+                    {shownPeople.length > 0 ? (
+                      <CheckboxGroup
+                        name="expiry-markdown-person"
+                        options={shownPeople.map((person) => ({
+                          value: person.id,
+                          label: person.fullName,
+                        }))}
+                        value={peopleIds}
+                        disabled={mutations.publish.isPending}
+                        onChange={(next) => {
+                          startApprovalEdit();
+                          setPicked(next);
+                        }}
+                      />
+                    ) : (
+                      <p className="text-[0.8125rem] text-muted-foreground">
+                        {t('expiry.liability.noPeople')}
+                      </p>
+                    )}
+                  </div>
+                </FormField>
                 {missingPeople ? (
                   <p className="text-sm text-warning" role="alert">
-                    {t('expiry.commerce.needPeople')}
+                    {t('expiry.loss.pickPeople')}
                   </p>
                 ) : (
                   <p className="text-xs text-muted-foreground">
@@ -509,6 +630,17 @@ function CommerceBody(
                     },
                   ]
                 : []),
+              ...(offer.lossBasis === 'UNIT_PRICE' && offer.lossUnitPrice
+                ? [
+                    {
+                      label: t('expiry.loss.unitPrice', { unit: item.product.baseUomName }),
+                      value: `${formatMnt(offer.lossUnitPrice)}₮`,
+                    },
+                  ]
+                : []),
+              ...(offer.discountPercent != null
+                ? [{ label: t('expiry.loss.percent'), value: `${offer.discountPercent}%` }]
+                : []),
               ...(canLiability && offer.chargeEmployees != null
                 ? [
                     {
@@ -538,6 +670,21 @@ function CommerceBody(
                 : []),
             ]}
           />
+          {offer.lossBasis === 'UNIT_PRICE' &&
+          offer.lossUnitPrice &&
+          offer.priceMode === 'FIXED' &&
+          new Decimal(offer.qtySold).gt(0) ? (
+            <LossBreakdown
+              title={t('expiry.loss.soldTitle')}
+              unit={item.product.baseUomName}
+              unitPrice={new Decimal(offer.lossUnitPrice)}
+              charged={new Decimal(offer.unitPrice)}
+              qty={new Decimal(offer.qtySold)}
+              buyQty={decimalOrNull(offer.buyQty)}
+              freeQty={decimalOrNull(offer.freeQty)}
+              people={offer.chargeEmployees === false ? 0 : offer.liableUserIds.length}
+            />
+          ) : null}
           {canPayroll && offer.chargeEmployees !== false ? (
             <PayrollSourceDeductions sourceReference={`expiry:${item.id}/markdown:${offer.id}`} />
           ) : null}

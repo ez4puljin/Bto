@@ -4,6 +4,8 @@ import type {
   ExpiryExceptionView,
   ExpiryChannel,
   ExpiryCommerceView,
+  ExpiryMarkdownListRow,
+  ExpiryMarkdownState,
   ExpiryReceiptSource,
 } from '@tugeel/shared/expiry';
 import { useApiClient } from '@/app/api-client-context';
@@ -31,7 +33,11 @@ export interface MarkdownInput {
   unitPrice?: string;
   buyQty?: string;
   freeQty?: string;
+  /** ADR-0358 #5: percent off the till price; the server sets the price from it. */
+  discountPercent?: number;
   chargeEmployees: boolean;
+  /** ADR-0358 #6: the people picked to share the loss; saved as the record's liability. */
+  liableUserIds?: number[];
   payrollMonth?: string;
 }
 
@@ -40,9 +46,13 @@ export function useExpiryPrices(id: number) {
   return useQuery({
     queryKey: ['expiry', 'prices', id],
     queryFn: async ({ signal }) =>
-      unwrap<{ productUnitId: number | null; qty: string; data: ExpiryPriceContext[] }>(
-        await api.GET('/api/v1/expiry/items/{id}/prices', { params: { path: { id } }, signal }),
-      ),
+      unwrap<{
+        productUnitId: number | null;
+        qty: string;
+        /** ADR-0358 #4: the catalogue unit price in force today, the loss basis. */
+        catalogUnitPrice: string | null;
+        data: ExpiryPriceContext[];
+      }>(await api.GET('/api/v1/expiry/items/{id}/prices', { params: { path: { id } }, signal })),
   });
 }
 export function useExpiryCommerce(id: number, enabled: boolean) {
@@ -71,6 +81,71 @@ export function useExpiryReceiptSources(id: number, enabled: boolean) {
       ),
   });
 }
+/** ADR-0358 #3: a warehouse-to-hall move; its state follows its order (never stored). */
+export interface ExpiryMove {
+  id: number;
+  hallWarehouseId: number;
+  hallName: string;
+  qty: string;
+  state: 'WAITING' | 'MOVED' | 'CANCELLED';
+  movedQty: string | null;
+  orderId: number;
+  orderNumber: string | null;
+  transfers: { id: number; number: string }[];
+  createdAt: string;
+  createdByName: string;
+}
+/** Where the record's units are now: the warehouse and the hall, after moves and sales. */
+export interface ExpiryPlaces {
+  warehouseLeft: string;
+  hallLeft: string;
+  moved: string;
+  waiting: string;
+  soldRetail: string;
+  soldWholesale: string;
+  movable: string;
+  hallEmpty: boolean;
+  halls: { warehouseId: number; name: string }[];
+  moves: ExpiryMove[];
+}
+
+export function useExpiryPlaces(id: number) {
+  const api = useApiClient();
+  return useQuery({
+    ...EXPIRY_ENTRY_REFRESH,
+    queryKey: ['expiry', 'places', id],
+    queryFn: async ({ signal }) =>
+      unwrap<ExpiryPlaces>(
+        await api.GET('/api/v1/expiry/items/{id}/places', { params: { path: { id } }, signal }),
+      ),
+  });
+}
+
+export function useExpiryMove(itemId: number) {
+  const api = useApiClient();
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      key,
+      body,
+    }: {
+      key: string;
+      body: { qty: string; hallWarehouseId?: number };
+    }) =>
+      unwrap<ExpiryPlaces>(
+        await api.POST('/api/v1/expiry/items/{id}/moves', {
+          params: { path: { id: itemId }, header: idempotencyKey(key) },
+          body,
+        }),
+      ),
+    onSuccess: (data) => {
+      cache.setQueryData(['expiry', 'places', itemId], data);
+      void cache.invalidateQueries({ queryKey: ['expiry', 'item', itemId] });
+      void cache.invalidateQueries({ queryKey: ['expiry', 'history', itemId] });
+    },
+  });
+}
+
 export function useExpiryCommerceMutations(itemId: number) {
   const api = useApiClient();
   const cache = useQueryClient();
@@ -183,5 +258,28 @@ export function useExpirySalesHistory(id: number, enabled: boolean) {
         }),
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+export interface ExpiryMarkdownFilter {
+  state?: ExpiryMarkdownState;
+  channel?: ExpiryChannel;
+  q?: string;
+}
+/** «Хугацаанаас үүссэн» (ADR-0358 #1): every markdown approval, newest first. */
+export function useExpiryMarkdowns(filter: ExpiryMarkdownFilter) {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    ...EXPIRY_ENTRY_REFRESH,
+    queryKey: ['expiry', 'markdowns', filter],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap<{ data: ExpiryMarkdownListRow[]; nextCursor: string | null }>(
+        await api.GET('/api/v1/expiry/markdowns', {
+          params: { query: { ...filter, cursor: pageParam } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }

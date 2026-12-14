@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { ModuleRef } from '@nestjs/core';
 import {
+  expiryPercentPrice,
+  expiryUnitPriceLoss,
   formatExpiryBarcode,
   parseExpiryBarcode,
   type ExpiryCommerceView,
@@ -9,6 +11,7 @@ import {
 } from '@tugeel/shared/expiry';
 import { Decimal, roundHalfUp } from '@tugeel/shared/money';
 import { bonusSplit } from '@tugeel/shared/pricing';
+import { businessDate } from '@tugeel/shared/time';
 import { and, asc, desc, eq, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -22,7 +25,7 @@ import {
   ScopeService,
   UserNamesService,
 } from '../../identity';
-import { ReceiptsService } from '../../inventory';
+import { ReceiptsService, SALE_PRICE_READER, type SalePriceReader } from '../../inventory';
 import type { ExpiryMarkdownRequestDto, ExpirySourceRequestDto } from '../dto/expiry-commerce.dto';
 import {
   EXPIRY_PAYROLL_SOURCE,
@@ -130,6 +133,16 @@ export class ExpiryCommerceService {
   private contexts(): ExpirySaleContexts {
     return this.moduleRef.get<ExpirySaleContexts>(EXPIRY_SALE_CONTEXTS, { strict: false });
   }
+
+  /** ADR-0358 #4: the catalogue's base price per base unit in force today (VAT included). */
+  private async catalogUnitPrice(executor: Db | Tx, productId: number): Promise<Decimal | null> {
+    const reader = this.moduleRef.get<SalePriceReader>(SALE_PRICE_READER, { strict: false });
+    return (
+      (await reader.warehousePricesInTx(executor as Tx, [productId], businessDate())).get(
+        productId,
+      ) ?? null
+    );
+  }
   private async liabilitySnapshot(executor: Db | Tx, item: typeof expiryItems.$inferSelect) {
     const held = await this.items.liableOf(executor, item.id);
     const people =
@@ -197,9 +210,11 @@ export class ExpiryCommerceService {
     const item = await this.item(this.db, id);
     const product = await this.catalog.get(item.productId);
     const unit = product.units.find((row) => row.isBase);
+    const catalogUnitPrice = await this.catalogUnitPrice(this.db, item.productId);
     return {
       productUnitId: unit?.id ?? null,
       qty: '1',
+      catalogUnitPrice: catalogUnitPrice?.toFixed() ?? null,
       data: await Promise.all(
         (await this.contexts().list(this.db, item.productId)).map(async (context) => ({
           ...context,
@@ -366,12 +381,26 @@ export class ExpiryCommerceService {
       (freeQty && (!freeQty.isInteger() || !freeQty.gt(0)))
     )
       throw invalid('buyQty', 'whole', 'buy and free quantities must be positive whole units');
-    if (!input.unitPrice && !buyQty)
+    const percent = input.discountPercent ?? null;
+    if (percent !== null && (input.unitPrice || buyQty))
+      throw invalid(
+        'discountPercent',
+        'kind',
+        'a percent discount sets the price itself and takes no fixed price or buy/get',
+      );
+    if (!input.unitPrice && !buyQty && percent === null)
       throw invalid(
         'unitPrice',
         'required',
         'an ordinary-price approval needs a buy/get promotion',
       );
+    const picked = input.liableUserIds
+      ? [...new Set(input.liableUserIds)].sort((a, b) => a - b)
+      : null;
+    if (picked && input.chargeEmployees !== true)
+      throw invalid('liableUserIds', 'charge', 'people are picked only when employees are charged');
+    if (picked && !picked.length)
+      throw invalid('liableUserIds', 'required', 'pick at least one person to charge');
     finite(qty, 'qtyBase', true);
     await inTransaction(this.db, async (tx) => {
       await this.lockInTx(tx);
@@ -407,12 +436,20 @@ export class ExpiryCommerceService {
           'bundle',
           'approved physical quantity must fit one complete bundle',
         );
+      const ordinaryQuote = (await this.contexts().quote(tx, item.productId, context)).unitPrice;
       const quotedPrice =
-        input.unitPrice ?? (await this.contexts().quote(tx, item.productId, context)).unitPrice;
+        input.unitPrice ??
+        (percent !== null && ordinaryQuote !== null
+          ? expiryPercentPrice(ordinaryQuote, percent).toFixed()
+          : ordinaryQuote);
       if (quotedPrice === null)
         throw invalid('unitPrice', 'missing', 'ordinary context price is not configured');
       const price = new Decimal(quotedPrice);
       finite(price, 'unitPrice', true);
+      // ADR-0358 #4: the loss is counted from the catalogue's unit price, frozen here.
+      const lossUnitPrice = await this.catalogUnitPrice(tx, item.productId);
+      if (lossUnitPrice === null || !lossUnitPrice.gt(0))
+        throw invalid('productId', 'unitPrice', 'the product has no base price in force');
       const old = await tx
         .select()
         .from(expiryMarkdowns)
@@ -445,24 +482,44 @@ export class ExpiryCommerceService {
         throw conflict('EXPIRY_LIABILITY_CHANGED');
       // Freeze each approval independently, including when the item already names employees.
       const chargeEmployees = input.chargeEmployees ?? null;
-      const people = chargeEmployees === false ? [] : liability.people;
+      let people = chargeEmployees === false ? [] : liability.people;
+      if (picked) {
+        // ADR-0358 #6: the people picked in the form are charged and saved as the record's
+        // «Хариуцлага», so the next approval starts from them.
+        const active = await this.names.activeLiableUsers([], picked, false, tx);
+        if (active.length !== picked.length)
+          throw invalid('liableUserIds', 'active', 'every picked person must be an active user');
+        const held = await this.items.liableOf(tx, id);
+        if (
+          item.liabilityType !== 'SPECIFIC' ||
+          held.roleIds.length > 0 ||
+          held.userIds.join() !== picked.join()
+        ) {
+          await tx
+            .update(expiryItems)
+            .set({ liabilityType: 'SPECIFIC', updatedBy: ctx.userId, updatedAt: new Date() })
+            .where(eq(expiryItems.id, id));
+          await this.items.replaceLiable(tx, id, [], picked);
+          await this.audit.record(tx, ctx, {
+            action: 'UPDATE',
+            entity: 'expiry_items',
+            entityId: id,
+            before: { liabilityType: item.liabilityType, ...held },
+            after: { liabilityType: 'SPECIFIC', roleIds: [], userIds: picked, fromMarkdown: true },
+          });
+        }
+        people = active;
+      }
       const payrollMonth = chargeEmployees === false ? null : (input.payrollMonth ?? null);
       const net = (await this.contexts().quote(tx, item.productId, context, price)).netUnitPrice;
       if (net === null)
         throw invalid('contextId', 'quote', 'this context cannot price the product');
       finite(new Decimal(net), 'netUnitPrice');
-      // ADR-0356: the loss is counted from the system selling price, never from cost. The
-      // context's ordinary price per base unit (tax included) is frozen for the budget; a sale
-      // compares it with what the till or the order actually charged.
-      const ordinary = (await this.contexts().quote(tx, item.productId, context)).unitPrice;
-      if (ordinary === null)
-        throw invalid('contextId', 'price', 'ordinary context price is not configured');
-      const systemPrice = new Decimal(ordinary);
-      finite(systemPrice, 'unitPrice', true);
-      const basis = { qtyBase: qty, amount: roundHalfUp(systemPrice.mul(qty), 2) };
-      const paidShare = buyQty && freeQty ? buyQty.div(buyQty.plus(freeQty)) : new Decimal(1);
-      const belowCost = price.mul(paidShare).lt(systemPrice);
-      const needsPayroll = chargeEmployees ?? (belowCost || !input.unitPrice);
+      // ADR-0358 #4: the catalogue's unit price is frozen for the budget; a sale compares it, per
+      // unit, with what the till or the order actually charged.
+      const basis = { qtyBase: qty, amount: roundHalfUp(lossUnitPrice.mul(qty), 2) };
+      const canLose = Boolean(freeQty) || price.lt(lossUnitPrice);
+      const needsPayroll = chargeEmployees ?? canLose;
       if (needsPayroll && (!people.length || !payrollMonth))
         throw invalid(
           'payrollMonth',
@@ -486,11 +543,13 @@ export class ExpiryCommerceService {
           contextId: input.contextId,
           qtyBudget: qty,
           unitPrice: price,
-          priceMode: input.unitPrice ? 'FIXED' : 'ORDINARY',
+          priceMode: input.unitPrice || percent !== null ? 'FIXED' : 'ORDINARY',
           buyQty,
           freeQty,
           chargeEmployees,
-          lossBasis: 'PRICE',
+          lossBasis: 'UNIT_PRICE',
+          lossUnitPrice,
+          discountPercent: percent,
           payrollMonth,
           liableUsers: people,
           createdBy: ctx.userId,
@@ -506,7 +565,14 @@ export class ExpiryCommerceService {
         action: 'CREATE',
         entity: 'expiry_markdowns',
         entityId: created.id,
-        after: { itemId: id, revision: created.revision, published: true, chargeEmployees },
+        after: {
+          itemId: id,
+          revision: created.revision,
+          published: true,
+          chargeEmployees,
+          lossBasis: 'UNIT_PRICE',
+          discountPercent: percent,
+        },
       });
     });
     return this.detailFor(ctx, id);
@@ -624,6 +690,8 @@ export class ExpiryCommerceService {
       costingVersion: row.costingVersion,
       accountingUnitCost: row.accountingAmount.div(row.receiptQtyBase).toFixed(8),
       lossBasis: row.lossBasis ?? null,
+      lossUnitPrice: row.lossUnitPrice?.toFixed() ?? null,
+      discountPercent: row.discountPercent ?? null,
       chargeEmployees: row.chargeEmployees,
       payrollMonth: row.payrollMonth,
       liableUserIds: (row.liableUsers as { id: number }[]).map((user) => user.id),
@@ -856,13 +924,28 @@ export class ExpiryCommerceService {
     }
     // ADR-0356: a PRICE approval's "cost" is the system price of the sold units and its revenue
     // the amount actually charged (tax included); an older approval keeps its frozen cost.
-    const priceBasis = row.lossBasis === 'PRICE';
-    const cost =
-      priceBasis && row.priceMode === 'ORDINARY'
-        ? roundHalfUp(chargedPrice.mul(input.qtyBase), 2)
-        : roundHalfUp(row.accountingAmount.mul(input.qtyBase).div(row.receiptQtyBase), 2);
+    const priceBasis = row.lossBasis === 'PRICE' || row.lossBasis === 'UNIT_PRICE';
+    let cost: Decimal;
+    let loss: Decimal;
     const revenue = priceBasis ? input.grossAmount : input.revenueAmount;
-    const loss = Decimal.max(0, cost.minus(revenue));
+    if (row.lossBasis === 'UNIT_PRICE') {
+      // ADR-0358 #4: per sold unit from the frozen catalogue unit price.
+      if (!row.lossUnitPrice) throw new Error(`markdown ${id} has no frozen unit price`);
+      cost = roundHalfUp(row.lossUnitPrice.mul(input.qtyBase), 2);
+      loss = expiryUnitPriceLoss({
+        qty: input.qtyBase,
+        unitPrice: row.lossUnitPrice,
+        charged: chargedPrice,
+        buyQty: row.buyQty,
+        freeQty: row.freeQty,
+      }).total;
+    } else {
+      cost =
+        priceBasis && row.priceMode === 'ORDINARY'
+          ? roundHalfUp(chargedPrice.mul(input.qtyBase), 2)
+          : roundHalfUp(row.accountingAmount.mul(input.qtyBase).div(row.receiptQtyBase), 2);
+      loss = Decimal.max(0, cost.minus(revenue));
+    }
     const chargeEmployees = row.chargeEmployees !== false;
     const shares = chargeEmployees
       ? splitExpiryLoss(

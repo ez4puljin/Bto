@@ -521,6 +521,74 @@ export class SalesOrdersService implements OnModuleInit {
   }
 
   /**
+   * ADR-0358 #3: where some orders stand, for the expiry register's warehouse-to-hall moves: each
+   * order's number, status and archive mark, and per product the base units it delivered (null
+   * until the transfer). A transfer correction (ADR-0314) changes the delivered units, so a move
+   * read from here follows it.
+   */
+  async deliveryStates(
+    executor: Db | Tx,
+    orderIds: readonly number[],
+  ): Promise<
+    Map<
+      number,
+      {
+        number: string | null;
+        status: OrderStatus;
+        archived: boolean;
+        delivered: Map<number, Decimal>;
+      }
+    >
+  > {
+    const result = new Map<
+      number,
+      {
+        number: string | null;
+        status: OrderStatus;
+        archived: boolean;
+        delivered: Map<number, Decimal>;
+      }
+    >();
+    const ids = [...new Set(orderIds)];
+    if (ids.length === 0) return result;
+    const orders = await executor
+      .select({
+        id: salesOrders.id,
+        number: salesOrders.number,
+        status: salesOrders.status,
+        archivedAt: salesOrders.archivedAt,
+      })
+      .from(salesOrders)
+      .where(idIn(salesOrders.id, ids));
+    for (const order of orders) {
+      result.set(order.id, {
+        number: order.number,
+        status: order.status,
+        archived: order.archivedAt !== null,
+        delivered: new Map(),
+      });
+    }
+    const lines = await executor
+      .select({
+        orderId: salesOrderLines.orderId,
+        productId: salesOrderLines.productId,
+        qtyDelivered: salesOrderLines.qtyDelivered,
+      })
+      .from(salesOrderLines)
+      .where(idIn(salesOrderLines.orderId, ids));
+    for (const line of lines) {
+      if (line.qtyDelivered === null) continue;
+      const delivered = result.get(line.orderId)?.delivered;
+      if (!delivered) continue;
+      delivered.set(
+        line.productId,
+        (delivered.get(line.productId) ?? new Decimal(0)).plus(line.qtyDelivered),
+      );
+    }
+    return result;
+  }
+
+  /**
    * ADR-0330: a person ordered what an automatic order of the hall asks for, before its picking
    * began: those products leave the automatic order (its prices and reservations follow the lines
    * that stay), or the automatic order is cancelled when nothing stays. The system acts.

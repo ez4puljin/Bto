@@ -6,6 +6,8 @@ import {
   EXPIRY_URGENT_DAYS,
   EXPIRY_VIEWS,
   expiryDateBounds,
+  expiryPercentPrice,
+  expiryUnitPriceLoss,
   expiryUrgency,
   isExpiryDateInRange,
 } from '.';
@@ -92,5 +94,35 @@ describe('EXPIRY_QTY_PATTERN', () => {
 
   it.each(['-1', '1.2345', '', '1,5', '1e3', '.5', '100000000000'])('refuses %j', (value) => {
     expect(EXPIRY_QTY_PATTERN.test(value)).toBe(false);
+  });
+});
+
+describe('loss from the unit price (ADR-0358 #4–#5)', () => {
+  it('rounds a percent off the ordinary price to a whole tögrög', () => {
+    expect(expiryPercentPrice('2490', 30).toFixed()).toBe('1743');
+    expect(expiryPercentPrice('1000', 50).toFixed()).toBe('500');
+  });
+
+  it('counts max(0, unit price − charged) per sold unit', () => {
+    expect(
+      expiryUnitPriceLoss({ qty: '61', unitPrice: '2000', charged: '1500' }).total.toFixed(),
+    ).toBe('30500');
+    // The hall's price after the discount is still above the unit price: no loss.
+    expect(
+      expiryUnitPriceLoss({ qty: '10', unitPrice: '2000', charged: '2100' }).total.toFixed(),
+    ).toBe('0');
+  });
+
+  it('loses the whole unit price on a free N+M unit, never offset by a paid unit’s markup', () => {
+    const loss = expiryUnitPriceLoss({
+      qty: '7',
+      unitPrice: '1000',
+      charged: '1200',
+      buyQty: '2',
+      freeQty: '1',
+    });
+    expect(loss.free.toFixed()).toBe('2');
+    expect(loss.paid.toFixed()).toBe('5');
+    expect(loss.total.toFixed()).toBe('2000');
   });
 });

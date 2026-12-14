@@ -22,8 +22,33 @@ import {
   ExpiryReceiptSourcesDto,
   ExpiryContextPricesDto,
   ExpirySaleOfferDto,
+  ExpiryMarkdownListQueryDto,
+  ExpiryMarkdownPageDto,
+  ExpiryMoveRequestDto,
+  ExpiryPlacesDto,
 } from '../dto/expiry-commerce.dto';
+import { ExpiryMovesService } from '../services/expiry-moves.service';
+import type { ExpiryPlacesView } from '../services/expiry-moves.service';
 import { ExpiryCommerceService } from '../services/expiry-commerce.service';
+import { ExpiryMarkdownsQueryService } from '../services/expiry-markdowns-query.service';
+
+const placesDto = (view: ExpiryPlacesView): ExpiryPlacesDto => ({
+  warehouseLeft: view.warehouseLeft.toFixed(),
+  hallLeft: view.hallLeft.toFixed(),
+  moved: view.moved.toFixed(),
+  waiting: view.waiting.toFixed(),
+  soldRetail: view.soldRetail.toFixed(),
+  soldWholesale: view.soldWholesale.toFixed(),
+  movable: view.movable.toFixed(),
+  hallEmpty: view.hallEmpty,
+  halls: view.halls,
+  moves: view.moves.map((move) => ({
+    ...move,
+    qty: move.qty.toFixed(),
+    movedQty: move.movedQty?.toFixed() ?? null,
+    createdAt: move.createdAt.toISOString(),
+  })),
+});
 
 @ApiTags('expiry')
 @Controller('expiry')
@@ -32,7 +57,38 @@ export class ExpiryCommerceController {
     private readonly commerce: ExpiryCommerceService,
     private readonly sales: ExpirySalesQueryService,
     private readonly exceptions: ExpiryPosExceptionsService,
+    private readonly markdowns: ExpiryMarkdownsQueryService,
+    private readonly moves: ExpiryMovesService,
   ) {}
+  /** ADR-0358 #3: where the record's goods are, and its warehouse-to-hall moves. */
+  @Get('items/:id/places')
+  @Authenticated()
+  @ApiOkResponse({ type: ExpiryPlacesDto })
+  async places(@Param('id', ParseIntPipe) id: number): Promise<ExpiryPlacesDto> {
+    return placesDto(await this.moves.places(id));
+  }
+  /** «Заал руу шилжүүлэх»: an order on the hall's transfer pipeline. */
+  @Post('items/:id/moves')
+  @RequirePermission('expiry.items.manage')
+  @Idempotent()
+  @ApiCreatedResponse({ type: ExpiryPlacesDto })
+  async move(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ExpiryMoveRequestDto,
+  ): Promise<ExpiryPlacesDto> {
+    return placesDto(await this.moves.move(ctx, id, body));
+  }
+  /** «Хугацаанаас үүссэн» (ADR-0358 #1): read by everyone; loss and people only with their rights. */
+  @Get('markdowns')
+  @Authenticated()
+  @ApiOkResponse({ type: ExpiryMarkdownPageDto })
+  markdownList(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: ExpiryMarkdownListQueryDto,
+  ): Promise<ExpiryMarkdownPageDto> {
+    return this.markdowns.list(ctx, query);
+  }
   @Get('commerce-exceptions')
   @RequirePermission('inventory.costs.manage')
   @ApiOkResponse({ type: ExpiryExceptionsDto })

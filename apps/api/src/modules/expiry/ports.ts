@@ -35,3 +35,31 @@ export interface ExpiryPayrollSource {
   lockInTx(tx: Tx): Promise<void>;
   recordInTx(tx: Tx, actor: Actor, input: ExpiryPayrollSourceInput): Promise<void>;
 }
+
+/**
+ * ADR-0358 #3: the hall's transfer orders, implemented at the application boundary over POS and
+ * sales. Expiry places one order per move and reads where each stands; it never names their tables.
+ */
+export const EXPIRY_HALL_MOVES = Symbol('EXPIRY_HALL_MOVES');
+export interface ExpiryHallOrderState {
+  number: string | null;
+  /** WAITING until the transfer, MOVED once the order delivered, CANCELLED with its order. */
+  state: 'WAITING' | 'MOVED' | 'CANCELLED';
+  /** Base units of the product the transfer moved (with its corrections); null until MOVED. */
+  movedQty: Decimal | null;
+  /** The order's TR- transfers. */
+  transfers: { id: number; number: string }[];
+}
+export interface ExpiryHallMoves {
+  /** The halls an order can go to (each with its transfer pipeline set up). */
+  halls(executor: Db | Tx): Promise<{ warehouseId: number; name: string }[]>;
+  orderInTx(
+    tx: Tx,
+    actor: Actor,
+    input: { hallWarehouseId: number; productId: number; qtyBase: Decimal; note: string },
+  ): Promise<{ orderId: number; number: string | null }>;
+  states(
+    executor: Db | Tx,
+    orders: readonly { orderId: number; productId: number }[],
+  ): Promise<Map<number, ExpiryHallOrderState>>;
+}

@@ -301,9 +301,10 @@ describe('expiry source sales', () => {
     expect(await allocations(approval.itemId)).toEqual([
       {
         qty_base: '2.000',
-        cost_amount: '2600.00',
+        // ADR-0358 #4: 2 × the catalogue unit price 1000, less the 2 × 55 actually charged.
+        cost_amount: '2000.00',
         revenue_amount: '110.00',
-        loss_amount: '2490.00',
+        loss_amount: '1890.00',
       },
     ]);
     const [again] = await store.replay([saleEvent(doc)]);
@@ -330,7 +331,7 @@ describe('expiry source sales', () => {
       'select qty_base::text qty,loss_amount::text loss from expiry_return_allocations where sale_allocation_id in (select a.id from expiry_sale_allocations a join expiry_markdowns m on m.id=a.markdown_id where m.item_id=$1)',
       [approval.itemId],
     );
-    expect(reversal.rows).toEqual([{ qty: '1.000', loss: '1245.00' }]);
+    expect(reversal.rows).toEqual([{ qty: '1.000', loss: '945.00' }]);
     // Another completed offline sale cannot turn insufficient provenance into a staff charge.
     const excess = document(p, '11', offer.barcode, { soldAt: doc.soldAt });
     const [accepted] = await store.replay([saleEvent(excess)]);
@@ -601,9 +602,10 @@ describe('expiry source sales', () => {
     expect(await allocations(approval.itemId)).toEqual([
       {
         qty_base: '2.000',
-        cost_amount: '2600.00',
+        // ADR-0358 #4: 2 × the catalogue unit price 1000, less the 2 × 55 actually charged.
+        cost_amount: '2000.00',
         revenue_amount: '110.00',
-        loss_amount: '2490.00',
+        loss_amount: '1890.00',
       },
     ]);
     const tinyProduct = await product();
@@ -722,7 +724,7 @@ describe('expiry source sales', () => {
       expect(await allocations(ctx.approval.itemId)).toHaveLength(1);
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: 2,
-        amount: '2490.00',
+        amount: '1890.00',
       });
       expect((await detail(ctx.approval.itemId)).markdowns[0]?.qtySold).toBe('2');
       expect(await ctx.sync.pushOnce()).toEqual({ state: 'idle' });
@@ -732,7 +734,7 @@ describe('expiry source sales', () => {
       ).toBe('DUPLICATE');
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: 2,
-        amount: '2490.00',
+        amount: '1890.00',
       });
     },
   );
@@ -856,7 +858,7 @@ describe('expiry source sales', () => {
         expect((await detail(ctx.approval.itemId)).markdowns[0]?.qtySold).toBe('2');
         expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
           rows: 2,
-          amount: '2490.00',
+          amount: '1890.00',
         });
         expect((await ctx.kiosk.post('/returns', body).expect(200)).body.receipt.clientId).toBe(
           returned.clientId,
@@ -916,14 +918,14 @@ describe('expiry source sales', () => {
       );
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: failure === 'payroll failure' ? 4 : 2,
-        amount: failure === 'payroll failure' ? '1245.00' : '2490.00',
+        amount: failure === 'payroll failure' ? '945.00' : '1890.00',
       });
       expect((await store.replay([(await ctx.event(returned.clientId)).payload]))[0]?.status).toBe(
         'DUPLICATE',
       );
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: failure === 'payroll failure' ? 4 : 2,
-        amount: failure === 'payroll failure' ? '1245.00' : '2490.00',
+        amount: failure === 'payroll failure' ? '945.00' : '1890.00',
       });
     },
   );

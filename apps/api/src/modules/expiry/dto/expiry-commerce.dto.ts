@@ -1,7 +1,17 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { EXPIRY_CHANNELS, EXPIRY_QTY_PATTERN, type ExpiryChannel } from '@tugeel/shared/expiry';
 import {
+  EXPIRY_CHANNELS,
+  EXPIRY_LOSS_BASES,
+  EXPIRY_MARKDOWN_STATES,
+  EXPIRY_QTY_PATTERN,
+  type ExpiryChannel,
+  type ExpiryLossBasis,
+  type ExpiryMarkdownState,
+} from '@tugeel/shared/expiry';
+import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -9,11 +19,13 @@ import {
   IsPositive,
   IsString,
   Matches,
+  Max,
   Min,
   MaxLength,
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import { PageQueryDto } from '../../../common/pagination/page';
 
 export class ExpirySourceRequestDto {
   @ApiProperty({ description: 'sourceVersion, zero when no source is linked' })
@@ -73,6 +85,28 @@ export class ExpiryMarkdownRequestDto {
   @IsOptional()
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
   payrollMonth?: string;
+  @ApiPropertyOptional({
+    description:
+      'ADR-0358 #5: percent off the context’s ordinary price; the fixed price is rounded to a whole tögrög. Not with unitPrice or buy/get.',
+    minimum: 1,
+    maximum: 99,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  discountPercent?: number;
+  @ApiPropertyOptional({
+    type: [Number],
+    description:
+      'ADR-0358 #6: the people charged, picked in the form (chargeEmployees true); saved as the record’s liability',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  @IsPositive({ each: true })
+  liableUserIds?: number[];
 }
 export class ExpiryExceptionResolutionDto {
   @ApiProperty({ description: 'Explicit reason for closing without an employee charge' })
@@ -146,11 +180,21 @@ export class ExpiryMarkdownDto extends ExpirySaleOfferDto {
   @ApiProperty() accountingUnitCost: string;
   @ApiProperty({
     type: String,
-    enum: ['PRICE'],
+    enum: EXPIRY_LOSS_BASES,
+    enumName: 'ExpiryLossBasis',
     nullable: true,
-    description: 'PRICE: loss from the system selling price (ADR-0356); null: older cost basis',
+    description:
+      'UNIT_PRICE: per unit from the catalogue unit price (ADR-0358); PRICE: from the system selling price (ADR-0356); null: older cost basis',
   })
-  lossBasis: 'PRICE' | null;
+  lossBasis: ExpiryLossBasis | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The catalogue unit price frozen at publication; UNIT_PRICE only',
+  })
+  lossUnitPrice: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Percent that set a fixed price' })
+  discountPercent: number | null;
   @ApiProperty({
     type: Boolean,
     nullable: true,
@@ -209,6 +253,13 @@ export class ExpiryContextPriceDto {
 export class ExpiryContextPricesDto {
   @ApiProperty({ type: Number, nullable: true }) productUnitId: number | null;
   @ApiProperty({ description: 'One base unit, quoted on its own cart' }) qty: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'ADR-0358 #4: the catalogue base price per base unit in force today, which a new approval counts its loss from; null: none set',
+  })
+  catalogUnitPrice: string | null;
   @ApiProperty({ type: [ExpiryContextPriceDto] }) data: ExpiryContextPriceDto[];
 }
 
@@ -275,4 +326,143 @@ export class ExpirySalesRowDto {
 export class ExpirySalesPageDto {
   @ApiProperty({ type: [ExpirySalesRowDto] }) data: ExpirySalesRowDto[];
   @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}
+
+// ── «Хугацаанаас үүссэн» (ADR-0358 #1) ──────────────────────────────────────
+
+export class ExpiryMarkdownListQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: EXPIRY_MARKDOWN_STATES, enumName: 'ExpiryMarkdownState' })
+  @IsOptional()
+  @IsIn(EXPIRY_MARKDOWN_STATES)
+  state?: ExpiryMarkdownState;
+  @ApiPropertyOptional({ enum: EXPIRY_CHANNELS, enumName: 'ExpiryChannel' })
+  @IsOptional()
+  @IsIn(EXPIRY_CHANNELS)
+  channel?: ExpiryChannel;
+  @ApiPropertyOptional({ description: 'Product name, code or barcode' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  q?: string;
+}
+export class ExpiryMarkdownProductDto {
+  @ApiProperty() id: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+}
+export class ExpiryLiablePersonDto {
+  @ApiProperty() id: number;
+  @ApiProperty() fullName: string;
+}
+export class ExpiryMarkdownListRowDto {
+  @ApiProperty() id: number;
+  @ApiProperty() itemId: number;
+  @ApiProperty() revision: number;
+  @ApiProperty() barcode: string;
+  @ApiProperty() expiryDate: string;
+  @ApiProperty({ type: ExpiryMarkdownProductDto }) product: ExpiryMarkdownProductDto;
+  @ApiProperty() warehouseId: number;
+  @ApiProperty({ type: String, nullable: true }) warehouseName: string | null;
+  @ApiProperty({ enum: EXPIRY_CHANNELS, enumName: 'ExpiryChannel' }) channel: ExpiryChannel;
+  @ApiProperty() contextId: number;
+  @ApiProperty({ type: String, nullable: true }) contextName: string | null;
+  @ApiProperty({ enum: ['FIXED', 'ORDINARY'] }) priceMode: 'FIXED' | 'ORDINARY';
+  @ApiProperty() unitPrice: string;
+  @ApiProperty({ type: String, nullable: true }) buyQty: string | null;
+  @ApiProperty({ type: String, nullable: true }) freeQty: string | null;
+  @ApiProperty() qtyBudget: string;
+  @ApiProperty() qtySold: string;
+  @ApiProperty() qtyAvailable: string;
+  @ApiProperty({ enum: EXPIRY_MARKDOWN_STATES, enumName: 'ExpiryMarkdownState' })
+  state: ExpiryMarkdownState;
+  @ApiProperty({ format: 'date-time' }) startsAt: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) stoppedAt: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Sale losses less returns; null without inventory.costs.manage',
+  })
+  lossAmount: string | null;
+  @ApiProperty({
+    type: String,
+    enum: EXPIRY_LOSS_BASES,
+    enumName: 'ExpiryLossBasis',
+    nullable: true,
+  })
+  lossBasis: ExpiryLossBasis | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Frozen catalogue unit price; null without inventory.costs.manage',
+  })
+  lossUnitPrice: string | null;
+  @ApiProperty({ type: Number, nullable: true }) discountPercent: number | null;
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description: 'Null on legacy approvals or without expiry.liability.manage',
+  })
+  chargeEmployees: boolean | null;
+  @ApiProperty({ type: [ExpiryLiablePersonDto] }) liableUsers: ExpiryLiablePersonDto[];
+}
+export class ExpiryMarkdownPageDto {
+  @ApiProperty({ type: [ExpiryMarkdownListRowDto] }) data: ExpiryMarkdownListRowDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}
+
+/** ADR-0358 #3: «Заал руу шилжүүлэх». */
+export class ExpiryMoveRequestDto {
+  @ApiProperty({ description: 'Base units, at most what the warehouse still has of the record' })
+  @IsString()
+  @Matches(EXPIRY_QTY_PATTERN)
+  qty: string;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'The hall; may be left out when there is only one',
+  })
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  hallWarehouseId?: number | null;
+}
+export class ExpiryMoveTransferDto {
+  @ApiProperty() id: number;
+  @ApiProperty() number: string;
+}
+export class ExpiryMoveDto {
+  @ApiProperty() id: number;
+  @ApiProperty() hallWarehouseId: number;
+  @ApiProperty() hallName: string;
+  @ApiProperty({ description: 'Asked for, base units' }) qty: string;
+  @ApiProperty({ enum: ['WAITING', 'MOVED', 'CANCELLED'] }) state:
+    'WAITING' | 'MOVED' | 'CANCELLED';
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What the transfer moved (corrections included); null until moved',
+  })
+  movedQty: string | null;
+  @ApiProperty() orderId: number;
+  @ApiProperty({ type: String, nullable: true }) orderNumber: string | null;
+  @ApiProperty({ type: [ExpiryMoveTransferDto] }) transfers: ExpiryMoveTransferDto[];
+  @ApiProperty() createdAt: string;
+  @ApiProperty() createdByName: string;
+}
+export class ExpiryHallDto {
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() name: string;
+}
+export class ExpiryPlacesDto {
+  @ApiProperty() warehouseLeft: string;
+  @ApiProperty() hallLeft: string;
+  @ApiProperty() moved: string;
+  @ApiProperty() waiting: string;
+  @ApiProperty() soldRetail: string;
+  @ApiProperty() soldWholesale: string;
+  @ApiProperty() movable: string;
+  @ApiProperty({ description: 'The hall has none left, the warehouse has, nothing on its way' })
+  hallEmpty: boolean;
+  @ApiProperty({ type: [ExpiryHallDto] }) halls: ExpiryHallDto[];
+  @ApiProperty({ type: [ExpiryMoveDto] }) moves: ExpiryMoveDto[];
 }

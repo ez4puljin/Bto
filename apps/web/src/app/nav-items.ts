@@ -1289,7 +1289,8 @@ export type AttentionCount =
   | 'overdueReceivables'
   | 'shiftsToHandOver'
   | 'expiryExpired'
-  | 'expiryDueSoon';
+  | 'expiryDueSoon'
+  | 'expirySoldOut';
 
 export interface AttentionTile {
   count: AttentionCount;
@@ -1387,5 +1388,13 @@ export const ATTENTION_TILES: readonly AttentionTile[] = [
     icon: CalendarClock,
     permission: 'expiry.items.manage',
     to: '/inventory/expiry?view=URGENT',
+  },
+  // Markdowns that sold every entered unit: check the goods are really gone (ADR-0358 #2).
+  {
+    count: 'expirySoldOut',
+    label: 'home.attention.expirySoldOut',
+    icon: PackageSearch,
+    permission: 'expiry.items.manage',
+    to: '/inventory/expiry?view=SOLD_OUT_CHECK',
   },
 ];

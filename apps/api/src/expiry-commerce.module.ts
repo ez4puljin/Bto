@@ -10,6 +10,9 @@ import {
   ExpiryModule,
   ExpiryCommerceService,
   ExpiryPosExceptionsService,
+  EXPIRY_HALL_MOVES,
+  type ExpiryHallMoves,
+  type ExpiryHallOrderState,
   EXPIRY_PAYROLL_SOURCE,
   type ExpiryPayrollSource,
   type ExpiryPayrollSourceInput,
@@ -18,8 +21,14 @@ import {
   type ExpirySaleContexts,
 } from './modules/expiry';
 import { type Actor, IdentityModule, OrgService } from './modules/identity';
-import { InventoryModule, ProductLocationsService } from './modules/inventory';
-import { POS_EXPIRY_OFFERS, type PosExpiryOffers, PosModule, PosTillsService } from './modules/pos';
+import { InventoryModule, ProductLocationsService, TransfersService } from './modules/inventory';
+import {
+  POS_EXPIRY_OFFERS,
+  type PosExpiryOffers,
+  PosHallOrdersService,
+  PosModule,
+  PosTillsService,
+} from './modules/pos';
 import { PayrollModule, PayrollSourceDeductionsService } from './modules/payroll';
 import {
   FIXED_SOURCE_PRICES,
@@ -31,6 +40,7 @@ import {
   EXPIRY_SALE_POSTING,
   type ExpirySalePosting,
   SalesModule,
+  SalesOrdersService,
   SalesPipelinesService,
 } from './modules/sales';
 
@@ -238,6 +248,84 @@ export class ExpiryPayrollSourceAdapter implements ExpiryPayrollSource {
   }
 }
 
+/**
+ * ADR-0358 #3: an expiry record's warehouse-to-hall move is one order on the hall's transfer
+ * pipeline (POS's hall settings, sales' create path); it is done when that order's transfer is
+ * made, at what it delivered of the product, and gone with the order's cancel.
+ */
+@Injectable()
+export class ExpiryHallMovesAdapter implements ExpiryHallMoves {
+  constructor(
+    private readonly hallOrders: PosHallOrdersService,
+    private readonly orders: SalesOrdersService,
+    private readonly transfers: TransfersService,
+    private readonly org: OrgService,
+  ) {}
+
+  async halls(executor: Db | Tx): Promise<{ warehouseId: number; name: string }[]> {
+    const ids = await this.hallOrders.hallIds(executor);
+    const names = await this.org.warehouseNames(ids, executor);
+    return ids.map((warehouseId) => ({ warehouseId, name: names.get(warehouseId) ?? '' }));
+  }
+
+  async orderInTx(
+    tx: Tx,
+    actor: Actor,
+    input: { hallWarehouseId: number; productId: number; qtyBase: Decimal; note: string },
+  ): Promise<{ orderId: number; number: string | null }> {
+    const order = await this.hallOrders.orderExpiryMoveInTx(
+      tx,
+      actor,
+      input.hallWarehouseId,
+      input.productId,
+      input.qtyBase,
+      input.note,
+    );
+    return { orderId: order.id, number: order.number };
+  }
+
+  async states(
+    executor: Db | Tx,
+    orders: readonly { orderId: number; productId: number }[],
+  ): Promise<Map<number, ExpiryHallOrderState>> {
+    const found = await this.orders.deliveryStates(
+      executor,
+      orders.map((order) => order.orderId),
+    );
+    const result = new Map<number, ExpiryHallOrderState>();
+    for (const { orderId, productId } of orders) {
+      const order = found.get(orderId);
+      if (!order) continue;
+      if (order.status === 'CANCELLED') {
+        result.set(orderId, {
+          number: order.number,
+          state: 'CANCELLED',
+          movedQty: null,
+          transfers: [],
+        });
+      } else if (order.status === 'DELIVERED') {
+        const pushed = order.number ? await this.transfers.pushesNoted(order.number, executor) : [];
+        result.set(orderId, {
+          number: order.number,
+          state: 'MOVED',
+          movedQty: order.delivered.get(productId) ?? new Decimal(0),
+          transfers: pushed.flatMap((transfer) =>
+            transfer.number ? [{ id: transfer.id, number: transfer.number }] : [],
+          ),
+        });
+      } else {
+        result.set(orderId, {
+          number: order.number,
+          state: 'WAITING',
+          movedQty: null,
+          transfers: [],
+        });
+      }
+    }
+    return result;
+  }
+}
+
 @Module({
   imports: [
     ExpiryModule,
@@ -253,6 +341,8 @@ export class ExpiryPayrollSourceAdapter implements ExpiryPayrollSource {
     ExpiryCommerceContexts,
     ExpirySalePostingAdapter,
     ExpiryPayrollSourceAdapter,
+    ExpiryHallMovesAdapter,
+    { provide: EXPIRY_HALL_MOVES, useExisting: ExpiryHallMovesAdapter },
     { provide: EXPIRY_SALE_POSTING, useExisting: ExpirySalePostingAdapter },
     { provide: POS_EXPIRY_OFFERS, useExisting: ExpirySalePostingAdapter },
     { provide: EXPIRY_PAYROLL_SOURCE, useExisting: ExpiryPayrollSourceAdapter },
