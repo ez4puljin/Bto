@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0211",
+  "who": "claude-duet",
+  "slug": "payroll-carry-over",
+  "at": "2026-12-14T21:00:32.069Z"
+}
