@@ -50,6 +50,13 @@
 - The bank list's columns are one definition, `BANK_TRANSFER_TEMPLATE` in `modules/payroll/bank-transfer-template.ts`, with its labels in `mn.payroll.excel.bank`. When Khan Bank's sample file comes, that file is the one place to reshape.
 - Web: a «Тайлан» menu on an approved month's page with the three files; «Регистрийн дугаар» in the person's window.
 
+### Phase 7 on the branch: the staff app's «Миний цалин» (ADR-0359 #12)
+
+- `GET /payroll/me/pending-deductions` (any signed-in person): the caller's own source deductions that no approved payslip holds yet (unsettled, or settled to a run still DRAFT or REVIEW), each with its kind, group of a carry, reference, amount and the month it is set for. No user id, nothing of anyone else.
+- Payslip screen: bonuses (taxed additions) under «Урамшуулал» with their descriptions, the other free lines as before, the deductions by group (expiry loss, count shortage, other), untaxed additions, and the part carried to next month with a note.
+- «Миний цалин»: «Удахгүй суутгагдах» above the months lists the pending deductions; a return credit shows as a plus.
+- «Миний KPI»: the person's own salary account (bank, number, holder), read only, with «Данс бүртгэгдээгүй байна» when none.
+
 Status: the api built 2026-11-20 (branch `task/payroll-core`, migration `0119_payroll`). The web pages and the staff app's screens are separate tasks and build from this document. Nothing is posted to the books yet (finance-core D21).
 
 ## 1. Purpose

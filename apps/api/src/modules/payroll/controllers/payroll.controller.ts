@@ -32,6 +32,7 @@ import {
   PayrollKpiTemplateDto,
   PayrollKpiTemplateRequestDto,
   PayrollLineDto,
+  PayrollMyPendingDeductionDto,
   PayrollMyTermsDto,
   PayrollPayslipDto,
   PayrollReasonRequestDto,
@@ -247,6 +248,13 @@ export class PayrollController {
     @Param('month') month: string,
   ): Promise<PayrollPayslipDto> {
     return toPayslip(await this.runs.myPayslip(ctx, month));
+  }
+
+  @Get('me/pending-deductions')
+  @Authenticated()
+  @ApiOkResponse({ type: [PayrollMyPendingDeductionDto] })
+  myPendingDeductions(@CurrentUser() ctx: AuthContext): Promise<PayrollMyPendingDeductionDto[]> {
+    return this.sources.mine(ctx.userId);
   }
 
   @Get('me/terms')

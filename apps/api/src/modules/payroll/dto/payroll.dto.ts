@@ -390,6 +390,13 @@ export class PayrollSourcePayslipEntryDto {
   amount: string;
 }
 
+/** One of the caller's own deductions not on an approved payslip yet (ADR-0359 #12). */
+@ApiSchema({ name: 'PayrollMyPendingDeduction' })
+export class PayrollMyPendingDeductionDto extends PayrollSourcePayslipEntryDto {
+  @ApiProperty({ type: String, nullable: true, description: 'The month it is set for' })
+  month: string | null;
+}
+
 @ApiSchema({ name: 'PayrollSourceSettlement' })
 export class PayrollSourceSettlementDto {
   @ApiProperty() id: number;

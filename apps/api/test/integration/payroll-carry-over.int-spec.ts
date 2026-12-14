@@ -212,6 +212,22 @@ describe('payroll deduction groups and the carry-over', () => {
       ['CARRY_OVER', 'Өмнөх сараас шилжсэн суутгал'],
       ['CARRY_OVER', 'Өмнөх сараас шилжсэн суутгал'],
     ]);
+
+    // The staff app (ADR-0359 #12): the employee sees what is still to come, May's settled
+    // deductions are on the approved payslip and leave the list; nobody sees anyone else's.
+    const own = (await login(app, person)).accessToken;
+    const pending = (await http().get(api('/me/pending-deductions')).set(bearer(own)).expect(200))
+      .body as { sourceKind: string; carriedGroup: string | null; amount: string; month: string }[];
+    expect(
+      pending.map((row) => [row.sourceKind, row.carriedGroup, row.amount, row.month]).sort(),
+    ).toEqual([
+      ['CARRY_OVER', 'EXPIRY', '5000.00', JUNE],
+      ['CARRY_OVER', 'OTHER', '30000.00', JUNE],
+    ]);
+    expect(pending[0]).not.toHaveProperty('userId');
+    expect(
+      (await http().get(api('/me/pending-deductions')).set(bearer(admin)).expect(200)).body,
+    ).toEqual([]);
   });
 
   it('reverses the carry on reopen, carries again on reapproval, and refuses once June took it', async () => {

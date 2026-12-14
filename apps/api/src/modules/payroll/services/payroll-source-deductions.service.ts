@@ -92,6 +92,11 @@ export interface PayrollSourceDeductionView extends PayrollSourcePayslipEntry {
   }[];
 }
 
+/** A deduction of the caller's still to come: the month it is set for, or null while unset. */
+export interface PayrollMyPendingDeduction extends PayrollSourcePayslipEntry {
+  month: string | null;
+}
+
 export interface PayrollSourceFilter {
   sourceReference?: string;
   sourceKey?: string;
@@ -316,6 +321,29 @@ export class PayrollSourceDeductionsService {
       .orderBy(desc(payrollSourceDeductions.id))
       .limit(2000);
     return this.views(this.db, rows);
+  }
+
+  /**
+   * The caller's own deductions that no approved payslip holds yet (ADR-0359 #12): what is coming,
+   * with the month it is set for; nothing of anyone else.
+   */
+  async mine(userId: number): Promise<PayrollMyPendingDeduction[]> {
+    const onApproved = sql`EXISTS (SELECT 1 FROM ${payrollSourceSettlements} JOIN ${payrollRuns} ON ${payrollRuns.id} = ${payrollSourceSettlements.runId} WHERE ${payrollSourceSettlements.deductionId} = ${payrollSourceDeductions.id} AND ${payrollSourceSettlements.releasedAt} IS NULL AND ${payrollRuns.status} = 'APPROVED')`;
+    const rows = await this.db
+      .select()
+      .from(payrollSourceDeductions)
+      .where(and(eq(payrollSourceDeductions.userId, userId), sql`NOT ${onApproved}`))
+      .orderBy(desc(payrollSourceDeductions.id))
+      .limit(500);
+    return (await this.views(this.db, rows)).map((row) => ({
+      id: row.id,
+      name: row.name,
+      sourceKind: row.sourceKind,
+      carriedGroup: row.carriedGroup,
+      sourceReference: row.sourceReference,
+      amount: row.amount,
+      month: row.assignedMonth ?? row.requestedMonth,
+    }));
   }
 
   /** Move the employee's pending sale and its pending reversals together. Settled rows never move. */

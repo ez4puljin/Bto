@@ -6,7 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { problemFrom } from '../../../src/api/problem';
 import { formatMnt } from '../../../src/format/format';
 import { type Payslip, type PayslipItem, useMyPayslips } from '../../../src/payroll/api';
-import { isZero, monthParts, percentText, salaryFraction } from '../../../src/payroll/logic';
+import {
+  deductionLines,
+  isZero,
+  monthParts,
+  percentText,
+  salaryFraction,
+  splitAdjustments,
+} from '../../../src/payroll/logic';
 import { colors, radii, spacing, tabular, type } from '../../../src/theme/tokens';
 import { Group } from '../../../src/ui/grouped';
 import { EmptyState, ProblemText } from '../../../src/ui/kit';
@@ -87,6 +94,7 @@ function Line({
 function Slip({ slip, money }: { slip: Payslip; money: (value: string) => string }) {
   const { t } = useTranslation();
   const prorated = salaryFraction(slip);
+  const { bonuses, others } = splitAdjustments(slip.adjustments);
   return (
     <>
       <Group>
@@ -109,11 +117,22 @@ function Slip({ slip, money }: { slip: Payslip; money: (value: string) => string
         </>
       ) : null}
 
-      {slip.adjustments.length > 0 ? (
+      {bonuses.length > 0 ? (
+        <>
+          <Text style={[type.sectionHeader, styles.section]}>{t('payroll.app.bonus')}</Text>
+          <Group>
+            {bonuses.map((line) => (
+              <Line key={line.id} label={line.name} value={`+${money(line.amount)}`} />
+            ))}
+          </Group>
+        </>
+      ) : null}
+
+      {others.length > 0 ? (
         <>
           <Text style={[type.sectionHeader, styles.section]}>{t('payroll.app.adjustments')}</Text>
           <Group>
-            {slip.adjustments.map((line) => (
+            {others.map((line) => (
               <Line
                 key={line.id}
                 label={line.name}
@@ -136,7 +155,27 @@ function Slip({ slip, money }: { slip: Payslip; money: (value: string) => string
         {isZero(slip.advance) ? null : (
           <Line label={t('payroll.app.advance')} value={`−${money(slip.advance)}`} negative />
         )}
+        {deductionLines(slip).map((entry) => (
+          <Line
+            key={entry.key}
+            label={t(`payroll.app.${entry.key}`)}
+            value={`−${money(entry.amount)}`}
+            negative
+          />
+        ))}
+        {isZero(slip.otherAdditions) ? null : (
+          <Line label={t('payroll.app.otherAdditions')} value={`+${money(slip.otherAdditions)}`} />
+        )}
       </Group>
+
+      {isZero(slip.carried) ? null : (
+        <Group>
+          <View>
+            <Line label={t('payroll.app.carried')} value={money(slip.carried)} />
+            <Text style={[type.secondary, styles.fraction]}>{t('payroll.app.carriedHint')}</Text>
+          </View>
+        </Group>
+      )}
 
       <Card style={styles.net}>
         <Text style={type.secondary}>{t('payroll.app.netLabel')}</Text>

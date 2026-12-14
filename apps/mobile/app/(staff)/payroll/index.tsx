@@ -5,7 +5,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { problemFrom } from '../../../src/api/problem';
 import { formatMnt } from '../../../src/format/format';
-import { useMyPayslips } from '../../../src/payroll/api';
+import { useMyPayslips, useMyPendingDeductions } from '../../../src/payroll/api';
 import { mayScoreKpi, monthParts } from '../../../src/payroll/logic';
 import { useSignedIn } from '../../../src/state/session';
 import { colors, spacing, tabular, type } from '../../../src/theme/tokens';
@@ -17,7 +17,8 @@ import { Text } from '../../../src/ui/text';
 
 /**
  * «Миний цалин» (ADR-0235): the person's approved payslips, newest month first, each with what
- * they take in hand; «Миний KPI» above them, and «KPI үнэлгээ» for a scorer. One request.
+ * they take in hand; «Миний KPI» above them, and «KPI үнэлгээ» for a scorer. The deductions not
+ * on an approved payslip yet sit above the months (ADR-0359 #12).
  */
 export default function PayrollScreen() {
   const { t } = useTranslation();
@@ -25,7 +26,9 @@ export default function PayrollScreen() {
   const insets = useSafeAreaInsets();
   const { me } = useSignedIn();
   const slips = useMyPayslips();
+  const pending = useMyPendingDeductions();
   const rows = slips.data ?? [];
+  const money = (value: string) => t('payroll.app.money', { amount: formatMnt(value) });
 
   return (
     <Page edges={[]}>
@@ -36,7 +39,13 @@ export default function PayrollScreen() {
           { paddingBottom: Math.max(insets.bottom, spacing.md) + spacing.lg },
         ]}
         refreshControl={
-          <RefreshControl refreshing={slips.isRefetching} onRefresh={() => void slips.refetch()} />
+          <RefreshControl
+            refreshing={slips.isRefetching}
+            onRefresh={() => {
+              void slips.refetch();
+              void pending.refetch();
+            }}
+          />
         }
       >
         <Group inset={ICON_INSET}>
@@ -61,6 +70,33 @@ export default function PayrollScreen() {
             />
           ) : null}
         </Group>
+        {pending.data && pending.data.length > 0 ? (
+          <View style={styles.block}>
+            <Text style={[type.sectionHeader, styles.section]}>{t('payroll.app.pending')}</Text>
+            <Group inset={spacing.lg}>
+              {pending.data.map((entry) => {
+                const when = entry.month ? monthParts(entry.month) : null;
+                const credit = entry.amount.startsWith('-');
+                return (
+                  <Row
+                    key={entry.id}
+                    title={t(`payroll.web.sourceDeductions.kinds.${entry.sourceKind}`)}
+                    subtitle={
+                      when
+                        ? t('payroll.app.pendingMonth', { year: when.year, month: when.month })
+                        : t('payroll.app.pendingNoMonth')
+                    }
+                    right={
+                      <Text style={[type.rowStrong, tabular, !credit && styles.negative]}>
+                        {credit ? `+${money(entry.amount.slice(1))}` : `−${money(entry.amount)}`}
+                      </Text>
+                    }
+                  />
+                );
+              })}
+            </Group>
+          </View>
+        ) : null}
         {rows.length > 0 ? (
           <Group inset={spacing.lg}>
             {rows.map((slip) => {
@@ -101,4 +137,7 @@ const styles = StyleSheet.create({
   body: { padding: spacing.lg, gap: spacing.lg },
   loading: { marginTop: spacing.xl },
   problem: { marginTop: 0 },
+  block: { gap: spacing.sm },
+  section: { paddingHorizontal: spacing.xs },
+  negative: { color: colors.destructive },
 });

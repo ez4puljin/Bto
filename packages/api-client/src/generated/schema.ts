@@ -6627,6 +6627,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/me/pending-deductions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_myPendingDeductions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/me/terms": {
         parameters: {
             query?: never;
@@ -24845,6 +24861,25 @@ export interface components {
              * @example 300000.00
              */
             net: string;
+        };
+        PayrollMyPendingDeduction: {
+            id: number;
+            name: string;
+            /** @enum {string} */
+            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN" | "STOCK_COUNT" | "CARRY_OVER";
+            /**
+             * @description The payslip group of a CARRY_OVER
+             * @enum {string|null}
+             */
+            carriedGroup: "EXPIRY" | "STOCK_COUNT" | "OTHER" | null;
+            sourceReference: string;
+            /**
+             * @description Positive deduction or negative untaxed refund
+             * @example 300000.00
+             */
+            amount: string;
+            /** @description The month it is set for */
+            month: string | null;
         };
         PayrollKpiItem: {
             key: string;
@@ -54842,6 +54877,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollPayslip"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_myPendingDeductions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollMyPendingDeduction"][];
                 };
             };
             /** @description RFC 9457 problem details */

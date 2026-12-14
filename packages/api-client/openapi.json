@@ -25977,6 +25977,45 @@
         ]
       }
     },
+    "/api/v1/payroll/me/pending-deductions": {
+      "get": {
+        "operationId": "Payroll_myPendingDeductions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayrollMyPendingDeduction"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/me/terms": {
       "get": {
         "operationId": "Payroll_myTerms",
@@ -93420,6 +93459,58 @@
           "deductionsOther",
           "carried",
           "net"
+        ]
+      },
+      "PayrollMyPendingDeduction": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceKind": {
+            "enum": [
+              "EXPIRY_SALE",
+              "EXPIRY_RETURN",
+              "STOCK_COUNT",
+              "CARRY_OVER"
+            ],
+            "type": "string"
+          },
+          "carriedGroup": {
+            "nullable": true,
+            "enum": [
+              "EXPIRY",
+              "STOCK_COUNT",
+              "OTHER"
+            ],
+            "type": "string",
+            "description": "The payslip group of a CARRY_OVER"
+          },
+          "sourceReference": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Positive deduction or negative untaxed refund",
+            "example": "300000.00"
+          },
+          "month": {
+            "type": "string",
+            "nullable": true,
+            "description": "The month it is set for"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sourceKind",
+          "carriedGroup",
+          "sourceReference",
+          "amount",
+          "month"
         ]
       },
       "PayrollKpiItem": {

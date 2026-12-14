@@ -51,3 +51,31 @@ export function salaryFraction(slip: {
     ? { days: slip.salaryDays ?? 0, total: slip.salaryMonthDays ?? 0 }
     : null;
 }
+
+/** The payslip's deductions by group (ADR-0359 #6), only the groups that took something. */
+export const PAYSLIP_DEDUCTION_KEYS = [
+  'deductionsExpiry',
+  'deductionsCount',
+  'deductionsOther',
+] as const;
+export type PayslipDeductionKey = (typeof PAYSLIP_DEDUCTION_KEYS)[number];
+
+export function deductionLines(
+  slip: Record<PayslipDeductionKey, string>,
+): { key: PayslipDeductionKey; amount: string }[] {
+  return PAYSLIP_DEDUCTION_KEYS.filter((key) => !isZero(slip[key])).map((key) => ({
+    key,
+    amount: slip[key],
+  }));
+}
+
+/**
+ * The free lines split as the employee reads them (ADR-0359 #5): a taxed addition is a bonus with
+ * its description; the rest stay «Нэмэгдэл / суутгал».
+ */
+export function splitAdjustments<T extends { kind: string; taxable: boolean }>(
+  rows: readonly T[],
+): { bonuses: T[]; others: T[] } {
+  const bonus = (row: T) => row.kind === 'ADDITION' && row.taxable;
+  return { bonuses: rows.filter(bonus), others: rows.filter((row) => !bonus(row)) };
+}
