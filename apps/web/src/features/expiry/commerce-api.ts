@@ -4,6 +4,8 @@ import type {
   ExpiryExceptionView,
   ExpiryChannel,
   ExpiryCommerceView,
+  ExpiryMarkdownListRow,
+  ExpiryMarkdownState,
   ExpiryReceiptSource,
 } from '@tugeel/shared/expiry';
 import { useApiClient } from '@/app/api-client-context';
@@ -183,5 +185,28 @@ export function useExpirySalesHistory(id: number, enabled: boolean) {
         }),
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+export interface ExpiryMarkdownFilter {
+  state?: ExpiryMarkdownState;
+  channel?: ExpiryChannel;
+  q?: string;
+}
+/** «Хугацаанаас үүссэн» (ADR-0358 #1): every markdown approval, newest first. */
+export function useExpiryMarkdowns(filter: ExpiryMarkdownFilter) {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    ...EXPIRY_ENTRY_REFRESH,
+    queryKey: ['expiry', 'markdowns', filter],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap<{ data: ExpiryMarkdownListRow[]; nextCursor: string | null }>(
+        await api.GET('/api/v1/expiry/markdowns', {
+          params: { query: { ...filter, cursor: pageParam } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }

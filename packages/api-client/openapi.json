@@ -58438,6 +58438,90 @@
         ]
       }
     },
+    "/api/v1/expiry/markdowns": {
+      "get": {
+        "operationId": "ExpiryCommerce_markdownList",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ExpiryMarkdownState"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ExpiryChannel"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Product name, code or barcode",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiryMarkdownPageDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хугацаанаас үүссэн» (ADR-0358 #1): read by everyone; loss and people only with their rights.",
+        "tags": [
+          "expiry"
+        ]
+      }
+    },
     "/api/v1/expiry/commerce-exceptions": {
       "get": {
         "operationId": "ExpiryCommerce_exceptionsList",
@@ -131138,6 +131222,211 @@
           "userIds"
         ]
       },
+      "ExpiryMarkdownState": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "SOLD_OUT",
+          "STOPPED"
+        ]
+      },
+      "ExpiryChannel": {
+        "type": "string",
+        "enum": [
+          "RETAIL",
+          "WHOLESALE"
+        ]
+      },
+      "ExpiryMarkdownProductDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "name"
+        ]
+      },
+      "ExpiryLiablePersonDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fullName"
+        ]
+      },
+      "ExpiryMarkdownListRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "itemId": {
+            "type": "number"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "barcode": {
+            "type": "string"
+          },
+          "expiryDate": {
+            "type": "string"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ExpiryMarkdownProductDto"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "channel": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpiryChannel"
+              }
+            ]
+          },
+          "contextId": {
+            "type": "number"
+          },
+          "contextName": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceMode": {
+            "enum": [
+              "FIXED",
+              "ORDINARY"
+            ],
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          },
+          "buyQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "freeQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "qtyBudget": {
+            "type": "string"
+          },
+          "qtySold": {
+            "type": "string"
+          },
+          "qtyAvailable": {
+            "type": "string"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpiryMarkdownState"
+              }
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stoppedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "lossAmount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sale losses less returns; null without inventory.costs.manage"
+          },
+          "lossBasis": {
+            "nullable": true,
+            "enum": [
+              "PRICE"
+            ],
+            "type": "string"
+          },
+          "chargeEmployees": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Null on legacy approvals or without expiry.liability.manage"
+          },
+          "liableUsers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryLiablePersonDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "revision",
+          "barcode",
+          "expiryDate",
+          "product",
+          "warehouseId",
+          "warehouseName",
+          "channel",
+          "contextId",
+          "contextName",
+          "priceMode",
+          "unitPrice",
+          "buyQty",
+          "freeQty",
+          "qtyBudget",
+          "qtySold",
+          "qtyAvailable",
+          "state",
+          "startsAt",
+          "stoppedAt",
+          "lossAmount",
+          "lossBasis",
+          "chargeEmployees",
+          "liableUsers"
+        ]
+      },
+      "ExpiryMarkdownPageDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryMarkdownListRowDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
       "ExpiryExceptionViewDto": {
         "type": "object",
         "properties": {
@@ -131268,13 +131557,6 @@
         "required": [
           "origin",
           "note"
-        ]
-      },
-      "ExpiryChannel": {
-        "type": "string",
-        "enum": [
-          "RETAIL",
-          "WHOLESALE"
         ]
       },
       "ExpirySaleOfferDto": {

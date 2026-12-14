@@ -80,6 +80,41 @@ export interface ExpiryMarkdownView {
   payrollMonth: string | null;
   liableUserIds: number[];
 }
+/** ADR-0358 #1: the state of one approval in the «Хугацаанаас үүссэн» list. STOPPED covers a
+ * stopped approval and one whose record was archived; SOLD_OUT is one with nothing left to sell. */
+export const EXPIRY_MARKDOWN_STATES = ['ACTIVE', 'SOLD_OUT', 'STOPPED'] as const;
+export type ExpiryMarkdownState = (typeof EXPIRY_MARKDOWN_STATES)[number];
+/** One row of the «Хугацаанаас үүссэн» list (ADR-0358 #1). The money and people fields are null
+ * without inventory.costs.manage and expiry.liability.manage respectively. */
+export interface ExpiryMarkdownListRow {
+  id: number;
+  itemId: number;
+  revision: number;
+  barcode: string;
+  expiryDate: string;
+  product: { id: number; sku: string; name: string };
+  warehouseId: number;
+  warehouseName: string | null;
+  channel: ExpiryChannel;
+  contextId: number;
+  contextName: string | null;
+  priceMode: 'FIXED' | 'ORDINARY';
+  unitPrice: string;
+  buyQty: string | null;
+  freeQty: string | null;
+  qtyBudget: string;
+  qtySold: string;
+  qtyAvailable: string;
+  state: ExpiryMarkdownState;
+  startsAt: string;
+  stoppedAt: string | null;
+  /** Sale losses less what returns gave back; null without inventory.costs.manage. */
+  lossAmount: string | null;
+  lossBasis: 'PRICE' | null;
+  /** Null on legacy approvals or without expiry.liability.manage. */
+  chargeEmployees: boolean | null;
+  liableUsers: { id: number; fullName: string }[];
+}
 export interface ExpiryCommerceView {
   itemVersion: number;
   liabilityFingerprint: string | null;

@@ -486,6 +486,64 @@ describe('discount programs', () => {
     });
   });
 
+  it('shows the markdowns of the expiry register on their own tab, read only (ADR-0358)', async () => {
+    const markdown: Schemas['ExpiryMarkdownListRowDto'] = {
+      id: 41,
+      itemId: 17,
+      revision: 1,
+      barcode: 'BTOEXP-41',
+      expiryDate: '2026-12-30',
+      product: { id: 7, sku: '10023', name: 'Кока кола' },
+      warehouseId: 2,
+      warehouseName: 'Төв агуулах',
+      channel: 'RETAIL',
+      contextId: 456,
+      contextName: 'Касс 1',
+      priceMode: 'FIXED',
+      unitPrice: '840',
+      buyQty: null,
+      freeQty: null,
+      qtyBudget: '61',
+      qtySold: '30',
+      qtyAvailable: '31',
+      state: 'ACTIVE',
+      startsAt: STAMP,
+      stoppedAt: null,
+      lossAmount: '4800.00',
+      lossBasis: 'PRICE',
+      chargeEmployees: true,
+      liableUsers: [{ id: 3, fullName: 'Болд Бат' }],
+    };
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...MASTERS,
+      'GET /api/v1/discount-programs': () => list([BOX_PRICE]),
+      'GET /api/v1/expiry/markdowns': () => list([markdown]),
+    });
+    renderApp('/pricing/discounts', fetchMock);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: mn.expiry.markdowns.tabs.expiry }));
+    const table = await screen.findByRole('table');
+    expect(await within(table).findByText('Кока кола')).toBeInTheDocument();
+    for (const text of ['840₮', '30 / 61', '31', '4,800₮', 'Болд Бат']) {
+      expect(within(table).getByText(text)).toBeInTheDocument();
+    }
+    expect(within(table).getByText(mn.expiry.markdowns.states.ACTIVE)).toBeInTheDocument();
+    // The record is where an approval changes; the tab has no new-program button.
+    expect(within(table).getByRole('link', { name: 'Кока кола' })).toHaveAttribute(
+      'href',
+      '/inventory/expiry?item=17',
+    );
+    expect(screen.queryByRole('link', { name: mn.pricing.programs.new })).toBeNull();
+    const panel = within(
+      await screen.findByRole('complementary', { name: mn.expiry.markdowns.panel.label }),
+    );
+    await user.click(panel.getByRole('button', { name: mn.expiry.markdowns.states.SOLD_OUT }));
+    await waitFor(() => {
+      const last = calls(fetchMock, 'GET', '/api/v1/expiry/markdowns').at(-1);
+      expect(new URL(last?.url ?? '').searchParams.get('state')).toBe('SOLD_OUT');
+    });
+  });
+
   it('asks before archiving and deleting, and sends them', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       ...MASTERS,

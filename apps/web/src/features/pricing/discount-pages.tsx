@@ -26,7 +26,9 @@ import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ExpiryMarkdownsTab } from '@/features/expiry/expiry-markdowns-tab';
 import { ProductSearch } from '@/features/inventory/shared';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatUbDateTime } from '@/lib/dayjs';
@@ -92,12 +94,56 @@ const inList = <T extends string>(options: readonly T[], value: string | null): 
   options.find((option) => option === value);
 
 /**
- * «Хямдралын тохиргоо» (ADR-0159, the owner's pricing plans of Erxes): filters on the left and every
- * plan but the archived ones, newest first, with who made it and its row's edit, archive and delete.
+ * «Хямдралын тохиргоо» (ADR-0159, the owner's pricing plans of Erxes): two tabs (ADR-0358 #1). The
+ * first holds the plans; the second, «Хугацаанаас үүссэн», the markdowns the expiry register
+ * approved, read only, each opening its record.
  */
 export function DiscountProgramsPage() {
   const { t } = useTranslation();
   const canManage = useHasPermission('pricing.manage');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'expiry' ? 'expiry' : 'programs';
+  return (
+    <div>
+      <PageHeader
+        title={t('pricing.programs.title')}
+        description={t('pricing.programs.intro')}
+        actions={
+          canManage && tab === 'programs' ? (
+            <Button asChild>
+              <Link to="/pricing/discounts/new">
+                <Plus />
+                {t('pricing.programs.new')}
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
+      {/* A tab's filters are its own: switching drops the other's. */}
+      <Tabs
+        value={tab}
+        onValueChange={(next) =>
+          setParams(next === 'expiry' ? { tab: 'expiry' } : {}, { replace: true })
+        }
+      >
+        <TabsList aria-label={t('expiry.markdowns.tabs.label')} className="mb-4">
+          <TabsTrigger value="programs">{t('expiry.markdowns.tabs.programs')}</TabsTrigger>
+          <TabsTrigger value="expiry">{t('expiry.markdowns.tabs.expiry')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="programs">
+          <ProgramList canManage={canManage} />
+        </TabsContent>
+        <TabsContent value="expiry">
+          <ExpiryMarkdownsTab />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+/** The plans: filters on the left and every plan but the archived ones, newest first. */
+function ProgramList({ canManage }: { canManage: boolean }) {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const status = inList(STATUSES, params.get('status'));
   const applyType = inList(APPLY_TYPES, params.get('apply'));
@@ -257,20 +303,6 @@ export function DiscountProgramsPage() {
 
   return (
     <div>
-      <PageHeader
-        title={t('pricing.programs.title')}
-        description={t('pricing.programs.intro')}
-        actions={
-          canManage ? (
-            <Button asChild>
-              <Link to="/pricing/discounts/new">
-                <Plus />
-                {t('pricing.programs.new')}
-              </Link>
-            </Button>
-          ) : null
-        }
-      />
       <div className="flex items-start gap-3">
         <FilterRail label={t('pricing.programs.panel.label')}>
           {head()}

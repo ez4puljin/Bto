@@ -22,8 +22,11 @@ import {
   ExpiryReceiptSourcesDto,
   ExpiryContextPricesDto,
   ExpirySaleOfferDto,
+  ExpiryMarkdownListQueryDto,
+  ExpiryMarkdownPageDto,
 } from '../dto/expiry-commerce.dto';
 import { ExpiryCommerceService } from '../services/expiry-commerce.service';
+import { ExpiryMarkdownsQueryService } from '../services/expiry-markdowns-query.service';
 
 @ApiTags('expiry')
 @Controller('expiry')
@@ -32,7 +35,18 @@ export class ExpiryCommerceController {
     private readonly commerce: ExpiryCommerceService,
     private readonly sales: ExpirySalesQueryService,
     private readonly exceptions: ExpiryPosExceptionsService,
+    private readonly markdowns: ExpiryMarkdownsQueryService,
   ) {}
+  /** «Хугацаанаас үүссэн» (ADR-0358 #1): read by everyone; loss and people only with their rights. */
+  @Get('markdowns')
+  @Authenticated()
+  @ApiOkResponse({ type: ExpiryMarkdownPageDto })
+  markdownList(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: ExpiryMarkdownListQueryDto,
+  ): Promise<ExpiryMarkdownPageDto> {
+    return this.markdowns.list(ctx, query);
+  }
   @Get('commerce-exceptions')
   @RequirePermission('inventory.costs.manage')
   @ApiOkResponse({ type: ExpiryExceptionsDto })

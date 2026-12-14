@@ -1,6 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { EXPIRY_CHANNELS, EXPIRY_QTY_PATTERN, type ExpiryChannel } from '@tugeel/shared/expiry';
+import {
+  EXPIRY_CHANNELS,
+  EXPIRY_MARKDOWN_STATES,
+  EXPIRY_QTY_PATTERN,
+  type ExpiryChannel,
+  type ExpiryMarkdownState,
+} from '@tugeel/shared/expiry';
 import {
   IsBoolean,
   IsIn,
@@ -14,6 +20,7 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
+import { PageQueryDto } from '../../../common/pagination/page';
 
 export class ExpirySourceRequestDto {
   @ApiProperty({ description: 'sourceVersion, zero when no source is linked' })
@@ -274,5 +281,74 @@ export class ExpirySalesRowDto {
 }
 export class ExpirySalesPageDto {
   @ApiProperty({ type: [ExpirySalesRowDto] }) data: ExpirySalesRowDto[];
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+}
+
+// ── «Хугацаанаас үүссэн» (ADR-0358 #1) ──────────────────────────────────────
+
+export class ExpiryMarkdownListQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: EXPIRY_MARKDOWN_STATES, enumName: 'ExpiryMarkdownState' })
+  @IsOptional()
+  @IsIn(EXPIRY_MARKDOWN_STATES)
+  state?: ExpiryMarkdownState;
+  @ApiPropertyOptional({ enum: EXPIRY_CHANNELS, enumName: 'ExpiryChannel' })
+  @IsOptional()
+  @IsIn(EXPIRY_CHANNELS)
+  channel?: ExpiryChannel;
+  @ApiPropertyOptional({ description: 'Product name, code or barcode' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  q?: string;
+}
+export class ExpiryMarkdownProductDto {
+  @ApiProperty() id: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+}
+export class ExpiryLiablePersonDto {
+  @ApiProperty() id: number;
+  @ApiProperty() fullName: string;
+}
+export class ExpiryMarkdownListRowDto {
+  @ApiProperty() id: number;
+  @ApiProperty() itemId: number;
+  @ApiProperty() revision: number;
+  @ApiProperty() barcode: string;
+  @ApiProperty() expiryDate: string;
+  @ApiProperty({ type: ExpiryMarkdownProductDto }) product: ExpiryMarkdownProductDto;
+  @ApiProperty() warehouseId: number;
+  @ApiProperty({ type: String, nullable: true }) warehouseName: string | null;
+  @ApiProperty({ enum: EXPIRY_CHANNELS, enumName: 'ExpiryChannel' }) channel: ExpiryChannel;
+  @ApiProperty() contextId: number;
+  @ApiProperty({ type: String, nullable: true }) contextName: string | null;
+  @ApiProperty({ enum: ['FIXED', 'ORDINARY'] }) priceMode: 'FIXED' | 'ORDINARY';
+  @ApiProperty() unitPrice: string;
+  @ApiProperty({ type: String, nullable: true }) buyQty: string | null;
+  @ApiProperty({ type: String, nullable: true }) freeQty: string | null;
+  @ApiProperty() qtyBudget: string;
+  @ApiProperty() qtySold: string;
+  @ApiProperty() qtyAvailable: string;
+  @ApiProperty({ enum: EXPIRY_MARKDOWN_STATES, enumName: 'ExpiryMarkdownState' })
+  state: ExpiryMarkdownState;
+  @ApiProperty({ format: 'date-time' }) startsAt: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) stoppedAt: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Sale losses less returns; null without inventory.costs.manage',
+  })
+  lossAmount: string | null;
+  @ApiProperty({ type: String, enum: ['PRICE'], nullable: true }) lossBasis: 'PRICE' | null;
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description: 'Null on legacy approvals or without expiry.liability.manage',
+  })
+  chargeEmployees: boolean | null;
+  @ApiProperty({ type: [ExpiryLiablePersonDto] }) liableUsers: ExpiryLiablePersonDto[];
+}
+export class ExpiryMarkdownPageDto {
+  @ApiProperty({ type: [ExpiryMarkdownListRowDto] }) data: ExpiryMarkdownListRowDto[];
   @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
 }

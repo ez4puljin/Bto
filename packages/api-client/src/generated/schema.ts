@@ -14668,6 +14668,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/expiry/markdowns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Хугацаанаас үүссэн» (ADR-0358 #1): read by everyone; loss and people only with their rights. */
+        get: operations["ExpiryCommerce_markdownList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/expiry/commerce-exceptions": {
         parameters: {
             query?: never;
@@ -35544,6 +35561,56 @@ export interface components {
             /** @description NONE clears it */
             note?: string;
         };
+        /** @enum {string} */
+        ExpiryMarkdownState: "ACTIVE" | "SOLD_OUT" | "STOPPED";
+        /** @enum {string} */
+        ExpiryChannel: "RETAIL" | "WHOLESALE";
+        ExpiryMarkdownProductDto: {
+            id: number;
+            sku: string;
+            name: string;
+        };
+        ExpiryLiablePersonDto: {
+            id: number;
+            fullName: string;
+        };
+        ExpiryMarkdownListRowDto: {
+            id: number;
+            itemId: number;
+            revision: number;
+            barcode: string;
+            expiryDate: string;
+            product: components["schemas"]["ExpiryMarkdownProductDto"];
+            warehouseId: number;
+            warehouseName: string | null;
+            channel: components["schemas"]["ExpiryChannel"];
+            contextId: number;
+            contextName: string | null;
+            /** @enum {string} */
+            priceMode: "FIXED" | "ORDINARY";
+            unitPrice: string;
+            buyQty: string | null;
+            freeQty: string | null;
+            qtyBudget: string;
+            qtySold: string;
+            qtyAvailable: string;
+            state: components["schemas"]["ExpiryMarkdownState"];
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            stoppedAt: string | null;
+            /** @description Sale losses less returns; null without inventory.costs.manage */
+            lossAmount: string | null;
+            /** @enum {string|null} */
+            lossBasis: "PRICE" | null;
+            /** @description Null on legacy approvals or without expiry.liability.manage */
+            chargeEmployees: boolean | null;
+            liableUsers: components["schemas"]["ExpiryLiablePersonDto"][];
+        };
+        ExpiryMarkdownPageDto: {
+            data: components["schemas"]["ExpiryMarkdownListRowDto"][];
+            nextCursor: string | null;
+        };
         ExpiryExceptionViewDto: {
             /** @enum {string} */
             origin: "SALE_EXCEPTION" | "POS_EXCEPTION";
@@ -35576,8 +35643,6 @@ export interface components {
             /** @description Acknowledgement only; no employee charge or reversal is created */
             note: string;
         };
-        /** @enum {string} */
-        ExpiryChannel: "RETAIL" | "WHOLESALE";
         ExpirySaleOfferDto: {
             id: number;
             itemId: number;
@@ -72752,6 +72817,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpiryItemDto"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ExpiryCommerce_markdownList: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+                state?: components["schemas"]["ExpiryMarkdownState"];
+                channel?: components["schemas"]["ExpiryChannel"];
+                /** @description Product name, code or barcode */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpiryMarkdownPageDto"];
                 };
             };
             /** @description RFC 9457 problem details */

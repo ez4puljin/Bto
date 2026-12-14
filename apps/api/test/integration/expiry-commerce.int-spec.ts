@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { ExpiryCommerceView } from '@tugeel/shared/expiry';
+import type { ExpiryCommerceView, ExpiryMarkdownListRow } from '@tugeel/shared/expiry';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
@@ -452,6 +452,62 @@ describe('expiry commerce: proven sold units only', () => {
     expect(redacted.liabilityFingerprint).toBeNull();
     expect(redacted.liableUsers).toEqual([]);
     expect(redacted.markdowns[0]).toMatchObject({ payrollMonth: null, liableUserIds: [] });
+  });
+  it('lists approvals beside the discount programs, loss and people only for their rights (ADR-0358 #1)', async () => {
+    const f = await fixture({ systemCost: true, unitPrice: '50' });
+    const done = await fixture({ systemCost: true, unitPrice: '50', qty: '2' });
+    await record(sale(f, 'markdown-list-sale', '2'));
+    await record(sale(done, 'markdown-list-sold-out', '2'));
+    type Page = { data: ExpiryMarkdownListRow[]; nextCursor: string | null };
+    const list = async (token: string, query: Record<string, string> = {}) =>
+      (await http().get('/api/v1/expiry/markdowns').query(query).set(bearer(token)).expect(200))
+        .body as Page;
+    const rowOf = (page: Page, id: number) => page.data.find((row) => row.id === id);
+    const full = rowOf(await list(admin, { q: f.product.sku }), f.markdown.id);
+    expect(full).toMatchObject({
+      itemId: f.itemId,
+      barcode: f.markdown.barcode,
+      product: { id: f.product.id, sku: f.product.sku },
+      contextName: 'Synthetic till',
+      state: 'ACTIVE',
+      unitPrice: '50',
+      qtyBudget: '10',
+      qtySold: '2',
+      qtyAvailable: '8',
+      // 2 × 150 at the system price less the 2 × 50 charged.
+      lossAmount: '200.00',
+      lossBasis: 'PRICE',
+      chargeEmployees: true,
+    });
+    expect(full?.liableUsers.map((user) => user.id).sort((a, b) => a - b)).toEqual(people);
+    // A cashier reads the offer, never the loss or who pays for it.
+    const plain = rowOf(await list(staff, { q: f.product.sku }), f.markdown.id);
+    expect(plain).toMatchObject({ lossAmount: null, lossBasis: null, chargeEmployees: null });
+    expect(plain?.liableUsers).toEqual([]);
+    expect(rowOf(await list(admin, { state: 'SOLD_OUT' }), done.markdown.id)).toMatchObject({
+      state: 'SOLD_OUT',
+      qtyAvailable: '0',
+    });
+    expect(rowOf(await list(admin, { state: 'ACTIVE' }), done.markdown.id)).toBeUndefined();
+    await http()
+      .post(`/api/v1/expiry/markdowns/${f.markdown.id}/stop`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .expect(201);
+    expect(rowOf(await list(admin, { state: 'STOPPED' }), f.markdown.id)?.state).toBe('STOPPED');
+    expect(rowOf(await list(admin, { state: 'ACTIVE' }), f.markdown.id)).toBeUndefined();
+    // Newest first, one page at a time; somebody else's cursor is refused.
+    const first = await list(admin, { limit: '1' });
+    expect(first.data).toHaveLength(1);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await list(admin, { limit: '1', cursor: first.nextCursor ?? '' });
+    expect(second.data[0]?.id).toBeLessThan(first.data[0]?.id ?? 0);
+    await http()
+      .get('/api/v1/expiry/markdowns')
+      .query({ cursor: 'not-a-cursor' })
+      .set(bearer(admin))
+      .expect(422);
+    expect((await list(admin, { q: 'no product is called this' })).data).toEqual([]);
   });
   it('does not charge on publication; finalized quantities and exact replay charge once', async () => {
     const f = await fixture();
