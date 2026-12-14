@@ -17,6 +17,12 @@ const HR: Me = {
   permissions: ['hr.payroll.view', 'hr.payroll.manage', 'hr.payroll.score'],
   roles: [],
 };
+const ACCOUNTANT: Me = {
+  ...HR,
+  id: 32,
+  username: 'accountant',
+  permissions: ['hr.payroll.view', 'hr.payroll.approve'],
+};
 const SCORER: Me = { ...HR, id: 31, username: 'scorer', permissions: ['hr.payroll.score'] };
 
 const SETTINGS: Schemas['PayrollSettings'] = {
@@ -99,16 +105,21 @@ const line = (scored: boolean): Schemas['PayrollLine'] => ({
   employerSi: '159225.00',
   totalCost: '1433025.00',
 });
-const run = (scored: boolean): Schemas['PayrollRunDetail'] => ({
+const run = (
+  scored: boolean,
+  status: Schemas['PayrollRunDetail']['status'] = 'DRAFT',
+): Schemas['PayrollRunDetail'] => ({
   id: 3,
   month: '2026-11',
-  status: 'DRAFT',
+  status,
   note: null,
   settings: SETTINGS,
   attendanceTo: null,
   computedAt: STAMP,
   createdAt: STAMP,
   createdByName: null,
+  submittedAt: status === 'REVIEW' ? STAMP : null,
+  submittedByName: status === 'REVIEW' ? 'Хүний нөөц Номин' : null,
   approvedAt: null,
   approvedByName: null,
   reopenedAt: null,
@@ -149,15 +160,16 @@ const SCORING: Schemas['PayrollScoring'] = {
   ],
 };
 
-const routes = (scored: boolean) => ({
+const routes = (scored: boolean, status: Schemas['PayrollRunDetail']['status'] = 'DRAFT') => ({
   'GET /api/v1/payroll/source-deductions': () => json([]),
   'GET /api/v1/payroll/runs': () => json([]),
-  'GET /api/v1/payroll/runs/3': () => json(run(scored)),
+  'GET /api/v1/payroll/runs/3': () => json(run(scored, status)),
   'GET /api/v1/payroll/scoring/runs': () =>
     json([{ runId: 3, month: '2026-11', status: 'DRAFT', manualCount: 1, unscoredCount: 1 }]),
   'GET /api/v1/payroll/scoring/runs/3': () => json(SCORING),
   'PUT /api/v1/payroll/scoring/runs/3/scores': () => json(SCORING),
-  'POST /api/v1/payroll/runs/3/approve': () => json(run(true)),
+  'POST /api/v1/payroll/runs/3/submit': () => json(run(true, 'REVIEW')),
+  'POST /api/v1/payroll/runs/3/approve': () => json(run(true, 'APPROVED')),
   'POST /api/v1/payroll/runs/3/lines/7/adjustments': () => json(line(true)),
 });
 const attendance = mn.payroll.web.line.attendanceDays
@@ -327,7 +339,7 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
       await screen.findByText(mn.payroll.web.run.unscoredTitle.replace('{{count}}', '1')),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Кассчин Сараа' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: mn.payroll.web.run.approve })).toBeDisabled();
+    expect(screen.getByRole('button', { name: mn.payroll.web.run.submit })).toBeDisabled();
     // The sheet shows whole tögrög with thousands, and the employer's share in the totals row.
     const table = within(screen.getByRole('table'));
     expect(table.getAllByText('914,582').length).toBeGreaterThan(0);
@@ -389,10 +401,27 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
     expect(dialog.getByText(mn.payroll.web.sourceDeductions.kinds.CARRY_OVER)).toBeInTheDocument();
   });
 
-  it('approves a fully scored run after asking', async () => {
+  it('sends a fully scored run for review; HR has no «Батлах» (ADR-0359 #10)', async () => {
     const fetchMock = signedIn(HR, routes(true));
     renderApp('/hr/payroll/runs/3', fetchMock);
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: mn.payroll.web.run.submit }));
+    expect(screen.queryByRole('button', { name: mn.payroll.web.run.approve })).toBeNull();
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(
+      dialog.getByRole('button', { name: mn.payroll.web.run.confirm.submit.action }),
+    );
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/payroll/runs/3/submit')).toHaveLength(1),
+    );
+  });
+
+  it('lets the accountant approve a run under review after asking', async () => {
+    const fetchMock = signedIn(ACCOUNTANT, routes(true, 'REVIEW'));
+    renderApp('/hr/payroll/runs/3', fetchMock);
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Хүний нөөц Номин/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: mn.payroll.web.run.submit })).toBeNull();
     await user.click(await screen.findByRole('button', { name: mn.payroll.web.run.approve }));
     const dialog = within(await screen.findByRole('dialog'));
     await user.click(

@@ -268,6 +268,10 @@ describe('expiry payroll source deductions', () => {
       .send({ month: futureMonth })
       .expect(200);
     await http()
+      .post(api(`/runs/${previous.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
+    await http()
       .post(api(`/runs/${previous.id}/approve`))
       .set(bearer(admin))
       .expect(200);
@@ -337,6 +341,10 @@ describe('expiry payroll source deductions', () => {
   });
 
   it('freezes exact approvals, protects source privacy and queues later returns without editing approved payroll', async () => {
+    await http()
+      .post(api(`/runs/${current.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
     current = (
       await http()
         .post(api(`/runs/${current.id}/approve`))
@@ -449,6 +457,10 @@ describe('expiry payroll source deductions', () => {
       assignedMonth: futureMonth,
       state: 'WAITING_RUN',
     });
+    await http()
+      .post(api(`/runs/${current.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
     current = (
       await http()
         .post(api(`/runs/${current.id}/approve`))

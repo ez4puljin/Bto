@@ -167,6 +167,10 @@ describe('payroll deduction groups and the carry-over', () => {
   });
 
   it('settles the month on approval and makes the uncovered part next month’s deduction', async () => {
+    await http()
+      .post(api(`/runs/${may.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
     may = (
       await http()
         .post(api(`/runs/${may.id}/approve`))
@@ -221,6 +225,10 @@ describe('payroll deduction groups and the carry-over', () => {
     expect(lineOf(june)).toMatchObject({ deductions: '0.00', net: '100000.00' });
     expect(lineOf(await getRun(may.id))).toMatchObject({ carried: '35000.00', net: '0.00' });
     await http()
+      .post(api(`/runs/${may.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
+    await http()
       .post(api(`/runs/${may.id}/approve`))
       .set(bearer(admin))
       .expect(200);
@@ -230,6 +238,10 @@ describe('payroll deduction groups and the carry-over', () => {
     const rows = await sourcesOf(JUNE);
     expect(rows).toHaveLength(6);
     expect(rows.filter((row) => row.reversesId !== null)).toHaveLength(2);
+    await http()
+      .post(api(`/runs/${june.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
     await http()
       .post(api(`/runs/${june.id}/approve`))
       .set(bearer(admin))

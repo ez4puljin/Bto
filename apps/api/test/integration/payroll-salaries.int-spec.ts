@@ -323,6 +323,10 @@ describe('payroll salaries on the employee', () => {
       }),
     ]);
     await http()
+      .post(api(`/runs/${created.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
+    await http()
       .post(api(`/runs/${created.id}/approve`))
       .set(bearer(admin))
       .expect(200);

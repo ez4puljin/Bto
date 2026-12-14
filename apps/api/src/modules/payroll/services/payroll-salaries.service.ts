@@ -49,6 +49,8 @@ export class PayrollSalariesService {
       const current = await this.terms.salaryMonth(tx);
       const effectiveMonth = input.effective === 'THIS_MONTH' ? current : nextMonthOf(current);
       await lockMonth(tx, effectiveMonth);
+      // A salary change of a month under review returns it to HR's draft (ADR-0359 #10).
+      await this.runs.returnToDraftInTx(tx, ctx, effectiveMonth);
       const [run] = await tx
         .select({ status: payrollRuns.status })
         .from(payrollRuns)

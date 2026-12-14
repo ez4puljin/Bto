@@ -32,6 +32,14 @@
 - The web approval dialog has «Цалингаас суутгах» on by default with this month; off keeps receivables. The audit of the approval names the month when any amount went to pay.
 - `normalizeSource` accepts `STOCK_COUNT` (≥ 0, no reversal). The draft run line shows it under `deductionsCount`.
 
+### Phase 5 on the branch: HR sends the month for review, the accountant approves (ADR-0359 #10)
+
+- New right `hr.payroll.approve` («Хянуулсан цалинг батлах, буцааж нээх»): ADMIN and, with `hr.payroll.view`, ACCOUNTANT by default. HR keeps `manage` and no longer approves.
+- Run states `DRAFT → REVIEW → APPROVED` (migration `0212_payroll_review`: `payroll_runs.status` adds REVIEW, `submitted_by`/`submitted_at` with check `payroll_runs_submitted`; the settlement guard of 0129 now also accepts a REVIEW run).
+- `POST /payroll/runs/{id}/submit` (manage): a DRAFT with lines and every MANUAL item scored goes to REVIEW, audit SUBMIT. `approve` (approve right) only from REVIEW, 409 from DRAFT; it recomputes first as before. `reopen` needs the approve right and a reason.
+- Any edit of a month under REVIEW returns it to DRAFT first (audit `RETURN_TO_DRAFT`, submitter cleared): recompute, a score, a free line added or removed, an advance recorded or voided, a salary saved «Энэ сараас». New source deductions do not: the banner shows them and approval recomputes.
+- Web: «Хянуулахаар илгээх» for HR, «Батлах» and «Буцааж нээх» for the approver, a REVIEW badge «Хянуулж буй» and banner. Scoring stays open under REVIEW.
+
 Status: the api built 2026-11-20 (branch `task/payroll-core`, migration `0119_payroll`). The web pages and the staff app's screens are separate tasks and build from this document. Nothing is posted to the books yet (finance-core D21).
 
 ## 1. Purpose

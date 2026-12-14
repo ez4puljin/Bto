@@ -196,7 +196,10 @@ export const payrollAdvances = pgTable(
   ],
 );
 
-/** A month's payroll run (ADR-0235 #8): DRAFT while HR works on it, APPROVED once frozen. */
+/**
+ * A month's payroll run (ADR-0235 #8): DRAFT while HR works on it, REVIEW once sent to the
+ * accountant (ADR-0359 #10), APPROVED once frozen.
+ */
 export const payrollRuns = pgTable(
   'payroll_runs',
   {
@@ -211,6 +214,9 @@ export const payrollRuns = pgTable(
     computedAt: timestamp('computed_at', { withTimezone: true }).notNull().defaultNow(),
     createdBy: userRef('created_by').notNull(),
     createdAt: createdAt(),
+    /** Who sent it for review last (ADR-0359 #10); cleared when an edit returns it to DRAFT. */
+    submittedBy: userRef('submitted_by'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
     approvedBy: userRef('approved_by'),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     reopenedBy: userRef('reopened_by'),
@@ -224,6 +230,10 @@ export const payrollRuns = pgTable(
     check(
       'payroll_runs_approved',
       sql`(${t.status} = 'APPROVED') = (${t.approvedAt} IS NOT NULL) AND (${t.approvedAt} IS NULL) = (${t.approvedBy} IS NULL)`,
+    ),
+    check(
+      'payroll_runs_submitted',
+      sql`(${t.status} <> 'REVIEW' OR ${t.submittedAt} IS NOT NULL) AND (${t.submittedAt} IS NULL) = (${t.submittedBy} IS NULL)`,
     ),
     check('payroll_runs_note', sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 300`),
   ],

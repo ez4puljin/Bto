@@ -27241,6 +27241,51 @@
         ]
       }
     },
+    "/api/v1/payroll/runs/{id}/submit": {
+      "post": {
+        "operationId": "Payroll_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollRunDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/runs/{id}/approve": {
       "post": {
         "operationId": "Payroll_approve",
@@ -68690,6 +68735,7 @@
           "hr.payroll.view",
           "hr.payroll.manage",
           "hr.payroll.score",
+          "hr.payroll.approve",
           "reports.view",
           "reports.margins.view",
           "expiry.items.manage",
@@ -92815,6 +92861,7 @@
         "type": "string",
         "enum": [
           "DRAFT",
+          "REVIEW",
           "APPROVED"
         ]
       },
@@ -94207,6 +94254,15 @@
             "type": "string",
             "nullable": true
           },
+          "submittedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "submittedByName": {
+            "type": "string",
+            "nullable": true
+          },
           "approvedAt": {
             "type": "string",
             "nullable": true,
@@ -94250,6 +94306,8 @@
           "computedAt",
           "createdAt",
           "createdByName",
+          "submittedAt",
+          "submittedByName",
           "approvedAt",
           "approvedByName",
           "reopenedAt",
@@ -94556,6 +94614,15 @@
             "type": "string",
             "nullable": true
           },
+          "submittedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "submittedByName": {
+            "type": "string",
+            "nullable": true
+          },
           "approvedAt": {
             "type": "string",
             "nullable": true,
@@ -94590,7 +94657,7 @@
           },
           "newDeductions": {
             "type": "number",
-            "description": "Open deductions assigned to a DRAFT since it was computed"
+            "description": "Open deductions assigned to a DRAFT or REVIEW since it was computed"
           },
           "lines": {
             "type": "array",
@@ -94609,6 +94676,8 @@
           "computedAt",
           "createdAt",
           "createdByName",
+          "submittedAt",
+          "submittedByName",
           "approvedAt",
           "approvedByName",
           "reopenedAt",

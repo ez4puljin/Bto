@@ -24,7 +24,8 @@ export const AUTOMATIC_KPI_SOURCES: readonly KpiSource[] = ['ATTENDANCE'];
 export const isAutomaticKpiSource = (source: KpiSource): boolean =>
   AUTOMATIC_KPI_SOURCES.includes(source);
 
-export const PAYROLL_RUN_STATUSES = ['DRAFT', 'APPROVED'] as const;
+/** ADR-0359 #10: HR sends a DRAFT for review; the accountant approves it from REVIEW. */
+export const PAYROLL_RUN_STATUSES = ['DRAFT', 'REVIEW', 'APPROVED'] as const;
 export type PayrollRunStatus = (typeof PAYROLL_RUN_STATUSES)[number];
 
 export const PAYROLL_ADJUSTMENT_KINDS = ['ADDITION', 'DEDUCTION'] as const;

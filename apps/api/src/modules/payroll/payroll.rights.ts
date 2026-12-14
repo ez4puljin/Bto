@@ -8,6 +8,8 @@ export const PAYROLL_VIEW = 'hr.payroll.view' satisfies Permission;
 export const PAYROLL_MANAGE = 'hr.payroll.manage' satisfies Permission;
 /** Scoring the work-evaluation KPI items; with this code alone no amount is shown. */
 export const PAYROLL_SCORE = 'hr.payroll.score' satisfies Permission;
+/** Approving a month sent for review, and reopening an approved one (ADR-0359 #10). */
+export const PAYROLL_APPROVE = 'hr.payroll.approve' satisfies Permission;
 
 export function assertPayroll(ctx: AuthContext, ...anyOf: Permission[]): void {
   if (anyOf.some((code) => ctx.permissions.has(code))) return;

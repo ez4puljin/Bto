@@ -51,7 +51,7 @@ import {
   PayrollTermsDto,
   PayrollTermsRequestDto,
 } from '../dto/payroll.dto';
-import { PAYROLL_MANAGE, PAYROLL_VIEW } from '../payroll.rights';
+import { PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_VIEW } from '../payroll.rights';
 import { type PayrollAdvance, PayrollAdvancesService } from '../services/payroll-advances.service';
 import { PayrollExportsService } from '../services/payroll-exports.service';
 import {
@@ -168,6 +168,8 @@ const toRun = (run: PayrollRunView): PayrollRunDto => ({
   computedAt: run.computedAt.toISOString(),
   createdAt: run.createdAt.toISOString(),
   createdByName: run.createdByName,
+  submittedAt: iso(run.submittedAt),
+  submittedByName: run.submittedByName,
   approvedAt: iso(run.approvedAt),
   approvedByName: run.approvedByName,
   reopenedAt: iso(run.reopenedAt),
@@ -507,9 +509,20 @@ export class PayrollController {
     return toDetail(await this.runs.recompute(ctx, id, body.refreshTerms ?? false));
   }
 
-  @Post('runs/:id/approve')
+  @Post('runs/:id/submit')
   @HttpCode(200)
   @RequirePermission(PAYROLL_MANAGE)
+  @ApiOkResponse({ type: PayrollRunDetailDto })
+  async submit(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<PayrollRunDetailDto> {
+    return toDetail(await this.runs.submit(ctx, id));
+  }
+
+  @Post('runs/:id/approve')
+  @HttpCode(200)
+  @RequirePermission(PAYROLL_APPROVE)
   @ApiOkResponse({ type: PayrollRunDetailDto })
   async approve(
     @CurrentUser() ctx: AuthContext,
@@ -520,7 +533,7 @@ export class PayrollController {
 
   @Post('runs/:id/reopen')
   @HttpCode(200)
-  @RequirePermission(PAYROLL_MANAGE)
+  @RequirePermission(PAYROLL_APPROVE)
   @ApiOkResponse({ type: PayrollRunDetailDto })
   async reopen(
     @CurrentUser() ctx: AuthContext,

@@ -31,7 +31,7 @@ import { HrReportsService } from '../../hr';
 import { type AuthContext, AuditService, UserNamesService } from '../../identity';
 import { amountOf, type KpiSheetItem } from '../kpi-sheet';
 import { assertMonth, lockMonth } from '../payroll-month';
-import { assertPayroll, PAYROLL_MANAGE, PAYROLL_SCORE } from '../payroll.rights';
+import { assertPayroll, PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_SCORE } from '../payroll.rights';
 import {
   payrollAdvances,
   payrollLineAdjustments,
@@ -170,6 +170,9 @@ export interface PayrollRunView {
   computedAt: Date;
   createdAt: Date;
   createdByName: string | null;
+  /** Who sent it for review (ADR-0359 #10); kept once approved, cleared by an edit. */
+  submittedAt: Date | null;
+  submittedByName: string | null;
   approvedAt: Date | null;
   approvedByName: string | null;
   reopenedAt: Date | null;
@@ -181,7 +184,7 @@ export interface PayrollRunView {
 }
 
 export interface PayrollRunDetail extends PayrollRunView {
-  /** A DRAFT's open sources assigned since it was computed (ADR-0359 #9); 0 once approved. */
+  /** Open sources assigned since a DRAFT or REVIEW was computed (ADR-0359 #9); 0 once approved. */
   newDeductions: number;
   lines: PayrollLineView[];
 }
@@ -452,7 +455,7 @@ export class PayrollRunsService {
     const { month } = await this.runRow(this.db, id);
     const facts = await this.facts(month);
     await inTransaction(this.db, async (tx) => {
-      const run = await this.draftInTx(tx, id);
+      const run = await this.editableInTx(tx, ctx, id);
       const changed = refreshTerms
         ? await this.syncTermsInTx(tx, run, facts)
         : { added: [], removed: [] };
@@ -496,7 +499,7 @@ export class PayrollRunsService {
       throw invalid('scores', 'unique', 'an item is scored once in a request');
     }
     await inTransaction(this.db, async (tx) => {
-      const run = await this.draftInTx(tx, id);
+      const run = await this.editableInTx(tx, ctx, id);
       const items = await tx
         .select({ item: payrollLineItems, line: payrollLines })
         .from(payrollLineItems)
@@ -571,7 +574,7 @@ export class PayrollRunsService {
       throw invalid('taxable', 'additionOnly', 'only an addition is taxed with the pay');
     }
     await inTransaction(this.db, async (tx) => {
-      const run = await this.draftInTx(tx, runId);
+      const run = await this.editableInTx(tx, ctx, runId);
       const line = await this.lineInTx(tx, runId, lineId);
       const [row] = await tx
         .insert(payrollLineAdjustments)
@@ -611,7 +614,7 @@ export class PayrollRunsService {
   ): Promise<PayrollLineView> {
     assertPayroll(ctx, PAYROLL_MANAGE);
     await inTransaction(this.db, async (tx) => {
-      const run = await this.draftInTx(tx, runId);
+      const run = await this.editableInTx(tx, ctx, runId);
       const line = await this.lineInTx(tx, runId, lineId);
       const [before] = await tx
         .select()
@@ -643,35 +646,52 @@ export class PayrollRunsService {
   }
 
   /**
-   * Freezes the run: every MANUAL item must be scored first. It is computed afresh first
+   * HR sends a DRAFT to the accountant (ADR-0359 #10): it must have lines and every MANUAL item
+   * scored, the same as approval asks. Any edit afterwards returns it to DRAFT.
+   */
+  async submit(ctx: AuthContext, id: number): Promise<PayrollRunDetail> {
+    assertPayroll(ctx, PAYROLL_MANAGE);
+    await inTransaction(this.db, async (tx) => {
+      const run = await this.draftInTx(tx, id);
+      const lines = await this.lineViews(tx, [run], {});
+      assertApprovable(run, lines);
+      await tx
+        .update(payrollRuns)
+        .set({ status: 'REVIEW', submittedBy: ctx.userId, submittedAt: sql`now()` })
+        .where(eq(payrollRuns.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'SUBMIT',
+        entity: 'payroll_run',
+        entityId: id,
+        after: { month: run.month, lines: lines.length },
+      });
+    });
+    return this.get(id);
+  }
+
+  /**
+   * The accountant freezes a run under REVIEW (ADR-0359 #10). It is computed afresh first
    * (ADR-0359 #9), so every deduction that came in since is on it; what the pay does not cover is
-   * carried to the next month.
+   * carried to the next month. Every MANUAL item must still be scored.
    */
   async approve(ctx: AuthContext, id: number): Promise<PayrollRunDetail> {
-    assertPayroll(ctx, PAYROLL_MANAGE);
+    assertPayroll(ctx, PAYROLL_APPROVE);
     const { month } = await this.runRow(this.db, id);
     const facts = await this.facts(month);
     await inTransaction(this.db, async (tx) => {
-      const run = await this.draftInTx(tx, id);
+      const run = await this.lockedInTx(tx, id);
+      if (run.status !== 'REVIEW') {
+        throw new AppError('DOC_STATE_INVALID', `payroll run ${id} is ${run.status}`, {
+          status: run.status,
+        });
+      }
       await tx
         .update(payrollRuns)
         .set({ settings: facts.settings, attendanceTo: facts.attendanceTo, computedAt: sql`now()` })
         .where(eq(payrollRuns.id, id));
       const carries = await this.computeRunInTx(tx, run, facts);
       const lines = await this.lineViews(tx, [run], {});
-      if (lines.length === 0) {
-        throw new AppError('DOC_STATE_INVALID', 'a run without lines is not approved', {
-          status: run.status,
-          lines: 0,
-        });
-      }
-      const unscored = lines.reduce((count, line) => count + line.unscoredCount, 0);
-      if (unscored > 0) {
-        throw new AppError('DOC_STATE_INVALID', `${unscored} KPI items are not scored`, {
-          status: run.status,
-          unscored,
-        });
-      }
+      assertApprovable(run, lines);
       await this.sources.settleInTx(tx, ctx, run, carries);
       await tx
         .update(payrollRuns)
@@ -688,9 +708,9 @@ export class PayrollRunsService {
     return this.get(id);
   }
 
-  /** Back to DRAFT, with a reason (ADR-0235 #8). */
+  /** Back to DRAFT, with a reason (ADR-0235 #8); the approver's alone (ADR-0359 #10). */
   async reopen(ctx: AuthContext, id: number, reason: string): Promise<PayrollRunDetail> {
-    assertPayroll(ctx, PAYROLL_MANAGE);
+    assertPayroll(ctx, PAYROLL_APPROVE);
     const text = cleanNote('reason', reason);
     if (text === null) throw invalid('reason', 'isNotEmpty', 'reopening needs a reason');
     await inTransaction(this.db, async (tx) => {
@@ -704,6 +724,8 @@ export class PayrollRunsService {
         .update(payrollRuns)
         .set({
           status: 'DRAFT',
+          submittedBy: null,
+          submittedAt: null,
           approvedBy: null,
           approvedAt: null,
           reopenedBy: ctx.userId,
@@ -734,7 +756,13 @@ export class PayrollRunsService {
    * For the advances (same transaction, the month's lock held by the caller): refuses when the
    * month's run is APPROVED, and brings the person's DRAFT line up to the advances as they now are.
    */
-  async advanceChangedInTx(tx: Tx, month: string, userId: number): Promise<void> {
+  async advanceChangedInTx(
+    tx: Tx,
+    actor: AuthContext,
+    month: string,
+    userId: number,
+  ): Promise<void> {
+    await this.returnToDraftInTx(tx, actor, month);
     const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
     if (!run) return;
     if (run.status === 'APPROVED') {
@@ -1158,6 +1186,34 @@ export class PayrollRunsService {
     return this.runRow(tx, id);
   }
 
+  /**
+   * An edit of a month under REVIEW returns it to DRAFT (ADR-0359 #10): HR sends it again once
+   * done. The caller holds the month's lock. An APPROVED month is left for the caller to refuse.
+   */
+  async returnToDraftInTx(tx: Tx, actor: AuthContext, month: string): Promise<void> {
+    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
+    if (run?.status !== 'REVIEW') return;
+    await tx
+      .update(payrollRuns)
+      .set({ status: 'DRAFT', submittedBy: null, submittedAt: null })
+      .where(eq(payrollRuns.id, run.id));
+    await this.audit.record(tx, actor, {
+      action: 'RETURN_TO_DRAFT',
+      entity: 'payroll_run',
+      entityId: run.id,
+      before: { submittedBy: run.submittedBy, submittedAt: run.submittedAt },
+      after: { month: run.month },
+    });
+  }
+
+  /** A DRAFT to edit; one under REVIEW returns to DRAFT first. */
+  private async editableInTx(tx: Tx, actor: AuthContext, id: number): Promise<RunRow> {
+    const { month } = await this.runRow(tx, id);
+    await lockMonth(tx, month);
+    await this.returnToDraftInTx(tx, actor, month);
+    return this.draftInTx(tx, id);
+  }
+
   private async draftInTx(tx: Tx, id: number): Promise<RunRow> {
     const run = await this.lockedInTx(tx, id);
     if (run.status !== 'DRAFT') {
@@ -1182,7 +1238,9 @@ export class PayrollRunsService {
     const lines = await this.lineViews(executor, runs, {});
     const names = await this.names.namesOf(
       runs.flatMap((run) =>
-        [run.createdBy, run.approvedBy, run.reopenedBy].filter((id): id is number => id !== null),
+        [run.createdBy, run.submittedBy, run.approvedBy, run.reopenedBy].filter(
+          (id): id is number => id !== null,
+        ),
       ),
       executor,
     );
@@ -1204,8 +1262,11 @@ export class PayrollRunsService {
           reopenedAt: run.reopenedAt,
           reopenedByName: run.reopenedBy === null ? null : (names.get(run.reopenedBy) ?? null),
           reopenReason: run.reopenReason,
+          submittedAt: run.submittedAt,
+          submittedByName:
+            run.submittedBy === null ? null : (names.get(run.submittedBy) ?? null),
           newDeductions:
-            run.status === 'DRAFT'
+            run.status !== 'APPROVED'
               ? await this.sources.newSinceCount(executor, run.month, run.computedAt)
               : 0,
           lineCount: own.length,
@@ -1380,4 +1441,21 @@ function totalsOf(lines: readonly PayrollLineView[]): PayrollRunTotals {
     net: of((line) => line.net),
     totalCost: of((line) => line.totalCost),
   };
+}
+
+/** What approval and sending for review both ask (ADR-0235 #8): lines, every MANUAL item scored. */
+function assertApprovable(run: RunRow, lines: readonly PayrollLineView[]): void {
+  if (lines.length === 0) {
+    throw new AppError('DOC_STATE_INVALID', 'a run without lines is not approved', {
+      status: run.status,
+      lines: 0,
+    });
+  }
+  const unscored = lines.reduce((count, line) => count + line.unscoredCount, 0);
+  if (unscored > 0) {
+    throw new AppError('DOC_STATE_INVALID', `${unscored} KPI items are not scored`, {
+      status: run.status,
+      unscored,
+    });
+  }
 }

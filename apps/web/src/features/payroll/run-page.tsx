@@ -11,6 +11,7 @@ import {
   Download,
   LockOpen,
   RefreshCw,
+  Send,
   TriangleAlert,
   Trash2,
 } from 'lucide-react';
@@ -140,7 +141,8 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
   const { t } = useTranslation();
   const { run, line } = props;
   const canManage = useHasPermission('hr.payroll.manage');
-  const editable = run.status === 'DRAFT' && canManage;
+  // An edit of a month under review returns it to HR's draft (ADR-0359 #10).
+  const editable = run.status !== 'APPROVED' && canManage;
   const mutations = usePayrollMutations();
   const scoreAction = useAction();
   const adjustAction = useAction();
@@ -566,11 +568,14 @@ export function PayrollRunPage() {
   const setParam = useSetParam();
   const id = Number(params.id);
   const canManage = useHasPermission('hr.payroll.manage');
+  const canApprove = useHasPermission('hr.payroll.approve');
   const run = useRun(id);
   const mutations = usePayrollMutations();
   const download = useRunDownload();
   const action = useAction();
-  const [confirm, setConfirm] = useState<'recompute' | 'approve' | 'reopen' | null>(null);
+  const [confirm, setConfirm] = useState<'recompute' | 'submit' | 'approve' | 'reopen' | null>(
+    null,
+  );
   const [refreshTerms, setRefreshTerms] = useState(false);
   const [reason, setReason] = useState('');
   const data = run.data;
@@ -580,6 +585,8 @@ export function PayrollRunPage() {
   const opened =
     data && Number.isInteger(lineId) ? data.lines.find((line) => line.id === lineId) : undefined;
   const draft = data?.status === 'DRAFT';
+  const review = data?.status === 'REVIEW';
+  const open = draft || review;
 
   const closeConfirm = () => {
     action.clear();
@@ -592,9 +599,11 @@ export function PayrollRunPage() {
     const ok = await action.run(() =>
       confirm === 'recompute'
         ? mutations.recompute.mutateAsync({ id: data.id, refreshTerms })
-        : confirm === 'approve'
-          ? mutations.approve.mutateAsync(data.id)
-          : mutations.reopen.mutateAsync({ id: data.id, reason: reason.trim() }),
+        : confirm === 'submit'
+          ? mutations.submit.mutateAsync(data.id)
+          : confirm === 'approve'
+            ? mutations.approve.mutateAsync(data.id)
+            : mutations.reopen.mutateAsync({ id: data.id, reason: reason.trim() }),
     );
     if (ok) {
       toast.success(t(`payroll.web.run.done.${confirm}`));
@@ -641,23 +650,33 @@ export function PayrollRunPage() {
                 <Download />
                 {t('payroll.web.run.excel')}
               </Button>
-              {canManage && draft ? (
-                <>
-                  <Button variant="outline" size="sm" onClick={() => setConfirm('recompute')}>
-                    <RefreshCw />
-                    {t('payroll.web.run.recompute')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    disabled={unscored.length > 0 || lines.length === 0}
-                    onClick={() => setConfirm('approve')}
-                  >
-                    <CircleCheck />
-                    {t('payroll.web.run.approve')}
-                  </Button>
-                </>
+              {canManage && open ? (
+                <Button variant="outline" size="sm" onClick={() => setConfirm('recompute')}>
+                  <RefreshCw />
+                  {t('payroll.web.run.recompute')}
+                </Button>
               ) : null}
-              {canManage && !draft ? (
+              {canManage && draft ? (
+                <Button
+                  size="sm"
+                  disabled={unscored.length > 0 || lines.length === 0}
+                  onClick={() => setConfirm('submit')}
+                >
+                  <Send />
+                  {t('payroll.web.run.submit')}
+                </Button>
+              ) : null}
+              {canApprove && review ? (
+                <Button
+                  size="sm"
+                  disabled={unscored.length > 0 || lines.length === 0}
+                  onClick={() => setConfirm('approve')}
+                >
+                  <CircleCheck />
+                  {t('payroll.web.run.approve')}
+                </Button>
+              ) : null}
+              {canApprove && data.status === 'APPROVED' ? (
                 <Button variant="outline" size="sm" onClick={() => setConfirm('reopen')}>
                   <LockOpen />
                   {t('payroll.web.run.reopen')}
@@ -671,7 +690,18 @@ export function PayrollRunPage() {
         problem={(confirm === null ? action.problem : null) ?? problemFromError(run.error)}
         onRetry={run.refetch}
       />
-      {data && !draft ? (
+      {data && review ? (
+        <Alert className="mb-3">
+          <Send aria-hidden />
+          <AlertDescription>
+            {t('payroll.web.run.reviewBanner', {
+              at: data.submittedAt ? formatUbMinute(data.submittedAt) : '',
+              name: data.submittedByName ?? t('common.none'),
+            })}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {data && !open ? (
         <Alert className="mb-3">
           <CircleCheck aria-hidden />
           <AlertDescription>
@@ -694,7 +724,7 @@ export function PayrollRunPage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      {data && draft && data.newDeductions > 0 ? (
+      {data && open && data.newDeductions > 0 ? (
         <Alert className="mb-3">
           <TriangleAlert aria-hidden />
           <AlertDescription>
@@ -702,7 +732,7 @@ export function PayrollRunPage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      {data && draft && unscored.length > 0 ? (
+      {data && open && unscored.length > 0 ? (
         <Alert variant="destructive" className="mb-3">
           <TriangleAlert aria-hidden />
           <AlertDescription>
@@ -866,7 +896,10 @@ export function PayrollRunPage() {
         confirmLabel={confirm ? t(`payroll.web.run.confirm.${confirm}.action`) : ''}
         disabled={confirm === 'reopen' && reason.trim() === ''}
         pending={
-          mutations.recompute.isPending || mutations.approve.isPending || mutations.reopen.isPending
+          mutations.recompute.isPending ||
+          mutations.submit.isPending ||
+          mutations.approve.isPending ||
+          mutations.reopen.isPending
         }
         problem={action.problem}
         onConfirm={() => void doConfirm()}

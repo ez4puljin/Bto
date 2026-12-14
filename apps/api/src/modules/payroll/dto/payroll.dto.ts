@@ -525,6 +525,8 @@ export class PayrollRunDto {
   @ApiProperty({ type: String, format: 'date-time' }) computedAt: string;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) submittedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) submittedByName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) approvedAt: string | null;
   @ApiProperty({ type: String, nullable: true }) approvedByName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) reopenedAt: string | null;
@@ -538,7 +540,9 @@ export class PayrollRunDto {
 
 @ApiSchema({ name: 'PayrollRunDetail' })
 export class PayrollRunDetailDto extends PayrollRunDto {
-  @ApiProperty({ description: 'Open deductions assigned to a DRAFT since it was computed' })
+  @ApiProperty({
+    description: 'Open deductions assigned to a DRAFT or REVIEW since it was computed',
+  })
   newDeductions: number;
   @ApiProperty({ type: [PayrollLineDto] }) lines: PayrollLineDto[];
 }

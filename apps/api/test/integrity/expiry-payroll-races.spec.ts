@@ -137,6 +137,7 @@ describe('integrity: expiry payroll source concurrency', () => {
   });
 
   it('racing approval and a finalized sale either settles once or keeps a visible closed-month obligation', async () => {
+    await http().post(`/api/v1/payroll/runs/${run.id}/submit`).set(bearer(admin)).expect(200);
     const [approved] = await Promise.all([
       http().post(`/api/v1/payroll/runs/${run.id}/approve`).set(bearer(admin)).expect(200),
       postSource(sale('race:approval-sale', '7')),

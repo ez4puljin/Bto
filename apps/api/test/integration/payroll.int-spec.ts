@@ -78,6 +78,7 @@ describe('payroll', () => {
   let hr: string;
   let office: string;
   let manager: string;
+  let accountant: string;
   let insured: SeededUser;
   let uninsured: SeededUser;
   let insuredToken: string;
@@ -138,6 +139,7 @@ describe('payroll', () => {
     hr = (await login(app, await seedUser(app, { roles: ['HR'] }))).accessToken;
     office = (await login(app, await seedUser(app, { roles: ['OFFICE'] }))).accessToken;
     manager = await customRoleUser(app, admin, ['hr.payroll.score']);
+    accountant = (await login(app, await seedUser(app, { roles: ['ACCOUNTANT'] }))).accessToken;
     insured = await seedUser(app);
     uninsured = await seedUser(app);
     insuredToken = (await login(app, insured)).accessToken;
@@ -510,9 +512,46 @@ describe('payroll', () => {
       .post(api(`/runs/${run.id}/approve`))
       .set(bearer(manager))
       .expect(403);
-    const approved = await http()
+    // ADR-0359 #10: HR sends the month for review and the accountant approves it.
+    await http()
       .post(api(`/runs/${run.id}/approve`))
       .set(bearer(hr))
+      .expect(403);
+    await http()
+      .post(api(`/runs/${run.id}/submit`))
+      .set(bearer(accountant))
+      .expect(403);
+    await http()
+      .post(api(`/runs/${run.id}/approve`))
+      .set(bearer(accountant))
+      .expect(409);
+    const submitted = await http()
+      .post(api(`/runs/${run.id}/submit`))
+      .set(bearer(hr))
+      .expect(200);
+    expect(submitted.body).toMatchObject({ status: 'REVIEW', submittedByName: expect.any(String) });
+    await http()
+      .post(api(`/runs/${run.id}/submit`))
+      .set(bearer(hr))
+      .expect(409);
+    // An edit under review returns the month to HR's draft; it is sent again.
+    const edited = await http()
+      .post(api(`/runs/${run.id}/recompute`))
+      .set(bearer(hr))
+      .send({})
+      .expect(200);
+    expect(edited.body).toMatchObject({ status: 'DRAFT', submittedAt: null });
+    await http()
+      .post(api(`/runs/${run.id}/approve`))
+      .set(bearer(accountant))
+      .expect(409);
+    await http()
+      .post(api(`/runs/${run.id}/submit`))
+      .set(bearer(hr))
+      .expect(200);
+    const approved = await http()
+      .post(api(`/runs/${run.id}/approve`))
+      .set(bearer(accountant))
       .expect(200);
     expect(approved.body).toMatchObject({ status: 'APPROVED', lineCount: 2 });
     const frozen = lineOf(approved.body as RunJson, insured);
@@ -531,6 +570,10 @@ describe('payroll', () => {
       .expect(409);
     await http()
       .post(api(`/runs/${run.id}/approve`))
+      .set(bearer(accountant))
+      .expect(409);
+    await http()
+      .post(api(`/runs/${run.id}/submit`))
       .set(bearer(hr))
       .expect(409);
     await http()
@@ -669,14 +712,20 @@ describe('payroll', () => {
       .set(bearer(manager))
       .send({ reason: 'Засвар' })
       .expect(403);
+    // Reopening is the approver's (ADR-0359 #10).
     await http()
       .post(api(`/runs/${run.id}/reopen`))
       .set(bearer(hr))
+      .send({ reason: 'Засвар' })
+      .expect(403);
+    await http()
+      .post(api(`/runs/${run.id}/reopen`))
+      .set(bearer(accountant))
       .send({ reason: ' ' })
       .expect(422);
     const reopened = await http()
       .post(api(`/runs/${run.id}/reopen`))
-      .set(bearer(hr))
+      .set(bearer(accountant))
       .send({ reason: 'Урьдчилгаа буруу бүртгэсэн' })
       .expect(200);
     expect(reopened.body).toMatchObject({
@@ -685,7 +734,7 @@ describe('payroll', () => {
     });
     await http()
       .post(api(`/runs/${run.id}/reopen`))
-      .set(bearer(hr))
+      .set(bearer(accountant))
       .send({ reason: 'Дахин' })
       .expect(409);
     await http()
@@ -722,9 +771,13 @@ describe('payroll', () => {
       .expect(200);
     expect(all.body).toHaveLength(2);
 
+    await http()
+      .post(api(`/runs/${run.id}/submit`))
+      .set(bearer(hr))
+      .expect(200);
     const again = await http()
       .post(api(`/runs/${run.id}/approve`))
-      .set(bearer(hr))
+      .set(bearer(accountant))
       .expect(200);
     expect(again.body).toMatchObject({ status: 'APPROVED' });
 
@@ -736,7 +789,14 @@ describe('payroll', () => {
         [String(run.id)],
       );
       const counts = Object.fromEntries(audit.rows.map((row) => [row.action, row.count]));
-      expect(counts).toMatchObject({ CREATE: '1', RECOMPUTE: '2', APPROVE: '2', REOPEN: '1' });
+      expect(counts).toMatchObject({
+        CREATE: '1',
+        RECOMPUTE: '3',
+        SUBMIT: '3',
+        RETURN_TO_DRAFT: '1',
+        APPROVE: '2',
+        REOPEN: '1',
+      });
       const scores = await asApp.query(
         `SELECT 1 FROM audit_log WHERE entity = 'payroll_line_item' AND action = 'SCORE'`,
       );
@@ -866,8 +926,12 @@ describe('payroll', () => {
         .expect(200);
     }
     await http()
-      .post(api(`/runs/${september.id}/approve`))
+      .post(api(`/runs/${september.id}/submit`))
       .set(bearer(hr))
+      .expect(200);
+    await http()
+      .post(api(`/runs/${september.id}/approve`))
+      .set(bearer(accountant))
       .expect(200);
     await joinedOn('2026-09-01');
     await http()

@@ -314,6 +314,11 @@ export function usePayrollMutations() {
         ),
       onSuccess: refresh,
     }),
+    submit: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(await api.POST('/api/v1/payroll/runs/{id}/submit', run(id))),
+      onSuccess: refresh,
+    }),
     approve: useMutation({
       mutationFn: async (id: number) =>
         unwrap(await api.POST('/api/v1/payroll/runs/{id}/approve', run(id))),
