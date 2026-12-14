@@ -511,6 +511,8 @@ describe('discount programs', () => {
       stoppedAt: null,
       lossAmount: '4800.00',
       lossBasis: 'PRICE',
+      lossUnitPrice: null,
+      discountPercent: null,
       chargeEmployees: true,
       liableUsers: [{ id: 3, fullName: 'Болд Бат' }],
     };

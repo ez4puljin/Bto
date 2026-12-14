@@ -33,7 +33,11 @@ export interface MarkdownInput {
   unitPrice?: string;
   buyQty?: string;
   freeQty?: string;
+  /** ADR-0358 #5: percent off the till price; the server sets the price from it. */
+  discountPercent?: number;
   chargeEmployees: boolean;
+  /** ADR-0358 #6: the people picked to share the loss; saved as the record's liability. */
+  liableUserIds?: number[];
   payrollMonth?: string;
 }
 
@@ -42,9 +46,13 @@ export function useExpiryPrices(id: number) {
   return useQuery({
     queryKey: ['expiry', 'prices', id],
     queryFn: async ({ signal }) =>
-      unwrap<{ productUnitId: number | null; qty: string; data: ExpiryPriceContext[] }>(
-        await api.GET('/api/v1/expiry/items/{id}/prices', { params: { path: { id } }, signal }),
-      ),
+      unwrap<{
+        productUnitId: number | null;
+        qty: string;
+        /** ADR-0358 #4: the catalogue unit price in force today, the loss basis. */
+        catalogUnitPrice: string | null;
+        data: ExpiryPriceContext[];
+      }>(await api.GET('/api/v1/expiry/items/{id}/prices', { params: { path: { id } }, signal })),
   });
 }
 export function useExpiryCommerce(id: number, enabled: boolean) {

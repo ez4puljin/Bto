@@ -2,12 +2,16 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   EXPIRY_CHANNELS,
+  EXPIRY_LOSS_BASES,
   EXPIRY_MARKDOWN_STATES,
   EXPIRY_QTY_PATTERN,
   type ExpiryChannel,
+  type ExpiryLossBasis,
   type ExpiryMarkdownState,
 } from '@tugeel/shared/expiry';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -15,6 +19,7 @@ import {
   IsPositive,
   IsString,
   Matches,
+  Max,
   Min,
   MaxLength,
   MinLength,
@@ -80,6 +85,28 @@ export class ExpiryMarkdownRequestDto {
   @IsOptional()
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
   payrollMonth?: string;
+  @ApiPropertyOptional({
+    description:
+      'ADR-0358 #5: percent off the context’s ordinary price; the fixed price is rounded to a whole tögrög. Not with unitPrice or buy/get.',
+    minimum: 1,
+    maximum: 99,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  discountPercent?: number;
+  @ApiPropertyOptional({
+    type: [Number],
+    description:
+      'ADR-0358 #6: the people charged, picked in the form (chargeEmployees true); saved as the record’s liability',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  @IsPositive({ each: true })
+  liableUserIds?: number[];
 }
 export class ExpiryExceptionResolutionDto {
   @ApiProperty({ description: 'Explicit reason for closing without an employee charge' })
@@ -153,11 +180,21 @@ export class ExpiryMarkdownDto extends ExpirySaleOfferDto {
   @ApiProperty() accountingUnitCost: string;
   @ApiProperty({
     type: String,
-    enum: ['PRICE'],
+    enum: EXPIRY_LOSS_BASES,
+    enumName: 'ExpiryLossBasis',
     nullable: true,
-    description: 'PRICE: loss from the system selling price (ADR-0356); null: older cost basis',
+    description:
+      'UNIT_PRICE: per unit from the catalogue unit price (ADR-0358); PRICE: from the system selling price (ADR-0356); null: older cost basis',
   })
-  lossBasis: 'PRICE' | null;
+  lossBasis: ExpiryLossBasis | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The catalogue unit price frozen at publication; UNIT_PRICE only',
+  })
+  lossUnitPrice: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Percent that set a fixed price' })
+  discountPercent: number | null;
   @ApiProperty({
     type: Boolean,
     nullable: true,
@@ -216,6 +253,13 @@ export class ExpiryContextPriceDto {
 export class ExpiryContextPricesDto {
   @ApiProperty({ type: Number, nullable: true }) productUnitId: number | null;
   @ApiProperty({ description: 'One base unit, quoted on its own cart' }) qty: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'ADR-0358 #4: the catalogue base price per base unit in force today, which a new approval counts its loss from; null: none set',
+  })
+  catalogUnitPrice: string | null;
   @ApiProperty({ type: [ExpiryContextPriceDto] }) data: ExpiryContextPriceDto[];
 }
 
@@ -339,7 +383,20 @@ export class ExpiryMarkdownListRowDto {
     description: 'Sale losses less returns; null without inventory.costs.manage',
   })
   lossAmount: string | null;
-  @ApiProperty({ type: String, enum: ['PRICE'], nullable: true }) lossBasis: 'PRICE' | null;
+  @ApiProperty({
+    type: String,
+    enum: EXPIRY_LOSS_BASES,
+    enumName: 'ExpiryLossBasis',
+    nullable: true,
+  })
+  lossBasis: ExpiryLossBasis | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Frozen catalogue unit price; null without inventory.costs.manage',
+  })
+  lossUnitPrice: string | null;
+  @ApiProperty({ type: Number, nullable: true }) discountPercent: number | null;
   @ApiProperty({
     type: Boolean,
     nullable: true,

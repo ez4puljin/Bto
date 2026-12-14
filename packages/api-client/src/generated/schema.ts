@@ -35608,7 +35608,10 @@ export interface components {
             /** @description Sale losses less returns; null without inventory.costs.manage */
             lossAmount: string | null;
             /** @enum {string|null} */
-            lossBasis: "PRICE" | null;
+            lossBasis: "PRICE" | "UNIT_PRICE" | null;
+            /** @description Frozen catalogue unit price; null without inventory.costs.manage */
+            lossUnitPrice: string | null;
+            discountPercent: number | null;
             /** @description Null on legacy approvals or without expiry.liability.manage */
             chargeEmployees: boolean | null;
             liableUsers: components["schemas"]["ExpiryLiablePersonDto"][];
@@ -35730,10 +35733,14 @@ export interface components {
             costingVersion: number;
             accountingUnitCost: string;
             /**
-             * @description PRICE: loss from the system selling price (ADR-0356); null: older cost basis
+             * @description UNIT_PRICE: per unit from the catalogue unit price (ADR-0358); PRICE: from the system selling price (ADR-0356); null: older cost basis
              * @enum {string|null}
              */
-            lossBasis: "PRICE" | null;
+            lossBasis: "PRICE" | "UNIT_PRICE" | null;
+            /** @description The catalogue unit price frozen at publication; UNIT_PRICE only */
+            lossUnitPrice: string | null;
+            /** @description Percent that set a fixed price */
+            discountPercent: number | null;
             /** @description Null for legacy approvals or without expiry.liability.manage */
             chargeEmployees: boolean | null;
             /** @description Redacted without expiry.liability.manage */
@@ -35804,6 +35811,8 @@ export interface components {
             productUnitId: number | null;
             /** @description One base unit, quoted on its own cart */
             qty: string;
+            /** @description ADR-0358 #4: the catalogue base price per base unit in force today, which a new approval counts its loss from; null: none set */
+            catalogUnitPrice: string | null;
             data: components["schemas"]["ExpiryContextPriceDto"][];
         };
         ExpirySourceRequestDto: {
@@ -35835,6 +35844,10 @@ export interface components {
             chargeEmployees?: boolean;
             /** @description Explicit payroll month for future sold losses */
             payrollMonth?: string;
+            /** @description ADR-0358 #5: percent off the context’s ordinary price; the fixed price is rounded to a whole tögrög. Not with unitPrice or buy/get. */
+            discountPercent?: number;
+            /** @description ADR-0358 #6: the people charged, picked in the form (chargeEmployees true); saved as the record’s liability */
+            liableUserIds?: number[];
         };
         ExpiryExceptionResolutionDto: {
             /** @description Explicit reason for closing without an employee charge */

@@ -131379,9 +131379,19 @@
           "lossBasis": {
             "nullable": true,
             "enum": [
-              "PRICE"
+              "PRICE",
+              "UNIT_PRICE"
             ],
             "type": "string"
+          },
+          "lossUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Frozen catalogue unit price; null without inventory.costs.manage"
+          },
+          "discountPercent": {
+            "type": "number",
+            "nullable": true
           },
           "chargeEmployees": {
             "type": "boolean",
@@ -131419,6 +131429,8 @@
           "stoppedAt",
           "lossAmount",
           "lossBasis",
+          "lossUnitPrice",
+          "discountPercent",
           "chargeEmployees",
           "liableUsers"
         ]
@@ -131888,10 +131900,21 @@
           "lossBasis": {
             "nullable": true,
             "enum": [
-              "PRICE"
+              "PRICE",
+              "UNIT_PRICE"
             ],
             "type": "string",
-            "description": "PRICE: loss from the system selling price (ADR-0356); null: older cost basis"
+            "description": "UNIT_PRICE: per unit from the catalogue unit price (ADR-0358); PRICE: from the system selling price (ADR-0356); null: older cost basis"
+          },
+          "lossUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The catalogue unit price frozen at publication; UNIT_PRICE only"
+          },
+          "discountPercent": {
+            "type": "number",
+            "nullable": true,
+            "description": "Percent that set a fixed price"
           },
           "chargeEmployees": {
             "type": "boolean",
@@ -131935,6 +131958,8 @@
           "costingVersion",
           "accountingUnitCost",
           "lossBasis",
+          "lossUnitPrice",
+          "discountPercent",
           "chargeEmployees",
           "payrollMonth",
           "liableUserIds"
@@ -132203,6 +132228,11 @@
             "type": "string",
             "description": "One base unit, quoted on its own cart"
           },
+          "catalogUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "ADR-0358 #4: the catalogue base price per base unit in force today, which a new approval counts its loss from; null: none set"
+          },
           "data": {
             "type": "array",
             "items": {
@@ -132213,6 +132243,7 @@
         "required": [
           "productUnitId",
           "qty",
+          "catalogUnitPrice",
           "data"
         ]
       },
@@ -132305,6 +132336,21 @@
             "type": "string",
             "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
             "description": "Explicit payroll month for future sold losses"
+          },
+          "discountPercent": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 99,
+            "description": "ADR-0358 #5: percent off the context’s ordinary price; the fixed price is rounded to a whole tögrög. Not with unitPrice or buy/get."
+          },
+          "liableUserIds": {
+            "maxItems": 200,
+            "description": "ADR-0358 #6: the people charged, picked in the form (chargeEmployees true); saved as the record’s liability",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
           }
         },
         "required": [

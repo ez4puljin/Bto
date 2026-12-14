@@ -7,6 +7,7 @@ import { idempotency } from './catalog';
 import { bearer } from './identity';
 import { costReceiptAsTyped, inventoryApi, postReceipt } from './inventory';
 import { partnersApi } from './partners';
+import { pricingApi } from './pricing';
 
 /** Creates honest posted/costed provenance and an approved label through production HTTP paths. */
 export async function approveExpiry(
@@ -31,6 +32,8 @@ export async function approveExpiry(
     purchaseDiscount?: string;
     /** ADR-0345: publish on the product's system cost, with no receipt line linked. */
     systemCost?: boolean;
+    /** ADR-0358 #4: the catalogue unit price set when none is in force (default 150). */
+    catalogUnitPrice?: string;
   },
 ): Promise<{
   commerce: ExpiryCommerceView;
@@ -94,6 +97,16 @@ export async function approveExpiry(
       .set(bearer(token))
       .send({ type: 'SPECIFIC', roleIds: [], userIds: input.liableUserIds })
       .expect(200);
+  // ADR-0358 #4: an approval counts its loss from the catalogue's unit price, so one must be
+  // in force; a product already priced by its suite keeps its own terms.
+  const prices = (
+    await http().get(`/api/v1/expiry/items/${item.id}/prices`).set(bearer(token)).expect(200)
+  ).body as { catalogUnitPrice: string | null };
+  if (prices.catalogUnitPrice === null) {
+    const pricing = pricingApi(app, token);
+    const profile = await pricing.profile(`Synthetic expiry profile ${supplierCode}`);
+    await pricing.terms(input.productId, input.catalogUnitPrice ?? '150', profile, null);
+  }
   const sourceCommerce = input.systemCost
     ? ((await http().get(`/api/v1/expiry/items/${item.id}/commerce`).set(bearer(token)).expect(200))
         .body as ExpiryCommerceView)

@@ -43,7 +43,7 @@ record (ADR-0245, ADR-0338, ADR-0349, ADR-0356). Four gaps were named:
    «Заал дууссан. Агуулахаас шилжүүлэх үү?». A product already on an open hall order has its quantity
    added there; when the automatic hall order is already being picked the move is refused with that
    order's number. A move never changes the markdown's budget, price, loss or people.
-   Migration `0207_expiry_item_moves`.
+   Migration `0208_expiry_item_moves`.
 4. **Loss from the product's unit price** («Барааны бүртгэл дээр нэгж үнэ гэдэг үнээр бодно … өртөг
    биш»; «тэр үн болон системдэх үн хоёрын зөрүүгээр нь алдагдлыг тооцдог»). The unit price is the
    catalogue's base price in force (`product_prices.warehouse_price`, «Суурь үнэ»), frozen at
@@ -51,7 +51,7 @@ record (ADR-0245, ADR-0338, ADR-0349, ADR-0356). Four gaps were named:
    the price actually charged); a free unit of N+M loses the whole unit price and the markup of the
    paid units never offsets it. Returns reverse proportionally (ADR-0245). New approvals store
    `loss_basis = 'UNIT_PRICE'`; approvals published before keep `PRICE` or their cost basis.
-   Migration `0208_expiry_unit_price_loss` adds the basis, the frozen unit price and the percent and
+   Migration `0207_expiry_unit_price_loss` adds the basis, the frozen unit price and the percent and
    extends `expiry_markdown_guard` and `expiry_sale_allocation_guard`.
 5. **A percent discount.** The form takes a percent besides a fixed price and N+M; the charged price
    is the context's ordinary price × (1 − percent), rounded to a whole tögrög, stored with the

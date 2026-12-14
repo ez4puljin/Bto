@@ -5,7 +5,7 @@
  * phone's or a browser's clock.
  */
 import { addMonths, isIsoDate } from '../time';
-import type { Decimal } from '../money';
+import { Decimal, type DecimalInput, roundHalfUp } from '../money';
 
 /** Internal Code128 labels identify one immutable approval, never a catalogue SKU. */
 export const EXPIRY_BARCODE_PREFIX = 'BTOEXP-';
@@ -73,8 +73,13 @@ export interface ExpiryMarkdownView {
   costingVersion: number;
   accountingUnitCost: string;
   /** ADR-0356: PRICE = the loss is the system price less the price sold at (accountingUnitCost is
-   * then the system price per base unit at publication); null = an older cost-based approval. */
-  lossBasis: 'PRICE' | null;
+   * then the system price per base unit at publication); null = an older cost-based approval.
+   * ADR-0358 #4: UNIT_PRICE = per sold unit from the catalogue's base price (lossUnitPrice). */
+  lossBasis: ExpiryLossBasis | null;
+  /** The catalogue's base price per base unit frozen at publication; UNIT_PRICE only. */
+  lossUnitPrice?: string | null;
+  /** The percent off the ordinary price that set a fixed price (ADR-0358 #5). */
+  discountPercent?: number | null;
   /** Null on legacy approvals or without liability access. */
   chargeEmployees: boolean | null;
   payrollMonth: string | null;
@@ -82,6 +87,54 @@ export interface ExpiryMarkdownView {
 }
 /** ADR-0358 #1: the state of one approval in the «Хугацаанаас үүссэн» list. STOPPED covers a
  * stopped approval and one whose record was archived; SOLD_OUT is one with nothing left to sell. */
+export const EXPIRY_LOSS_BASES = ['PRICE', 'UNIT_PRICE'] as const;
+export type ExpiryLossBasis = (typeof EXPIRY_LOSS_BASES)[number];
+
+/** The percents the form compares side by side (ADR-0358 #7). */
+export const EXPIRY_PERCENT_STEPS = [10, 20, 30, 40, 50] as const;
+
+/** ADR-0358 #5: the fixed price a percent off the ordinary price sets, in whole tögrög. */
+export function expiryPercentPrice(ordinary: DecimalInput, percent: number): Decimal {
+  return roundHalfUp(new Decimal(ordinary).mul(100 - percent).div(100), 0);
+}
+
+export interface ExpiryUnitPriceLoss {
+  paid: Decimal;
+  free: Decimal;
+  /** The loss of one paid unit: max(0, unit price − the price charged). */
+  perPaidUnit: Decimal;
+  /** Rounded to the cent, as the sale allocation stores it. */
+  total: Decimal;
+}
+
+/**
+ * ADR-0358 #4: the loss of `qty` sold units counted from the catalogue's unit price. A paid unit
+ * loses max(0, unit price − charged); a free N+M unit loses the whole unit price, and the markup of
+ * a paid unit never offsets it. The database guard `expiry_sale_allocation_guard` repeats this.
+ */
+export function expiryUnitPriceLoss(input: {
+  qty: DecimalInput;
+  unitPrice: DecimalInput;
+  charged: DecimalInput;
+  buyQty?: DecimalInput | null;
+  freeQty?: DecimalInput | null;
+}): ExpiryUnitPriceLoss {
+  const qty = new Decimal(input.qty);
+  const unitPrice = new Decimal(input.unitPrice);
+  const free =
+    input.buyQty && input.freeQty
+      ? qty.dividedToIntegerBy(new Decimal(input.buyQty).plus(input.freeQty)).mul(input.freeQty)
+      : new Decimal(0);
+  const paid = qty.minus(free);
+  const perPaidUnit = Decimal.max(0, unitPrice.minus(input.charged));
+  return {
+    paid,
+    free,
+    perPaidUnit,
+    total: roundHalfUp(paid.mul(perPaidUnit).plus(free.mul(unitPrice)), 2),
+  };
+}
+
 export const EXPIRY_MARKDOWN_STATES = ['ACTIVE', 'SOLD_OUT', 'STOPPED'] as const;
 export type ExpiryMarkdownState = (typeof EXPIRY_MARKDOWN_STATES)[number];
 /** One row of the «Хугацаанаас үүссэн» list (ADR-0358 #1). The money and people fields are null
@@ -110,7 +163,10 @@ export interface ExpiryMarkdownListRow {
   stoppedAt: string | null;
   /** Sale losses less what returns gave back; null without inventory.costs.manage. */
   lossAmount: string | null;
-  lossBasis: 'PRICE' | null;
+  lossBasis: ExpiryLossBasis | null;
+  /** The frozen unit price behind a UNIT_PRICE loss; null without inventory.costs.manage. */
+  lossUnitPrice: string | null;
+  discountPercent: number | null;
   /** Null on legacy approvals or without expiry.liability.manage. */
   chargeEmployees: boolean | null;
   liableUsers: { id: number; fullName: string }[];

@@ -266,3 +266,7 @@ export function draftProblems(
   if (!isQty(draft.qtyWarehouse)) problems.qtyWarehouse = 'validation.expiryQty';
   return problems;
 }
+
+/** A NUMERIC string as a Decimal, or null when there is none. */
+export const decimalOrNull = (value: string | null | undefined): Decimal | null =>
+  value == null || value === '' ? null : new Decimal(value);

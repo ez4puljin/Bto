@@ -100,8 +100,10 @@ const page = (data: Item[], nextCursor: string | null = null) => json({ data, ne
 const ROUTES = {
   'GET /api/v1/expiry/items/1/sales-history': () => json({ data: [], nextCursor: null }),
   'GET /api/v1/expiry/items/2/sales-history': () => json({ data: [], nextCursor: null }),
-  'GET /api/v1/expiry/items/1/prices': () => json({ productUnitId: 77, qty: '1', data: [] }),
-  'GET /api/v1/expiry/items/2/prices': () => json({ productUnitId: 77, qty: '1', data: [] }),
+  'GET /api/v1/expiry/items/1/prices': () =>
+    json({ productUnitId: 77, qty: '1', catalogUnitPrice: null, data: [] }),
+  'GET /api/v1/expiry/items/2/prices': () =>
+    json({ productUnitId: 77, qty: '1', catalogUnitPrice: null, data: [] }),
   'GET /api/v1/expiry/items/1/commerce': () =>
     json({
       itemVersion: 1,
@@ -1978,6 +1980,7 @@ describe('expiry receipt provenance and markdown approval', () => {
           json({
             productUnitId: 77,
             qty: '1',
+            catalogUnitPrice: '1200',
             data: [
               {
                 warehouseId: 3,
@@ -2017,7 +2020,7 @@ describe('expiry receipt provenance and markdown approval', () => {
       expect(screen.queryByLabelText(mn.expiry.commerce.payrollMonth)).not.toBeInTheDocument();
       if (!price) {
         await user.click(toggle);
-        expect(screen.getByText(mn.expiry.commerce.needPeople)).toBeInTheDocument();
+        expect(screen.getByText(mn.expiry.loss.pickPeople)).toBeInTheDocument();
         expect(
           screen.getByRole('button', { name: mn.expiry.commerce.publishOffer }),
         ).toBeDisabled();
@@ -2060,6 +2063,7 @@ describe('expiry receipt provenance and markdown approval', () => {
         json({
           productUnitId: 77,
           qty: '1',
+          catalogUnitPrice: '1200',
           data: [
             {
               warehouseId: 3,
@@ -2096,7 +2100,7 @@ describe('expiry receipt provenance and markdown approval', () => {
     expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(0);
   });
 
-  it('publishes on the system price with no receipt or cost and previews the loss (ADR-0356)', async () => {
+  it('publishes with no receipt or cost and shows the loss from the unit price step by step (ADR-0358 #4)', async () => {
     const commerce = { ...commerceOf(), liableUsers: [{ id: 2, fullName: 'Worker A' }] };
     const fetchMock = signedIn(ADMIN_ME, {
       ...ROUTES,
@@ -2105,6 +2109,7 @@ describe('expiry receipt provenance and markdown approval', () => {
         json({
           productUnitId: 77,
           qty: '1',
+          catalogUnitPrice: '1200',
           data: [
             {
               warehouseId: 3,
@@ -2165,13 +2170,17 @@ describe('expiry receipt provenance and markdown approval', () => {
       ),
       '500',
     );
-    // 3 × 1,500 at the system price less 3 × 500: a loss of 3,000 if all are sold.
-    expect(screen.getByText(/Бүгд зарагдвал алдагдал: 3,000/)).toBeInTheDocument();
+    // The catalogue unit price 1,200 less the 500 charged is 700 a unit; 3 × 700 = 2,100.
+    const calc = within(screen.getByRole('region', { name: mn.expiry.loss.previewTitle }));
+    expect(calc.getByText('1,200 − 500 = 700₮')).toBeInTheDocument();
+    expect(calc.getByText('3 × 700 = 2,100₮')).toBeInTheDocument();
     const toggle = screen.getByRole('checkbox', { name: mn.expiry.commerce.chargeEmployees });
     expect(toggle).not.toBeChecked();
     expect(screen.queryByText('Worker A')).not.toBeInTheDocument();
     await user.click(toggle);
-    expect(screen.getByText('Worker A')).toBeInTheDocument();
+    // The record's people are ticked to start with.
+    expect(screen.getByRole('checkbox', { name: 'Worker A' })).toBeChecked();
+    expect(calc.getByText('2,100₮')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: mn.expiry.commerce.publishOffer }));
     expect(screen.getByText(mn.expiry.commerce.needMonth)).toBeInTheDocument();
     expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(0);
@@ -2210,6 +2219,90 @@ describe('expiry receipt provenance and markdown approval', () => {
     expect(calls(fetchMock, 'GET', '/api/v1/payroll/source-deductions')).toHaveLength(0);
     expect(calls(fetchMock, 'POST', '/api/v1/payroll/source-deductions')).toHaveLength(0);
   });
+
+  it('takes a percent off the hall price, compares 10-50 %, and charges the people picked (ADR-0358 #5-#6)', async () => {
+    const commerce = { ...commerceOf(), liableUsers: [{ id: 2, fullName: 'Worker A' }] };
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...ROUTES,
+      'GET /api/v1/expiry/items/1/commerce': () => json(commerce),
+      'GET /api/v1/expiry/liability-options': () =>
+        json({
+          roles: [],
+          users: [
+            { id: 2, fullName: 'Worker A' },
+            { id: 3, fullName: 'Worker B' },
+          ],
+        }),
+      'GET /api/v1/expiry/items/1/prices': () =>
+        json({
+          productUnitId: 77,
+          qty: '1',
+          catalogUnitPrice: '1200',
+          data: [
+            {
+              warehouseId: 3,
+              channel: 'RETAIL',
+              contextId: 6,
+              name: 'Касс 6',
+              unitPrice: '1500',
+              netUnitPrice: '1363.64',
+            },
+          ],
+        }),
+      'POST /api/v1/expiry/items/1/markdowns': () => json(commerce),
+    });
+    renderApp(`${PAGE}?item=1`, fetchMock);
+    const user = userEvent.setup();
+    await user.selectOptions(
+      await screen.findByLabelText(mn.expiry.commerce.context),
+      'RETAIL:6:3',
+    );
+    await user.type(
+      screen.getByLabelText(
+        mn.expiry.commerce.markdownQty.replace('{{unit}}', ITEM.product.baseUomName),
+      ),
+      '4',
+    );
+    // Each usual step: 1,500 less the percent, and the loss on 4 units from the unit price 1,200.
+    const table = within(screen.getByRole('table', { name: mn.expiry.loss.compare }));
+    const rowOf = (percent: string) =>
+      within(table.getByRole('button', { name: percent }).closest('tr') as HTMLElement);
+    expect(rowOf('10%').getByText('1,350₮')).toBeInTheDocument();
+    expect(rowOf('10%').getByText('0₮')).toBeInTheDocument();
+    expect(rowOf('50%').getByText('750₮')).toBeInTheDocument();
+    expect(rowOf('50%').getByText('1,800₮')).toBeInTheDocument();
+    await user.click(table.getByRole('button', { name: '30%' }));
+    expect(screen.getByLabelText(mn.expiry.loss.percentField)).toHaveValue('30');
+    const calc = within(screen.getByRole('region', { name: mn.expiry.loss.previewTitle }));
+    // 1,500 less 30 % is 1,050; 1,200 − 1,050 = 150 a unit; 4 × 150 = 600.
+    expect(calc.getByText('1,050₮')).toBeInTheDocument();
+    expect(calc.getByText('1,200 − 1,050 = 150₮')).toBeInTheDocument();
+    expect(calc.getByText('4 × 150 = 600₮')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: mn.expiry.commerce.chargeEmployees }));
+    expect(screen.getByRole('checkbox', { name: 'Worker A' })).toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: 'Worker B' }));
+    // Two people share 600 equally.
+    expect(calc.getByText('300₮')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Worker A' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Worker B' }));
+    expect(screen.getByText(mn.expiry.loss.pickPeople)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: mn.expiry.commerce.publishOffer })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Worker B' }));
+    await user.type(screen.getByLabelText(mn.expiry.commerce.payrollMonth), '2026-12');
+    await user.click(screen.getByRole('button', { name: mn.expiry.commerce.publishOffer }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(1),
+    );
+    const body = await bodyOf(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')[0]);
+    expect(body).toMatchObject({
+      qtyBase: '4',
+      discountPercent: 30,
+      chargeEmployees: true,
+      liableUserIds: [3],
+      payrollMonth: '2026-12',
+    });
+    expect(body).not.toHaveProperty('unitPrice');
+  });
 });
 
 it('pins the approval receipt, date, cost and liable staff through a real background query refresh', async () => {
@@ -2232,6 +2325,7 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
       json({
         productUnitId: 77,
         qty: '1',
+        catalogUnitPrice: '1200',
         data: [
           {
             warehouseId: 3,

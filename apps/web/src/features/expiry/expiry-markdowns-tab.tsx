@@ -232,7 +232,10 @@ function MarkdownRow(props: { row: ExpiryMarkdownListRow; costs: boolean; liabil
       />
       <TableCell>
         <div className="flex flex-col whitespace-nowrap">
-          <span>{price}</span>
+          <span>
+            {price}
+            {row.discountPercent != null ? ` (−${row.discountPercent}%)` : ''}
+          </span>
           {bonus ? <span className="text-xs text-muted-foreground">{bonus}</span> : null}
         </div>
       </TableCell>
@@ -242,7 +245,14 @@ function MarkdownRow(props: { row: ExpiryMarkdownListRow; costs: boolean; liabil
       <TableCell className="font-mono">{formatQty(row.qtyAvailable)}</TableCell>
       {props.costs ? (
         <TableCell className="font-mono">
-          {row.lossAmount === null ? t('common.none') : formatTugrik(row.lossAmount)}
+          <div className="flex flex-col whitespace-nowrap">
+            <span>{row.lossAmount === null ? t('common.none') : formatTugrik(row.lossAmount)}</span>
+            {row.lossUnitPrice ? (
+              <span className="text-xs text-muted-foreground">
+                {t('expiry.loss.tabUnitPrice', { price: formatTugrik(row.lossUnitPrice) })}
+              </span>
+            ) : null}
+          </div>
         </TableCell>
       ) : null}
       {props.liability ? <TruncateCell text={people} /> : null}

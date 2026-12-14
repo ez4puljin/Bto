@@ -206,8 +206,14 @@ export const expiryMarkdowns = pgTable(
     /** Null preserves the original policy for pre-toggle approvals (ADR-0349). */
     chargeEmployees: boolean('charge_employees'),
     /** ADR-0356: PRICE counts the loss from the system selling price (frozen in accountingAmount
-     * for the budget; an ORDINARY-price offer uses the price at sale); null keeps the old cost. */
-    lossBasis: text('loss_basis', { enum: ['PRICE'] }),
+     * for the budget; an ORDINARY-price offer uses the price at sale); null keeps the old cost.
+     * ADR-0358 #4: UNIT_PRICE counts it per sold unit from the catalogue's base price frozen in
+     * lossUnitPrice: max(0, unit price − charged), a free N+M unit losing the whole unit price. */
+    lossBasis: text('loss_basis', { enum: ['PRICE', 'UNIT_PRICE'] }),
+    /** The catalogue's base price per base unit (VAT included) frozen at publication; UNIT_PRICE only. */
+    lossUnitPrice: money('loss_unit_price'),
+    /** ADR-0358 #5: the percent off the ordinary price that set unitPrice (whole tögrög); FIXED only. */
+    discountPercent: integer('discount_percent'),
     payrollMonth: text('payroll_month'),
     liableUsers: jsonValue('liable_users').notNull(),
     startsAt: at('starts_at').notNull().defaultNow(),
@@ -223,7 +229,15 @@ export const expiryMarkdowns = pgTable(
     check('expiry_markdowns_channel', sql`${t.channel} IN ('RETAIL','WHOLESALE')`),
     check(
       'expiry_markdowns_loss_basis',
-      sql`${t.lossBasis} IS NULL OR (${t.lossBasis} = 'PRICE' AND ${t.receiptLineId} IS NULL)`,
+      sql`${t.lossBasis} IS NULL OR (${t.lossBasis} IN ('PRICE','UNIT_PRICE') AND ${t.receiptLineId} IS NULL)`,
+    ),
+    check(
+      'expiry_markdowns_loss_unit_price',
+      sql`(${t.lossUnitPrice} IS NOT NULL) = (${t.lossBasis} IS NOT DISTINCT FROM 'UNIT_PRICE') AND (${t.lossUnitPrice} IS NULL OR (${t.lossUnitPrice} > 0 AND ${t.lossUnitPrice} <> 'NaN'::numeric))`,
+    ),
+    check(
+      'expiry_markdowns_discount_percent',
+      sql`${t.discountPercent} IS NULL OR (${t.discountPercent} BETWEEN 1 AND 99 AND ${t.priceMode} = 'FIXED')`,
     ),
     check(
       'expiry_markdowns_price_mode',

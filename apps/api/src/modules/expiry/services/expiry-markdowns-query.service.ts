@@ -48,7 +48,9 @@ type Row = {
   starts_at: string;
   stopped_at: string | null;
   loss_amount: string;
-  loss_basis: 'PRICE' | null;
+  loss_basis: 'PRICE' | 'UNIT_PRICE' | null;
+  loss_unit_price: string | null;
+  discount_percent: number | null;
   charge_employees: boolean | null;
   liable_users: unknown;
 };
@@ -111,7 +113,7 @@ export class ExpiryMarkdownsQueryService {
         SELECT m.id, m.item_id, m.revision, m.expiry_date::text AS expiry_date, m.product_id,
           m.warehouse_id, m.channel, m.context_id, m.price_mode, m.unit_price, m.buy_qty, m.free_qty,
           m.qty_budget, coalesce(b.qty_sold, 0) AS qty_sold, m.starts_at, st.stopped_at,
-          m.loss_basis, m.charge_employees, m.liable_users,
+          m.loss_basis, m.loss_unit_price, m.discount_percent, m.charge_employees, m.liable_users,
           (st.markdown_id IS NOT NULL OR i.status = 'ARCHIVED') AS stopped,
           greatest(0, least(
             least(coalesce(src.qty_base, i.qty_floor + i.qty_warehouse), i.qty_floor + i.qty_warehouse)
@@ -141,7 +143,8 @@ export class ExpiryMarkdownsQueryService {
         qty_sold::text AS qty_sold, qty_available::text AS qty_available, state,
         to_char(starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS starts_at,
         to_char(stopped_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stopped_at,
-        loss_amount::text AS loss_amount, loss_basis, charge_employees, liable_users
+        loss_amount::text AS loss_amount, loss_basis, loss_unit_price::text AS loss_unit_price,
+        discount_percent, charge_employees, liable_users
       FROM listed WHERE ${sql.join(where, sql` AND `)}
       ORDER BY id DESC LIMIT ${limit + 1}
     `);
@@ -192,6 +195,8 @@ export class ExpiryMarkdownsQueryService {
           stoppedAt: row.stopped_at,
           lossAmount: costs ? new Decimal(row.loss_amount).toFixed(2) : null,
           lossBasis: costs ? row.loss_basis : null,
+          lossUnitPrice: costs ? plainOrNull(row.loss_unit_price) : null,
+          discountPercent: row.discount_percent,
           chargeEmployees: liability ? row.charge_employees : null,
           liableUsers: liability ? peopleOf(row.liable_users) : [],
         };
