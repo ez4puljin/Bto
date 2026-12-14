@@ -1,5 +1,7 @@
 # payroll — «Цалин» with KPI evaluation (ADR-0235)
 
+> **Being rebuilt as one window (ADR-0359, branch `feat/payroll-one-window`).** Salary moves from positions and overrides to `payroll_salaries` on the employee (base + KPI amount, this month or next), KPI becomes one amount × a monthly percent, bonuses and grouped deductions are added, net never goes below zero (the rest carries over), the accountant approves with `hr.payroll.approve`, and the insurance, PIT and bank lists come from the approved month. Sections below describe main until each phase lands and are updated with it.
+
 Status: the api built 2026-11-20 (branch `task/payroll-core`, migration `0119_payroll`). The web pages and the staff app's screens are separate tasks and build from this document. Nothing is posted to the books yet (finance-core D21).
 
 ## 1. Purpose
