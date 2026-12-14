@@ -1349,7 +1349,14 @@
     {
       "idx": 202,
       "version": "7",
-      "when": 1797219955193,
+      "when": 1797219982019,
+      "tag": "0202_erkhet_last_receipt_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 203,
+      "version": "7",
+      "when": 1797222188555,
       "tag": "0203_pos_handin_changes",
       "breakpoints": true
     }

@@ -40,7 +40,9 @@ import { scanBlocked, useScanGuard, useWedgeScanner } from '@/lib/scan/use-wedge
 import { useDebounced } from '@/lib/use-debounced';
 import { cn } from '@/lib/utils';
 import {
+  newerLastPrice,
   type ReceiptLine,
+  useErkhetLastReceiptPrices,
   useLastReceiptPrices,
   useProductLocations,
   useProductStock,
@@ -307,7 +309,15 @@ export function ReceiptLinePanel(props: {
   const stock = useProductStock(productId, product !== null && home !== undefined);
   const onHand = stock.data?.warehouses.find((row) => row.warehouseId === home)?.onHand ?? null;
   const last = useLastReceiptPrices(product ? [product.id] : [], canCost && product !== null);
-  const lastPrice = last.data?.[0] ?? null;
+  const erkhetLast = useErkhetLastReceiptPrices(
+    product ? [product.id] : [],
+    canCost && product !== null,
+  );
+  // The newer of Bto's and Erkhet's (ADR-0353), once both have answered: it never flips.
+  const lastPrice =
+    last.isPending || erkhetLast.isPending
+      ? null
+      : newerLastPrice(last.data?.[0] ?? null, erkhetLast.data?.[0] ?? null);
   const current = useCurrentPricesOf(product ? [product.id] : [], product !== null);
   const salePrice = current.data?.[0]?.warehousePrice ?? null;
 
@@ -887,15 +897,21 @@ export function ReceiptLinePanel(props: {
       </Info>
       {canCost ? (
         <Info label={t('inventory.receipt.panel.lastPrice')} gives>
-          {lastPrice
-            ? t('inventory.receipt.panel.lastPriceValue', {
-                price: formatMnt(lastPrice.unitPrice),
-                unit: lastPrice.unitName,
-                base: formatMnt(lastPrice.basePrice),
-                date: lastPrice.date,
-                supplier: lastPrice.supplierName,
-              })
-            : none}
+          {lastPrice === null
+            ? none
+            : lastPrice.source === 'BTO'
+              ? t('inventory.receipt.panel.lastPriceValue', {
+                  price: formatMnt(lastPrice.price.unitPrice),
+                  unit: lastPrice.price.unitName,
+                  base: formatMnt(lastPrice.price.basePrice),
+                  date: lastPrice.price.date,
+                  supplier: lastPrice.price.supplierName,
+                })
+              : t('inventory.receipt.panel.lastPriceErkhet', {
+                  base: formatMnt(lastPrice.price.basePrice),
+                  date: lastPrice.price.date,
+                  supplier: lastPrice.price.partnerName ?? '',
+                })}
         </Info>
       ) : null}
       <Info label={t('inventory.receipt.panel.currentSale')}>

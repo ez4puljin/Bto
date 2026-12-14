@@ -1,4 +1,4 @@
-# Module: erkhet («Эрхэт тулгалт», ADR-0203, ADR-0222, ADR-0223, ADR-0277; «Авлага, өглөгийн гүйлгээ», ADR-0219)
+# Module: erkhet («Эрхэт тулгалт», ADR-0203, ADR-0222, ADR-0223, ADR-0277, ADR-0353; «Авлага, өглөгийн гүйлгээ», ADR-0219)
 
 Erkhet's customers and items checked against Bto's while Erkhet is still the company's books, and Bto brought to Erkhet for the differences that close safely. Web: `/finance/erkhet`. It never writes to Erkhet. It reads partners, catalog and pricing through their public services and changes customers, products and prices only through them; nobody imports it. Since ADR-0219 it also copies Erkhet's receivable and payable transactions into Bto's books (the second half of this document). It ends with Erkhet on the go-live day (ADR-0077).
 
@@ -170,3 +170,16 @@ Bto's books on the opening day (`erkhet_settings.opening_date`, default `2026-12
 # The October replay's reader (`tools/erkhet-replay`)
 
 `GET /api/v1/erkhet/inventory-lines?date&page&pages` (`erkhet.sync.manage`): Erkhet's inventory transactions («Бараа материал», `/{company}/inventory/trs/?date1&date2&page`, 100 lines a page in `var items`) of one day, up to 20 pages a request, through the saved sign-in (`ErkhetInventoryFlowService`, `ErkhetClient.inventoryPage`, `readInventoryPage`); `{ lines, nextPage }`, `nextPage` null once a page came empty. GET only, nothing stored. The tool `tools/erkhet-replay` makes the lines again in Bto through the staff API (its README); `erkhet.inventory.spec.ts` checks the reading.
+
+---
+
+# Erkhet's last receipt prices («Өмнөх орлого … · Эрхэт», ADR-0353)
+
+Erkhet's last 2026 receipt price of each product, a reference for the receipt window: its line panel shows, as «Өмнөх орлого», the newer by date of Bto's own last receipt price (`GET /receipts/last-prices`, ADR-0099 #3) and this one, Erkhet's marked «Эрхэт»; on the same day Bto's wins. It never moves stock, cost (`avg_cost`, the ledger, cost layers), payables, base prices or sale prices.
+
+- **Table** `erkhet_last_receipt_prices` (migration `0202_erkhet_last_receipt_prices`): one row per product (`product_id` the key, → `products`), `erkhet_code`, `unit_price` NUMERIC(14,4) per base unit as Erkhet's «Нэгж үнэ» (> 0, finite), `receipt_date`, `doc_number`, the partner's and location's code and name, `source` (the loaded file's name), `loaded_at`. The api's role only reads it (INSERT, UPDATE, DELETE and TRUNCATE revoked from `app`); only the loader writes it, as `migrator`. No `ai.*` view: it is cost data.
+- **The reader**: `ErkhetLastReceiptPricesService.of(productIds)` (inside the module; nobody imports it).
+- **API** `GET /api/v1/erkhet/last-receipt-prices?productIds=…` (≤ 50, `inventory.costs.manage`, the right of `GET /receipts/last-prices`): `[{ productId, erkhetCode, docNumber, date, partnerName, locationName, basePrice }]`, `basePrice` with two decimals HALF_UP; a product without a row is left out.
+- **Where the two meet**: in the web (`features/inventory/api.ts`: `useErkhetLastReceiptPrices`, `newerLastPrice`), because inventory may not import erkhet (architecture §4) and erkhet → pricing / erxes → inventory would make a cycle. The panel asks both routes and shows the hint once both have answered. `ReceiptsService.lastPrices` and everything built on it (the price alerts, ADR-0272; supplier returns, ADR-0305; purchase-order estimates, ADR-0122) read Bto's receipts only.
+- **The loader** `tools/erkhet-last-receipts` (its README): a CSV of the owner's reduced Erkhet export (150101, one row per product), checked row by row (product present, its `sku`, `ACTIVE`, price > 0, a real date, no product twice); a dry run by default, `--apply` upserts in one transaction (refused while a row is refused, unless `--skip-refused`), never deletes, and writes one audit row `cli:erkhet-last-receipt-prices`. `rules.test.mjs` proves the CSV reading and the checks.
+- **Tests**: `test/integration/erkhet-last-receipt-prices.int-spec.ts` (the rows answered and rounded; Bto's route and `ReceiptsService.lastPrices` without Erkhet's rows; the cost right; the table read-only to `app`, its price check and key).

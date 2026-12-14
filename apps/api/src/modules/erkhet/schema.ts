@@ -31,7 +31,8 @@ import {
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { money } from '../../common/db/types';
+import { cost, money } from '../../common/db/types';
+import { products } from '../catalog/schema';
 import { users } from '../identity/schema';
 
 // Tables owned by the erkhet module (ADR-0203, docs/modules/erkhet.md): Erkhet's sign-in, the
@@ -618,5 +619,39 @@ export const erkhetOpeningRuns = pgTable(
     uniqueIndex('erkhet_opening_runs_nightly_day')
       .on(t.businessDay)
       .where(sql`${t.trigger} = 'NIGHTLY'`),
+  ],
+);
+
+/**
+ * Erkhet's last 2026 receipt price of a product (ADR-0353): one row per product, Erkhet's «Нэгж
+ * үнэ» per base unit of the product's latest receipt on 150101, loaded once by
+ * `tools/erkhet-last-receipts`. A reference only: the receipt window's line panel shows it,
+ * marked «Эрхэт», when it is newer than Bto's own last receipt price. It never moves stock, cost,
+ * payables or prices. The api only reads it.
+ */
+export const erkhetLastReceiptPrices = pgTable(
+  'erkhet_last_receipt_prices',
+  {
+    productId: ref('product_id')
+      .primaryKey()
+      .references(() => products.id),
+    erkhetCode: text('erkhet_code').notNull(),
+    /** Per base unit, as Erkhet's «Нэгж үнэ» (fractions kept). */
+    unitPrice: cost('unit_price').notNull(),
+    receiptDate: date('receipt_date').notNull(),
+    docNumber: text('doc_number').notNull(),
+    partnerCode: text('partner_code'),
+    partnerName: text('partner_name'),
+    locationCode: text('location_code'),
+    locationName: text('location_name'),
+    /** The loaded file's name. */
+    source: text('source').notNull(),
+    loadedAt: at('loaded_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'erkhet_last_receipt_prices_price',
+      sql`${t.unitPrice} > 0 AND ${t.unitPrice} <> 'NaN'::numeric AND ${t.unitPrice} < 'Infinity'::numeric`,
+    ),
   ],
 );

@@ -64,12 +64,14 @@ import {
   type CartLine,
   type CartKey,
   cartKey as cartLineKey,
+  wireOf,
   canDecrease,
   heldQty,
   paidEntryOf,
   shownQty,
   typedQtyIsVoid,
 } from '../cart';
+import { type SavedSale, vaultOwner } from '../cart-vault';
 import { type ApprovalRequest, ApprovalDialog } from '../components/approval-dialog';
 import { CartTable } from '../components/cart-table';
 import { CardHistoryDialog } from '../components/card-history-dialog';
@@ -137,7 +139,7 @@ export function SaleScreen(props: {
   onSignOut: () => void;
 }) {
   const { t } = useTranslation();
-  const { client } = useKiosk();
+  const { client, vault } = useKiosk();
   const { epoch } = useCredentials();
   const queryClient = useQueryClient();
   const problemText = useProblemText();
@@ -168,6 +170,88 @@ export function SaleScreen(props: {
   // ADR-0112: the bonus card attached to the sale, until it is paid or cancelled.
   const [member, setMember] = useState<EdgeMember | null>(null);
   const addCode = useVoucherAdd();
+
+  // Owner 2026-12-14: the sale on screen is kept on this PC's disk at every change, for this
+  // cashier on this POS, and comes back when they sign in again after a power cut or a reload.
+  const owner = vaultOwner(props.session.till.code, props.session.cashier.userId);
+  const businessDate = props.session.businessDate;
+  // Nothing is written until the kept sale was read, so an empty screen never wipes it first.
+  const [restoring, setRestoring] = useState(vault !== undefined);
+  const bringBack = useRef<(saved: SavedSale, gone: () => boolean) => Promise<void>>(() =>
+    Promise.resolve(),
+  );
+  bringBack.current = async (saved, gone) => {
+    const sameCart =
+      cart.lines.length === 0 || JSON.stringify(cart.wire) === JSON.stringify(wireOf(saved.lines));
+    if (saved.pending) {
+      // A payment was open when the power went: the edge may have taken the sale already. Then it
+      // is not sold again: its receipt is shown and printed, and the cart starts empty.
+      try {
+        const done = await client.printReceipt(saved.pending.clientId);
+        if (gone()) return;
+        if (sameCart) {
+          pending.current = null;
+          setCodes([]);
+          setMember(null);
+          cart.clear();
+        }
+        setReceipt(done);
+        setDialog('receipt');
+        print(done);
+        setNotice(t('posKiosk.sale.keptPaidToast', { number: done.receipt.number }));
+        void queryClient.invalidateQueries({ queryKey: kioskKeys.session(epoch) });
+        void queryClient.invalidateQueries({ queryKey: kioskKeys.recent(epoch) });
+        return;
+      } catch {
+        // Not there: never paid, brought back below. Any other answer cannot tell; the sale comes
+        // back with the same id, so paying it again answers the edge's sale, never a second one.
+        if (gone()) return;
+      }
+    }
+    if (!sameCart) return;
+    if (cart.lines.length === 0) {
+      cart.load(saved.lines);
+      setNotice(t('posKiosk.sale.keptToast', { count: saved.lines.length }));
+    }
+    setCodes(saved.codes);
+    setMember(saved.member);
+    pending.current = saved.pending;
+  };
+  useEffect(() => {
+    if (!vault) return;
+    let gone = false;
+    vault
+      .load(owner)
+      .then(async (saved) => {
+        if (gone || !saved || saved.lines.length === 0) return;
+        // A sale of an earlier day does not come back (its shift is closed by then).
+        if (saved.day !== businessDate) return;
+        await bringBack.current(saved, () => gone);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!gone) setRestoring(false);
+      });
+    return () => {
+      gone = true;
+    };
+  }, [vault, owner, businessDate]);
+  // Every change is written at once; an emptied cart (paid, cancelled, parked) is forgotten. The
+  // open payment's id is written as the payment dialog opens, before any money moves.
+  useEffect(() => {
+    if (!vault || restoring) return;
+    const kept =
+      cart.lines.length === 0
+        ? vault.drop(owner)
+        : vault.save(owner, {
+            day: businessDate,
+            lines: [...cart.lines],
+            codes,
+            member,
+            pending: pending.current,
+          });
+    kept.catch(() => undefined);
+  }, [vault, restoring, owner, businessDate, cart.lines, codes, member, attempt]);
   const quote = useQuote(cart.wire, codes);
   const empty = cart.lines.length === 0;
   useEffect(() => {

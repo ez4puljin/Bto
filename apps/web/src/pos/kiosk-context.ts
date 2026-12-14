@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import type { CartVault } from './cart-vault';
 import type { EdgeClient, KioskCredentials, KioskCredentialsState } from './edge-client';
 import type { CardTerminalClient } from './khan-terminal';
 
@@ -11,6 +12,8 @@ export interface KioskServices {
   navigate?: (url: string) => void;
   /** ADR-0208: the bank card terminal on this till PC; absent: card types are keyed by hand. */
   terminal?: CardTerminalClient;
+  /** Owner 2026-12-14: the sale on screen kept on this PC's disk; absent: kept in the page only. */
+  vault?: CartVault;
 }
 
 export const KioskContext = createContext<KioskServices | null>(null);

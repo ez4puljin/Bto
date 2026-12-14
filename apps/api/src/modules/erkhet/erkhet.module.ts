@@ -11,12 +11,14 @@ import { PricingModule } from '../pricing';
 import { ErkhetController } from './controllers/erkhet.controller';
 import { ErkhetLedgerController } from './controllers/erkhet-ledger.controller';
 import { ErkhetOpeningController } from './controllers/erkhet-opening.controller';
+import { ErkhetPricesController } from './controllers/erkhet-prices.controller';
 import { ErkhetLedgerJob, ErkhetLedgerNightlyJob } from './jobs/erkhet-ledger.job';
 import { ErkhetNightlyJob } from './jobs/erkhet-nightly.job';
 import { ErkhetOpeningJob, ErkhetOpeningNightlyJob } from './jobs/erkhet-opening.job';
 import { ErkhetSyncJob } from './jobs/erkhet-sync.job';
 import { ErkhetApplyService } from './services/erkhet-apply.service';
 import { ErkhetDetailsService } from './services/erkhet-details.service';
+import { ErkhetLastReceiptPricesService } from './services/erkhet-last-receipt-prices.service';
 import { ErkhetLedgerFlowService } from './services/erkhet-ledger-flow.service';
 import { ErkhetInventoryFlowService } from './services/erkhet-inventory-flow.service';
 import { ErkhetLedgerService } from './services/erkhet-ledger.service';
@@ -52,8 +54,14 @@ const IMPORTS = [
     ErkhetLedgerService,
     ErkhetInventoryFlowService,
     ErkhetOpeningService,
+    ErkhetLastReceiptPricesService,
   ],
-  controllers: [ErkhetController, ErkhetLedgerController, ErkhetOpeningController],
+  controllers: [
+    ErkhetController,
+    ErkhetLedgerController,
+    ErkhetOpeningController,
+    ErkhetPricesController,
+  ],
 })
 export class ErkhetHttpModule {}
 

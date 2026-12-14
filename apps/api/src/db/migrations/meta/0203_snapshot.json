@@ -1,6 +1,6 @@
 {
-  "id": "a8b77ae1-67bc-457e-b9dc-2dae25b5ae72",
-  "prevId": "84242b74-1d58-449f-a653-15baa64635d0",
+  "id": "0feab5f5-fb82-4eb6-b81a-c8a7e263baac",
+  "prevId": "a219e5ac-43d0-468c-b158-44e55a34be98",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -9798,6 +9798,105 @@
         "ebarimt_receipts_posapi_date": {
           "name": "ebarimt_receipts_posapi_date",
           "value": "\"ebarimt_receipts\".\"posapi_date\" IS NULL OR length(\"ebarimt_receipts\".\"posapi_date\") BETWEEN 1 AND 40"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.erkhet_last_receipt_prices": {
+      "name": "erkhet_last_receipt_prices",
+      "schema": "",
+      "columns": {
+        "product_id": {
+          "name": "product_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "erkhet_code": {
+          "name": "erkhet_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_price": {
+          "name": "unit_price",
+          "type": "numeric(14, 4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt_date": {
+          "name": "receipt_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "doc_number": {
+          "name": "doc_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "partner_code": {
+          "name": "partner_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "partner_name": {
+          "name": "partner_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "location_code": {
+          "name": "location_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "location_name": {
+          "name": "location_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "loaded_at": {
+          "name": "loaded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "erkhet_last_receipt_prices_product_id_products_id_fk": {
+          "name": "erkhet_last_receipt_prices_product_id_products_id_fk",
+          "tableFrom": "erkhet_last_receipt_prices",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "erkhet_last_receipt_prices_price": {
+          "name": "erkhet_last_receipt_prices_price",
+          "value": "\"erkhet_last_receipt_prices\".\"unit_price\" > 0 AND \"erkhet_last_receipt_prices\".\"unit_price\" <> 'NaN'::numeric AND \"erkhet_last_receipt_prices\".\"unit_price\" < 'Infinity'::numeric"
         }
       },
       "isRLSEnabled": false

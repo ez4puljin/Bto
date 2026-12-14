@@ -335,6 +335,7 @@ export {
 export { chatConversations, chatMessages, chatSettings } from '../modules/chat/schema';
 export { ebarimtReceipts } from '../modules/ebarimt/schema';
 export {
+  erkhetLastReceiptPrices,
   erkhetLedgerAllocations,
   erkhetLedgerLines,
   erkhetLedgerOpeningReads,

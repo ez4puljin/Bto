@@ -88,6 +88,15 @@ export function canDecrease(qty: string): boolean {
   return new Decimal(qty).minus(1).gt(0);
 }
 
+/** The lines as the edge prices and sells them. */
+export function wireOf(lines: readonly CartLine[]): EdgeCartLine[] {
+  return lines.map((line) => ({
+    productUnitId: line.productUnitId,
+    qty: line.qty,
+    ...(line.expiryBarcode ? { expiryBarcode: line.expiryBarcode } : {}),
+  }));
+}
+
 /**
  * The basket of the sale on screen. A scan or a search adds the unit with quantity 1, or 1 more to
  * that unit's line and moves it last (the newest on top of the till's list), and selects it; a line
@@ -188,15 +197,7 @@ export function useCart(): Cart {
     setSelected(last ? cartKey(last) : null);
   }, []);
 
-  const wire = useMemo(
-    () =>
-      lines.map((line) => ({
-        productUnitId: line.productUnitId,
-        qty: line.qty,
-        ...(line.expiryBarcode ? { expiryBarcode: line.expiryBarcode } : {}),
-      })),
-    [lines],
-  );
+  const wire = useMemo(() => wireOf(lines), [lines]);
 
   return {
     lines,

@@ -9,6 +9,7 @@ import {
   KioskCredentials,
   SESSION_STORAGE_KEY,
 } from '../edge-client';
+import type { CartVault } from '../cart-vault';
 import type { CardTerminalClient } from '../khan-terminal';
 import { type FakeEdge, TILL } from './fake-edge';
 
@@ -26,6 +27,8 @@ export function renderKiosk(
     addressTill?: string | null;
     /** ADR-0208: the bank card terminal on the till PC (a fake: a real one moves real money). */
     terminal?: CardTerminalClient;
+    /** The till PC's kept sale (owner 2026-12-14); absent: nothing is kept past the page. */
+    vault?: CartVault;
   } = {},
 ) {
   // A bound device sells on its POS's page (ADR-0138): the start page never does.
@@ -45,7 +48,7 @@ export function renderKiosk(
   });
   // The receipt prints with the browser's own printing (ADR-0065); jsdom has no printer.
   const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
-  render(
+  const view = render(
     <KioskApp
       services={{
         client,
@@ -53,9 +56,10 @@ export function renderKiosk(
         addressTill,
         navigate,
         ...(options.terminal ? { terminal: options.terminal } : {}),
+        ...(options.vault ? { vault: options.vault } : {}),
       }}
       queryClient={queryClient}
     />,
   );
-  return { credentials, client, queryClient, print, navigate };
+  return { credentials, client, queryClient, print, navigate, unmount: view.unmount };
 }

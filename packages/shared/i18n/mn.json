@@ -109,7 +109,7 @@
     "posShifts": "Ээлж",
     "posSales": "Посын борлуулалт",
     "posHandins": "Кассын тайлан",
-    "posVoids": "Хасалт",
+    "posVoids": "Касс засварын түүх",
     "posOfficeReturns": "Супермаркетын буцаалт",
     "posVouchers": "Купон, ваучер",
     "posMembers": "Бонус карт",
@@ -3498,6 +3498,7 @@
         "onHand": "үлдэгдэл {{qty}}",
         "lastPrice": "Өмнөх орлого",
         "lastPriceValue": "{{price}}₮/{{unit}} ({{base}}₮/ш) · {{date}} · {{supplier}}",
+        "lastPriceErkhet": "{{base}}₮/ш · {{date}} · {{supplier}} · Эрхэт",
         "currentSale": "Зарах үнэ",
         "markup": "Нэмэгдэл",
         "scope": "Хайх бараа",
@@ -9571,7 +9572,7 @@
       "resolved": "Зөрүү шалгагдсан гэж тэмдэглэгдлээ"
     },
     "voids": {
-      "title": "Посын хасалт",
+      "title": "Касс засварын түүх",
       "description": "Төлбөрөөс өмнө посын сагснаас хассан бараа; хасалт бүрийг ахлах зөвшөөрнө.",
       "count": "{{count}} хасалт",
       "allReasons": "Бүх шалтгаан",
@@ -10612,6 +10613,8 @@
       "parked": "Сагс ({{count}})",
       "parkedToast": "Сагс түр хадгалагдлаа",
       "resumedToast": "Хадгалсан сагс дуудагдлаа",
+      "keptToast": "Тасарсан борлуулалт сэргээгдлээ: {{count}} мөр бараа",
+      "keptPaidToast": "Тасрахаас өмнө төлөгдсөн борлуулалт {{number}}: баримтыг дахин хэвлэлээ",
       "bonusFree": "({{free}}{{uom}} урамшуулал {{deal}})"
     },
     "search": {
