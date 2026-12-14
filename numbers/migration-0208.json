@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0208",
+  "who": "claude-duet",
+  "slug": "expiry-unit-loss",
+  "at": "2026-12-14T14:02:26.518Z"
+}
