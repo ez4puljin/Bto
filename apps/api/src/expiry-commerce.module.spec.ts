@@ -192,11 +192,13 @@ describe('expiry detail selling-price contexts', () => {
       item: jest.fn().mockResolvedValue({ productId: 7 }),
       catalog,
       contexts: () => contexts,
+      catalogUnitPrice: jest.fn().mockResolvedValue(null),
     } as unknown as ExpiryCommerceService;
     const result = await ExpiryCommerceService.prototype.prices.call(service, 9);
     expect(result).toEqual({
       productUnitId: 70,
       qty: '1',
+      catalogUnitPrice: null,
       data: [
         {
           warehouseId: 30,

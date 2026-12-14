@@ -33,8 +33,8 @@ export function RecordSheet(props: {
         closeLabel={t('common.close')}
         className={
           props.size === 'panel'
-            ? 'flex w-full flex-col gap-0 p-0 sm:max-w-[min(80rem,94vw)]'
-            : 'flex w-full flex-col gap-0 p-0 sm:max-w-[min(64rem,94vw)]'
+            ? 'flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(80rem,94vw)]'
+            : 'flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(64rem,94vw)]'
         }
       >
         <div className="flex h-full min-h-0 flex-col">
@@ -52,7 +52,12 @@ export function RecordSheet(props: {
               ) : null}
             </div>
           </SheetHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]">
+          {/* One scroll: only this body scrolls, never the sheet around it (`overflow-hidden`
+              above). `relative` keeps an absolutely placed descendant, like the hidden input Radix
+              puts beside a checkbox in a form, inside this body; without it the input is placed
+              against the sheet, lengthens the sheet's own scroll and a focus scrolls the header
+              away, leaving blank space under the body. */}
+          <div className="relative min-h-0 flex-1 overflow-y-auto p-5 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]">
             {props.children}
           </div>
         </div>

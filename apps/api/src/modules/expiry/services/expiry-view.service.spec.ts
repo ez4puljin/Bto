@@ -88,6 +88,18 @@ describe('expiry observed quantities and current remaining quantity', () => {
     expect((await f.service.view(row(1))).qtyRemaining.toFixed()).toBe('35');
   });
 
+  it('asks for a sold-out check once sales reach the entered quantity, and not after a return or on an archived record (ADR-0358 #2)', async () => {
+    const f = fixture();
+    expect((await f.service.view(row(1))).soldOutCheck).toBe(false);
+    f.setTotals([{ itemId: 1, qty: '36' }]);
+    const soldOut = await f.service.view(row(1));
+    expect(soldOut.soldOutCheck).toBe(true);
+    expect(soldOut.qtyRemaining.toFixed()).toBe('0');
+    expect((await f.service.view({ ...row(1), status: 'ARCHIVED' })).soldOutCheck).toBe(false);
+    f.setTotals([{ itemId: 1, qty: '35' }]);
+    expect((await f.service.view(row(1))).soldOutCheck).toBe(false);
+  });
+
   it('sums all markdown balances per record in one batch, including stopped/replaced labels', async () => {
     const f = fixture();
     f.setTotals([

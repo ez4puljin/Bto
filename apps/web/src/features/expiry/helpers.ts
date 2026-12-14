@@ -115,6 +115,8 @@ export function viewCount(summary: ExpirySummary, view: ExpiryView): number {
       return summary.urgent;
     case 'SOON':
       return summary.soon;
+    case 'SOLD_OUT_CHECK':
+      return summary.soldOutCheck;
     case 'ARCHIVED':
       return summary.archived;
     default:
@@ -264,3 +266,7 @@ export function draftProblems(
   if (!isQty(draft.qtyWarehouse)) problems.qtyWarehouse = 'validation.expiryQty';
   return problems;
 }
+
+/** A NUMERIC string as a Decimal, or null when there is none. */
+export const decimalOrNull = (value: string | null | undefined): Decimal | null =>
+  value == null || value === '' ? null : new Decimal(value);

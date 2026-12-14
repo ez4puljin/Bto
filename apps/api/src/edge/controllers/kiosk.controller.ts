@@ -25,6 +25,7 @@ import type {
   EdgeApprovalAskView,
   EdgeApprovalCode,
   EdgeLoginResponse,
+  EdgePinChangeResponse,
   EdgeCartLine,
   EdgeCustomer,
   EdgeMember,
@@ -70,6 +71,7 @@ import {
   OpenDto,
   PairDto,
   ParkDto,
+  PinChangeDto,
   QpayInvoiceDto,
   QuoteDto,
   ReturnDto,
@@ -330,6 +332,26 @@ export class KioskController {
         ),
       },
     };
+  }
+
+  /**
+   * ADR-0360: «ПИН солих» on the till's menu: the signed-in cashier's own new PIN, changed at the
+   * centre; the snapshot is pulled at once so the new PIN signs in at this edge (`live`).
+   */
+  @Post('auth/pin-change')
+  @HttpCode(200)
+  async changePin(
+    @Kiosk() kiosk: KioskContext,
+    @Body() body: PinChangeDto,
+  ): Promise<EdgePinChangeResponse> {
+    const changed = await this.auth.changePin(
+      kiosk.device,
+      cashierOf(kiosk),
+      body.oldPin,
+      body.newPin,
+    );
+    const pulled = await this.sync.pullOnce().catch(() => 'failed' as const);
+    return { pinSetAt: changed.pinSetAt, live: pulled !== 'failed' };
   }
 
   /** ADR-0294: the senior cashier's one-minute void code, on the till's own menu. */

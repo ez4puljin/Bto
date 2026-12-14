@@ -21,6 +21,7 @@ export type {
 export { PosAcceptService } from './services/pos-accept.service';
 export { type Cashier, PosCashiersService } from './services/pos-cashiers.service';
 export { PosDevService } from './services/pos-dev.service';
+export { PosHallOrdersService } from './services/pos-hall-orders.service';
 export {
   type LoyaltyTier,
   type MemberEntryView,

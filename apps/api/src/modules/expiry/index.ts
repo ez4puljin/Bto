@@ -3,6 +3,9 @@
 export { ExpiryHttpModule, ExpiryModule } from './expiry.module';
 export { ExpiryCommerceService } from './services/expiry-commerce.service';
 export {
+  EXPIRY_HALL_MOVES,
+  type ExpiryHallMoves,
+  type ExpiryHallOrderState,
   EXPIRY_PAYROLL_SOURCE,
   type ExpiryPayrollSource,
   type ExpiryPayrollSourceInput,

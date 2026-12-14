@@ -7,6 +7,7 @@ import { Decimal } from '@tugeel/shared/money';
 import type {
   ApprovalCodeConsumedWire,
   ApprovalCodeIssuedWire,
+  CashierPinChangedWire,
   CreditCheckResponseWire,
   CustomerFeedResponseWire,
   LoyaltyFeedResponseWire,
@@ -16,6 +17,7 @@ import type {
 import {
   ApprovalCodeConsumeDto,
   ApprovalCodeIssueDto,
+  CashierPinChangeDto,
   CreditCheckDto,
   HeartbeatDto,
   HeartbeatResponseDto,
@@ -31,6 +33,7 @@ import {
 import { CurrentEdge, EdgeTokenGuard } from '../guards/edge-token.guard';
 import { PosAcceptService } from '../services/pos-accept.service';
 import { PosApprovalCodesService } from '../services/pos-approval-codes.service';
+import { PosCashiersService } from '../services/pos-cashiers.service';
 import { PosCustomersService } from '../services/pos-customers.service';
 import { PosLoyaltyService } from '../services/pos-loyalty.service';
 import { PosVouchersService } from '../services/pos-vouchers.service';
@@ -62,7 +65,24 @@ export class PosSyncController {
     private readonly loyalty: PosLoyaltyService,
     private readonly relay: EbarimtRelayService,
     private readonly approvalCodes: PosApprovalCodesService,
+    private readonly cashiers: PosCashiersService,
   ) {}
+
+  /**
+   * ADR-0360: a cashier's own new PIN, typed at a till of this edge with the old one; the centre
+   * checks the old PIN again and keeps the new hash, which reaches the edges in the next snapshot.
+   * `POS_PIN_INVALID` / `POS_CASHIER_LOCKED` / `POS_PIN_WEAK` / `POS_CASHIER_INACTIVE` otherwise.
+   */
+  @Post('cashier-pin')
+  @HttpCode(200)
+  @ApiOkResponse({ schema: { type: 'object', additionalProperties: true } })
+  async changeCashierPin(
+    @CurrentEdge() node: EdgeNode,
+    @Body() body: CashierPinChangeDto,
+  ): Promise<CashierPinChangedWire> {
+    const changed = await this.cashiers.changeOwnPin(node, body);
+    return { pinSetAt: changed.pinSetAt.toISOString() };
+  }
 
   /**
    * ADR-0270: a code typed at a till for a void, taken once; answers whose it was, or

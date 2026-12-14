@@ -22,10 +22,10 @@ import { ProductQueryService } from '../../catalog';
 import { type AuthContext, OrgService } from '../../identity';
 import { ProductLocationsService } from '../../inventory';
 import { ProductSuppliersService, SuppliersService } from '../../partners';
-import { expiryItemChanges, expiryItems } from '../schema';
+import { expiryItemChanges, expiryItems, expiryMarkdownBalances, expiryMarkdowns } from '../schema';
 import { ExpiryViewService } from './expiry-view.service';
 
-const { expiryDate, id: itemId, productId, status } = expiryItems;
+const { expiryDate, id: itemId, productId, qtyFloor, qtyWarehouse, status } = expiryItems;
 
 export interface ExpiryListQuery {
   view?: ExpiryView;
@@ -45,6 +45,20 @@ const open = (): SQL => ne(status, 'ARCHIVED');
 const openBetween = (from: string, to: string): SQL =>
   and(open(), gte(expiryDate, from), lte(expiryDate, to)) ?? sql`false`;
 
+/** A record's markdown sales, net of accepted returns, across every approval (stopped ones too). */
+const soldOf = (): SQL =>
+  sql`(SELECT coalesce(sum(${expiryMarkdownBalances.qtySold}), 0) FROM ${expiryMarkdownBalances}
+    JOIN ${expiryMarkdowns} ON ${expiryMarkdowns.id} = ${expiryMarkdownBalances.markdownId}
+    WHERE ${expiryMarkdowns.itemId} = ${itemId})`;
+
+/**
+ * The sold-out reminder (ADR-0358 #2): an open record whose markdown sales reached the entered
+ * quantity. Computed, so a return or a raised quantity clears it, and archiving answers it.
+ */
+const soldOutCheck = (): SQL =>
+  and(open(), sql`${soldOf()} > 0`, sql`${soldOf()} >= ${qtyFloor} + ${qtyWarehouse}`) ??
+  sql`false`;
+
 /** What a view keeps. URGENT and SOON are the summary's cards, so both start today. */
 function inViewOf(view: ExpiryView, today: string): SQL {
   switch (view) {
@@ -56,6 +70,8 @@ function inViewOf(view: ExpiryView, today: string): SQL {
       return openBetween(today, addDays(today, EXPIRY_URGENT_DAYS));
     case 'SOON':
       return openBetween(today, addDays(today, EXPIRY_SOON_DAYS));
+    case 'SOLD_OUT_CHECK':
+      return soldOutCheck();
     default:
       return eq(status, view);
   }
@@ -156,6 +172,7 @@ export class ExpiryQueryService {
         expired: counted(inViewOf('EXPIRED', today)),
         urgent: counted(inViewOf('URGENT', today)),
         soon: counted(inViewOf('SOON', today)),
+        soldOutCheck: counted(soldOutCheck()),
         archived: counted(eq(status, 'ARCHIVED')),
         review: counted(eq(status, 'REVIEW')),
         cityReturn: counted(eq(status, 'CITY_RETURN')),
@@ -171,6 +188,7 @@ export class ExpiryQueryService {
       expired: row.expired,
       urgent: row.urgent,
       soon: row.soon,
+      soldOutCheck: row.soldOutCheck,
       archived: row.archived,
       byStatus: {
         REVIEW: row.review,
@@ -199,9 +217,14 @@ export class ExpiryQueryService {
     };
   }
 
-  /** The two home tiles (ADR-0172 #10): the work of whoever decides what happens to the goods. */
-  async attention(ctx: AuthContext): Promise<{ expired: number; dueSoon: number }> {
-    if (!ctx.permissions.has('expiry.items.manage')) return { expired: 0, dueSoon: 0 };
+  /**
+   * The home tiles (ADR-0172 #10, ADR-0358 #2): the work of whoever decides what happens to the
+   * goods.
+   */
+  async attention(
+    ctx: AuthContext,
+  ): Promise<{ expired: number; dueSoon: number; soldOut: number }> {
+    if (!ctx.permissions.has('expiry.items.manage')) return { expired: 0, dueSoon: 0, soldOut: 0 };
     const today = businessDate();
     const count = async (where: SQL) =>
       (
@@ -214,6 +237,7 @@ export class ExpiryQueryService {
     return {
       expired: await count(inViewOf('EXPIRED', today)),
       dueSoon: await count(inViewOf('URGENT', today)),
+      soldOut: await count(soldOutCheck()),
     };
   }
 

@@ -1147,7 +1147,7 @@ describe('expiry register', () => {
       const gone = await record(product.id, addDays(today, -2));
       await setStatus(gone.id, 'ARCHIVED').expect(200);
 
-      expect(await attention(staff)).toEqual({ expired: 0, dueSoon: 0, cap: 100 });
+      expect(await attention(staff)).toEqual({ expired: 0, dueSoon: 0, soldOut: 0, cap: 100 });
       const after = await attention(manager);
       expect(after.expired - before.expired).toBe(1);
       expect(after.dueSoon - before.dueSoon).toBe(2);

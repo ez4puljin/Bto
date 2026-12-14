@@ -61,10 +61,11 @@ describe('«Анхаарах» tiles (ADR-0047 #7)', () => {
     expect(region.getAllByRole('link')).toHaveLength(4);
   });
 
-  it('shows the expiry register’s two counts to whoever manages it (ADR-0172 #10)', async () => {
+  it('shows the expiry register’s counts to whoever manages it (ADR-0172 #10, ADR-0358 #2)', async () => {
     const manager: Me = { ...ADMIN_ME, id: 9, permissions: ['expiry.items.manage'], roles: [] };
     const fetchMock = signedIn(manager, {
-      'GET /api/v1/expiry/attention': () => json({ expired: 3, dueSoon: 100, cap: 100 }),
+      'GET /api/v1/expiry/attention': () =>
+        json({ expired: 3, dueSoon: 100, soldOut: 2, cap: 100 }),
     });
     renderApp('/', fetchMock);
     expect(await tile(mn.home.attention.expiryExpired, '3')).toHaveAttribute(
@@ -74,6 +75,10 @@ describe('«Анхаарах» tiles (ADR-0047 #7)', () => {
     expect(await tile(mn.home.attention.expiryDueSoon, '99+')).toHaveAttribute(
       'href',
       '/inventory/expiry?view=URGENT',
+    );
+    expect(await tile(mn.home.attention.expirySoldOut, '2')).toHaveAttribute(
+      'href',
+      '/inventory/expiry?view=SOLD_OUT_CHECK',
     );
     expect(calls(fetchMock, 'GET', '/api/v1/inventory/attention')).toHaveLength(0);
     cleanup();

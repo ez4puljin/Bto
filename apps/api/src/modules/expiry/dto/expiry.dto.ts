@@ -123,6 +123,11 @@ export class ExpiryItemDto {
     description: 'Observed total minus linked expiry sales net of accepted returns; read-only',
   })
   qtyRemaining?: string;
+  @ApiPropertyOptional({
+    description:
+      'Open, sold something, and markdown sales reached the entered quantity: ask someone to check the goods are gone',
+  })
+  soldOutCheck?: boolean;
   @ApiProperty({ enum: EXPIRY_STATUSES, enumName: 'ExpiryStatus' }) status: ExpiryStatus;
   @ApiProperty({ type: ExpiryLiabilityDto }) liability: ExpiryLiabilityDto;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
@@ -154,6 +159,8 @@ export class ExpirySummaryDto {
   @ApiProperty({ description: 'Open records past their date' }) expired: number;
   @ApiProperty({ description: 'Open records dated today … today + urgentDays' }) urgent: number;
   @ApiProperty({ description: 'Open records dated today … today + soonDays' }) soon: number;
+  @ApiProperty({ description: 'Open records whose markdown sales reached the entered quantity' })
+  soldOutCheck: number;
   @ApiProperty() archived: number;
   @ApiProperty({ type: ExpiryStatusCountsDto }) byStatus: ExpiryStatusCountsDto;
 }
@@ -164,10 +171,12 @@ export class ExpiryFiltersDto {
   @ApiProperty({ type: [String] }) creators: string[];
 }
 
-/** The two home tiles (ADR-0172 #10): zeros without `expiry.items.manage`; counts stop at `cap`. */
+/** The home tiles (ADR-0172 #10, ADR-0358 #2): zeros without `expiry.items.manage`; counts stop at `cap`. */
 export class ExpiryAttentionDto {
   @ApiProperty({ description: 'Open records past their date' }) expired: number;
   @ApiProperty({ description: 'Open records dated today … today + 7' }) dueSoon: number;
+  @ApiProperty({ description: 'Open records whose markdown sales reached the entered quantity' })
+  soldOut: number;
   @ApiProperty({ example: 100, description: 'Counts stop here; show «99+» at the cap' })
   cap: number;
 }

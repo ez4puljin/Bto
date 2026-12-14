@@ -32,6 +32,8 @@ export interface ExpiryItemView {
   qtyWarehouse: Decimal;
   qtyTotal: Decimal;
   qtyRemaining: Decimal;
+  /** Open, sold something, and nothing left of the entered quantity: check it is gone (ADR-0358 #2). */
+  soldOutCheck: boolean;
   status: ExpiryItemRow['status'];
   liability: {
     type: ExpiryItemRow['liabilityType'];
@@ -131,6 +133,8 @@ export class ExpiryViewService {
       const supplierId = mainSupplier.get(row.productId);
       const warehouseId = home.get(row.productId);
       const daysLeft = daysBetween(today, row.expiryDate);
+      const qtyTotal = row.qtyFloor.plus(row.qtyWarehouse);
+      const qtySold = new Decimal(sold.get(row.id) ?? 0);
       return {
         id: row.id,
         product: {
@@ -153,11 +157,9 @@ export class ExpiryViewService {
         urgency: expiryUrgency(daysLeft),
         qtyFloor: row.qtyFloor,
         qtyWarehouse: row.qtyWarehouse,
-        qtyTotal: row.qtyFloor.plus(row.qtyWarehouse),
-        qtyRemaining: Decimal.max(
-          0,
-          row.qtyFloor.plus(row.qtyWarehouse).minus(sold.get(row.id) ?? 0),
-        ),
+        qtyTotal,
+        qtyRemaining: Decimal.max(0, qtyTotal.minus(qtySold)),
+        soldOutCheck: row.status !== 'ARCHIVED' && qtySold.gt(0) && qtySold.gte(qtyTotal),
         status: row.status,
         liability: {
           type: row.liabilityType,

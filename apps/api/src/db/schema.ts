@@ -367,6 +367,7 @@ export {
   expiryItemUsers,
   expiryItems,
   expiryItemSources,
+  expiryItemMoves,
   expiryMarkdowns,
   expiryPosPriceEvidence,
   expiryMarkdownStops,

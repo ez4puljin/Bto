@@ -1266,6 +1266,33 @@ export interface ApprovalCodeIssueWire {
 
 export type ApprovalCodeIssuedWire = EdgeApprovalCode;
 
+/** ADR-0360: the signed-in cashier's own new PIN, the old one typed again first. */
+export interface EdgePinChangeRequest {
+  oldPin: string;
+  newPin: string;
+}
+
+/**
+ * ADR-0360: the PIN is changed at the centre. `live` is false when the edge could not fetch the
+ * new snapshot at once: the new PIN then signs in here after its next pull (the old one until then).
+ */
+export interface EdgePinChangeResponse {
+  pinSetAt: string;
+  live: boolean;
+}
+
+/** ADR-0360: what the edge asks the centre, after it checked the old PIN itself. */
+export interface CashierPinChangeWire {
+  userId: number;
+  oldPin: string;
+  newPin: string;
+  tillCode: string;
+}
+
+export interface CashierPinChangedWire {
+  pinSetAt: string;
+}
+
 export interface EdgeSupervisor {
   userId: number;
   fullName: string;

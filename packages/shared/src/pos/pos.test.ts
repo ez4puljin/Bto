@@ -5,6 +5,7 @@ import {
   expectedCash,
   handoverAmount,
   isPin,
+  pinWeakness,
   isTillCode,
   lineMoney,
   lineSubtotalMatches,
@@ -44,6 +45,19 @@ describe('POS numbers (ADR-0063 #3)', () => {
     expect(isPin('123456')).toBe(true);
     expect(isPin('12345')).toBe(false);
     expect(isPin('12345a')).toBe(false);
+  });
+
+  it('refuses a weak own PIN at the till (ADR-0360)', () => {
+    expect(pinWeakness('12345')).toBe('FORMAT');
+    expect(pinWeakness('482915', '482915')).toBe('SAME_AS_OLD');
+    expect(pinWeakness('111111')).toBe('REPEATED');
+    expect(pinWeakness('000000')).toBe('REPEATED');
+    expect(pinWeakness('123456')).toBe('SEQUENCE');
+    expect(pinWeakness('654321')).toBe('SEQUENCE');
+    expect(pinWeakness('890123')).toBe('SEQUENCE');
+    expect(pinWeakness('210987')).toBe('SEQUENCE');
+    expect(pinWeakness('482915', '111222')).toBeNull();
+    expect(pinWeakness('112233')).toBeNull();
   });
 });
 

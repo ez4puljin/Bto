@@ -173,8 +173,9 @@ describe('expiry buy/get finalized sales', () => {
       'select revenue_amount::text revenue, cost_amount::text cost, loss_amount::text loss from expiry_sale_allocations where markdown_id=$1',
       [offer.id],
     );
-    // ADR-0356: 3 units at the system price at sale (1,300) less the 2,600 charged: one free unit.
-    expect(allocation.rows[0]).toEqual({ revenue: '2600.00', cost: '3900.00', loss: '1300.00' });
+    // ADR-0358 #4: the catalogue unit price frozen at approval (1,000) is the loss basis. The two
+    // paid units sold at the till's 1,300 lose nothing; the one free unit loses its 1,000.
+    expect(allocation.rows[0]).toEqual({ revenue: '2600.00', cost: '3000.00', loss: '1000.00' });
     const [facts] = (
       await sql.query<{ snapshot_version: string; shift_client_id: string }>(
         "select s.snapshot_version,h.client_id::text shift_client_id from pos_sales s join pos_shifts h on h.id=s.shift_id where s.till_id=$1 and s.kind='SALE' order by s.id limit 1",

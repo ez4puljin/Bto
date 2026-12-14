@@ -5,6 +5,8 @@ import type {
   ApprovalCodeIssuedWire,
   ApprovalCodeIssueWire,
   ApprovalCodeConsumeWire,
+  CashierPinChangedWire,
+  CashierPinChangeWire,
   CreditCheckRequestWire,
   CreditCheckResponseWire,
   CustomerFeedResponseWire,
@@ -107,6 +109,14 @@ export class CentralClient {
     timeoutMs: number,
   ): Promise<ApprovalCodeIssuedWire> {
     return this.call<ApprovalCodeIssuedWire>('POST', '/approval-codes/issue', request, timeoutMs);
+  }
+
+  /** ADR-0360: a cashier's own new PIN, kept by the centre after it checks the old one. */
+  changeCashierPin(
+    request: CashierPinChangeWire,
+    timeoutMs: number,
+  ): Promise<CashierPinChangedWire> {
+    return this.call<CashierPinChangedWire>('POST', '/cashier-pin', request, timeoutMs);
   }
 
   /** ADR-0185: one wholesale receipt operation for the store PosAPI, or none. */
@@ -230,13 +240,14 @@ export class CentralClient {
       const reason = error instanceof Error ? error.message : String(error);
       throw new CentralError(`centre unreachable: ${reason}`, null, null);
     }
-    if (response.status === 401) this.link.markRejected();
-    else if (response.ok) this.link.markAccepted();
+    if (response.ok) this.link.markAccepted();
     if (!response.ok) {
       const problem = (await response.json().catch(() => null)) as {
         code?: string;
         params?: Record<string, unknown> | null;
       } | null;
+      // ADR-0360: a cashier's wrong PIN is a 401 too; only a refused edge token breaks the link.
+      if (response.status === 401 && problem?.code !== 'POS_PIN_INVALID') this.link.markRejected();
       throw new CentralError(
         `centre answered ${response.status}${problem?.code ? ` ${problem.code}` : ''}`,
         response.status,

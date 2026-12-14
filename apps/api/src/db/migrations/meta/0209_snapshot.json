@@ -1,6 +1,6 @@
 {
-  "id": "245b746c-c609-4e2d-9c46-c303a41290c5",
-  "prevId": "d2c8dc94-da16-4e8a-9c3a-d805ba1e59c9",
+  "id": "304f885f-d975-40a6-a7d6-63adf88bf82c",
+  "prevId": "48466904-714a-4c68-a1c7-9082d93573b9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -12970,6 +12970,167 @@
       },
       "isRLSEnabled": false
     },
+    "public.expiry_item_moves": {
+      "name": "expiry_item_moves",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "expiry_item_moves_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hall_warehouse_id": {
+          "name": "hall_warehouse_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "qty_base": {
+          "name": "qty_base",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "order_number": {
+          "name": "order_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by_name": {
+          "name": "created_by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "expiry_item_moves_item_idx": {
+          "name": "expiry_item_moves_item_idx",
+          "columns": [
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "expiry_item_moves_order_key": {
+          "name": "expiry_item_moves_order_key",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "expiry_item_moves_item_id_expiry_items_id_fk": {
+          "name": "expiry_item_moves_item_id_expiry_items_id_fk",
+          "tableFrom": "expiry_item_moves",
+          "tableTo": "expiry_items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "expiry_item_moves_hall_warehouse_id_warehouses_id_fk": {
+          "name": "expiry_item_moves_hall_warehouse_id_warehouses_id_fk",
+          "tableFrom": "expiry_item_moves",
+          "tableTo": "warehouses",
+          "columnsFrom": [
+            "hall_warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "expiry_item_moves_created_by_users_id_fk": {
+          "name": "expiry_item_moves_created_by_users_id_fk",
+          "tableFrom": "expiry_item_moves",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "expiry_item_moves_qty": {
+          "name": "expiry_item_moves_qty",
+          "value": "\"expiry_item_moves\".\"qty_base\" > 0 AND \"expiry_item_moves\".\"qty_base\" <> 'NaN'::numeric"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.expiry_item_roles": {
       "name": "expiry_item_roles",
       "schema": "",
@@ -13740,6 +13901,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "loss_unit_price": {
+          "name": "loss_unit_price",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "discount_percent": {
+          "name": "discount_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "payroll_month": {
           "name": "payroll_month",
           "type": "text",
@@ -13898,7 +14071,15 @@
         },
         "expiry_markdowns_loss_basis": {
           "name": "expiry_markdowns_loss_basis",
-          "value": "\"expiry_markdowns\".\"loss_basis\" IS NULL OR (\"expiry_markdowns\".\"loss_basis\" = 'PRICE' AND \"expiry_markdowns\".\"receipt_line_id\" IS NULL)"
+          "value": "\"expiry_markdowns\".\"loss_basis\" IS NULL OR (\"expiry_markdowns\".\"loss_basis\" IN ('PRICE','UNIT_PRICE') AND \"expiry_markdowns\".\"receipt_line_id\" IS NULL)"
+        },
+        "expiry_markdowns_loss_unit_price": {
+          "name": "expiry_markdowns_loss_unit_price",
+          "value": "(\"expiry_markdowns\".\"loss_unit_price\" IS NOT NULL) = (\"expiry_markdowns\".\"loss_basis\" IS NOT DISTINCT FROM 'UNIT_PRICE') AND (\"expiry_markdowns\".\"loss_unit_price\" IS NULL OR (\"expiry_markdowns\".\"loss_unit_price\" > 0 AND \"expiry_markdowns\".\"loss_unit_price\" <> 'NaN'::numeric))"
+        },
+        "expiry_markdowns_discount_percent": {
+          "name": "expiry_markdowns_discount_percent",
+          "value": "\"expiry_markdowns\".\"discount_percent\" IS NULL OR (\"expiry_markdowns\".\"discount_percent\" BETWEEN 1 AND 99 AND \"expiry_markdowns\".\"price_mode\" = 'FIXED')"
         },
         "expiry_markdowns_price_mode": {
           "name": "expiry_markdowns_price_mode",

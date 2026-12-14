@@ -45356,6 +45356,54 @@
         ]
       }
     },
+    "/api/v1/pos/sync/cashier-pin": {
+      "post": {
+        "operationId": "PosSync_changeCashierPin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashierPinChangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "ADR-0360: a cashier's own new PIN, typed at a till of this edge with the old one; the centre\nchecks the old PIN again and keeps the new hash, which reaches the edges in the next snapshot.\n`POS_PIN_INVALID` / `POS_CASHIER_LOCKED` / `POS_PIN_WEAK` / `POS_CASHIER_INACTIVE` otherwise.",
+        "tags": [
+          "pos-sync"
+        ]
+      }
+    },
     "/api/v1/pos/sync/approval-codes/consume": {
       "post": {
         "operationId": "PosSync_consumeApprovalCode",
@@ -58568,6 +58616,201 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "expiry"
+        ]
+      }
+    },
+    "/api/v1/expiry/items/{id}/places": {
+      "get": {
+        "operationId": "ExpiryCommerce_places",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiryPlacesDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0358 #3: where the record's goods are, and its warehouse-to-hall moves.",
+        "tags": [
+          "expiry"
+        ]
+      }
+    },
+    "/api/v1/expiry/items/{id}/moves": {
+      "post": {
+        "operationId": "ExpiryCommerce_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpiryMoveRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiryPlacesDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Заал руу шилжүүлэх»: an order on the hall's transfer pipeline.",
+        "tags": [
+          "expiry"
+        ]
+      }
+    },
+    "/api/v1/expiry/markdowns": {
+      "get": {
+        "operationId": "ExpiryCommerce_markdownList",
+        "parameters": [
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "nextCursor of the previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ExpiryMarkdownState"
+            }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ExpiryChannel"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Product name, code or barcode",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiryMarkdownPageDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Хугацаанаас үүссэн» (ADR-0358 #1): read by everyone; loss and people only with their rights.",
         "tags": [
           "expiry"
         ]
@@ -114284,6 +114527,33 @@
           "moneyAccountId"
         ]
       },
+      "CashierPinChangeDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "oldPin": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          },
+          "newPin": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          },
+          "tillCode": {
+            "type": "string",
+            "maxLength": 16
+          }
+        },
+        "required": [
+          "userId",
+          "oldPin",
+          "newPin",
+          "tillCode"
+        ]
+      },
       "ApprovalCodeConsumeDto": {
         "type": "object",
         "properties": {
@@ -130594,6 +130864,10 @@
             "type": "number",
             "description": "Open records dated today … today + soonDays"
           },
+          "soldOutCheck": {
+            "type": "number",
+            "description": "Open records whose markdown sales reached the entered quantity"
+          },
           "archived": {
             "type": "number"
           },
@@ -130609,6 +130883,7 @@
           "expired",
           "urgent",
           "soon",
+          "soldOutCheck",
           "archived",
           "byStatus"
         ]
@@ -130620,6 +130895,7 @@
           "EXPIRED",
           "URGENT",
           "SOON",
+          "SOLD_OUT_CHECK",
           "REVIEW",
           "CITY_RETURN",
           "INTERNAL_SALE",
@@ -130680,6 +130956,10 @@
             "type": "number",
             "description": "Open records dated today … today + 7"
           },
+          "soldOut": {
+            "type": "number",
+            "description": "Open records whose markdown sales reached the entered quantity"
+          },
           "cap": {
             "type": "number",
             "example": 100,
@@ -130689,6 +130969,7 @@
         "required": [
           "expired",
           "dueSoon",
+          "soldOut",
           "cap"
         ]
       },
@@ -130900,6 +131181,10 @@
             "type": "string",
             "example": "10",
             "description": "Observed total minus linked expiry sales net of accepted returns; read-only"
+          },
+          "soldOutCheck": {
+            "type": "boolean",
+            "description": "Open, sold something, and markdown sales reached the entered quantity: ask someone to check the goods are gone"
           },
           "status": {
             "allOf": [
@@ -131343,6 +131628,388 @@
           "userIds"
         ]
       },
+      "ExpiryHallDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "name"
+        ]
+      },
+      "ExpiryMoveTransferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ]
+      },
+      "ExpiryMoveDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "hallWarehouseId": {
+            "type": "number"
+          },
+          "hallName": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "description": "Asked for, base units"
+          },
+          "state": {
+            "enum": [
+              "WAITING",
+              "MOVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "movedQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the transfer moved (corrections included); null until moved"
+          },
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryMoveTransferDto"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hallWarehouseId",
+          "hallName",
+          "qty",
+          "state",
+          "movedQty",
+          "orderId",
+          "orderNumber",
+          "transfers",
+          "createdAt",
+          "createdByName"
+        ]
+      },
+      "ExpiryPlacesDto": {
+        "type": "object",
+        "properties": {
+          "warehouseLeft": {
+            "type": "string"
+          },
+          "hallLeft": {
+            "type": "string"
+          },
+          "moved": {
+            "type": "string"
+          },
+          "waiting": {
+            "type": "string"
+          },
+          "soldRetail": {
+            "type": "string"
+          },
+          "soldWholesale": {
+            "type": "string"
+          },
+          "movable": {
+            "type": "string"
+          },
+          "hallEmpty": {
+            "type": "boolean",
+            "description": "The hall has none left, the warehouse has, nothing on its way"
+          },
+          "halls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryHallDto"
+            }
+          },
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryMoveDto"
+            }
+          }
+        },
+        "required": [
+          "warehouseLeft",
+          "hallLeft",
+          "moved",
+          "waiting",
+          "soldRetail",
+          "soldWholesale",
+          "movable",
+          "hallEmpty",
+          "halls",
+          "moves"
+        ]
+      },
+      "ExpiryMoveRequestDto": {
+        "type": "object",
+        "properties": {
+          "qty": {
+            "type": "string",
+            "description": "Base units, at most what the warehouse still has of the record"
+          },
+          "hallWarehouseId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "The hall; may be left out when there is only one"
+          }
+        },
+        "required": [
+          "qty"
+        ]
+      },
+      "ExpiryMarkdownState": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "SOLD_OUT",
+          "STOPPED"
+        ]
+      },
+      "ExpiryChannel": {
+        "type": "string",
+        "enum": [
+          "RETAIL",
+          "WHOLESALE"
+        ]
+      },
+      "ExpiryMarkdownProductDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "name"
+        ]
+      },
+      "ExpiryLiablePersonDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "fullName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fullName"
+        ]
+      },
+      "ExpiryMarkdownListRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "itemId": {
+            "type": "number"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "barcode": {
+            "type": "string"
+          },
+          "expiryDate": {
+            "type": "string"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ExpiryMarkdownProductDto"
+          },
+          "warehouseId": {
+            "type": "number"
+          },
+          "warehouseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "channel": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpiryChannel"
+              }
+            ]
+          },
+          "contextId": {
+            "type": "number"
+          },
+          "contextName": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceMode": {
+            "enum": [
+              "FIXED",
+              "ORDINARY"
+            ],
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          },
+          "buyQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "freeQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "qtyBudget": {
+            "type": "string"
+          },
+          "qtySold": {
+            "type": "string"
+          },
+          "qtyAvailable": {
+            "type": "string"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpiryMarkdownState"
+              }
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stoppedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "lossAmount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sale losses less returns; null without inventory.costs.manage"
+          },
+          "lossBasis": {
+            "nullable": true,
+            "enum": [
+              "PRICE",
+              "UNIT_PRICE"
+            ],
+            "type": "string"
+          },
+          "lossUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Frozen catalogue unit price; null without inventory.costs.manage"
+          },
+          "discountPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "chargeEmployees": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Null on legacy approvals or without expiry.liability.manage"
+          },
+          "liableUsers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryLiablePersonDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "revision",
+          "barcode",
+          "expiryDate",
+          "product",
+          "warehouseId",
+          "warehouseName",
+          "channel",
+          "contextId",
+          "contextName",
+          "priceMode",
+          "unitPrice",
+          "buyQty",
+          "freeQty",
+          "qtyBudget",
+          "qtySold",
+          "qtyAvailable",
+          "state",
+          "startsAt",
+          "stoppedAt",
+          "lossAmount",
+          "lossBasis",
+          "lossUnitPrice",
+          "discountPercent",
+          "chargeEmployees",
+          "liableUsers"
+        ]
+      },
+      "ExpiryMarkdownPageDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryMarkdownListRowDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
       "ExpiryExceptionViewDto": {
         "type": "object",
         "properties": {
@@ -131473,13 +132140,6 @@
         "required": [
           "origin",
           "note"
-        ]
-      },
-      "ExpiryChannel": {
-        "type": "string",
-        "enum": [
-          "RETAIL",
-          "WHOLESALE"
         ]
       },
       "ExpirySaleOfferDto": {
@@ -131796,10 +132456,21 @@
           "lossBasis": {
             "nullable": true,
             "enum": [
-              "PRICE"
+              "PRICE",
+              "UNIT_PRICE"
             ],
             "type": "string",
-            "description": "PRICE: loss from the system selling price (ADR-0356); null: older cost basis"
+            "description": "UNIT_PRICE: per unit from the catalogue unit price (ADR-0358); PRICE: from the system selling price (ADR-0356); null: older cost basis"
+          },
+          "lossUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "The catalogue unit price frozen at publication; UNIT_PRICE only"
+          },
+          "discountPercent": {
+            "type": "number",
+            "nullable": true,
+            "description": "Percent that set a fixed price"
           },
           "chargeEmployees": {
             "type": "boolean",
@@ -131843,6 +132514,8 @@
           "costingVersion",
           "accountingUnitCost",
           "lossBasis",
+          "lossUnitPrice",
+          "discountPercent",
           "chargeEmployees",
           "payrollMonth",
           "liableUserIds"
@@ -132111,6 +132784,11 @@
             "type": "string",
             "description": "One base unit, quoted on its own cart"
           },
+          "catalogUnitPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "ADR-0358 #4: the catalogue base price per base unit in force today, which a new approval counts its loss from; null: none set"
+          },
           "data": {
             "type": "array",
             "items": {
@@ -132121,6 +132799,7 @@
         "required": [
           "productUnitId",
           "qty",
+          "catalogUnitPrice",
           "data"
         ]
       },
@@ -132213,6 +132892,21 @@
             "type": "string",
             "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
             "description": "Explicit payroll month for future sold losses"
+          },
+          "discountPercent": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 99,
+            "description": "ADR-0358 #5: percent off the context’s ordinary price; the fixed price is rounded to a whole tögrög. Not with unitPrice or buy/get."
+          },
+          "liableUserIds": {
+            "maxItems": 200,
+            "description": "ADR-0358 #6: the people charged, picked in the form (chargeEmployees true); saved as the record’s liability",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
           }
         },
         "required": [
@@ -141920,6 +142614,8 @@
           "EDGE_LINK_UNREACHABLE",
           "POS_PIN_INVALID",
           "POS_CASHIER_LOCKED",
+          "POS_PIN_WEAK",
+          "POS_PIN_CHANGE_OFFLINE",
           "POS_SESSION_EXPIRED",
           "POS_SNAPSHOT_MISSING",
           "POS_SUPERVISOR_REQUIRED",
@@ -141968,6 +142664,10 @@
           "EXPIRY_ITEM_EXISTS",
           "EXPIRY_ITEM_CHANGED",
           "EXPIRY_ITEM_ARCHIVED",
+          "EXPIRY_MOVE_TOO_MUCH",
+          "EXPIRY_MOVE_HALL",
+          "EXPIRY_MOVE_NOT_FREE",
+          "EXPIRY_MOVE_NOT_SELLABLE",
           "FACEBOOK_NOT_CONNECTED",
           "FACEBOOK_REFUSED",
           "FACEBOOK_WINDOW_CLOSED"
