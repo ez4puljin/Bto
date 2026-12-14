@@ -19,6 +19,7 @@ import {
 import { AppError } from '../../../common/errors/app-error';
 import {
   CategoriesService,
+  FreightClassesService,
   type ProductListItem,
   type ProductListQuery,
   ProductQueryService,
@@ -47,6 +48,7 @@ const KINDS: Record<ExportableProductColumn, ExcelColumnKind> = {
   baseBarcodes: 'text',
   unitBarcodes: 'text',
   weight: 'number',
+  freightClass: 'text',
   homeWarehouse: 'text',
   fixedBins: 'text',
   supplier: 'text',
@@ -73,6 +75,7 @@ export interface ProductExportRequest {
 interface Names {
   categoryPath: ReadonlyMap<number, string>;
   warehouse: ReadonlyMap<number, string>;
+  freightClass: ReadonlyMap<number, string>;
 }
 
 /** Other owners' data of one chunk, by product. */
@@ -96,6 +99,7 @@ export class ProductExportService {
     @Inject(DB) private readonly db: Db,
     private readonly products: ProductQueryService,
     private readonly categories: CategoriesService,
+    private readonly freightClasses: FreightClassesService,
     private readonly org: OrgService,
     private readonly locations: ProductLocationsService,
     private readonly suppliers: ProductSuppliersService,
@@ -126,6 +130,7 @@ export class ProductExportService {
       warehouse: new Map(
         (await this.org.listWarehouses()).map((warehouse) => [warehouse.id, warehouse.name]),
       ),
+      freightClass: new Map((await this.freightClasses.list()).map((row) => [row.id, row.name])),
     };
     return inTransaction(
       this.db,
@@ -216,6 +221,8 @@ function rowOf(
       ),
     ),
     weight: item.weightKg ? item.weightKg.toFixed() : null,
+    freightClass:
+      item.freightClassId === null ? null : (names.freightClass.get(item.freightClassId) ?? null),
     homeWarehouse: home ? (names.warehouse.get(home.warehouseId) ?? null) : null,
     fixedBins: listed(
       locations.flatMap((location) =>

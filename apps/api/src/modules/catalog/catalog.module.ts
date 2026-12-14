@@ -4,7 +4,11 @@ import type { Db } from '../../common/db/db.types';
 import { inTransaction } from '../../common/db/transaction';
 import { IdentityModule } from '../identity';
 import { BarcodesController } from './controllers/barcodes.controller';
-import { CategoriesController, UomsController } from './controllers/masters.controller';
+import {
+  CategoriesController,
+  FreightClassesController,
+  UomsController,
+} from './controllers/masters.controller';
 import { ProductsController, ProductUnitsController } from './controllers/products.controller';
 import { ProductImagesController, ReadinessController } from './controllers/readiness.controller';
 import { syncSystemUoms } from './reference-data';
@@ -14,6 +18,7 @@ import { CatalogRegistrationService } from './services/catalog-registration.serv
 import { CatalogService } from './services/catalog.service';
 import { CategoriesService } from './services/categories.service';
 import { EbarimtReadinessService } from './services/ebarimt-readiness.service';
+import { FreightClassesService } from './services/freight-classes.service';
 import { ProductBulkService } from './services/product-bulk.service';
 import { ProductEbarimtService } from './services/product-ebarimt.service';
 import { ProductImagesService } from './services/product-images.service';
@@ -36,6 +41,7 @@ const CORE_SERVICES = [
   CatalogService,
   CategoriesService,
   EbarimtReadinessService,
+  FreightClassesService,
   ProductBulkService,
   ProductEbarimtService,
   ProductImagesService,
@@ -72,6 +78,7 @@ export class CatalogBootstrap implements OnApplicationBootstrap {
   controllers: [
     UomsController,
     CategoriesController,
+    FreightClassesController,
     ProductsController,
     ProductUnitsController,
     BarcodesController,

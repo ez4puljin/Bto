@@ -36,6 +36,7 @@ export const MISSING_CHOICES = [
   'barcode',
   'photo',
   'weight',
+  'freight',
   'ebarimt',
   'supplier',
   'home',
@@ -68,6 +69,7 @@ const MISSING_CONDITIONS: Record<MissingChoice, SegmentCondition> = {
   barcode: { field: 'missing', op: 'IS', values: ['ANY_BARCODE'] },
   photo: { field: 'missing', op: 'IS', values: ['PHOTO'] },
   weight: { field: 'missing', op: 'IS', values: ['WEIGHT'] },
+  freight: { field: 'missing', op: 'IS', values: ['FREIGHT_CLASS'] },
   ebarimt: { field: 'missing', op: 'IS', values: ['EBARIMT'] },
   supplier: { field: 'supplier', op: 'NONE' },
   home: { field: 'homeWarehouse', op: 'NONE' },
@@ -257,6 +259,8 @@ export function missingLabelKey(choice: MissingChoice) {
       return 'segments.missing.PHOTO' as const;
     case 'weight':
       return 'segments.missing.WEIGHT' as const;
+    case 'freight':
+      return 'segments.missing.FREIGHT_CLASS' as const;
     case 'ebarimt':
       return 'segments.missing.EBARIMT' as const;
     default:

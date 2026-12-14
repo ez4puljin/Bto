@@ -14,6 +14,7 @@ import { AppDownloadPage } from '@/features/app-download/app-download-page';
 import { LoginPage } from '@/features/auth/login-page';
 import { SetPasswordPage } from '@/features/auth/set-password-page';
 import { BarcodeLookupPage } from '@/features/catalog/barcode-lookup-page';
+import { FreightClassesPage } from '@/features/catalog/freight-classes-page';
 import { CategoriesPage, UomsPage } from '@/features/catalog/masters-pages';
 import { ProductCreatePage } from '@/features/catalog/product-create-page';
 import { ProductPage } from '@/features/catalog/product-page';
@@ -548,6 +549,11 @@ export const routes: RouteObject[] = [
           },
           { path: 'catalog/categories', handle: { width: 'wide' }, element: <CategoriesPage /> },
           { path: 'catalog/uoms', handle: { width: 'wide' }, element: <UomsPage /> },
+          {
+            path: 'catalog/freight-classes',
+            handle: { width: 'reading' },
+            element: <FreightClassesPage />,
+          },
           { path: 'catalog/scan', handle: { width: 'reading' }, element: <BarcodeLookupPage /> },
           {
             path: 'catalog/ebarimt',

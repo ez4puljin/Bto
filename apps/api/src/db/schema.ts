@@ -27,6 +27,7 @@ export {
 } from '../modules/identity/schema';
 export {
   categories,
+  freightClasses,
   internalBarcodeSeq,
   productBarcodes,
   productImages,

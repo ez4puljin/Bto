@@ -73,6 +73,7 @@ const COLA: Schemas['ProductDetail'] = {
   saleReadyAt: '2026-10-01T00:00:00.000Z',
   tracksLots: false,
   weightKg: null,
+  freightClassId: null,
   createdAt: STAMP,
   updatedAt: STAMP,
   units: [unit(70, 1, '1', true), unit(72, 3, '24', false)],
@@ -90,6 +91,7 @@ const COLA_ROW: Schemas['ProductListItem'] = {
   baseUnit: { id: 70, uomId: 1, uomName: 'ш' },
   thumbUrl: null,
   weightKg: null,
+  freightClassId: null,
   classificationCode: null,
   taxProductCode: null,
   units: [

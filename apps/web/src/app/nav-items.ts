@@ -112,6 +112,7 @@ import {
   Wallet,
   WalletCards,
   Warehouse,
+  Weight,
 } from 'lucide-react';
 
 type NavKey =
@@ -368,6 +369,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { to: '/catalog/products', label: 'nav.products', icon: Package },
       { to: '/catalog/categories', label: 'nav.categories', icon: FolderTree },
       { to: '/catalog/uoms', label: 'nav.uoms', icon: Ruler },
+      { to: '/catalog/freight-classes', label: 'nav.freightClasses', icon: Weight },
       { to: '/catalog/scan', label: 'nav.scan', icon: ScanBarcode },
       {
         to: '/catalog/ebarimt',

@@ -1027,6 +1027,7 @@ describe('product suppliers card', () => {
     saleReadyAt: '2026-10-01T00:00:00.000Z',
     tracksLots: false,
     weightKg: null,
+    freightClassId: null,
     createdAt: STAMP,
     updatedAt: STAMP,
     units: [

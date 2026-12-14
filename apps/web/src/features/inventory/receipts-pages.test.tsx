@@ -114,6 +114,7 @@ const item = (
   baseUnit: { id: units[0]!.id, uomId: 1, uomName: units[0]!.uomName },
   thumbUrl: null,
   weightKg: null,
+  freightClassId: null,
   classificationCode: null,
   taxProductCode: null,
   units,

@@ -2823,6 +2823,177 @@
         ]
       }
     },
+    "/api/v1/freight-classes": {
+      "get": {
+        "operationId": "FreightClasses_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreightClassList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "FreightClasses_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreightClassCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreightClass"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/freight-classes/{id}": {
+      "patch": {
+        "operationId": "FreightClasses_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FreightClassUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreightClass"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "catalog"
+        ]
+      },
+      "delete": {
+        "operationId": "FreightClasses_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/api/v1/products/{id}/history": {
       "get": {
         "operationId": "Products_productHistory",
@@ -3306,6 +3477,63 @@
           }
         ],
         "summary": "Moves ticked products to a category (ADR-0051 #1).",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/products/bulk/freight-class": {
+      "post": {
+        "operationId": "Products_bulkFreightClass",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkFreightClassRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Gives ticked products a freight class, or clears it (ADR-0355).",
         "tags": [
           "catalog"
         ]
@@ -70232,6 +70460,101 @@
           }
         }
       },
+      "FreightClass": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "costPerTonne": {
+            "type": "string",
+            "example": "150000.00",
+            "description": "Transport cost of one tonne, MNT; 0 = not set"
+          },
+          "position": {
+            "type": "number",
+            "description": "Order on screens"
+          },
+          "productCount": {
+            "type": "number",
+            "description": "Products that carry this class"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "costPerTonne",
+          "position",
+          "productCount"
+        ]
+      },
+      "FreightClassList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FreightClass"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Always null: the list is short"
+          },
+          "withoutClass": {
+            "type": "number",
+            "description": "Products that carry no freight class yet"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor",
+          "withoutClass"
+        ]
+      },
+      "FreightClassCreateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "costPerTonne": {
+            "type": "string",
+            "example": "150000",
+            "description": "MNT per tonne; absent = 0"
+          },
+          "position": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "FreightClassUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "costPerTonne": {
+            "type": "string",
+            "example": "150000",
+            "description": "MNT per tonne"
+          },
+          "position": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
       "ProductHistoryEntry": {
         "type": "object",
         "properties": {
@@ -70410,6 +70733,11 @@
             "nullable": true,
             "description": "kg per base unit"
           },
+          "freightClassId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Freight class (ADR-0355)"
+          },
           "classificationCode": {
             "type": "string",
             "nullable": true
@@ -70438,6 +70766,7 @@
           "baseUnit",
           "thumbUrl",
           "weightKg",
+          "freightClassId",
           "classificationCode",
           "taxProductCode",
           "units"
@@ -70819,6 +71148,31 @@
           "categoryId"
         ]
       },
+      "BulkFreightClassRequest": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "description": "1–500 products, no repeats",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          },
+          "freightClassId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "null clears the class (ADR-0355)"
+          }
+        },
+        "required": [
+          "productIds",
+          "freightClassId"
+        ]
+      },
       "NextSku": {
         "type": "object",
         "properties": {
@@ -71032,6 +71386,11 @@
             "nullable": true,
             "description": "kg per base unit"
           },
+          "freightClassId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Freight class (ADR-0355)"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -71067,6 +71426,7 @@
           "saleReadyAt",
           "tracksLots",
           "weightKg",
+          "freightClassId",
           "createdAt",
           "updatedAt",
           "units",
@@ -71209,6 +71569,12 @@
             "type": "string",
             "nullable": true,
             "pattern": "^\\d{1,8}(\\.\\d{1,4})?$"
+          },
+          "freightClassId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "Freight class (ADR-0355); null clears it"
           },
           "status": {
             "enum": [
@@ -94025,6 +94391,7 @@
                 "baseBarcodes",
                 "unitBarcodes",
                 "weight",
+                "freightClass",
                 "homeWarehouse",
                 "fixedBins",
                 "supplier",

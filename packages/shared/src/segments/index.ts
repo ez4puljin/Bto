@@ -50,6 +50,7 @@ export const PRODUCT_MISSING = [
   'ANY_BARCODE',
   'PHOTO',
   'WEIGHT',
+  'FREIGHT_CLASS',
   'EBARIMT',
 ] as const;
 export type ProductMissing = (typeof PRODUCT_MISSING)[number];

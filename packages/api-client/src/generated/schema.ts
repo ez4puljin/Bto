@@ -809,6 +809,38 @@ export interface paths {
         patch: operations["Categories_update"];
         trace?: never;
     };
+    "/api/v1/freight-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FreightClasses_list"];
+        put?: never;
+        post: operations["FreightClasses_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/freight-classes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["FreightClasses_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["FreightClasses_update"];
+        trace?: never;
+    };
     "/api/v1/products/{id}/history": {
         parameters: {
             query?: never;
@@ -931,6 +963,23 @@ export interface paths {
         put?: never;
         /** Moves ticked products to a category (ADR-0051 #1). */
         post: operations["Products_bulkCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/bulk/freight-class": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives ticked products a freight class, or clears it (ADR-0355). */
+        post: operations["Products_bulkFreightClass"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18128,6 +18177,44 @@ export interface components {
              */
             iconKey?: "drinks" | "wine" | "vodka" | "beer" | "water" | "energy" | "soda" | "tetra" | "juice" | "sweets" | "gum" | "wafer" | "giftBox" | "cookie" | "lollipop" | "swissRoll" | "cake" | "candyBag" | "nuts" | "chips" | "chocolate" | "gummy" | "candyBox" | "candy" | "dairy" | "milk" | "yogurt" | "tarag" | "cheese" | "butter" | "condiment" | "salt" | "spice" | "mayo" | "pickles" | "oil" | "ketchup" | "jam" | "honey" | "compote" | "condensed" | "can" | "wheat" | "rice" | "flour" | "noodles" | "seaweed" | "teaCoffee" | "tea" | "coffee" | "sugarCube" | "meat" | "jerky" | "sausage" | "egg" | "chicken" | "dumpling" | "readyMeal" | "iceCream" | "bread" | "croissant" | "assorted" | "register" | "packing" | "pieces" | "cigarette" | "vape" | "slippers" | "electric" | "bagsTape" | "china" | "japan" | "babyFood" | "puree" | "toy" | "kidsGift" | "ger" | "stationery" | "baby" | "gloves" | "household" | "homeGoods" | "feminine" | "cleaner" | "detergent" | "soap" | "shoeCare" | "toiletPaper" | "diaper" | "tissue" | "shampoo" | "toothpaste" | "cosmetics" | "laundrySoap" | "bag" | "uncategorized" | null;
         };
+        FreightClass: {
+            id: number;
+            name: string;
+            /**
+             * @description Transport cost of one tonne, MNT; 0 = not set
+             * @example 150000.00
+             */
+            costPerTonne: string;
+            /** @description Order on screens */
+            position: number;
+            /** @description Products that carry this class */
+            productCount: number;
+        };
+        FreightClassList: {
+            data: components["schemas"]["FreightClass"][];
+            /** @description Always null: the list is short */
+            nextCursor: string | null;
+            /** @description Products that carry no freight class yet */
+            withoutClass: number;
+        };
+        FreightClassCreateRequest: {
+            name: string;
+            /**
+             * @description MNT per tonne; absent = 0
+             * @example 150000
+             */
+            costPerTonne?: string;
+            position?: number;
+        };
+        FreightClassUpdateRequest: {
+            name?: string;
+            /**
+             * @description MNT per tonne
+             * @example 150000
+             */
+            costPerTonne?: string;
+            position?: number;
+        };
         ProductHistoryEntry: {
             id: number;
             /** Format: date-time */
@@ -18182,6 +18269,8 @@ export interface components {
             thumbUrl: string | null;
             /** @description kg per base unit */
             weightKg: string | null;
+            /** @description Freight class (ADR-0355) */
+            freightClassId: number | null;
             classificationCode: string | null;
             taxProductCode: string | null;
             /** @description Current units, base first, then by factor */
@@ -18324,6 +18413,12 @@ export interface components {
             productIds: number[];
             categoryId: number;
         };
+        BulkFreightClassRequest: {
+            /** @description 1–500 products, no repeats */
+            productIds: number[];
+            /** @description null clears the class (ADR-0355) */
+            freightClassId: number | null;
+        };
         NextSku: {
             /** @example 10024 */
             sku: string;
@@ -18389,6 +18484,8 @@ export interface components {
             tracksLots: boolean;
             /** @description kg per base unit */
             weightKg: string | null;
+            /** @description Freight class (ADR-0355) */
+            freightClassId: number | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -18436,6 +18533,8 @@ export interface components {
             name?: string;
             categoryId?: number;
             weightKg?: string | null;
+            /** @description Freight class (ADR-0355); null clears it */
+            freightClassId?: number | null;
             /** @enum {string} */
             status?: "ACTIVE" | "INACTIVE";
         };
@@ -25091,7 +25190,7 @@ export interface components {
             /** @description A saved product segment; with where, both apply */
             segmentId?: number;
             /** @description The list's visible columns; the file keeps the list's order */
-            columns: ("sku" | "name" | "category" | "baseUnit" | "units" | "warehousePrice" | "priceProfile" | "baseBarcodes" | "unitBarcodes" | "weight" | "homeWarehouse" | "fixedBins" | "supplier" | "status")[];
+            columns: ("sku" | "name" | "category" | "baseUnit" | "units" | "warehousePrice" | "priceProfile" | "baseBarcodes" | "unitBarcodes" | "weight" | "freightClass" | "homeWarehouse" | "fixedBins" | "supplier" | "status")[];
         };
         SalesEbarimtBuyer: {
             tin: string;
@@ -40256,6 +40355,128 @@ export interface operations {
             };
         };
     };
+    FreightClasses_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreightClassList"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    FreightClasses_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FreightClassCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreightClass"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    FreightClasses_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    FreightClasses_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FreightClassUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreightClass"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Products_productHistory: {
         parameters: {
             query?: {
@@ -40508,6 +40729,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BulkCategoryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkResult"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Products_bulkFreightClass: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkFreightClassRequest"];
             };
         };
         responses: {

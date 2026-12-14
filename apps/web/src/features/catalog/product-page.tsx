@@ -29,6 +29,7 @@ import {
   type ProductDetail,
   useCatalogMutations,
   useCategories,
+  useFreightClasses,
   useMoveSku,
   useProduct,
 } from './api';
@@ -207,7 +208,7 @@ function ReportMenu({ detail }: { detail: ProductDetail }) {
  * The overview under the header (relaid 2026-12-10, owner «UI таалагдахгүй байна»): ONE card
  * instead of seven tiles. The main photo on the left; in the middle the three prices of one base
  * unit, large, and under them the product's facts in one quiet row (barcode with copy, unit, box,
- * weight, home warehouse); on the right where it stands now, with the total first. Below a till
+ * weight, freight class, home warehouse); on the right where it stands now, with the total first. Below a till
  * PC's width the stock goes under the rest.
  */
 function ProductOverview({ detail }: { detail: ProductDetail }) {
@@ -223,6 +224,9 @@ function ProductOverview({ detail }: { detail: ProductDetail }) {
     null;
   const photo = detail.images.find((image) => image.isPrimary) ?? detail.images[0] ?? null;
   const home = (locations.data ?? []).find((row) => row.isHome) ?? null;
+  const freightClasses = useFreightClasses();
+  const freightClass =
+    (freightClasses.data?.data ?? []).find((row) => row.id === detail.freightClassId) ?? null;
   const box = detail.units.find((unit) => !unit.isBase && unit.uomCode === 'BOX');
   const unitName = stock.data?.product.baseUnitName ?? base?.uomName ?? '';
   const places = (stock.data?.warehouses ?? []).filter((row) => new Decimal(row.onHand).gt(0));
@@ -305,7 +309,7 @@ function ProductOverview({ detail }: { detail: ProductDetail }) {
             </Price>
           </dl>
         )}
-        <dl className="grid grid-cols-3 gap-x-6 gap-y-3 border-t border-border/80 pt-3 xl:grid-cols-[repeat(5,auto)] xl:justify-start">
+        <dl className="grid grid-cols-3 gap-x-6 gap-y-3 border-t border-border/80 pt-3 2xl:grid-cols-[repeat(6,auto)] xl:justify-start">
           <Fact label={t('catalog.product.key.barcode')}>
             {primary ? (
               <span className="flex items-center gap-1">
@@ -345,6 +349,13 @@ function ProductOverview({ detail }: { detail: ProductDetail }) {
               <span className="tabular-nums">
                 {t('catalog.product.kg', { kg: detail.weightKg })}
               </span>
+            ) : (
+              <Muted>{t('common.none')}</Muted>
+            )}
+          </Fact>
+          <Fact label={t('catalog.product.key.freightClass')}>
+            {freightClass ? (
+              <span className="truncate">{freightClass.name}</span>
             ) : (
               <Muted>{t('common.none')}</Muted>
             )}

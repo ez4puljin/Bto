@@ -358,6 +358,7 @@ export const JUICE: Schemas['ProductDetail'] = {
   saleReadyAt: STAMP,
   tracksLots: false,
   weightKg: null,
+  freightClassId: null,
   createdAt: STAMP,
   updatedAt: STAMP,
   units: [

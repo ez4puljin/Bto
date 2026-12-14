@@ -24,6 +24,7 @@ import {
   BaseUnitUseDto,
   BarcodeDto,
   BulkCategoryDto,
+  BulkFreightClassDto,
   BulkStatusDto,
   ChangeBaseUnitDto,
   CreateProductDto,
@@ -197,6 +198,19 @@ export class ProductsController {
     @Body() body: BulkCategoryDto,
   ): Promise<BulkResultDto> {
     return this.bulk.setCategory(ctx, body.productIds, body.categoryId);
+  }
+
+  /** Gives ticked products a freight class, or clears it (ADR-0355). */
+  @Post('bulk/freight-class')
+  @RequirePermission(MANAGE)
+  @Idempotent()
+  @HttpCode(200)
+  @ApiOkResponse({ type: BulkResultDto })
+  bulkFreightClass(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: BulkFreightClassDto,
+  ): Promise<BulkResultDto> {
+    return this.bulk.setFreightClass(ctx, body.productIds, body.freightClassId ?? null);
   }
 
   /**

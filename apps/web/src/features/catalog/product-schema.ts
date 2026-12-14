@@ -46,6 +46,8 @@ export const productSchema = z.object({
       (value) => value === '' || (WEIGHT.test(value) && new Decimal(value).gt(0)),
       'validation.weight',
     ),
+  /** The freight class's id, '' = none yet (ADR-0355). */
+  freightClassId: z.string(),
   status: z.enum(PRODUCT_STATUSES),
 });
 export type ProductFormValues = z.infer<typeof productSchema>;
@@ -58,6 +60,7 @@ export function productValues(product: ProductDetail): ProductFormValues {
     name: product.name,
     categoryId: String(product.categoryId),
     weightKg: product.weightKg ?? '',
+    freightClassId: product.freightClassId === null ? '' : String(product.freightClassId),
     status: product.status,
   };
 }
@@ -69,6 +72,7 @@ export function updateBody(values: ProductFormValues): ProductUpdate {
     name: values.name,
     categoryId: id(values.categoryId),
     weightKg: values.weightKg || null,
+    freightClassId: values.freightClassId ? id(values.freightClassId) : null,
     status: values.status satisfies ProductStatus,
   };
 }

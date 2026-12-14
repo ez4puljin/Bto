@@ -122,6 +122,7 @@ const COLA: Schemas['ProductDetail'] = {
   saleReadyAt: '2026-10-01T00:00:00.000Z',
   tracksLots: false,
   weightKg: '0.55',
+  freightClassId: null,
   createdAt: STAMP,
   updatedAt: STAMP,
   units: [
@@ -183,6 +184,7 @@ const listItem = (
 ): Schemas['ProductListItem'] => ({
   ...summary(id, sku, name),
   weightKg: null,
+  freightClassId: null,
   classificationCode: null,
   taxProductCode: null,
   units: [{ id: id * 10, uomId: 1, uomName: 'ш', factorToBase: '1', isBase: true, barcodes: [] }],
@@ -896,6 +898,44 @@ describe('products list', () => {
     );
   });
 
+  it('gives ticked products a freight class (ADR-0355)', async () => {
+    const fanta = listItem(2, '10002', 'Фанта');
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...LIST_ROUTES,
+      'GET /api/v1/freight-classes': () =>
+        json({
+          data: [
+            { id: 1, name: 'Хүнд', costPerTonne: '0.00', position: 1, productCount: 0 },
+            { id: 2, name: 'Хөнгөн', costPerTonne: '90000.00', position: 2, productCount: 0 },
+          ],
+          nextCursor: null,
+          withoutClass: 2,
+        }),
+      'POST /api/v1/products/query': () => queryPage([COLA_ROW, fanta]),
+      'POST /api/v1/products/bulk/freight-class': () => json({ changed: [1, 2], unchanged: [] }),
+    });
+    renderApp('/catalog/products', fetchMock);
+    const user = userEvent.setup();
+    await screen.findByRole('link', { name: 'Фанта' });
+    await user.click(screen.getByRole('checkbox', { name: mn.common.selectAll }));
+    const bar = screen.getByRole('region', { name: mn.common.selection });
+    await user.click(within(bar).getByRole('button', { name: mn.catalog.products.bulk.edit }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: mn.catalog.products.bulk.actions.freightClass }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    const field = within(dialog).getByLabelText(mn.catalog.products.bulk.freightClass);
+    await within(dialog).findByRole('option', { name: 'Хөнгөн' });
+    await user.selectOptions(field, '2');
+    await user.click(within(dialog).getByRole('button', { name: mn.common.save }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      mn.catalog.products.bulk.done.replace('{{count}}', '2'),
+    );
+    const [request] = calls(fetchMock, 'POST', '/api/v1/products/bulk/freight-class');
+    expect(request?.headers.get('Idempotency-Key')).toMatch(UUID);
+    expect(request ? await sent(request) : {}).toEqual({ productIds: [1, 2], freightClassId: 2 });
+  });
+
   it('names the products holding stock elsewhere before moving their home', async () => {
     const fanta = listItem(2, '10002', 'Фанта');
     const fetchMock = signedIn(ADMIN_ME, {
@@ -996,6 +1036,7 @@ describe('products list', () => {
     const actions = mn.catalog.products.bulk.actions;
     expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
       actions.category,
+      actions.freightClass,
       actions.mainSupplier,
       actions.profile,
       actions.home,
@@ -1625,6 +1666,7 @@ describe('product page', () => {
       name: 'Кока кола 0.5 л',
       categoryId: 12,
       weightKg: '0.6',
+      freightClassId: null,
       status: 'INACTIVE',
     });
   });

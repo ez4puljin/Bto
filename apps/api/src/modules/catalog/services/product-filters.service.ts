@@ -31,6 +31,7 @@ const MISSING: Record<ProductMissing, SQL> = {
   ANY_BARCODE: sql`NOT ${barcodeOn(false)}`,
   PHOTO: sql`NOT EXISTS (SELECT 1 FROM product_images i WHERE i.product_id = products.id)`,
   WEIGHT: sql`${products.weightKg} IS NULL`,
+  FREIGHT_CLASS: sql`${products.freightClassId} IS NULL`,
   EBARIMT: sql`(${sql.join(Object.values(GAP_CONDITIONS), sql` OR `)})`,
 };
 

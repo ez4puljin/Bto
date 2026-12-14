@@ -5,9 +5,10 @@ import type {
   ProductSummaryDto,
   ProductUnitDto,
 } from '../dto/products.dto';
-import type { CategoryDto, UomDto } from '../dto/masters.dto';
+import type { CategoryDto, FreightClassDto, UomDto } from '../dto/masters.dto';
 import type { Barcode } from '../services/barcode.service';
 import type { CategoryView } from '../services/categories.service';
+import type { FreightClassView } from '../services/freight-classes.service';
 import type {
   ProductDetail,
   ProductListItem,
@@ -22,6 +23,14 @@ export const toUomDto = (row: Uom): UomDto => ({
   name: row.name,
   fractional: row.fractional,
   measureUnit: row.measureUnit,
+});
+
+export const toFreightClassDto = (row: FreightClassView): FreightClassDto => ({
+  id: row.id,
+  name: row.name,
+  costPerTonne: row.costPerTonne.toFixed(2),
+  position: row.position,
+  productCount: row.productCount,
 });
 
 export const toCategoryDto = (row: CategoryView): CategoryDto => ({
@@ -76,6 +85,7 @@ export const toProductDetailDto = (row: ProductDetail): ProductDetailDto => ({
   saleReadyAt: row.saleReadyAt?.toISOString() ?? null,
   tracksLots: row.tracksLots,
   weightKg: row.weightKg?.toString() ?? null,
+  freightClassId: row.freightClassId,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
   units: row.units.map(toUnitDto),
@@ -90,6 +100,7 @@ export const toProductSummaryDto = (row: ProductSummary): ProductSummaryDto => (
 export const toProductListItemDto = (row: ProductListItem): ProductListItemDto => ({
   ...toProductSummaryDto(row),
   weightKg: row.weightKg?.toString() ?? null,
+  freightClassId: row.freightClassId,
   classificationCode: row.classificationCode,
   taxProductCode: row.taxProductCode,
   units: row.units.map((unit) => ({ ...unit, factorToBase: unit.factorToBase.toString() })),

@@ -1359,6 +1359,13 @@
       "when": 1797222188555,
       "tag": "0203_pos_handin_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "7",
+      "when": 1797222629961,
+      "tag": "0204_freight_classes",
+      "breakpoints": true
     }
   ]
 }
