@@ -3,7 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createHttpApp } from '../harness/apps';
 import type { ProductJson } from '../harness/catalog';
 import { financeApi } from '../harness/finance';
-import { login, seedUser } from '../harness/identity';
+import { bearer, login, seedUser } from '../harness/identity';
 import { expectReconciled } from '../harness/inventory';
 import { posActors, posApi, posStore, saleDoc, saleEvent } from '../harness/pos';
 
@@ -202,5 +202,19 @@ describe('pos hand-ins: whose cash a counted shift is (ADR-0346 #6)', () => {
       .set('Idempotency-Key', randomUUID())
       .send({ amount: '1300' })
       .expect(204);
+    // Its voucher voided in Finance first: taking the shift back only frees it.
+    day = (await view()).days[0];
+    const voucherId = day?.shifts[0]?.handoverPaymentId;
+    await who
+      .http()
+      .post(`/api/v1/payments/${voucherId}/void`)
+      .set(bearer(actors.admin))
+      .set('Idempotency-Key', randomUUID())
+      .send({ reason: 'давхар' })
+      .expect(200);
+    await change(null).expect(204);
+    day = (await view()).days[0];
+    expect(day?.shifts[0]).toMatchObject({ status: 'CLOSED', handoverPaymentId: null });
+    expect(day?.shifts[0]?.changes).toHaveLength(3);
   });
 });
