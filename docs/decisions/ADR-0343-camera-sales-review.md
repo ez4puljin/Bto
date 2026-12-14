@@ -25,6 +25,18 @@ The camera operator (CCTV_OPERATOR, right `pos.voids.review`) checks the tills' 
 - Nothing alerts on a missed quota or an `ISSUE` check yet; the web shows no sale checks yet.
 - The 100,000₮ boundary and the targets are constants; changing them is one line.
 
+## Addendum 2026-12-14: the admin sets the quota
+
+Owner 2026-12-14 «Касс камер хяналт цэсний өдрийн шалгах норм admin гараар тохируулдаг болго».
+`pos_settings` gains `sale_review_high_daily`, `sale_review_low_daily` (0–500) and
+`sale_review_high_from` (a whole MNT amount above zero), migration
+`0205_pos_sale_review_quota`, additive, defaulting to 10, 30 and 100,000₮. They are set on
+«Супермаркет → Посын тохиргоо», card «Касс камер хяналтын норм», by `pos.manage`, through
+`PUT pos/settings` and its audit row; the overview, the band filter and each row's band read them,
+so a changed boundary moves every receipt of the day, checked or not. The constants in
+`@tugeel/shared/pos` are only the defaults. The boundary was made settable with the quota (Claude's
+choice: same card, same write); a target of 0 shows the quota as met.
+
 ## Related
 
 ADR-0270, ADR-0298, ADR-0301, ADR-0304, `docs/modules/pos.md`.

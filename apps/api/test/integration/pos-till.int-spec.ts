@@ -515,6 +515,38 @@ describe('pos till tools', () => {
       .get('/api/v1/pos/sale-reviews?day=TODAY')
       .set(bearer(organizer.accessToken))
       .expect(403);
+
+    // Owner 2026-12-14: the admin sets the quota and the boundary on «Посын тохиргоо».
+    const admin = await login(central, await seedUser(central, { roles: ['ADMIN'] }));
+    const save = (body: Record<string, unknown>) =>
+      http().put('/api/v1/pos/settings').set(bearer(admin.accessToken)).send(body);
+    await save({ saleReviewLowDaily: 501 }).expect(422);
+    await save({ saleReviewHighFrom: '0' }).expect(422);
+    await save({ saleReviewHighFrom: '2500.5' }).expect(422);
+    await save({ saleReviewHighDaily: 12 }).set(bearer(camera.accessToken)).expect(403);
+    const saved = (
+      await save({
+        saleReviewHighDaily: 12,
+        saleReviewLowDaily: 0,
+        saleReviewHighFrom: '3000',
+      }).expect(200)
+    ).body as { saleReviewHighFrom: string; saleReviewHighDaily: number };
+    expect(saved).toMatchObject({ saleReviewHighFrom: '3000.00', saleReviewHighDaily: 12 });
+    const changed = await overview();
+    expect(changed).toMatchObject({ highFrom: '3000.00', high: { target: 12 } });
+    expect(changed.low.target).toBe(0);
+    const high = (
+      await http()
+        .get(`/api/v1/pos/sale-reviews?day=TODAY&tillId=${store.till.id}&band=HIGH`)
+        .set(bearer(camera.accessToken))
+        .expect(200)
+    ).body as { data: { id: number; band: string }[] };
+    expect(high.data).toContainEqual(expect.objectContaining({ id: row?.id, band: 'HIGH' }));
+    await save({
+      saleReviewHighDaily: 10,
+      saleReviewLowDaily: 30,
+      saleReviewHighFrom: '100000',
+    }).expect(200);
   });
 
   it('closes the shift with the refund out of the drawer, as the centre counts it', async () => {

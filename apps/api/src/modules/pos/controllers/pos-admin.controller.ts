@@ -1,3 +1,4 @@
+import { Decimal } from '@tugeel/shared/money';
 import {
   Body,
   Controller,
@@ -81,7 +82,15 @@ export class PosSettingsController {
     @CurrentUser() ctx: AuthContext,
     @Body() body: PosSettingsPatchDto,
   ): Promise<PosSettingsDto> {
-    return settingsDto(await this.settings.update(ctx, body));
+    const { saleReviewHighFrom, ...rest } = body;
+    return settingsDto(
+      await this.settings.update(ctx, {
+        ...rest,
+        ...(saleReviewHighFrom === undefined
+          ? {}
+          : { saleReviewHighFrom: new Decimal(saleReviewHighFrom) }),
+      }),
+    );
   }
 }
 

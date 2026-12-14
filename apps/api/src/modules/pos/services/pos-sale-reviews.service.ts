@@ -1,8 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import {
-  SALE_REVIEW_DAILY,
-  SALE_REVIEW_HIGH_FROM,
   type SaleKind,
   type SaleReviewBand,
   type SaleReviewDay,
@@ -20,6 +18,7 @@ import { invalid, notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, encodeCursor } from '../../../common/pagination/page';
 import { AuditService, type AuthContext, UserNamesService } from '../../identity';
 import { posSaleLines, posSaleReviews, posSales, posTenders, posTills } from '../schema';
+import { PosSettingsService } from './pos-settings.service';
 
 export interface SaleReviewTender {
   kind: TenderKind;
@@ -92,7 +91,6 @@ export interface SaleReviewOverview {
   cashiers: { id: number; name: string }[];
 }
 
-const HIGH_FROM = new Decimal(SALE_REVIEW_HIGH_FROM);
 const AMOUNT_CURSOR = /^\d{1,14}(\.\d{1,2})?$/;
 const TIME_CURSOR = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
 
@@ -108,7 +106,18 @@ export class PosSaleReviewsService {
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
     private readonly names: UserNamesService,
+    private readonly settings: PosSettingsService,
   ) {}
+
+  /** The boundary and the quota the admin set on «Посын тохиргоо» (owner 2026-12-14). */
+  private async quota(): Promise<{ highFrom: Decimal; high: number; low: number }> {
+    const settings = await this.settings.get();
+    return {
+      highFrom: settings.saleReviewHighFrom,
+      high: settings.saleReviewHighDaily,
+      low: settings.saleReviewLowDaily,
+    };
+  }
 
   /** The Ulaanbaatar date of «Өнөөдөр» or «Өчигдөр». */
   dayOf(day: SaleReviewDay, now: Date = new Date()): string {
@@ -119,7 +128,8 @@ export class PosSaleReviewsService {
   async overview(day: SaleReviewDay): Promise<SaleReviewOverview> {
     const date = this.dayOf(day);
     const onDay = this.onDay(date);
-    const high = sql`${posSales.total} >= ${HIGH_FROM.toFixed(2)}::numeric`;
+    const quota = await this.quota();
+    const high = sql`${posSales.total} >= ${quota.highFrom.toFixed(2)}::numeric`;
     const [counts] = await this.db
       .select({
         sales: sql<string>`count(*)`,
@@ -152,18 +162,18 @@ export class PosSaleReviewsService {
     const names = await this.names.namesOf(cashierIds);
     return {
       day: date,
-      highFrom: HIGH_FROM,
+      highFrom: quota.highFrom,
       salesCount: sales,
       reviewedCount: count(counts?.reviewed),
       issueCount: count(counts?.issues),
       high: {
         reviewed: count(counts?.highReviewed),
-        target: SALE_REVIEW_DAILY.HIGH,
+        target: quota.high,
         available: highCount,
       },
       low: {
         reviewed: count(counts?.lowReviewed),
-        target: SALE_REVIEW_DAILY.LOW,
+        target: quota.low,
         available: sales - highCount,
       },
       tills,
@@ -178,14 +188,15 @@ export class PosSaleReviewsService {
   ): Promise<{ data: SaleReviewRow[]; nextCursor: string | null }> {
     const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
     const sort = query.sort ?? 'AMOUNT';
+    const { highFrom } = await this.quota();
     const filters: SQL[] = [this.onDay(this.dayOf(query.day))];
     if (query.tillId) filters.push(eq(posSales.tillId, query.tillId));
     if (query.cashierUserId) filters.push(eq(posSales.cashierUserId, query.cashierUserId));
     if (query.band === 'HIGH') {
-      filters.push(sql`${posSales.total} >= ${HIGH_FROM.toFixed(2)}::numeric`);
+      filters.push(sql`${posSales.total} >= ${highFrom.toFixed(2)}::numeric`);
     }
     if (query.band === 'LOW') {
-      filters.push(sql`${posSales.total} < ${HIGH_FROM.toFixed(2)}::numeric`);
+      filters.push(sql`${posSales.total} < ${highFrom.toFixed(2)}::numeric`);
     }
     if (query.reviewed === true) filters.push(sql`${posSaleReviews.saleId} IS NOT NULL`);
     if (query.reviewed === false) filters.push(sql`${posSaleReviews.saleId} IS NULL`);
@@ -224,7 +235,7 @@ export class PosSaleReviewsService {
             id: last.sale.id,
           })
         : null;
-    return { data: await this.rows(page), nextCursor };
+    return { data: await this.rows(page, highFrom), nextCursor };
   }
 
   async get(id: number): Promise<SaleReviewDetail> {
@@ -234,7 +245,7 @@ export class PosSaleReviewsService {
       .leftJoin(posSaleReviews, eq(posSaleReviews.saleId, posSales.id))
       .where(eq(posSales.id, id));
     if (!found) throw notFound('pos_sale', id);
-    const [row] = await this.rows([found]);
+    const [row] = await this.rows([found], (await this.quota()).highFrom);
     if (!row) throw notFound('pos_sale', id);
     const lines = await this.db
       .select()
@@ -311,6 +322,7 @@ export class PosSaleReviewsService {
       sale: typeof posSales.$inferSelect;
       review: typeof posSaleReviews.$inferSelect | null;
     }[],
+    highFrom: Decimal,
   ): Promise<SaleReviewRow[]> {
     if (found.length === 0) return [];
     const ids = found.map((row) => row.sale.id);
@@ -355,7 +367,7 @@ export class PosSaleReviewsService {
       soldAt: sale.soldAt,
       soldDay: sale.soldDay,
       total: sale.total,
-      band: sale.total.gte(HIGH_FROM) ? 'HIGH' : 'LOW',
+      band: sale.total.gte(highFrom) ? 'HIGH' : 'LOW',
       lineCount: lineCounts.get(sale.id) ?? 0,
       tenders: tenders
         .filter((tender) => tender.saleId === sale.id)

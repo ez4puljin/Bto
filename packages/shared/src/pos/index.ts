@@ -172,6 +172,11 @@ export const VOID_REVIEW_NOTE_MAX = 500;
  */
 export const SALE_REVIEW_HIGH_FROM = '100000';
 export const SALE_REVIEW_DAILY = { HIGH: 10, LOW: 30 } as const;
+/**
+ * Owner 2026-12-14: the admin sets the quota and the boundary on «Посын тохиргоо»; the constants
+ * above are only the defaults. A day's target is 0 (none) to `SALE_REVIEW_MAX_DAILY`.
+ */
+export const SALE_REVIEW_MAX_DAILY = 500;
 export const SALE_REVIEW_BANDS = ['HIGH', 'LOW'] as const;
 export type SaleReviewBand = (typeof SALE_REVIEW_BANDS)[number];
 /** The two days the camera operator works on: today and yesterday, in Ulaanbaatar. */
