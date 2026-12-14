@@ -81864,6 +81864,13 @@
             ],
             "type": "string",
             "description": "Listed products nobody counted: ZERO takes their stock out, LEAVE keeps it"
+          },
+          "payrollMonth": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "example": "2026-12",
+            "description": "Month whose pay takes the employees' charged shortage (ADR-0359 #7); absent or null keeps it a receivable"
           }
         },
         "required": [

@@ -5,6 +5,7 @@ import { ReportGateModule } from './common/reports/report-gate.module';
 import { JobsModule } from './common/jobs/jobs.module';
 import { CoreModule } from './core.module';
 import { FinanceCoreModule } from './finance-core';
+import { CountPayrollModule } from './count-payroll.module';
 import { ExpiryCommerceModule } from './expiry-commerce.module';
 import { SupplierPricingModule } from './supplier-pricing.module';
 import { HealthModule } from './health/health.module';
@@ -66,6 +67,7 @@ import { StockProblemsHttpModule } from './modules/stock-problems';
     QpayIntegrationModule,
     FinanceCoreModule,
     ExpiryCommerceModule,
+    CountPayrollModule,
     SupplierPricingModule,
     FinBridgeHttpModule,
     IdentityHttpModule,

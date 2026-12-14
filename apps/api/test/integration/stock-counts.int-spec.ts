@@ -737,4 +737,58 @@ describe('stock counts', () => {
     expect(played.headers['content-type']).toBe('video/mp4');
     await act(keeper, filmed.id, 'cancel').expect(200);
   });
+
+  it("takes an employee's charged shortage from pay when the approver says so (ADR-0359 #7)", async () => {
+    await receive(rice, '5', '2500');
+    const counted = await create({ scopeMode: 'SCANNED' });
+    await start(counter1, counted.id).expect(200);
+    await count(counter1, counted.id, rice, 'PCS', '4').expect(201);
+    await send(counter1, counted.id).expect(200);
+    await act(keeper, counted.id, 'close').expect(200);
+    const riceLine = await lineOf(counted.id, rice);
+    await http()
+      .put(`${base}/${counted.id}/lines/${riceLine.id}/settlement`)
+      .set(bearer(admin))
+      .send({ settlement: { charged: true, party: { kind: 'USER', id: staffId } } })
+      .expect(200);
+    await act(admin, counted.id, 'approve', { uncounted: 'LEAVE', payrollMonth: '2025-7' }).expect(
+      422,
+    );
+    const approved = (
+      await act(admin, counted.id, 'approve', {
+        uncounted: 'LEAVE',
+        payrollMonth: '2025-07',
+      }).expect(200)
+    ).body as DetailJson;
+    expect(approved.status).toBe('APPROVED');
+    expect(await onHand(rice.id)).toBe('4.000');
+    expect(await lineOf(counted.id, rice)).toMatchObject({ chargeAmount: '800.00' });
+    // The shortage is the employee's payroll deduction of that month, never also a receivable.
+    const rows = await sql.query<{
+      source_kind: string;
+      user_id: string;
+      amount: string;
+      requested_month: string;
+      source_reference: string;
+    }>(
+      `SELECT source_kind, user_id, amount::text, requested_month, source_reference
+         FROM payroll_source_deductions WHERE source_key LIKE $1`,
+      [`count:${counted.id}:%`],
+    );
+    expect(rows.rows).toEqual([
+      {
+        source_kind: 'STOCK_COUNT',
+        user_id: String(staffId),
+        amount: '800.00',
+        requested_month: '2025-07',
+        source_reference: approved.number,
+      },
+    ]);
+    expect(await finLines('DAMAGE_CHARGE', `count:${counted.id}:%`)).toEqual({});
+    // The rice still leaves the stock as a cost of sale.
+    expect(await finLines('STOCK', `ST:${counted.id}:%`)).toMatchObject({
+      '140101': '-500.00',
+      '610101': '500.00',
+    });
+  });
 });

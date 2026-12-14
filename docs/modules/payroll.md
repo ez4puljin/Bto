@@ -26,6 +26,12 @@
 - Reopen reverses each carry of that run with a negative `CARRY_OVER` (`reverses_id`), unless a later approved month already settled one; then reopen is refused (409). The guard trigger now treats the carry columns as immutable and checks a carry reversal like a return.
 - `PayrollLine` adds `deductionsExpiry`, `deductionsCount`, `deductionsOther`, `carried`; run totals add `carried`; `PayrollRunDetail.newDeductions` counts open sources of a DRAFT assigned after `computedAt` (the banner «N шинэ суутгал»). A payslip source entry adds `carriedGroup` and a name per kind.
 
+### Phase 4 on the branch: a count's shortage charged to an employee comes off pay (ADR-0359 #7)
+
+- `POST /stock-counts/{id}/approve` takes an optional `payrollMonth` (`YYYY-MM`). With it, each charged shortage whose party is a USER is recorded as a `STOCK_COUNT` source (key `count:{countId}:user:{userId}`, reference = the count number, requested month = `payrollMonth`) through the inventory port `COUNT_PAYROLL_DEDUCTIONS`, bound by `CountPayrollModule` (`apps/api/src/count-payroll.module.ts`) over `PayrollSourceDeductionsService`. Its `DAMAGE_CHARGE` receivable is not made; customers, suppliers and typed names stay receivables. Absent or null keeps the old receivable for everyone. Never both; receivables made before stay as they are. The stock still leaves as cost of sales; the amount is the line's `chargeAmount` at the selling price.
+- The web approval dialog has «Цалингаас суутгах» on by default with this month; off keeps receivables. The audit of the approval names the month when any amount went to pay.
+- `normalizeSource` accepts `STOCK_COUNT` (≥ 0, no reversal). The draft run line shows it under `deductionsCount`.
+
 Status: the api built 2026-11-20 (branch `task/payroll-core`, migration `0119_payroll`). The web pages and the staff app's screens are separate tasks and build from this document. Nothing is posted to the books yet (finance-core D21).
 
 ## 1. Purpose

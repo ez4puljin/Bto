@@ -593,4 +593,15 @@ export class ApproveStockCountDto {
   })
   @IsIn(COUNT_UNCOUNTED_MODES)
   uncounted: CountUncountedMode;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '2026-12',
+    description:
+      "Month whose pay takes the employees' charged shortage (ADR-0359 #7); absent or null keeps it a receivable",
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+  payrollMonth?: string | null;
 }

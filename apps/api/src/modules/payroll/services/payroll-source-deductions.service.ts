@@ -777,8 +777,13 @@ function brief(row: SourceRow): PayrollSourcePayslipEntry {
 }
 
 function normalizeSource(input: PayrollSourceDeductionInput): PayrollSourceDeductionInput {
-  if (input.sourceKind !== 'EXPIRY_SALE' && input.sourceKind !== 'EXPIRY_RETURN')
-    throw invalid('sourceKind', 'isIn', 'EXPIRY_SALE or EXPIRY_RETURN');
+  // CARRY_OVER rows are made by approval alone, never recorded by a source (ADR-0359 #8).
+  if (
+    input.sourceKind !== 'EXPIRY_SALE' &&
+    input.sourceKind !== 'EXPIRY_RETURN' &&
+    input.sourceKind !== 'STOCK_COUNT'
+  )
+    throw invalid('sourceKind', 'isIn', 'EXPIRY_SALE, EXPIRY_RETURN or STOCK_COUNT');
   for (const [path, value] of [
     ['sourceKey', input.sourceKey],
     ['sourceReference', input.sourceReference],
@@ -812,7 +817,10 @@ function normalizeSource(input: PayrollSourceDeductionInput): PayrollSourceDeduc
       if (typeof entry.amount !== 'string' || !/^-?\d{1,12}(?:\.\d{1,2})?$/.test(entry.amount))
         throw invalid('allocations.amount', 'isMoney', 'finite money with at most two decimals');
       const amount = new Decimal(entry.amount);
-      if (!amount.isFinite() || (input.sourceKind === 'EXPIRY_SALE' ? amount.lt(0) : amount.gt(0)))
+      if (
+        !amount.isFinite() ||
+        (input.sourceKind === 'EXPIRY_RETURN' ? amount.gt(0) : amount.lt(0))
+      )
         throw invalid(
           'allocations.amount',
           'sign',

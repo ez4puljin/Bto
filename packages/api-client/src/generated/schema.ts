@@ -21592,6 +21592,11 @@ export interface components {
              * @enum {string}
              */
             uncounted: "ZERO" | "LEAVE";
+            /**
+             * @description Month whose pay takes the employees' charged shortage (ADR-0359 #7); absent or null keeps it a receivable
+             * @example 2026-12
+             */
+            payrollMonth?: string | null;
         };
         StoreReceivingWarehouse: {
             id: number;

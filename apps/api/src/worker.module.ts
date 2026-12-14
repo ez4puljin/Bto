@@ -3,6 +3,7 @@ import { DbModule } from './common/db/db.module';
 import { JobsModule } from './common/jobs/jobs.module';
 import { JobsWorkerModule } from './common/jobs/worker/jobs-worker.module';
 import { CoreModule } from './core.module';
+import { CountPayrollModule } from './count-payroll.module';
 import { ExpiryCommerceModule } from './expiry-commerce.module';
 import { SupplierPricingModule } from './supplier-pricing.module';
 import { HealthCoreModule } from './health/health.module';
@@ -31,6 +32,7 @@ import { StockProblemsWorkerModule } from './modules/stock-problems';
   imports: [
     CoreModule.forRoot('worker'),
     ExpiryCommerceModule,
+    CountPayrollModule,
     SupplierPricingModule,
     DbModule,
     JobsModule,
