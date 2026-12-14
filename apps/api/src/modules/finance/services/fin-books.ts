@@ -7,6 +7,8 @@ import { type Actor, type AuthContext, systemActor } from '../../identity';
 
 /** The document attribute holding a voucher's «Гүйлгээний утга». */
 export const VOUCHER_MEMO = 'memo';
+/** Who handed a voucher's money in (a name), kept as its document's attribute. */
+export const VOUCHER_COUNTERPARTY = 'counterparty';
 
 /**
  * How finance reaches the Finance Core's books (ADR-0089): the installation's company, Bto as source

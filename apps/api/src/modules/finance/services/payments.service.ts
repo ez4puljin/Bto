@@ -26,7 +26,7 @@ import { AuditService, type AuthContext, UserNamesService } from '../../identity
 import { CustomersService } from '../../partners';
 import { PAYMENT_LISTENER, type PaymentListener } from '../hooks';
 import { invoices } from '../schema';
-import { FinBooks, VOUCHER_MEMO } from './fin-books';
+import { FinBooks, VOUCHER_COUNTERPARTY, VOUCHER_MEMO } from './fin-books';
 import { FinPosting } from './fin-posting';
 import { GlAccountsService } from './gl-accounts.service';
 import { documentLabel } from './invoicing.service';
@@ -186,7 +186,7 @@ const KIND_OF_TYPE = new Map<string, PaymentKind>(
 const ATTRIBUTE = {
   memo: VOUCHER_MEMO,
   reference: 'reference',
-  counterparty: 'counterparty',
+  counterparty: VOUCHER_COUNTERPARTY,
   collectedBy: 'collectedBy',
 } as const;
 

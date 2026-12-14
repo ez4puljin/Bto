@@ -23,7 +23,7 @@ import type { AuthContext } from '../../identity';
 import { CustomersService, SuppliersService } from '../../partners';
 import { VOUCHER_MEMO_LABELS, type VoucherMemoLabels } from '../hooks';
 import { invoices } from '../schema';
-import { FinBooks, VOUCHER_MEMO } from './fin-books';
+import { FinBooks, VOUCHER_COUNTERPARTY, VOUCHER_MEMO } from './fin-books';
 
 /** The two ledger reports (ADR-0133): receivables and payables by party, and cash and bank. */
 export const LEDGER_REPORT_KINDS = ['PARTY', 'MONEY'] as const;
@@ -86,10 +86,10 @@ export interface LedgerLines extends FinLedgerLines {
    */
   orderNumbers: Map<string, string>;
   /**
-   * A voucher text shown otherwise, by the stored text (`VOUCHER_MEMO_LABELS`): a till's old
-   * hand-in reads «<hall> - <till> бэлэн мөнгө» (owner 2026-12-14).
+   * A voucher text shown otherwise, by the line id (`VOUCHER_MEMO_LABELS`): a till's old hand-in
+   * reads like the new ones (owner 2026-12-14).
    */
-  memoLabels: Map<string, string>;
+  memoLabels: Map<number, string>;
 }
 
 /**
@@ -215,16 +215,23 @@ export class LedgerReportsService implements OnModuleInit {
     return { ...found, rows, parties, orderNumbers, memoLabels };
   }
 
-  /** The labels of the vouchers' texts among these lines that another module names otherwise. */
-  private async memoLabelsOf(rows: FinLedgerLines['rows']): Promise<Map<string, string>> {
-    if (this.memoLabeller === null) return new Map();
-    const memos = new Set<string>();
-    for (const row of rows) {
+  /** The labels, by line id, of the vouchers' texts that another module names otherwise. */
+  private async memoLabelsOf(rows: FinLedgerLines['rows']): Promise<Map<number, string>> {
+    const out = new Map<number, string>();
+    if (this.memoLabeller === null) return out;
+    const vouchers = rows.flatMap((row) => {
       const memo = row.documentAttributes[VOUCHER_MEMO]?.trim();
-      if (memo) memos.add(memo);
-    }
-    if (memos.size === 0) return new Map();
-    return this.memoLabeller.labels([...memos]);
+      if (!memo) return [];
+      const counterparty = row.documentAttributes[VOUCHER_COUNTERPARTY]?.trim() || null;
+      return [{ lineId: row.lineId, memo, counterparty }];
+    });
+    if (vouchers.length === 0) return out;
+    const labels = await this.memoLabeller.labels(vouchers);
+    vouchers.forEach((voucher, index) => {
+      const label = labels[index];
+      if (label) out.set(voucher.lineId, label);
+    });
+    return out;
   }
 
   /** The order numbers of the sales invoices among these lines, by the line's source document id. */

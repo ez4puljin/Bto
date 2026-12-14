@@ -405,7 +405,7 @@ export class PosShiftsService {
       if (!amount.gt(0) || amount.decimalPlaces() > MONEY_SCALE) {
         throw invalid('amount', 'money', 'a positive amount with 2 decimals');
       }
-      // Owner 2026-12-14: «<the till's hall> - <the till> бэлэн мөнгө» (was ADR-0310's day and text).
+      // Owner 2026-12-14: the till (with its hall) and who handed it in, no day (handinText).
       const voucher = await this.handinVoucherInTx(tx, ctx, {
         tillId: row.tillId,
         moneyAccountId,
@@ -439,8 +439,8 @@ export class PosShiftsService {
   /**
    * A till's handed-in cash received into a cash box (ADR-0064 #3, ADR-0339): an OTHER_IN voucher
    * against the store's hand-in account (`pos_settings.handin_gl_account_id`, else the POS_CASH
-   * role's), on the till party when the store names one (ADR-0300), with the text «<hall> - <till>
-   * бэлэн мөнгө» (owner 2026-12-14). The caller has checked the box.
+   * role's), on the till party when the store names one (ADR-0300), with the text of `handinText`
+   * (owner 2026-12-14). The caller has checked the box.
    */
   async handinVoucherInTx(
     tx: Tx,
@@ -473,7 +473,7 @@ export class PosShiftsService {
         glAccountId,
         amount: input.amount,
         paidOn: input.paidOn,
-        description: handinText(till.warehouseName, till.name),
+        description: handinText(till.warehouseName, till.name, cashierName ?? null),
         reference: input.reference,
         counterpartyName: cashierName ?? null,
         collectedBy: input.cashierUserId,
@@ -802,11 +802,27 @@ export function shiftCloseLines(input: {
 }
 
 /**
- * The hand-over voucher's text, «Үндсэн заал - Пос1 бэлэн мөнгө» (owner 2026-12-14: the till's
- * hall and name, no day; the row shows its date). ADR-0310's «2026-12-08 Пос1 - тушаасан бэлэн
- * мөнгө» stays on the vouchers posted before and reads the same way through `handinLabel`.
+ * The hand-over voucher's text (owner 2026-12-14): the till, with its hall unless its name already
+ * says it, and the cashier who handed it in, no day (the row shows its date) — «Пос1 - Үндсэн заал
+ * - Баянмөнх тушаасан бэлэн мөнгө». ADR-0310's «2026-12-08 Пос1 - тушаасан бэлэн мөнгө» stays on
+ * the vouchers posted before and reads the same way in the reports (`PosHandinLabelsService`).
  */
-export function handinText(hallName: string | null, tillName: string): string {
+export function handinText(
+  hallName: string | null,
+  tillName: string,
+  cashierName: string | null,
+): string {
+  const hall = hallName?.trim();
+  const till = tillName.trim();
+  const place = hall && !till.includes(hall) ? `${hall} - ${till}` : till;
+  const who = cashierName?.trim();
+  return (
+    who ? `${place} - ${who} ${mn.pos.handins.cashText}` : `${place} ${mn.pos.handins.cashWord}`
+  ).slice(0, 300);
+}
+
+/** The text of 2026-12-14's first form, «<hall> - <till> бэлэн мөнгө», kept on a few vouchers. */
+export function firstHandinText(hallName: string | null, tillName: string): string {
   const hall = hallName?.trim();
   const till = `${tillName} ${mn.pos.handins.cashWord}`;
   return (hall ? `${hall} - ${till}` : till).slice(0, 300);
