@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0210",
+  "who": "claude-duet",
+  "slug": "hall-stock-out-orders",
+  "at": "2026-12-14T20:15:00.285Z"
+}
