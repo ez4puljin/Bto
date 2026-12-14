@@ -11,6 +11,9 @@ import {
   QPAY_INVOICE_STATUSES,
   TENDER_KINDS,
   VOID_REASONS,
+  SALE_REVIEW_DAILY,
+  SALE_REVIEW_HIGH_FROM,
+  SALE_REVIEW_MAX_DAILY,
   VOID_REVIEW_NOTE_MAX,
   VOID_REVIEW_OUTCOMES,
   VOUCHER_BATCH_STATUSES,
@@ -119,11 +122,27 @@ export const posSettings = pgTable(
     /** ADR-0065: the store's district (сум) code and default classification code for e-Barimt. */
     ebarimtDistrictCode: text('ebarimt_district_code'),
     ebarimtClassificationCode: text('ebarimt_classification_code'),
+    /**
+     * ADR-0343 (owner 2026-12-14): «Касс камер хяналт»'s daily quota, set by the admin: a receipt
+     * from `sale_review_high_from` is high-amount; how many high- and low-amount receipts are to
+     * be checked each day.
+     */
+    saleReviewHighFrom: money('sale_review_high_from')
+      .notNull()
+      .default(sql`${sql.raw(SALE_REVIEW_HIGH_FROM)}`),
+    saleReviewHighDaily: smallint('sale_review_high_daily')
+      .notNull()
+      .default(SALE_REVIEW_DAILY.HIGH),
+    saleReviewLowDaily: smallint('sale_review_low_daily').notNull().default(SALE_REVIEW_DAILY.LOW),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },
   (t) => [
     check('pos_settings_single', sql`${t.id} = 1`),
+    check(
+      'pos_settings_sale_review',
+      sql`${t.saleReviewHighFrom} > 0 AND ${t.saleReviewHighFrom} = trunc(${t.saleReviewHighFrom}) AND ${t.saleReviewHighDaily} BETWEEN 0 AND ${lim(SALE_REVIEW_MAX_DAILY)} AND ${t.saleReviewLowDaily} BETWEEN 0 AND ${lim(SALE_REVIEW_MAX_DAILY)}`,
+    ),
     check(
       'pos_settings_return_window',
       sql`${t.returnWindowDays} BETWEEN 0 AND ${lim(POS_LIMITS.maxReturnWindowDays)}`,

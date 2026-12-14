@@ -108367,6 +108367,21 @@
             "nullable": true,
             "example": "0000000"
           },
+          "saleReviewHighFrom": {
+            "type": "string",
+            "example": "100000.00",
+            "description": "ADR-0343: «Касс камер хяналт» — a receipt from this is high-amount"
+          },
+          "saleReviewHighDaily": {
+            "type": "number",
+            "example": 10,
+            "description": "High-amount receipts to check each day"
+          },
+          "saleReviewLowDaily": {
+            "type": "number",
+            "example": 30,
+            "description": "Low-amount receipts to check each day"
+          },
           "updatedAt": {
             "type": "string",
             "nullable": true,
@@ -108391,6 +108406,9 @@
           "receiptFooter",
           "ebarimtDistrictCode",
           "ebarimtClassificationCode",
+          "saleReviewHighFrom",
+          "saleReviewHighDaily",
+          "saleReviewLowDaily",
           "updatedAt"
         ]
       },
@@ -108449,6 +108467,21 @@
             "type": "string",
             "nullable": true,
             "pattern": "^[0-9]{7}$"
+          },
+          "saleReviewHighFrom": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,11}$",
+            "example": "100000"
+          },
+          "saleReviewHighDaily": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 500
+          },
+          "saleReviewLowDaily": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 500
           }
         }
       },

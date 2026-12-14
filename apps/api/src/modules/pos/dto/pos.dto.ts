@@ -22,6 +22,7 @@ import {
   type CardTerminal,
   TENDER_KINDS,
   type TenderKind,
+  SALE_REVIEW_MAX_DAILY,
   VOID_REASONS,
   type VoidReason,
   VOID_REVIEW_NOTE_MAX,
@@ -112,6 +113,15 @@ export class PosSettingsDto {
   ebarimtDistrictCode: string | null;
   @ApiProperty({ type: String, nullable: true, example: '0000000' })
   ebarimtClassificationCode: string | null;
+  @ApiProperty({
+    example: '100000.00',
+    description: 'ADR-0343: «Касс камер хяналт» — a receipt from this is high-amount',
+  })
+  saleReviewHighFrom: string;
+  @ApiProperty({ example: 10, description: 'High-amount receipts to check each day' })
+  saleReviewHighDaily: number;
+  @ApiProperty({ example: 30, description: 'Low-amount receipts to check each day' })
+  saleReviewLowDaily: number;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) updatedAt: string | null;
 }
 
@@ -179,6 +189,22 @@ export class PosSettingsPatchDto {
   @Transform(trimmed)
   @Matches(CLASSIFICATION_CODE_PATTERN)
   ebarimtClassificationCode?: string | null;
+  @ApiPropertyOptional({ example: '100000', pattern: '^[1-9][0-9]{0,11}$' })
+  @IsOptional()
+  @Matches(/^[1-9][0-9]{0,11}$/)
+  saleReviewHighFrom?: string;
+  @ApiPropertyOptional({ minimum: 0, maximum: SALE_REVIEW_MAX_DAILY })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(SALE_REVIEW_MAX_DAILY)
+  saleReviewHighDaily?: number;
+  @ApiPropertyOptional({ minimum: 0, maximum: SALE_REVIEW_MAX_DAILY })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(SALE_REVIEW_MAX_DAILY)
+  saleReviewLowDaily?: number;
 }
 
 // ---------------------------------------------------------------- edge nodes

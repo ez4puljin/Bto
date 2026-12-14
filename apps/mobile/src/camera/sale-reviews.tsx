@@ -238,7 +238,7 @@ function QuotaCard({ overview }: { overview: SaleReviewOverview }) {
               </Text>
             </View>
             <ProgressBar
-              value={quota.reviewed / quota.target}
+              value={quota.target === 0 ? 1 : quota.reviewed / quota.target}
               color={done ? colors.success : colors.warning}
             />
           </View>

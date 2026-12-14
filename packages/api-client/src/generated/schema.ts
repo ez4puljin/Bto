@@ -29201,6 +29201,21 @@ export interface components {
             ebarimtDistrictCode: string | null;
             /** @example 0000000 */
             ebarimtClassificationCode: string | null;
+            /**
+             * @description ADR-0343: «Касс камер хяналт» — a receipt from this is high-amount
+             * @example 100000.00
+             */
+            saleReviewHighFrom: string;
+            /**
+             * @description High-amount receipts to check each day
+             * @example 10
+             */
+            saleReviewHighDaily: number;
+            /**
+             * @description Low-amount receipts to check each day
+             * @example 30
+             */
+            saleReviewLowDaily: number;
             /** Format: date-time */
             updatedAt: string | null;
         };
@@ -29216,6 +29231,10 @@ export interface components {
             receiptFooter?: string | null;
             ebarimtDistrictCode?: string | null;
             ebarimtClassificationCode?: string | null;
+            /** @example 100000 */
+            saleReviewHighFrom?: string;
+            saleReviewHighDaily?: number;
+            saleReviewLowDaily?: number;
         };
         PosEdgeLinkRequest: {
             /** @example MRN1 */

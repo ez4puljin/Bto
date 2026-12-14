@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { POS_LIMITS } from '@tugeel/shared/pos';
+import { Decimal } from '@tugeel/shared/money';
+import { POS_LIMITS, SALE_REVIEW_DAILY, SALE_REVIEW_HIGH_FROM } from '@tugeel/shared/pos';
 import { sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -30,6 +31,10 @@ export interface PosSettings {
   receiptFooter: string | null;
   ebarimtDistrictCode: string | null;
   ebarimtClassificationCode: string | null;
+  /** ADR-0343 (owner 2026-12-14): «Касс камер хяналт»'s boundary and daily quota. */
+  saleReviewHighFrom: Decimal;
+  saleReviewHighDaily: number;
+  saleReviewLowDaily: number;
   updatedAt: Date | null;
 }
 
@@ -45,6 +50,9 @@ export interface PosSettingsPatch {
   receiptFooter?: string | null;
   ebarimtDistrictCode?: string | null;
   ebarimtClassificationCode?: string | null;
+  saleReviewHighFrom?: Decimal;
+  saleReviewHighDaily?: number;
+  saleReviewLowDaily?: number;
 }
 
 const DEFAULTS = {
@@ -59,6 +67,9 @@ const DEFAULTS = {
   receiptFooter: null,
   ebarimtDistrictCode: null,
   ebarimtClassificationCode: null,
+  saleReviewHighFrom: new Decimal(SALE_REVIEW_HIGH_FROM),
+  saleReviewHighDaily: SALE_REVIEW_DAILY.HIGH,
+  saleReviewLowDaily: SALE_REVIEW_DAILY.LOW,
 } as const;
 
 /** The store's settings (ADR-0063 #2): one row, the shared defaults until the admin saves it. */
@@ -110,6 +121,9 @@ export class PosSettingsService {
       receiptFooter: values.receiptFooter,
       ebarimtDistrictCode: values.ebarimtDistrictCode,
       ebarimtClassificationCode: values.ebarimtClassificationCode,
+      saleReviewHighFrom: values.saleReviewHighFrom,
+      saleReviewHighDaily: values.saleReviewHighDaily,
+      saleReviewLowDaily: values.saleReviewLowDaily,
       updatedAt: values.updatedAt,
     };
   }
@@ -142,7 +156,13 @@ export class PosSettingsService {
           patch.ebarimtClassificationCode,
           before.ebarimtClassificationCode,
         ),
+        saleReviewHighFrom: patch.saleReviewHighFrom ?? before.saleReviewHighFrom,
+        saleReviewHighDaily: patch.saleReviewHighDaily ?? before.saleReviewHighDaily,
+        saleReviewLowDaily: patch.saleReviewLowDaily ?? before.saleReviewLowDaily,
       };
+      if (next.saleReviewHighFrom.lte(0) || !next.saleReviewHighFrom.isInteger()) {
+        throw invalid('saleReviewHighFrom', 'whole', 'a whole amount above zero');
+      }
       if (next.storeWarehouseId !== null) {
         const warehouse = await this.org.getWarehouse(next.storeWarehouseId, tx);
         if (warehouse.kind !== 'STORE') {
@@ -189,8 +209,11 @@ export class PosSettingsService {
           receiptFooter: before.receiptFooter,
           ebarimtDistrictCode: before.ebarimtDistrictCode,
           ebarimtClassificationCode: before.ebarimtClassificationCode,
+          saleReviewHighFrom: before.saleReviewHighFrom.toFixed(2),
+          saleReviewHighDaily: before.saleReviewHighDaily,
+          saleReviewLowDaily: before.saleReviewLowDaily,
         },
-        after: next,
+        after: { ...next, saleReviewHighFrom: next.saleReviewHighFrom.toFixed(2) },
       });
     });
     return this.get();

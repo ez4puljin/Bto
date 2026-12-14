@@ -38,6 +38,7 @@ export const isoOrNull = (value: Date | null): string | null =>
 
 export const settingsDto = (settings: PosSettings): PosSettingsDto => ({
   ...settings,
+  saleReviewHighFrom: settings.saleReviewHighFrom.toFixed(2),
   updatedAt: isoOrNull(settings.updatedAt),
 });
 

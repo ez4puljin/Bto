@@ -273,6 +273,9 @@ export const POS_SETTINGS: Schemas['PosSettings'] = {
   receiptFooter: null,
   ebarimtDistrictCode: null,
   ebarimtClassificationCode: null,
+  saleReviewHighFrom: '100000.00',
+  saleReviewHighDaily: 10,
+  saleReviewLowDaily: 30,
   updatedAt: STAMP,
 };
 
