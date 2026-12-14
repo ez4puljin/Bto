@@ -73,12 +73,18 @@ export class KioskAuthService {
       .sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn'));
   }
 
-  /** Who may approve at the till: active cashiers holding `pos.till.supervise`, by name — the till's own when it has a list (ADR-0124). */
+  /**
+   * Who may approve with a PIN at the till, by name: active cashiers holding `pos.till.supervise`
+   * or the «Ахлах касс» tick (`pos.approval.codes`, owner 2026-12-14: a senior cashier approves
+   * returns too), the till's own list when it has one (ADR-0124), and a senior cashier with their
+   * own tills only at those (ADR-0332).
+   */
   supervisors(tillCode?: string): EdgeSupervisor[] {
     const allowed = this.allowedOf(tillCode, 'supervisorUserIds');
     return [...this.store.get().cashiers.values()]
-      .filter((cashier) => cashier.supervisor && cashier.status === 'ACTIVE' && cashier.pinHash)
+      .filter((cashier) => approvesByPin(cashier) && cashier.status === 'ACTIVE' && cashier.pinHash)
       .filter((cashier) => allowed === null || allowed.has(cashier.userId))
+      .filter((cashier) => tillCode === undefined || this.approvesAt(cashier.userId, tillCode))
       .map((cashier) => ({ userId: cashier.userId, fullName: cashier.fullName }))
       .sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn'));
   }
@@ -153,10 +159,17 @@ export class KioskAuthService {
         },
       );
     }
-    if (!supervisor.supervisor) {
+    if (!approvesByPin(supervisor)) {
       throw new AppError('POS_SUPERVISOR_REQUIRED', `user ${supervisor.userId} cannot approve`, {
         userId: supervisor.userId,
       });
+    }
+    if (tillCode !== undefined && !this.approvesAt(supervisor.userId, tillCode)) {
+      throw new AppError(
+        'POS_SUPERVISOR_NOT_ON_TILL',
+        `user ${supervisor.userId} does not approve here`,
+        { userId: supervisor.userId, tillCode },
+      );
     }
     return supervisor;
   }
@@ -338,6 +351,11 @@ export class KioskAuthService {
       throw new AppError('POS_APPROVAL_CODE_OFFLINE', 'the centre did not issue a code');
     }
   }
+}
+
+/** A senior cashier approves with a PIN: by `pos.till.supervise` or by the «Ахлах касс» tick (owner 2026-12-14). */
+function approvesByPin(cashier: { supervisor: boolean; approvalCodes?: boolean }): boolean {
+  return cashier.supervisor || cashier.approvalCodes === true;
 }
 
 /** Whether a cashier's own list (owner 2026-11-17) admits the till; an empty list admits every till. */

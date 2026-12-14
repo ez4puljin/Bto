@@ -347,6 +347,39 @@ describe('kiosk: the till tools (ADR-0104)', () => {
     });
   });
 
+  it('puts the signed-in senior cashier first and chosen on a return (owner 2026-12-14)', async () => {
+    const senior = { ...CASHIER, approvalCodes: true };
+    const edge = await openSale({
+      'GET /session': () => json({ ...SESSION, cashier: senior }),
+      'GET /supervisors': () =>
+        json([SUPERVISOR, { userId: CASHIER.userId, fullName: CASHIER.fullName }]),
+      'GET /returns/sale': () => json(RETURN_SALE),
+      'POST /returns': (call) => json(printable(refundOf(call.body as EdgeReturnRequest))),
+    });
+    const user = userEvent.setup();
+    await user.keyboard('{F4}');
+    const dialog = await screen.findByRole('dialog', { name: k.returns.title });
+    await user.type(within(dialog).getByLabelText(k.returns.number), 'K1-261017-0002{Enter}');
+    const qty = await within(dialog).findByLabelText(k.returns.qty.replace('{{name}}', MILK.name));
+    await user.type(qty, '1');
+    await user.click(within(dialog).getByRole('button', { name: k.returns.submit }));
+
+    const field = await screen.findByLabelText(k.approval.pin);
+    const approval = field.closest('[role="dialog"]') as HTMLElement;
+    const names = within(approval).getAllByRole('button', { pressed: true });
+    expect(names.map((button) => button.textContent)).toEqual([CASHIER.fullName]);
+    const choices = within(approval)
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-pressed'));
+    expect(choices[0]).toHaveTextContent(CASHIER.fullName);
+    await user.type(field, '123456');
+    await user.click(within(approval).getByRole('button', { name: k.approval.approve }));
+    await waitFor(() => expect(edge.callsTo('POST /returns')).toHaveLength(1));
+    expect(edge.callsTo('POST /returns')[0]?.body).toMatchObject({
+      approval: { supervisorUserId: CASHIER.userId, pin: '123456' },
+    });
+  });
+
   it('opens the return of a scanned receipt barcode (ADR-0142)', async () => {
     const edge = await openSale({ 'GET /returns/sale': () => json(RETURN_SALE) });
     const code = posReceiptBarcode(3, 'К1-261017-0002') ?? '';
