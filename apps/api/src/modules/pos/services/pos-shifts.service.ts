@@ -24,7 +24,7 @@ import {
 } from '../../finance';
 import { type Actor, AuditService, type AuthContext, UserNamesService } from '../../identity';
 import type { Accepted, ShiftCloseDoc, ShiftOpenDoc } from '../sale-doc';
-import { posSaleLoyalty, posSales, posShifts, posTenders } from '../schema';
+import { posHandinChanges, posSaleLoyalty, posSales, posShifts, posTenders } from '../schema';
 import type { EdgeNode } from './pos-edge-nodes.service';
 import { PosCashiersService } from './pos-cashiers.service';
 import { PosSettingsService } from './pos-settings.service';
@@ -432,6 +432,112 @@ export class PosShiftsService {
         entity: 'pos_shifts',
         entityId: shiftId,
         after: { number: row.number, voucher: voucher.number, amount: amount.toFixed(MONEY_SCALE) },
+      });
+    });
+  }
+
+  /**
+   * ADR-0354 (owner 2026-12-14 «ЗБ баталсан дүнг засах боломжтой болго. Зассанаар 100101 гүйлгээг
+   * шинэчлэгддэг байх. Түүх үргэлж үлддэг байна»): a confirmed shift hand-in changed or taken back.
+   * The old voucher is reversed on its own day and, for a new amount, a new one posted on that day
+   * into the same box, so no day's cash moves but by the difference; the change is kept for ever in
+   * `pos_handin_changes`. null takes the hand-in back: the shift is closed and unconfirmed again.
+   */
+  async changeHandOver(
+    ctx: AuthContext,
+    shiftId: number,
+    input: { amount: Decimal | null; reason: string | null },
+  ): Promise<void> {
+    if (
+      input.amount !== null &&
+      (!input.amount.gt(0) || input.amount.decimalPlaces() > MONEY_SCALE)
+    ) {
+      throw invalid('amount', 'money', 'a positive amount with 2 decimals');
+    }
+    const reason = input.reason?.trim() || null;
+    await inTransaction(this.db, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(posShifts)
+        .where(eq(posShifts.id, shiftId))
+        .for('update');
+      if (!row) throw notFound('pos_shift', shiftId);
+      if (
+        row.status !== 'HANDED_OVER' ||
+        row.handoverPaymentId === null ||
+        row.handoverAmount === null
+      ) {
+        throw new AppError('POS_SHIFT_STATE_INVALID', `shift ${row.number} is ${row.status}`, {
+          status: row.status,
+          number: row.number,
+        });
+      }
+      if (input.amount !== null && row.handoverAmount.eq(input.amount)) return;
+      const old = await this.payments.get(row.handoverPaymentId);
+      await this.payments.voidInTx(
+        tx,
+        ctx,
+        row.handoverPaymentId,
+        reason ?? mn.pos.handins.cashChangedReason,
+        { tillHandin: true, onDate: old.paidOn },
+      );
+      const voucher =
+        input.amount === null
+          ? null
+          : await this.handinVoucherInTx(tx, ctx, {
+              tillId: row.tillId,
+              moneyAccountId: old.moneyAccountId,
+              day: businessDate(row.closedAt ?? undefined),
+              paidOn: old.paidOn,
+              amount: input.amount,
+              cashierUserId: row.cashOwnerUserId ?? row.cashierUserId,
+              reference: row.number,
+            });
+      await tx
+        .update(posShifts)
+        .set(
+          voucher === null || input.amount === null
+            ? {
+                status: 'CLOSED',
+                handoverPaymentId: null,
+                handoverNumber: null,
+                handoverAmount: null,
+                handedOverAt: null,
+                handedOverBy: null,
+                updatedAt: sql`now()`,
+              }
+            : {
+                handoverPaymentId: voucher.id,
+                handoverNumber: voucher.number,
+                handoverAmount: input.amount,
+                handedOverAt: sql`now()`,
+                handedOverBy: ctx.userId,
+                updatedAt: sql`now()`,
+              },
+        )
+        .where(eq(posShifts.id, shiftId));
+      await tx.insert(posHandinChanges).values({
+        tillId: row.tillId,
+        day: businessDate(row.closedAt ?? undefined),
+        shiftId,
+        cashierUserId: row.cashOwnerUserId ?? row.cashierUserId,
+        oldAmount: row.handoverAmount,
+        oldPaymentNumber: row.handoverNumber,
+        newAmount: input.amount,
+        newPaymentNumber: voucher?.number ?? null,
+        reason,
+        changedBy: ctx.userId,
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'pos_shifts',
+        entityId: shiftId,
+        before: { voucher: row.handoverNumber, amount: row.handoverAmount.toFixed(MONEY_SCALE) },
+        after: {
+          voucher: voucher?.number ?? null,
+          amount: input.amount?.toFixed(MONEY_SCALE) ?? null,
+          reason,
+        },
       });
     });
   }

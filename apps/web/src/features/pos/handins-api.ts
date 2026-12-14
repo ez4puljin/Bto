@@ -13,6 +13,7 @@ export type HandinDay = Schemas['PosHandinDay'];
 export type HandinTotals = Schemas['PosHandinTotals'];
 export type HandinShift = Schemas['PosHandinShift'];
 export type HandinCashierCash = Schemas['PosHandinCashierCash'];
+export type HandinChange = Schemas['PosHandinChange'];
 export type HandinMonth = Schemas['PosHandinMonth'];
 export type HandinTillAccount = Schemas['PosHandinTillAccount'];
 
@@ -97,6 +98,24 @@ export function useHandinMutations() {
         amount: string | null;
         note?: string | null;
       }) => unwrap(await api.PUT('/api/v1/pos/handins/cash', { body })),
+      onSuccess: done,
+    }),
+    changeShiftCash: useMutation({
+      mutationFn: async ({
+        id,
+        amount,
+        reason,
+      }: {
+        id: number;
+        amount: string | null;
+        reason: string | null;
+      }) =>
+        unwrap(
+          await api.PUT('/api/v1/pos/handins/shifts/{id}/cash', {
+            params: { path: { id } },
+            body: { amount, reason },
+          }),
+        ),
       onSuccess: done,
     }),
     setShiftCashier: useMutation({

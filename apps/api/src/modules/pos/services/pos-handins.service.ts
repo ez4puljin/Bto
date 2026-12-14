@@ -9,7 +9,7 @@ import {
   daysInMonth,
   isIsoDate,
 } from '@tugeel/shared/time';
-import { and, asc, eq, gte, inArray, lte, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, or, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import { onBusinessDays } from '../../../common/db/days';
@@ -19,6 +19,7 @@ import { BankStatementsService, MoneyAccountsService, PaymentsService } from '..
 import { AuditService, type AuthContext, UserNamesService } from '../../identity';
 import {
   posCashHandins,
+  posHandinChanges,
   posCashierHandins,
   posDayCounts,
   posSales,
@@ -58,6 +59,19 @@ export interface HandinShift {
   variance: Decimal | null;
   handoverNumber: string | null;
   handoverPaymentId: number | null;
+  /** ADR-0354: every change of its confirmed hand-in, newest first. */
+  changes: HandinChange[];
+}
+
+/** ADR-0354: one change of a confirmed cash hand-in (to null: taken back). */
+export interface HandinChange {
+  at: Date;
+  byName: string | null;
+  oldAmount: Decimal;
+  oldPaymentNumber: string | null;
+  newAmount: Decimal | null;
+  newPaymentNumber: string | null;
+  reason: string | null;
 }
 
 /** ADR-0339: a cashier's cash on a till-day: their shift's count, or the amount typed by hand. */
@@ -92,6 +106,8 @@ export interface HandinCashierCash {
   updatedBy: string | null;
   updatedAt: Date | null;
   note: string | null;
+  /** ADR-0354: every change of the cash typed for the cashier, newest first. */
+  changes: HandinChange[];
 }
 
 export interface HandinDay {
@@ -390,7 +406,29 @@ export class PosHandinsService {
       if (row.updatedBy) userIds.add(row.updatedBy);
     }
     for (const row of cashierTyped) userIds.add(row.confirmedBy);
+    // ADR-0354: the changes of confirmed cash hand-ins, kept for ever.
+    const changeRows = await this.db
+      .select()
+      .from(posHandinChanges)
+      .where(
+        and(
+          gte(posHandinChanges.day, from),
+          lte(posHandinChanges.day, to),
+          ...(query.tillId ? [eq(posHandinChanges.tillId, query.tillId)] : []),
+        ),
+      )
+      .orderBy(desc(posHandinChanges.changedAt), desc(posHandinChanges.id));
+    for (const row of changeRows) userIds.add(row.changedBy);
     const names = await this.names.namesOf([...userIds]);
+    const changeOf = (row: (typeof changeRows)[number]): HandinChange => ({
+      at: row.changedAt,
+      byName: names.get(row.changedBy) ?? null,
+      oldAmount: row.oldAmount,
+      oldPaymentNumber: row.oldPaymentNumber,
+      newAmount: row.newAmount,
+      newPaymentNumber: row.newPaymentNumber,
+      reason: row.reason,
+    });
     const accounts = await this.moneyAccounts.list();
     const firstBank =
       accounts.filter((row) => row.kind === 'BANK' && row.status === 'ACTIVE').length === 1
@@ -440,6 +478,7 @@ export class PosHandinsService {
           variance: shift.variance,
           handoverNumber: shift.handoverNumber,
           handoverPaymentId: shift.handoverPaymentId,
+          changes: changeRows.filter((row) => row.shiftId === shift.id).map(changeOf),
         }));
       const handin = handins.find((row) => row.tillId === tillId && row.day === day);
       const transfer = transfers.find((row) => row.tillId === tillId && row.day === day);
@@ -584,6 +623,15 @@ export class PosHandinsService {
           updatedBy: cashRow?.updatedBy ? (names.get(cashRow.updatedBy) ?? null) : null,
           updatedAt: cashRow?.updatedBy ? cashRow.updatedAt : null,
           note: cashRow?.note ?? null,
+          changes: changeRows
+            .filter(
+              (row) =>
+                row.shiftId === null &&
+                row.tillId === tillId &&
+                row.day === day &&
+                row.cashierUserId === userId,
+            )
+            .map(changeOf),
         };
       });
       const cashiers = allCashiers.filter((row) => mine(row.cashierUserId));
@@ -812,6 +860,7 @@ export class PosHandinsService {
       if (amountChanged && before?.paymentId) {
         await this.payments.voidInTx(tx, ctx, before.paymentId, mn.pos.handins.cashChangedReason, {
           tillHandin: true,
+          onDate: input.day,
         });
       }
       if (input.amount === null) {
@@ -866,6 +915,28 @@ export class PosHandinsService {
             .returning({ id: posCashHandins.id });
           rowId = created?.id ?? 0;
         }
+      }
+      if (before !== undefined && amountChanged) {
+        // ADR-0354: the change kept for ever, shown under the cashier's cash.
+        const after =
+          input.amount === null
+            ? null
+            : await tx
+                .select({ number: posCashHandins.paymentNumber })
+                .from(posCashHandins)
+                .where(eq(posCashHandins.id, before.id));
+        await tx.insert(posHandinChanges).values({
+          tillId: input.tillId,
+          day: input.day,
+          shiftId: null,
+          cashierUserId: input.cashierUserId,
+          oldAmount: before.amount,
+          oldPaymentNumber: before.paymentNumber,
+          newAmount: input.amount,
+          newPaymentNumber: after?.[0]?.number ?? null,
+          reason: note,
+          changedBy: ctx.userId,
+        });
       }
       await this.audit.record(tx, ctx, {
         action: before === undefined ? 'CREATE' : input.amount === null ? 'DELETE' : 'UPDATE',
@@ -1161,6 +1232,16 @@ export class PosHandinsService {
       amount,
       paidOn: businessDate(shift.closedAt),
     });
+  }
+
+  /** ADR-0354: a confirmed shift hand-in changed or taken back (null), with its history kept. */
+  changeShiftCash(
+    ctx: AuthContext,
+    shiftId: number,
+    amount: Decimal | null,
+    reason: string | null,
+  ): Promise<void> {
+    return this.shifts.changeHandOver(ctx, shiftId, { amount, reason });
   }
 
   /** ADR-0310: the bank account a till's transfers arrive in (an active bank account), or none. */

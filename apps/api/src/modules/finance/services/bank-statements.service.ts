@@ -1195,7 +1195,7 @@ export class BankStatementsService {
           ctx,
           line.paymentId,
           reason,
-          on === undefined ? {} : { on },
+          on === undefined ? {} : { onDate: on },
         );
       } else if (line.journalEntryId !== null) {
         await this.journal.reverseManualInTx(tx, ctx, line.journalEntryId, {

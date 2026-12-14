@@ -41575,6 +41575,21 @@
             }
           },
           {
+            "name": "tender",
+            "required": false,
+            "in": "query",
+            "description": "Owner 2026-12-14: only documents paid (in part) this way",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CASH",
+                "CARD",
+                "TRANSFER",
+                "CREDIT"
+              ]
+            }
+          },
+          {
             "name": "customerId",
             "required": false,
             "in": "query",
@@ -41719,6 +41734,21 @@
                 "ERROR",
                 "CANCELLED",
                 "UNCONFIRMED_RETURN"
+              ]
+            }
+          },
+          {
+            "name": "tender",
+            "required": false,
+            "in": "query",
+            "description": "Owner 2026-12-14: only documents paid (in part) this way",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CASH",
+                "CARD",
+                "TRANSFER",
+                "CREDIT"
               ]
             }
           },
@@ -44715,6 +44745,53 @@
       }
     },
     "/api/v1/pos/handins/shifts/{id}/cash": {
+      "put": {
+        "operationId": "PosHandins_changeShiftCash",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosHandinShiftCashChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0354: a confirmed shift hand-in changed (its voucher reposted on its day) or taken back\n(amount null); every change is kept.",
+        "tags": [
+          "pos"
+        ]
+      },
       "post": {
         "operationId": "PosHandins_confirmCash",
         "parameters": [
@@ -109187,6 +109264,11 @@
             "type": "string",
             "example": "0.00"
           },
+          "transferAmount": {
+            "type": "string",
+            "example": "0.00",
+            "description": "Owner 2026-12-14: paid by transfer"
+          },
           "creditAmount": {
             "type": "string",
             "example": "0.00",
@@ -109297,6 +109379,7 @@
           "vatTotal",
           "cashAmount",
           "cardAmount",
+          "transferAmount",
           "creditAmount",
           "creditCustomerId",
           "creditCustomerCode",
@@ -109771,6 +109854,11 @@
             "type": "string",
             "example": "0.00"
           },
+          "transferAmount": {
+            "type": "string",
+            "example": "0.00",
+            "description": "Owner 2026-12-14: paid by transfer"
+          },
           "creditAmount": {
             "type": "string",
             "example": "0.00",
@@ -109937,6 +110025,7 @@
           "vatTotal",
           "cashAmount",
           "cardAmount",
+          "transferAmount",
           "creditAmount",
           "creditCustomerId",
           "creditCustomerCode",
@@ -112610,6 +112699,47 @@
           "HANDED_OVER"
         ]
       },
+      "PosHandinChange": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "byName": {
+            "type": "string",
+            "nullable": true
+          },
+          "oldAmount": {
+            "type": "string"
+          },
+          "oldPaymentNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "newAmount": {
+            "type": "string",
+            "nullable": true,
+            "description": "null: taken back"
+          },
+          "newPaymentNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "at",
+          "byName",
+          "oldAmount",
+          "oldPaymentNumber",
+          "newAmount",
+          "newPaymentNumber",
+          "reason"
+        ]
+      },
       "PosHandinShift": {
         "type": "object",
         "properties": {
@@ -112662,6 +112792,12 @@
           "handoverPaymentId": {
             "type": "number",
             "nullable": true
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinChange"
+            }
           }
         },
         "required": [
@@ -112676,7 +112812,8 @@
           "cash",
           "variance",
           "handoverNumber",
-          "handoverPaymentId"
+          "handoverPaymentId",
+          "changes"
         ]
       },
       "PosHandinTypedAmounts": {
@@ -112848,6 +112985,12 @@
           "note": {
             "type": "string",
             "nullable": true
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PosHandinChange"
+            }
           }
         },
         "required": [
@@ -112869,7 +113012,8 @@
           "enteredAt",
           "updatedBy",
           "updatedAt",
-          "note"
+          "note",
+          "changes"
         ]
       },
       "PosHandinStatement": {
@@ -113381,6 +113525,24 @@
         },
         "required": [
           "cashierUserId"
+        ]
+      },
+      "PosHandinShiftCashChange": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "nullable": true,
+            "example": "594930"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "amount"
         ]
       },
       "PosHandinCashRequest": {
