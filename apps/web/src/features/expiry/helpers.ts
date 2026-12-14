@@ -115,6 +115,8 @@ export function viewCount(summary: ExpirySummary, view: ExpiryView): number {
       return summary.urgent;
     case 'SOON':
       return summary.soon;
+    case 'SOLD_OUT_CHECK':
+      return summary.soldOutCheck;
     case 'ARCHIVED':
       return summary.archived;
     default:

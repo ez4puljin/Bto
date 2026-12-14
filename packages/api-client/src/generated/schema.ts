@@ -35350,11 +35350,13 @@ export interface components {
             urgent: number;
             /** @description Open records dated today … today + soonDays */
             soon: number;
+            /** @description Open records whose markdown sales reached the entered quantity */
+            soldOutCheck: number;
             archived: number;
             byStatus: components["schemas"]["ExpiryStatusCountsDto"];
         };
         /** @enum {string} */
-        ExpiryView: "ACTIVE" | "EXPIRED" | "URGENT" | "SOON" | "REVIEW" | "CITY_RETURN" | "INTERNAL_SALE" | "ARCHIVED";
+        ExpiryView: "ACTIVE" | "EXPIRED" | "URGENT" | "SOON" | "SOLD_OUT_CHECK" | "REVIEW" | "CITY_RETURN" | "INTERNAL_SALE" | "ARCHIVED";
         ExpiryNamedDto: {
             id: number;
             name: string;
@@ -35369,6 +35371,8 @@ export interface components {
             expired: number;
             /** @description Open records dated today … today + 7 */
             dueSoon: number;
+            /** @description Open records whose markdown sales reached the entered quantity */
+            soldOut: number;
             /**
              * @description Counts stop here; show «99+» at the cap
              * @example 100
@@ -35433,6 +35437,8 @@ export interface components {
              * @example 10
              */
             qtyRemaining?: string;
+            /** @description Open, sold something, and markdown sales reached the entered quantity: ask someone to check the goods are gone */
+            soldOutCheck?: boolean;
             status: components["schemas"]["ExpiryStatus"];
             liability: components["schemas"]["ExpiryLiabilityDto"];
             note: string | null;

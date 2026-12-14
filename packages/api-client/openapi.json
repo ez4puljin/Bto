@@ -130473,6 +130473,10 @@
             "type": "number",
             "description": "Open records dated today … today + soonDays"
           },
+          "soldOutCheck": {
+            "type": "number",
+            "description": "Open records whose markdown sales reached the entered quantity"
+          },
           "archived": {
             "type": "number"
           },
@@ -130488,6 +130492,7 @@
           "expired",
           "urgent",
           "soon",
+          "soldOutCheck",
           "archived",
           "byStatus"
         ]
@@ -130499,6 +130504,7 @@
           "EXPIRED",
           "URGENT",
           "SOON",
+          "SOLD_OUT_CHECK",
           "REVIEW",
           "CITY_RETURN",
           "INTERNAL_SALE",
@@ -130559,6 +130565,10 @@
             "type": "number",
             "description": "Open records dated today … today + 7"
           },
+          "soldOut": {
+            "type": "number",
+            "description": "Open records whose markdown sales reached the entered quantity"
+          },
           "cap": {
             "type": "number",
             "example": 100,
@@ -130568,6 +130578,7 @@
         "required": [
           "expired",
           "dueSoon",
+          "soldOut",
           "cap"
         ]
       },
@@ -130779,6 +130790,10 @@
             "type": "string",
             "example": "10",
             "description": "Observed total minus linked expiry sales net of accepted returns; read-only"
+          },
+          "soldOutCheck": {
+            "type": "boolean",
+            "description": "Open, sold something, and markdown sales reached the entered quantity: ask someone to check the goods are gone"
           },
           "status": {
             "allOf": [

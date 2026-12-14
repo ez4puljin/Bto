@@ -84,6 +84,7 @@ const SUMMARY: components['schemas']['ExpirySummaryDto'] = {
   expired: 4,
   urgent: 2,
   soon: 17,
+  soldOutCheck: 0,
   archived: 88,
   byStatus: { REVIEW: 300, CITY_RETURN: 20, INTERNAL_SALE: 1 },
 };
@@ -485,6 +486,41 @@ describe('ExpiryPage', () => {
     const before = await panel.findByText('10', { selector: 's' });
     expect(before).toBeInTheDocument();
     expect(panel.getByText('12', { selector: 'b' })).toBeInTheDocument();
+  });
+
+  it('asks to check a record whose markdown sold every entered unit, and archives it on «Дууссан» (ADR-0358 #2)', async () => {
+    const soldOut: Item = { ...ITEM, qtyRemaining: '0', soldOutCheck: true };
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...ROUTES,
+      'GET /api/v1/expiry/items': () => page([soldOut]),
+      'GET /api/v1/expiry/items/1': () => json(soldOut),
+      'PUT /api/v1/expiry/items/1/status': () => json({ ...soldOut, status: 'ARCHIVED' }),
+    });
+    renderApp(`${PAGE}?item=1`, fetchMock);
+    const panel = within(await screen.findByRole('dialog'));
+    expect(await panel.findByText(mn.expiry.soldOut.title)).toBeInTheDocument();
+    await userEvent.click(panel.getByRole('button', { name: mn.expiry.soldOut.archive }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PUT', '/api/v1/expiry/items/1/status')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/expiry/items/1/status')[0])).toEqual({
+      status: 'ARCHIVED',
+    });
+  });
+
+  it('lets a shelf worker answer the sold-out check only by correcting the quantity', async () => {
+    const soldOut: Item = { ...ITEM, qtyRemaining: '0', soldOutCheck: true };
+    const fetchMock = signedIn(WORKER_ME, {
+      ...ROUTES,
+      'GET /api/v1/expiry/items': () => page([soldOut]),
+      'GET /api/v1/expiry/items/1': () => json(soldOut),
+    });
+    renderApp(`${PAGE}?item=1`, fetchMock);
+    const panel = within(await screen.findByRole('dialog'));
+    await panel.findByText(mn.expiry.soldOut.title);
+    expect(panel.queryByRole('button', { name: mn.expiry.soldOut.archive })).toBeNull();
+    await userEvent.click(panel.getByRole('button', { name: mn.expiry.soldOut.correct }));
+    expect(panel.getByLabelText(FLOOR)).toHaveFocus();
   });
 
   it('empties the search box when the menu’s own link clears the address', async () => {

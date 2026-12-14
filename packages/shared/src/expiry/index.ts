@@ -144,12 +144,17 @@ export type ExpiryStatus = (typeof EXPIRY_STATUSES)[number];
 export const EXPIRY_LIABILITY_TYPES = ['NONE', 'SPECIFIC', 'ALL_STAFF'] as const;
 export type ExpiryLiabilityType = (typeof EXPIRY_LIABILITY_TYPES)[number];
 
-/** The list's views: the summary's cards and the status filter. ACTIVE is every open record. */
+/**
+ * The list's views: the summary's cards and the status filter. ACTIVE is every open record.
+ * SOLD_OUT_CHECK: open records whose markdown sales reached the entered quantity, so someone
+ * should check the shelf and the warehouse are really empty (ADR-0358 #2).
+ */
 export const EXPIRY_VIEWS = [
   'ACTIVE',
   'EXPIRED',
   'URGENT',
   'SOON',
+  'SOLD_OUT_CHECK',
   'REVIEW',
   'CITY_RETURN',
   'INTERNAL_SALE',

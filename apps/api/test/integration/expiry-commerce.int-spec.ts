@@ -509,6 +509,55 @@ describe('expiry commerce: proven sold units only', () => {
       .expect(422);
     expect((await list(admin, { q: 'no product is called this' })).data).toEqual([]);
   });
+  it('asks to check a record once its markdown sold every entered unit; a return or the archive clears it (ADR-0358 #2)', async () => {
+    const f = await fixture({ qty: '2' });
+    const item = async () =>
+      (await http().get(`/api/v1/expiry/items/${f.itemId}`).set(bearer(admin)).expect(200))
+        .body as { soldOutCheck?: boolean; qtyRemaining?: string };
+    const inView = async () =>
+      (
+        (
+          await http()
+            .get('/api/v1/expiry/items')
+            .query({ view: 'SOLD_OUT_CHECK', productId: String(f.product.id) })
+            .set(bearer(admin))
+            .expect(200)
+        ).body as { data: { id: number }[] }
+      ).data.map((row) => row.id);
+    const counts = async () =>
+      (await http().get('/api/v1/expiry/attention').set(bearer(admin)).expect(200)).body as {
+        soldOut: number;
+      };
+    expect((await item()).soldOutCheck).toBe(false);
+    const before = (await counts()).soldOut;
+    await record(sale(f, 'sold-out-check', '2'));
+    expect(await item()).toMatchObject({ soldOutCheck: true, qtyRemaining: '0' });
+    expect(await inView()).toEqual([f.itemId]);
+    expect((await counts()).soldOut).toBe(before + 1);
+    await inTransaction(db, (tx) =>
+      app.get(ExpiryCommerceService).recordReturnInTx(tx, staffContext(adminId, 'ADMIN'), {
+        sourceKind: 'POS',
+        saleId: 'sold-out-check',
+        lineId: '1',
+        returnId: 'sold-out-check-return',
+        returnLineId: '1',
+        qtyBase: new Decimal(1),
+        returnedAt: new Date(),
+      }),
+    );
+    expect((await item()).soldOutCheck).toBe(false);
+    expect(await inView()).toEqual([]);
+    await record(sale(f, 'sold-out-check-again', '1'));
+    expect((await item()).soldOutCheck).toBe(true);
+    await http()
+      .put(`/api/v1/expiry/items/${f.itemId}/status`)
+      .set(bearer(admin))
+      .send({ status: 'ARCHIVED' })
+      .expect(200);
+    expect((await item()).soldOutCheck).toBe(false);
+    expect(await inView()).toEqual([]);
+  });
+
   it('does not charge on publication; finalized quantities and exact replay charge once', async () => {
     const f = await fixture();
     expect(f.markdown).toMatchObject({ chargeEmployees: null });

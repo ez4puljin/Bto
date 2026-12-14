@@ -9,7 +9,7 @@ import {
 import { daysBetween } from '@tugeel/shared/finance';
 import { isIsoDate } from '@tugeel/shared/time';
 import type { TFunction } from 'i18next';
-import { Archive, ArchiveRestore, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, PackageSearch, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
@@ -20,7 +20,7 @@ import { NativeSelect } from '@/components/native-select';
 import { ProblemAlert } from '@/components/problem-alert';
 import { FactChips, PanelSection, RecordSheet } from '@/components/record-sheet';
 import { RoleName } from '@/components/role-name';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -142,6 +142,13 @@ export function ExpiryRecordPanel(props: {
         <div className="flex flex-col gap-3">
           <ProblemAlert problem={problemFromError(query.error)} onRetry={query.refetch} />
           <ProblemAlert problem={statusAction.problem} />
+          {item?.soldOutCheck ? (
+            <SoldOutCheck
+              canArchive={canManage}
+              pending={mutations.setStatus.isPending}
+              onArchive={() => askStatus('ARCHIVED', t('expiry.panel.archivedToast'))}
+            />
+          ) : null}
           {item ? (
             <RecordBody
               key={`${item.id}:${formRound}`}
@@ -162,6 +169,39 @@ export function ExpiryRecordPanel(props: {
         onClose={() => setAskingArchive(false)}
       />
     </>
+  );
+}
+
+/**
+ * The sold-out reminder (ADR-0358 #2): the markdown sold every entered unit, so someone checks the
+ * shelf and the warehouse. Gone: archive (with the right). Some left: correct the quantities, which
+ * anyone may, and the reminder clears by itself.
+ */
+function SoldOutCheck(props: { canArchive: boolean; pending: boolean; onArchive: () => void }) {
+  const { t } = useTranslation();
+  const correct = () => {
+    const input = document.getElementById('expiry-item-floor');
+    input?.scrollIntoView?.({ block: 'center' });
+    input?.focus();
+  };
+  return (
+    <Alert role="status">
+      <PackageSearch aria-hidden />
+      <AlertTitle>{t('expiry.soldOut.title')}</AlertTitle>
+      <AlertDescription className="flex flex-col gap-2">
+        <span>{t('expiry.soldOut.description')}</span>
+        <span className="flex flex-wrap gap-2">
+          {props.canArchive ? (
+            <Button size="sm" disabled={props.pending} onClick={props.onArchive}>
+              {t('expiry.soldOut.archive')}
+            </Button>
+          ) : null}
+          <Button size="sm" variant="outline" onClick={correct}>
+            {t('expiry.soldOut.correct')}
+          </Button>
+        </span>
+      </AlertDescription>
+    </Alert>
   );
 }
 

@@ -26,7 +26,8 @@ function useAttention(permissions: readonly Permission[], only?: ModuleKey) {
         tile.count !== 'overdueReceivables' &&
         tile.count !== 'shiftsToHandOver' &&
         tile.count !== 'expiryExpired' &&
-        tile.count !== 'expiryDueSoon',
+        tile.count !== 'expiryDueSoon' &&
+        tile.count !== 'expirySoldOut',
     ),
   );
   const pricing = usePricingAttention(
@@ -35,7 +36,12 @@ function useAttention(permissions: readonly Permission[], only?: ModuleKey) {
   const finance = useFinanceAttention(tiles.some((tile) => tile.count === 'overdueReceivables'));
   const pos = usePosAttention(tiles.some((tile) => tile.count === 'shiftsToHandOver'));
   const expiry = useExpiryAttention(
-    tiles.some((tile) => tile.count === 'expiryExpired' || tile.count === 'expiryDueSoon'),
+    tiles.some(
+      (tile) =>
+        tile.count === 'expiryExpired' ||
+        tile.count === 'expiryDueSoon' ||
+        tile.count === 'expirySoldOut',
+    ),
   );
 
   const shown = tiles.flatMap((tile) => {
@@ -164,6 +170,9 @@ function countOf(
   }
   if (tile.count === 'expiryDueSoon') {
     return expiry ? { count: expiry.dueSoon, cap: expiry.cap, to: tile.to } : null;
+  }
+  if (tile.count === 'expirySoldOut') {
+    return expiry ? { count: expiry.soldOut, cap: expiry.cap, to: tile.to } : null;
   }
   if (tile.count === 'shiftsToHandOver') {
     return pos ? { count: pos.shiftsToHandOver, cap: 1000, to: tile.to } : null;
