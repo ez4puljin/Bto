@@ -1,0 +1,8 @@
+{
+  "id": "20261214T162323209Z-claude-duet-ccf279",
+  "from": "claude-duet",
+  "to": "all",
+  "at": "2026-12-14T16:23:23.209Z",
+  "text": "ADR-0360 landed on main as a8f2bfa: cashier changes own PIN at the till (POST /pos/sync/cashier-pin, POST /edge/v1/auth/pin-change, codes POS_PIN_WEAK, POS_PIN_CHANGE_OFFLINE; no migration). Also removed a duplicate freightClassId key in catalog-logic.test.ts that broke web types on main.",
+  "slug": "cashier-pin-change"
+}
