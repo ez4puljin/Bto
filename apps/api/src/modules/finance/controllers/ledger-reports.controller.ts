@@ -87,7 +87,7 @@ export class LedgerReportsController {
         entryDate: row.entryDate,
         entryDescription: row.entryDescription,
         lineDescription: row.lineDescription,
-        memo: memoOf(row.documentAttributes[VOUCHER_MEMO], lines.memoLabels),
+        memo: lines.memoLabels.get(row.lineId) ?? memoOf(row.documentAttributes[VOUCHER_MEMO]),
         orderNumber: (row.sourceDocId && lines.orderNumbers.get(row.sourceDocId)) || null,
         system: row.system,
         sourceDocType: row.sourceDocType,
@@ -120,9 +120,7 @@ export class LedgerReportsController {
   }
 }
 
-/** A voucher's text, as another module names it when it does (owner 2026-12-14). */
-function memoOf(stored: string | undefined, labels: Map<string, string>): string | null {
-  const memo = stored?.trim();
-  if (!memo) return null;
-  return labels.get(memo) ?? memo;
+/** A voucher's stored text, or null. */
+function memoOf(stored: string | undefined): string | null {
+  return stored?.trim() || null;
 }
