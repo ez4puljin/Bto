@@ -8,6 +8,7 @@
     "apps/api/src/modules/inventory/dto/receipts.dto.ts",
     "apps/api/test/integration/erkhet-last-receipt-prices.int-spec.ts",
     "apps/web/src/features/inventory/api.ts",
+    "apps/web/src/features/inventory/last-price-hint.test.ts",
     "apps/web/src/features/inventory/receipt-line-panel.tsx",
     "apps/web/src/features/news/content/2026-12-14-erkhet-last-receipt-price.md",
     "docs/decisions/ADR-0353-erkhet-last-receipt-price-hint.md",
