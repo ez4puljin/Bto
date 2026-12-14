@@ -1,0 +1,17 @@
+{
+  "who": "claude-duet",
+  "slug": "hall-stock-out-orders",
+  "paths": [
+    "apps/api/src/modules/pos/controllers/pos-conversions.controller.ts",
+    "apps/api/src/modules/pos/dto/conversions.dto.ts",
+    "apps/api/src/modules/pos/jobs/hall-min.job.ts",
+    "apps/api/src/modules/pos/schema.ts",
+    "apps/api/src/modules/pos/services/pos-hall-orders.service.ts",
+    "apps/api/test/integration/pos-hall-min.int-spec.ts",
+    "apps/web/src/features/guide/content/inventory/76-dood-uldegdel-avtomat-zahialga.md",
+    "apps/web/src/features/pos/conversions-api.ts",
+    "apps/web/src/features/pos/conversions-page.tsx"
+  ],
+  "what": "Hall stock-out automatic transfer orders (auto_stock_out), branch feat/hall-stock-out-auto-order",
+  "since": "2026-12-14T20:14:57.955Z"
+}
