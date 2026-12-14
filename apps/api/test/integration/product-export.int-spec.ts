@@ -121,6 +121,19 @@ describe('product export', () => {
       .expect(200);
     const pricing = pricingApi(app, admin);
     await pricing.terms(cola.id, '1000', await pricing.profile('Ундаа'), uom('BOX').id);
+    // A freight class (ADR-0355) on the cola only.
+    const freight = (
+      await http()
+        .post('/api/v1/freight-classes')
+        .set(bearer(admin))
+        .send({ name: 'Экспортын ачаа', costPerTonne: '120000' })
+        .expect(201)
+    ).body as { id: number };
+    await http()
+      .patch(`/api/v1/products/${cola.id}`)
+      .set(bearer(admin))
+      .send({ freightClassId: freight.id })
+      .expect(200);
   });
   afterAll(async () => {
     await app.close();
@@ -152,6 +165,7 @@ describe('product export', () => {
         null,
         null,
         null,
+        null,
         pending,
       ],
       [
@@ -165,6 +179,7 @@ describe('product export', () => {
         COLA_PCS,
         `${COLA_BOX} (${boxName})`,
         0.5,
+        'Экспортын ачаа',
         wh1.name,
         `${wh1.name}: A-01-01`,
         'МСМ ХХК, АПУ ХК',
@@ -175,6 +190,7 @@ describe('product export', () => {
         'Ус 0.5л',
         'Ундаа / Ус',
         pcsName,
+        null,
         null,
         null,
         null,
