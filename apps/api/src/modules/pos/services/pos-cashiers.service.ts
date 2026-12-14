@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isPin, type PosStatus } from '@tugeel/shared/pos';
+import { isPin, pinWeakness, type PosStatus } from '@tugeel/shared/pos';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -320,6 +320,92 @@ export class PosCashiersService {
         .where(eq(posCashiers.userId, userId));
       return ok;
     });
+  }
+
+  /**
+   * ADR-0360: a cashier changes their own PIN at the till, the store's edge asking for them after
+   * it checked the old PIN against its snapshot. The centre checks the old PIN again (its copy is
+   * the truth: an admin may have set a new one since the edge's last pull), with the same count
+   * and lock as `verifyPin`, refuses a weak new PIN (`POS_PIN_WEAK` with `reason`), and keeps the
+   * new hash with the cashier as the one who set it. The audit names the cashier, the edge and the
+   * till, never a PIN. The admin's `setPin` stays the way back for a forgotten PIN.
+   */
+  async changeOwnPin(
+    edge: { code: string },
+    input: { userId: number; oldPin: string; newPin: string; tillCode: string },
+  ): Promise<{ pinSetAt: Date }> {
+    const { userId, oldPin, newPin } = input;
+    const weakness = pinWeakness(newPin, oldPin);
+    if (weakness !== null) {
+      throw new AppError('POS_PIN_WEAK', `new PIN refused: ${weakness}`, { reason: weakness });
+    }
+    const user = (await this.names.summariesOf([userId])).get(userId);
+    const newHash = await this.hasher.hash(newPin);
+    const outcome = await inTransaction(this.db, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(posCashiers)
+        .where(eq(posCashiers.userId, userId))
+        .for('update');
+      if (!row || row.status !== 'ACTIVE' || !user || user.status !== 'ACTIVE') {
+        await this.hasher.verify(null, oldPin);
+        return { kind: 'INACTIVE' } as const;
+      }
+      if (row.lockedUntil && row.lockedUntil.getTime() > Date.now()) {
+        return { kind: 'LOCKED', until: row.lockedUntil } as const;
+      }
+      if (!isPin(oldPin) || !(await this.hasher.verify(row.pinHash, oldPin))) {
+        const failed = row.failedCount + 1;
+        const lockedUntil =
+          failed >= LOCK_AFTER ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null;
+        await tx
+          .update(posCashiers)
+          .set({ failedCount: failed, lockedUntil, updatedAt: sql`now()` })
+          .where(eq(posCashiers.userId, userId));
+        return lockedUntil
+          ? ({ kind: 'LOCKED', until: lockedUntil } as const)
+          : ({ kind: 'WRONG', attemptsLeft: LOCK_AFTER - failed } as const);
+      }
+      const [updated] = await tx
+        .update(posCashiers)
+        .set({
+          pinHash: newHash,
+          pinSetAt: sql`now()`,
+          pinSetBy: userId,
+          failedCount: 0,
+          lockedUntil: null,
+          updatedAt: sql`now()`,
+        })
+        .where(eq(posCashiers.userId, userId))
+        .returning({ pinSetAt: posCashiers.pinSetAt });
+      await this.audit.record(
+        tx,
+        { kind: 'STAFF', userId },
+        {
+          action: 'PIN_CHANGED_BY_SELF',
+          entity: 'pos_cashiers',
+          entityId: userId,
+          after: { userId, edge: edge.code, tillCode: input.tillCode },
+        },
+      );
+      return { kind: 'CHANGED', pinSetAt: updated?.pinSetAt ?? new Date() } as const;
+    });
+    switch (outcome.kind) {
+      case 'CHANGED':
+        return { pinSetAt: outcome.pinSetAt };
+      case 'INACTIVE':
+        throw new AppError('POS_CASHIER_INACTIVE', `user ${userId} is not an active cashier`, {
+          userId,
+        });
+      case 'LOCKED':
+        throw new AppError('POS_CASHIER_LOCKED', 'too many wrong PINs', {
+          until: outcome.until.toISOString(),
+        });
+      case 'WRONG':
+        throw new AppError('POS_PIN_INVALID', 'wrong PIN', {
+          attemptsLeft: outcome.attemptsLeft,
+        });
+    }
   }
 
   /** The cashier a replayed document names must be an active cashier and an active user. */

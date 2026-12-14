@@ -278,6 +278,12 @@ export function storeRoutes(extra: Record<string, EdgeHandler> = {}): Record<str
     'GET /device': () => json(DEVICE),
     'GET /session': () => json(SESSION),
     'POST /auth/logout': () => noContent(),
+    // ADR-0360: the signed-in cashier's own PIN is 123456; the centre answers when it is right.
+    'POST /auth/pin-change': (call) => {
+      const body = call.body as { oldPin: string; newPin: string };
+      if (body.oldPin !== '123456') return problem('POS_PIN_INVALID', 401, { attemptsLeft: 4 });
+      return json({ pinSetAt: '2026-12-14T08:00:00.000Z', live: true });
+    },
     'POST /quote': (call) => json(quoteOf(call.body as EdgeQuoteRequest)),
     [`GET /products/barcode/${MILK_BARCODE}`]: () => json({ product: MILK, unitId: 11 }),
     [`GET /products/barcode/${BREAD_BARCODE}`]: () => json({ product: BREAD, unitId: 21 }),

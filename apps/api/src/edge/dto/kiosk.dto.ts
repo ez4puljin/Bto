@@ -55,6 +55,12 @@ export class LoginDto {
   @IsString() @MaxLength(16) pin: string;
 }
 
+/** ADR-0360: the signed-in cashier's own new PIN; the old one first. */
+export class PinChangeDto {
+  @IsString() @MaxLength(16) oldPin: string;
+  @IsString() @MaxLength(16) newPin: string;
+}
+
 export class ShiftOpenDto {
   @Matches(MONEY) openingFloat: string;
 }

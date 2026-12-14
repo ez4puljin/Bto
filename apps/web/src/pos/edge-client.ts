@@ -28,6 +28,8 @@ import {
   type EdgeTillChoice,
   type EdgePairResponse,
   type EdgeParkedBasket,
+  type EdgePinChangeRequest,
+  type EdgePinChangeResponse,
   type EdgeParkRequest,
   type EdgePrintableReceipt,
   type EdgeProductHit,
@@ -455,6 +457,11 @@ export class EdgeClient {
 
   quickButtons(signal?: AbortSignal) {
     return this.request<EdgeQuickGroup[]>('GET', '/quick-buttons', { signal });
+  }
+
+  /** ADR-0360: the signed-in cashier changes their own PIN; the centre checks the old one. */
+  changePin(body: EdgePinChangeRequest) {
+    return this.request<EdgePinChangeResponse>('POST', '/auth/pin-change', { body });
   }
 
   /** ADR-0294: the senior cashier's one-minute void code, issued by the centre. */

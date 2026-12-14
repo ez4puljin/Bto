@@ -288,6 +288,26 @@ export function isPin(value: string): boolean {
   return PIN_PATTERN.test(value);
 }
 
+/**
+ * Why a cashier may not take this PIN as their own at the till (ADR-0360), or null when it is
+ * fine: not six digits, the PIN they have now, one digit six times (111111), or six digits that
+ * step by one up or down (123456, 654321, also 890123 / 210987 around the ten).
+ */
+export type PinWeakness = 'FORMAT' | 'SAME_AS_OLD' | 'REPEATED' | 'SEQUENCE';
+
+export function pinWeakness(pin: string, oldPin?: string): PinWeakness | null {
+  if (!isPin(pin)) return 'FORMAT';
+  if (oldPin !== undefined && pin === oldPin) return 'SAME_AS_OLD';
+  const digits = [...pin].map(Number);
+  if (digits.every((digit) => digit === digits[0])) return 'REPEATED';
+  for (const step of [1, 9]) {
+    if (digits.every((digit, i) => i === 0 || digit === ((digits[i - 1] ?? 0) + step) % 10)) {
+      return 'SEQUENCE';
+    }
+  }
+  return null;
+}
+
 /** `2026-10-16` → `261016`, the day as the receipt prints it. */
 export function compactDay(day: string): string {
   return day.replace(/-/g, '').slice(2);

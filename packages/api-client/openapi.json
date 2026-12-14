@@ -45221,6 +45221,54 @@
         ]
       }
     },
+    "/api/v1/pos/sync/cashier-pin": {
+      "post": {
+        "operationId": "PosSync_changeCashierPin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashierPinChangeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "edge-token": []
+          }
+        ],
+        "summary": "ADR-0360: a cashier's own new PIN, typed at a till of this edge with the old one; the centre\nchecks the old PIN again and keeps the new hash, which reaches the edges in the next snapshot.\n`POS_PIN_INVALID` / `POS_CASHIER_LOCKED` / `POS_PIN_WEAK` / `POS_CASHIER_INACTIVE` otherwise.",
+        "tags": [
+          "pos-sync"
+        ]
+      }
+    },
     "/api/v1/pos/sync/approval-codes/consume": {
       "post": {
         "operationId": "PosSync_consumeApprovalCode",
@@ -114079,6 +114127,33 @@
           "moneyAccountId"
         ]
       },
+      "CashierPinChangeDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "oldPin": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          },
+          "newPin": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          },
+          "tillCode": {
+            "type": "string",
+            "maxLength": 16
+          }
+        },
+        "required": [
+          "userId",
+          "oldPin",
+          "newPin",
+          "tillCode"
+        ]
+      },
       "ApprovalCodeConsumeDto": {
         "type": "object",
         "properties": {
@@ -141715,6 +141790,8 @@
           "EDGE_LINK_UNREACHABLE",
           "POS_PIN_INVALID",
           "POS_CASHIER_LOCKED",
+          "POS_PIN_WEAK",
+          "POS_PIN_CHANGE_OFFLINE",
           "POS_SESSION_EXPIRED",
           "POS_SNAPSHOT_MISSING",
           "POS_SUPERVISOR_REQUIRED",

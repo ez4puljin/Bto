@@ -208,6 +208,12 @@ export function posApi(app: NestExpressApplication, token: string) {
         .post('/api/v1/pos/sync/heartbeat')
         .set('Authorization', `Bearer ${edgeToken}`)
         .send(body),
+    /** ADR-0360: a cashier's own PIN change, as the edge sends it. */
+    changeCashierPin: (edgeToken: string, body: Record<string, unknown>) =>
+      http()
+        .post('/api/v1/pos/sync/cashier-pin')
+        .set('Authorization', `Bearer ${edgeToken}`)
+        .send(body),
     devOpenShift: (body: Record<string, unknown>) =>
       http().post('/api/v1/pos/dev/shifts/open').set(auth).set(idempotency()).send(body),
     devSale: (body: Record<string, unknown>) =>

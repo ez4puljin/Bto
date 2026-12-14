@@ -196,6 +196,57 @@ describe('pos admin', () => {
     ).toBe(true);
   });
 
+  it('lets a cashier change their own PIN through the edge, old PIN first (ADR-0360)', async () => {
+    const admin = posApi(app, actors.admin);
+    const node = (await admin.createNode({ code: 'PINE', name: 'ПИН' }).expect(201))
+      .body as EdgeNodeJson;
+    const { token } = await admin.issueToken(node.id);
+    const cashier = await seedUser(app, { roles: ['POS_CASHIER'] });
+    await admin.setPin(cashier.id, '123456').expect(200);
+    const change = (oldPin: string, newPin: string) =>
+      admin.changeCashierPin(token, { userId: cashier.id, oldPin, newPin, tillCode: 'К1' });
+
+    // Only an edge's token.
+    await admin
+      .http()
+      .post('/api/v1/pos/sync/cashier-pin')
+      .set(admin.auth)
+      .send({ userId: cashier.id, oldPin: '123456', newPin: '482915', tillCode: 'К1' })
+      .expect(401);
+    // A weak new PIN is refused before the old one is looked at.
+    expect((await change('123456', '111111').expect(422)).body).toMatchObject({
+      code: 'POS_PIN_WEAK',
+    });
+    await change('123456', '123456').expect(422);
+    await change('123456', '234567').expect(422);
+    // A wrong old PIN counts towards the lock.
+    expect((await change('000001', '482915').expect(401)).body).toMatchObject({
+      code: 'POS_PIN_INVALID',
+      params: { attemptsLeft: 4 },
+    });
+
+    const done = (await change('123456', '482915').expect(200)).body as { pinSetAt: string };
+    expect(Number.isNaN(Date.parse(done.pinSetAt))).toBe(false);
+    expect(JSON.stringify(done)).not.toContain('482915');
+    const row = (await admin.cashiers()).find((entry) => entry.userId === cashier.id);
+    expect(row).toMatchObject({ failedCount: 0 });
+    // The old PIN no longer works; the new one does.
+    await change('123456', '715329').expect(401);
+    await change('482915', '715329').expect(200);
+
+    // Five wrong tries lock it for a minute; the admin's unlock and reset still work.
+    for (let i = 0; i < 4; i += 1) await change('000002', '482915').expect(401);
+    expect((await change('000002', '482915').expect(423)).body).toMatchObject({
+      code: 'POS_CASHIER_LOCKED',
+    });
+    await change('715329', '482915').expect(423);
+    await admin.unlock(cashier.id).expect(200);
+    await admin.setPin(cashier.id, '135790').expect(200);
+    await change('135790', '482915').expect(200);
+    await admin.setCashierStatus(cashier.id, 'INACTIVE').expect(200);
+    await change('482915', '715329').expect(409);
+  });
+
   it('sets the tills a cashier works: managers only, audited once per change, kept by a PIN reset', async () => {
     const admin = posApi(app, actors.admin);
     const office = posApi(app, actors.office);
