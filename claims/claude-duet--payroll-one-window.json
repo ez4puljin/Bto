@@ -10,6 +10,8 @@
     "apps/api/src/modules/hr/services/positions.service.ts",
     "apps/api/src/modules/inventory/controllers/stock-counts.controller.ts",
     "apps/api/src/modules/inventory/dto/stock-counts.dto.ts",
+    "apps/api/src/modules/inventory/hooks.ts",
+    "apps/api/src/modules/inventory/index.ts",
     "apps/api/src/modules/inventory/ports.ts",
     "apps/api/src/modules/inventory/services/stock-counts.service.ts",
     "apps/api/src/modules/payroll",
