@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted |
+| Status | Superseded by ADR-0356 |
 | Date | 2026-12-12 |
 | Decider | Owner (2026-12-12, «Өртгийг шууд систем дээрхи суурь үнээр тооцдог байна. Орлого огт сонгодоггүй байна. Оронд нь өртөг нь систем үнэ нь харагддаг тооцогддог байна.») |
 | Supersedes | ADR-0245 #1 (an unmatched acquisition is unavailable) and #2 (a cost manager selects a receipt line), for new records |

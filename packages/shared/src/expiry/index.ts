@@ -72,6 +72,9 @@ export interface ExpiryMarkdownView {
   receiptLineId: number | null;
   costingVersion: number;
   accountingUnitCost: string;
+  /** ADR-0356: PRICE = the loss is the system price less the price sold at (accountingUnitCost is
+   * then the system price per base unit at publication); null = an older cost-based approval. */
+  lossBasis: 'PRICE' | null;
   /** Null on legacy approvals or without liability access. */
   chargeEmployees: boolean | null;
   payrollMonth: string | null;
@@ -84,11 +87,6 @@ export interface ExpiryCommerceView {
   source: ExpiryReceiptSource | null;
   sourceQtyBase: string | null;
   sourceVersion: number;
-  /** ADR-0345: SYSTEM freezes the product's cost as Bto holds it; RECEIPT only for records
-   * linked to a receipt line before that decision. */
-  costBasis: 'SYSTEM' | 'RECEIPT';
-  /** The product's cost in Bto per base unit, VAT excluded (stock value ÷ quantity), or null. */
-  systemUnitCost: string | null;
   markdowns: ExpiryMarkdownView[];
   exceptions: {
     id: number;

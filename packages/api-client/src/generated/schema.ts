@@ -35606,6 +35606,11 @@ export interface components {
             receiptLineId: number | null;
             costingVersion: number;
             accountingUnitCost: string;
+            /**
+             * @description PRICE: loss from the system selling price (ADR-0356); null: older cost basis
+             * @enum {string|null}
+             */
+            lossBasis: "PRICE" | null;
             /** @description Null for legacy approvals or without expiry.liability.manage */
             chargeEmployees: boolean | null;
             /** @description Redacted without expiry.liability.manage */
@@ -35636,10 +35641,6 @@ export interface components {
             sourceVersion: number;
             sourceQtyBase: string | null;
             source: components["schemas"]["ExpiryReceiptSourceDto"] | null;
-            /** @enum {string} */
-            costBasis: "SYSTEM" | "RECEIPT";
-            /** @description The product's cost in Bto per base unit, VAT excluded (ADR-0345) */
-            systemUnitCost: string | null;
             markdowns: components["schemas"]["ExpiryMarkdownDto"][];
             exceptions: components["schemas"]["ExpirySaleExceptionDto"][];
         };

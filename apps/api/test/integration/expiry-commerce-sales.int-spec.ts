@@ -299,7 +299,12 @@ describe('expiry source sales', () => {
     const [sale] = await store.replay([saleEvent(doc)]);
     expect(sale?.status).toBe('APPLIED');
     expect(await allocations(approval.itemId)).toEqual([
-      { qty_base: '2.000', cost_amount: '200.00', revenue_amount: '100.00', loss_amount: '100.00' },
+      {
+        qty_base: '2.000',
+        cost_amount: '2600.00',
+        revenue_amount: '110.00',
+        loss_amount: '2490.00',
+      },
     ]);
     const [again] = await store.replay([saleEvent(doc)]);
     expect(again?.status).toBe('DUPLICATE');
@@ -325,7 +330,7 @@ describe('expiry source sales', () => {
       'select qty_base::text qty,loss_amount::text loss from expiry_return_allocations where sale_allocation_id in (select a.id from expiry_sale_allocations a join expiry_markdowns m on m.id=a.markdown_id where m.item_id=$1)',
       [approval.itemId],
     );
-    expect(reversal.rows).toEqual([{ qty: '1.000', loss: '50.00' }]);
+    expect(reversal.rows).toEqual([{ qty: '1.000', loss: '1245.00' }]);
     // Another completed offline sale cannot turn insufficient provenance into a staff charge.
     const excess = document(p, '11', offer.barcode, { soldAt: doc.soldAt });
     const [accepted] = await store.replay([saleEvent(excess)]);
@@ -440,7 +445,12 @@ describe('expiry source sales', () => {
       .expect(200);
     expect((await orders.get(draft.id)).status).toBe('INVOICED');
     expect(await allocations(approval.itemId)).toEqual([
-      { qty_base: '3.000', cost_amount: '300.00', revenue_amount: '150.00', loss_amount: '150.00' },
+      {
+        qty_base: '3.000',
+        cost_amount: '3000.00',
+        revenue_amount: '165.00',
+        loss_amount: '2835.00',
+      },
     ]);
     await http()
       .post(`/api/v1/sales-orders/${draft.id}/move`)
@@ -491,7 +501,7 @@ describe('expiry source sales', () => {
       'select r.qty_base::text qty,r.loss_amount::text loss from expiry_return_allocations r join expiry_sale_allocations a on a.id=r.sale_allocation_id join expiry_markdowns m on m.id=a.markdown_id where m.item_id=$1',
       [approval.itemId],
     );
-    expect(reversals.rows).toEqual([{ qty: '1.000', loss: '50.00' }]);
+    expect(reversals.rows).toEqual([{ qty: '1.000', loss: '945.00' }]);
   });
 
   it('uses only public approved edge snapshots, stops new checkouts locally, and replays an earlier completed sale after the stop', async () => {
@@ -589,7 +599,12 @@ describe('expiry source sales', () => {
     ).toBe(completed.receipt.clientId);
     expect(await sync.pushOnce()).toMatchObject({ state: 'sent', rejected: 0 });
     expect(await allocations(approval.itemId)).toEqual([
-      { qty_base: '2.000', cost_amount: '200.00', revenue_amount: '100.00', loss_amount: '100.00' },
+      {
+        qty_base: '2.000',
+        cost_amount: '2600.00',
+        revenue_amount: '110.00',
+        loss_amount: '2490.00',
+      },
     ]);
     const tinyProduct = await product();
     const tiny = await approve(tinyProduct, { contextId: till.id, unitPrice: '0.01' });
@@ -707,7 +722,7 @@ describe('expiry source sales', () => {
       expect(await allocations(ctx.approval.itemId)).toHaveLength(1);
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: 2,
-        amount: '100.00',
+        amount: '2490.00',
       });
       expect((await detail(ctx.approval.itemId)).markdowns[0]?.qtySold).toBe('2');
       expect(await ctx.sync.pushOnce()).toEqual({ state: 'idle' });
@@ -717,7 +732,7 @@ describe('expiry source sales', () => {
       ).toBe('DUPLICATE');
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: 2,
-        amount: '100.00',
+        amount: '2490.00',
       });
     },
   );
@@ -841,7 +856,7 @@ describe('expiry source sales', () => {
         expect((await detail(ctx.approval.itemId)).markdowns[0]?.qtySold).toBe('2');
         expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
           rows: 2,
-          amount: '100.00',
+          amount: '2490.00',
         });
         expect((await ctx.kiosk.post('/returns', body).expect(200)).body.receipt.clientId).toBe(
           returned.clientId,
@@ -901,14 +916,14 @@ describe('expiry source sales', () => {
       );
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: failure === 'payroll failure' ? 4 : 2,
-        amount: failure === 'payroll failure' ? '50.00' : '100.00',
+        amount: failure === 'payroll failure' ? '1245.00' : '2490.00',
       });
       expect((await store.replay([(await ctx.event(returned.clientId)).payload]))[0]?.status).toBe(
         'DUPLICATE',
       );
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: failure === 'payroll failure' ? 4 : 2,
-        amount: failure === 'payroll failure' ? '50.00' : '100.00',
+        amount: failure === 'payroll failure' ? '1245.00' : '2490.00',
       });
     },
   );

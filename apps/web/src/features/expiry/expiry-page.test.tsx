@@ -107,8 +107,6 @@ const ROUTES = {
       source: null,
       sourceQtyBase: null,
       sourceVersion: 0,
-      costBasis: 'SYSTEM',
-      systemUnitCost: null,
       liabilityFingerprint: 'a'.repeat(64),
       liableUsers: [],
       markdowns: [],
@@ -120,8 +118,6 @@ const ROUTES = {
       source: null,
       sourceQtyBase: null,
       sourceVersion: 0,
-      costBasis: 'SYSTEM',
-      systemUnitCost: null,
       liabilityFingerprint: 'a'.repeat(64),
       liableUsers: [],
       markdowns: [],
@@ -186,8 +182,6 @@ const commerceOf = (source: typeof RECEIPT_SOURCE | null = null) => ({
   source,
   sourceQtyBase: source ? '10' : null,
   sourceVersion: source ? 1 : 0,
-  costBasis: source ? 'RECEIPT' : 'SYSTEM',
-  systemUnitCost: '1250.5' as string | null,
   markdowns: [],
   exceptions: [],
 });
@@ -2022,32 +2016,51 @@ describe('expiry receipt provenance and markdown approval', () => {
     expect(calls(fetchMock, 'GET', '/api/v1/expiry/items/1/sales-history')).toHaveLength(0);
   });
 
-  it('shows actual zero and free-goods evidence while unknown provenance cannot publish', async () => {
+  it('shows no cost or receipt evidence, and a till without a system price cannot publish (ADR-0356)', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       ...ROUTES,
       'GET /api/v1/expiry/items/1/commerce': () => json(commerceOf(RECEIPT_SOURCE)),
-      'GET /api/v1/expiry/items/1/receipt-sources': () => json({ data: [RECEIPT_SOURCE] }),
+      'GET /api/v1/expiry/items/1/prices': () =>
+        json({
+          productUnitId: 77,
+          qty: '1',
+          data: [
+            {
+              warehouseId: 3,
+              channel: 'RETAIL',
+              contextId: 6,
+              name: 'Касс 6',
+              unitPrice: null,
+              netUnitPrice: null,
+            },
+          ],
+        }),
     });
     renderApp(`${PAGE}?item=1`, fetchMock);
-    await screen.findByText(mn.expiry.commerce.originalUnitGross);
-    expect(screen.getByText(mn.expiry.commerce.evidence.FREE_GOODS)).toBeInTheDocument();
-    const label = screen.getByText(mn.expiry.commerce.originalUnitGross);
-    expect(label.parentElement).toHaveTextContent('0');
-    expect(label.parentElement).not.toHaveTextContent(mn.expiry.commerce.unknown);
-    expect(
-      screen.getByText(mn.expiry.commerce.originalReceivedQty).parentElement,
-    ).toHaveTextContent('20');
+    const user = userEvent.setup();
+    expect(await screen.findByText(mn.expiry.commerce.priceLossHint)).toBeInTheDocument();
+    expect(screen.queryByText(mn.expiry.commerce.originalUnitGross)).toBeNull();
+    expect(screen.queryByText(/IN-0004/)).toBeNull();
     expect(screen.queryByText(mn.expiry.commerce.accountingCost)).toBeNull();
-    expect(screen.queryByText(mn.expiry.commerce.accountingVersion)).toBeNull();
-    expect(screen.queryByText(mn.expiry.commerce.originalGross)).toBeNull();
-    cleanup();
-    const missing = signedIn(ADMIN_ME, ROUTES);
-    renderApp(`${PAGE}?item=1`, missing);
-    expect(await screen.findByText(mn.expiry.commerce.systemCostMissing)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: mn.expiry.commerce.publishOffer })).toBeDisabled();
+    await user.selectOptions(screen.getByLabelText(mn.expiry.commerce.context), 'RETAIL:6:3');
+    expect(screen.getByText(mn.expiry.commerce.noSystemPrice)).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText(
+        mn.expiry.commerce.markdownQty.replace('{{unit}}', ITEM.product.baseUomName),
+      ),
+      '3',
+    );
+    await user.type(
+      screen.getByLabelText(
+        mn.expiry.buyGet.optionalPrice.replace('{{unit}}', ITEM.product.baseUomName),
+      ),
+      '500',
+    );
+    await user.click(screen.getByRole('button', { name: mn.expiry.commerce.publishOffer }));
+    expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')).toHaveLength(0);
   });
 
-  it('publishes on the system cost with no receipt to choose (ADR-0345)', async () => {
+  it('publishes on the system price with no receipt or cost and previews the loss (ADR-0356)', async () => {
     const commerce = { ...commerceOf(), liableUsers: [{ id: 2, fullName: 'Worker A' }] };
     const fetchMock = signedIn(ADMIN_ME, {
       ...ROUTES,
@@ -2083,7 +2096,8 @@ describe('expiry receipt provenance and markdown approval', () => {
               qtyBudget: '3',
               qtySold: '0',
               qtyAvailable: '3',
-              accountingUnitCost: '1250.5',
+              accountingUnitCost: '1500',
+              lossBasis: 'PRICE',
               startsAt: '2026-12-12T03:00:00Z',
               stoppedAt: null,
               chargeEmployees: false,
@@ -2095,10 +2109,7 @@ describe('expiry receipt provenance and markdown approval', () => {
     });
     renderApp(`${PAGE}?item=1`, fetchMock);
     const user = userEvent.setup();
-    const cost = await screen.findByText(
-      mn.expiry.commerce.systemCost.replace('{{unit}}', ITEM.product.baseUomName),
-    );
-    expect(cost.parentElement).toHaveTextContent('1,251');
+    expect(await screen.findByText(mn.expiry.commerce.priceLossHint)).toBeInTheDocument();
     expect(screen.queryByLabelText(mn.expiry.commerce.receipt)).toBeNull();
     expect(screen.queryByRole('button', { name: mn.expiry.commerce.linkSource })).toBeNull();
     expect(screen.getByLabelText(mn.expiry.commerce.context)).toHaveAccessibleDescription(
@@ -2118,6 +2129,8 @@ describe('expiry receipt provenance and markdown approval', () => {
       ),
       '500',
     );
+    // 3 × 1,500 at the system price less 3 × 500: a loss of 3,000 if all are sold.
+    expect(screen.getByText(/Бүгд зарагдвал алдагдал: 3,000/)).toBeInTheDocument();
     const toggle = screen.getByRole('checkbox', { name: mn.expiry.commerce.chargeEmployees });
     expect(toggle).not.toBeChecked();
     expect(screen.queryByText('Worker A')).not.toBeInTheDocument();
@@ -2198,7 +2211,7 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
   });
   renderApp(`${PAGE}?item=1`, fetchMock);
   const user = userEvent.setup();
-  await screen.findByText(/IN-0004/);
+  await screen.findByText(mn.expiry.commerce.priceLossHint);
   await user.selectOptions(screen.getByLabelText(mn.expiry.commerce.context), 'RETAIL:6:3');
   await user.type(
     screen.getByLabelText(
@@ -2235,19 +2248,11 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
   );
   await screen.findByText(mn.expiry.commerce.approvalChanged);
   const frozen = within(screen.getByRole('region', { name: mn.expiry.commerce.approvalBasis }));
-  expect(frozen.getByText(/IN-0004/)).toBeInTheDocument();
   expect(frozen.getByText('Worker A')).toBeInTheDocument();
   expect(frozen.getByText(ITEM.expiryDate)).toBeInTheDocument();
-  expect(frozen.getByText(mn.expiry.commerce.originalReceivedQty).parentElement).toHaveTextContent(
-    '20',
-  );
   const current = within(screen.getByRole('region', { name: mn.expiry.commerce.currentBasis }));
-  expect(current.getByText(/IN-0005/)).toBeInTheDocument();
   expect(current.getByText('Worker B')).toBeInTheDocument();
   expect(current.getByText('2026-12-15')).toBeInTheDocument();
-  expect(current.getByText(mn.expiry.commerce.originalReceivedQty).parentElement).toHaveTextContent(
-    '40',
-  );
   const publish = screen.getByRole('button', { name: mn.expiry.commerce.publishOffer });
   expect(publish).toBeDisabled();
   await user.click(publish);
@@ -2272,9 +2277,7 @@ it('pins the approval receipt, date, cost and liable staff through a real backgr
   expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/markdowns')[0])).toEqual({
     expectedVersion: 2,
     expectedSourceVersion: 2,
-    expectedCostingVersion: 3,
     expectedLiabilityFingerprint: 'b'.repeat(64),
-    receiptLineId: 10,
     qtyBase: '3',
     warehouseId: 3,
     channel: 'RETAIL',
