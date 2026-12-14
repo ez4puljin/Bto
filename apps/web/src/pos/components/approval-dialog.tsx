@@ -18,7 +18,7 @@ import { edgeProblemOf } from '../edge-client';
 import { typeDigits } from '../keys';
 import { useKiosk } from '../kiosk-context';
 import { useProblemText } from '../messages';
-import { useSupervisors } from '../queries';
+import { useCachedSession, useSupervisors } from '../queries';
 import { KioskAlert } from './layout';
 
 /**
@@ -334,9 +334,14 @@ function PinForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const pinInput = useRef<HTMLInputElement>(null);
-  const list = supervisors.data ?? [];
+  // Owner 2026-12-14: the signed-in senior cashier is the approver at hand, first and chosen.
+  const signedIn = useCachedSession().data?.cashier.userId;
+  const list = [...(supervisors.data ?? [])].sort(
+    (a, b) => (b.userId === signedIn ? 1 : 0) - (a.userId === signedIn ? 1 : 0),
+  );
   const only = list.length === 1 ? list[0] : undefined;
-  const supervisorId = chosen ?? only?.userId ?? null;
+  const self = list.find((entry) => entry.userId === signedIn);
+  const supervisorId = chosen ?? self?.userId ?? only?.userId ?? null;
 
   useEffect(() => {
     if (supervisorId !== null) pinInput.current?.focus();
