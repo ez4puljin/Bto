@@ -16,7 +16,19 @@ import {
 } from '@tugeel/shared/mn';
 import type { Decimal } from '@tugeel/shared/money';
 import { businessInstant } from '@tugeel/shared/time';
-import { and, desc, eq, ilike, isNotNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { escapeLike } from '../../../common/db/like';
@@ -427,6 +439,44 @@ export class EbarimtReceiptsService {
       secrets,
       copy: secrets === null,
     };
+  }
+
+  /**
+   * The receipts that print on their orders' sales documents (owner 2026-12-14, ADR-0352): per
+   * order number its newest receipt whose invoice was not voided, its state, and — while it is
+   * CONFIRMED — the receipt to print with its lottery and QR as `printable` gives it. An order
+   * whose sale made no receipt answers a null state.
+   */
+  async printableForOrders(orderNumbers: readonly string[]): Promise<
+    {
+      orderNumber: string;
+      status: WholesaleReceiptStatus | null;
+      printable: PrintableReceipt | null;
+    }[]
+  > {
+    const numbers = [...new Set(orderNumbers)];
+    if (numbers.length === 0) return [];
+    const rows = await this.db
+      .select({ id: t.id, orderNumber: t.orderNumber, status: t.status })
+      .from(t)
+      .where(and(inArray(t.orderNumber, numbers), isNull(t.cancelStatus)))
+      .orderBy(desc(t.id));
+    const latest = new Map<string, { id: number; status: WholesaleReceiptStatus }>();
+    for (const row of rows) {
+      if (row.orderNumber !== null && !latest.has(row.orderNumber)) {
+        latest.set(row.orderNumber, { id: row.id, status: row.status });
+      }
+    }
+    const answers = [];
+    for (const orderNumber of numbers) {
+      const found = latest.get(orderNumber);
+      answers.push({
+        orderNumber,
+        status: found?.status ?? null,
+        printable: found?.status === 'CONFIRMED' ? await this.printable(found.id) : null,
+      });
+    }
+    return answers;
   }
 
   // ----------------------------------------------------------------- a person's decisions

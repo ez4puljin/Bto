@@ -1,10 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { Printer } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useApiClient } from '@/app/api-client-context';
 import { useHasPermission } from '@/app/auth-context';
-import { Button } from '@/components/ui/button';
 import { unwrap } from '@/lib/problem';
 import { EbarimtStatusBadges } from './ebarimt-receipts-page';
 
@@ -13,9 +11,9 @@ const WAIT_MS = 2_000;
 
 /**
  * The e-Barimt receipt of an order just sold on a stage with «e-Barimt гаргах» (ADR-0185), where
- * the sale was made: it waits for the store PosAPI's answer and then offers the print (the
- * lottery and the QR code go on the first print only). A credit order has no receipt; a person
- * without `finance.read` is pointed to whoever holds it.
+ * the sale was made: it waits for the store PosAPI's answer. The receipt prints on the order's
+ * sales document with its lottery and QR (owner 2026-12-14, ADR-0352), never on its own. A credit
+ * order has no receipt.
  */
 export function SaleEbarimt({ orderNumber }: { orderNumber: string }) {
   const { t } = useTranslation();
@@ -40,21 +38,12 @@ export function SaleEbarimt({ orderNumber }: { orderNumber: string }) {
   const list = `/finance/ebarimt-receipts?q=${encodeURIComponent(orderNumber)}`;
 
   let body;
-  if (!canRead) body = <Note>{t('sales.boards.ebarimtAfter.noRight')}</Note>;
+  if (!canRead) body = <Note>{t('sales.boards.ebarimtAfter.onDocument')}</Note>;
   else if (found.isPending) body = <Note>{t('common.loading')}</Note>;
-  else if (found.isError) body = <Note>{t('sales.boards.ebarimtAfter.unknown')}</Note>;
+  else if (found.isError) body = <Note>{t('sales.boards.ebarimtAfter.onDocument')}</Note>;
   else if (!receipt) body = <Note>{t('sales.boards.ebarimtAfter.none')}</Note>;
   else if (receipt.status === 'CONFIRMED')
-    body = (
-      <Button asChild>
-        <a href={`/finance/ebarimt-receipts/${receipt.id}/print`} target="_blank" rel="noreferrer">
-          <Printer />
-          {receipt.printable
-            ? t('sales.boards.ebarimtAfter.print')
-            : t('sales.boards.ebarimtAfter.printCopy')}
-        </a>
-      </Button>
-    );
+    body = <Note>{t('sales.boards.ebarimtAfter.onDocument')}</Note>;
   else
     body = (
       <>

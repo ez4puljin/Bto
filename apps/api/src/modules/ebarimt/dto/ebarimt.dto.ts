@@ -16,7 +16,18 @@ import {
   type WholesaleReceiptStatus,
 } from '@tugeel/shared/mn';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/page';
 
 const trimmed = ({ value }: { value: unknown }): unknown =>
@@ -177,6 +188,40 @@ export class EbarimtPrintableReceiptDto {
   secrets: EbarimtPrintSecretsDto | null;
   @ApiProperty({ description: '«ХУУЛБАР»: printed before, or the secrets are gone' })
   copy: boolean;
+}
+
+/** The orders whose sales documents print their e-Barimt receipt (owner 2026-12-14, ADR-0352). */
+@ApiSchema({ name: 'EbarimtOrderPrintRequest' })
+export class EbarimtOrderPrintRequestDto {
+  @ApiProperty({ type: [String], example: ['20261214_0001'] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  orderNumbers: string[];
+}
+
+@ApiSchema({ name: 'EbarimtOrderPrintable' })
+export class EbarimtOrderPrintableDto {
+  @ApiProperty() orderNumber: string;
+  @ApiProperty({
+    enum: WHOLESALE_RECEIPT_STATUSES,
+    nullable: true,
+    description: "The order's live receipt; null when its sale made none (credit, no e-Barimt)",
+  })
+  status: WholesaleReceiptStatus | null;
+  @ApiProperty({
+    type: EbarimtPrintableReceiptDto,
+    nullable: true,
+    description: 'Only while the receipt is CONFIRMED',
+  })
+  printable: EbarimtPrintableReceiptDto | null;
+}
+
+@ApiSchema({ name: 'EbarimtOrderPrintList' })
+export class EbarimtOrderPrintListDto {
+  @ApiProperty({ type: [EbarimtOrderPrintableDto] }) data: EbarimtOrderPrintableDto[];
 }
 
 // ------------------------------------------------------------------ the store edge's relay

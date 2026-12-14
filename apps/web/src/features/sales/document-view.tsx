@@ -24,6 +24,8 @@ import { QrCode } from '@/pos/components/qr-code';
 import type { SalesOrder, SalesOrderLine } from './api';
 import { bonusSplitOf } from './pick-drafts';
 import { deliveryParts, deliveryQuantity } from './delivery-lines';
+import type { OrderEbarimt } from './order-ebarimt';
+import { OrderEbarimtSection } from './order-ebarimt-section';
 
 /** The order's facts a document prints (a real order or the editor's made-up one). */
 export type DocumentOrder = Pick<
@@ -133,6 +135,11 @@ export function DocumentView(props: {
   company: DocumentCompany;
   printedAt: number;
   warehouseName: (id: number) => string;
+  /**
+   * The order's e-Barimt receipt (owner 2026-12-14, ADR-0352): a sales document prints it with its
+   * lottery and QR after the totals (at the end when the template has none). Undefined: not asked.
+   */
+  ebarimt?: OrderEbarimt | null;
 }) {
   const { t } = useTranslation();
   const layout = props.layout ?? defaultDocumentLayout(props.kind);
@@ -157,13 +164,21 @@ export function DocumentView(props: {
       store: props.company.name,
     },
   };
+  const blocks = layout.blocks.filter((block) => documentBlockShown(block, day));
+  const receipt =
+    props.kind === 'DELIVERY_NOTE' && props.ebarimt !== undefined ? (
+      <OrderEbarimtSection ebarimt={props.ebarimt} />
+    ) : null;
+  const afterTotals = blocks.findIndex((block) => block.type === 'TOTALS');
   return (
     <div className={BASE[layout.size]}>
-      {layout.blocks
-        .filter((block) => documentBlockShown(block, day))
-        .map((block, index) => (
-          <BlockView key={index} block={block} context={context} />
-        ))}
+      {blocks.map((block, index) => (
+        <Fragment key={index}>
+          <BlockView block={block} context={context} />
+          {index === afterTotals ? receipt : null}
+        </Fragment>
+      ))}
+      {afterTotals < 0 ? receipt : null}
     </div>
   );
 }

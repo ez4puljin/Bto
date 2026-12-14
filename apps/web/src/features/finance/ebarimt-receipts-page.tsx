@@ -435,7 +435,10 @@ export function EbarimtReceiptsPage() {
   );
 }
 
-/** What a person may do with a receipt in its state; the print opens in a tab of its own. */
+/**
+ * What a person may do with a receipt in its state. A receipt prints only on its order's sales
+ * document, with the lottery and the QR (owner 2026-12-14, ADR-0352): this list prints none.
+ */
 function EbarimtRowActions(props: {
   receipt: EbarimtReceipt;
   canManage: boolean;
@@ -449,19 +452,6 @@ function EbarimtRowActions(props: {
   const cancelStuck = receipt.cancelStatus === 'ERROR' || receipt.cancelStatus === 'INDETERMINATE';
   return (
     <span className="flex flex-wrap gap-1.5">
-      {receipt.status === 'CONFIRMED' ? (
-        <Button asChild size="sm" variant={receipt.printable ? 'default' : 'outline'}>
-          <a
-            href={`/finance/ebarimt-receipts/${receipt.id}/print`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {receipt.printable
-              ? t('finance.ebarimtReceipts.printWithLottery')
-              : t('finance.ebarimtReceipts.print')}
-          </a>
-        </Button>
-      ) : null}
       {canManage && receipt.status === 'INDETERMINATE' ? (
         <Button size="sm" onClick={props.onResolve}>
           {t('finance.ebarimtReceipts.resolve')}

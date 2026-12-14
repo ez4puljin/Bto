@@ -14787,6 +14787,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ebarimt/receipts/orders/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The receipts of orders for their sales documents (owner 2026-12-14, ADR-0352): the e-Barimt
+         *     receipt with its lottery and QR prints on the order's own document, for whoever may read the
+         *     order. A POST, never cached, like the print of one receipt.
+         */
+        post: operations["EbarimtReceipts_printForOrders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ebarimt/receipts/attention": {
         parameters: {
             query?: never;
@@ -35534,17 +35555,13 @@ export interface components {
             data: components["schemas"]["EbarimtReceipt"][];
             nextCursor: string | null;
         };
-        EbarimtReceiptAttention: {
-            pending: number;
-            error: number;
-            indeterminate: number;
-            cancelOpen: number;
+        EbarimtOrderPrintRequest: {
             /**
-             * Format: date-time
-             * @description When a store edge last asked for work (since the api started)
+             * @example [
+             *       "20261214_0001"
+             *     ]
              */
-            relaySeenAt: string | null;
-            relayNodeCode: string | null;
+            orderNumbers: string[];
         };
         EbarimtReceiptLine: {
             name: string;
@@ -35630,6 +35647,31 @@ export interface components {
             secrets: components["schemas"]["EbarimtPrintSecrets"] | null;
             /** @description «ХУУЛБАР»: printed before, or the secrets are gone */
             copy: boolean;
+        };
+        EbarimtOrderPrintable: {
+            orderNumber: string;
+            /**
+             * @description The order's live receipt; null when its sale made none (credit, no e-Barimt)
+             * @enum {string|null}
+             */
+            status: "PENDING" | "SENDING" | "CONFIRMED" | "ERROR" | "INDETERMINATE" | "CANCELLED" | null;
+            /** @description Only while the receipt is CONFIRMED */
+            printable: components["schemas"]["EbarimtPrintableReceipt"] | null;
+        };
+        EbarimtOrderPrintList: {
+            data: components["schemas"]["EbarimtOrderPrintable"][];
+        };
+        EbarimtReceiptAttention: {
+            pending: number;
+            error: number;
+            indeterminate: number;
+            cancelOpen: number;
+            /**
+             * Format: date-time
+             * @description When a store edge last asked for work (since the api started)
+             */
+            relaySeenAt: string | null;
+            relayNodeCode: string | null;
         };
         EbarimtReceiptResolve: {
             /** @enum {string} */
@@ -72651,6 +72693,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EbarimtReceiptPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    EbarimtReceipts_printForOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EbarimtOrderPrintRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EbarimtOrderPrintList"];
                 };
             };
             /** @description RFC 9457 problem details */

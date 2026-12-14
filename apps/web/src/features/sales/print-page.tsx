@@ -8,6 +8,7 @@ import { type SalesOrder, useSalesOrder, useSalesOrderReprint } from './api';
 import { useDocumentLayouts } from './document-templates-api';
 import { DocumentView } from './document-view';
 import { useOrderBatch } from './pipelines-api';
+import { useOrderEbarimt } from './order-ebarimt';
 import { atPrepared } from './prepared';
 import { PrintFrame as SharedPrintFrame } from '@/components/print-frame';
 import { useCompany, useCompanyName } from '@/features/company/api';
@@ -93,8 +94,17 @@ function PrintFrame({
   const company = useCompany();
   const companyName = useCompanyName();
   const layouts = useDocumentLayouts((orders ?? []).map((order) => order.pipelineId));
+  // A sales document carries its order's e-Barimt receipt and waits a little for it (ADR-0352).
+  const ebarimt = useOrderEbarimt(
+    (orders ?? []).flatMap((order) => (order.number ? [order.number] : [])),
+    kind === 'DELIVERY_NOTE' && orders !== undefined,
+  );
   const ready =
-    (orders?.length ?? 0) > 0 && !warehouses.isPending && !company.isPending && !layouts.isPending;
+    (orders?.length ?? 0) > 0 &&
+    !warehouses.isPending &&
+    !company.isPending &&
+    !layouts.isPending &&
+    ebarimt.settled;
   const printedAt = Date.now();
   return (
     <SharedPrintFrame
@@ -128,6 +138,7 @@ function PrintFrame({
                 }}
                 printedAt={printedAt}
                 warehouseName={warehouseName}
+                {...(kind === 'DELIVERY_NOTE' ? { ebarimt: ebarimt.of(order.number) } : {})}
               />
             </section>
           ))

@@ -126,11 +126,9 @@ describe('wholesale e-Barimt receipts', () => {
 
     const issued = await screen.findByRole('row', { name: /Н-20261111-0001/ });
     expect(within(issued).getByText(texts.statuses.CONFIRMED)).toBeInTheDocument();
-    // The lottery is still in the server's memory: the print says so and opens its own tab.
-    expect(within(issued).getByRole('link', { name: texts.printWithLottery })).toHaveAttribute(
-      'href',
-      '/finance/ebarimt-receipts/1/print',
-    );
+    // A receipt prints only on its order's sales document (owner 2026-12-14, ADR-0352).
+    expect(within(issued).queryByRole('link', { name: texts.printWithLottery })).toBeNull();
+    expect(within(issued).queryByRole('link', { name: texts.print })).toBeNull();
     expect(screen.getByText(/SM1/)).toBeInTheDocument();
 
     // A refused one names its reason and is prepared again from its invoice.
