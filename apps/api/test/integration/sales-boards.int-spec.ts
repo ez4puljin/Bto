@@ -602,6 +602,28 @@ describe('sales boards', () => {
     await orders.cancel(open.id, 'Тест').expect(200);
   });
 
+  it('refuses to sell an order whose every line was prepared as 0 (owner 2026-12-14)', async () => {
+    const orders = salesApi(app, office);
+    const draft = await orders.draft(orderBody(shop.id, [{ productUnitId: pcs(water), qty: '1' }]));
+    await api(office).move(draft.id, stage('Нярав Хяналт').id).expect(200);
+    await api(picker).move(draft.id, stage('Бэлдэх').id).expect(200);
+    const line = (await orders.get(draft.id)).lines[0];
+    await http()
+      .post(`/api/v1/sales-orders/${draft.id}/pick`)
+      .set(bearer(picker))
+      .set(idempotency())
+      .send({ lines: [{ lineId: line?.id, qty: '0', binId: shelf }] })
+      .expect(200);
+    const refused = (await api(office).move(draft.id, stage('Борлуулалт').id).expect(409))
+      .body as ProblemJson;
+    expect(refused.code).toBe('SALE_NOTHING_PREPARED');
+    expect(refused.params).toEqual({ number: draft.number, stage: 'Борлуулалт' });
+    expect((await orders.get(draft.id)).status).toBe('PACKED');
+    // It goes to «Устгах» instead.
+    await api(office).move(draft.id, stage('Цуцалсан').id, 'Бараа бэлтгээгүй').expect(200);
+    expect((await orders.get(draft.id)).status).toBe('CANCELLED');
+  });
+
   it('cancels through a CANCEL stage and archives a stage only without unfinished orders', async () => {
     const orders = salesApi(app, office);
     const draft = await orders.draft(orderBody(shop.id, [{ productUnitId: pcs(water), qty: '2' }]));

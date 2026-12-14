@@ -1391,6 +1391,16 @@ export class SalesOrdersService implements OnModuleInit {
           // Owner 2026-12-08: a card already sold only moves; its sale is not made again.
           if (SOLD_STATUSES.includes(order.status)) break;
           await this.assertPacked(tx, ctx, order);
+          // Owner 2026-12-14 (order 20261210_0085): an order with every line prepared as 0 sells
+          // nothing, so it does not enter the selling stage; it goes to «Устгах» instead.
+          if (
+            !(await this.linesOf(tx, id)).some((line) => (line.qtyPicked ?? new Decimal(0)).gt(0))
+          ) {
+            throw new AppError('SALE_NOTHING_PREPARED', 'no line of the order was prepared', {
+              number: order.number ?? String(id),
+              stage: stage.name,
+            });
+          }
           await this.saleInTx(tx, ctx, order, stage.ebarimt, buyerFor(stage, input.ebarimtBuyer));
           break;
         case 'TRANSFER':

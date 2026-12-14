@@ -96089,7 +96089,8 @@
               "NONE",
               "RESERVED",
               "PICKED",
-              "SOLD"
+              "SOLD",
+              "EMPTY"
             ],
             "type": "string",
             "description": "What the order holds of the stock: the card label (owner 2026-12-08)"
@@ -140928,6 +140929,7 @@
           "ORDER_STATE_INVALID",
           "STAGE_SKIP",
           "SALE_STAGE_SKIPPED",
+          "SALE_NOTHING_PREPARED",
           "ORDER_IN_BATCH",
           "BATCH_DISSOLVED",
           "ORDER_CHANGED",

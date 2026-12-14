@@ -72,6 +72,7 @@ const STOCK_VARIANTS = {
   RESERVED: 'warning',
   PICKED: 'default',
   SOLD: 'success',
+  EMPTY: 'destructive',
 } as const satisfies Record<CardStockState, string>;
 
 /**
