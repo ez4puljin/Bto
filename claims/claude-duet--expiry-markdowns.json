@@ -1,0 +1,13 @@
+{
+  "who": "claude-duet",
+  "slug": "expiry-markdowns",
+  "paths": [
+    "apps/api/src/modules/expiry",
+    "apps/web/src/features/expiry",
+    "docs/decisions/ADR-0358-expiry-markdown-workflow.md",
+    "docs/modules/expiry.md",
+    "packages/shared/src/expiry"
+  ],
+  "what": "Expiry markdowns ADR-0358 phase 3 (loss from unit price), branch feat/expiry-markdowns-plan",
+  "since": "2026-12-14T15:05:00.553Z"
+}
