@@ -38,6 +38,7 @@ const TOTALS: Schemas['PayrollRunTotals'] = {
   advance: '100000.00',
   otherAdditions: '0.00',
   deductions: '0.00',
+  carried: '0.00',
   net: '914581.70',
   totalCost: '1433025.00',
 };
@@ -90,6 +91,10 @@ const line = (scored: boolean): Schemas['PayrollLine'] => ({
   advance: '100000.00',
   otherAdditions: '0.00',
   deductions: '0.00',
+  deductionsExpiry: '0.00',
+  deductionsCount: '0.00',
+  deductionsOther: '0.00',
+  carried: '0.00',
   net: '914581.70',
   employerSi: '159225.00',
   totalCost: '1433025.00',
@@ -112,6 +117,7 @@ const run = (scored: boolean): Schemas['PayrollRunDetail'] => ({
   lineCount: 1,
   unscoredCount: scored ? 0 : 1,
   totals: TOTALS,
+  newDeductions: 0,
   lines: [line(scored)],
 });
 const SCORING: Schemas['PayrollScoring'] = {
@@ -343,6 +349,44 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
     expect(await table.findAllByText(fraction)).toHaveLength(1);
     expect(table.getAllByText('500,000').length).toBeGreaterThan(0);
     expect(table.queryByText(/22 \/ 22/)).toBeNull();
+  });
+
+  it('shows the deductions by group, what moves to next month and a net in red (ADR-0359 #6–#9)', async () => {
+    const short = run(true);
+    short.newDeductions = 2;
+    short.lines = [
+      {
+        ...line(true),
+        advance: '1100000.00',
+        deductions: '0.00',
+        deductionsExpiry: '0.00',
+        deductionsOther: '0.00',
+        carried: '45000.00',
+        net: '-85418.30',
+        sourceDeductions: [
+          {
+            id: 40,
+            name: mn.payroll.web.sourceDeductions.kinds.CARRY_OVER,
+            sourceKind: 'CARRY_OVER',
+            carriedGroup: 'EXPIRY',
+            sourceReference: '2026-10',
+            amount: '45000.00',
+          },
+        ],
+      },
+    ];
+    renderApp(
+      '/hr/payroll/runs/3?line=7',
+      signedIn(HR, { ...routes(true), 'GET /api/v1/payroll/runs/3': () => json(short) }),
+    );
+    expect(
+      await screen.findByText(mn.payroll.web.run.newDeductions.replace('{{count}}', '2')),
+    ).toBeInTheDocument();
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(mn.payroll.web.line.carried)).toBeInTheDocument();
+    expect(dialog.getByText(mn.payroll.web.line.carriedHint)).toBeInTheDocument();
+    expect(dialog.getByText(mn.payroll.web.line.negativeNet)).toBeInTheDocument();
+    expect(dialog.getByText(mn.payroll.web.sourceDeductions.kinds.CARRY_OVER)).toBeInTheDocument();
   });
 
   it('approves a fully scored run after asking', async () => {

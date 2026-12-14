@@ -362,6 +362,7 @@ describe('expiry payroll source deductions', () => {
     for (const entry of mine.sourceDeductions)
       expect(Object.keys(entry).sort()).toEqual([
         'amount',
+        'carriedGroup',
         'id',
         'name',
         'sourceKind',

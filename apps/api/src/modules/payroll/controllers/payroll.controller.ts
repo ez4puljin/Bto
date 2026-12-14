@@ -147,6 +147,10 @@ const toPayslip = (line: PayrollLineView): PayrollPayslipDto => ({
   advance: line.advance,
   otherAdditions: line.otherAdditions,
   deductions: line.deductions,
+  deductionsExpiry: line.deductionsExpiry,
+  deductionsCount: line.deductionsCount,
+  deductionsOther: line.deductionsOther,
+  carried: line.carried,
   net: line.net,
 });
 const toLine = (line: PayrollLineView): PayrollLineDto => ({
@@ -175,6 +179,7 @@ const toRun = (run: PayrollRunView): PayrollRunDto => ({
 });
 const toDetail = (run: PayrollRunDetail): PayrollRunDetailDto => ({
   ...toRun(run),
+  newDeductions: run.newDeductions,
   lines: run.lines.map(toLine),
 });
 const toScoring = (view: PayrollScoringView): PayrollScoringDto => ({

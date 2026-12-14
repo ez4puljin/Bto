@@ -366,8 +366,14 @@ export class PayrollPayslipAdvanceDto {
 export class PayrollSourcePayslipEntryDto {
   @ApiProperty() id: number;
   @ApiProperty() name: string;
-  @ApiProperty({ enum: ['EXPIRY_SALE', 'EXPIRY_RETURN'] }) sourceKind:
-    'EXPIRY_SALE' | 'EXPIRY_RETURN';
+  @ApiProperty({ enum: ['EXPIRY_SALE', 'EXPIRY_RETURN', 'STOCK_COUNT', 'CARRY_OVER'] })
+  sourceKind: 'EXPIRY_SALE' | 'EXPIRY_RETURN' | 'STOCK_COUNT' | 'CARRY_OVER';
+  @ApiProperty({
+    enum: ['EXPIRY', 'STOCK_COUNT', 'OTHER'],
+    nullable: true,
+    description: 'The payslip group of a CARRY_OVER',
+  })
+  carriedGroup: 'EXPIRY' | 'STOCK_COUNT' | 'OTHER' | null;
   @ApiProperty() sourceReference: string;
   @ApiProperty({ ...AMOUNT, description: 'Positive deduction or negative untaxed refund' })
   amount: string;
@@ -468,7 +474,15 @@ export class PayrollPayslipDto {
   @ApiProperty({ ...AMOUNT, description: 'ХХОАТ after the credit' }) pit: string;
   @ApiProperty(AMOUNT) advance: string;
   @ApiProperty(AMOUNT) otherAdditions: string;
-  @ApiProperty(AMOUNT) deductions: string;
+  @ApiProperty({ ...AMOUNT, description: 'Taken this month: the three groups below' })
+  deductions: string;
+  @ApiProperty({ ...AMOUNT, description: 'Expiry loss taken this month' }) deductionsExpiry: string;
+  @ApiProperty({ ...AMOUNT, description: 'Count shortage taken this month' })
+  deductionsCount: string;
+  @ApiProperty({ ...AMOUNT, description: 'Other deductions taken this month' })
+  deductionsOther: string;
+  @ApiProperty({ ...AMOUNT, description: 'Deductions the pay did not cover: the next month' })
+  carried: string;
   @ApiProperty({ ...AMOUNT, description: 'Paid out; negative when advances exceed the pay' })
   net: string;
 }
@@ -492,6 +506,7 @@ export class PayrollRunTotalsDto {
   @ApiProperty(AMOUNT) advance: string;
   @ApiProperty(AMOUNT) otherAdditions: string;
   @ApiProperty(AMOUNT) deductions: string;
+  @ApiProperty(AMOUNT) carried: string;
   @ApiProperty(AMOUNT) net: string;
   @ApiProperty(AMOUNT) totalCost: string;
 }
@@ -523,6 +538,8 @@ export class PayrollRunDto {
 
 @ApiSchema({ name: 'PayrollRunDetail' })
 export class PayrollRunDetailDto extends PayrollRunDto {
+  @ApiProperty({ description: 'Open deductions assigned to a DRAFT since it was computed' })
+  newDeductions: number;
   @ApiProperty({ type: [PayrollLineDto] }) lines: PayrollLineDto[];
 }
 

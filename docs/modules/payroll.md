@@ -17,6 +17,15 @@
 - The KPI percent is the `kpi` item's score, set in the line window or by a scorer (`hr.payroll.score`, no amounts) with a note; empty = not scored, which blocks approval. The scoring view adds `attendanceMeasured`, `workdays`, `attendedDays`, `lateDays` so the month's attendance stands beside the percent.
 - A bonus («Урамшуулал») is an `ADDITION` adjustment with `taxable = true` and its description as the name; the line window offers «Урамшуулал нэмэх» and «Суутгал нэмэх» only. Old untaxed additions still show as «Нэмэгдэл».
 
+### Phase 3 on the branch: deduction groups, the cap and the carry-over (ADR-0359 #6, #8, #9)
+
+- A line keeps its deductions by group (migration `0211_payroll_carry_over`): `deductions_expiry` (EXPIRY_SALE), `deductions_count` (STOCK_COUNT, phase 4), `deductions_other` (free DEDUCTION adjustments + carried «Бусад»), and `carried`. `deductions` = their sum. Returns stay untaxed refunds in `other_additions`.
+- The cap: the room is the net with no deduction (gross − НДШ − ХХОАТ − advance + untaxed additions). `capDeductions` (`@tugeel/shared/payroll`) takes what fits; the excess is carried «Бусад» first, then the count shortage, then the expiry loss. Net = room − taken, so it is below zero only when the advance alone is larger than the pay (the web shows it red).
+- Every source change (record, month move, carry, reversal) recomputes the person's DRAFT line through the hook `useLineRecompute` that `PayrollRunsService` registers; the raw delta update is gone.
+- Approval recomputes the whole run first (attendance, rates, sources), then settles every open source in full and writes, per group, a `CARRY_OVER` source of the next month for what was not taken: the newest piece first, linked by `carried_from_id` to its source (null for this month's free deductions), `carried_group`, `carried_by_run_id`. It is assigned to the next month, or left without a month when that month is already approved. The next month's DRAFT line takes it at once.
+- Reopen reverses each carry of that run with a negative `CARRY_OVER` (`reverses_id`), unless a later approved month already settled one; then reopen is refused (409). The guard trigger now treats the carry columns as immutable and checks a carry reversal like a return.
+- `PayrollLine` adds `deductionsExpiry`, `deductionsCount`, `deductionsOther`, `carried`; run totals add `carried`; `PayrollRunDetail.newDeductions` counts open sources of a DRAFT assigned after `computedAt` (the banner «N шинэ суутгал»). A payslip source entry adds `carriedGroup` and a name per kind.
+
 Status: the api built 2026-11-20 (branch `task/payroll-core`, migration `0119_payroll`). The web pages and the staff app's screens are separate tasks and build from this document. Nothing is posted to the books yet (finance-core D21).
 
 ## 1. Purpose

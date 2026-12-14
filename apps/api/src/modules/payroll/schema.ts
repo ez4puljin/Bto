@@ -271,6 +271,19 @@ export const payrollLines = pgTable(
     advance: money('advance').notNull(),
     otherAdditions: money('other_additions').notNull(),
     deductions: money('deductions').notNull(),
+    // ADR-0359 #6, #8: the deductions taken by group, and what waits for the next month.
+    deductionsExpiry: money('deductions_expiry')
+      .notNull()
+      .default(sql`0`),
+    deductionsCount: money('deductions_count')
+      .notNull()
+      .default(sql`0`),
+    deductionsOther: money('deductions_other')
+      .notNull()
+      .default(sql`0`),
+    carried: money('carried')
+      .notNull()
+      .default(sql`0`),
     net: money('net').notNull(),
     updatedAt: updatedAt(),
   },
@@ -351,7 +364,9 @@ export const payrollSourceDeductions = pgTable(
   'payroll_source_deductions',
   {
     id: id(),
-    sourceKind: text('source_kind', { enum: ['EXPIRY_SALE', 'EXPIRY_RETURN'] }).notNull(),
+    sourceKind: text('source_kind', {
+      enum: ['EXPIRY_SALE', 'EXPIRY_RETURN', 'STOCK_COUNT', 'CARRY_OVER'],
+    }).notNull(),
     sourceKey: text('source_key').notNull(),
     sourceReference: text('source_reference').notNull(),
     userId: userRef('user_id').notNull(),
@@ -360,6 +375,10 @@ export const payrollSourceDeductions = pgTable(
     requestedMonth: text('requested_month'),
     assignedMonth: text('assigned_month'),
     reversesId: ref('reverses_id').references((): AnyPgColumn => payrollSourceDeductions.id),
+    /** CARRY_OVER (ADR-0359 #8): the part of a deduction the pay did not cover, moved on. */
+    carriedGroup: text('carried_group', { enum: ['EXPIRY', 'STOCK_COUNT', 'OTHER'] }),
+    carriedFromId: ref('carried_from_id').references((): AnyPgColumn => payrollSourceDeductions.id),
+    carriedByRunId: ref('carried_by_run_id').references((): AnyPgColumn => payrollRuns.id),
     createdBy: userRef('created_by'),
     createdAt: createdAt(),
     assignedBy: userRef('assigned_by'),
@@ -373,9 +392,14 @@ export const payrollSourceDeductions = pgTable(
     ),
     index('payroll_source_deductions_month_user_idx').on(t.assignedMonth, t.userId),
     index('payroll_source_deductions_reverses_idx').on(t.reversesId),
+    index('payroll_source_deductions_carried_run_idx').on(t.carriedByRunId),
     check(
       'payroll_source_deductions_kind',
-      sql`${t.sourceKind} IN ('EXPIRY_SALE', 'EXPIRY_RETURN')`,
+      sql`${t.sourceKind} IN ('EXPIRY_SALE', 'EXPIRY_RETURN', 'STOCK_COUNT', 'CARRY_OVER')`,
+    ),
+    check(
+      'payroll_source_deductions_carry',
+      sql`(${t.sourceKind} = 'CARRY_OVER') = (${t.carriedGroup} IS NOT NULL AND ${t.carriedByRunId} IS NOT NULL) AND (${t.carriedGroup} IS NULL OR ${t.carriedGroup} IN ('EXPIRY', 'STOCK_COUNT', 'OTHER')) AND (${t.carriedFromId} IS NULL OR ${t.sourceKind} = 'CARRY_OVER')`,
     ),
     check(
       'payroll_source_deductions_keys',
@@ -387,7 +411,7 @@ export const payrollSourceDeductions = pgTable(
     ),
     check(
       'payroll_source_deductions_signed',
-      sql`${t.amount} <> 'NaN'::numeric AND ((${t.sourceKind} = 'EXPIRY_SALE' AND ${t.amount} >= 0 AND ${t.reversesId} IS NULL) OR (${t.sourceKind} = 'EXPIRY_RETURN' AND ${t.amount} <= 0 AND ${t.reversesId} IS NOT NULL))`,
+      sql`${t.amount} <> 'NaN'::numeric AND ((${t.sourceKind} IN ('EXPIRY_SALE', 'STOCK_COUNT') AND ${t.amount} >= 0 AND ${t.reversesId} IS NULL) OR (${t.sourceKind} = 'EXPIRY_RETURN' AND ${t.amount} <= 0 AND ${t.reversesId} IS NOT NULL) OR (${t.sourceKind} = 'CARRY_OVER' AND ((${t.amount} > 0 AND ${t.reversesId} IS NULL) OR (${t.amount} < 0 AND ${t.reversesId} IS NOT NULL))))`,
     ),
   ],
 );

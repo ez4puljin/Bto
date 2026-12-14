@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  capDeductions,
   attendanceCounts,
   attendanceScore,
   checkPayrollSettings,
@@ -264,5 +265,42 @@ describe('the fixed salary of a person who joined or left inside the month', () 
     expect(proratedSalary('1000000', 0, 0).toFixed(2)).toBe('1000000.00');
     expect(isSalaryProrated(null, null)).toBe(false);
     expect(employedSpan('2026-10', '2026-11-02', null)).toBeNull();
+  });
+});
+
+describe('deductions the pay cannot cover (ADR-0359 #8)', () => {
+  const amounts = (record: Record<string, { toFixed(digits: number): string }>) =>
+    Object.fromEntries(Object.entries(record).map(([key, value]) => [key, value.toFixed(2)]));
+  it('takes everything when the pay covers it', () => {
+    const result = capDeductions('500000', {
+      EXPIRY: '30000',
+      STOCK_COUNT: '20000',
+      OTHER: '10000',
+    });
+    expect(amounts(result.carried)).toEqual({ EXPIRY: '0.00', STOCK_COUNT: '0.00', OTHER: '0.00' });
+    expect(result.appliedTotal.toFixed(2)).toBe('60000.00');
+  });
+  it('carries «Бусад» first, then the count, then the expiry loss', () => {
+    const result = capDeductions('45000', {
+      EXPIRY: '30000',
+      STOCK_COUNT: '20000',
+      OTHER: '10000',
+    });
+    expect(amounts(result.carried)).toEqual({
+      EXPIRY: '0.00',
+      STOCK_COUNT: '5000.00',
+      OTHER: '10000.00',
+    });
+    expect(amounts(result.applied)).toEqual({
+      EXPIRY: '30000.00',
+      STOCK_COUNT: '15000.00',
+      OTHER: '0.00',
+    });
+    expect(result.carriedTotal.toFixed(2)).toBe('15000.00');
+  });
+  it('carries everything when the advance alone took the pay', () => {
+    const result = capDeductions('-20000', { EXPIRY: '30000', STOCK_COUNT: '0', OTHER: '0' });
+    expect(result.appliedTotal.toFixed(2)).toBe('0.00');
+    expect(result.carried.EXPIRY.toFixed(2)).toBe('30000.00');
   });
 });

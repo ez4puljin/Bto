@@ -24561,7 +24561,12 @@ export interface components {
             id: number;
             name: string;
             /** @enum {string} */
-            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN";
+            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN" | "STOCK_COUNT" | "CARRY_OVER";
+            /**
+             * @description The payslip group of a CARRY_OVER
+             * @enum {string|null}
+             */
+            carriedGroup: "EXPIRY" | "STOCK_COUNT" | "OTHER" | null;
             sourceReference: string;
             /**
              * @description Positive deduction or negative untaxed refund
@@ -24646,7 +24651,12 @@ export interface components {
             id: number;
             name: string;
             /** @enum {string} */
-            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN";
+            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN" | "STOCK_COUNT" | "CARRY_OVER";
+            /**
+             * @description The payslip group of a CARRY_OVER
+             * @enum {string|null}
+             */
+            carriedGroup: "EXPIRY" | "STOCK_COUNT" | "OTHER" | null;
             sourceReference: string;
             /**
              * @description Positive deduction or negative untaxed refund
@@ -24737,10 +24747,30 @@ export interface components {
              */
             otherAdditions: string;
             /**
-             * @description Money as text, «300000» or «300000.50»
+             * @description Taken this month: the three groups below
              * @example 300000.00
              */
             deductions: string;
+            /**
+             * @description Expiry loss taken this month
+             * @example 300000.00
+             */
+            deductionsExpiry: string;
+            /**
+             * @description Count shortage taken this month
+             * @example 300000.00
+             */
+            deductionsCount: string;
+            /**
+             * @description Other deductions taken this month
+             * @example 300000.00
+             */
+            deductionsOther: string;
+            /**
+             * @description Deductions the pay did not cover: the next month
+             * @example 300000.00
+             */
+            carried: string;
             /**
              * @description Paid out; negative when advances exceed the pay
              * @example 300000.00
@@ -25097,6 +25127,11 @@ export interface components {
              * @description Money as text, «300000» or «300000.50»
              * @example 300000.00
              */
+            carried: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
             net: string;
             /**
              * @description Money as text, «300000» or «300000.50»
@@ -25219,10 +25254,30 @@ export interface components {
              */
             otherAdditions: string;
             /**
-             * @description Money as text, «300000» or «300000.50»
+             * @description Taken this month: the three groups below
              * @example 300000.00
              */
             deductions: string;
+            /**
+             * @description Expiry loss taken this month
+             * @example 300000.00
+             */
+            deductionsExpiry: string;
+            /**
+             * @description Count shortage taken this month
+             * @example 300000.00
+             */
+            deductionsCount: string;
+            /**
+             * @description Other deductions taken this month
+             * @example 300000.00
+             */
+            deductionsOther: string;
+            /**
+             * @description Deductions the pay did not cover: the next month
+             * @example 300000.00
+             */
+            carried: string;
             /**
              * @description Paid out; negative when advances exceed the pay
              * @example 300000.00
@@ -25265,6 +25320,8 @@ export interface components {
             /** @description MANUAL items without a score; approval needs 0 */
             unscoredCount: number;
             totals: components["schemas"]["PayrollRunTotals"];
+            /** @description Open deductions assigned to a DRAFT since it was computed */
+            newDeductions: number;
             lines: components["schemas"]["PayrollLine"][];
         };
         PayrollRecomputeRequest: {

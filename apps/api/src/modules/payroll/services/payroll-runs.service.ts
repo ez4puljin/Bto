@@ -4,6 +4,7 @@ import { Decimal, toMoney } from '@tugeel/shared/money';
 import {
   attendanceCounts,
   attendanceScore,
+  capDeductions,
   isAutomaticKpiSource,
   type KpiSource,
   kpiEarned,
@@ -47,6 +48,7 @@ import {
   PayrollTermsService,
 } from './payroll-terms.service';
 import {
+  type PayrollCarryInput,
   type PayrollSourcePayslipEntry,
   PayrollSourceDeductionsService,
 } from './payroll-source-deductions.service';
@@ -130,7 +132,13 @@ export interface PayrollLineView {
   pit: string;
   advance: string;
   otherAdditions: string;
+  /** What is taken this month, in total and by group (ADR-0359 #6, #8). */
   deductions: string;
+  deductionsExpiry: string;
+  deductionsCount: string;
+  deductionsOther: string;
+  /** Deductions the pay did not cover: carried to the next month on approval. */
+  carried: string;
   net: string;
   employerSi: string;
   /** Gross + the untaxed additions + the employer's insurance. */
@@ -147,6 +155,7 @@ export interface PayrollRunTotals {
   advance: string;
   otherAdditions: string;
   deductions: string;
+  carried: string;
   net: string;
   totalCost: string;
 }
@@ -172,6 +181,8 @@ export interface PayrollRunView {
 }
 
 export interface PayrollRunDetail extends PayrollRunView {
+  /** A DRAFT's open sources assigned since it was computed (ADR-0359 #9); 0 once approved. */
+  newDeductions: number;
   lines: PayrollLineView[];
 }
 
@@ -270,7 +281,9 @@ export class PayrollRunsService {
     private readonly settings: PayrollSettingsService,
     private readonly terms: PayrollTermsService,
     private readonly sources: PayrollSourceDeductionsService,
-  ) {}
+  ) {
+    this.sources.useLineRecompute((tx, month, userId) => this.lineChangedInTx(tx, month, userId));
+  }
 
   // ── reads ─────────────────────────────────────────────────────────────────
 
@@ -629,11 +642,22 @@ export class PayrollRunsService {
     return this.line(runId, lineId);
   }
 
-  /** Freezes the run: every MANUAL item must be scored first. */
+  /**
+   * Freezes the run: every MANUAL item must be scored first. It is computed afresh first
+   * (ADR-0359 #9), so every deduction that came in since is on it; what the pay does not cover is
+   * carried to the next month.
+   */
   async approve(ctx: AuthContext, id: number): Promise<PayrollRunDetail> {
     assertPayroll(ctx, PAYROLL_MANAGE);
+    const { month } = await this.runRow(this.db, id);
+    const facts = await this.facts(month);
     await inTransaction(this.db, async (tx) => {
       const run = await this.draftInTx(tx, id);
+      await tx
+        .update(payrollRuns)
+        .set({ settings: facts.settings, attendanceTo: facts.attendanceTo, computedAt: sql`now()` })
+        .where(eq(payrollRuns.id, id));
+      const carries = await this.computeRunInTx(tx, run, facts);
       const lines = await this.lineViews(tx, [run], {});
       if (lines.length === 0) {
         throw new AppError('DOC_STATE_INVALID', 'a run without lines is not approved', {
@@ -648,7 +672,7 @@ export class PayrollRunsService {
           unscored,
         });
       }
-      await this.sources.settleInTx(tx, ctx, run);
+      await this.sources.settleInTx(tx, ctx, run, carries);
       await tx
         .update(payrollRuns)
         .set({ status: 'APPROVED', approvedBy: ctx.userId, approvedAt: sql`now()` })
@@ -719,6 +743,17 @@ export class PayrollRunsService {
         month,
       });
     }
+    const [line] = await tx
+      .select()
+      .from(payrollLines)
+      .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, userId)));
+    if (line) await this.computeLineInTx(tx, month, line, settingsOf(run.settings));
+  }
+
+  /** For the payroll sources (same transaction, the month locked): recomputes a DRAFT line. */
+  private async lineChangedInTx(tx: Tx, month: string, userId: number): Promise<void> {
+    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
+    if (!run || run.status !== 'DRAFT') return;
     const [line] = await tx
       .select()
       .from(payrollLines)
@@ -959,21 +994,28 @@ export class PayrollRunsService {
     }
   }
 
-  private async computeRunInTx(tx: Tx, run: RunRow, facts: MonthFacts): Promise<void> {
+  private async computeRunInTx(
+    tx: Tx,
+    run: RunRow,
+    facts: MonthFacts,
+  ): Promise<PayrollCarryInput[]> {
     const lines = await tx
       .select()
       .from(payrollLines)
       .where(eq(payrollLines.runId, run.id))
       .orderBy(asc(payrollLines.id));
+    const carries: PayrollCarryInput[] = [];
     for (const line of lines) {
-      await this.computeLineInTx(
+      const carry = await this.computeLineInTx(
         tx,
         run.month,
         line,
         facts.settings,
         this.lineFactsOf(facts, run.month, line.userId),
       );
+      carries.push(carry);
     }
+    return carries;
   }
 
   /**
@@ -988,7 +1030,7 @@ export class PayrollRunsService {
     line: LineRow,
     settings: PayrollSettings,
     fresh?: LineFacts,
-  ): Promise<void> {
+  ): Promise<PayrollCarryInput> {
     const attendance = fresh?.attendance;
     const [items, adjustments, advances, sourceTotals] = await Promise.all([
       tx.select().from(payrollLineItems).where(eq(payrollLineItems.lineId, line.id)),
@@ -1045,18 +1087,26 @@ export class PayrollRunsService {
     const salaryPaid = days
       ? proratedSalary(line.baseSalary, days.days, days.monthDays)
       : toMoney(line.baseSalary);
+    // The pay before any deduction is the room the deductions are capped to (ADR-0359 #8): the
+    // net never goes below zero because of them, the advance alone may still take it below.
     const totals = payslipTotals(
       {
         baseSalary: salaryPaid,
         kpiEarned: earned,
         taxableAdditions: of('ADDITION', true),
         otherAdditions: of('ADDITION', false).plus(sourceTotals.refunds),
-        deductions: of('DEDUCTION', false).plus(sourceTotals.deductions),
+        deductions: ZERO,
         advance: sum(advances.map((row) => row.amount)),
         paysSocialInsurance: line.paysSocialInsurance,
       },
       settings,
     );
+    const otherAdjustments = of('DEDUCTION', false);
+    const capped = capDeductions(totals.net, {
+      EXPIRY: sourceTotals.groups.EXPIRY,
+      STOCK_COUNT: sourceTotals.groups.STOCK_COUNT,
+      OTHER: sourceTotals.groups.OTHER.plus(otherAdjustments),
+    });
     // ADR-0359 #4: the month's attendance stays on the line beside the KPI %, scored or not.
     await tx
       .update(payrollLines)
@@ -1083,11 +1133,16 @@ export class PayrollRunsService {
         pit: totals.pit,
         advance: totals.advance,
         otherAdditions: totals.otherAdditions,
-        deductions: totals.deductions,
-        net: totals.net,
+        deductions: capped.appliedTotal,
+        deductionsExpiry: capped.applied.EXPIRY,
+        deductionsCount: capped.applied.STOCK_COUNT,
+        deductionsOther: capped.applied.OTHER,
+        carried: capped.carriedTotal,
+        net: totals.net.minus(capped.appliedTotal),
         updatedAt: sql`now()`,
       })
       .where(eq(payrollLines.id, line.id));
+    return { userId: line.userId, capped, otherAdjustments };
   }
 
   private async runRow(executor: Db | Tx, id: number): Promise<RunRow> {
@@ -1131,29 +1186,35 @@ export class PayrollRunsService {
       ),
       executor,
     );
-    return runs.map((run) => {
-      const own = lines.filter((line) => line.runId === run.id);
-      return {
-        id: run.id,
-        month: run.month,
-        status: run.status,
-        note: run.note,
-        settings: settingsOf(run.settings),
-        attendanceTo: run.attendanceTo,
-        computedAt: run.computedAt,
-        createdAt: run.createdAt,
-        createdByName: names.get(run.createdBy) ?? null,
-        approvedAt: run.approvedAt,
-        approvedByName: run.approvedBy === null ? null : (names.get(run.approvedBy) ?? null),
-        reopenedAt: run.reopenedAt,
-        reopenedByName: run.reopenedBy === null ? null : (names.get(run.reopenedBy) ?? null),
-        reopenReason: run.reopenReason,
-        lineCount: own.length,
-        unscoredCount: own.reduce((count, line) => count + line.unscoredCount, 0),
-        totals: totalsOf(own),
-        lines: own,
-      };
-    });
+    return Promise.all(
+      runs.map(async (run) => {
+        const own = lines.filter((line) => line.runId === run.id);
+        return {
+          id: run.id,
+          month: run.month,
+          status: run.status,
+          note: run.note,
+          settings: settingsOf(run.settings),
+          attendanceTo: run.attendanceTo,
+          computedAt: run.computedAt,
+          createdAt: run.createdAt,
+          createdByName: names.get(run.createdBy) ?? null,
+          approvedAt: run.approvedAt,
+          approvedByName: run.approvedBy === null ? null : (names.get(run.approvedBy) ?? null),
+          reopenedAt: run.reopenedAt,
+          reopenedByName: run.reopenedBy === null ? null : (names.get(run.reopenedBy) ?? null),
+          reopenReason: run.reopenReason,
+          newDeductions:
+            run.status === 'DRAFT'
+              ? await this.sources.newSinceCount(executor, run.month, run.computedAt)
+              : 0,
+          lineCount: own.length,
+          unscoredCount: own.reduce((count, line) => count + line.unscoredCount, 0),
+          totals: totalsOf(own),
+          lines: own,
+        };
+      }),
+    );
   }
 
   /** The payslips of some runs, optionally one person's or one line, ordered by name. */
@@ -1279,6 +1340,10 @@ export class PayrollRunsService {
           advance: money(line.advance),
           otherAdditions: money(line.otherAdditions),
           deductions: money(line.deductions),
+          deductionsExpiry: money(line.deductionsExpiry),
+          deductionsCount: money(line.deductionsCount),
+          deductionsOther: money(line.deductionsOther),
+          carried: money(line.carried),
           net: money(line.net),
           employerSi: money(line.employerSi),
           totalCost: money(line.gross.plus(line.otherAdditions).plus(line.employerSi)),
@@ -1311,6 +1376,7 @@ function totalsOf(lines: readonly PayrollLineView[]): PayrollRunTotals {
     advance: of((line) => line.advance),
     otherAdditions: of((line) => line.otherAdditions),
     deductions: of((line) => line.deductions),
+    carried: of((line) => line.carried),
     net: of((line) => line.net),
     totalCost: of((line) => line.totalCost),
   };

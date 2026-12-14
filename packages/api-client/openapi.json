@@ -92710,9 +92710,21 @@
           "sourceKind": {
             "enum": [
               "EXPIRY_SALE",
-              "EXPIRY_RETURN"
+              "EXPIRY_RETURN",
+              "STOCK_COUNT",
+              "CARRY_OVER"
             ],
             "type": "string"
+          },
+          "carriedGroup": {
+            "nullable": true,
+            "enum": [
+              "EXPIRY",
+              "STOCK_COUNT",
+              "OTHER"
+            ],
+            "type": "string",
+            "description": "The payslip group of a CARRY_OVER"
           },
           "sourceReference": {
             "type": "string"
@@ -92766,6 +92778,7 @@
           "id",
           "name",
           "sourceKind",
+          "carriedGroup",
           "sourceReference",
           "amount",
           "sourceKey",
@@ -92962,9 +92975,21 @@
           "sourceKind": {
             "enum": [
               "EXPIRY_SALE",
-              "EXPIRY_RETURN"
+              "EXPIRY_RETURN",
+              "STOCK_COUNT",
+              "CARRY_OVER"
             ],
             "type": "string"
+          },
+          "carriedGroup": {
+            "nullable": true,
+            "enum": [
+              "EXPIRY",
+              "STOCK_COUNT",
+              "OTHER"
+            ],
+            "type": "string",
+            "description": "The payslip group of a CARRY_OVER"
           },
           "sourceReference": {
             "type": "string"
@@ -92979,6 +93004,7 @@
           "id",
           "name",
           "sourceKind",
+          "carriedGroup",
           "sourceReference",
           "amount"
         ]
@@ -93135,7 +93161,27 @@
           },
           "deductions": {
             "type": "string",
-            "description": "Money as text, «300000» or «300000.50»",
+            "description": "Taken this month: the three groups below",
+            "example": "300000.00"
+          },
+          "deductionsExpiry": {
+            "type": "string",
+            "description": "Expiry loss taken this month",
+            "example": "300000.00"
+          },
+          "deductionsCount": {
+            "type": "string",
+            "description": "Count shortage taken this month",
+            "example": "300000.00"
+          },
+          "deductionsOther": {
+            "type": "string",
+            "description": "Other deductions taken this month",
+            "example": "300000.00"
+          },
+          "carried": {
+            "type": "string",
+            "description": "Deductions the pay did not cover: the next month",
             "example": "300000.00"
           },
           "net": {
@@ -93177,6 +93223,10 @@
           "advance",
           "otherAdditions",
           "deductions",
+          "deductionsExpiry",
+          "deductionsCount",
+          "deductionsOther",
+          "carried",
           "net"
         ]
       },
@@ -94073,6 +94123,11 @@
             "description": "Money as text, «300000» or «300000.50»",
             "example": "300000.00"
           },
+          "carried": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
           "net": {
             "type": "string",
             "description": "Money as text, «300000» or «300000.50»",
@@ -94094,6 +94149,7 @@
           "advance",
           "otherAdditions",
           "deductions",
+          "carried",
           "net",
           "totalCost"
         ]
@@ -94366,7 +94422,27 @@
           },
           "deductions": {
             "type": "string",
-            "description": "Money as text, «300000» or «300000.50»",
+            "description": "Taken this month: the three groups below",
+            "example": "300000.00"
+          },
+          "deductionsExpiry": {
+            "type": "string",
+            "description": "Expiry loss taken this month",
+            "example": "300000.00"
+          },
+          "deductionsCount": {
+            "type": "string",
+            "description": "Count shortage taken this month",
+            "example": "300000.00"
+          },
+          "deductionsOther": {
+            "type": "string",
+            "description": "Other deductions taken this month",
+            "example": "300000.00"
+          },
+          "carried": {
+            "type": "string",
+            "description": "Deductions the pay did not cover: the next month",
             "example": "300000.00"
           },
           "net": {
@@ -94418,6 +94494,10 @@
           "advance",
           "otherAdditions",
           "deductions",
+          "deductionsExpiry",
+          "deductionsCount",
+          "deductionsOther",
+          "carried",
           "net",
           "employerSi",
           "totalCost"
@@ -94501,6 +94581,10 @@
           "totals": {
             "$ref": "#/components/schemas/PayrollRunTotals"
           },
+          "newDeductions": {
+            "type": "number",
+            "description": "Open deductions assigned to a DRAFT since it was computed"
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -94526,6 +94610,7 @@
           "lineCount",
           "unscoredCount",
           "totals",
+          "newDeductions",
           "lines"
         ]
       },

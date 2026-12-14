@@ -109,11 +109,21 @@ function unscoredOf(lines: readonly PayrollLine[]) {
     .filter((entry) => entry.names.length > 0);
 }
 
-function Figure(props: { label: string; value: string; strong?: boolean; note?: string | null }) {
+function Figure(props: {
+  label: string;
+  value: string;
+  strong?: boolean;
+  note?: string | null;
+  danger?: boolean;
+}) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
       <dt className="text-[0.8125rem] text-muted-foreground">{props.label}</dt>
-      <dd className={`text-right font-mono ${props.strong ? 'font-semibold' : ''}`}>
+      <dd
+        className={`text-right font-mono ${props.strong ? 'font-semibold' : ''} ${
+          props.danger ? 'text-destructive' : ''
+        }`}
+      >
         {props.value}
         {props.note ? (
           <span className="block font-sans text-xs font-normal text-muted-foreground">
@@ -510,8 +520,36 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                 label={t('payroll.web.line.otherAdditions')}
                 value={money(line.otherAdditions)}
               />
-              <Figure label={t('payroll.web.line.deductions')} value={money(line.deductions)} />
-              <Figure label={t('payroll.web.line.net')} value={money(line.net)} strong />
+              {Number(line.deductionsExpiry) !== 0 ? (
+                <Figure
+                  label={t('payroll.web.line.deductionsExpiry')}
+                  value={money(line.deductionsExpiry)}
+                />
+              ) : null}
+              {Number(line.deductionsCount) !== 0 ? (
+                <Figure
+                  label={t('payroll.web.line.deductionsCount')}
+                  value={money(line.deductionsCount)}
+                />
+              ) : null}
+              <Figure
+                label={t('payroll.web.line.deductionsOther')}
+                value={money(line.deductionsOther)}
+              />
+              {Number(line.carried) !== 0 ? (
+                <Figure
+                  label={t('payroll.web.line.carried')}
+                  value={money(line.carried)}
+                  note={t('payroll.web.line.carriedHint')}
+                />
+              ) : null}
+              <Figure
+                label={t('payroll.web.line.net')}
+                value={money(line.net)}
+                strong
+                danger={Number(line.net) < 0}
+                note={Number(line.net) < 0 ? t('payroll.web.line.negativeNet') : null}
+              />
             </div>
           </dl>
         </section>
@@ -656,6 +694,14 @@ export function PayrollRunPage() {
           </AlertDescription>
         </Alert>
       ) : null}
+      {data && draft && data.newDeductions > 0 ? (
+        <Alert className="mb-3">
+          <TriangleAlert aria-hidden />
+          <AlertDescription>
+            {t('payroll.web.run.newDeductions', { count: data.newDeductions })}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {data && draft && unscored.length > 0 ? (
         <Alert variant="destructive" className="mb-3">
           <TriangleAlert aria-hidden />
@@ -752,7 +798,11 @@ export function PayrollRunPage() {
                     <TableCell className="text-right font-mono">{money(line.pit)}</TableCell>
                     <TableCell className="text-right font-mono">{money(line.advance)}</TableCell>
                     <TableCell className="text-right font-mono">{money(line.deductions)}</TableCell>
-                    <TableCell className="text-right font-mono font-semibold">
+                    <TableCell
+                      className={`text-right font-mono font-semibold ${
+                        Number(line.net) < 0 ? 'text-destructive' : ''
+                      }`}
+                    >
                       {money(line.net)}
                     </TableCell>
                     <TableCell className="text-right font-mono">{money(line.employerSi)}</TableCell>

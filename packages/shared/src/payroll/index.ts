@@ -436,3 +436,56 @@ export function payslipTotals(input: PayslipInput, settings: PayrollSettings): P
     net: gross.minus(employeeSi).minus(pit).minus(advance).minus(deductions).plus(otherAdditions),
   };
 }
+
+/** The groups a payslip's deductions are shown and capped in (ADR-0359 #6, #8). */
+export const PAYROLL_DEDUCTION_GROUPS = ['EXPIRY', 'STOCK_COUNT', 'OTHER'] as const;
+export type PayrollDeductionGroup = (typeof PAYROLL_DEDUCTION_GROUPS)[number];
+/** What is carried to the next month first when the pay does not cover every deduction. */
+export const PAYROLL_CARRY_ORDER: readonly PayrollDeductionGroup[] = [
+  'OTHER',
+  'STOCK_COUNT',
+  'EXPIRY',
+];
+
+export interface CappedDeductions {
+  applied: Record<PayrollDeductionGroup, Decimal>;
+  carried: Record<PayrollDeductionGroup, Decimal>;
+  appliedTotal: Decimal;
+  carriedTotal: Decimal;
+}
+
+/**
+ * Net never goes below zero because of deductions (ADR-0359 #8): `room` is the pay left after the
+ * taxes and the advance (it may be negative when the advance alone exceeds the pay, and then every
+ * deduction waits). What does not fit is carried to the next month, «Бусад» first, then the count
+ * shortage, then the expiry loss. Every amount is money, two decimals.
+ */
+export function capDeductions(
+  room: DecimalInput,
+  groups: Record<PayrollDeductionGroup, DecimalInput>,
+): CappedDeductions {
+  const zero = new Decimal(0);
+  const wanted = Object.fromEntries(
+    PAYROLL_DEDUCTION_GROUPS.map((group) => [group, toMoney(Decimal.max(groups[group], 0))]),
+  ) as Record<PayrollDeductionGroup, Decimal>;
+  const total = PAYROLL_DEDUCTION_GROUPS.reduce((sum, group) => sum.plus(wanted[group]), zero);
+  let excess = Decimal.max(total.minus(Decimal.max(toMoney(room), 0)), 0);
+  const carried = { EXPIRY: zero, STOCK_COUNT: zero, OTHER: zero } as Record<
+    PayrollDeductionGroup,
+    Decimal
+  >;
+  for (const group of PAYROLL_CARRY_ORDER) {
+    const part = Decimal.min(excess, wanted[group]);
+    carried[group] = part;
+    excess = excess.minus(part);
+  }
+  const applied = Object.fromEntries(
+    PAYROLL_DEDUCTION_GROUPS.map((group) => [group, wanted[group].minus(carried[group])]),
+  ) as Record<PayrollDeductionGroup, Decimal>;
+  return {
+    applied,
+    carried,
+    appliedTotal: PAYROLL_DEDUCTION_GROUPS.reduce((sum, group) => sum.plus(applied[group]), zero),
+    carriedTotal: PAYROLL_DEDUCTION_GROUPS.reduce((sum, group) => sum.plus(carried[group]), zero),
+  };
+}
