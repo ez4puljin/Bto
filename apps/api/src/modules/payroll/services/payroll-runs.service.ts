@@ -40,7 +40,12 @@ import {
 } from '../schema';
 import { employedIn, PayrollPeopleService, type PayrollPerson } from './payroll-people.service';
 import { PayrollSettingsService, settingsOf } from './payroll-settings.service';
-import { PayrollTermsService } from './payroll-terms.service';
+import {
+  type ActivePayTerms,
+  KPI_ITEM_KEY,
+  kpiItem,
+  PayrollTermsService,
+} from './payroll-terms.service';
 import {
   type PayrollSourcePayslipEntry,
   PayrollSourceDeductionsService,
@@ -799,46 +804,97 @@ export class PayrollRunsService {
       const person = facts.people.get(userId);
       const own = terms.get(userId);
       if (!person || !own || !employedIn(person, range.from, range.to)) continue;
-      const snapshot = {
-        fullName: person.fullName,
-        position: own.position,
-        divisionName: person.divisionName,
-        baseSalary: new Decimal(own.baseSalary),
-        paysSocialInsurance: own.paysSocialInsurance,
-      };
-      let line = byUser.get(userId);
-      if (line) {
-        await tx
-          .update(payrollLines)
-          .set({ ...snapshot, updatedAt: sql`now()` })
-          .where(eq(payrollLines.id, line.id));
-      } else {
-        [line] = await tx
-          .insert(payrollLines)
-          .values({
-            runId: run.id,
-            userId,
-            ...snapshot,
-            kpiTotal: ZERO,
-            taxableAdditions: ZERO,
-            gross: ZERO,
-            siBase: ZERO,
-            employeeSi: ZERO,
-            employerSi: ZERO,
-            pitCredit: ZERO,
-            pit: ZERO,
-            advance: ZERO,
-            otherAdditions: ZERO,
-            deductions: ZERO,
-            net: ZERO,
-          })
-          .returning();
-        if (!line) throw new Error('payroll line insert returned no row');
-        added.push(userId);
-      }
-      await this.syncItemsInTx(tx, line.id, own.items);
+      const created = await this.upsertLineInTx(tx, run, person, own, byUser.get(userId));
+      if (created) added.push(userId);
     }
     return { added, removed };
+  }
+
+  /** Writes one person's snapshot and KPI item onto the run; true when the line is new. */
+  private async upsertLineInTx(
+    tx: Tx,
+    run: RunRow,
+    person: PayrollPerson,
+    own: ActivePayTerms,
+    existing: LineRow | undefined,
+  ): Promise<boolean> {
+    const snapshot = {
+      fullName: person.fullName,
+      position: own.position,
+      divisionName: person.divisionName,
+      baseSalary: new Decimal(own.baseSalary),
+      paysSocialInsurance: own.paysSocialInsurance,
+    };
+    let line = existing;
+    if (line) {
+      await tx
+        .update(payrollLines)
+        .set({ ...snapshot, updatedAt: sql`now()` })
+        .where(eq(payrollLines.id, line.id));
+    } else {
+      [line] = await tx
+        .insert(payrollLines)
+        .values({
+          runId: run.id,
+          userId: person.userId,
+          ...snapshot,
+          kpiTotal: ZERO,
+          taxableAdditions: ZERO,
+          gross: ZERO,
+          siBase: ZERO,
+          employeeSi: ZERO,
+          employerSi: ZERO,
+          pitCredit: ZERO,
+          pit: ZERO,
+          advance: ZERO,
+          otherAdditions: ZERO,
+          deductions: ZERO,
+          net: ZERO,
+        })
+        .returning();
+      if (!line) throw new Error('payroll line insert returned no row');
+    }
+    // ADR-0359 #4: one KPI item worth the KPI amount, earned by the month's percent.
+    const sheet = new Decimal(own.kpiAmount).gt(0) ? [kpiItem(own.kpiAmount)] : [];
+    await this.syncItemsInTx(tx, line.id, sheet);
+    return !existing;
+  }
+
+  /**
+   * For a salary saved «from this month» (same transaction): refuses once the month is approved,
+   * and brings the person's DRAFT line up to the new salary.
+   */
+  async salaryChangedInTx(tx: Tx, month: string, userId: number): Promise<void> {
+    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
+    if (!run) return;
+    if (run.status === 'APPROVED') {
+      throw new AppError('DOC_STATE_INVALID', `the payroll of ${month} is approved`, {
+        status: run.status,
+        month,
+      });
+    }
+    const own = await this.terms.activeFor(tx, month, userId);
+    const facts = await this.facts(month);
+    const person = facts.people.get(userId);
+    const range = payrollMonthRange(month);
+    if (!own || !person || !employedIn(person, range.from, range.to)) return;
+    const [existing] = await tx
+      .select()
+      .from(payrollLines)
+      .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, userId)));
+    await this.upsertLineInTx(tx, run, person, own, existing);
+    const [line] = await tx
+      .select()
+      .from(payrollLines)
+      .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, userId)));
+    if (line)
+      await this.computeLineInTx(
+        tx,
+        month,
+        line,
+        settingsOf(run.settings),
+        this.lineFactsOf(facts, month, userId),
+      );
   }
 
   private async syncItemsInTx(
@@ -866,9 +922,14 @@ export class PayrollRunsService {
         sort: item.sort,
       };
       if (!before) {
-        await tx
-          .insert(payrollLineItems)
-          .values({ lineId, key: item.key, ...values, earned: ZERO });
+        // The KPI percent starts at 100 (ADR-0359 #4) until HR sets the month's own.
+        await tx.insert(payrollLineItems).values({
+          lineId,
+          key: item.key,
+          ...values,
+          scorePercent: item.key === KPI_ITEM_KEY ? new Decimal(100) : null,
+          earned: ZERO,
+        });
       } else if (before.source !== item.source) {
         // Another source is another score: a person's percent is not the attendance system's.
         await tx
@@ -987,19 +1048,16 @@ export class PayrollRunsService {
       },
       settings,
     );
-    const hasAttendanceItem = items.some((item) => item.source === 'ATTENDANCE');
+    // ADR-0359 #4: the month's attendance stays on the line beside the KPI %, scored or not.
     await tx
       .update(payrollLines)
       .set({
         ...(attendance
           ? {
               attendanceMeasured: attendance.measured,
-              workdays:
-                attendance.measured && hasAttendanceItem ? attendance.counts.workdays : null,
-              attendedDays:
-                attendance.measured && hasAttendanceItem ? attendance.counts.attendedDays : null,
-              lateDays:
-                attendance.measured && hasAttendanceItem ? attendance.counts.lateDays : null,
+              workdays: attendance.measured ? attendance.counts.workdays : null,
+              attendedDays: attendance.measured ? attendance.counts.attendedDays : null,
+              lateDays: attendance.measured ? attendance.counts.lateDays : null,
             }
           : {}),
         ...(fresh

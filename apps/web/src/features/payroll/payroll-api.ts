@@ -15,6 +15,7 @@ export type PayrollKpiItemRequest = Schemas['PayrollKpiItemRequest'];
 export type PayrollTemplate = Schemas['PayrollKpiTemplate'];
 export type PayrollTerms = Schemas['PayrollTerms'];
 export type PayrollTermsRequest = Schemas['PayrollTermsRequest'];
+export type PayrollSalaryRequest = Schemas['PayrollSalaryRequest'];
 export type PayrollAdvance = Schemas['PayrollAdvance'];
 export type PayrollRun = Schemas['PayrollRun'];
 export type PayrollRunDetail = Schemas['PayrollRunDetail'];
@@ -28,6 +29,7 @@ export const PAYROLL_KEYS = {
   settings: ['payroll', 'settings'] as const,
   templates: ['payroll', 'templates'] as const,
   terms: ['payroll', 'terms'] as const,
+  banks: ['payroll', 'banks'] as const,
   advances: ['payroll', 'advances'] as const,
   runs: ['payroll', 'runs'] as const,
   scoring: ['payroll', 'scoring'] as const,
@@ -104,6 +106,16 @@ export function useTemplates(includeArchived = false) {
           signal,
         }),
       ),
+  });
+}
+
+/** The banks an account is chosen from (ADR-0359 #3). */
+export function useBanks(enabled = true) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: PAYROLL_KEYS.banks,
+    enabled,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/payroll/banks', { signal })).banks,
   });
 }
 
@@ -245,6 +257,21 @@ export function usePayrollMutations() {
             body,
           }),
         ),
+      onSuccess: refresh,
+    }),
+    saveSalary: useMutation({
+      mutationFn: async ({ userId, ...body }: PayrollSalaryRequest & { userId: number }) =>
+        unwrap(
+          await api.PUT('/api/v1/payroll/terms/{userId}/salary', {
+            params: { path: { userId } },
+            body,
+          }),
+        ),
+      onSuccess: refresh,
+    }),
+    saveBanks: useMutation({
+      mutationFn: async (banks: string[]) =>
+        unwrap(await api.PUT('/api/v1/payroll/banks', { body: { banks } })),
       onSuccess: refresh,
     }),
     createAdvance: useMutation({

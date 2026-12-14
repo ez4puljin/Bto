@@ -2,7 +2,6 @@ import { isPermission } from '@tugeel/shared/auth';
 import { useTranslation } from 'react-i18next';
 import { RoleName } from '@/components/role-name';
 import { Badge } from '@/components/ui/badge';
-import { formatMnt } from '@/lib/money';
 import type { Role } from '@/features/identity/api';
 import type { HrPosition } from './workforce-api';
 
@@ -50,34 +49,10 @@ export function PositionPreview({
   startMonth?: string;
 }) {
   const { t } = useTranslation();
-  const scheduledSalary =
-    position.nextEffectiveMonth === startMonth ? position.nextBaseSalary : position.baseSalary;
   return (
     <div className="@container space-y-2 rounded-lg bg-muted/40 p-3">
       {startMonth ? (
-        <>
-          <p className="text-sm">{t('hr.positions.assignmentHint', { month: startMonth })}</p>
-          {scheduledSalary !== null ? (
-            <p className="text-sm font-medium">
-              {t('hr.positions.scheduledAmount', {
-                amount: formatMnt(scheduledSalary),
-                month: startMonth,
-              })}
-            </p>
-          ) : null}
-        </>
-      ) : position.baseSalary !== null ? (
-        <p className="text-sm font-medium">
-          {t('hr.positions.currentAmount', { amount: formatMnt(position.baseSalary) })}
-        </p>
-      ) : null}
-      {!startMonth && position.nextBaseSalary && position.nextEffectiveMonth ? (
-        <p className="text-xs text-muted-foreground">
-          {t('hr.positions.scheduledAmount', {
-            amount: formatMnt(position.nextBaseSalary),
-            month: position.nextEffectiveMonth,
-          })}
-        </p>
+        <p className="text-sm">{t('hr.positions.assignmentHint', { month: startMonth })}</p>
       ) : null}
       <div className="flex flex-wrap gap-1">
         {position.roles.map((role) => (

@@ -6,6 +6,7 @@ import { PayrollAdvancesService } from './services/payroll-advances.service';
 import { PayrollExportsService } from './services/payroll-exports.service';
 import { PayrollPeopleService } from './services/payroll-people.service';
 import { PayrollRunsService } from './services/payroll-runs.service';
+import { PayrollSalariesService } from './services/payroll-salaries.service';
 import { PayrollSettingsService } from './services/payroll-settings.service';
 import { PayrollTermsService } from './services/payroll-terms.service';
 import { PayrollSourceDeductionsService } from './services/payroll-source-deductions.service';
@@ -22,12 +23,14 @@ import { PayrollSourceDeductionsService } from './services/payroll-source-deduct
     PayrollSettingsService,
     PayrollTermsService,
     PayrollRunsService,
+    PayrollSalariesService,
     PayrollAdvancesService,
     PayrollSourceDeductionsService,
   ],
   exports: [
     PayrollSettingsService,
     PayrollTermsService,
+    PayrollSalariesService,
     PayrollRunsService,
     PayrollAdvancesService,
     PayrollSourceDeductionsService,

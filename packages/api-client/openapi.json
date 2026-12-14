@@ -26500,6 +26500,141 @@
         ]
       }
     },
+    "/api/v1/payroll/terms/{userId}/salary": {
+      "put": {
+        "operationId": "Payroll_saveSalary",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollSalaryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollTerms"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/banks": {
+      "get": {
+        "operationId": "Payroll_banks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollBanks"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      },
+      "put": {
+        "operationId": "Payroll_saveBanks",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayrollBanks"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollBanks"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/advances": {
       "get": {
         "operationId": "Payroll_listAdvances",
@@ -89257,15 +89392,21 @@
           },
           "positionSalaryEffectiveMonth": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "deprecated": true,
+            "description": "the position rate history (ADR-0359: salaries live on the employee)"
           },
           "positionBaseSalary": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "deprecated": true,
+            "description": "the position rate history (ADR-0359: salaries live on the employee)"
           },
           "positionNextBaseSalary": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "deprecated": true,
+            "description": "the position rate history (ADR-0359: salaries live on the employee)"
           },
           "positionNextEffectiveMonth": {
             "type": "string",
@@ -90338,8 +90479,8 @@
             "type": "string",
             "nullable": true,
             "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
-            "example": "1500000.00",
-            "description": "null only while the position has no salary yet (ADR-0275)"
+            "deprecated": true,
+            "description": "ignored since ADR-0359: salaries live on the employee"
           },
           "permissions": {
             "uniqueItems": true,
@@ -90357,7 +90498,6 @@
         },
         "required": [
           "name",
-          "baseSalary",
           "permissions",
           "grantsAdmin"
         ]
@@ -92835,15 +92975,7 @@
         "properties": {
           "hasTerms": {
             "type": "boolean",
-            "description": "False: no pay terms are set for the caller"
-          },
-          "positionId": {
-            "type": "number",
-            "nullable": true
-          },
-          "positionSalaryEffectiveMonth": {
-            "type": "string",
-            "nullable": true
+            "description": "False: no salary is set for the caller"
           },
           "position": {
             "type": "string",
@@ -92854,36 +92986,21 @@
             "description": "Money as text, «300000» or «300000.50»",
             "example": "300000.00"
           },
-          "salarySource": {
-            "enum": [
-              "POSITION",
-              "PERSONAL",
-              "LEGACY"
-            ],
-            "type": "string"
-          },
-          "nextSalarySource": {
-            "nullable": true,
-            "enum": [
-              "POSITION",
-              "PERSONAL",
-              "LEGACY"
-            ],
-            "type": "string"
-          },
-          "positionBaseSalary": {
+          "kpiAmount": {
             "type": "string",
-            "nullable": true
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
           },
-          "positionNextBaseSalary": {
+          "monthlyTotal": {
             "type": "string",
-            "nullable": true
-          },
-          "positionNextEffectiveMonth": {
-            "type": "string",
-            "nullable": true
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
           },
           "nextBaseSalary": {
+            "type": "string",
+            "nullable": true
+          },
+          "nextKpiAmount": {
             "type": "string",
             "nullable": true
           },
@@ -92893,6 +93010,18 @@
           },
           "paysSocialInsurance": {
             "type": "boolean"
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankHolder": {
+            "type": "string",
+            "nullable": true
           },
           "items": {
             "type": "array",
@@ -92908,18 +93037,17 @@
         },
         "required": [
           "hasTerms",
-          "positionId",
-          "positionSalaryEffectiveMonth",
           "position",
           "baseSalary",
-          "salarySource",
-          "nextSalarySource",
-          "positionBaseSalary",
-          "positionNextBaseSalary",
-          "positionNextEffectiveMonth",
+          "kpiAmount",
+          "monthlyTotal",
           "nextBaseSalary",
+          "nextKpiAmount",
           "nextEffectiveMonth",
           "paysSocialInsurance",
+          "bankName",
+          "bankAccount",
+          "bankHolder",
           "items",
           "kpiTotal"
         ]
@@ -93116,6 +93244,36 @@
           "userIds"
         ]
       },
+      "PayrollSalary": {
+        "type": "object",
+        "properties": {
+          "effectiveMonth": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "baseSalary": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "kpiAmount": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "total": {
+            "type": "string",
+            "description": "base + KPI amount",
+            "example": "300000.00"
+          }
+        },
+        "required": [
+          "effectiveMonth",
+          "baseSalary",
+          "kpiAmount",
+          "total"
+        ]
+      },
       "PayrollTerms": {
         "type": "object",
         "properties": {
@@ -93127,10 +93285,6 @@
           },
           "positionId": {
             "type": "number",
-            "nullable": true
-          },
-          "positionSalaryEffectiveMonth": {
-            "type": "string",
             "nullable": true
           },
           "position": {
@@ -93151,7 +93305,7 @@
           },
           "hasTerms": {
             "type": "boolean",
-            "description": "True when personal terms or a current position salary exist"
+            "description": "A salary applies this month"
           },
           "active": {
             "type": "boolean",
@@ -93162,36 +93316,29 @@
             "description": "Money as text, «300000» or «300000.50»",
             "example": "300000.00"
           },
-          "salarySource": {
-            "enum": [
-              "POSITION",
-              "PERSONAL",
-              "LEGACY"
-            ],
-            "type": "string"
+          "kpiAmount": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
           },
-          "nextSalarySource": {
-            "nullable": true,
-            "enum": [
-              "POSITION",
-              "PERSONAL",
-              "LEGACY"
-            ],
-            "type": "string"
+          "monthlyTotal": {
+            "type": "string",
+            "description": "base + KPI amount",
+            "example": "300000.00"
           },
-          "positionBaseSalary": {
+          "salaryEffectiveMonth": {
             "type": "string",
             "nullable": true
           },
-          "positionNextBaseSalary": {
+          "salaryMonth": {
             "type": "string",
-            "nullable": true
-          },
-          "positionNextEffectiveMonth": {
-            "type": "string",
-            "nullable": true
+            "description": "the month a THIS_MONTH salary change lands on"
           },
           "nextBaseSalary": {
+            "type": "string",
+            "nullable": true
+          },
+          "nextKpiAmount": {
             "type": "string",
             "nullable": true
           },
@@ -93202,24 +93349,23 @@
           "paysSocialInsurance": {
             "type": "boolean"
           },
-          "templateId": {
-            "type": "number",
-            "nullable": true
-          },
-          "templateName": {
+          "bankName": {
             "type": "string",
             "nullable": true
           },
-          "items": {
+          "bankAccount": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankHolder": {
+            "type": "string",
+            "nullable": true
+          },
+          "history": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PayrollKpiItem"
+              "$ref": "#/components/schemas/PayrollSalary"
             }
-          },
-          "kpiTotal": {
-            "type": "string",
-            "description": "Money as text, «300000» or «300000.50»",
-            "example": "300000.00"
           },
           "updatedAt": {
             "type": "string",
@@ -93231,7 +93377,6 @@
           "userId",
           "fullName",
           "positionId",
-          "positionSalaryEffectiveMonth",
           "position",
           "divisionId",
           "divisionName",
@@ -93239,56 +93384,96 @@
           "hasTerms",
           "active",
           "baseSalary",
-          "salarySource",
-          "nextSalarySource",
-          "positionBaseSalary",
-          "positionNextBaseSalary",
-          "positionNextEffectiveMonth",
+          "kpiAmount",
+          "monthlyTotal",
+          "salaryEffectiveMonth",
+          "salaryMonth",
           "nextBaseSalary",
+          "nextKpiAmount",
           "nextEffectiveMonth",
           "paysSocialInsurance",
-          "templateId",
-          "templateName",
-          "items",
-          "kpiTotal",
+          "bankName",
+          "bankAccount",
+          "bankHolder",
+          "history",
           "updatedAt"
         ]
       },
       "PayrollTermsRequest": {
         "type": "object",
         "properties": {
-          "baseSalary": {
-            "type": "string",
-            "description": "For assigned staff, schedules an employee-only override next month; omit to preserve inheritance",
-            "example": "300000.00"
-          },
-          "usePositionSalary": {
-            "type": "boolean",
-            "description": "Resume the position salary next month; cannot accompany baseSalary"
-          },
           "paysSocialInsurance": {
             "type": "boolean"
           },
-          "templateId": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 1,
-            "description": "The template the sheet came from"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PayrollKpiItemRequest"
-            }
-          },
           "active": {
             "type": "boolean"
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "A bank from the list"
+          },
+          "bankAccount": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "8–20 digits or an IBAN (MN…); spaces and dashes are dropped"
+          },
+          "bankHolder": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "The account holder; empty = the employee"
           }
         },
         "required": [
           "paysSocialInsurance",
-          "items",
           "active"
+        ]
+      },
+      "PayrollSalaryRequest": {
+        "type": "object",
+        "properties": {
+          "baseSalary": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "kpiAmount": {
+            "type": "string",
+            "description": "Money as text, «300000» or «300000.50»",
+            "example": "300000.00"
+          },
+          "effective": {
+            "enum": [
+              "THIS_MONTH",
+              "NEXT_MONTH"
+            ],
+            "type": "string",
+            "description": "THIS_MONTH recomputes the month's draft line; NEXT_MONTH schedules it"
+          }
+        },
+        "required": [
+          "baseSalary",
+          "kpiAmount",
+          "effective"
+        ]
+      },
+      "PayrollBanks": {
+        "type": "object",
+        "properties": {
+          "banks": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        },
+        "required": [
+          "banks"
         ]
       },
       "PayrollAdvance": {

@@ -16,7 +16,6 @@ import { UserAccessCard, UserSessionsCard } from '@/features/identity/user-acces
 import { PositionAccessCard } from '@/features/identity/staff-permissions';
 import { localPhone } from '@/features/partners/phone';
 import { formatUbDateTime } from '@/lib/dayjs';
-import { formatMnt } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
@@ -204,20 +203,6 @@ function CardFacts({ staff, canManage }: { staff: HrStaff; canManage: boolean })
           { label: t('hr.staff.dialog.lastName'), value: staff.lastName },
           { label: t('hr.staff.dialog.firstName'), value: staff.firstName ?? staff.fullName },
           { label: t('hr.staff.dialog.position'), value: staff.position },
-          ...(staff.positionBaseSalary !== null
-            ? [{ label: t('hr.positions.salary'), value: formatMnt(staff.positionBaseSalary) }]
-            : []),
-          ...(staff.positionNextBaseSalary && staff.positionNextEffectiveMonth
-            ? [
-                {
-                  label: t('hr.positions.scheduled'),
-                  value: t('hr.positions.scheduledAmount', {
-                    amount: formatMnt(staff.positionNextBaseSalary),
-                    month: staff.positionNextEffectiveMonth,
-                  }),
-                },
-              ]
-            : []),
           { label: t('hr.staff.dialog.division'), value: staff.divisionName },
           {
             label: t('hr.staff.dialog.schedule'),

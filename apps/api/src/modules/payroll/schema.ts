@@ -48,6 +48,8 @@ export const payrollSettings = pgTable(
     pitPercent: percent('pit_percent').notNull(),
     /** `PayrollTaxCreditBracket[]`, lowest first. */
     pitCredits: jsonValue('pit_credits').notNull(),
+    /** The banks an account is chosen from (ADR-0359 #3); null = `PAYROLL_DEFAULT_BANKS`. */
+    banks: jsonValue('banks'),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },
@@ -103,12 +105,43 @@ export const payrollTerms = pgTable(
     /** `{ key, name, source, amount, sort }[]`. */
     items: jsonValue('items').notNull(),
     active: boolean('active').notNull().default(true),
+    /** The salary account (ADR-0359 #3): a bank from the list, the number, the holder's name. */
+    bankName: text('bank_name'),
+    bankAccount: text('bank_account'),
+    bankHolder: text('bank_holder'),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },
   (t) => [
     check('payroll_terms_salary', sql`${t.baseSalary} >= 0`),
     check('payroll_terms_items_array', sql`jsonb_typeof(${t.items}) = 'array'`),
+    check(
+      'payroll_terms_bank_account',
+      sql`${t.bankAccount} IS NULL OR ${t.bankAccount} ~ '^([0-9]{8,20}|MN[0-9]{10,30})$'`,
+    ),
+    check('payroll_terms_bank_complete', sql`(${t.bankName} IS NULL) = (${t.bankAccount} IS NULL)`),
+  ],
+);
+
+/**
+ * The employee's own salary (ADR-0359 #1): base salary and the KPI amount, dated by the month they
+ * apply from. A month's terms are the latest row at or before it; a row is replaced only while its
+ * month has no approved run, history is never rewritten.
+ */
+export const payrollSalaries = pgTable(
+  'payroll_salaries',
+  {
+    userId: userRef('user_id').notNull(),
+    effectiveMonth: text('effective_month').notNull(),
+    baseSalary: money('base_salary').notNull(),
+    kpiAmount: money('kpi_amount').notNull(),
+    updatedBy: userRef('updated_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.effectiveMonth] }),
+    check('payroll_salaries_month', sql`${t.effectiveMonth} ~ ${MONTH}`),
+    check('payroll_salaries_nonnegative', sql`${t.baseSalary} >= 0 AND ${t.kpiAmount} >= 0`),
   ],
 );
 

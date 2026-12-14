@@ -100,8 +100,21 @@ describe('expiry payroll source deductions', () => {
     http()
       .put(api(`/terms/${userId}`))
       .set(bearer(admin))
-      .send({ baseSalary: '1000000', paysSocialInsurance: true, items: [], active })
+      .send({ paysSocialInsurance: true, active })
       .expect(200);
+  /** The salary history from the month before (ADR-0359): latest at or before each run's month. */
+  const salary = async (userId: number) => {
+    const asApp = await connectAs('app');
+    try {
+      await asApp.query(
+        `INSERT INTO payroll_salaries (user_id, effective_month, base_salary, kpi_amount, updated_by)
+         VALUES ($1, $2, 1000000, 0, $1) ON CONFLICT DO NOTHING`,
+        [userId, previousMonth],
+      );
+    } finally {
+      await asApp.end();
+    }
+  };
   const recompute = async (): Promise<RunJson> =>
     (
       await http()
@@ -121,6 +134,8 @@ describe('expiry payroll source deductions', () => {
     other = await seedUser(app);
     employeeToken = (await login(app, employee)).accessToken;
     otherToken = (await login(app, other)).accessToken;
+    await salary(employee.id);
+    await salary(other.id);
     await terms(employee.id, true);
     await terms(other.id, true);
   });

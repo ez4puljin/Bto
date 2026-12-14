@@ -9,11 +9,17 @@ import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { problemFromError } from '@/lib/problem';
 import { cn } from '@/lib/utils';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
-import { type PayrollSettings, usePayrollMutations, usePayrollSettings } from './payroll-api';
+import {
+  type PayrollSettings,
+  useBanks,
+  usePayrollMutations,
+  usePayrollSettings,
+} from './payroll-api';
 import { cleanPercent } from './payroll-helpers';
 
 /** One width for every short figure on the page, so the fields line up down the form. */
@@ -245,6 +251,48 @@ function SettingsForm({ settings }: { settings: PayrollSettings }) {
   );
 }
 
+/** The banks an employee's account is chosen from (ADR-0359 #3), one per line. */
+function BanksForm(props: { banks: string[] }) {
+  const { t } = useTranslation();
+  const canManage = useHasPermission('hr.payroll.manage');
+  const mutations = usePayrollMutations();
+  const action = useAction();
+  const [text, setText] = useState(props.banks.join('\n'));
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const banks = text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '');
+    const ok = await action.run(() => mutations.saveBanks.mutateAsync(banks));
+    if (ok) toast.success(t('payroll.web.staff.banksSaved'));
+  };
+  return (
+    <form className="mt-6 flex flex-col gap-3" noValidate onSubmit={(event) => void submit(event)}>
+      <FormSection
+        title={t('payroll.web.staff.banksTitle')}
+        description={t('payroll.web.staff.banksHint')}
+      >
+        <ProblemAlert problem={action.problem} />
+        <Textarea
+          aria-label={t('payroll.web.staff.banksTitle')}
+          rows={Math.min(14, Math.max(5, props.banks.length + 1))}
+          disabled={!canManage}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </FormSection>
+      {canManage ? (
+        <FormFooter>
+          <Button type="submit" pending={mutations.saveBanks.isPending}>
+            {t('common.save')}
+          </Button>
+        </FormFooter>
+      ) : null}
+    </form>
+  );
+}
+
 /**
  * «Цалингийн тохиргоо» (ADR-0235, hr.payroll.view): the insurance and tax rates, the minimum wage
  * and the cut for each late day. Read by a viewer, changed by hr.payroll.manage.
@@ -252,6 +300,7 @@ function SettingsForm({ settings }: { settings: PayrollSettings }) {
 export function PayrollSettingsPage() {
   const { t } = useTranslation();
   const settings = usePayrollSettings();
+  const banks = useBanks();
   return (
     <div>
       <PageHeader
@@ -262,6 +311,7 @@ export function PayrollSettingsPage() {
       {settings.data ? (
         <SettingsForm key={JSON.stringify(settings.data)} settings={settings.data} />
       ) : null}
+      {banks.data ? <BanksForm key={banks.data.join('|')} banks={banks.data} /> : null}
     </div>
   );
 }

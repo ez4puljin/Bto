@@ -1,5 +1,4 @@
-import { focusManager } from '@tanstack/react-query';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
 import mn from '@tugeel/shared/i18n/mn.json';
@@ -169,7 +168,6 @@ const payTerms = (changes: Partial<Schemas['PayrollTerms']> = {}): Schemas['Payr
   userId: 5,
   fullName: 'Кассчин Сараа',
   positionId: 2,
-  positionSalaryEffectiveMonth: '2026-11',
   position: 'Кассчин',
   divisionId: null,
   divisionName: null,
@@ -177,191 +175,139 @@ const payTerms = (changes: Partial<Schemas['PayrollTerms']> = {}): Schemas['Payr
   hasTerms: true,
   active: true,
   baseSalary: '1000000.00',
+  kpiAmount: '300000.00',
+  monthlyTotal: '1300000.00',
+  salaryEffectiveMonth: '2026-11',
+  salaryMonth: '2026-11',
   nextBaseSalary: null,
+  nextKpiAmount: null,
   nextEffectiveMonth: null,
-  salarySource: 'POSITION',
-  nextSalarySource: null,
-  positionBaseSalary: '1000000.00',
-  positionNextBaseSalary: null,
-  positionNextEffectiveMonth: null,
   paysSocialInsurance: true,
-  templateId: null,
-  templateName: null,
-  items: [],
-  kpiTotal: '0.00',
+  bankName: null,
+  bankAccount: null,
+  bankHolder: null,
+  history: [
+    {
+      effectiveMonth: '2026-11',
+      baseSalary: '1000000.00',
+      kpiAmount: '300000.00',
+      total: '1300000.00',
+    },
+  ],
   updatedAt: null,
   ...changes,
 });
 const termsRoutes = (terms: Schemas['PayrollTerms']) => ({
   'GET /api/v1/payroll/terms': () => json([terms]),
+  'GET /api/v1/payroll/banks': () => json({ banks: ['Хаан банк', 'Голомт банк'] }),
   'GET /api/v1/hr/divisions': () => json([]),
-  'GET /api/v1/payroll/templates': () => json([]),
   'PUT /api/v1/payroll/terms/5': () => json(terms),
+  'PUT /api/v1/payroll/terms/5/salary': () => json(terms),
 });
+const staff = mn.payroll.web.staff;
 
-describe('payroll pages (ADR-0235)', () => {
-  it('prefills the position salary and saves a changed amount only for this employee', async () => {
+describe('payroll pages (ADR-0235, ADR-0359)', () => {
+  it('lists each employee’s base, KPI and total, with the bank or «Дансгүй»', async () => {
+    const fetchMock = signedIn(
+      HR,
+      termsRoutes(payTerms({ bankName: 'Хаан банк', bankAccount: '5012345678' })),
+    );
+    renderApp('/hr/payroll/terms', fetchMock);
+    expect(await screen.findByText('Кассчин Сараа')).toBeInTheDocument();
+    expect(screen.getByText('1,300,000')).toBeInTheDocument();
+    // The account shows masked on the list.
+    expect(screen.getByText('••••5678')).toBeInTheDocument();
+    expect(screen.queryByText('5012345678')).toBeNull();
+  });
+
+  it('saves a salary change from next month by default, base and KPI together', async () => {
     const fetchMock = signedIn(HR, termsRoutes(payTerms()));
     renderApp('/hr/payroll/terms?user=5', fetchMock);
     const dialog = within(await screen.findByRole('dialog'));
-    const salary = dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary });
-    expect(salary).toHaveValue('1,000,000');
-    expect(salary).toBeEnabled();
+    const base = dialog.getByRole('textbox', { name: staff.base });
+    expect(base).toHaveValue('1,000,000');
+    expect(dialog.getByRole('textbox', { name: staff.kpi })).toHaveValue('300,000');
+    expect(
+      dialog.getByRole('tab', {
+        name: staff.effectiveOptions.NEXT_MONTH.replace('{{month}}', '2026-12'),
+      }),
+    ).toHaveAttribute('aria-selected', 'true');
     const user = userEvent.setup();
-    await user.clear(salary);
-    await user.type(salary, '1250000');
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0])).toMatchObject({
+    await user.clear(base);
+    await user.type(base, '1250000');
+    await user.click(dialog.getByRole('button', { name: staff.saveSalary }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5/salary')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5/salary')[0])).toEqual({
       baseSalary: '1250000',
+      kpiAmount: '300000',
+      effective: 'NEXT_MONTH',
     });
     expect(calls(fetchMock, 'PUT', '/api/v1/hr/positions/2')).toHaveLength(0);
   });
 
-  it('does not create an override when the salary is restored to the same decimal amount', async () => {
+  it('puts a change into this month’s payroll when chosen', async () => {
     const fetchMock = signedIn(HR, termsRoutes(payTerms()));
     renderApp('/hr/payroll/terms?user=5', fetchMock);
     const dialog = within(await screen.findByRole('dialog'));
-    const salary = dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary });
     const user = userEvent.setup();
-    await user.clear(salary);
-    await user.type(salary, '1000000.00');
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0])).not.toHaveProperty(
-      'baseSalary',
+    await user.click(
+      dialog.getByRole('tab', {
+        name: staff.effectiveOptions.THIS_MONTH.replace('{{month}}', '2026-11'),
+      }),
     );
-  });
-
-  it('does not freeze an untouched salary when position pay refreshes while the dialog is open', async () => {
-    let current = payTerms();
-    const fetchMock = signedIn(HR, {
-      ...termsRoutes(current),
-      'GET /api/v1/payroll/terms': () => json([current]),
-    });
-    renderApp('/hr/payroll/terms?user=5', fetchMock);
-    const dialog = within(await screen.findByRole('dialog'));
-    const salary = dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary });
-    expect(salary).toHaveValue('1,000,000');
-    current = payTerms({
-      nextBaseSalary: '1200000.00',
-      nextEffectiveMonth: '2026-12',
-      nextSalarySource: 'POSITION',
-      positionNextBaseSalary: '1200000.00',
-      positionNextEffectiveMonth: '2026-12',
-    });
-    try {
-      act(() => {
-        focusManager.setFocused(false);
-        focusManager.setFocused(true);
-      });
-      expect(
-        await dialog.findByText(
-          mn.payroll.web.terms.positionScheduled
-            .replace('{{amount}}', '1,200,000')
-            .replace('{{month}}', '2026-12'),
-        ),
-      ).toBeInTheDocument();
-      // A refetch updates the hints while preserving the user's in-progress form draft.
-      expect(salary).toHaveValue('1,000,000');
-      const user = userEvent.setup();
-      await user.click(dialog.getByRole('switch', { name: mn.payroll.web.terms.insured }));
-      await user.click(dialog.getByRole('button', { name: mn.common.save }));
-      await waitFor(() =>
-        expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1),
-      );
-      const body = await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0]);
-      expect(body).toHaveProperty('paysSocialInsurance', false);
-      expect(body).not.toHaveProperty('baseSalary');
-      expect(body).not.toHaveProperty('usePositionSalary');
-    } finally {
-      focusManager.setFocused(undefined);
-    }
-  });
-
-  it('reopens with the scheduled personal salary while showing the current salary separately', async () => {
-    const terms = payTerms({
-      nextBaseSalary: '1800000.00',
-      nextEffectiveMonth: '2026-12',
-      nextSalarySource: 'PERSONAL',
-    });
-    const fetchMock = signedIn(HR, termsRoutes(terms));
-    renderApp('/hr/payroll/terms?user=5', fetchMock);
-    const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toHaveValue(
-      '1,800,000',
+    const kpi = dialog.getByRole('textbox', { name: staff.kpi });
+    await user.clear(kpi);
+    await user.type(kpi, '0');
+    await user.click(dialog.getByRole('button', { name: staff.saveSalary }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5/salary')).toHaveLength(1),
     );
     expect(
-      dialog.getByText(mn.payroll.web.terms.currentSalary.replace('{{amount}}', '1,000,000')),
-    ).toBeInTheDocument();
+      await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5/salary')[0]),
+    ).toMatchObject({ kpiAmount: '0', effective: 'THIS_MONTH' });
+  });
+
+  it('saves insurance and the bank account, refusing an account that is no account', async () => {
+    const fetchMock = signedIn(HR, termsRoutes(payTerms()));
+    renderApp('/hr/payroll/terms?user=5', fetchMock);
+    const dialog = within(await screen.findByRole('dialog'));
     const user = userEvent.setup();
     await user.click(dialog.getByRole('switch', { name: mn.payroll.web.terms.insured }));
+    await user.selectOptions(await dialog.findByLabelText(staff.bank), 'Хаан банк');
+    const account = dialog.getByLabelText(staff.account);
+    await user.type(account, '12-34');
+    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    expect(await dialog.findByText(mn.validation.bankAccount)).toBeInTheDocument();
+    expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(0);
+    await user.clear(account);
+    await user.type(account, '5012 3456-78');
     await user.click(dialog.getByRole('button', { name: mn.common.save }));
     await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0])).not.toHaveProperty(
-      'baseSalary',
-    );
-  });
-
-  it('restores next-month position inheritance without sending a conflicting salary', async () => {
-    const terms = payTerms({
-      salarySource: 'PERSONAL',
-      baseSalary: '1800000.00',
-      positionNextBaseSalary: '1200000.00',
-      positionNextEffectiveMonth: '2026-12',
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0])).toEqual({
+      paysSocialInsurance: false,
+      active: true,
+      bankName: 'Хаан банк',
+      bankAccount: '5012345678',
+      bankHolder: null,
     });
-    const fetchMock = signedIn(HR, termsRoutes(terms));
-    renderApp('/hr/payroll/terms?user=5', fetchMock);
-    const dialog = within(await screen.findByRole('dialog'));
-    const user = userEvent.setup();
-    await user.click(dialog.getByRole('button', { name: mn.payroll.web.terms.usePositionSalary }));
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toHaveValue(
-      '1,200,000',
-    );
-    expect(dialog.getByText(mn.payroll.web.terms.resetSalaryHint)).toBeInTheDocument();
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    const body = await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0]);
-    expect(body).toHaveProperty('usePositionSalary', true);
-    expect(body).not.toHaveProperty('baseSalary');
   });
 
-  it('lets editing after a reset select a personal zero salary instead', async () => {
-    const fetchMock = signedIn(HR, termsRoutes(payTerms({ salarySource: 'PERSONAL' })));
-    renderApp('/hr/payroll/terms?user=5', fetchMock);
-    const dialog = within(await screen.findByRole('dialog'));
-    const user = userEvent.setup();
-    await user.click(dialog.getByRole('button', { name: mn.payroll.web.terms.usePositionSalary }));
-    const salary = dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary });
-    await user.clear(salary);
-    await user.type(salary, '0');
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    const body = await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0]);
-    expect(body).toHaveProperty('baseSalary', '0');
-    expect(body).not.toHaveProperty('usePositionSalary');
-  });
-
-  it('keeps a scheduled zero visible and disables salary edits for payroll readers', async () => {
+  it('shows payroll readers the salary without any edit', async () => {
     const viewer: Me = { ...HR, permissions: ['hr.payroll.view'] };
     const fetchMock = signedIn(
       viewer,
       termsRoutes(
-        payTerms({
-          nextBaseSalary: '0.00',
-          nextEffectiveMonth: '2026-12',
-          nextSalarySource: 'PERSONAL',
-        }),
+        payTerms({ nextBaseSalary: '0.00', nextKpiAmount: '0.00', nextEffectiveMonth: '2026-12' }),
       ),
     );
     renderApp('/hr/payroll/terms?user=5', fetchMock);
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toHaveValue('0');
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toBeDisabled();
+    expect(dialog.queryByRole('textbox', { name: staff.base })).toBeNull();
+    expect(dialog.queryByRole('button', { name: staff.saveSalary })).toBeNull();
     expect(dialog.queryByRole('button', { name: mn.common.save })).toBeNull();
-    expect(
-      dialog.queryByRole('button', { name: mn.payroll.web.terms.usePositionSalary }),
-    ).toBeNull();
+    expect(dialog.getByLabelText(staff.account)).toBeDisabled();
   });
 
   it('shows a scorer only «KPI үнэлгээ» in the menu', async () => {

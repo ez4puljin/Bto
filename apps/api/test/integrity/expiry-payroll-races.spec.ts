@@ -60,8 +60,19 @@ describe('integrity: expiry payroll source concurrency', () => {
     await http()
       .put(`/api/v1/payroll/terms/${employee.id}`)
       .set(bearer(admin))
-      .send({ baseSalary: '1000', paysSocialInsurance: false, active: true, items: [] })
+      .send({ paysSocialInsurance: false, active: true })
       .expect(200);
+    // The employee's salary for the month (ADR-0359), as the history holds it.
+    const asApp = await connectAs('app');
+    try {
+      await asApp.query(
+        `INSERT INTO payroll_salaries (user_id, effective_month, base_salary, kpi_amount, updated_by)
+         VALUES ($1, $2, 1000, 0, $1)`,
+        [employee.id, month],
+      );
+    } finally {
+      await asApp.end();
+    }
     run = (
       await http()
         .post('/api/v1/payroll/runs')

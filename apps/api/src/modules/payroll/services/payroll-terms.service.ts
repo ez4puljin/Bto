@@ -1,12 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { PAYROLL_LIMITS } from '@tugeel/shared/payroll';
+import { Decimal } from '@tugeel/shared/money';
+import {
+  isBankAccount,
+  maskBankAccount,
+  normalizeBankAccount,
+  PAYROLL_BANK_LIMITS,
+  PAYROLL_LIMITS,
+} from '@tugeel/shared/payroll';
 import { addMonths, businessDate } from '@tugeel/shared/time';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
-import { type PositionSalarySchedule, PositionsService } from '../../hr';
+import { PositionsService } from '../../hr';
 import { type AuthContext, AuditService, StaffAccountsService } from '../../identity';
 import {
   amountOf,
@@ -17,8 +24,9 @@ import {
   storedItems,
 } from '../kpi-sheet';
 import { assertPayroll, PAYROLL_MANAGE } from '../payroll.rights';
-import { payrollKpiTemplates, payrollSalaryOverrides, payrollTerms } from '../schema';
+import { payrollKpiTemplates, payrollRuns, payrollSalaries, payrollTerms } from '../schema';
 import { PayrollPeopleService, type PayrollPerson } from './payroll-people.service';
+import { PayrollSettingsService } from './payroll-settings.service';
 
 export interface KpiTemplate {
   id: number;
@@ -35,60 +43,81 @@ export interface KpiTemplateInput {
   items: KpiSheetItemInput[];
 }
 
-export type PayrollSalarySource = 'POSITION' | 'PERSONAL' | 'LEGACY';
+/** One dated salary row (ADR-0359 #1). */
+export interface PaySalary {
+  effectiveMonth: string;
+  baseSalary: string;
+  kpiAmount: string;
+  /** base + KPI amount: what a full month at a 100 % KPI pays before taxes. */
+  total: string;
+}
 
-/** Position defaults with dated employee-only overrides; KPI and insurance stay personal. */
+/** An employee's pay terms in one place: salary, insurance, account (ADR-0359). */
 export interface PayTerms {
   userId: number;
   fullName: string;
   positionId: number | null;
-  positionSalaryEffectiveMonth: string | null;
   position: string | null;
   divisionId: number | null;
   divisionName: string | null;
   left: boolean;
+  /** A salary row exists for this month or earlier. */
   hasTerms: boolean;
+  /** Only active terms put the person on a payroll run. */
   active: boolean;
   baseSalary: string;
-  salarySource: PayrollSalarySource;
-  nextSalarySource: PayrollSalarySource | null;
-  positionBaseSalary: string | null;
-  positionNextBaseSalary: string | null;
-  positionNextEffectiveMonth: string | null;
+  kpiAmount: string;
+  monthlyTotal: string;
+  /** The month the current salary applies from; null without a salary. */
+  salaryEffectiveMonth: string | null;
+  /** The month a «this month» change lands on; the next month is the one after it. */
+  salaryMonth: string;
   nextBaseSalary: string | null;
+  nextKpiAmount: string | null;
   nextEffectiveMonth: string | null;
   paysSocialInsurance: boolean;
-  templateId: number | null;
-  templateName: string | null;
-  items: KpiSheetItem[];
-  /** The sum of the KPI items' amounts. */
-  kpiTotal: string;
+  bankName: string | null;
+  bankAccount: string | null;
+  bankHolder: string | null;
+  /** Every salary row, newest first. */
+  history: PaySalary[];
   updatedAt: Date | null;
 }
 
 export interface PayTermsInput {
-  baseSalary?: string;
-  usePositionSalary?: boolean;
   paysSocialInsurance: boolean;
-  templateId: number | null;
-  items: KpiSheetItemInput[];
   active: boolean;
+  bankName: string | null;
+  bankAccount: string | null;
+  bankHolder: string | null;
 }
 
-interface ActivePayTerms {
+export interface ActivePayTerms {
   baseSalary: string;
+  kpiAmount: string;
   position: string | null;
   paysSocialInsurance: boolean;
-  items: KpiSheetItem[];
 }
+
+type SalaryRow = typeof payrollSalaries.$inferSelect;
 
 const totalOf = (items: readonly KpiSheetItem[]): string =>
   items.reduce((sum, item) => sum.plus(item.amount), amountOf('amount', '0')).toFixed(2);
+type TermsRow = typeof payrollTerms.$inferSelect;
+
+const thisMonth = (): string => businessDate().slice(0, 7);
+const nextMonthOf = (month: string): string => addMonths(`${month}-01`, 1).slice(0, 7);
+const salaryOf = (row: SalaryRow): PaySalary => ({
+  effectiveMonth: row.effectiveMonth,
+  baseSalary: row.baseSalary.toFixed(2),
+  kpiAmount: row.kpiAmount.toFixed(2),
+  total: row.baseSalary.plus(row.kpiAmount).toFixed(2),
+});
 
 /**
- * KPI templates and each employee's pay terms (ADR-0235 #5). A template is a reusable list of
- * items; a person's sheet is a copy of one, edited per person afterwards. Changing either changes
- * no existing run: a run holds its own snapshot.
+ * The employee's pay terms (ADR-0359): the dated salary (base + KPI amount) in `payroll_salaries`,
+ * whether social insurance is paid, and the salary account. KPI templates and the per-person KPI
+ * sheets of ADR-0235 #5 stay as history only; the KPI is one amount scored by a monthly percent.
  */
 @Injectable()
 export class PayrollTermsService {
@@ -98,6 +127,7 @@ export class PayrollTermsService {
     private readonly people: PayrollPeopleService,
     private readonly positions: PositionsService,
     private readonly accounts: StaffAccountsService,
+    private readonly settings: PayrollSettingsService,
   ) {}
 
   // ── templates ─────────────────────────────────────────────────────────────
@@ -282,31 +312,26 @@ export class PayrollTermsService {
 
   /** Every employee with their terms; those who left appear only while they still hold terms. */
   async list(executor: Db | Tx = this.db): Promise<PayTerms[]> {
-    const [people, rows, templates] = await Promise.all([
+    const [people, rows] = await Promise.all([
       this.people.all(),
       executor.select().from(payrollTerms),
-      this.templates(true, executor),
     ]);
     const terms = new Map(rows.map((row) => [row.userId, row]));
-    const templateName = new Map(templates.map((row) => [row.id, row.name]));
-    const salaries = await this.positions.salarySchedulesForUsers(
-      executor,
-      people.map((person) => person.userId),
-      businessDate().slice(0, 7),
-    );
-    const overrides = await this.overrides(
-      executor,
-      people.map((person) => person.userId),
-    );
+    const [salaries, month] = await Promise.all([
+      this.salaryRows(
+        executor,
+        people.map((person) => person.userId),
+      ),
+      this.salaryMonth(executor),
+    ]);
     return people
-      .filter((person) => !person.left || terms.has(person.userId))
+      .filter((person) => !person.left || terms.has(person.userId) || salaries.has(person.userId))
       .map((person) =>
         this.view(
           person,
           terms.get(person.userId) ?? null,
-          templateName,
-          salaries.get(person.userId),
-          overrides.get(person.userId) ?? [],
+          salaries.get(person.userId) ?? [],
+          month,
         ),
       );
   }
@@ -314,299 +339,309 @@ export class PayrollTermsService {
   async one(userId: number, executor: Db | Tx = this.db): Promise<PayTerms> {
     const person = (await this.people.byId()).get(userId);
     if (!person) throw notFound('employee', userId);
-    const [[row], templates, salaries, overrides] = await Promise.all([
+    const [[row], salaries, month] = await Promise.all([
       executor.select().from(payrollTerms).where(eq(payrollTerms.userId, userId)),
-      this.templates(true, executor),
-      this.positions.salarySchedulesForUsers(executor, [userId], businessDate().slice(0, 7)),
-      this.overrides(executor, [userId]),
+      this.salaryRows(executor, [userId]),
+      this.salaryMonth(executor),
     ]);
-    return this.view(
-      person,
-      row ?? null,
-      new Map(templates.map((entry) => [entry.id, entry.name])),
-      salaries.get(userId),
-      overrides.get(userId) ?? [],
-    );
+    return this.view(person, row ?? null, salaries.get(userId) ?? [], month);
   }
 
+  /** Insurance, the account and whether the person is on payroll; the salary has its own save. */
   async save(ctx: AuthContext, userId: number, input: PayTermsInput): Promise<PayTerms> {
     assertPayroll(ctx, PAYROLL_MANAGE);
-    const requestedSalary =
-      input.baseSalary === undefined ? undefined : amountOf('baseSalary', input.baseSalary);
-    if (input.usePositionSalary && requestedSalary !== undefined)
-      throw invalid('baseSalary', 'conflict', 'choose a personal salary or the position salary');
-    const items = checkedItems(input.items);
+    const person = (await this.people.byId()).get(userId);
+    if (!person) throw notFound('employee', userId);
+    const bank = await this.checkedBank(input, person.fullName);
     await inTransaction(this.db, async (tx) => {
-      // The same first lock as HR assignment/catalog writes; read the card only after it.
       await this.accounts.lockAccess(tx);
-      const positionId = await this.positions.currentPositionId(tx, userId);
-      if (input.usePositionSalary && positionId === null)
-        throw invalid(
-          'usePositionSalary',
-          'position',
-          'an unassigned employee has no position salary',
-        );
-      if (input.templateId !== null) await this.template(tx, input.templateId);
       const [before] = await tx
         .select()
         .from(payrollTerms)
         .where(eq(payrollTerms.userId, userId))
         .for('update');
-      if (positionId === null && requestedSalary === undefined)
-        throw invalid('baseSalary', 'isDefined', 'a legacy employee needs a base salary');
-      if (positionId !== null && (requestedSalary !== undefined || input.usePositionSalary)) {
-        const effectiveMonth = addMonths(`${businessDate().slice(0, 7)}-01`, 1).slice(0, 7);
-        const [prior] = await tx
-          .select()
-          .from(payrollSalaryOverrides)
-          .where(
-            and(
-              eq(payrollSalaryOverrides.userId, userId),
-              eq(payrollSalaryOverrides.effectiveMonth, effectiveMonth),
-            ),
-          );
-        const amount = input.usePositionSalary ? null : requestedSalary!;
-        await tx
-          .insert(payrollSalaryOverrides)
-          .values({ userId, effectiveMonth, baseSalary: amount, updatedBy: ctx.userId })
-          .onConflictDoUpdate({
-            target: [payrollSalaryOverrides.userId, payrollSalaryOverrides.effectiveMonth],
-            set: { baseSalary: amount, updatedBy: ctx.userId, updatedAt: sql`now()` },
-          });
-        await this.audit.record(tx, ctx, {
-          action: prior ? 'UPDATE' : 'CREATE',
-          entity: 'payroll_salary_override',
-          entityId: userId,
-          // Audit readers need not have payroll permission: keep private amounts in payroll.
-          before: prior
-            ? { effectiveMonth, salarySource: prior.baseSalary === null ? 'POSITION' : 'PERSONAL' }
-            : undefined,
-          after: {
-            effectiveMonth,
-            salarySource: amount === null ? 'POSITION' : 'PERSONAL',
-            changed: !prior || prior.baseSalary?.toFixed(2) !== amount?.toFixed(2),
-          },
-        });
-      }
-      // Keep the old personal amount solely as a fallback for months before position rates began.
-      const baseSalary =
-        positionId !== null ? (before?.baseSalary ?? amountOf('baseSalary', '0')) : requestedSalary;
-      if (baseSalary === undefined) throw new Error('base salary missing');
       const values = {
-        baseSalary,
-        positionLegacySalary:
-          positionId === null || (before ? before.positionLegacySalary !== false : false),
         paysSocialInsurance: input.paysSocialInsurance,
-        templateId: input.templateId,
-        items,
         active: input.active,
+        ...bank,
         updatedBy: ctx.userId,
         updatedAt: sql`now()`,
       };
       if (before) await tx.update(payrollTerms).set(values).where(eq(payrollTerms.userId, userId));
-      else await tx.insert(payrollTerms).values({ userId, ...values });
+      else
+        await tx.insert(payrollTerms).values({
+          userId,
+          baseSalary: amountOf('baseSalary', '0'),
+          positionLegacySalary: false,
+          items: [],
+          ...values,
+        });
       await this.audit.record(tx, ctx, {
         action: before ? 'UPDATE' : 'CREATE',
         entity: 'payroll_terms',
         entityId: userId,
+        // The account itself stays in payroll: the audit keeps its last four digits only.
         before: before
           ? {
-              baseSalary: before.baseSalary,
-              positionLegacySalary: before.positionLegacySalary,
               paysSocialInsurance: before.paysSocialInsurance,
-              templateId: before.templateId,
-              items: before.items,
               active: before.active,
+              bankName: before.bankName,
+              bankAccount: before.bankAccount ? maskBankAccount(before.bankAccount) : null,
             }
           : undefined,
         after: {
-          baseSalary,
-          positionLegacySalary: values.positionLegacySalary,
           paysSocialInsurance: input.paysSocialInsurance,
-          templateId: input.templateId,
-          items,
           active: input.active,
+          bankName: bank.bankName,
+          bankAccount: bank.bankAccount ? maskBankAccount(bank.bankAccount) : null,
         },
       });
     });
-    // Read back outside the transaction: the names come from hr over the pool.
     return this.one(userId);
   }
 
-  /** The caller's own active terms (ADR-0235 #10): the sheet a full score pays, nothing else. */
+  /** The caller's own terms: the salary, the KPI amount and their own account, nothing else. */
   async mine(userId: number): Promise<{
     hasTerms: boolean;
-    positionId: number | null;
-    positionSalaryEffectiveMonth: string | null;
     position: string | null;
     baseSalary: string;
-    salarySource: PayrollSalarySource;
-    nextSalarySource: PayrollSalarySource | null;
-    positionBaseSalary: string | null;
-    positionNextBaseSalary: string | null;
-    positionNextEffectiveMonth: string | null;
+    kpiAmount: string;
+    monthlyTotal: string;
     nextBaseSalary: string | null;
+    nextKpiAmount: string | null;
     nextEffectiveMonth: string | null;
     paysSocialInsurance: boolean;
+    bankName: string | null;
+    bankAccount: string | null;
+    bankHolder: string | null;
     items: KpiSheetItem[];
     kpiTotal: string;
   }> {
-    const [[row], salaries, people, overrides] = await Promise.all([
+    const person = (await this.people.byId()).get(userId);
+    const [[row], salaries, month] = await Promise.all([
       this.db.select().from(payrollTerms).where(eq(payrollTerms.userId, userId)),
-      this.positions.salarySchedulesForUsers(this.db, [userId], businessDate().slice(0, 7)),
-      this.people.byId(),
-      this.overrides(this.db, [userId]),
+      this.salaryRows(this.db, [userId]),
+      this.salaryMonth(this.db),
     ]);
-    const schedule = salaries.get(userId);
-    const salary = schedule?.current;
-    const amounts = this.salaryView(row ?? null, schedule, overrides.get(userId) ?? []);
-    const person = people.get(userId);
-    const active = row?.active ?? salary != null;
-    const items = active && row ? storedItems(row.items) : [];
+    const view = person ? this.view(person, row ?? null, salaries.get(userId) ?? [], month) : null;
+    const on = view !== null && view.hasTerms && view.active;
+    const kpiAmount = on ? view.kpiAmount : '0.00';
     return {
-      hasTerms: active,
-      positionId: person?.positionId ?? null,
-      positionSalaryEffectiveMonth: person?.positionSalaryEffectiveMonth ?? null,
+      hasTerms: on,
       position: person?.position ?? null,
-      ...amounts,
-      baseSalary: active ? amounts.baseSalary : '0.00',
+      baseSalary: on ? view.baseSalary : '0.00',
+      kpiAmount,
+      monthlyTotal: on ? view.monthlyTotal : '0.00',
+      nextBaseSalary: on ? view.nextBaseSalary : null,
+      nextKpiAmount: on ? view.nextKpiAmount : null,
+      nextEffectiveMonth: on ? view.nextEffectiveMonth : null,
       paysSocialInsurance: row?.paysSocialInsurance ?? true,
-      items,
-      kpiTotal: totalOf(items),
+      bankName: row?.bankName ?? null,
+      bankAccount: row?.bankAccount ?? null,
+      bankHolder: row?.bankHolder ?? null,
+      // The staff app's sheet: one KPI line, its amount at a full score.
+      items: new Decimal(kpiAmount).gt(0) ? [kpiItem(kpiAmount)] : [],
+      kpiTotal: kpiAmount,
     };
   }
 
-  /** The active terms by user, for building a run. */
+  /** The active terms by user, for building a run: the latest salary at or before the month. */
   async activeByUser(executor: Db | Tx, month: string): Promise<Map<number, ActivePayTerms>> {
     const [people, rows] = await Promise.all([
       this.people.all(),
       executor.select().from(payrollTerms),
     ]);
-    const salaries = await this.positions.baseSalariesForUsers(
-      executor,
-      people.map((person) => person.userId),
-      month,
-    );
-    const overrides = await this.overrides(
-      executor,
-      people.map((person) => person.userId),
-    );
+    const userIds = people.map((person) => person.userId);
+    const [salaries, positions] = await Promise.all([
+      this.salariesAt(executor, userIds, month),
+      this.positions.positionNamesAt(executor, userIds, month),
+    ]);
     const terms = new Map(rows.map((row) => [row.userId, row]));
     const result = new Map<number, ActivePayTerms>();
     for (const person of people) {
       const row = terms.get(person.userId);
       const salary = salaries.get(person.userId);
-      if (row?.active === false || (!row && !salary)) continue;
-      const personal = (overrides.get(person.userId) ?? []).find(
-        (event) => event.effectiveMonth <= month,
-      );
-      if (!salary && person.positionId !== null && (!row || row.positionLegacySalary === false))
-        continue;
+      if (!salary || row?.active === false) continue;
       result.set(person.userId, {
-        baseSalary:
-          personal?.baseSalary?.toFixed(2) ??
-          salary?.baseSalary ??
-          row?.baseSalary.toFixed(2) ??
-          '0.00',
-        position: salary?.position ?? person.position,
+        baseSalary: salary.baseSalary.toFixed(2),
+        kpiAmount: salary.kpiAmount.toFixed(2),
+        position: positions.get(person.userId) ?? person.position,
         paysSocialInsurance: row?.paysSocialInsurance ?? true,
-        items: row ? storedItems(row.items) : [],
       });
     }
     return result;
   }
 
-  private view(
-    person: PayrollPerson,
-    row: typeof payrollTerms.$inferSelect | null,
-    templateName: ReadonlyMap<number, string>,
-    schedule: PositionSalarySchedule | undefined,
-    overrides: (typeof payrollSalaryOverrides.$inferSelect)[],
-  ): PayTerms {
-    const items = row ? storedItems(row.items) : [];
-    const salary = schedule?.current;
+  /** One person's terms for the month, or null when they are on no run that month. */
+  async activeFor(
+    executor: Db | Tx,
+    month: string,
+    userId: number,
+  ): Promise<ActivePayTerms | null> {
+    const person = (await this.people.byId()).get(userId);
+    if (!person) return null;
+    const [[row], salaries, positions] = await Promise.all([
+      executor.select().from(payrollTerms).where(eq(payrollTerms.userId, userId)),
+      this.salariesAt(executor, [userId], month),
+      this.positions.positionNamesAt(executor, [userId], month),
+    ]);
+    const salary = salaries.get(userId);
+    if (!salary || row?.active === false) return null;
     return {
-      userId: person.userId,
-      fullName: person.fullName,
-      positionId: person.positionId,
-      positionSalaryEffectiveMonth: person.positionSalaryEffectiveMonth,
-      position: person.position,
-      divisionId: person.divisionId,
-      divisionName: person.divisionName,
-      left: person.left,
-      hasTerms: row !== null || salary != null,
-      active: row?.active ?? salary != null,
-      ...this.salaryView(row, schedule, overrides),
+      baseSalary: salary.baseSalary.toFixed(2),
+      kpiAmount: salary.kpiAmount.toFixed(2),
+      position: positions.get(userId) ?? person.position,
       paysSocialInsurance: row?.paysSocialInsurance ?? true,
-      templateId: row?.templateId ?? null,
-      templateName: row?.templateId ? (templateName.get(row.templateId) ?? null) : null,
-      items,
-      kpiTotal: totalOf(items),
-      updatedAt: row?.updatedAt ?? null,
     };
   }
-  private async overrides(executor: Db | Tx, userIds: readonly number[]) {
-    const result = new Map<number, (typeof payrollSalaryOverrides.$inferSelect)[]>();
+
+  /** The latest salary row at or before the month, by user. */
+  async salariesAt(
+    executor: Db | Tx,
+    userIds: readonly number[],
+    month: string,
+  ): Promise<Map<number, SalaryRow>> {
+    const result = new Map<number, SalaryRow>();
     if (!userIds.length) return result;
     const rows = await executor
       .select()
-      .from(payrollSalaryOverrides)
-      .where(inArray(payrollSalaryOverrides.userId, [...userIds]))
-      .orderBy(desc(payrollSalaryOverrides.effectiveMonth));
+      .from(payrollSalaries)
+      .where(
+        and(
+          inArray(payrollSalaries.userId, [...userIds]),
+          lte(payrollSalaries.effectiveMonth, month),
+        ),
+      )
+      .orderBy(desc(payrollSalaries.effectiveMonth));
+    for (const row of rows) if (!result.has(row.userId)) result.set(row.userId, row);
+    return result;
+  }
+
+  /** The salary accounts of the people, for the bank transfer list (ADR-0359 #11). */
+  async accountsOf(
+    executor: Db | Tx,
+    userIds: readonly number[],
+  ): Promise<Map<number, { bankName: string; bankAccount: string; bankHolder: string | null }>> {
+    const result = new Map<
+      number,
+      { bankName: string; bankAccount: string; bankHolder: string | null }
+    >();
+    if (!userIds.length) return result;
+    const rows = await executor
+      .select()
+      .from(payrollTerms)
+      .where(inArray(payrollTerms.userId, [...userIds]));
+    for (const row of rows) {
+      if (row.bankName && row.bankAccount)
+        result.set(row.userId, {
+          bankName: row.bankName,
+          bankAccount: row.bankAccount,
+          bankHolder: row.bankHolder,
+        });
+    }
+    return result;
+  }
+
+  private async salaryRows(
+    executor: Db | Tx,
+    userIds: readonly number[],
+  ): Promise<Map<number, SalaryRow[]>> {
+    const result = new Map<number, SalaryRow[]>();
+    if (!userIds.length) return result;
+    const rows = await executor
+      .select()
+      .from(payrollSalaries)
+      .where(inArray(payrollSalaries.userId, [...userIds]))
+      .orderBy(desc(payrollSalaries.effectiveMonth));
     for (const row of rows) result.set(row.userId, [...(result.get(row.userId) ?? []), row]);
     return result;
   }
 
-  private salaryView(
-    row: typeof payrollTerms.$inferSelect | null,
-    schedule: PositionSalarySchedule | undefined,
-    overrides: (typeof payrollSalaryOverrides.$inferSelect)[],
-  ): Pick<
-    PayTerms,
-    | 'baseSalary'
-    | 'salarySource'
-    | 'nextBaseSalary'
-    | 'nextEffectiveMonth'
-    | 'nextSalarySource'
-    | 'positionBaseSalary'
-    | 'positionNextBaseSalary'
-    | 'positionNextEffectiveMonth'
-  > {
-    const month = businessDate().slice(0, 7);
-    const at = (target: string) => {
-      const personal = overrides.find((entry) => entry.effectiveMonth <= target);
-      const position =
-        schedule?.next && schedule.next.effectiveMonth <= target
-          ? schedule.next
-          : schedule?.current;
-      if (personal?.baseSalary != null)
-        return { amount: personal.baseSalary.toFixed(2), source: 'PERSONAL' as const };
-      if (position) return { amount: position.baseSalary, source: 'POSITION' as const };
-      return { amount: row?.baseSalary.toFixed(2) ?? '0.00', source: 'LEGACY' as const };
-    };
-    const current = at(month);
-    const futureMonths = [
-      ...new Set([
-        ...overrides.map((entry) => entry.effectiveMonth),
-        ...(schedule?.next ? [schedule.next.effectiveMonth] : []),
-      ]),
-    ]
-      .filter((value) => value > month)
-      .sort();
-    const next = futureMonths
-      .map((effectiveMonth) => ({ ...at(effectiveMonth), effectiveMonth }))
-      .find(
-        (candidate) => candidate.amount !== current.amount || candidate.source !== current.source,
-      );
+  /**
+   * The month a «this month» salary change lands on (ADR-0359 #1): the calendar month, or the one
+   * before it while that month's payroll is still a DRAFT (December's payroll done in early January).
+   */
+  async salaryMonth(executor: Db | Tx = this.db): Promise<string> {
+    const current = thisMonth();
+    const previous = addMonths(`${current}-01`, -1).slice(0, 7);
+    const [open] = await executor
+      .select({ month: payrollRuns.month })
+      .from(payrollRuns)
+      .where(and(eq(payrollRuns.month, previous), eq(payrollRuns.status, 'DRAFT')));
+    return open ? previous : current;
+  }
+
+  private view(
+    person: PayrollPerson,
+    row: TermsRow | null,
+    salaries: SalaryRow[],
+    month: string,
+  ): PayTerms {
+    const current = salaries.find((entry) => entry.effectiveMonth <= month) ?? null;
+    // The nearest change after this month (a scheduled one), oldest first.
+    const next = [...salaries].reverse().find((entry) => entry.effectiveMonth > month) ?? null;
     return {
-      baseSalary: current.amount,
-      salarySource: current.source,
-      nextBaseSalary: next?.amount ?? null,
+      userId: person.userId,
+      fullName: person.fullName,
+      positionId: person.positionId,
+      position: person.position,
+      divisionId: person.divisionId,
+      divisionName: person.divisionName,
+      left: person.left,
+      hasTerms: current !== null,
+      active: row?.active ?? true,
+      baseSalary: current?.baseSalary.toFixed(2) ?? '0.00',
+      kpiAmount: current?.kpiAmount.toFixed(2) ?? '0.00',
+      monthlyTotal: current ? current.baseSalary.plus(current.kpiAmount).toFixed(2) : '0.00',
+      salaryEffectiveMonth: current?.effectiveMonth ?? null,
+      nextBaseSalary: next?.baseSalary.toFixed(2) ?? null,
+      nextKpiAmount: next?.kpiAmount.toFixed(2) ?? null,
       nextEffectiveMonth: next?.effectiveMonth ?? null,
-      nextSalarySource: next?.source ?? null,
-      positionBaseSalary: schedule?.current?.baseSalary ?? null,
-      positionNextBaseSalary: schedule?.next?.baseSalary ?? null,
-      positionNextEffectiveMonth: schedule?.next?.effectiveMonth ?? null,
+      paysSocialInsurance: row?.paysSocialInsurance ?? true,
+      bankName: row?.bankName ?? null,
+      bankAccount: row?.bankAccount ?? null,
+      bankHolder: row?.bankHolder ?? null,
+      salaryMonth: month,
+      history: salaries.map(salaryOf),
+      updatedAt: row?.updatedAt ?? null,
     };
   }
+
+  private async checkedBank(
+    input: PayTermsInput,
+    fullName: string,
+  ): Promise<{ bankName: string | null; bankAccount: string | null; bankHolder: string | null }> {
+    const name = input.bankName?.trim() || null;
+    const raw = input.bankAccount ? normalizeBankAccount(input.bankAccount) : '';
+    const account = raw.length > 0 ? raw : null;
+    if (name === null && account === null)
+      return { bankName: null, bankAccount: null, bankHolder: null };
+    if (name === null) throw invalid('bankName', 'isNotEmpty', 'choose the bank of the account');
+    if (account === null)
+      throw invalid('bankAccount', 'isNotEmpty', 'type the account number for the bank');
+    const banks = await this.settings.banks();
+    if (!banks.includes(name)) throw invalid('bankName', 'isIn', 'a bank from the list');
+    if (!isBankAccount(account))
+      throw invalid('bankAccount', 'bankAccount', '8 to 20 digits, or an IBAN starting with MN');
+    const holder = input.bankHolder?.trim() || fullName;
+    if ([...holder].length > PAYROLL_BANK_LIMITS.maxHolder)
+      throw invalid(
+        'bankHolder',
+        'maxLength',
+        `at most ${PAYROLL_BANK_LIMITS.maxHolder} characters`,
+      );
+    return { bankName: name, bankAccount: account, bankHolder: holder };
+  }
 }
+
+/** The run's single KPI item (ADR-0359 #4): the KPI amount, earned by the month's percent. */
+export const KPI_ITEM_KEY = 'kpi';
+export const kpiItem = (amount: string): KpiSheetItem => ({
+  key: KPI_ITEM_KEY,
+  name: 'KPI',
+  source: 'MANUAL',
+  amount,
+  sort: 0,
+});
+
+export { nextMonthOf, thisMonth };

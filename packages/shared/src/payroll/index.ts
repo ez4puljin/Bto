@@ -49,6 +49,43 @@ export const PAYROLL_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export const isPayrollMonth = (value: string): boolean => PAYROLL_MONTH_PATTERN.test(value);
 
+/**
+ * When a salary change applies (ADR-0359 #1): from this month (its draft line is recomputed; refused
+ * once the month's run is approved) or from the next month.
+ */
+export const PAYROLL_SALARY_EFFECTIVE = ['THIS_MONTH', 'NEXT_MONTH'] as const;
+export type PayrollSalaryEffective = (typeof PAYROLL_SALARY_EFFECTIVE)[number];
+
+/** The banks offered for an employee's account until HR edits the list (ADR-0359 #3). */
+export const PAYROLL_DEFAULT_BANKS: readonly string[] = [
+  'Хаан банк',
+  'Голомт банк',
+  'Худалдаа хөгжлийн банк',
+  'Төрийн банк',
+  'Хас банк',
+  'Капитрон банк',
+  'Богд банк',
+  'М банк',
+  'Ариг банк',
+  'Тээвэр хөгжлийн банк',
+  'Үндэсний хөрөнгө оруулалтын банк',
+  'Чингис хаан банк',
+];
+
+export const PAYROLL_BANK_LIMITS = { maxBanks: 40, maxBankName: 80, maxHolder: 120 } as const;
+
+/** An account number as typed: spaces and dashes dropped, letters upper-cased. */
+export const normalizeBankAccount = (value: string): string =>
+  value.replace(/[\s-]/g, '').toUpperCase();
+
+/** 8–20 digits, or an IBAN of Mongolia (`MN` and digits). Checked on the normalized value. */
+export const isBankAccount = (value: string): boolean =>
+  /^\d{8,20}$/.test(value) || /^MN\d{10,30}$/.test(value);
+
+/** What an audit line or a list for someone without the right shows: the last four digits. */
+export const maskBankAccount = (value: string): string =>
+  value.length <= 4 ? value : `••••${value.slice(-4)}`;
+
 /** The first and last day of a `YYYY-MM` month. */
 export function payrollMonthRange(month: string): { from: string; to: string } {
   return { from: `${month}-01`, to: `${month}-${String(daysInMonth(month)).padStart(2, '0')}` };

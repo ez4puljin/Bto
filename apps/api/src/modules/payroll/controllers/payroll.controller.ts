@@ -27,6 +27,7 @@ import {
   PayrollAdvanceRequestDto,
   PayrollAdvancesQueryDto,
   PayrollArchiveRequestDto,
+  PayrollBanksDto,
   PayrollIncludeArchivedQueryDto,
   PayrollKpiTemplateDto,
   PayrollKpiTemplateRequestDto,
@@ -38,6 +39,7 @@ import {
   PayrollRunCreateRequestDto,
   PayrollRunDetailDto,
   PayrollRunDto,
+  PayrollSalaryRequestDto,
   PayrollScoresRequestDto,
   PayrollScoringDto,
   PayrollScoringRunDto,
@@ -59,6 +61,7 @@ import {
   PayrollRunsService,
   type PayrollScoringView,
 } from '../services/payroll-runs.service';
+import { PayrollSalariesService } from '../services/payroll-salaries.service';
 import { PayrollSettingsService } from '../services/payroll-settings.service';
 import {
   type KpiTemplate,
@@ -193,6 +196,7 @@ export class PayrollController {
   constructor(
     private readonly settings: PayrollSettingsService,
     private readonly terms: PayrollTermsService,
+    private readonly salaries: PayrollSalariesService,
     private readonly advances: PayrollAdvancesService,
     private readonly runs: PayrollRunsService,
     private readonly exports: PayrollExportsService,
@@ -343,14 +347,42 @@ export class PayrollController {
   ): Promise<PayrollTermsDto> {
     return toTerms(
       await this.terms.save(ctx, userId, {
-        baseSalary: body.baseSalary,
-        usePositionSalary: body.usePositionSalary,
         paysSocialInsurance: body.paysSocialInsurance,
-        templateId: body.templateId ?? null,
-        items: body.items,
         active: body.active,
+        bankName: body.bankName ?? null,
+        bankAccount: body.bankAccount ?? null,
+        bankHolder: body.bankHolder ?? null,
       }),
     );
+  }
+
+  @Put('terms/:userId/salary')
+  @RequirePermission(PAYROLL_MANAGE)
+  @ApiOkResponse({ type: PayrollTermsDto })
+  async saveSalary(
+    @CurrentUser() ctx: AuthContext,
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body() body: PayrollSalaryRequestDto,
+  ): Promise<PayrollTermsDto> {
+    return toTerms(await this.salaries.save(ctx, userId, body));
+  }
+
+  // the banks an account is chosen from
+  @Get('banks')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiOkResponse({ type: PayrollBanksDto })
+  async banks(): Promise<PayrollBanksDto> {
+    return { banks: await this.settings.banks() };
+  }
+
+  @Put('banks')
+  @RequirePermission(PAYROLL_MANAGE)
+  @ApiOkResponse({ type: PayrollBanksDto })
+  async saveBanks(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: PayrollBanksDto,
+  ): Promise<PayrollBanksDto> {
+    return { banks: await this.settings.saveBanks(ctx, body.banks) };
   }
 
   // advances

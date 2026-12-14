@@ -1380,6 +1380,13 @@
       "when": 1797228626276,
       "tag": "0206_expiry_price_loss",
       "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1797278639475,
+      "tag": "0209_payroll_salaries_bank",
+      "breakpoints": true
     }
   ]
 }

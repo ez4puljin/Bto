@@ -283,6 +283,7 @@ export {
   payrollLineItems,
   payrollLines,
   payrollRuns,
+  payrollSalaries,
   payrollSalaryOverrides,
   payrollSourceDeductions,
   payrollSourceSettlements,

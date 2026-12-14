@@ -6755,6 +6755,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/terms/{userId}/salary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Payroll_saveSalary"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_banks"];
+        put: operations["Payroll_saveBanks"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/advances": {
         parameters: {
             query?: never;
@@ -23740,8 +23772,20 @@ export interface components {
             roles: string[];
             position: string | null;
             positionId: number | null;
+            /**
+             * @deprecated
+             * @description the position rate history (ADR-0359: salaries live on the employee)
+             */
             positionSalaryEffectiveMonth: string | null;
+            /**
+             * @deprecated
+             * @description the position rate history (ADR-0359: salaries live on the employee)
+             */
             positionBaseSalary: string | null;
+            /**
+             * @deprecated
+             * @description the position rate history (ADR-0359: salaries live on the employee)
+             */
             positionNextBaseSalary: string | null;
             positionNextEffectiveMonth: string | null;
             divisionId: number | null;
@@ -23981,10 +24025,10 @@ export interface components {
         HrPositionRequest: {
             name: string;
             /**
-             * @description null only while the position has no salary yet (ADR-0275)
-             * @example 1500000.00
+             * @deprecated
+             * @description ignored since ADR-0359: salaries live on the employee
              */
-            baseSalary: string | null;
+            baseSalary?: string | null;
             /** @description the rights the position gives (ADR-0275) */
             permissions: string[];
             /** @description the position also gives ADMIN, every right */
@@ -24643,26 +24687,31 @@ export interface components {
             sort: number;
         };
         PayrollMyTerms: {
-            /** @description False: no pay terms are set for the caller */
+            /** @description False: no salary is set for the caller */
             hasTerms: boolean;
-            positionId: number | null;
-            positionSalaryEffectiveMonth: string | null;
             position: string | null;
             /**
              * @description Money as text, «300000» or «300000.50»
              * @example 300000.00
              */
             baseSalary: string;
-            /** @enum {string} */
-            salarySource: "POSITION" | "PERSONAL" | "LEGACY";
-            /** @enum {string|null} */
-            nextSalarySource: "POSITION" | "PERSONAL" | "LEGACY" | null;
-            positionBaseSalary: string | null;
-            positionNextBaseSalary: string | null;
-            positionNextEffectiveMonth: string | null;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            kpiAmount: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            monthlyTotal: string;
             nextBaseSalary: string | null;
+            nextKpiAmount: string | null;
             nextEffectiveMonth: string | null;
             paysSocialInsurance: boolean;
+            bankName: string | null;
+            bankAccount: string | null;
+            bankHolder: string | null;
             items: components["schemas"]["PayrollKpiItem"][];
             /**
              * @description Money as text, «300000» or «300000.50»
@@ -24745,17 +24794,35 @@ export interface components {
         PayrollTemplateApplyRequest: {
             userIds: number[];
         };
+        PayrollSalary: {
+            /** @example 2026-12 */
+            effectiveMonth: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            baseSalary: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            kpiAmount: string;
+            /**
+             * @description base + KPI amount
+             * @example 300000.00
+             */
+            total: string;
+        };
         PayrollTerms: {
             userId: number;
             fullName: string;
             positionId: number | null;
-            positionSalaryEffectiveMonth: string | null;
             position: string | null;
             divisionId: number | null;
             divisionName: string | null;
             /** @description The employee has left (a closed account or a leaving date) */
             left: boolean;
-            /** @description True when personal terms or a current position salary exist */
+            /** @description A salary applies this month */
             hasTerms: boolean;
             /** @description Only active terms put the person on a payroll run */
             active: boolean;
@@ -24764,40 +24831,59 @@ export interface components {
              * @example 300000.00
              */
             baseSalary: string;
-            /** @enum {string} */
-            salarySource: "POSITION" | "PERSONAL" | "LEGACY";
-            /** @enum {string|null} */
-            nextSalarySource: "POSITION" | "PERSONAL" | "LEGACY" | null;
-            positionBaseSalary: string | null;
-            positionNextBaseSalary: string | null;
-            positionNextEffectiveMonth: string | null;
-            nextBaseSalary: string | null;
-            nextEffectiveMonth: string | null;
-            paysSocialInsurance: boolean;
-            templateId: number | null;
-            templateName: string | null;
-            items: components["schemas"]["PayrollKpiItem"][];
             /**
              * @description Money as text, «300000» or «300000.50»
              * @example 300000.00
              */
-            kpiTotal: string;
+            kpiAmount: string;
+            /**
+             * @description base + KPI amount
+             * @example 300000.00
+             */
+            monthlyTotal: string;
+            salaryEffectiveMonth: string | null;
+            /** @description the month a THIS_MONTH salary change lands on */
+            salaryMonth: string;
+            nextBaseSalary: string | null;
+            nextKpiAmount: string | null;
+            nextEffectiveMonth: string | null;
+            paysSocialInsurance: boolean;
+            bankName: string | null;
+            bankAccount: string | null;
+            bankHolder: string | null;
+            history: components["schemas"]["PayrollSalary"][];
             /** Format: date-time */
             updatedAt: string | null;
         };
         PayrollTermsRequest: {
+            paysSocialInsurance: boolean;
+            active: boolean;
+            /** @description A bank from the list */
+            bankName?: string | null;
+            /** @description 8–20 digits or an IBAN (MN…); spaces and dashes are dropped */
+            bankAccount?: string | null;
+            /** @description The account holder; empty = the employee */
+            bankHolder?: string | null;
+        };
+        PayrollSalaryRequest: {
             /**
-             * @description For assigned staff, schedules an employee-only override next month; omit to preserve inheritance
+             * @description Money as text, «300000» or «300000.50»
              * @example 300000.00
              */
-            baseSalary?: string;
-            /** @description Resume the position salary next month; cannot accompany baseSalary */
-            usePositionSalary?: boolean;
-            paysSocialInsurance: boolean;
-            /** @description The template the sheet came from */
-            templateId?: number | null;
-            items: components["schemas"]["PayrollKpiItemRequest"][];
-            active: boolean;
+            baseSalary: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            kpiAmount: string;
+            /**
+             * @description THIS_MONTH recomputes the month's draft line; NEXT_MONTH schedules it
+             * @enum {string}
+             */
+            effective: "THIS_MONTH" | "NEXT_MONTH";
+        };
+        PayrollBanks: {
+            banks: string[];
         };
         PayrollAdvance: {
             id: number;
@@ -54774,6 +54860,100 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayrollTerms"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_saveSalary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollSalaryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTerms"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_banks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBanks"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_saveBanks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollBanks"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBanks"];
                 };
             };
             /** @description RFC 9457 problem details */

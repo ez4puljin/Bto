@@ -69,7 +69,9 @@ describe('position salary and access catalog', () => {
     const user = userEvent.setup();
     const dialog = within(await screen.findByRole('dialog'));
     await user.type(dialog.getByLabelText(mn.hr.positions.name), 'New warehouse');
-    await user.type(dialog.getByLabelText(mn.hr.positions.salary), '1000000');
+    // ADR-0359: a position carries no salary; the dialog says where salaries are set.
+    expect(dialog.queryByLabelText(mn.hr.positions.salary)).toBeNull();
+    expect(dialog.getByText(mn.hr.positions.salaryInPayroll)).toBeInTheDocument();
     // Only the rights an admin may give are offered; the admin-only ones come with «Админ».
     expect(
       dialog.queryByRole('checkbox', { name: mn.permissions.identity.roles.manage }),
@@ -79,7 +81,6 @@ describe('position salary and access catalog', () => {
     await waitFor(() => expect(calls(fetchMock, 'POST', '/api/v1/hr/positions')).toHaveLength(1));
     expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/hr/positions')[0])).toEqual({
       name: 'New warehouse',
-      baseSalary: '1000000',
       permissions: ['inventory.receipts.manage'],
       grantsAdmin: false,
     });
@@ -97,32 +98,29 @@ describe('position salary and access catalog', () => {
     });
   });
 
-  it('edits the rights in place and schedules an edited salary for the next month', async () => {
+  it('edits the rights in place and shows no salary on the list (ADR-0359)', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       ...routes,
       'PUT /api/v1/hr/positions/1': () => json(POSITION),
     });
     renderApp('/hr/positions', fetchMock);
     const user = userEvent.setup();
-    expect(await screen.findByText('1,000,000')).toBeInTheDocument();
-    expect(screen.getByText('1,200,000')).toBeInTheDocument();
+    expect(await screen.findByText(POSITION.name)).toBeInTheDocument();
+    expect(screen.queryByText('1,000,000')).toBeNull();
     await user.click(
       screen.getByRole('button', {
         name: mn.hr.positions.editFor.replace('{{name}}', POSITION.name),
       }),
     );
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByLabelText(mn.hr.positions.nextSalary)).toHaveValue('1,200,000');
+    expect(dialog.queryByLabelText(mn.hr.positions.nextSalary)).toBeNull();
     expect(await dialog.findByRole('checkbox', { name: receipts })).toBeChecked();
     await user.click(dialog.getByRole('checkbox', { name: moves }));
     await user.click(dialog.getByRole('checkbox', { name: mn.hr.positions.grantsAdmin }));
-    await user.clear(dialog.getByLabelText(mn.hr.positions.nextSalary));
-    await user.type(dialog.getByLabelText(mn.hr.positions.nextSalary), '1300000');
     await user.click(dialog.getByRole('button', { name: mn.common.save }));
     await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/hr/positions/1')).toHaveLength(1));
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/hr/positions/1')[0])).toEqual({
       name: POSITION.name,
-      baseSalary: '1300000',
       permissions: ['inventory.receipts.manage', 'inventory.moves.manage'],
       grantsAdmin: true,
     });
@@ -234,56 +232,7 @@ describe('position salary and access catalog', () => {
     );
     expect(dialog.queryByRole('option', { name: 'Admin only' })).toBeNull();
     await user.selectOptions(dialog.getByLabelText(mn.hr.staff.dialog.position), '1');
-    expect(
-      dialog.getByText(mn.hr.positions.currentAmount.replace('{{amount}}', '1,000,000')),
-    ).toBeInTheDocument();
-  });
-
-  it('prefills the next position salary without freezing it when only insurance changes', async () => {
-    const terms: Schemas['PayrollTerms'] = {
-      userId: 7,
-      fullName: 'Assigned employee',
-      positionId: 1,
-      positionSalaryEffectiveMonth: '2026-11',
-      position: POSITION.name,
-      divisionId: null,
-      divisionName: null,
-      left: false,
-      hasTerms: true,
-      baseSalary: '1000000.00',
-      nextBaseSalary: '1200000.00',
-      nextEffectiveMonth: '2026-12',
-      salarySource: 'POSITION',
-      nextSalarySource: 'POSITION',
-      positionBaseSalary: '1000000.00',
-      positionNextBaseSalary: '1200000.00',
-      positionNextEffectiveMonth: '2026-12',
-      paysSocialInsurance: true,
-      templateId: null,
-      templateName: null,
-      items: [],
-      kpiTotal: '0.00',
-      active: true,
-      updatedAt: null,
-    };
-    const fetchMock = signedIn(ADMIN_ME, {
-      'GET /api/v1/payroll/terms': () => json([terms]),
-      'GET /api/v1/hr/divisions': () => json([]),
-      'GET /api/v1/payroll/templates': () => json([]),
-      'PUT /api/v1/payroll/terms/7': () => json(terms),
-    });
-    renderApp('/hr/payroll/terms?user=7', fetchMock);
-    const user = userEvent.setup();
-    const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toBeEnabled();
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toHaveValue(
-      '1,200,000',
-    );
-    await user.click(dialog.getByRole('switch', { name: mn.payroll.web.terms.insured }));
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/7')).toHaveLength(1));
-    const body = await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/7')[0]);
-    expect(body).toMatchObject({ paysSocialInsurance: false, active: true, items: [] });
-    expect(body).not.toHaveProperty('baseSalary');
+    // The position's preview shows its rights only: salaries are set in Payroll (ADR-0359).
+    expect(dialog.queryByText(/1,000,000/)).toBeNull();
   });
 });
