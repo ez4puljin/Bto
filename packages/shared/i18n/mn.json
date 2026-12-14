@@ -3382,7 +3382,9 @@
       "product": "Бараагаар шүүх",
       "pickProduct": "Шүүх",
       "payment": "Төлбөр",
-      "amount": "Дүн"
+      "amount": "Дүн",
+      "weightKg": "Нийт жин (кг)",
+      "unweighted": "{{count}} жингүй"
     },
     "costingStatus": {
       "PENDING": "Үнэ шалгаж байна",
@@ -16513,6 +16515,12 @@
       "suppliers": "Нийлүүлэгчид",
       "supplierCount": "Нийлүүлэгч",
       "note": "Тэмдэглэл",
+      "lineCount": "Мөрийн тоо",
+      "boxes": "Нийт хайрцаг",
+      "weightKg": "Нийт жин (кг)",
+      "unweighted": "{{count}} жингүй",
+      "trucks": "Машин",
+      "createdBy": "Үүсгэсэн",
       "empty": "Захиалга алга",
       "emptyFiltered": "Шүүлтүүрт таарах захиалга алга"
     },

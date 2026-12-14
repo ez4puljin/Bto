@@ -296,6 +296,9 @@ export class ReceiptSummaryDto {
   @ApiProperty({ enum: RECEIPT_ORIGINS }) origin: ReceiptOrigin;
   @ApiProperty({ type: String, nullable: true }) originRef: string | null;
   @ApiProperty() lineCount: number;
+  @ApiProperty({ description: 'Σ base quantity × product weight, kg (lines with a weight)' })
+  weightKg: string;
+  @ApiProperty({ description: 'Lines whose product has no weight' }) weightMissing: number;
   @ApiPropertyOptional({
     type: String,
     nullable: true,

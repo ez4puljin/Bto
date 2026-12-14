@@ -19845,6 +19845,10 @@ export interface components {
             origin: "MANUAL" | "IMPORT" | "ORDER" | "STORE";
             originRef: string | null;
             lineCount: number;
+            /** @description Σ base quantity × product weight, kg (lines with a weight) */
+            weightKg: string;
+            /** @description Lines whose product has no weight */
+            weightMissing: number;
             /** @description The payable (cost holders only) */
             netAmount?: string | null;
             /** Format: date */
@@ -34026,6 +34030,17 @@ export interface components {
             nextDeliveryAt: string | null;
             /** @description Suppliers late («Хоцорсон») */
             lateCount: number;
+            /** @description Ordered lines */
+            lineCount: number;
+            /** @description Σ ordered quantity in the lines' own unit (boxes) */
+            boxes: string;
+            /** @description Σ base quantity × product weight, kg (lines with a weight) */
+            weightKg: string;
+            /** @description Lines whose product has no weight */
+            weightMissing: number;
+            /** @description Trucks with a load on the order */
+            truckNames: string[];
+            createdBy: string | null;
             /** Format: date-time */
             archivedAt: string | null;
             /** Format: date-time */

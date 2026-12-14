@@ -348,6 +348,10 @@ export interface ReceiptSummary {
   origin: ReceiptOrigin;
   originRef: string | null;
   lineCount: number;
+  /** Σ base quantity × the product's weight, kg, over the lines whose product has a weight. */
+  weightKg: Decimal;
+  /** Lines whose product has no weight (left out of `weightKg`). */
+  weightMissing: number;
   /** The payable: the latest costing's, else the typed prices less the discount. Cost data. */
   netAmount: Decimal | null;
   effectiveDate: string | null;
@@ -2570,10 +2574,13 @@ export class ReceiptsService implements OnModuleInit {
     const drafts = await this.typedPayables(
       page.data.filter((row) => row.costingVersion === 0).map((row) => row.id),
     );
+    const weights = await this.receiptWeights(page.data.map((row) => row.id));
     return {
       data: page.data.map(({ costingVersion, typedTotal, ...row }) => ({
         ...row,
         lineCount: Number.parseInt(row.lineCount, 10),
+        weightKg: weights.get(row.id)?.kg ?? new Decimal(0),
+        weightMissing: weights.get(row.id)?.missing ?? 0,
         supplierName: suppliers.get(row.supplierId)?.name ?? '',
         netAmount:
           costingVersion > 0
@@ -2861,6 +2868,43 @@ export class ReceiptsService implements OnModuleInit {
           .values(lineIds.map((lineId) => ({ discountId: row.id, lineId })));
       }
     }
+  }
+
+  /**
+   * Each receipt's total weight, as its print sums it: Σ base quantity × the product's weight (kg),
+   * and how many lines have a product without a weight.
+   */
+  private async receiptWeights(
+    receiptIds: readonly number[],
+  ): Promise<Map<number, { kg: Decimal; missing: number }>> {
+    const weights = new Map<number, { kg: Decimal; missing: number }>();
+    if (receiptIds.length === 0) return weights;
+    const rows = await this.db
+      .select({
+        receiptId: goodsReceiptLines.receiptId,
+        productId: goodsReceiptLines.productId,
+        qtyBase: goodsReceiptLines.qtyBase,
+      })
+      .from(goodsReceiptLines)
+      .where(
+        and(
+          inArray(goodsReceiptLines.receiptId, [...receiptIds]),
+          isNull(goodsReceiptLines.supersededAt),
+        ),
+      );
+    const products = new Map(
+      (await this.catalog.getMany([...new Set(rows.map((row) => row.productId))])).map(
+        (product) => [product.id, product.weightKg],
+      ),
+    );
+    for (const row of rows) {
+      const entry = weights.get(row.receiptId) ?? { kg: new Decimal(0), missing: 0 };
+      const weight = products.get(row.productId) ?? null;
+      if (weight === null) entry.missing += 1;
+      else entry.kg = entry.kg.plus(weight.times(row.qtyBase));
+      weights.set(row.receiptId, entry);
+    }
+    return weights;
   }
 
   /** The payable of drafts and pending receipts: the typed amounts less their discounts. */

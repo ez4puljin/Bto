@@ -288,6 +288,8 @@ const summary = (id: number, fields: Partial<Schemas['ReceiptSummary']> = {}) =>
     origin: 'MANUAL',
     originRef: null,
     lineCount: 1,
+    weightKg: '2359.60',
+    weightMissing: 1,
     effectiveDate: '2026-10-11',
     createdAt: STAMP,
     ...fields,

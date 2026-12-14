@@ -76170,6 +76170,14 @@
           "lineCount": {
             "type": "number"
           },
+          "weightKg": {
+            "type": "string",
+            "description": "Σ base quantity × product weight, kg (lines with a weight)"
+          },
+          "weightMissing": {
+            "type": "number",
+            "description": "Lines whose product has no weight"
+          },
           "netAmount": {
             "type": "string",
             "nullable": true,
@@ -76198,6 +76206,8 @@
           "origin",
           "originRef",
           "lineCount",
+          "weightKg",
+          "weightMissing",
           "effectiveDate",
           "createdAt"
         ]
@@ -125584,6 +125594,33 @@
             "type": "number",
             "description": "Suppliers late («Хоцорсон»)"
           },
+          "lineCount": {
+            "type": "number",
+            "description": "Ordered lines"
+          },
+          "boxes": {
+            "type": "string",
+            "description": "Σ ordered quantity in the lines' own unit (boxes)"
+          },
+          "weightKg": {
+            "type": "string",
+            "description": "Σ base quantity × product weight, kg (lines with a weight)"
+          },
+          "weightMissing": {
+            "type": "number",
+            "description": "Lines whose product has no weight"
+          },
+          "truckNames": {
+            "description": "Trucks with a load on the order",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
           "archivedAt": {
             "type": "string",
             "nullable": true,
@@ -125605,6 +125642,12 @@
           "statusCounts",
           "nextDeliveryAt",
           "lateCount",
+          "lineCount",
+          "boxes",
+          "weightKg",
+          "weightMissing",
+          "truckNames",
+          "createdBy",
           "archivedAt",
           "createdAt"
         ]

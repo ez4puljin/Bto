@@ -32,6 +32,12 @@ const SUMMARY: Schemas['PurchaseOrderSummary'] = {
   statusCounts: [{ status: 'PREPARING', count: 2 }],
   nextDeliveryAt: null,
   lateCount: 0,
+  lineCount: 13,
+  boxes: '596',
+  weightKg: '953.78',
+  weightMissing: 2,
+  truckNames: ['Портер'],
+  createdBy: 'Админ Бат',
   archivedAt: null,
   createdAt: STAMP,
 };
@@ -247,6 +253,12 @@ describe('purchase orders', () => {
     const row = link.closest('tr');
     expect(within(row as HTMLElement).getByText('МСМ ХХК, Сүү ХК')).toBeInTheDocument();
     expect(within(row as HTMLElement).getByText(mn.procurement.status.PREPARING)).toBeVisible();
+    // The old system's columns (owner 2026-12-14): lines, boxes, weight, trucks, the maker.
+    expect(within(row as HTMLElement).getByText('953.78')).toBeVisible();
+    expect(within(row as HTMLElement).getByText('2 жингүй')).toBeVisible();
+    expect(within(row as HTMLElement).getByText('596')).toBeVisible();
+    expect(within(row as HTMLElement).getByText('Портер')).toBeVisible();
+    expect(within(row as HTMLElement).getByText('Админ Бат')).toBeVisible();
     expect(screen.getByRole('button', { name: mn.procurement.orders.create })).toBeInTheDocument();
 
     const user = userEvent.setup();

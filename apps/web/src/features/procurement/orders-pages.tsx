@@ -20,6 +20,7 @@ import {
   TruncateCell,
 } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
+import { WeightCell } from '@/components/weight-cell';
 import { PageHeader } from '@/components/page-header';
 import { PrintFrame } from '@/components/print-frame';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -66,20 +67,24 @@ const idOf = (value: string | null | undefined) => {
  * filtered by number, status and «Миний нийлүүлэгч»; managers start a new one from a dialog.
  */
 /**
- * The columns of the order list (ADR-0119): number, date, suppliers, their count, note, status,
- * chevron. The count and the status are as wide as their heads («Нийлүүлэгч», «Нийлүүлэгчдийн
- * төлөв»). A narrow table lets the count and the note go, which the order's own page shows
- * (ADR-0201). In rem: all of it 10 + 7.25 + 10 + 6 + 6 + 10.5 + 2.25 = 52 (a till PC leaves 56,
- * most of the rest to the names); without the two 40 (a tablet upright leaves 41).
+ * The columns of the order list (ADR-0119), in the order of the old system's list the owner showed
+ * (2026-12-14): number, date, status, lines, boxes, weight (bold), trucks, suppliers, note, who
+ * made it, chevron. A narrow table lets the note and the maker go first, then the lines, boxes,
+ * trucks and suppliers, which the order's own page shows (ADR-0201); a tablet upright keeps the
+ * number, date, status and weight: 10 + 7.25 + 10.5 + 8 + 2.25 = 38 (it leaves 41).
  */
 const ORDER_LIST_COLUMNS: readonly ColumnSpec[] = [
   // «PO-2026-000005» with the cell's padding is 9.75rem.
   { key: 'number', kind: 'number', width: 10 },
   { key: 'date', kind: 'date' },
-  { key: 'suppliers', kind: 'text', weight: 4, min: 10 },
-  { key: 'supplierCount', kind: 'count', width: 6, drop: 1 },
-  { key: 'note', kind: 'text', weight: 1, min: 6, drop: 1 },
   { key: 'status', kind: 'status', width: 10.5 },
+  { key: 'lineCount', kind: 'count', width: 6.5, drop: 2 },
+  { key: 'boxes', kind: 'qty', width: 7, drop: 2 },
+  { key: 'weightKg', kind: 'qty', width: 8 },
+  { key: 'trucks', kind: 'text', weight: 1, min: 6, drop: 2 },
+  { key: 'suppliers', kind: 'text', weight: 3, min: 9, drop: 3 },
+  { key: 'note', kind: 'text', weight: 2, min: 6, drop: 1 },
+  { key: 'createdBy', kind: 'text', weight: 1, min: 6, drop: 1 },
   { key: 'chevron', kind: 'chevron' },
 ];
 
@@ -158,15 +163,19 @@ export function PurchaseOrdersPage() {
             <TableRow>
               <TableHead>{t('procurement.orders.number')}</TableHead>
               <TableHead>{t('procurement.orders.date')}</TableHead>
-              <TableHead>{t('procurement.orders.suppliers')}</TableHead>
-              <TableHead className="text-right">{t('procurement.orders.supplierCount')}</TableHead>
-              <TableHead>{t('procurement.orders.note')}</TableHead>
               <TableHead>{t('procurement.orders.status')}</TableHead>
+              <TableHead className="text-right">{t('procurement.orders.lineCount')}</TableHead>
+              <TableHead className="text-right">{t('procurement.orders.boxes')}</TableHead>
+              <TableHead className="text-right">{t('procurement.orders.weightKg')}</TableHead>
+              <TableHead>{t('procurement.orders.trucks')}</TableHead>
+              <TableHead>{t('procurement.orders.suppliers')}</TableHead>
+              <TableHead>{t('procurement.orders.note')}</TableHead>
+              <TableHead>{t('procurement.orders.createdBy')}</TableHead>
               <ChevronHead />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {orders.isPending ? <SkeletonRows columns={7} /> : null}
+            {orders.isPending ? <SkeletonRows columns={11} /> : null}
             {rows.map((order) => (
               <LinkRow key={order.id} to={`/procurement/orders/${order.id}`}>
                 <TableCell className="font-mono">
@@ -178,12 +187,6 @@ export function PurchaseOrdersPage() {
                   </Link>
                 </TableCell>
                 <TableCell className="font-mono">{order.orderDate}</TableCell>
-                <TruncateCell text={order.supplierNames.join(', ')} />
-                <TableCell className="text-right font-mono">{order.supplierCount}</TableCell>
-                <TruncateCell
-                  className="text-muted-foreground"
-                  text={order.note ?? t('common.none')}
-                />
                 <TableCell>
                   <span className="flex flex-wrap items-center gap-1.5">
                     {order.statusCounts.map((entry) => (
@@ -212,6 +215,27 @@ export function PurchaseOrdersPage() {
                     ) : null}
                   </span>
                 </TableCell>
+                <TableCell className="text-right font-mono">
+                  {formatCount(order.lineCount)}
+                </TableCell>
+                <TableCell className="text-right font-mono">{formatQty(order.boxes)}</TableCell>
+                <WeightCell
+                  kg={order.weightKg}
+                  missing={order.weightMissing}
+                  unweighted={t('procurement.orders.unweighted', { count: order.weightMissing })}
+                />
+                <TruncateCell
+                  className={order.truckNames.length === 0 ? 'text-muted-foreground' : undefined}
+                  text={
+                    order.truckNames.length === 0 ? t('common.none') : order.truckNames.join(', ')
+                  }
+                />
+                <TruncateCell text={order.supplierNames.join(', ')} />
+                <TruncateCell
+                  className="text-muted-foreground"
+                  text={order.note ?? t('common.none')}
+                />
+                <TruncateCell text={order.createdBy ?? t('common.none')} />
               </LinkRow>
             ))}
           </TableBody>

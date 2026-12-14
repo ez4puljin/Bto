@@ -19,6 +19,7 @@ import {
   TruncateCell,
 } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
+import { WeightCell } from '@/components/weight-cell';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
@@ -59,6 +60,8 @@ const COLUMNS: readonly ColumnSpec[] = [
   { key: 'payment', kind: 'text', weight: 1 },
   { key: 'amount', kind: 'money' },
   { key: 'lines', kind: 'count' },
+  // «Нийт жин (кг)» (owner 2026-12-14): «2,359.6» and the «N жингүй» under it.
+  { key: 'weight', kind: 'qty', width: 8 },
   // Two pills: the document's status and, for a cost holder, the costing's.
   { key: 'status', kind: 'status', width: 13 },
   { key: 'chevron', kind: 'chevron' },
@@ -235,12 +238,13 @@ export function ReceiptsPage() {
                 <TableHead className="text-right">{t('inventory.receipts.amount')}</TableHead>
               ) : null}
               <TableHead className="text-right">{t('inventory.lines')}</TableHead>
+              <TableHead className="text-right">{t('inventory.receipts.weightKg')}</TableHead>
               <TableHead>{t('inventory.status')}</TableHead>
               <ChevronHead />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {receipts.isPending ? <SkeletonRows columns={canCost ? 9 : 8} /> : null}
+            {receipts.isPending ? <SkeletonRows columns={canCost ? 10 : 9} /> : null}
             {rows.map((receipt) => (
               <LinkRow key={receipt.id} to={`/inventory/receipts/${receipt.id}`}>
                 <TableCell className="font-mono">
@@ -267,6 +271,11 @@ export function ReceiptsPage() {
                   </TableCell>
                 ) : null}
                 <TableCell className="text-right font-mono">{receipt.lineCount}</TableCell>
+                <WeightCell
+                  kg={receipt.weightKg}
+                  missing={receipt.weightMissing}
+                  unweighted={t('inventory.receipts.unweighted', { count: receipt.weightMissing })}
+                />
                 <TableCell>
                   <div className="flex gap-1">
                     <DocStatusBadge status={receipt.status} />
