@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0205",
+  "who": "claude-cloud-camera",
+  "slug": "camera-quota-settings",
+  "at": "2026-12-14T04:44:30.382Z"
+}
