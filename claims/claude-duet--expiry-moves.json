@@ -1,0 +1,11 @@
+{
+  "who": "claude-duet",
+  "slug": "expiry-moves",
+  "paths": [
+    "apps/api/src/db/migrations/0208_expiry_item_moves.sql",
+    "apps/api/src/expiry-commerce.module.ts",
+    "apps/api/src/modules/pos/services/pos-hall-orders.service.ts"
+  ],
+  "what": "Expiry ADR-0358 phase 4: warehouse->hall moves (adds a method to pos-hall-orders and sales-orders), branch feat/expiry-markdowns-plan",
+  "since": "2026-12-14T15:44:24.506Z"
+}
