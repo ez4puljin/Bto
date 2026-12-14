@@ -405,7 +405,7 @@ export class PosShiftsService {
       if (!amount.gt(0) || amount.decimalPlaces() > MONEY_SCALE) {
         throw invalid('amount', 'money', 'a positive amount with 2 decimals');
       }
-      // ADR-0310 (owner): «<the shift's day> <the till> - тушаасан бэлэн мөнгө».
+      // Owner 2026-12-14: «<the till's hall> - <the till> бэлэн мөнгө» (was ADR-0310's day and text).
       const voucher = await this.handinVoucherInTx(tx, ctx, {
         tillId: row.tillId,
         moneyAccountId,
@@ -439,8 +439,8 @@ export class PosShiftsService {
   /**
    * A till's handed-in cash received into a cash box (ADR-0064 #3, ADR-0339): an OTHER_IN voucher
    * against the store's hand-in account (`pos_settings.handin_gl_account_id`, else the POS_CASH
-   * role's), on the till party when the store names one (ADR-0300), with the text «<day> <till> -
-   * тушаасан бэлэн мөнгө». The caller has checked the box.
+   * role's), on the till party when the store names one (ADR-0300), with the text «<hall> - <till>
+   * бэлэн мөнгө» (owner 2026-12-14). The caller has checked the box.
    */
   async handinVoucherInTx(
     tx: Tx,
@@ -473,7 +473,7 @@ export class PosShiftsService {
         glAccountId,
         amount: input.amount,
         paidOn: input.paidOn,
-        description: handinText(input.day, till.name),
+        description: handinText(till.warehouseName, till.name),
         reference: input.reference,
         counterpartyName: cashierName ?? null,
         collectedBy: input.cashierUserId,
@@ -801,9 +801,24 @@ export function shiftCloseLines(input: {
     }));
 }
 
-/** ADR-0310: the hand-over voucher's text, «2026-12-08 Касс 1 - тушаасан бэлэн мөнгө». */
-export function handinText(day: string, tillName: string): string {
-  return `${day} ${tillName} - ${mn.pos.handins.cashText}`.slice(0, 300);
+/**
+ * The hand-over voucher's text, «Үндсэн заал - Пос1 бэлэн мөнгө» (owner 2026-12-14: the till's
+ * hall and name, no day; the row shows its date). ADR-0310's «2026-12-08 Пос1 - тушаасан бэлэн
+ * мөнгө» stays on the vouchers posted before and reads the same way through `handinLabel`.
+ */
+export function handinText(hallName: string | null, tillName: string): string {
+  const hall = hallName?.trim();
+  const till = `${tillName} ${mn.pos.handins.cashWord}`;
+  return (hall ? `${hall} - ${till}` : till).slice(0, 300);
+}
+
+const OLD_HANDIN = new RegExp(
+  `^\\d{4}-\\d{2}-\\d{2} (.+) - ${mn.pos.handins.cashText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
+);
+
+/** The till's name in a hand-in text of ADR-0310 («<day> <till> - тушаасан бэлэн мөнгө»), or null. */
+export function oldHandinTill(memo: string): string | null {
+  return OLD_HANDIN.exec(memo.trim())?.[1]?.trim() || null;
 }
 
 function label(number: string, who: string | null | undefined): string {

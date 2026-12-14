@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { inArray } from 'drizzle-orm';
@@ -20,8 +21,9 @@ import {
 import { FinPartiesBridge } from '../../fin-bridge';
 import type { AuthContext } from '../../identity';
 import { CustomersService, SuppliersService } from '../../partners';
+import { VOUCHER_MEMO_LABELS, type VoucherMemoLabels } from '../hooks';
 import { invoices } from '../schema';
-import { FinBooks } from './fin-books';
+import { FinBooks, VOUCHER_MEMO } from './fin-books';
 
 /** The two ledger reports (ADR-0133): receivables and payables by party, and cash and bank. */
 export const LEDGER_REPORT_KINDS = ['PARTY', 'MONEY'] as const;
@@ -83,6 +85,11 @@ export interface LedgerLines extends FinLedgerLines {
    * the attribute was written (2026-12-12, owner).
    */
   orderNumbers: Map<string, string>;
+  /**
+   * A voucher text shown otherwise, by the stored text (`VOUCHER_MEMO_LABELS`): a till's old
+   * hand-in reads «<hall> - <till> бэлэн мөнгө» (owner 2026-12-14).
+   */
+  memoLabels: Map<string, string>;
 }
 
 /**
@@ -92,7 +99,9 @@ export interface LedgerLines extends FinLedgerLines {
  * behind each row. Through the Finance Core's `FinReports`; `finance.read`.
  */
 @Injectable()
-export class LedgerReportsService {
+export class LedgerReportsService implements OnModuleInit {
+  private memoLabeller: VoucherMemoLabels | null = null;
+
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly books: FinBooks,
@@ -100,7 +109,18 @@ export class LedgerReportsService {
     private readonly parties: FinPartiesBridge,
     private readonly customers: CustomersService,
     private readonly suppliers: SuppliersService,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  onModuleInit(): void {
+    try {
+      this.memoLabeller = this.moduleRef.get<VoucherMemoLabels>(VOUCHER_MEMO_LABELS, {
+        strict: false,
+      });
+    } catch {
+      this.memoLabeller = null;
+    }
+  }
 
   async accounts(ctx: AuthContext): Promise<FinLedgerAccountOption[]> {
     return this.reports.ledgerAccounts(this.books.user(ctx), {
@@ -174,6 +194,7 @@ export class LedgerReportsService {
         truncated: false,
         parties: new Map(),
         orderNumbers: new Map(),
+        memoLabels: new Map(),
       };
     // A merged partner row (ADR-0306) opens the lines of both of its cards.
     const pair =
@@ -190,7 +211,20 @@ export class LedgerReportsService {
     const rows = byDocument(found.rows);
     const parties = await this.partiesOf(rows.flatMap((row) => (row.partyId ? [row] : [])));
     const orderNumbers = await this.orderNumbersOf(rows);
-    return { ...found, rows, parties, orderNumbers };
+    const memoLabels = await this.memoLabelsOf(rows);
+    return { ...found, rows, parties, orderNumbers, memoLabels };
+  }
+
+  /** The labels of the vouchers' texts among these lines that another module names otherwise. */
+  private async memoLabelsOf(rows: FinLedgerLines['rows']): Promise<Map<string, string>> {
+    if (this.memoLabeller === null) return new Map();
+    const memos = new Set<string>();
+    for (const row of rows) {
+      const memo = row.documentAttributes[VOUCHER_MEMO]?.trim();
+      if (memo) memos.add(memo);
+    }
+    if (memos.size === 0) return new Map();
+    return this.memoLabeller.labels([...memos]);
   }
 
   /** The order numbers of the sales invoices among these lines, by the line's source document id. */

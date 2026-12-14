@@ -10,7 +10,6 @@ import { useGlAccounts, useMoneyAccounts } from '@/features/finance/api';
 import { accountOption } from '@/features/finance/account-option';
 import type { PickedCustomer } from '@/features/partners/customer-picker';
 import { CustomerSelect } from '@/features/partners/party-select';
-import { ubTodayDate } from '@/lib/dayjs';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { type PosSettings, usePosMutations, useTills } from './api';
@@ -64,7 +63,7 @@ function HandinPostingView({ settings }: { settings: PosSettings }) {
           { label: t('pos.handinPosting.party'), value: settings.tillPartyCustomerName },
           {
             label: t('pos.handinPosting.text'),
-            value: t('pos.handinPosting.textExample', { day: ubTodayDate() }),
+            value: t('pos.handinPosting.textExample'),
           },
         ]}
       />

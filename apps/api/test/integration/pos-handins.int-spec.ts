@@ -195,7 +195,7 @@ describe('pos hand-ins (ADR-0310)', () => {
       description: string;
     };
     expect(voucher).toMatchObject({ kind: 'OTHER_IN', amount: '300.00', paidOn: store.today });
-    expect(voucher.description).toBe(`${store.today} Касс 1 - тушаасан бэлэн мөнгө`);
+    expect(voucher.description).toMatch(/^.+ - Касс 1 бэлэн мөнгө$/);
     await accountant
       .http()
       .post(`/api/v1/pos/handins/shifts/${shift.id}/cash`)
@@ -298,7 +298,7 @@ describe('pos hand-ins (ADR-0310)', () => {
       status: string;
     };
     expect(first).toMatchObject({ kind: 'OTHER_IN', amount: '1200.00', paidOn: store.today });
-    expect(first.description).toBe(`${store.today} Касс 1 - тушаасан бэлэн мөнгө`);
+    expect(first.description).toMatch(/^.+ - Касс 1 бэлэн мөнгө$/);
 
     // The same amount again changes nothing; a new amount cancels the voucher and posts the new.
     await put(accountant, '1200').expect(204);

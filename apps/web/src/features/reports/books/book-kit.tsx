@@ -453,8 +453,8 @@ export function BookActions(props: {
 }
 
 /**
- * A report's column (2026-11-01): the page header and the paper share one width, sized to the
- * paper's table (narrower below 1600px) and centred, so the buttons line up with the paper's right
+ * A report's column (2026-11-01): the page header and the paper share one width, the paper's
+ * table or 100rem, whichever is wider (owner 2026-12-14), centred, so the buttons line up with the paper's right
  * edge; `null` runs the whole width. Paper pages are the exception to "pages sit at the left"
  * (docs/ui.md §4). They also share the window's height: the column is as tall as the shell leaves
  * under its top bar (3.25rem and a hairline, the page's 1.25rem above and 2.5rem below) and the
@@ -481,7 +481,10 @@ export function BookPage({
     <div
       className={cn(
         'mx-auto flex max-h-[calc(100dvh-7rem-1px)] w-full flex-col print:block print:max-h-none print:max-w-none!',
-        columns !== null && 'max-w-(--paper) max-[1600px]:max-w-(--paper-compact)',
+        // Owner 2026-12-14 «илүү өргөн»: on a screen the column runs at least 100rem (the whole
+        // width below 1600px), its text columns taking the room; the paper prints at A4 as before.
+        columns !== null &&
+          'max-w-[max(var(--paper),100rem)] max-[1600px]:max-w-[max(var(--paper-compact),100rem)]',
       )}
       style={style}
     >

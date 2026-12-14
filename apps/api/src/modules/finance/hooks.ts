@@ -26,3 +26,17 @@ export interface PaymentListener {
 }
 
 export const PAYMENT_LISTENER = Symbol('PAYMENT_LISTENER');
+
+/**
+ * A voucher's text as the reports show it, by another module that wrote it (owner 2026-12-14):
+ * pos binds it so a till's hand-in written before then, «<day> <till> - тушаасан бэлэн мөнгө»,
+ * reads «<hall> - <till> бэлэн мөнгө» like the new ones. The posted text stays as it is; the
+ * ledger reports resolve the token through ModuleRef (`strict: false`) and show the stored text
+ * when nothing is bound.
+ */
+export interface VoucherMemoLabels {
+  /** The labels of the memos it knows, by the memo; the rest are left out. */
+  labels(memos: readonly string[]): Promise<Map<string, string>>;
+}
+
+export const VOUCHER_MEMO_LABELS = Symbol('VOUCHER_MEMO_LABELS');

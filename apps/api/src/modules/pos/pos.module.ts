@@ -3,7 +3,7 @@ import { JobWorkerService } from '../../common/jobs/worker/job-worker.service';
 import { JobsWorkerModule } from '../../common/jobs/worker/jobs-worker.module';
 import { CatalogModule } from '../catalog';
 import { EbarimtModule } from '../ebarimt';
-import { FinanceModule } from '../finance';
+import { FinanceModule, VOUCHER_MEMO_LABELS } from '../finance';
 import { HrModule } from '../hr';
 import { IdentityModule } from '../identity';
 import { InventoryModule } from '../inventory';
@@ -20,6 +20,7 @@ import {
   PosSettingsController,
   PosTillsController,
 } from './controllers/pos-admin.controller';
+import { PosHandinLabelsService } from './services/pos-handin-labels.service';
 import { PosConversionsController } from './controllers/pos-conversions.controller';
 import { PosOfficeReturnsController } from './controllers/pos-office-returns.controller';
 import { PosStockOutsController } from './controllers/pos-stock-outs.controller';
@@ -84,6 +85,7 @@ import { PosVouchersService } from './services/pos-vouchers.service';
 
 const SERVICES = [
   PinHasher,
+  PosHandinLabelsService,
   PosSettingsService,
   PosEdgeNodesService,
   PosTillsService,
@@ -134,8 +136,10 @@ const SERVICES = [
     EdgeTokenGuard,
     // ADR-0314: a posted conversion used its goods; a transfer correction never lowers them.
     { provide: DELIVERED_GOODS_USE, useExisting: PosConversionsService },
+    // Owner 2026-12-14: an old till hand-in reads «<hall> - <till> бэлэн мөнгө» in the reports.
+    { provide: VOUCHER_MEMO_LABELS, useExisting: PosHandinLabelsService },
   ],
-  exports: [...SERVICES, DELIVERED_GOODS_USE],
+  exports: [...SERVICES, DELIVERED_GOODS_USE, VOUCHER_MEMO_LABELS],
 })
 export class PosModule {}
 
