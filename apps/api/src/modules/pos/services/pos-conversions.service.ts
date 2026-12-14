@@ -50,6 +50,10 @@ export interface ConversionLocation {
   customerName: string;
   /** ADR-0330: the hall orders by itself from its products' minimums. */
   autoMin: boolean;
+  /** ADR-0361: the hall orders by itself what its tills sold and ran out of. */
+  autoStockOut: boolean;
+  /** ADR-0361: how far back a till sale makes a product «sold here», in days. */
+  stockOutDays: number;
 }
 
 /** The STORE warehouses and the transfer pipelines that fill each (the settings' choices). */
@@ -69,6 +73,10 @@ export interface ConversionLocationInput {
   customerId: number;
   /** ADR-0330; absent: kept as it is (off for a new hall). */
   autoMin?: boolean;
+  /** ADR-0361; absent: kept as it is (off for a new hall). */
+  autoStockOut?: boolean;
+  /** ADR-0361; absent: kept as it is (30 for a new hall). */
+  stockOutDays?: number;
 }
 
 export interface ConversionCreateInput {
@@ -223,6 +231,8 @@ export class PosConversionsService {
         customerId: row.customerId,
         customerName: customers.get(row.customerId) ?? '',
         autoMin: row.autoMin,
+        autoStockOut: row.autoStockOut,
+        stockOutDays: row.stockOutDays,
       };
     });
   }

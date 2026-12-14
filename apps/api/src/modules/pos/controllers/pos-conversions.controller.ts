@@ -113,7 +113,8 @@ export class PosConversionsController {
 
   /**
    * «Одоо шалгах» (ADR-0330): every hall with «Автомат захиалга» on orders what fell to its
-   * minimum now, as the hourly job does; answers what each hall did.
+   * minimum now, and every hall with «Тасарсан бараа» on what sold and ran out (ADR-0361), as the
+   * hourly job does; answers what each hall did.
    */
   @Post('settings/hall-min/run')
   @RequirePermission(SETTINGS)

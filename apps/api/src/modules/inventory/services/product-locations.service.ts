@@ -167,6 +167,31 @@ export class ProductLocationsService {
     );
   }
 
+  /**
+   * ADR-0361: the minimum and maximum set for these products in this warehouse (null where not
+   * set); products without a row here are left out.
+   */
+  async levelsOf(
+    warehouseId: number,
+    productIds: readonly number[],
+  ): Promise<Map<number, { minQty: Decimal | null; maxQty: Decimal | null }>> {
+    if (productIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        productId: productLocations.productId,
+        minQty: productLocations.minQty,
+        maxQty: productLocations.maxQty,
+      })
+      .from(productLocations)
+      .where(
+        and(
+          eq(productLocations.warehouseId, warehouseId),
+          idIn(productLocations.productId, productIds),
+        ),
+      );
+    return new Map(rows.map((row) => [row.productId, { minQty: row.minQty, maxQty: row.maxQty }]));
+  }
+
   /** productId → home warehouse id, for the products that have one. */
   async homeOf(
     productIds: readonly number[],
