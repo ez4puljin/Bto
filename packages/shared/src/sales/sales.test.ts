@@ -118,6 +118,7 @@ describe('order header', () => {
     expect(cardStockState('PICKING', { reserved: true, picked: true })).toBe('PICKED');
     expect(cardStockState('CONFIRMED', { reserved: true, picked: false })).toBe('RESERVED');
     expect(cardStockState('INVOICED', { reserved: false, picked: true })).toBe('SOLD');
+    expect(cardStockState('DELIVERED', { reserved: false, picked: false })).toBe('EMPTY');
     expect(isCancellable('PACKED')).toBe(true);
     expect(isCancellable('DELIVERED')).toBe(false);
     expect(isCancellable('CANCELLED')).toBe(false);

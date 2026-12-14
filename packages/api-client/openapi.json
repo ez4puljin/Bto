@@ -96089,7 +96089,8 @@
               "NONE",
               "RESERVED",
               "PICKED",
-              "SOLD"
+              "SOLD",
+              "EMPTY"
             ],
             "type": "string",
             "description": "What the order holds of the stock: the card label (owner 2026-12-08)"

@@ -25677,7 +25677,7 @@ export interface components {
              * @description What the order holds of the stock: the card label (owner 2026-12-08)
              * @enum {string}
              */
-            stock: "NONE" | "RESERVED" | "PICKED" | "SOLD";
+            stock: "NONE" | "RESERVED" | "PICKED" | "SOLD" | "EMPTY";
             /** @description The warehouses' parts the caller sees (ADR-0126 #2, #3) */
             picks: components["schemas"]["SalesOrderCardPick"][];
             excluded: components["schemas"]["SalesOrderCardExcluded"];
