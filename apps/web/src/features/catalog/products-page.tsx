@@ -30,6 +30,7 @@ import {
   type ProductQueryFilter,
   useCategories,
   useExportProducts,
+  useFreightClasses,
   useProductIds,
   useProductQuery,
 } from './api';
@@ -131,6 +132,11 @@ export function ProductsPage() {
   const tree = useMemo(() => categoryTree(categories.data ?? []), [categories.data]);
   const paths = useMemo(() => categoryPaths(categories.data ?? []), [categories.data]);
   const warehouseName = useWarehouseName();
+  const freightClasses = useFreightClasses();
+  const freightClassNames = useMemo(
+    () => new Map((freightClasses.data?.data ?? []).map((row) => [row.id, row.name])),
+    [freightClasses.data],
+  );
   const columnState = useHiddenColumns(
     COLUMNS_LIST,
     PRODUCT_LIST_COLUMNS,
@@ -164,8 +170,9 @@ export function ProductsPage() {
       t,
       categoryPath: (id) => paths.get(id),
       warehouseName,
+      freightClassName: (id) => freightClassNames.get(id),
     }),
-    [t, paths, warehouseName],
+    [t, paths, warehouseName, freightClassNames],
   );
   const pages = products.data?.pages ?? NO_PAGES;
   const loaded = pages.flatMap((page) => page.data);

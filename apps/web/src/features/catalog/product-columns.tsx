@@ -35,6 +35,7 @@ export const DEFAULT_HIDDEN_PRODUCT_COLUMNS: readonly ProductColumnKey[] = [
   'baseBarcodes',
   'unitBarcodes',
   'weight',
+  'freightClass',
   'homeWarehouse',
   'fixedBins',
 ];
@@ -61,6 +62,7 @@ export const WIDE_DEFAULT_HIDDEN_PRODUCT_COLUMNS: readonly ProductColumnKey[] = 
  * first.
  */
 export const PRODUCT_COLUMNS_LEAVING: readonly ProductColumnKey[] = [
+  'freightClass',
   'homeWarehouse',
   'weight',
   'baseUnit',
@@ -74,6 +76,8 @@ export interface ProductCellContext {
   t: TFunction;
   categoryPath: (id: number) => string | undefined;
   warehouseName: (id: number) => string;
+  /** A freight class's name (ADR-0355); undefined until the classes load. */
+  freightClassName: (id: number) => string | undefined;
   suppliers: ReadonlyMap<number, readonly ProductSupplierLink[]> | undefined;
   locations: ReadonlyMap<number, readonly ProductLocation[]> | undefined;
   prices: ReadonlyMap<number, readonly CurrentTerms[]> | undefined;
@@ -239,6 +243,13 @@ export const PRODUCT_COLUMNS: readonly ProductColumn[] = [
       ),
   },
   { key: 'weight', kind: 'qty', numeric: true, cell: (row, ctx) => text(row.weightKg, ctx) },
+  {
+    key: 'freightClass',
+    kind: 'text',
+    min: 7,
+    cell: (row, ctx) =>
+      row.freightClassId === null ? none(ctx) : (ctx.freightClassName(row.freightClassId) ?? null),
+  },
   {
     key: 'homeWarehouse',
     kind: 'text',

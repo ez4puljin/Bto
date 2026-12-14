@@ -17,15 +17,20 @@ import {
   CategoryImageDto,
   CategoryListDto,
   CreateCategoryDto,
+  CreateFreightClassDto,
   CreateUomDto,
+  FreightClassDto,
+  FreightClassListDto,
   UomDto,
   UomListDto,
   UpdateCategoryDto,
+  UpdateFreightClassDto,
   UpdateUomDto,
 } from '../dto/masters.dto';
 import { CategoriesService } from '../services/categories.service';
+import { FreightClassesService } from '../services/freight-classes.service';
 import { UomsService } from '../services/uoms.service';
-import { toCategoryDto, toUomDto } from './mappers';
+import { toCategoryDto, toFreightClassDto, toUomDto } from './mappers';
 
 const MANAGE = 'catalog.products.manage';
 /** The customer app's home (ADR-0092 #9): banners, shown segments and category pictures. */
@@ -147,5 +152,58 @@ export class CategoriesController {
     const view = (await this.categories.list()).find((row) => row.id === id);
     if (!view) throw new Error(`category ${id} vanished`);
     return toCategoryDto(view);
+  }
+}
+
+/** Freight classes of products and their cost per tonne (ADR-0355). */
+@ApiTags('catalog')
+@Controller('freight-classes')
+export class FreightClassesController {
+  constructor(private readonly classes: FreightClassesService) {}
+
+  @Get()
+  @Authenticated()
+  @ApiOkResponse({ type: FreightClassListDto })
+  async list(): Promise<FreightClassListDto> {
+    const [rows, withoutClass] = await Promise.all([
+      this.classes.list(),
+      this.classes.countWithout(),
+    ]);
+    return { data: rows.map(toFreightClassDto), nextCursor: null, withoutClass };
+  }
+
+  @Post()
+  @RequirePermission(MANAGE)
+  @ApiCreatedResponse({ type: FreightClassDto })
+  async create(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: CreateFreightClassDto,
+  ): Promise<FreightClassDto> {
+    return toFreightClassDto({ ...(await this.classes.create(ctx, body)), productCount: 0 });
+  }
+
+  @Patch(':id')
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: FreightClassDto })
+  async update(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: UpdateFreightClassDto,
+  ): Promise<FreightClassDto> {
+    await this.classes.update(ctx, id, body);
+    const view = (await this.classes.list()).find((row) => row.id === id);
+    if (!view) throw new Error(`freight class ${id} vanished`);
+    return toFreightClassDto(view);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @RequirePermission(MANAGE)
+  @ApiNoContentResponse()
+  async remove(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<void> {
+    await this.classes.remove(ctx, id);
   }
 }

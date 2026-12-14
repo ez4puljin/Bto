@@ -27,7 +27,7 @@ export function valueLabel(t: TFunction, field: string, value: string): string {
       return t(`catalog.products.status.${value as 'ACTIVE' | 'PENDING' | 'INACTIVE'}`);
     case 'missing':
       return t(
-        `segments.missing.${value as 'BASE_BARCODE' | 'ANY_BARCODE' | 'PHOTO' | 'WEIGHT' | 'EBARIMT'}`,
+        `segments.missing.${value as 'BASE_BARCODE' | 'ANY_BARCODE' | 'PHOTO' | 'WEIGHT' | 'FREIGHT_CLASS' | 'EBARIMT'}`,
       );
     case 'kind':
       return t(`partners.kinds.${value as 'COMPANY' | 'INDIVIDUAL'}`);

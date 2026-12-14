@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { problemFromError } from '@/lib/problem';
-import type { Category } from './api';
+import { type Category, useFreightClasses } from './api';
 import { categoryTree } from './category-tree';
 import { type ProductFormValues, productSchema } from './product-schema';
 
@@ -20,7 +20,7 @@ function isSkuTaken(problem: ProblemDetails): boolean {
 }
 
 /**
- * The product card's form: code, name, category, weight and status. Units, barcodes, photos and
+ * The product card's form: code, name, category, weight, freight class and status. Units, barcodes, photos and
  * the e-Barimt data have their own cards; a new product is registered on its own page (ADR-0044).
  */
 export function ProductForm(props: {
@@ -45,6 +45,7 @@ export function ProductForm(props: {
   });
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const tree = useMemo(() => categoryTree(props.categories), [props.categories]);
+  const freightClasses = useFreightClasses();
   const { errors, isSubmitting } = form.formState;
   const [skuFilled, setSkuFilled] = useState(false);
   const categoryField = form.register('categoryId');
@@ -150,6 +151,19 @@ export function ProductForm(props: {
                 className="font-mono"
                 {...form.register('weightKg')}
               />
+            </FormField>
+            <FormField
+              label={t('catalog.product.key.freightClass')}
+              htmlFor="product-freight-class"
+            >
+              <NativeSelect id="product-freight-class" {...form.register('freightClassId')}>
+                <option value="">{t('catalog.products.bulk.chooseFreightClass')}</option>
+                {(freightClasses.data?.data ?? []).map((row) => (
+                  <option key={row.id} value={String(row.id)}>
+                    {row.name}
+                  </option>
+                ))}
+              </NativeSelect>
             </FormField>
             <FormField label={t('catalog.product.status')} htmlFor="product-status">
               <Controller

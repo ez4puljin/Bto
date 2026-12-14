@@ -15,6 +15,7 @@ import { unwrap } from '@/lib/problem';
 type Schemas = components['schemas'];
 export type Uom = Schemas['Uom'];
 export type Category = Schemas['Category'];
+export type FreightClass = Schemas['FreightClass'];
 export type ProductSummary = Schemas['ProductSummary'];
 export type ProductListItem = Schemas['ProductListItem'];
 export type ProductDetail = Schemas['ProductDetail'];
@@ -39,6 +40,7 @@ export type ProductExportRequest = Schemas['ProductExportRequest'];
 export const KEYS = {
   uoms: ['catalog', 'uoms'] as const,
   categories: ['catalog', 'categories'] as const,
+  freightClasses: ['catalog', 'freight-classes'] as const,
   products: ['catalog', 'products'] as const,
   readiness: ['catalog', 'readiness'] as const,
 };
@@ -62,6 +64,15 @@ export function useCategories() {
   return useQuery({
     queryKey: KEYS.categories,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/categories', { signal })).data,
+  });
+}
+
+/** Freight classes with their cost per tonne, in the owner's order (ADR-0355). */
+export function useFreightClasses() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.freightClasses,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/freight-classes', { signal })),
   });
 }
 
@@ -332,6 +343,27 @@ export function useCatalogMutations() {
         unwrap(await api.DELETE('/api/v1/uoms/{id}', { params: { path: { id } } })),
       onSuccess: () => invalidate(KEYS.uoms),
     }),
+    createFreightClass: useMutation({
+      mutationFn: async (body: Schemas['FreightClassCreateRequest']) =>
+        unwrap(await api.POST('/api/v1/freight-classes', { body })),
+      onSuccess: () => invalidate(KEYS.freightClasses),
+    }),
+    updateFreightClass: useMutation({
+      mutationFn: async ({
+        id,
+        body,
+      }: {
+        id: number;
+        body: Schemas['FreightClassUpdateRequest'];
+      }) =>
+        unwrap(await api.PATCH('/api/v1/freight-classes/{id}', { params: { path: { id } }, body })),
+      onSuccess: () => invalidate(KEYS.freightClasses),
+    }),
+    deleteFreightClass: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(await api.DELETE('/api/v1/freight-classes/{id}', { params: { path: { id } } })),
+      onSuccess: () => invalidate(KEYS.freightClasses),
+    }),
     createCategory: useMutation({
       mutationFn: async (body: Schemas['CategoryCreateRequest']) =>
         unwrap(await api.POST('/api/v1/categories', { body })),
@@ -376,7 +408,8 @@ export function useCatalogMutations() {
     updateProduct: useMutation({
       mutationFn: async ({ id, body }: { id: number; body: ProductUpdate }) =>
         unwrap(await api.PATCH('/api/v1/products/{id}', { params: { path: { id } }, body })),
-      onSuccess: () => invalidate(KEYS.products, KEYS.readiness, KEYS.categories),
+      onSuccess: () =>
+        invalidate(KEYS.products, KEYS.readiness, KEYS.categories, KEYS.freightClasses),
     }),
     updateEbarimt: useMutation({
       mutationFn: async ({ id, body }: { id: number; body: ProductEbarimt }) =>

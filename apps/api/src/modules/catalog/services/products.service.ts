@@ -98,6 +98,8 @@ export interface ProductListUnit {
 /** A row of the product list screen (ADR-0037). */
 export interface ProductListItem extends ProductSummary {
   weightKg: Decimal | null;
+  /** Freight class (ADR-0355); NULL = not chosen yet. */
+  freightClassId: number | null;
   classificationCode: string | null;
   taxProductCode: string | null;
   units: ProductListUnit[];
@@ -142,6 +144,7 @@ export interface ProductPatch {
   classificationCode?: string | null;
   taxProductCode?: string | null;
   weightKg?: Decimal | null;
+  freightClassId?: number | null;
   status?: ProductStatus;
 }
 
@@ -310,6 +313,7 @@ export class ProductsService {
           : { classificationCode: patch.classificationCode }),
         ...(patch.taxProductCode === undefined ? {} : { taxProductCode: patch.taxProductCode }),
         ...(patch.weightKg === undefined ? {} : { weightKg: patch.weightKg }),
+        ...(patch.freightClassId === undefined ? {} : { freightClassId: patch.freightClassId }),
         ...(patch.status === undefined ? {} : { status: patch.status }),
         updatedAt: sql`now()`,
       })
@@ -630,6 +634,7 @@ export class ProductsService {
             {
               ...summary,
               weightKg: row.weightKg,
+              freightClassId: row.freightClassId,
               classificationCode: row.classificationCode,
               taxProductCode: row.taxProductCode,
               units: unitsOf.get(row.id) ?? [],

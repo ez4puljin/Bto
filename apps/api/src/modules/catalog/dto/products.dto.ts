@@ -165,6 +165,16 @@ export class UpdateProductDto {
   @Matches(WEIGHT)
   weightKg?: string | null;
 
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'Freight class (ADR-0355); null clears it',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  freightClassId?: number | null;
+
   @ApiPropertyOptional({ enum: PRODUCT_STATUSES })
   @IsOptional()
   @IsIn(PRODUCT_STATUSES)
@@ -403,6 +413,8 @@ export class ProductListUnitDto {
 export class ProductListItemDto extends ProductSummaryDto {
   @ApiProperty({ type: String, nullable: true, description: 'kg per base unit' })
   weightKg: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Freight class (ADR-0355)' })
+  freightClassId: number | null;
   @ApiProperty({ type: String, nullable: true }) classificationCode: string | null;
   @ApiProperty({ type: String, nullable: true }) taxProductCode: string | null;
   @ApiProperty({
@@ -511,6 +523,8 @@ export class ProductDetailDto {
   @ApiProperty() tracksLots: boolean;
   @ApiProperty({ type: String, nullable: true, description: 'kg per base unit' }) weightKg:
     string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Freight class (ADR-0355)' })
+  freightClassId: number | null;
   @ApiProperty({ format: 'date-time' }) createdAt: string;
   @ApiProperty({ format: 'date-time' }) updatedAt: string;
   @ApiProperty({
@@ -587,4 +601,13 @@ export class BulkCategoryDto extends BulkProductsDto {
   @IsInt()
   @Min(1)
   categoryId: number;
+}
+
+@ApiSchema({ name: 'BulkFreightClassRequest' })
+export class BulkFreightClassDto extends BulkProductsDto {
+  @ApiProperty({ type: Number, nullable: true, description: 'null clears the class (ADR-0355)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  freightClassId: number | null;
 }

@@ -47,6 +47,16 @@ export function useBulkEdits() {
         ),
       onSuccess: () => refresh(),
     }),
+    freightClass: useMutation({
+      mutationFn: async ({ key, ...body }: Keyed<Schemas['BulkFreightClassRequest']>) =>
+        unwrap(
+          await api.POST('/api/v1/products/bulk/freight-class', {
+            params: { header: idempotencyKey(key) },
+            body,
+          }),
+        ),
+      onSuccess: () => refresh(KEYS.freightClasses),
+    }),
     mainSupplier: useMutation({
       mutationFn: async ({ key, ...body }: Keyed<Schemas['BulkMainSupplierRequest']>) =>
         unwrap(

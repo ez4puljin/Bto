@@ -31,12 +31,12 @@ import { formatCount } from '@/lib/money';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
-import { type ProductListItem, useCategories, useProductNames } from './api';
+import { type ProductListItem, useCategories, useFreightClasses, useProductNames } from './api';
 import { useBulkEdits } from './bulk-api';
 import { categoryTree } from './category-tree';
 import { DateInput } from '@/components/date-input';
 
-type EditAction = 'category' | 'mainSupplier' | 'profile' | 'home';
+type EditAction = 'category' | 'freightClass' | 'mainSupplier' | 'profile' | 'home';
 type StatusAction = 'deactivate' | 'activate';
 
 /** How many to name before «+N» in a list of products. */
@@ -83,7 +83,7 @@ export function BulkActions(props: {
   const [open, setOpen] = useState<EditAction | StatusAction | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const edits: EditAction[] = [
-    ...(canProducts ? (['category'] as const) : []),
+    ...(canProducts ? (['category', 'freightClass'] as const) : []),
     ...(canSuppliers ? (['mainSupplier'] as const) : []),
     ...(canPrices ? (['profile'] as const) : []),
     ...(canHomes ? (['home'] as const) : []),
@@ -131,6 +131,9 @@ export function BulkActions(props: {
       ) : null}
       {open === 'category' && !tooMany ? (
         <CategoryDialog ids={ids} onClose={close} onDone={done} />
+      ) : null}
+      {open === 'freightClass' && !tooMany ? (
+        <FreightClassDialog ids={ids} onClose={close} onDone={done} />
       ) : null}
       {open === 'mainSupplier' && !tooMany ? (
         <SupplierDialog ids={ids} onClose={close} onDone={done} />
@@ -278,6 +281,63 @@ function CategoryDialog({ ids, onClose, onDone }: DialogProps) {
               {node.path}
             </option>
           ))}
+        </NativeSelect>
+      </FormField>
+    </BulkDialog>
+  );
+}
+
+/** The cleared choice of the freight class field («Ангилалгүй болгох»). */
+const NO_CLASS = 'none';
+
+/** Gives every ticked product one freight class, or clears it (ADR-0355). */
+function FreightClassDialog({ ids, onClose, onDone }: DialogProps) {
+  const { t } = useTranslation();
+  const edits = useBulkEdits();
+  const action = useAction();
+  const report = useReport();
+  const [key] = useState(randomUuid);
+  const classes = useFreightClasses();
+  const [choice, setChoice] = useState('');
+  const submit = async () => {
+    if (!choice) return;
+    let result: { changed: number[]; unchanged: number[] } | undefined;
+    if (
+      await action.run(async () => {
+        result = await edits.freightClass.mutateAsync({
+          key,
+          productIds: [...ids],
+          freightClassId: choice === NO_CLASS ? null : Number.parseInt(choice, 10),
+        });
+      })
+    ) {
+      if (result) report(result);
+      onDone();
+    }
+  };
+  return (
+    <BulkDialog
+      action="freightClass"
+      count={ids.length}
+      pending={edits.freightClass.isPending}
+      disabled={!choice}
+      problem={action.problem}
+      onSubmit={() => void submit()}
+      onClose={onClose}
+    >
+      <FormField label={t('catalog.products.bulk.freightClass')} htmlFor="bulk-freight-class">
+        <NativeSelect
+          id="bulk-freight-class"
+          value={choice}
+          onChange={(event) => setChoice(event.target.value)}
+        >
+          <option value="">{t('catalog.products.bulk.chooseFreightClass')}</option>
+          {(classes.data?.data ?? []).map((row) => (
+            <option key={row.id} value={String(row.id)}>
+              {row.name}
+            </option>
+          ))}
+          <option value={NO_CLASS}>{t('catalog.products.bulk.clearFreightClass')}</option>
         </NativeSelect>
       </FormField>
     </BulkDialog>

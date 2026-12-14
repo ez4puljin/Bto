@@ -6,7 +6,7 @@ import { idIn } from '../../../common/db/days';
 import { inTransaction } from '../../../common/db/transaction';
 import { notFound } from '../../../common/errors/app-error';
 import { type Actor, AuditService } from '../../identity';
-import { categories, products } from '../schema';
+import { categories, freightClasses, products } from '../schema';
 import type { ProductStatus } from './products.service';
 import { assertHoldsProducts } from './support';
 
@@ -16,7 +16,12 @@ export interface BulkChange {
   unchanged: number[];
 }
 
-type LockedRow = { id: number; status: ProductStatus; categoryId: number };
+type LockedRow = {
+  id: number;
+  status: ProductStatus;
+  categoryId: number;
+  freightClassId: number | null;
+};
 
 /**
  * Bulk changes of ticked products that catalog owns (ADR-0051 #1): the status and the category.
@@ -97,11 +102,42 @@ export class ProductBulkService {
     });
   }
 
+  /** Gives products a freight class, or clears it with null (ADR-0355). */
+  setFreightClass(
+    actor: Actor,
+    productIds: readonly number[],
+    freightClassId: number | null,
+  ): Promise<BulkChange> {
+    return inTransaction(this.db, async (tx) => {
+      if (freightClassId !== null) {
+        const [found] = await tx
+          .select({ id: freightClasses.id })
+          .from(freightClasses)
+          .where(eq(freightClasses.id, freightClassId));
+        if (!found) throw notFound('freight class', freightClassId);
+      }
+      const rows = await this.lockRows(tx, productIds);
+      return this.apply(
+        tx,
+        actor,
+        rows,
+        (row) => row.freightClassId === freightClassId,
+        { freightClassId },
+        (row) => ({ freightClassId: row.freightClassId }),
+      );
+    });
+  }
+
   /** The products under FOR UPDATE in id order; 404 for the first unknown id. */
   private async lockRows(tx: Tx, productIds: readonly number[]): Promise<LockedRow[]> {
     const ids = [...new Set(productIds)].sort((a, b) => a - b);
     const rows = await tx
-      .select({ id: products.id, status: products.status, categoryId: products.categoryId })
+      .select({
+        id: products.id,
+        status: products.status,
+        categoryId: products.categoryId,
+        freightClassId: products.freightClassId,
+      })
       .from(products)
       .where(idIn(products.id, ids))
       .orderBy(asc(products.id))
@@ -117,7 +153,7 @@ export class ProductBulkService {
     actor: Actor,
     rows: readonly LockedRow[],
     already: (row: LockedRow) => boolean,
-    change: { status: ProductStatus } | { categoryId: number },
+    change: { status: ProductStatus } | { categoryId: number } | { freightClassId: number | null },
     before: (row: LockedRow) => Record<string, unknown>,
   ): Promise<BulkChange> {
     const changing = rows.filter((row) => !already(row));

@@ -16,7 +16,7 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { factor, weight } from '../../common/db/types';
+import { factor, money, weight } from '../../common/db/types';
 import { files } from '../identity/schema';
 
 // Tables owned by the catalog module (docs/architecture.md §4, docs/modules/catalog.md; ADR-0008,
@@ -115,6 +115,33 @@ export const categories = pgTable(
   ],
 );
 
+/**
+ * Freight classes of products (ADR-0355, owner 2026-12-14): «Хүнд», «Хөнгөн», «Цул» … each with the
+ * transport cost of one tonne in MNT. A product carries one (`products.freight_class_id`); what the
+ * cost feeds is not decided yet, so nothing reads it but the screens.
+ */
+export const freightClasses = pgTable(
+  'freight_classes',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    nameKey: text('name_key').notNull(),
+    /** Transport cost of one tonne, MNT; 0 = not set yet. */
+    costPerTonne: money('cost_per_tonne')
+      .notNull()
+      .default(sql`0`),
+    /** Order on screens (the owner's numbering). */
+    position: integer('position').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('freight_classes_name_key_key').on(t.nameKey),
+    check('freight_classes_name', sql`length(${t.name}) BETWEEN 1 AND 60`),
+    check('freight_classes_cost', sql`${t.costPerTonne} >= 0`),
+  ],
+);
+
 export const VAT_TYPES = ['VAT_ABLE', 'VAT_FREE', 'VAT_ZERO', 'NO_VAT'] as const;
 export type VatType = (typeof VAT_TYPES)[number];
 export const PRODUCT_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
@@ -149,6 +176,8 @@ export const products = pgTable(
     tracksLots: boolean('tracks_lots').notNull().default(false),
     /** Net weight of one base unit in kilograms (the Excel "хувийн жин"). */
     weightKg: weight('weight_kg'),
+    /** Freight class (ADR-0355); NULL = not chosen yet. */
+    freightClassId: ref('freight_class_id').references(() => freightClasses.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -156,6 +185,7 @@ export const products = pgTable(
     unique('products_sku_key').on(t.sku),
     index('products_name_idx').on(t.name, t.id),
     index('products_category_idx').on(t.categoryId),
+    index('products_freight_class_idx').on(t.freightClassId),
     index('products_search_text_idx').using('gin', t.searchText.op('gin_trgm_ops')),
     index('products_search_phonetic_idx').using('gin', t.searchPhonetic.op('gin_trgm_ops')),
     check('products_sku_format', sql`${t.sku} ~ '^[0-9]{1,20}$'`),

@@ -215,3 +215,72 @@ export class UpdateCategoryDto {
   @IsIn(CATEGORY_ICON_KEYS)
   iconKey?: string | null;
 }
+
+const COST_PER_TONNE = /^\d{1,12}(\.\d{1,2})?$/;
+
+@ApiSchema({ name: 'FreightClass' })
+export class FreightClassDto {
+  @ApiProperty() id: number;
+  @ApiProperty() name: string;
+  @ApiProperty({
+    example: '150000.00',
+    description: 'Transport cost of one tonne, MNT; 0 = not set',
+  })
+  costPerTonne: string;
+  @ApiProperty({ description: 'Order on screens' }) position: number;
+  @ApiProperty({ description: 'Products that carry this class' }) productCount: number;
+}
+
+@ApiSchema({ name: 'FreightClassList' })
+export class FreightClassListDto {
+  @ApiProperty({ type: [FreightClassDto] }) data: FreightClassDto[];
+  @ApiProperty({ type: String, nullable: true, description: 'Always null: the list is short' })
+  nextCursor: null;
+  @ApiProperty({ description: 'Products that carry no freight class yet' })
+  withoutClass: number;
+}
+
+@ApiSchema({ name: 'FreightClassCreateRequest' })
+export class CreateFreightClassDto {
+  @ApiProperty({ maxLength: 60 })
+  @Transform(trimmed)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  name: string;
+
+  @ApiPropertyOptional({ example: '150000', description: 'MNT per tonne; absent = 0' })
+  @IsOptional()
+  @IsString()
+  @Matches(COST_PER_TONNE)
+  costPerTonne?: string;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  position?: number;
+}
+
+@ApiSchema({ name: 'FreightClassUpdateRequest' })
+export class UpdateFreightClassDto {
+  @ApiPropertyOptional({ maxLength: 60 })
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  name?: string;
+
+  @ApiPropertyOptional({ example: '150000', description: 'MNT per tonne' })
+  @IsOptional()
+  @IsString()
+  @Matches(COST_PER_TONNE)
+  costPerTonne?: string;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  position?: number;
+}
