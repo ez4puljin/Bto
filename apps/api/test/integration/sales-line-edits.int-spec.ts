@@ -37,7 +37,7 @@ interface ExcludedJson {
 }
 interface ChangeJson {
   fields?: { field: string; before: string | null; after: string | null }[];
-  lines: { kind: string; productName: string }[];
+  lines: { kind: string; productName: string; warehouseId?: number; fromWarehouseId?: number }[];
 }
 type DetailJson = Omit<OrderJson, 'lines'> & {
   updatedAt: string;
@@ -51,6 +51,7 @@ type DetailJson = Omit<OrderJson, 'lines'> & {
     originalQty: string | null;
     total: string | null;
     qtyPicked: string | null;
+    warehouseId: number;
   }[];
 };
 interface CardJson {
@@ -84,6 +85,7 @@ describe('sales line edits from the board', () => {
   let whA: WarehouseJson;
   let whB: WarehouseJson;
   let shelfA: number;
+  let shelfB: number;
   let cola: ProductJson;
   let juice: ProductJson;
   let beer: ProductJson;
@@ -179,7 +181,7 @@ describe('sales line edits from the board', () => {
     whA = await inventory.warehouse('LEA');
     whB = await inventory.warehouse('LEB');
     shelfA = (await inventory.bin(whA.id, 'A-01-01')).id;
-    const shelfB = (await inventory.bin(whB.id, 'B-01-01')).id;
+    shelfB = (await inventory.bin(whB.id, 'B-01-01')).id;
     keeperA = (
       await login(app, await seedUser(app, { roles: ['WAREHOUSE'], warehouseIds: [whA.id] }))
     ).accessToken;
@@ -606,5 +608,93 @@ describe('sales line edits from the board', () => {
       )
     ).body as ProblemJson;
     expect(late.code).toBe('ORDER_STATE_INVALID');
+  });
+
+  it("moves a line to its product's new home: prices kept, a confirmed part reopened (ADR-0357)", async () => {
+    const rehome = (token: string, order: DetailJson, lineIds: number[] = []) =>
+      http()
+        .post(`/api/v1/sales-orders/${order.id}/rehome`)
+        .set(bearer(token))
+        .send({ expectedUpdatedAt: order.updatedAt, lineIds });
+    const draft = await salesApi(app, admin).draft(
+      orderBody(
+        shop.id,
+        [
+          { productUnitId: pcs(juice), qty: '4' },
+          { productUnitId: pcs(beer), qty: '2' },
+        ],
+        { pipelineId: pipeline.id },
+      ),
+    );
+    await move(admin, draft.id, 'Нөөцлөх').expect(200);
+    await move(admin, draft.id, 'Бэлдэх').expect(200);
+    // Warehouse A's juice is picked and confirmed before anyone sees the home was wrong.
+    await part(keeperA, draft.id, whA.id, 'take').expect(200);
+    const picking = await detail(keeperA, draft.id);
+    await part(keeperA, draft.id, whA.id, 'pick', {
+      lines: [{ lineId: lineOf(picking, juice).id, qty: '4', binId: shelfA }],
+    }).expect(200);
+    let order = await detail(admin, draft.id);
+    const total = order.total;
+    const juiceTotal = lineOf(order, juice).total;
+    expect(order.picks.find((entry) => entry.warehouseId === whA.id)?.status).toBe('DONE');
+    // Nothing waits while the home is unchanged.
+    const nothing = (await rehome(admin, order).expect(422)).body as ProblemJson;
+    expect(nothing.code).toBe('VALIDATION_FAILED');
+
+    await inventoryApi(app, admin).setHome(juice.id, whB.id);
+    try {
+      // A keeper who is not a lead may not move it; a stale read is refused.
+      const forbidden = (await rehome(keeperA, await detail(keeperA, order.id)).expect(403))
+        .body as ProblemJson;
+      expect(forbidden.code).toBe('FORBIDDEN');
+      const moved = (await rehome(lead, await detail(lead, order.id)).expect(200))
+        .body as DetailJson;
+      const stale = (await rehome(lead, order).expect(409)).body as ProblemJson;
+      expect(stale.code).toBe('ORDER_CHANGED');
+      order = moved;
+      const line = lineOf(order, juice);
+      expect(line.warehouseId).toBe(whB.id);
+      expect(line.qty).toBe('4');
+      expect(line.total).toBe(juiceTotal);
+      expect(line.qtyPicked).toBeNull();
+      expect(order.total).toBe(total);
+      // Warehouse A's part had only the juice: its goods went back and the part is gone.
+      expect(order.picks.map((entry) => entry.warehouseId)).toEqual([whB.id]);
+      expect(await reserved(order.id, juice.id)).toBe('4.000');
+      const held = await sql.query<{ warehouse_id: string }>(
+        `SELECT DISTINCT warehouse_id::text FROM stock_reservations
+          WHERE doc_type = 'SO' AND doc_id = $1 AND product_id = $2 AND status = 'ACTIVE'`,
+        [order.id, juice.id],
+      );
+      expect(held.rows.map((row) => Number(row.warehouse_id))).toEqual([whB.id]);
+      const history = order.changes.flatMap((change) => change.lines);
+      expect(history).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'MOVED',
+            productName: juice.name,
+            warehouseId: whB.id,
+            fromWarehouseId: whA.id,
+          }),
+        ]),
+      );
+
+      // Warehouse B picks both lines; the juice's earlier pick in A does not block it.
+      await part(lead, order.id, whB.id, 'take').expect(200);
+      const inB = await detail(lead, order.id);
+      await part(lead, order.id, whB.id, 'pick', {
+        lines: [
+          { lineId: lineOf(inB, juice).id, qty: '4', binId: shelfB },
+          { lineId: lineOf(inB, beer).id, qty: '2', binId: shelfB },
+        ],
+      }).expect(200);
+      const packed = await detail(admin, order.id);
+      expect(packed.status).toBe('PACKED');
+      expect(lineOf(packed, juice).qtyPicked).toBe('4');
+      expect(await reserved(order.id, juice.id)).toBe('0');
+    } finally {
+      await inventoryApi(app, admin).setHome(juice.id, whA.id);
+    }
   });
 });

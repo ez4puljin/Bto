@@ -17,13 +17,16 @@ export interface OrderFieldChange {
 
 /**
  * A line added, removed or changed, kept by product unit and warehouse; or a picked count
- * confirmed (PICKED: ordered → picked) or taken back (UNPICKED: the count before), base units.
+ * confirmed (PICKED: ordered → picked) or taken back (UNPICKED: the count before), base units;
+ * or moved to its product's new home warehouse (MOVED, ADR-0357), as it stood.
  */
 export interface OrderLineChange {
-  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'PICKED' | 'UNPICKED';
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'PICKED' | 'UNPICKED' | 'MOVED';
   productName: string;
   unitName: string;
   warehouseId: number;
+  /** MOVED (ADR-0357): the warehouse the line left for its product's new home, `warehouseId`. */
+  fromWarehouseId?: number;
   qtyBefore: string | null;
   qtyAfter: string | null;
   totalBefore: string | null;

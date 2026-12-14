@@ -15,6 +15,7 @@ export type SalesOrderLine = Schemas['SalesOrderLine'];
 export type SalesOrderSummary = Schemas['SalesOrderSummary'];
 export type SalesOrderRequest = Schemas['SalesOrderRequest'];
 export type SalesOrderLineEditRequest = Schemas['SalesOrderLineEditRequest'];
+export type SalesOrderRehomeRequest = Schemas['SalesOrderRehomeRequest'];
 export type SalesOrderPartyRequest = Schemas['SalesOrderPartyRequest'];
 export type SalesOrderExcludedLine = Schemas['SalesOrderExcludedLine'];
 export type ProductOrderInfo = Schemas['SalesOrderProductInfo'];
@@ -131,6 +132,17 @@ export function useSalesOrderMutations() {
       mutationFn: async ({ id, body }: { id: number; body: SalesOrderLineEditRequest }) =>
         unwrap(
           await api.PATCH('/api/v1/sales-orders/{id}/lines', { params: { path: { id } }, body }),
+        ),
+      onSuccess: () => changed(),
+      onError: (error) => {
+        if (problemFromError(error)?.code === 'ORDER_CHANGED') void changed();
+      },
+    }),
+    /** «Шинэ байршлаас бэлдэх» (ADR-0357): lines to their product's new home; a newer change reads again. */
+    rehome: useMutation({
+      mutationFn: async ({ id, body }: { id: number; body: SalesOrderRehomeRequest }) =>
+        unwrap(
+          await api.POST('/api/v1/sales-orders/{id}/rehome', { params: { path: { id } }, body }),
         ),
       onSuccess: () => changed(),
       onError: (error) => {

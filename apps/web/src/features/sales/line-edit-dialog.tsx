@@ -32,6 +32,7 @@ import {
   useSalesOrder,
   useSalesOrderMutations,
 } from './api';
+import { RehomeNotice } from './rehome-notice';
 import { usePickerSelf } from './use-picker-self';
 
 /**
@@ -488,6 +489,7 @@ function Editor({ order, onClose }: { order: SalesOrder; onClose: () => void }) 
           <span className="text-muted-foreground">{t('sales.lineEdit.noWarehouse')}</span>
         )}
       </div>
+      {changes === 0 ? <RehomeNotice order={order} /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Input
           className="h-8 w-64"
