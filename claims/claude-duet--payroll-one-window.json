@@ -1,0 +1,14 @@
+{
+  "who": "claude-duet",
+  "slug": "payroll-one-window",
+  "paths": [
+    "apps/api/src/modules/payroll",
+    "apps/mobile/app/(staff)/payroll",
+    "apps/web/src/features/payroll",
+    "docs/modules/hr-positions.md",
+    "docs/modules/payroll.md",
+    "packages/shared/src/payroll"
+  ],
+  "what": "Payroll one window (ADR-0359), branch feat/payroll-one-window",
+  "since": "2026-12-14T14:19:14.991Z"
+}
