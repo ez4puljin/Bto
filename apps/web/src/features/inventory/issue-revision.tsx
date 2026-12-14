@@ -297,6 +297,17 @@ function changeTexts(t: TFunction, change: IssueRevision['changes'][number], ind
       {text}
     </li>
   );
+  if (change.kind === 'NOTE') {
+    return [
+      item(
+        'note',
+        t('inventory.revision.changedNote', {
+          before: change.noteBefore ?? t('common.none'),
+          after: change.noteAfter ?? t('common.none'),
+        }),
+      ),
+    ];
+  }
   if (change.kind === 'ADDED') {
     return [
       item(

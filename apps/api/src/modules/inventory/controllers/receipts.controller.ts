@@ -284,6 +284,7 @@ export class ReceiptsController {
           ...(line.freeGoods === undefined ? {} : { freeGoods: line.freeGoods }),
         })),
         reason: body.reason ?? null,
+        ...(body.note === undefined ? {} : { note: body.note }),
       }),
     );
   }

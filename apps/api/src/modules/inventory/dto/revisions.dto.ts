@@ -1,4 +1,4 @@
-import { ApiProperty, ApiSchema } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 
 /**
  * The edit history of a posted goods issue (ADR-0335) or receipt (ADR-0336): «Засварын түүх».
@@ -6,7 +6,8 @@ import { ApiProperty, ApiSchema } from '@nestjs/swagger';
  */
 @ApiSchema({ name: 'IssueRevisionChange' })
 export class IssueRevisionChangeDto {
-  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED'] }) kind: 'ADDED' | 'REMOVED' | 'CHANGED';
+  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED', 'NOTE'] })
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'NOTE';
   @ApiProperty() productSku: string;
   @ApiProperty() productName: string;
   @ApiProperty() unitName: string;
@@ -18,6 +19,14 @@ export class IssueRevisionChangeDto {
   @ApiProperty({ type: String, nullable: true, description: 'A supplier return’s price' })
   priceBefore: string | null;
   @ApiProperty({ type: String, nullable: true }) priceAfter: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'NOTE: the receipt’s «Гүйлгээний утга» before the edit',
+  })
+  noteBefore?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'NOTE: after the edit' })
+  noteAfter?: string | null;
 }
 
 /** One saved edit of a posted issue (ADR-0335). */
