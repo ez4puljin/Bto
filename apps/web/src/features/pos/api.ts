@@ -189,9 +189,14 @@ export interface SaleFilter {
   cashierUserId?: number;
   kind?: SaleKind;
   ebarimtStatus?: EbarimtStatus;
+  /** Owner 2026-12-14: only documents paid (in part) this way. */
+  tender?: SaleTender;
   from?: string;
   to?: string;
 }
+
+export const SALE_TENDERS = ['CASH', 'CARD', 'TRANSFER', 'CREDIT'] as const;
+export type SaleTender = (typeof SALE_TENDERS)[number];
 
 export function useSales(filter: SaleFilter, options: { enabled?: boolean } = {}) {
   const api = useApiClient();

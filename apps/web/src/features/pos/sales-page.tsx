@@ -29,6 +29,7 @@ import { problemFromError } from '@/lib/problem';
 import { hrefWithParam, useSetParam } from '@/lib/search-params';
 import {
   type EbarimtStatus,
+  SALE_TENDERS,
   type SaleKind,
   useCashiers,
   useSales,
@@ -62,6 +63,8 @@ const COLUMNS: readonly ColumnSpec[] = [
   { key: 'total', kind: 'money' },
   { key: 'cash', kind: 'money', width: 7.5, drop: 4 },
   { key: 'card', kind: 'money', width: 7.5, drop: 4 },
+  { key: 'transfer', kind: 'money', width: 7.5, drop: 4 },
+  { key: 'credit', kind: 'money', width: 7.5, drop: 4 },
   { key: 'ebarimt', kind: 'status', width: 9 },
   { key: 'spacer', kind: 'spacer' },
   { key: 'chevron', kind: 'chevron' },
@@ -83,6 +86,8 @@ export function PosSalesPage() {
   const kind = isKind(kindParam) ? kindParam : undefined;
   const ebarimtParam = params.get('ebarimt');
   const ebarimtStatus = isEbarimt(ebarimtParam) ? ebarimtParam : undefined;
+  const tenderParam = params.get('tender');
+  const tender = SALE_TENDERS.find((value) => value === tenderParam);
   const tillId = Number.parseInt(params.get('tillId') ?? '', 10) || undefined;
   const cashierUserId = Number.parseInt(params.get('cashierUserId') ?? '', 10) || undefined;
   const shiftId = Number.parseInt(params.get('shiftId') ?? '', 10) || undefined;
@@ -101,12 +106,12 @@ export function PosSalesPage() {
   const openId = Number.parseInt(params.get('sale') ?? '', 10);
   const tills = useTills();
   const cashiers = useCashiers();
-  const filter = { q, kind, ebarimtStatus, tillId, cashierUserId, shiftId, from, to };
+  const filter = { q, kind, ebarimtStatus, tender, tillId, cashierUserId, shiftId, from, to };
   const sales = useSales(filter);
   const summary = useSalesSummary(filter);
   const rows = sales.data?.pages.flatMap((page) => page.data) ?? [];
   const filtered = Boolean(
-    q || kind || ebarimtStatus || tillId || cashierUserId || shiftId || from || to,
+    q || kind || ebarimtStatus || tender || tillId || cashierUserId || shiftId || from || to,
   );
   const clearFilters = () => {
     setSearch('');
@@ -152,6 +157,19 @@ export function PosSalesPage() {
           {EBARIMT_STATUSES.map((value) => (
             <option key={value} value={value}>
               {t(`pos.ebarimtStatuses.${value}`)}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect
+          variant="filter"
+          aria-label={t('pos.sales.allTenders')}
+          value={tender ?? ''}
+          onChange={(event) => setParam('tender', event.target.value)}
+        >
+          <option value="">{t('pos.sales.allTenders')}</option>
+          {SALE_TENDERS.map((value) => (
+            <option key={value} value={value}>
+              {t(`pos.handins.kinds.${value}`)}
             </option>
           ))}
         </NativeSelect>
@@ -215,13 +233,15 @@ export function PosSalesPage() {
               <TableHead className="text-right">{t('pos.fields.total')}</TableHead>
               <TableHead className="text-right">{t('pos.fields.cash')}</TableHead>
               <TableHead className="text-right">{t('pos.fields.card')}</TableHead>
+              <TableHead className="text-right">{t('pos.fields.transfer')}</TableHead>
+              <TableHead className="text-right">{t('pos.fields.credit')}</TableHead>
               <TableHead>{t('pos.fields.ebarimt')}</TableHead>
               <SpacerHead />
               <ChevronHead />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sales.isPending ? <SkeletonRows columns={11} /> : null}
+            {sales.isPending ? <SkeletonRows columns={13} /> : null}
             {rows.map((sale) => {
               const href = hrefWithParam(params, 'sale', String(sale.id));
               return (
@@ -249,6 +269,12 @@ export function PosSalesPage() {
                   </TableCell>
                   <TableCell className="text-right font-mono">
                     {formatTugrik(sale.cardAmount)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono">
+                    {formatTugrik(sale.transferAmount)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono">
+                    {formatTugrik(sale.creditAmount)}
                   </TableCell>
                   <TableCell>
                     <EbarimtBadge status={sale.ebarimtStatus} />

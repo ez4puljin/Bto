@@ -444,7 +444,14 @@ export class PaymentsService implements OnModuleInit {
     ctx: AuthContext,
     id: number,
     reason: string,
-    options: { tillHandin?: boolean } = {},
+    options: {
+      tillHandin?: boolean;
+      /**
+       * ADR-0354: the reversal on this day (the voucher's own) rather than today, so a corrected
+       * till hand-in moves no day's balance and the pair stays out of the journal's lists.
+       */
+      onDate?: string;
+    } = {},
   ): Promise<void> {
     const trimmed = reason.trim();
     if (trimmed.length === 0 || trimmed.length > FINANCE_LIMITS.maxReason) {
@@ -462,7 +469,11 @@ export class PaymentsService implements OnModuleInit {
     const finCtx = options.tillHandin ? await this.books.handinRecorder(ctx) : this.books.user(ctx);
     const result = await this.posting.submitInTx(tx, finCtx, {
       source: { system: FIN_SOURCE, docType: voucher.sourceDocType, docId: voucher.sourceDocId },
-      body: { action: 'REVERSE', accountingDate: businessDate(), reason: trimmed },
+      body: {
+        action: 'REVERSE',
+        accountingDate: options.onDate ?? businessDate(),
+        reason: trimmed,
+      },
     });
     await this.audit.record(tx, ctx, {
       action: 'VOID',

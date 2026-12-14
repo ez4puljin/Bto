@@ -712,6 +712,8 @@ export class SaleDto {
   @ApiProperty({ example: '1090.91' }) vatTotal: string;
   @ApiProperty({ example: '12000.00' }) cashAmount: string;
   @ApiProperty({ example: '0.00' }) cardAmount: string;
+  @ApiProperty({ example: '0.00', description: 'Owner 2026-12-14: paid by transfer' })
+  transferAmount: string;
   @ApiProperty({ example: '0.00', description: 'ADR-0109: the part on credit' })
   creditAmount: string;
   @ApiProperty({ type: Number, nullable: true }) creditCustomerId: number | null;
@@ -829,6 +831,8 @@ export class SaleDetailDto extends SaleDto {
   @ApiProperty({ type: [SaleReturnDto] }) returns: SaleReturnDto[];
 }
 
+const SALE_TENDER_FILTERS = ['CASH', 'CARD', 'TRANSFER', 'CREDIT'] as const;
+
 @ApiSchema({ name: 'PosSaleListQuery' })
 export class SaleListQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ description: 'Part of the number, ДДТД, TIN or buyer name' })
@@ -846,6 +850,13 @@ export class SaleListQueryDto extends PageQueryDto {
   @IsOptional()
   @IsIn(EBARIMT_STATUSES)
   ebarimtStatus?: EbarimtStatus;
+  @ApiPropertyOptional({
+    enum: SALE_TENDER_FILTERS,
+    description: 'Owner 2026-12-14: only documents paid (in part) this way',
+  })
+  @IsOptional()
+  @IsIn(SALE_TENDER_FILTERS)
+  tender?: (typeof SALE_TENDER_FILTERS)[number];
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) customerId?: number;
   @ApiPropertyOptional({
     type: Boolean,

@@ -148,6 +148,7 @@ export const SALE_ROW: Schemas['PosSale'] = {
   vatTotal: '236.36',
   cashAmount: '2600.00',
   cardAmount: '0.00',
+  transferAmount: '0.00',
   creditAmount: '0.00',
   creditCustomerId: null,
   creditCustomerCode: null,

@@ -11241,7 +11241,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * ADR-0354: a confirmed shift hand-in changed (its voucher reposted on its day) or taken back
+         *     (amount null); every change is kept.
+         */
+        put: operations["PosHandins_changeShiftCash"];
         /** The floor organiser confirms a closed shift's cash: its hand-over voucher (ADR-0064 #3). */
         post: operations["PosHandins_confirmCash"];
         delete?: never;
@@ -29482,6 +29486,11 @@ export interface components {
             /** @example 0.00 */
             cardAmount: string;
             /**
+             * @description Owner 2026-12-14: paid by transfer
+             * @example 0.00
+             */
+            transferAmount: string;
+            /**
              * @description ADR-0109: the part on credit
              * @example 0.00
              */
@@ -29663,6 +29672,11 @@ export interface components {
             cashAmount: string;
             /** @example 0.00 */
             cardAmount: string;
+            /**
+             * @description Owner 2026-12-14: paid by transfer
+             * @example 0.00
+             */
+            transferAmount: string;
             /**
              * @description ADR-0109: the part on credit
              * @example 0.00
@@ -30459,6 +30473,16 @@ export interface components {
         };
         /** @enum {string} */
         PosHandinShiftStatus: "OPEN" | "CLOSED" | "HANDED_OVER";
+        PosHandinChange: {
+            at: string;
+            byName: string | null;
+            oldAmount: string;
+            oldPaymentNumber: string | null;
+            /** @description null: taken back */
+            newAmount: string | null;
+            newPaymentNumber: string | null;
+            reason: string | null;
+        };
         PosHandinShift: {
             id: number;
             number: string;
@@ -30474,6 +30498,7 @@ export interface components {
             variance: string | null;
             handoverNumber: string | null;
             handoverPaymentId: number | null;
+            changes: components["schemas"]["PosHandinChange"][];
         };
         PosHandinTypedAmounts: {
             TRANSFER: string | null;
@@ -30522,6 +30547,7 @@ export interface components {
             updatedBy: string | null;
             updatedAt: string | null;
             note: string | null;
+            changes: components["schemas"]["PosHandinChange"][];
         };
         PosHandinStatement: {
             id: number;
@@ -30649,6 +30675,11 @@ export interface components {
         };
         PosHandinShiftCashierRequest: {
             cashierUserId: number;
+        };
+        PosHandinShiftCashChange: {
+            /** @example 594930 */
+            amount: string | null;
+            reason?: string | null;
         };
         PosHandinCashRequest: {
             /**
@@ -63129,6 +63160,8 @@ export interface operations {
                 cashierUserId?: number;
                 kind?: "SALE" | "RETURN";
                 ebarimtStatus?: "NONE" | "PENDING" | "CONFIRMED" | "INDETERMINATE" | "ERROR" | "CANCELLED" | "UNCONFIRMED_RETURN";
+                /** @description Owner 2026-12-14: only documents paid (in part) this way */
+                tender?: "CASH" | "CARD" | "TRANSFER" | "CREDIT";
                 customerId?: number;
                 /** @description Credit sales past their limit not checked yet */
                 creditToCheck?: boolean;
@@ -63171,6 +63204,8 @@ export interface operations {
                 cashierUserId?: number;
                 kind?: "SALE" | "RETURN";
                 ebarimtStatus?: "NONE" | "PENDING" | "CONFIRMED" | "INDETERMINATE" | "ERROR" | "CANCELLED" | "UNCONFIRMED_RETURN";
+                /** @description Owner 2026-12-14: only documents paid (in part) this way */
+                tender?: "CASH" | "CARD" | "TRANSFER" | "CREDIT";
                 customerId?: number;
                 /** @description Credit sales past their limit not checked yet */
                 creditToCheck?: boolean;
@@ -64904,6 +64939,38 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PosHandinShiftCashierRequest"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PosHandins_changeShiftCash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PosHandinShiftCashChange"];
             };
         };
         responses: {

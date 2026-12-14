@@ -60,6 +60,34 @@ export class HandinShiftChoiceDto {
   @ApiProperty() userId: number;
   @ApiProperty({ type: String, nullable: true }) name: string | null;
 }
+/** ADR-0354: one change of a confirmed cash hand-in. */
+@ApiSchema({ name: 'PosHandinChange' })
+export class HandinChangeDto {
+  @ApiProperty() at: string;
+  @ApiProperty({ type: String, nullable: true }) byName: string | null;
+  @ApiProperty() oldAmount: string;
+  @ApiProperty({ type: String, nullable: true }) oldPaymentNumber: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'null: taken back' })
+  newAmount: string | null;
+  @ApiProperty({ type: String, nullable: true }) newPaymentNumber: string | null;
+  @ApiProperty({ type: String, nullable: true }) reason: string | null;
+}
+
+/** ADR-0354: a confirmed shift hand-in's new amount, or null to take it back. */
+@ApiSchema({ name: 'PosHandinShiftCashChange' })
+export class HandinShiftCashChangeDto {
+  @ApiProperty({ type: String, nullable: true, example: '594930' })
+  @IsOptional()
+  @IsString()
+  @Matches(MONEY)
+  amount: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string | null;
+}
+
 @ApiSchema({ name: 'PosHandinShift' })
 export class HandinShiftDto {
   @ApiProperty() id: number;
@@ -80,6 +108,7 @@ export class HandinShiftDto {
   @ApiProperty({ type: String, nullable: true }) variance: string | null;
   @ApiProperty({ type: String, nullable: true }) handoverNumber: string | null;
   @ApiProperty({ type: Number, nullable: true }) handoverPaymentId: number | null;
+  @ApiProperty({ type: [HandinChangeDto] }) changes: HandinChangeDto[];
 }
 
 @ApiSchema({ name: 'PosHandinTypedAmounts' })
@@ -140,6 +169,7 @@ export class HandinCashierCashDto {
   @ApiProperty({ type: String, nullable: true }) updatedBy: string | null;
   @ApiProperty({ type: String, nullable: true }) updatedAt: string | null;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
+  @ApiProperty({ type: [HandinChangeDto] }) changes: HandinChangeDto[];
 }
 
 @ApiSchema({ name: 'PosHandinStatement' })

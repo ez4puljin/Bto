@@ -96,6 +96,8 @@ export interface SaleSummary {
   vatTotal: Decimal;
   cashAmount: Decimal;
   cardAmount: Decimal;
+  /** Owner 2026-12-14: the part paid by bank transfer. */
+  transferAmount: Decimal;
   /** ADR-0109: the part on credit, its customer, the invoice or credit note, the excess. */
   creditAmount: Decimal;
   creditCustomerId: number | null;
@@ -202,6 +204,8 @@ export interface SaleFilterQuery {
   cashierUserId?: number;
   kind?: SaleKind;
   ebarimtStatus?: EbarimtStatus;
+  /** Owner 2026-12-14: only documents paid (in part) this way. */
+  tender?: 'CASH' | 'CARD' | 'TRANSFER' | 'CREDIT';
   /** ADR-0109: a customer's credit sales and returns; those past a limit not checked yet. */
   customerId?: number;
   creditToCheck?: boolean;
@@ -395,6 +399,13 @@ export class PosQueryService {
     if (query.cashierUserId) filters.push(eq(posSales.cashierUserId, query.cashierUserId));
     if (query.kind) filters.push(eq(posSales.kind, query.kind));
     if (query.ebarimtStatus) filters.push(eq(posSales.ebarimtStatus, query.ebarimtStatus));
+    if (query.tender === 'CREDIT') {
+      filters.push(sql`${posSales.creditTotal} > 0`);
+    } else if (query.tender) {
+      filters.push(
+        sql`EXISTS (SELECT 1 FROM ${posTenders} WHERE ${posTenders.saleId} = ${posSales.id} AND ${posTenders.kind} = ${query.tender} AND ${posTenders.amount} <> 0)`,
+      );
+    }
     if (query.customerId) filters.push(eq(posSales.customerId, query.customerId));
     if (query.creditToCheck) {
       filters.push(
@@ -804,6 +815,7 @@ export class PosQueryService {
         saleId: posTenders.saleId,
         cash: sql<string>`coalesce(sum(CASE WHEN ${posTenders.kind} = 'CASH' THEN ${posTenders.amount} ELSE 0 END), 0)`,
         card: sql<string>`coalesce(sum(CASE WHEN ${posTenders.kind} = 'CARD' THEN ${posTenders.amount} ELSE 0 END), 0)`,
+        transfer: sql<string>`coalesce(sum(CASE WHEN ${posTenders.kind} = 'TRANSFER' THEN ${posTenders.amount} ELSE 0 END), 0)`,
       })
       .from(posTenders)
       .where(idIn(posTenders.saleId, ids))
@@ -856,6 +868,7 @@ export class PosQueryService {
         vatTotal: row.vatTotal,
         cashAmount: new Decimal(tender?.cash ?? '0'),
         cardAmount: new Decimal(tender?.card ?? '0'),
+        transferAmount: new Decimal(tender?.transfer ?? '0'),
         creditAmount: row.creditTotal,
         creditCustomerId: row.customerId,
         creditCustomerCode:

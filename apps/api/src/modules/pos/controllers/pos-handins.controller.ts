@@ -22,6 +22,8 @@ import {
   HandinMonthDto,
   HandinMonthQueryDto,
   HandinQueryDto,
+  type HandinChangeDto,
+  HandinShiftCashChangeDto,
   HandinShiftCashierRequestDto,
   HandinTillAccountDto,
   HandinTillAccountRequestDto,
@@ -29,6 +31,7 @@ import {
   HandinViewDto,
 } from '../dto/handins.dto';
 import {
+  type HandinChange,
   type HandinDay,
   HANDIN_KINDS,
   type HandinTotals,
@@ -73,6 +76,15 @@ function totalsDto(totals: HandinTotals): HandinTotalsDto {
   };
 }
 
+function changeDto(change: HandinChange): HandinChangeDto {
+  return {
+    ...change,
+    at: change.at.toISOString(),
+    oldAmount: money(change.oldAmount),
+    newAmount: change.newAmount === null ? null : money(change.newAmount),
+  };
+}
+
 function dayDto(day: HandinDay): HandinDayDto {
   return {
     ...day,
@@ -111,11 +123,13 @@ function dayDto(day: HandinDay): HandinDayDto {
       amount: row.amount === null ? null : money(row.amount),
       enteredAt: row.enteredAt?.toISOString() ?? null,
       updatedAt: row.updatedAt?.toISOString() ?? null,
+      changes: row.changes.map(changeDto),
     })),
     shifts: day.shifts.map((shift) => ({
       ...shift,
       cash: shift.cash === null ? null : money(shift.cash),
       variance: shift.variance === null ? null : money(shift.variance),
+      changes: shift.changes.map(changeDto),
     })),
     cardConfirmedAt: day.cardConfirmedAt?.toISOString() ?? null,
     creditConfirmedAt: day.creditConfirmedAt?.toISOString() ?? null,
@@ -219,6 +233,27 @@ export class PosHandinsController {
     @Body() body: HandinShiftCashierRequestDto,
   ): Promise<void> {
     await this.handins.setShiftCashier(ctx, id, body.cashierUserId);
+  }
+
+  /**
+   * ADR-0354: a confirmed shift hand-in changed (its voucher reposted on its day) or taken back
+   * (amount null); every change is kept.
+   */
+  @Put('shifts/:id/cash')
+  @HttpCode(204)
+  @RequirePermission(CONFIRM)
+  @ApiNoContentResponse()
+  async changeShiftCash(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: HandinShiftCashChangeDto,
+  ): Promise<void> {
+    await this.handins.changeShiftCash(
+      ctx,
+      id,
+      body.amount === null || body.amount === undefined ? null : new Decimal(body.amount),
+      body.reason ?? null,
+    );
   }
 
   /** The floor organiser confirms a closed shift's cash: its hand-over voucher (ADR-0064 #3). */

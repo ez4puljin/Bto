@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { createHttpApp } from '../harness/apps';
 import type { ProductJson } from '../harness/catalog';
@@ -30,6 +31,8 @@ interface HandinDayJson {
     counted?: boolean;
     cash: string | null;
     handoverPaymentId: number | null;
+    handoverNumber?: string | null;
+    changes?: { oldAmount: string; newAmount: string | null; reason: string | null }[];
   }[];
   cashiers: {
     cashierUserId: number;
@@ -154,5 +157,50 @@ describe('pos hand-ins: whose cash a counted shift is (ADR-0346 #6)', () => {
     await setOwner(store.cashierId).expect(204);
     day = (await view()).days[0];
     expect(cash(day, store.cashierId)?.CASH).toBe('1300.00');
+
+    // ADR-0354: the organiser confirms it, changes the amount, then takes it back; each change is
+    // kept, the shift is unconfirmed again, and the books still reconcile (afterAll).
+    await who
+      .http()
+      .post(`/api/v1/pos/handins/shifts/${shift.id}/cash`)
+      .set(who.auth)
+      .set('Idempotency-Key', randomUUID())
+      .send({})
+      .expect(204);
+    day = (await view()).days[0];
+    const first = day?.shifts[0]?.handoverNumber;
+    expect(day?.shifts[0]).toMatchObject({ status: 'HANDED_OVER', cash: '1300.00', changes: [] });
+    const change = (amount: string | null) =>
+      who
+        .http()
+        .put(`/api/v1/pos/handins/shifts/${shift.id}/cash`)
+        .set(who.auth)
+        .send({ amount, reason: 'тоолж шалгав' });
+    await change('1250').expect(204);
+    day = (await view()).days[0];
+    expect(day?.shifts[0]).toMatchObject({ status: 'HANDED_OVER', cash: '1250.00' });
+    expect(day?.shifts[0]?.handoverNumber).not.toBe(first);
+    expect(day?.shifts[0]?.changes).toEqual([
+      expect.objectContaining({
+        oldAmount: '1300.00',
+        newAmount: '1250.00',
+        reason: 'тоолж шалгав',
+      }),
+    ]);
+    await change(null).expect(204);
+    day = (await view()).days[0];
+    expect(day?.shifts[0]).toMatchObject({ status: 'CLOSED', handoverPaymentId: null });
+    expect(day?.shifts[0]?.changes).toEqual([
+      expect.objectContaining({ oldAmount: '1250.00', newAmount: null }),
+      expect.objectContaining({ oldAmount: '1300.00', newAmount: '1250.00' }),
+    ]);
+    // Taken back, it can be confirmed again.
+    await who
+      .http()
+      .post(`/api/v1/pos/handins/shifts/${shift.id}/cash`)
+      .set(who.auth)
+      .set('Idempotency-Key', randomUUID())
+      .send({ amount: '1300' })
+      .expect(204);
   });
 });
