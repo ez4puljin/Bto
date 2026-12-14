@@ -58438,6 +58438,117 @@
         ]
       }
     },
+    "/api/v1/expiry/items/{id}/places": {
+      "get": {
+        "operationId": "ExpiryCommerce_places",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiryPlacesDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0358 #3: where the record's goods are, and its warehouse-to-hall moves.",
+        "tags": [
+          "expiry"
+        ]
+      }
+    },
+    "/api/v1/expiry/items/{id}/moves": {
+      "post": {
+        "operationId": "ExpiryCommerce_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpiryMoveRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiryPlacesDto"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Заал руу шилжүүлэх»: an order on the hall's transfer pipeline.",
+        "tags": [
+          "expiry"
+        ]
+      }
+    },
     "/api/v1/expiry/markdowns": {
       "get": {
         "operationId": "ExpiryCommerce_markdownList",
@@ -131237,6 +131348,171 @@
           "userIds"
         ]
       },
+      "ExpiryHallDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "name"
+        ]
+      },
+      "ExpiryMoveTransferDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ]
+      },
+      "ExpiryMoveDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "hallWarehouseId": {
+            "type": "number"
+          },
+          "hallName": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "description": "Asked for, base units"
+          },
+          "state": {
+            "enum": [
+              "WAITING",
+              "MOVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "movedQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the transfer moved (corrections included); null until moved"
+          },
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryMoveTransferDto"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hallWarehouseId",
+          "hallName",
+          "qty",
+          "state",
+          "movedQty",
+          "orderId",
+          "orderNumber",
+          "transfers",
+          "createdAt",
+          "createdByName"
+        ]
+      },
+      "ExpiryPlacesDto": {
+        "type": "object",
+        "properties": {
+          "warehouseLeft": {
+            "type": "string"
+          },
+          "hallLeft": {
+            "type": "string"
+          },
+          "moved": {
+            "type": "string"
+          },
+          "waiting": {
+            "type": "string"
+          },
+          "soldRetail": {
+            "type": "string"
+          },
+          "soldWholesale": {
+            "type": "string"
+          },
+          "movable": {
+            "type": "string"
+          },
+          "hallEmpty": {
+            "type": "boolean",
+            "description": "The hall has none left, the warehouse has, nothing on its way"
+          },
+          "halls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryHallDto"
+            }
+          },
+          "moves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpiryMoveDto"
+            }
+          }
+        },
+        "required": [
+          "warehouseLeft",
+          "hallLeft",
+          "moved",
+          "waiting",
+          "soldRetail",
+          "soldWholesale",
+          "movable",
+          "hallEmpty",
+          "halls",
+          "moves"
+        ]
+      },
+      "ExpiryMoveRequestDto": {
+        "type": "object",
+        "properties": {
+          "qty": {
+            "type": "string",
+            "description": "Base units, at most what the warehouse still has of the record"
+          },
+          "hallWarehouseId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "The hall; may be left out when there is only one"
+          }
+        },
+        "required": [
+          "qty"
+        ]
+      },
       "ExpiryMarkdownState": {
         "type": "string",
         "enum": [
@@ -142106,6 +142382,10 @@
           "EXPIRY_ITEM_EXISTS",
           "EXPIRY_ITEM_CHANGED",
           "EXPIRY_ITEM_ARCHIVED",
+          "EXPIRY_MOVE_TOO_MUCH",
+          "EXPIRY_MOVE_HALL",
+          "EXPIRY_MOVE_NOT_FREE",
+          "EXPIRY_MOVE_NOT_SELLABLE",
           "FACEBOOK_NOT_CONNECTED",
           "FACEBOOK_REFUSED",
           "FACEBOOK_WINDOW_CLOSED"

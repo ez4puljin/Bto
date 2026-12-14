@@ -409,3 +409,60 @@ export class ExpiryMarkdownPageDto {
   @ApiProperty({ type: [ExpiryMarkdownListRowDto] }) data: ExpiryMarkdownListRowDto[];
   @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
 }
+
+/** ADR-0358 #3: «Заал руу шилжүүлэх». */
+export class ExpiryMoveRequestDto {
+  @ApiProperty({ description: 'Base units, at most what the warehouse still has of the record' })
+  @IsString()
+  @Matches(EXPIRY_QTY_PATTERN)
+  qty: string;
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'The hall; may be left out when there is only one',
+  })
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  hallWarehouseId?: number | null;
+}
+export class ExpiryMoveTransferDto {
+  @ApiProperty() id: number;
+  @ApiProperty() number: string;
+}
+export class ExpiryMoveDto {
+  @ApiProperty() id: number;
+  @ApiProperty() hallWarehouseId: number;
+  @ApiProperty() hallName: string;
+  @ApiProperty({ description: 'Asked for, base units' }) qty: string;
+  @ApiProperty({ enum: ['WAITING', 'MOVED', 'CANCELLED'] }) state:
+    'WAITING' | 'MOVED' | 'CANCELLED';
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What the transfer moved (corrections included); null until moved',
+  })
+  movedQty: string | null;
+  @ApiProperty() orderId: number;
+  @ApiProperty({ type: String, nullable: true }) orderNumber: string | null;
+  @ApiProperty({ type: [ExpiryMoveTransferDto] }) transfers: ExpiryMoveTransferDto[];
+  @ApiProperty() createdAt: string;
+  @ApiProperty() createdByName: string;
+}
+export class ExpiryHallDto {
+  @ApiProperty() warehouseId: number;
+  @ApiProperty() name: string;
+}
+export class ExpiryPlacesDto {
+  @ApiProperty() warehouseLeft: string;
+  @ApiProperty() hallLeft: string;
+  @ApiProperty() moved: string;
+  @ApiProperty() waiting: string;
+  @ApiProperty() soldRetail: string;
+  @ApiProperty() soldWholesale: string;
+  @ApiProperty() movable: string;
+  @ApiProperty({ description: 'The hall has none left, the warehouse has, nothing on its way' })
+  hallEmpty: boolean;
+  @ApiProperty({ type: [ExpiryHallDto] }) halls: ExpiryHallDto[];
+  @ApiProperty({ type: [ExpiryMoveDto] }) moves: ExpiryMoveDto[];
+}

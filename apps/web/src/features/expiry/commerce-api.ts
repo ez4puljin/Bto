@@ -81,6 +81,71 @@ export function useExpiryReceiptSources(id: number, enabled: boolean) {
       ),
   });
 }
+/** ADR-0358 #3: a warehouse-to-hall move; its state follows its order (never stored). */
+export interface ExpiryMove {
+  id: number;
+  hallWarehouseId: number;
+  hallName: string;
+  qty: string;
+  state: 'WAITING' | 'MOVED' | 'CANCELLED';
+  movedQty: string | null;
+  orderId: number;
+  orderNumber: string | null;
+  transfers: { id: number; number: string }[];
+  createdAt: string;
+  createdByName: string;
+}
+/** Where the record's units are now: the warehouse and the hall, after moves and sales. */
+export interface ExpiryPlaces {
+  warehouseLeft: string;
+  hallLeft: string;
+  moved: string;
+  waiting: string;
+  soldRetail: string;
+  soldWholesale: string;
+  movable: string;
+  hallEmpty: boolean;
+  halls: { warehouseId: number; name: string }[];
+  moves: ExpiryMove[];
+}
+
+export function useExpiryPlaces(id: number) {
+  const api = useApiClient();
+  return useQuery({
+    ...EXPIRY_ENTRY_REFRESH,
+    queryKey: ['expiry', 'places', id],
+    queryFn: async ({ signal }) =>
+      unwrap<ExpiryPlaces>(
+        await api.GET('/api/v1/expiry/items/{id}/places', { params: { path: { id } }, signal }),
+      ),
+  });
+}
+
+export function useExpiryMove(itemId: number) {
+  const api = useApiClient();
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      key,
+      body,
+    }: {
+      key: string;
+      body: { qty: string; hallWarehouseId?: number };
+    }) =>
+      unwrap<ExpiryPlaces>(
+        await api.POST('/api/v1/expiry/items/{id}/moves', {
+          params: { path: { id: itemId }, header: idempotencyKey(key) },
+          body,
+        }),
+      ),
+    onSuccess: (data) => {
+      cache.setQueryData(['expiry', 'places', itemId], data);
+      void cache.invalidateQueries({ queryKey: ['expiry', 'item', itemId] });
+      void cache.invalidateQueries({ queryKey: ['expiry', 'history', itemId] });
+    },
+  });
+}
+
 export function useExpiryCommerceMutations(itemId: number) {
   const api = useApiClient();
   const cache = useQueryClient();

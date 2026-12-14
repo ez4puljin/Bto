@@ -4,7 +4,7 @@ import { ORDER_LIMITS } from '@tugeel/shared/sales';
 import { businessDate, businessDateTime } from '@tugeel/shared/time';
 import { asc, eq } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
-import type { Db } from '../../../common/db/db.types';
+import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError } from '../../../common/errors/app-error';
 import { CatalogService } from '../../catalog';
@@ -248,6 +248,66 @@ export class PosHallOrdersService {
     return result;
   }
 
+  /** ADR-0358 #3: the halls an order can go to, each with its transfer pipeline set (ADR-0309). */
+  async hallIds(executor: Db | Tx = this.db): Promise<number[]> {
+    const rows = await executor
+      .select({ warehouseId: posConversionLocations.warehouseId })
+      .from(posConversionLocations)
+      .orderBy(asc(posConversionLocations.warehouseId));
+    return rows.map((row) => row.warehouseId);
+  }
+
+  /**
+   * ADR-0358 #3, «Заал руу шилжүүлэх» on an expiry record: one order of `qty` base units of the
+   * product on the hall's transfer pipeline and stage, made by the person inside the caller's
+   * transaction (the record's move is written in the same one). As a person's order it takes the
+   * product off an automatic order not yet picked and is refused (409 `HALL_ALREADY_ORDERED`, with
+   * that order's number) while one is being picked (ADR-0330). Another person's open order of the
+   * product stays as it is: each move keeps its own order, so what it delivered is its own.
+   */
+  async orderExpiryMoveInTx(
+    tx: Tx,
+    actor: Actor,
+    warehouseId: number,
+    productId: number,
+    qty: Decimal,
+    note: string,
+  ): Promise<{ id: number; number: string | null }> {
+    const [hall] = await tx
+      .select()
+      .from(posConversionLocations)
+      .where(eq(posConversionLocations.warehouseId, warehouseId));
+    if (!hall) {
+      throw new AppError('CONVERSION_LOCATION_MISSING', 'the hall has no conversion settings', {
+        warehouseId,
+      });
+    }
+    const [product] = await this.catalog.getMany([productId], tx);
+    if (!product || product.status !== 'ACTIVE' || product.saleReadyAt === null) {
+      throw new AppError('EXPIRY_MOVE_NOT_SELLABLE', 'the product is not on sale', { productId });
+    }
+    const home = (await this.locations.homeOf([productId], tx)).get(productId);
+    const free =
+      home === undefined
+        ? ZERO
+        : ((await this.stock.balancesOf([productId])).get(productId) ?? [])
+            .filter((balance) => balance.warehouseId === home)
+            .reduce((sum, balance) => sum.plus(balance.available), ZERO);
+    if (free.lt(qty)) {
+      throw new AppError('EXPIRY_MOVE_NOT_FREE', 'the home warehouse has less free', {
+        free: free.toFixed(),
+      });
+    }
+    const id = await this.placeInTx(
+      tx,
+      hall,
+      [{ productUnitId: product.baseUnit.id, qty }],
+      actor,
+      note,
+    );
+    return { id, number: await this.orders.numberOf(tx, id) };
+  }
+
   /** One automatic order on the hall's pipeline and stage; null when nothing was left to ask. */
   private async place(
     hall: typeof posConversionLocations.$inferSelect,
@@ -255,45 +315,56 @@ export class PosHallOrdersService {
     /** A person's order (no automatic reason); the hourly check's own when left out. */
     person?: Actor,
   ): Promise<{ id: number; number: string | null; lines: number } | null> {
-    const system = systemActor(HALL_MIN_LABEL);
-    const actor = person ?? system;
     try {
-      const id = await inTransaction(this.db, async (tx) => {
-        const pipelineId = await this.pipelines.lockStage(tx, hall.stageId);
-        // The stage's action decides the submit, whoever orders (as the hourly check sees it).
-        const access = await this.access.load(system, tx);
-        const confirm = access.stage(hall.stageId)?.stage.action === 'CONFIRM';
-        const placement = { pipelineId, stageId: hall.stageId };
-        const orderId = await this.orders.createInTx(
-          tx,
-          actor,
-          {
-            customerId: hall.customerId,
-            ...placement,
-            fulfilment: 'PICKUP',
-            deliveryDate: businessDate(),
-            addressId: null,
-            contactName: null,
-            contactPhone: null,
-            paymentMethod: 'CASH',
-            note: null,
-            lines,
-          },
-          {
-            channel: 'ADMIN',
-            placement: () => Promise.resolve(placement),
-            numberLater: confirm,
-            ...(person ? {} : { autoReason: 'HALL_MIN' as const }),
-          },
-        );
-        if (confirm) await this.orders.submitDraftInTx(tx, actor, orderId);
-        return orderId;
-      });
+      const id = await inTransaction(this.db, (tx) =>
+        this.placeInTx(tx, hall, lines, person, null),
+      );
       const number = await this.orders.numberOf(this.db, id);
       return { id, number, lines: lines.length };
     } catch (error) {
       if (error instanceof AppError && error.code === 'HALL_NOTHING_TO_ORDER') return null;
       throw error;
     }
+  }
+
+  /** The order itself, inside the caller's transaction; answers its id. */
+  private async placeInTx(
+    tx: Tx,
+    hall: typeof posConversionLocations.$inferSelect,
+    lines: readonly { productUnitId: number; qty: Decimal }[],
+    person: Actor | undefined,
+    note: string | null,
+  ): Promise<number> {
+    const system = systemActor(HALL_MIN_LABEL);
+    const actor = person ?? system;
+    const pipelineId = await this.pipelines.lockStage(tx, hall.stageId);
+    // The stage's action decides the submit, whoever orders (as the hourly check sees it).
+    const access = await this.access.load(system, tx);
+    const confirm = access.stage(hall.stageId)?.stage.action === 'CONFIRM';
+    const placement = { pipelineId, stageId: hall.stageId };
+    const orderId = await this.orders.createInTx(
+      tx,
+      actor,
+      {
+        customerId: hall.customerId,
+        ...placement,
+        fulfilment: 'PICKUP',
+        deliveryDate: businessDate(),
+        addressId: null,
+        contactName: null,
+        contactPhone: null,
+        paymentMethod: 'CASH',
+        note,
+        lines,
+      },
+      {
+        channel: 'ADMIN',
+        placement: () => Promise.resolve(placement),
+        numberLater: confirm,
+        ...(person ? {} : { autoReason: 'HALL_MIN' as const }),
+      },
+    );
+    if (confirm) await this.orders.submitDraftInTx(tx, actor, orderId);
+    return orderId;
   }
 }

@@ -171,6 +171,39 @@ export const expiryItemSources = pgTable(
   ],
 );
 
+/**
+ * A warehouse-to-hall move of a record's goods (ADR-0358 #3): the order placed on the hall's
+ * transfer pipeline for it. Nothing here changes after the insert: where the move stands (waiting,
+ * moved at the picked quantity, cancelled) is read from the order through the sales port, so a
+ * cancel or a transfer correction is followed without writing here. The order is the sales
+ * module's (no foreign key: this module never names its tables); its number is kept as placed.
+ */
+export const expiryItemMoves = pgTable(
+  'expiry_item_moves',
+  {
+    id: id(),
+    itemId: ref('item_id')
+      .notNull()
+      .references(() => expiryItems.id),
+    /** The hall the goods go to. */
+    hallWarehouseId: ref('hall_warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    /** Asked for, in the product's base unit. */
+    qtyBase: qty('qty_base').notNull(),
+    orderId: ref('order_id').notNull(),
+    orderNumber: text('order_number'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: userRef('created_by'),
+    createdByName: text('created_by_name').notNull(),
+  },
+  (t) => [
+    index('expiry_item_moves_item_idx').on(t.itemId, t.id),
+    uniqueIndex('expiry_item_moves_order_key').on(t.orderId),
+    check('expiry_item_moves_qty', sql`${t.qtyBase} > 0 AND ${t.qtyBase} <> 'NaN'::numeric`),
+  ],
+);
+
 /** Immutable approval. Every new barcode freezes cost, source, liable IDs and pay month. */
 export const expiryMarkdowns = pgTable(
   'expiry_markdowns',

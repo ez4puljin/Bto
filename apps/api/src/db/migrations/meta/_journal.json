@@ -1387,6 +1387,13 @@
       "when": 1797260792955,
       "tag": "0207_expiry_unit_price_loss",
       "breakpoints": true
+    },
+    {
+      "idx": 208,
+      "version": "7",
+      "when": 1797263142309,
+      "tag": "0208_expiry_item_moves",
+      "breakpoints": true
     }
   ]
 }

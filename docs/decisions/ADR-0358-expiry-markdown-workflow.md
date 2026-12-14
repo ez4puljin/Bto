@@ -40,10 +40,15 @@ record (ADR-0245, ADR-0338, ADR-0349, ADR-0356). Four gaps were named:
    The record shows each move with links to the order and `/inventory/transfers/:id`, and a derived
    remainder per location: warehouse = entered − moved − sold wholesale, hall = entered + moved −
    sold at the till. When the hall's remainder is 0 and the warehouse's is not, the record reminds
-   «Заал дууссан. Агуулахаас шилжүүлэх үү?». A product already on an open hall order has its quantity
-   added there; when the automatic hall order is already being picked the move is refused with that
-   order's number. A move never changes the markdown's budget, price, loss or people.
-   Migration `0208_expiry_item_moves`.
+   «Заал дууссан. Агуулахаас шилжүүлэх үү?». Each move is its own order, placed as a person's order
+   in the same transaction as the move row: the sales path takes the product off an unpicked
+   automatic order, and refuses the move with that order's number while the automatic order is being
+   picked. A person's open order that already holds the product is left alone and the move still
+   gets its own order (built so, not «add the quantity there» as first planned), so each move's
+   delivered quantity is its own. The move's state (waiting, moved, cancelled) is read from its
+   order, never stored. A move asks free home-warehouse stock and a sale-ready product. A move never
+   changes the markdown's budget, price, loss or people. Migration `0208_expiry_item_moves`;
+   `GET /expiry/items/:id/places`, `POST /expiry/items/:id/moves`.
 4. **Loss from the product's unit price** («Барааны бүртгэл дээр нэгж үнэ гэдэг үнээр бодно … өртөг
    биш»; «тэр үн болон системдэх үн хоёрын зөрүүгээр нь алдагдлыг тооцдог»). The unit price is the
    catalogue's base price in force (`product_prices.warehouse_price`, «Суурь үнэ»), frozen at

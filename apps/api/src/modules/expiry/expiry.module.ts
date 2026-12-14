@@ -1,4 +1,5 @@
 import { ExpiryMarkdownsQueryService } from './services/expiry-markdowns-query.service';
+import { ExpiryMovesService } from './services/expiry-moves.service';
 import { ExpirySalesQueryService } from './services/expiry-sales-query.service';
 import { ExpiryPosExceptionsService } from './services/expiry-pos-exceptions.service';
 import { Module } from '@nestjs/common';
@@ -24,6 +25,7 @@ import { ExpiryViewService } from './services/expiry-view.service';
   imports: [IdentityModule, CatalogModule, PartnersModule, InventoryModule],
   providers: [
     ExpiryMarkdownsQueryService,
+    ExpiryMovesService,
     ExpirySalesQueryService,
     ExpiryViewService,
     ExpiryQueryService,
@@ -35,6 +37,7 @@ import { ExpiryViewService } from './services/expiry-view.service';
   ],
   exports: [
     ExpiryMarkdownsQueryService,
+    ExpiryMovesService,
     ExpirySalesQueryService,
     ExpiryCommerceService,
     ExpiryPosExceptionsService,

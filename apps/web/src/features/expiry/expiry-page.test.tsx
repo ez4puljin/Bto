@@ -97,6 +97,19 @@ const FILTERS: components['schemas']['ExpiryFiltersDto'] = {
 
 const page = (data: Item[], nextCursor: string | null = null) => json({ data, nextCursor });
 
+const NO_PLACES = {
+  warehouseLeft: '0',
+  hallLeft: '0',
+  moved: '0',
+  waiting: '0',
+  soldRetail: '0',
+  soldWholesale: '0',
+  movable: '0',
+  hallEmpty: false,
+  halls: [{ warehouseId: 4, name: 'Заал' }],
+  moves: [],
+};
+
 const ROUTES = {
   'GET /api/v1/expiry/items/1/sales-history': () => json({ data: [], nextCursor: null }),
   'GET /api/v1/expiry/items/2/sales-history': () => json({ data: [], nextCursor: null }),
@@ -128,6 +141,8 @@ const ROUTES = {
     }),
   'GET /api/v1/expiry/items/1/receipt-sources': () => json({ data: [] }),
   'GET /api/v1/expiry/items/2/receipt-sources': () => json({ data: [] }),
+  'GET /api/v1/expiry/items/1/places': () => json(NO_PLACES),
+  'GET /api/v1/expiry/items/2/places': () => json(NO_PLACES),
   'GET /api/v1/expiry/summary': () => json(SUMMARY),
   'GET /api/v1/expiry/filters': () => json(FILTERS),
   'GET /api/v1/expiry/items': () => page([ITEM, SECOND]),
@@ -488,6 +503,73 @@ describe('ExpiryPage', () => {
     const before = await panel.findByText('10', { selector: 's' });
     expect(before).toBeInTheDocument();
     expect(panel.getByText('12', { selector: 'b' })).toBeInTheDocument();
+  });
+
+  it('shows where the units are, and reminds to move more when the hall ran out (ADR-0358 #3)', async () => {
+    const places = {
+      ...NO_PLACES,
+      warehouseLeft: '6',
+      hallLeft: '0',
+      moved: '4',
+      soldRetail: '4',
+      movable: '6',
+      hallEmpty: true,
+      moves: [
+        {
+          id: 9,
+          hallWarehouseId: 4,
+          hallName: 'Заал',
+          qty: '4',
+          state: 'MOVED',
+          movedQty: '4',
+          orderId: 31,
+          orderNumber: 'SO-31',
+          transfers: [{ id: 41, number: 'TR-41' }],
+          createdAt: '2026-11-02T02:00:00.000Z',
+          createdByName: 'Болд',
+        },
+      ],
+    };
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...ROUTES,
+      'GET /api/v1/expiry/items/1/places': () => json(places),
+      'POST /api/v1/expiry/items/1/moves': () =>
+        json({ ...places, waiting: '2', movable: '4', hallEmpty: false }),
+    });
+    renderApp(`${PAGE}?item=1`, fetchMock);
+    const panel = within(await screen.findByRole('dialog'));
+    expect(await panel.findByText(mn.expiry.moves.hallEmpty.title)).toBeInTheDocument();
+    expect(panel.getByText(mn.expiry.moves.states.MOVED)).toBeInTheDocument();
+    expect(panel.getByRole('link', { name: /SO-31/ })).toHaveAttribute('href', '/sales/orders/31');
+    expect(panel.getByRole('link', { name: /TR-41/ })).toHaveAttribute(
+      'href',
+      '/inventory/transfers/41',
+    );
+    const user = userEvent.setup();
+    const qty = panel.getByLabelText(/Заал руу шилжүүлэх тоо/);
+    await user.type(qty, '7');
+    expect(panel.getByRole('button', { name: mn.expiry.moves.submit })).toBeDisabled();
+    await user.clear(qty);
+    await user.type(qty, '2');
+    await user.click(panel.getByRole('button', { name: mn.expiry.moves.submit }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/moves')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/expiry/items/1/moves')[0])).toEqual({
+      qty: '2',
+    });
+    await waitFor(() => expect(panel.queryByText(mn.expiry.moves.hallEmpty.title)).toBeNull());
+  });
+
+  it('offers no move to someone without the right to manage records (ADR-0358 #3)', async () => {
+    const fetchMock = signedIn(WORKER_ME, {
+      ...ROUTES,
+      'GET /api/v1/expiry/items/1/places': () => json({ ...NO_PLACES, movable: '5' }),
+    });
+    renderApp(`${PAGE}?item=1`, fetchMock);
+    const panel = within(await screen.findByRole('dialog'));
+    await panel.findByText(mn.expiry.moves.warehouseLeft);
+    expect(panel.queryByRole('button', { name: mn.expiry.moves.submit })).toBeNull();
   });
 
   it('asks to check a record whose markdown sold every entered unit, and archives it on «Дууссан» (ADR-0358 #2)', async () => {

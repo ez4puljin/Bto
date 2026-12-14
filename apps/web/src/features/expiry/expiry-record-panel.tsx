@@ -38,6 +38,7 @@ import {
 } from './api';
 import { ExpiryLiabilityDialog } from './expiry-liability-dialog';
 import { ExpiryCommerceSection } from './expiry-commerce-section';
+import { ExpiryMovesSection } from './expiry-moves-section';
 import {
   changedFields,
   draftProblems,
@@ -347,6 +348,7 @@ function RecordBody(props: {
             onDirty={setCommerceDirty}
             reloadItem={props.onReload}
           />
+          <ExpiryMovesSection item={item} />
         </div>
         <PanelSection title={t('expiry.history.title')}>
           <HistoryTimeline itemId={item.id} />
