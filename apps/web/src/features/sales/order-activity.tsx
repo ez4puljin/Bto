@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useWarehouseName } from '@/features/inventory/helpers';
 import { formatUbDateTime } from '@/lib/dayjs';
 import { formatTugrik } from '@/lib/money';
 import type { SalesOrder } from './api';
@@ -20,6 +21,7 @@ interface Entry {
  */
 export function OrderActivity({ order, limit }: { order: SalesOrder; limit?: number }) {
   const { t } = useTranslation();
+  const warehouseName = useWarehouseName();
   const entries = useMemo(() => {
     const list: Entry[] = [];
     const landing = order.moves.find((move) => move.fromStageId === null);
@@ -96,6 +98,14 @@ export function OrderActivity({ order, limit }: { order: SalesOrder; limit?: num
             if (line.kind === 'UNPICKED') {
               return t('sales.panel.activity.lineUnpicked', { name, qty: line.qtyBefore ?? none });
             }
+            if (line.kind === 'MOVED') {
+              return t('sales.panel.activity.lineMoved', {
+                name,
+                from:
+                  line.fromWarehouseId === undefined ? none : warehouseName(line.fromWarehouseId),
+                to: warehouseName(line.warehouseId),
+              });
+            }
             if (line.kind === 'REMOVED') {
               return t('sales.panel.activity.lineRemoved', { name, qty: line.qtyBefore ?? none });
             }
@@ -125,7 +135,7 @@ export function OrderActivity({ order, limit }: { order: SalesOrder; limit?: num
       });
     }
     return list.sort((a, b) => b.at - a.at || b.key.localeCompare(a.key));
-  }, [order, t]);
+  }, [order, t, warehouseName]);
   const shown = limit === undefined ? entries : entries.slice(0, limit);
   const someone = t('sales.panel.activity.someone');
 

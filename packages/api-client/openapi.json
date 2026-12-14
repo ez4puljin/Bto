@@ -28880,6 +28880,62 @@
         ]
       }
     },
+    "/api/v1/sales-orders/{id}/rehome": {
+      "post": {
+        "operationId": "SalesOrders_rehome",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderRehomeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Шинэ байршлаас бэлдэх» (ADR-0357): the lines whose product's home warehouse changed after\nthe order was placed move there, quantities and prices as they stand; the office or a lead.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-orders/{id}/move": {
       "post": {
         "operationId": "SalesOrders_move",
@@ -95142,7 +95198,8 @@
               "REMOVED",
               "CHANGED",
               "PICKED",
-              "UNPICKED"
+              "UNPICKED",
+              "MOVED"
             ],
             "type": "string"
           },
@@ -95154,6 +95211,10 @@
           },
           "warehouseId": {
             "type": "number"
+          },
+          "fromWarehouseId": {
+            "type": "number",
+            "description": "MOVED (ADR-0357): the warehouse the line left for warehouseId"
           },
           "qtyBefore": {
             "type": "string",
@@ -95806,6 +95867,28 @@
           "exclude",
           "restore",
           "add"
+        ]
+      },
+      "SalesOrderRehomeRequest": {
+        "type": "object",
+        "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The order's updatedAt as read: a newer change answers 409 ORDER_CHANGED"
+          },
+          "lineIds": {
+            "description": "The lines to move; empty moves every line whose product has a new home",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "expectedUpdatedAt",
+          "lineIds"
         ]
       },
       "SalesOrderMoveRequest": {

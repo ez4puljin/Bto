@@ -1003,8 +1003,10 @@ export class SalesOrderQueryService {
             version: change.version,
             status: change.status,
             fields: change.fields as OrderFieldChange[],
-            lines: (change.lines as OrderLineChange[]).filter((line) =>
-              seesWarehouse(line.warehouseId),
+            lines: (change.lines as OrderLineChange[]).filter(
+              (line) =>
+                seesWarehouse(line.warehouseId) ||
+                (line.fromWarehouseId !== undefined && seesWarehouse(line.fromWarehouseId)),
             ),
             // A keeper sees only their lines, so not the order's money either.
             totalBefore: visible === null ? change.totalBefore : null,

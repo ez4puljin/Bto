@@ -7307,6 +7307,26 @@ export interface paths {
         patch: operations["SalesOrders_editLines"];
         trace?: never;
     };
+    "/api/v1/sales-orders/{id}/rehome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * «Шинэ байршлаас бэлдэх» (ADR-0357): the lines whose product's home warehouse changed after
+         *     the order was placed move there, quantities and prices as they stand; the office or a lead.
+         */
+        post: operations["SalesOrders_rehome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sales-orders/{id}/move": {
         parameters: {
             query?: never;
@@ -25384,10 +25404,12 @@ export interface components {
         };
         SalesOrderLineChange: {
             /** @enum {string} */
-            kind: "ADDED" | "REMOVED" | "CHANGED" | "PICKED" | "UNPICKED";
+            kind: "ADDED" | "REMOVED" | "CHANGED" | "PICKED" | "UNPICKED" | "MOVED";
             productName: string;
             unitName: string;
             warehouseId: number;
+            /** @description MOVED (ADR-0357): the warehouse the line left for warehouseId */
+            fromWarehouseId?: number;
             qtyBefore: string | null;
             qtyAfter: string | null;
             totalBefore: string | null;
@@ -25571,6 +25593,15 @@ export interface components {
             restore: components["schemas"]["SalesOrderLineRestore"][];
             /** @description Products added, today's prices */
             add: components["schemas"]["SalesOrderLineRequest"][];
+        };
+        SalesOrderRehomeRequest: {
+            /**
+             * Format: date-time
+             * @description The order's updatedAt as read: a newer change answers 409 ORDER_CHANGED
+             */
+            expectedUpdatedAt: string;
+            /** @description The lines to move; empty moves every line whose product has a new home */
+            lineIds: number[];
         };
         SalesOrderMoveRequest: {
             /** @description A stage of the order's pipeline */
@@ -56035,6 +56066,40 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SalesOrderLineEditRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesOrderDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesOrders_rehome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesOrderRehomeRequest"];
             };
         };
         responses: {

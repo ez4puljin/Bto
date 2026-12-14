@@ -166,6 +166,7 @@ describe('product card schema', () => {
       name: '',
       categoryId: '3',
       weightKg: '0',
+      freightClassId: '',
       status: 'ACTIVE',
     });
     expect(

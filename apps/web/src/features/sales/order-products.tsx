@@ -40,6 +40,7 @@ import { PartGroupHeader, PickDiff, PickDraftCell } from './order-pick';
 import { orderRequestOf } from './order-request';
 import { bonusSplitOf, shortOf, usePickDrafts } from './pick-drafts';
 import { atPrepared, lineAtPrepared } from './prepared';
+import { RehomeNotice } from './rehome-notice';
 import { usePickerSelf } from './use-picker-self';
 
 /** A line as the table edits it; saved lines keep their id as the key. */
@@ -359,6 +360,7 @@ export function OrderProducts({
 
   return (
     <div className="flex flex-col gap-3">
+      {dirty ? null : <RehomeNotice order={order} />}
       {backordered.length > 0 && order.status !== 'CANCELLED' ? (
         <p className="text-sm text-warning">
           {t('sales.order.backorderedLines', { count: backordered.length })}

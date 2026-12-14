@@ -206,6 +206,26 @@ export class SalesOrderLineEditRequestDto {
   add: SalesOrderLineRequestDto[];
 }
 
+/** «Шинэ байршлаас бэлдэх» (ADR-0357): lines moved to their product's current home warehouse. */
+@ApiSchema({ name: 'SalesOrderRehomeRequest' })
+export class SalesOrderRehomeRequestDto {
+  @ApiProperty({
+    format: 'date-time',
+    description: "The order's updatedAt as read: a newer change answers 409 ORDER_CHANGED",
+  })
+  @IsString()
+  expectedUpdatedAt: string;
+  @ApiProperty({
+    type: [Number],
+    description: 'The lines to move; empty moves every line whose product has a new home',
+  })
+  @IsArray()
+  @ArrayMaxSize(LINE_EDIT_LIMIT)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  lineIds: number[];
+}
+
 /** A line taken off the order (ADR-0175 #2). */
 @ApiSchema({ name: 'SalesOrderExcludedLine' })
 export class SalesOrderExcludedLineDto {
@@ -533,11 +553,15 @@ export class SalesOrderFieldChangeDto {
 
 @ApiSchema({ name: 'SalesOrderLineChange' })
 export class SalesOrderLineChangeDto {
-  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED', 'PICKED', 'UNPICKED'] }) kind:
-    'ADDED' | 'REMOVED' | 'CHANGED' | 'PICKED' | 'UNPICKED';
+  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED', 'PICKED', 'UNPICKED', 'MOVED'] }) kind:
+    'ADDED' | 'REMOVED' | 'CHANGED' | 'PICKED' | 'UNPICKED' | 'MOVED';
   @ApiProperty() productName: string;
   @ApiProperty() unitName: string;
   @ApiProperty() warehouseId: number;
+  @ApiPropertyOptional({
+    description: 'MOVED (ADR-0357): the warehouse the line left for warehouseId',
+  })
+  fromWarehouseId?: number;
   @ApiProperty({ type: String, nullable: true }) qtyBefore: string | null;
   @ApiProperty({ type: String, nullable: true }) qtyAfter: string | null;
   @ApiProperty({ type: String, nullable: true }) totalBefore: string | null;

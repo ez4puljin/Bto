@@ -136,6 +136,12 @@ export interface PartyInput {
   addressId: number | null;
 }
 
+/** «Шинэ байршлаас бэлдэх» (ADR-0357): the lines to move; empty, every line that waits. */
+export interface RehomeInput {
+  expectedUpdatedAt: string;
+  lineIds: readonly number[];
+}
+
 export interface LineEditInput {
   /** The order's updatedAt as the dialog read it: required, a newer change answers ORDER_CHANGED. */
   expectedUpdatedAt: string;
@@ -1098,6 +1104,127 @@ export class SalesOrdersService implements OnModuleInit {
         },
       });
       await this.recordChange(tx, ctx, previous, await this.queries.detail(ctx, id, tx));
+    });
+    return this.queries.detail(ctx, id);
+  }
+
+  /**
+   * «Шинэ байршлаас бэлдэх» (owner 2026-12-14, ADR-0357): the lines whose product's home warehouse
+   * changed after the order was placed move to the current home, as they stand: the quantity,
+   * the first quantity and the frozen prices stay. A confirmed part of the old or the new warehouse
+   * is opened again first (its goods back on the shelves), the order's reservations are taken again
+   * where the lines now stand, and the move is a version of the order's history (MOVED). The office
+   * and a warehouse lead do it; `lineIds` names some lines, empty every line that waits.
+   */
+  async rehome(ctx: AuthContext, id: number, input: RehomeInput): Promise<OrderDetail> {
+    await inTransaction(this.db, async (tx) => {
+      const { order } = await this.lockSeen(ctx, tx, id);
+      if (order.updatedAt.toISOString() !== new Date(input.expectedUpdatedAt).toISOString()) {
+        throw new AppError('ORDER_CHANGED', 'the order changed since it was read', {
+          updatedAt: order.updatedAt.toISOString(),
+        });
+      }
+      if (!LINE_EDIT_STATUSES.includes(order.status)) throw stateError(order, 'LINE_EDIT');
+      const office =
+        ctx.permissions.has('sales.orders.manage') || ctx.permissions.has('sales.boards.manage');
+      if (!office && !ctx.permissions.has('sales.orders.pickLead')) {
+        throw new AppError('FORBIDDEN', 'moving lines to a new location needs a lead', {
+          permission: 'sales.orders.pickLead',
+        });
+      }
+      const before = await this.linesOf(tx, id);
+      const homes = await this.locations.homeOf(
+        [...new Set(before.map((line) => line.productId))],
+        tx,
+      );
+      const wanted = new Set(input.lineIds);
+      const moving = before.flatMap((line) => {
+        const home = homes.get(line.productId);
+        if (home === undefined || home === line.warehouseId) return [];
+        if (wanted.size > 0 && !wanted.has(line.id)) return [];
+        return [{ line, home }];
+      });
+      if (moving.length === 0) {
+        throw invalid('lineIds', 'rehome', 'no line waits for a new location');
+      }
+      const touched = new Set(moving.flatMap(({ line, home }) => [line.warehouseId, home]));
+      const parts = (await this.picks.partsOfOrders([id], tx)).get(id) ?? [];
+      const reopened = parts
+        .filter((part) => part.status === 'DONE' && touched.has(part.warehouseId))
+        .map((part) => part.warehouseId);
+      const previous = await this.queries.detail(ctx, id, tx);
+      await this.picks.unpickInTx(tx, ctx, order, reopened);
+      for (const { line, home } of moving) {
+        await tx
+          .update(salesOrderLines)
+          .set({ warehouseId: home, qtyPicked: null, qtyPickedBefore: null, pickBinId: null })
+          .where(eq(salesOrderLines.id, line.id));
+      }
+      // Reservations again where the lines now stand, but for the parts still confirmed.
+      const lines = await this.linesOf(tx, id);
+      const confirmed = await this.picks.doneWarehousesInTx(tx, id);
+      const reserved = await this.reservations.replaceInTx(tx, {
+        docType: 'SO',
+        docId: id,
+        lines: lines
+          .filter((line) => !confirmed.has(line.warehouseId))
+          .map((line) => ({
+            lineId: line.id,
+            warehouseId: line.warehouseId,
+            productId: line.productId,
+            qtyBase: line.qtyBase,
+          })),
+      });
+      for (const entry of reserved) {
+        await tx
+          .update(salesOrderLines)
+          .set({ qtyApproved: entry.reserved, qtyBackordered: entry.backordered })
+          .where(eq(salesOrderLines.id, entry.lineId));
+      }
+      await this.picks.syncInTx(tx, id);
+      await this.picks.settleInTx(tx, ctx, order);
+      await tx
+        .update(salesOrders)
+        .set({ updatedAt: sql`now()` })
+        .where(eq(salesOrders.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'sales_orders',
+        entityId: id,
+        after: {
+          rehome: moving.map(({ line, home }) => ({
+            lineId: line.id,
+            from: line.warehouseId,
+            to: home,
+          })),
+          reopened,
+        },
+      });
+      const shown = new Map(previous.lines.map((line) => [line.id, line]));
+      const [last] = await tx
+        .select({ version: sql<number>`coalesce(max(${salesOrderChanges.version}), 0)::int` })
+        .from(salesOrderChanges)
+        .where(eq(salesOrderChanges.orderId, id));
+      await tx.insert(salesOrderChanges).values({
+        orderId: id,
+        version: (last?.version ?? 0) + 1,
+        status: order.status,
+        fields: [],
+        lines: moving.map(({ line, home }) => ({
+          kind: 'MOVED' as const,
+          productName: shown.get(line.id)?.productName ?? '',
+          unitName: shown.get(line.id)?.unitName ?? '',
+          warehouseId: home,
+          fromWarehouseId: line.warehouseId,
+          qtyBefore: line.qty.toString(),
+          qtyAfter: line.qty.toString(),
+          totalBefore: line.total?.toFixed(2) ?? null,
+          totalAfter: line.total?.toFixed(2) ?? null,
+        })),
+        totalBefore: order.total,
+        totalAfter: order.total,
+        actorId: ctx.userId,
+      });
     });
     return this.queries.detail(ctx, id);
   }

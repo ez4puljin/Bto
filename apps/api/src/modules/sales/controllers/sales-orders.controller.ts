@@ -27,6 +27,7 @@ import {
   SalesOrderCancelDto,
   SalesOrderDetailDto,
   SalesOrderLineEditRequestDto,
+  SalesOrderRehomeRequestDto,
   SalesOrderPartyRequestDto,
   SalesOrderListQueryDto,
   SalesOrderMoveRequestDto,
@@ -417,6 +418,27 @@ export class SalesOrdersController {
           productUnitId: line.productUnitId,
           qty: new Decimal(line.qty),
         })),
+      }),
+    );
+  }
+
+  /**
+   * «Шинэ байршлаас бэлдэх» (ADR-0357): the lines whose product's home warehouse changed after
+   * the order was placed move there, quantities and prices as they stand; the office or a lead.
+   */
+  @Post(':id/rehome')
+  @HttpCode(200)
+  @RequirePermission(READ)
+  @ApiOkResponse({ type: SalesOrderDetailDto })
+  async rehome(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: SalesOrderRehomeRequestDto,
+  ): Promise<SalesOrderDetailDto> {
+    return toDetail(
+      await this.orders.rehome(ctx, id, {
+        expectedUpdatedAt: body.expectedUpdatedAt,
+        lineIds: body.lineIds,
       }),
     );
   }
