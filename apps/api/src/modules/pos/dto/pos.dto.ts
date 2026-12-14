@@ -1895,6 +1895,14 @@ export class ApprovalCodeIssueDto {
   @IsInt() @Min(1) userId: number;
 }
 
+/** ADR-0360: a cashier's own new PIN, sent by the edge after it checked the old one. */
+export class CashierPinChangeDto {
+  @IsInt() @Min(1) userId: number;
+  @IsString() @Matches(/^[0-9]{6}$/) oldPin: string;
+  @IsString() @Matches(/^[0-9]{6}$/) newPin: string;
+  @IsString() @MaxLength(16) tillCode: string;
+}
+
 @ApiSchema({ name: 'PosVoidPage' })
 export class VoidPageDto {
   @ApiProperty({ type: [VoidDto] }) data: VoidDto[];

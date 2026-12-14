@@ -10,10 +10,11 @@ import type {
   SnapshotCashier,
   VoidReason,
 } from '@tugeel/shared/pos';
-import { isPin } from '@tugeel/shared/pos';
+import { isPin, pinWeakness } from '@tugeel/shared/pos';
 import { verify } from 'argon2';
 import { eq } from 'drizzle-orm';
-import { AppError, invalid } from '../../common/errors/app-error';
+import type { ErrorCode } from '@tugeel/shared';
+import { AppError, invalid, type ProblemParams } from '../../common/errors/app-error';
 import { ApprovalAsksService } from './approval-asks.service';
 import { CentralClient, CentralError } from './central.client';
 import { EdgeLinkService } from './edge-link.service';
@@ -36,6 +37,15 @@ const MAX_FAILURES = 5;
 const LOCK_MS = 60_000;
 /** ADR-0270: the centre answers a typed approval code within this, or the till offers the PIN. */
 const CODE_TIMEOUT_MS = 8_000;
+/** ADR-0360: the centre answers a PIN change within this, or the till says it was not changed. */
+const PIN_CHANGE_TIMEOUT_MS = 10_000;
+/** What the centre may refuse a PIN change with, passed to the till as it came. */
+const PIN_CHANGE_REFUSALS: ReadonlySet<string> = new Set<ErrorCode>([
+  'POS_PIN_INVALID',
+  'POS_CASHIER_LOCKED',
+  'POS_PIN_WEAK',
+  'POS_CASHIER_INACTIVE',
+]);
 
 /**
  * Cashiers sign in at a till with their six-digit PIN (ADR-0063 #6), checked offline against the
@@ -331,6 +341,41 @@ export class KioskAuthService {
       supervisor: cashier.supervisor,
       approvalCodes: cashier.approvalCodes === true,
     };
+  }
+
+  /**
+   * ADR-0360: the signed-in cashier's own new PIN. The old PIN is checked here first, against the
+   * snapshot with the sign-in's count and lock, and the new one against the same rule the centre
+   * keeps (`pinWeakness`); then the centre checks the old PIN again and keeps the new hash. A PIN
+   * is never changed offline (`POS_PIN_CHANGE_OFFLINE`): the other tills and the admin would hold
+   * another PIN than this edge. The caller pulls the snapshot at once so the new PIN signs in here.
+   */
+  async changePin(
+    device: BoundDevice,
+    cashier: EdgeCashier,
+    oldPin: string,
+    newPin: string,
+  ): Promise<{ pinSetAt: string }> {
+    const weakness = pinWeakness(newPin, oldPin);
+    if (weakness !== null) {
+      throw new AppError('POS_PIN_WEAK', `new PIN refused: ${weakness}`, { reason: weakness });
+    }
+    await this.verifyPin(cashier.userId, oldPin);
+    try {
+      return await this.central.changeCashierPin(
+        { userId: cashier.userId, oldPin, newPin, tillCode: device.tillCode },
+        PIN_CHANGE_TIMEOUT_MS,
+      );
+    } catch (error: unknown) {
+      if (error instanceof CentralError && error.code && PIN_CHANGE_REFUSALS.has(error.code)) {
+        throw new AppError(
+          error.code as ErrorCode,
+          error.message,
+          (error.params ?? undefined) as ProblemParams | undefined,
+        );
+      }
+      throw new AppError('POS_PIN_CHANGE_OFFLINE', 'the centre did not change the PIN');
+    }
   }
 
   /**

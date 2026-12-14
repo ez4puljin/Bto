@@ -179,6 +179,52 @@ describe('kiosk: the till tools (ADR-0104)', () => {
     expect(await within(dialog).findByText('482 915')).toBeInTheDocument();
   });
 
+  it('lets the signed-in cashier change their own PIN from the menu (ADR-0360)', async () => {
+    const edge = await openSale();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: k.menu.label }));
+    await user.click(await screen.findByRole('menuitem', { name: k.menu.pinChange }));
+    const dialog = await screen.findByRole('dialog', { name: k.pinChange.title });
+    const oldPin = within(dialog).getByLabelText(k.pinChange.oldPin);
+    const newPin = within(dialog).getByLabelText(k.pinChange.newPin);
+    const repeat = within(dialog).getByLabelText(k.pinChange.repeat);
+    const submit = within(dialog).getByRole('button', { name: k.pinChange.submit });
+
+    // A plain run of digits is refused at the till; nothing reaches the edge.
+    await user.type(oldPin, '123456');
+    await user.type(newPin, '111111');
+    await user.type(repeat, '111111');
+    await user.click(submit);
+    expect(await within(dialog).findByText(k.pinChange.weak.REPEATED)).toBeInTheDocument();
+
+    // The two new ones differ.
+    await user.type(newPin, '482915');
+    await user.type(repeat, '482916');
+    await user.click(submit);
+    expect(await within(dialog).findByText(k.pinChange.mismatch)).toBeInTheDocument();
+    expect(edge.callsTo('POST /auth/pin-change')).toHaveLength(0);
+
+    // A wrong old PIN: the edge's refusal is shown and the fields are emptied.
+    await user.clear(oldPin);
+    await user.type(oldPin, '999999');
+    await user.clear(newPin);
+    await user.type(newPin, '482915');
+    await user.type(repeat, '482915');
+    await user.click(submit);
+    expect(await within(dialog).findByText(mn.errors.POS_PIN_INVALID)).toBeInTheDocument();
+    expect(oldPin).toHaveValue('');
+
+    await user.type(oldPin, '123456');
+    await user.type(newPin, '482915');
+    await user.type(repeat, '482915');
+    await user.click(submit);
+    expect(await within(dialog).findByText(k.pinChange.done)).toBeInTheDocument();
+    expect(edge.callsTo('POST /auth/pin-change').at(-1)?.body).toEqual({
+      oldPin: '123456',
+      newPin: '482915',
+    });
+  });
+
   it('cancels the whole cart only with an approval', async () => {
     const edge = await openSale();
     const user = userEvent.setup();

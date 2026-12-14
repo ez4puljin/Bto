@@ -23,6 +23,7 @@ import {
   CreditCard,
   Gift,
   History,
+  KeyRound,
   LayoutGrid,
   LockKeyhole,
   LogOut,
@@ -85,6 +86,7 @@ import { KioskHeader } from '../components/kiosk-header';
 import { KioskAlert } from '../components/layout';
 import { type PaymentAttempt, PaymentDialog } from '../components/payment-dialog';
 import { ParkedDialog } from '../components/parked-dialog';
+import { PinChangeDialog } from '../components/pin-change-dialog';
 import { PriceCheckDialog } from '../components/price-check-dialog';
 import { QuickDialog } from '../components/quick-dialog';
 import { ReceiptDialog } from '../components/receipt';
@@ -108,6 +110,7 @@ type Dialogs =
   | 'cards'
   | 'daySummary'
   | 'approvalCode'
+  | 'pinChange'
   | 'settings'
   | 'quick'
   | 'price'
@@ -810,6 +813,13 @@ export function SaleScreen(props: {
                 <Settings />
                 {t('posKiosk.menu.settings')}
               </DropdownMenuItem>
+              <DropdownMenuItem
+                className="h-11 text-[0.9375rem]"
+                onSelect={() => setDialog('pinChange')}
+              >
+                <KeyRound />
+                {t('posKiosk.menu.pinChange')}
+              </DropdownMenuItem>
               {ebarimt?.provider === 'posapi' ? (
                 <DropdownMenuItem
                   className="h-11 text-[0.9375rem]"
@@ -1096,6 +1106,11 @@ export function SaleScreen(props: {
       {props.session.cashier.approvalCodes ? <IncomingAsks onDone={focusScan} /> : null}
       <ApprovalCodeDialog
         open={dialog === 'approvalCode'}
+        onClose={closeDialog}
+        onCloseAutoFocus={refocus}
+      />
+      <PinChangeDialog
+        open={dialog === 'pinChange'}
         onClose={closeDialog}
         onCloseAutoFocus={refocus}
       />
