@@ -40,6 +40,16 @@
 - Any edit of a month under REVIEW returns it to DRAFT first (audit `RETURN_TO_DRAFT`, submitter cleared): recompute, a score, a free line added or removed, an advance recorded or voided, a salary saved «Энэ сараас». New source deductions do not: the banner shows them and approval recomputes.
 - Web: «Хянуулахаар илгээх» for HR, «Батлах» and «Буцааж нээх» for the approver, a REVIEW badge «Хянуулж буй» and banner. Scoring stays open under REVIEW.
 
+### Phase 6 on the branch: the reports of an approved month (ADR-0359 #11)
+
+- `payroll_terms.register_no` (migration `0213_payroll_register_no`, check `payroll_terms_register_no`: two Cyrillic letters and eight digits). Optional, saved with the account (`registerNo` on `PUT /payroll/terms/{userId}`; absent keeps it, null clears it); spaces dropped and upper-cased (`normalizeRegisterNo`, `isRegisterNo` in `@tugeel/shared/payroll`). The audit keeps the two letters and the last two digits.
+- `GET /payroll/runs/{id}/social-insurance.xlsx`, `/pit.xlsx`, `/bank-transfer.xlsx` (`hr.payroll.view`), 409 `DOC_STATE_INVALID` unless the run is APPROVED.
+  - НДШ: every insured line with an insurance base above zero: №, name, register number, position, insured salary, employee share, employer share, total; a total row.
+  - ХХОАТ: every insured line (the payroll taxes the insured only): gross, employee insurance, taxable income, tax before the credit, the credit, the tax; a total row.
+  - Bank transfer: every line paid more than zero with an account, then a total row; under it «Данс бүртгэлгүй ажилтан» lists the rest with their own total, paid by hand. The description is «YYYY-MM сарын цалин».
+- The bank list's columns are one definition, `BANK_TRANSFER_TEMPLATE` in `modules/payroll/bank-transfer-template.ts`, with its labels in `mn.payroll.excel.bank`. When Khan Bank's sample file comes, that file is the one place to reshape.
+- Web: a «Тайлан» menu on an approved month's page with the three files; «Регистрийн дугаар» in the person's window.
+
 Status: the api built 2026-11-20 (branch `task/payroll-core`, migration `0119_payroll`). The web pages and the staff app's screens are separate tasks and build from this document. Nothing is posted to the books yet (finance-core D21).
 
 ## 1. Purpose

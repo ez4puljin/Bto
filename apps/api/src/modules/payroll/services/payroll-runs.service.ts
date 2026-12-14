@@ -1263,8 +1263,7 @@ export class PayrollRunsService {
           reopenedByName: run.reopenedBy === null ? null : (names.get(run.reopenedBy) ?? null),
           reopenReason: run.reopenReason,
           submittedAt: run.submittedAt,
-          submittedByName:
-            run.submittedBy === null ? null : (names.get(run.submittedBy) ?? null),
+          submittedByName: run.submittedBy === null ? null : (names.get(run.submittedBy) ?? null),
           newDeductions:
             run.status !== 'APPROVED'
               ? await this.sources.newSinceCount(executor, run.month, run.computedAt)

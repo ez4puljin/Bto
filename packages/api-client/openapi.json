@@ -27133,6 +27133,144 @@
         ]
       }
     },
+    "/api/v1/payroll/runs/{id}/social-insurance.xlsx": {
+      "get": {
+        "operationId": "Payroll_socialInsuranceXlsx",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/pit.xlsx": {
+      "get": {
+        "operationId": "Payroll_pitXlsx",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/runs/{id}/bank-transfer.xlsx": {
+      "get": {
+        "operationId": "Payroll_bankTransferXlsx",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
     "/api/v1/payroll/runs/{id}/lines/{lineId}": {
       "get": {
         "operationId": "Payroll_getLine",
@@ -93708,6 +93846,11 @@
             "type": "string",
             "nullable": true
           },
+          "registerNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "The register number (РД)"
+          },
           "history": {
             "type": "array",
             "items": {
@@ -93742,6 +93885,7 @@
           "bankName",
           "bankAccount",
           "bankHolder",
+          "registerNo",
           "history",
           "updatedAt"
         ]
@@ -93772,6 +93916,12 @@
             "nullable": true,
             "maxLength": 120,
             "description": "The account holder; empty = the employee"
+          },
+          "registerNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20,
+            "description": "The register number (РД): two Cyrillic letters, eight digits; absent = unchanged"
           }
         },
         "required": [

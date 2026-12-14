@@ -192,6 +192,27 @@ export function useRunDownload() {
   });
 }
 
+/** The reports of an approved month (ADR-0359 #11). */
+export const PAYROLL_REPORTS = ['socialInsurance', 'pit', 'bankTransfer'] as const;
+export type PayrollReport = (typeof PAYROLL_REPORTS)[number];
+
+export function useRunReportDownload() {
+  const api = useApiClient();
+  return useMutation({
+    mutationFn: async ({ id, report }: { id: number; report: PayrollReport }): Promise<Blob> => {
+      const options = { params: { path: { id } }, parseAs: 'blob' as const };
+      switch (report) {
+        case 'socialInsurance':
+          return unwrap(await api.GET('/api/v1/payroll/runs/{id}/social-insurance.xlsx', options));
+        case 'pit':
+          return unwrap(await api.GET('/api/v1/payroll/runs/{id}/pit.xlsx', options));
+        case 'bankTransfer':
+          return unwrap(await api.GET('/api/v1/payroll/runs/{id}/bank-transfer.xlsx', options));
+      }
+    },
+  });
+}
+
 export function usePayrollMutations() {
   const api = useApiClient();
   const queryClient = useQueryClient();

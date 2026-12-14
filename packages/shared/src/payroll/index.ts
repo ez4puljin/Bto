@@ -87,6 +87,13 @@ export const isBankAccount = (value: string): boolean =>
 export const maskBankAccount = (value: string): string =>
   value.length <= 4 ? value : `••••${value.slice(-4)}`;
 
+/** A register number (РД) as typed: spaces dropped, letters upper-cased. */
+export const normalizeRegisterNo = (value: string): string =>
+  value.replace(/\s/g, '').toLocaleUpperCase('mn');
+
+/** Two Cyrillic letters and eight digits, as on the Mongolian ID card (ADR-0359 #11). */
+export const isRegisterNo = (value: string): boolean => /^[А-ЯЁӨҮ]{2}\d{8}$/.test(value);
+
 /** The first and last day of a `YYYY-MM` month. */
 export function payrollMonthRange(month: string): { from: string; to: string } {
   return { from: `${month}-01`, to: `${month}-${String(daysInMonth(month)).padStart(2, '0')}` };

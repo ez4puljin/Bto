@@ -359,6 +359,7 @@ export class PayrollController {
         bankName: body.bankName ?? null,
         bankAccount: body.bankAccount ?? null,
         bankHolder: body.bankHolder ?? null,
+        registerNo: body.registerNo,
       }),
     );
   }
@@ -485,6 +486,34 @@ export class PayrollController {
   async runXlsx(@Param('id', ParseIntPipe) id: number): Promise<StreamableFile> {
     const sheet = await this.exports.runWorkbook(id);
     return xlsxFile(sheet.buffer, `payroll-${sheet.month}`, sheet.title);
+  }
+
+  // the reports of an approved month (ADR-0359 #11)
+  @Get('runs/:id/social-insurance.xlsx')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiProduces(XLSX_CONTENT_TYPE)
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async socialInsuranceXlsx(@Param('id', ParseIntPipe) id: number): Promise<StreamableFile> {
+    const sheet = await this.exports.socialInsuranceWorkbook(id);
+    return xlsxFile(sheet.buffer, `payroll-si-${sheet.month}`, sheet.title);
+  }
+
+  @Get('runs/:id/pit.xlsx')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiProduces(XLSX_CONTENT_TYPE)
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async pitXlsx(@Param('id', ParseIntPipe) id: number): Promise<StreamableFile> {
+    const sheet = await this.exports.pitWorkbook(id);
+    return xlsxFile(sheet.buffer, `payroll-pit-${sheet.month}`, sheet.title);
+  }
+
+  @Get('runs/:id/bank-transfer.xlsx')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiProduces(XLSX_CONTENT_TYPE)
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async bankTransferXlsx(@Param('id', ParseIntPipe) id: number): Promise<StreamableFile> {
+    const sheet = await this.exports.bankTransferWorkbook(id);
+    return xlsxFile(sheet.buffer, `payroll-bank-${sheet.month}`, sheet.title);
   }
 
   @Get('runs/:id/lines/:lineId')

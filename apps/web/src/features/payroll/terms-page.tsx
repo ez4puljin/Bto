@@ -1,8 +1,10 @@
 import { Decimal } from '@tugeel/shared/money';
 import {
   isBankAccount,
+  isRegisterNo,
   maskBankAccount,
   normalizeBankAccount,
+  normalizeRegisterNo,
   PAYROLL_AMOUNT_PATTERN,
   PAYROLL_SALARY_EFFECTIVE,
   type PayrollSalaryEffective,
@@ -225,7 +227,8 @@ function TermsForm(props: { terms: PayrollTerms; onClose: () => void }) {
   const [bank, setBank] = useState(terms.bankName ?? '');
   const [account, setAccount] = useState(terms.bankAccount ?? '');
   const [holder, setHolder] = useState(terms.bankHolder ?? '');
-  const [error, setError] = useState<{ bank?: string; account?: string }>({});
+  const [register, setRegister] = useState(terms.registerNo ?? '');
+  const [error, setError] = useState<{ bank?: string; account?: string; register?: string }>({});
   const bankOptions = useMemo(() => {
     const list = banks.data ?? [];
     // A bank taken off the list still shows on the person who has it.
@@ -234,7 +237,10 @@ function TermsForm(props: { terms: PayrollTerms; onClose: () => void }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const normalized = normalizeBankAccount(account);
+    const registerNo = normalizeRegisterNo(register);
     const problems = {
+      register:
+        registerNo !== '' && !isRegisterNo(registerNo) ? 'validation.registerNo' : undefined,
       bank: normalized !== '' && bank === '' ? 'validation.bankNeeded' : undefined,
       account:
         bank !== '' && normalized === ''
@@ -244,7 +250,7 @@ function TermsForm(props: { terms: PayrollTerms; onClose: () => void }) {
             : undefined,
     };
     setError(problems);
-    if (problems.bank || problems.account) return;
+    if (problems.bank || problems.account || problems.register) return;
     const ok = await action.run(() =>
       mutations.saveTerms.mutateAsync({
         userId: terms.userId,
@@ -253,6 +259,7 @@ function TermsForm(props: { terms: PayrollTerms; onClose: () => void }) {
         bankName: bank === '' ? null : bank,
         bankAccount: normalized === '' ? null : normalized,
         bankHolder: holder.trim() === '' ? null : holder.trim(),
+        registerNo: registerNo === '' ? null : registerNo,
       }),
     );
     if (ok) {
@@ -263,7 +270,7 @@ function TermsForm(props: { terms: PayrollTerms; onClose: () => void }) {
   return (
     <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void submit(event)}>
       <ProblemAlert problem={action.problem} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <FormField
           label={t('payroll.web.terms.insured')}
           htmlFor="terms-insured"
@@ -286,6 +293,23 @@ function TermsForm(props: { terms: PayrollTerms; onClose: () => void }) {
             disabled={!canManage}
             checked={active}
             onCheckedChange={setActive}
+          />
+        </FormField>
+        <FormField
+          label={t('payroll.web.staff.registerNo')}
+          htmlFor="terms-register"
+          hint={t('payroll.web.staff.registerNoHint')}
+          error={error.register}
+        >
+          <Input
+            id="terms-register"
+            autoComplete="off"
+            disabled={!canManage}
+            value={register}
+            onChange={(event) => {
+              setError((prior) => ({ ...prior, register: undefined }));
+              setRegister(event.target.value);
+            }}
           />
         </FormField>
       </div>

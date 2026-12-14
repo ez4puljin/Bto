@@ -1,0 +1,2 @@
+ALTER TABLE "payroll_terms" ADD COLUMN "register_no" text;--> statement-breakpoint
+ALTER TABLE "payroll_terms" ADD CONSTRAINT "payroll_terms_register_no" CHECK ("payroll_terms"."register_no" IS NULL OR "payroll_terms"."register_no" ~ '^[А-ЯЁӨҮ]{2}[0-9]{8}$');

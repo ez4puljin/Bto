@@ -1,4 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import ExcelJS from 'exceljs';
 import request from 'supertest';
 import { connectAs, createHttpApp, sqlStateOf } from '../harness/apps';
 import { idempotency } from '../harness/catalog';
@@ -20,6 +21,7 @@ interface LineJson {
   id: number;
   runId: number;
   userId: number;
+  fullName: string;
   baseSalary: string;
   monthlySalary: string;
   salaryDays: number | null;
@@ -32,8 +34,10 @@ interface LineJson {
   adjustments: { id: number; kind: string; amount: string }[];
   advances: { id: number; amount: string }[];
   gross: string;
+  siBase: string;
   employeeSi: string;
   employerSi?: string;
+  pitCredit: string;
   totalCost?: string;
   pit: string;
   advance: string;
@@ -706,6 +710,159 @@ describe('payroll', () => {
       .expect(403);
   });
 
+  it('gives the approved month’s insurance, tax and bank transfer lists (ADR-0359 #11)', async () => {
+    const sheetOf = async (path: string): Promise<unknown[][]> => {
+      const file = await http()
+        .get(api(`/runs/${run.id}/${path}`))
+        .set(bearer(accountant))
+        .buffer(true)
+        .parse((res, done) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(file.body as ArrayBuffer);
+      const rows: unknown[][] = [];
+      workbook.worksheets[0]?.eachRow({ includeEmpty: true }, (row) =>
+        rows.push((row.values as unknown[]).slice(1)),
+      );
+      return rows;
+    };
+    // The register number goes with the account: two Cyrillic letters and eight digits.
+    await http()
+      .put(api(`/terms/${insured.id}`))
+      .set(bearer(hr))
+      .send({
+        paysSocialInsurance: false,
+        active: true,
+        bankName: 'Хаан банк',
+        bankAccount: '5012345678',
+        registerNo: 'AB12345678',
+      })
+      .expect(422);
+    const saved = await http()
+      .put(api(`/terms/${insured.id}`))
+      .set(bearer(hr))
+      .send({
+        paysSocialInsurance: false,
+        active: true,
+        bankName: 'Хаан банк',
+        bankAccount: '5012345678',
+        registerNo: 'уб 12345678',
+      })
+      .expect(200);
+    expect(saved.body).toMatchObject({ registerNo: 'УБ12345678' });
+    // Leaving it out keeps it.
+    const kept = await http()
+      .put(api(`/terms/${insured.id}`))
+      .set(bearer(hr))
+      .send({
+        paysSocialInsurance: false,
+        active: true,
+        bankName: 'Хаан банк',
+        bankAccount: '5012345678',
+      })
+      .expect(200);
+    expect(kept.body).toMatchObject({ registerNo: 'УБ12345678' });
+
+    const approved = await getRun();
+    const mine = lineOf(approved, insured);
+    const theirs = lineOf(approved, uninsured);
+    const money = (value: string) => Number(value);
+
+    // Social insurance: the insured employee only, with both shares and a total.
+    const si = await sheetOf('social-insurance.xlsx');
+    expect(si[0]).toEqual([
+      '№',
+      'Ажилтан',
+      'Регистрийн дугаар',
+      'Албан тушаал',
+      'НДШ ногдуулах цалин',
+      'НДШ (ажилтан)',
+      'НДШ (ажил олгогч)',
+      'НДШ нийт',
+    ]);
+    expect(si).toHaveLength(3);
+    expect(si[1]?.slice(0, 3)).toEqual([1, mine.fullName, 'УБ12345678']);
+    expect(si[1]?.slice(4)).toEqual([
+      money(mine.siBase),
+      money(mine.employeeSi),
+      money(String(mine.employerSi)),
+      money(mine.employeeSi) + money(String(mine.employerSi)),
+    ]);
+    expect(si[2]?.[1]).toBe('Нийт');
+
+    // Income tax: the taxed employee with the credit and the tax.
+    const pit = await sheetOf('pit.xlsx');
+    expect(pit).toHaveLength(3);
+    expect(pit[1]?.slice(0, 4)).toEqual([1, mine.fullName, 'УБ12345678', money(mine.gross)]);
+    expect(pit[1]?.slice(-2)).toEqual([money(mine.pitCredit), money(mine.pit)]);
+
+    // The bank list: the paid account first with its total, the person without one apart.
+    const bank = await sheetOf('bank-transfer.xlsx');
+    expect(bank[0]).toEqual([
+      '№',
+      'Ажилтан',
+      'Регистрийн дугаар',
+      'Банк',
+      'Дансны дугаар',
+      'Данс эзэмшигч',
+      'Шилжүүлэх дүн',
+      'Гүйлгээний утга',
+    ]);
+    expect(bank[1]).toEqual([
+      1,
+      mine.fullName,
+      'УБ12345678',
+      'Хаан банк',
+      '5012345678',
+      mine.fullName,
+      money(mine.net),
+      `${MONTH} сарын цалин`,
+    ]);
+    expect(bank[2]?.[1]).toBe('Нийт');
+    expect(bank[2]?.[6]).toBe(money(mine.net));
+    expect(bank[4]?.[1]).toBe('Данс бүртгэлгүй ажилтан');
+    expect(bank[5]?.slice(0, 2)).toEqual([1, theirs.fullName]);
+    expect(bank[5]?.[6]).toBe(money(theirs.net));
+
+    // Payroll's own people only.
+    for (const path of ['social-insurance.xlsx', 'pit.xlsx', 'bank-transfer.xlsx']) {
+      await http()
+        .get(api(`/runs/${run.id}/${path}`))
+        .set(bearer(office))
+        .expect(403);
+      await http()
+        .get(api(`/runs/${run.id}/${path}`))
+        .set(bearer(insuredToken))
+        .expect(403);
+    }
+    // The register number stays out of the audit too.
+    const asApp = await connectAs('app');
+    try {
+      const audit = await asApp.query<{ after: unknown }>(
+        `SELECT after FROM audit_log WHERE entity = 'payroll_terms' AND entity_id = $1`,
+        [String(insured.id)],
+      );
+      expect(JSON.stringify(audit.rows)).not.toContain('УБ12345678');
+    } finally {
+      await asApp.end();
+    }
+    await http()
+      .put(api(`/terms/${insured.id}`))
+      .set(bearer(hr))
+      .send({
+        paysSocialInsurance: false,
+        active: true,
+        bankName: null,
+        bankAccount: null,
+        registerNo: null,
+      })
+      .expect(200);
+  });
+
   it('reopens with a reason, audited, and the payslip leaves the employee’s list', async () => {
     await http()
       .post(api(`/runs/${run.id}/reopen`))
@@ -736,6 +893,11 @@ describe('payroll', () => {
       .post(api(`/runs/${run.id}/reopen`))
       .set(bearer(accountant))
       .send({ reason: 'Дахин' })
+      .expect(409);
+    // A month that is open again gives no report: its figures still move.
+    await http()
+      .get(api(`/runs/${run.id}/bank-transfer.xlsx`))
+      .set(bearer(accountant))
       .expect(409);
     await http()
       .get(api(`/me/payslips/${MONTH}`))

@@ -109,6 +109,8 @@ export const payrollTerms = pgTable(
     bankName: text('bank_name'),
     bankAccount: text('bank_account'),
     bankHolder: text('bank_holder'),
+    /** The register number (РД) the bank transfer list carries (ADR-0359 #11). */
+    registerNo: text('register_no'),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },
@@ -120,6 +122,10 @@ export const payrollTerms = pgTable(
       sql`${t.bankAccount} IS NULL OR ${t.bankAccount} ~ '^([0-9]{8,20}|MN[0-9]{10,30})$'`,
     ),
     check('payroll_terms_bank_complete', sql`(${t.bankName} IS NULL) = (${t.bankAccount} IS NULL)`),
+    check(
+      'payroll_terms_register_no',
+      sql`${t.registerNo} IS NULL OR ${t.registerNo} ~ '^[А-ЯЁӨҮ]{2}[0-9]{8}$'`,
+    ),
   ],
 );
 

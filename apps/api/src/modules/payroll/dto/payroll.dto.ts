@@ -188,6 +188,8 @@ export class PayrollTermsDto {
   @ApiProperty({ type: String, nullable: true }) bankName: string | null;
   @ApiProperty({ type: String, nullable: true }) bankAccount: string | null;
   @ApiProperty({ type: String, nullable: true }) bankHolder: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'The register number (РД)' })
+  registerNo: string | null;
   @ApiProperty({ type: [PayrollSalaryDto] }) history: PayrollSalaryDto[];
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) updatedAt: string | null;
 }
@@ -219,6 +221,15 @@ export class PayrollTermsRequestDto {
   @IsString()
   @MaxLength(PAYROLL_BANK_LIMITS.maxHolder)
   bankHolder?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'The register number (РД): two Cyrillic letters, eight digits; absent = unchanged',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  registerNo?: string | null;
 }
 
 @ApiSchema({ name: 'PayrollSalaryRequest' })

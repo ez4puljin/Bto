@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
 import mn from '@tugeel/shared/i18n/mn.json';
@@ -199,6 +199,7 @@ const payTerms = (changes: Partial<Schemas['PayrollTerms']> = {}): Schemas['Payr
   bankName: null,
   bankAccount: null,
   bankHolder: null,
+  registerNo: null,
   history: [
     {
       effectiveMonth: '2026-11',
@@ -296,6 +297,13 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
     expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(0);
     await user.clear(account);
     await user.type(account, '5012 3456-78');
+    // The register number is two Cyrillic letters and eight digits, typed loosely.
+    const register = dialog.getByLabelText(staff.registerNo);
+    await user.type(register, 'AB1');
+    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    expect(await dialog.findByText(mn.validation.registerNo)).toBeInTheDocument();
+    await user.clear(register);
+    await user.type(register, 'уб 12345678');
     await user.click(dialog.getByRole('button', { name: mn.common.save }));
     await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0])).toEqual({
@@ -304,6 +312,7 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
       bankName: 'Хаан банк',
       bankAccount: '5012345678',
       bankHolder: null,
+      registerNo: 'УБ12345678',
     });
   });
 
@@ -430,6 +439,40 @@ describe('payroll pages (ADR-0235, ADR-0359)', () => {
     await waitFor(() =>
       expect(calls(fetchMock, 'POST', '/api/v1/payroll/runs/3/approve')).toHaveLength(1),
     );
+  });
+
+  it('offers the insurance, tax and bank lists of an approved month only (ADR-0359 #11)', async () => {
+    const reports = mn.payroll.web.run.reports;
+    const draft = signedIn(ACCOUNTANT, routes(true, 'REVIEW'));
+    renderApp('/hr/payroll/runs/3', draft);
+    expect(await screen.findByRole('button', { name: mn.payroll.web.run.approve })).toBeVisible();
+    expect(screen.queryByRole('button', { name: reports.menu })).toBeNull();
+    cleanup();
+
+    const original = URL.createObjectURL;
+    const revoke = URL.revokeObjectURL;
+    const created: Blob[] = [];
+    URL.createObjectURL = (blob: Blob) => {
+      created.push(blob);
+      return 'blob:bank';
+    };
+    URL.revokeObjectURL = () => undefined;
+    try {
+      const fetchMock = signedIn(ACCOUNTANT, {
+        ...routes(true, 'APPROVED'),
+        'GET /api/v1/payroll/runs/3/bank-transfer.xlsx': () =>
+          new Response(new Blob(['xlsx']), { status: 200 }),
+      });
+      renderApp('/hr/payroll/runs/3', fetchMock);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: reports.menu }));
+      await user.click(await screen.findByRole('menuitem', { name: reports.bankTransfer }));
+      await waitFor(() => expect(created).toHaveLength(1));
+      expect(calls(fetchMock, 'GET', '/api/v1/payroll/runs/3/bank-transfer.xlsx')).toHaveLength(1);
+    } finally {
+      URL.createObjectURL = original;
+      URL.revokeObjectURL = revoke;
+    }
   });
 
   it('adds a bonus with its description, always taxed with the pay (ADR-0359 #5)', async () => {

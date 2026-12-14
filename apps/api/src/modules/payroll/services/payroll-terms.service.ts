@@ -2,8 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import {
   isBankAccount,
+  isRegisterNo,
   maskBankAccount,
   normalizeBankAccount,
+  normalizeRegisterNo,
   PAYROLL_BANK_LIMITS,
   PAYROLL_LIMITS,
 } from '@tugeel/shared/payroll';
@@ -79,6 +81,7 @@ export interface PayTerms {
   bankName: string | null;
   bankAccount: string | null;
   bankHolder: string | null;
+  registerNo: string | null;
   /** Every salary row, newest first. */
   history: PaySalary[];
   updatedAt: Date | null;
@@ -90,6 +93,28 @@ export interface PayTermsInput {
   bankName: string | null;
   bankAccount: string | null;
   bankHolder: string | null;
+  /** Leaves the stored register number as it is when undefined. */
+  registerNo?: string | null;
+}
+
+/** What the bank transfer list needs of a person; the account may be missing. */
+export interface PayAccount {
+  bankName: string | null;
+  bankAccount: string | null;
+  bankHolder: string | null;
+  registerNo: string | null;
+}
+
+/** An audit line keeps the two letters and the last two digits of a register number. */
+const maskRegisterNo = (value: string): string => `${value.slice(0, 2)}••••••${value.slice(-2)}`;
+
+function checkedRegisterNo(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  const normalized = value === null ? '' : normalizeRegisterNo(value);
+  if (!normalized) return null;
+  if (!isRegisterNo(normalized))
+    throw invalid('registerNo', 'registerNo', 'two Cyrillic letters and eight digits');
+  return normalized;
 }
 
 export interface ActivePayTerms {
@@ -353,6 +378,7 @@ export class PayrollTermsService {
     const person = (await this.people.byId()).get(userId);
     if (!person) throw notFound('employee', userId);
     const bank = await this.checkedBank(input, person.fullName);
+    const registerNo = checkedRegisterNo(input.registerNo);
     await inTransaction(this.db, async (tx) => {
       await this.accounts.lockAccess(tx);
       const [before] = await tx
@@ -364,6 +390,7 @@ export class PayrollTermsService {
         paysSocialInsurance: input.paysSocialInsurance,
         active: input.active,
         ...bank,
+        ...(registerNo === undefined ? {} : { registerNo }),
         updatedBy: ctx.userId,
         updatedAt: sql`now()`,
       };
@@ -387,6 +414,7 @@ export class PayrollTermsService {
               active: before.active,
               bankName: before.bankName,
               bankAccount: before.bankAccount ? maskBankAccount(before.bankAccount) : null,
+              registerNo: before.registerNo ? maskRegisterNo(before.registerNo) : null,
             }
           : undefined,
         after: {
@@ -394,6 +422,9 @@ export class PayrollTermsService {
           active: input.active,
           bankName: bank.bankName,
           bankAccount: bank.bankAccount ? maskBankAccount(bank.bankAccount) : null,
+          ...(registerNo === undefined
+            ? {}
+            : { registerNo: registerNo ? maskRegisterNo(registerNo) : null }),
         },
       });
     });
@@ -521,23 +552,20 @@ export class PayrollTermsService {
   async accountsOf(
     executor: Db | Tx,
     userIds: readonly number[],
-  ): Promise<Map<number, { bankName: string; bankAccount: string; bankHolder: string | null }>> {
-    const result = new Map<
-      number,
-      { bankName: string; bankAccount: string; bankHolder: string | null }
-    >();
+  ): Promise<Map<number, PayAccount>> {
+    const result = new Map<number, PayAccount>();
     if (!userIds.length) return result;
     const rows = await executor
       .select()
       .from(payrollTerms)
       .where(inArray(payrollTerms.userId, [...userIds]));
     for (const row of rows) {
-      if (row.bankName && row.bankAccount)
-        result.set(row.userId, {
-          bankName: row.bankName,
-          bankAccount: row.bankAccount,
-          bankHolder: row.bankHolder,
-        });
+      result.set(row.userId, {
+        bankName: row.bankName,
+        bankAccount: row.bankAccount,
+        bankHolder: row.bankHolder,
+        registerNo: row.registerNo,
+      });
     }
     return result;
   }
@@ -601,6 +629,7 @@ export class PayrollTermsService {
       bankName: row?.bankName ?? null,
       bankAccount: row?.bankAccount ?? null,
       bankHolder: row?.bankHolder ?? null,
+      registerNo: row?.registerNo ?? null,
       salaryMonth: month,
       history: salaries.map(salaryOf),
       updatedAt: row?.updatedAt ?? null,

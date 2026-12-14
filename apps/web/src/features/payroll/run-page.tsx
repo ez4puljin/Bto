@@ -9,6 +9,7 @@ import {
   Calculator,
   CircleCheck,
   Download,
+  FileSpreadsheet,
   LockOpen,
   RefreshCw,
   Send,
@@ -38,6 +39,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -58,11 +65,14 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import {
+  PAYROLL_REPORTS,
   type PayrollLine,
+  type PayrollReport,
   type PayrollRunDetail,
   usePayrollMutations,
   useRun,
   useRunDownload,
+  useRunReportDownload,
 } from './payroll-api';
 import { cleanPercent, money, percent } from './payroll-helpers';
 import { RunStatusBadge } from './payroll-kit';
@@ -572,6 +582,7 @@ export function PayrollRunPage() {
   const run = useRun(id);
   const mutations = usePayrollMutations();
   const download = useRunDownload();
+  const reportDownload = useRunReportDownload();
   const action = useAction();
   const [confirm, setConfirm] = useState<'recompute' | 'submit' | 'approve' | 'reopen' | null>(
     null,
@@ -621,6 +632,17 @@ export function PayrollRunPage() {
       toast.warning(t('common.retry'));
     }
   };
+  const exportReport = async (report: PayrollReport) => {
+    if (!data) return;
+    try {
+      saveBlob(
+        await reportDownload.mutateAsync({ id: data.id, report }),
+        `${t(`payroll.web.run.reports.file.${report}`, { month: data.month })}.xlsx`,
+      );
+    } catch {
+      toast.warning(t('common.retry'));
+    }
+  };
 
   const totals = data?.totals;
   return (
@@ -650,6 +672,23 @@ export function PayrollRunPage() {
                 <Download />
                 {t('payroll.web.run.excel')}
               </Button>
+              {data.status === 'APPROVED' ? (
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" pending={reportDownload.isPending}>
+                      <FileSpreadsheet />
+                      {t('payroll.web.run.reports.menu')}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {PAYROLL_REPORTS.map((report) => (
+                      <DropdownMenuItem key={report} onSelect={() => void exportReport(report)}>
+                        {t(`payroll.web.run.reports.${report}`)}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
               {canManage && open ? (
                 <Button variant="outline" size="sm" onClick={() => setConfirm('recompute')}>
                   <RefreshCw />
