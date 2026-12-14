@@ -167,6 +167,7 @@ describe('product card schema', () => {
       categoryId: '3',
       weightKg: '0',
       status: 'ACTIVE',
+      freightClassId: '',
     });
     expect(
       result.success ? [] : result.error.issues.map((issue) => issue.path.join('.')).sort(),
