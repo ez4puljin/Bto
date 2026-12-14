@@ -2,6 +2,7 @@
   "who": "claude-duet",
   "slug": "payroll-one-window",
   "paths": [
+    "apps/api/src/db/migrations/0211_payroll_carry_over.sql",
     "apps/api/src/modules/hr/dto/positions.dto.ts",
     "apps/api/src/modules/hr/dto/workforce.dto.ts",
     "apps/api/src/modules/hr/services/positions.service.ts",
