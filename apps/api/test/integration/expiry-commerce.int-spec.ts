@@ -452,7 +452,7 @@ describe('expiry commerce: proven sold units only', () => {
     expect(redacted.markdowns[0]).toMatchObject({ payrollMonth: null, liableUserIds: [] });
   });
   it('lists approvals beside the discount programs, loss and people only for their rights (ADR-0358 #1)', async () => {
-    const f = await fixture({ systemCost: true, unitPrice: '50' });
+    const f = await fixture({ systemCost: true, unitPrice: '50', chargeEmployees: true });
     const done = await fixture({ systemCost: true, unitPrice: '50', qty: '2' });
     await record(sale(f, 'markdown-list-sale', '2'));
     await record(sale(done, 'markdown-list-sold-out', '2'));

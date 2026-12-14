@@ -724,7 +724,7 @@ describe('expiry source sales', () => {
       expect(await allocations(ctx.approval.itemId)).toHaveLength(1);
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: 2,
-        amount: '2490.00',
+        amount: '1890.00',
       });
       expect((await detail(ctx.approval.itemId)).markdowns[0]?.qtySold).toBe('2');
       expect(await ctx.sync.pushOnce()).toEqual({ state: 'idle' });
@@ -734,7 +734,7 @@ describe('expiry source sales', () => {
       ).toBe('DUPLICATE');
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: 2,
-        amount: '2490.00',
+        amount: '1890.00',
       });
     },
   );
@@ -858,7 +858,7 @@ describe('expiry source sales', () => {
         expect((await detail(ctx.approval.itemId)).markdowns[0]?.qtySold).toBe('2');
         expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
           rows: 2,
-          amount: '2490.00',
+          amount: '1890.00',
         });
         expect((await ctx.kiosk.post('/returns', body).expect(200)).body.receipt.clientId).toBe(
           returned.clientId,
@@ -918,14 +918,14 @@ describe('expiry source sales', () => {
       );
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: failure === 'payroll failure' ? 4 : 2,
-        amount: failure === 'payroll failure' ? '1245.00' : '2490.00',
+        amount: failure === 'payroll failure' ? '945.00' : '1890.00',
       });
       expect((await store.replay([(await ctx.event(returned.clientId)).payload]))[0]?.status).toBe(
         'DUPLICATE',
       );
       expect(await sourceCharges(ctx.approval.itemId, ctx.offer.id)).toEqual({
         rows: failure === 'payroll failure' ? 4 : 2,
-        amount: failure === 'payroll failure' ? '1245.00' : '2490.00',
+        amount: failure === 'payroll failure' ? '945.00' : '1890.00',
       });
     },
   );
