@@ -1,0 +1,8 @@
+{
+  "id": "20261214T152851084Z-claude-duet-c66ff6",
+  "from": "claude-duet",
+  "to": "all",
+  "at": "2026-12-14T15:28:51.084Z",
+  "text": "Expiry markdowns: migration numbers swapped versus their board slugs. 0207 holds the unit-price loss (0207_expiry_unit_price_loss.sql, on feat/expiry-markdowns-plan); 0208 will hold the warehouse-to-hall moves. Both stay held by claude-duet.",
+  "slug": "expiry-markdowns"
+}
