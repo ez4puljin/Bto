@@ -1249,6 +1249,38 @@ export const posCashHandins = pgTable(
 );
 
 /**
+ * ADR-0354 (owner 2026-12-14 «ЗБ баталсан дүнг засах боломжтой болго ... Түүх үргэлж үлддэг
+ * байна»): every change of a confirmed cash hand-in, a shift's hand-over or a cashier's typed cash:
+ * from what amount and voucher to what (null: taken back), by whom and when. Never deleted.
+ */
+export const posHandinChanges = pgTable(
+  'pos_handin_changes',
+  {
+    id: id(),
+    tillId: ref('till_id')
+      .notNull()
+      .references(() => posTills.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    shiftId: ref('shift_id').references(() => posShifts.id),
+    cashierUserId: ref('cashier_user_id')
+      .notNull()
+      .references(() => users.id),
+    oldAmount: money('old_amount').notNull(),
+    oldPaymentNumber: text('old_payment_number'),
+    /** null: the hand-in was taken back. */
+    newAmount: money('new_amount'),
+    newPaymentNumber: text('new_payment_number'),
+    reason: text('reason'),
+    changedBy: userRef('changed_by').notNull(),
+    changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('pos_handin_changes_day_idx').on(t.day, t.tillId),
+    check('pos_handin_changes_reason', sql`${textLength(t.reason, POS_LIMITS.maxNote)}`),
+  ],
+);
+
+/**
  * A cashier's transfer, card or credit handed in for a till and day, typed by the floor organiser
  * (ADR-0339 #5, owner 2026-12-11: «кассчин бүрээр»): the cashier's own confirmation; posts nothing.
  * The till-day's own row (`pos_till_handins`) stays for a till worked by one cashier and for the

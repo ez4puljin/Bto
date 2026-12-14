@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { NativeSelect } from '@/components/native-select';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,7 @@ import { randomUuid } from '@/lib/uuid';
 import {
   HANDIN_KINDS,
   type HandinCashierCash,
+  type HandinChange,
   type HandinDay,
   type HandinFilter,
   type HandinKind,
@@ -701,6 +703,8 @@ function CashShift({ shift }: { shift: HandinShift }) {
             {t('pos.handins.openVoucher')}
           </Link>
         ) : null}
+        {canConfirm ? <ShiftCashEdit shift={shift} /> : null}
+        <ChangeHistory changes={shift.changes} />
       </li>
     );
   }
@@ -750,6 +754,126 @@ function CashShift({ shift }: { shift: HandinShift }) {
         </div>
       ) : null}
     </li>
+  );
+}
+
+/**
+ * ADR-0354 (owner 2026-12-14): the floor organiser changes a confirmed shift hand-in or takes it
+ * back; its voucher is reposted on its own day and the change stays in the history below.
+ */
+function ShiftCashEdit({ shift }: { shift: HandinShift }) {
+  const { t } = useTranslation();
+  const mutations = useHandinMutations();
+  const [open, setOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const current = shift.cash === null ? '' : new Decimal(shift.cash).toFixed(0);
+  const [amount, setAmount] = useState(current);
+  const [reason, setReason] = useState('');
+  const valid = MONEY.test(amount) && new Decimal(amount).gt(0) && amount !== current;
+  const send = (value: string | null) =>
+    mutations.changeShiftCash.mutate(
+      { id: shift.id, amount: value, reason: reason.trim() || null },
+      {
+        onSuccess: () => {
+          setOpen(false);
+          setCancelling(false);
+          setReason('');
+          toast.success(
+            t(value === null ? 'pos.handins.changeCancelled' : 'pos.handins.changeSaved', {
+              shift: shift.number,
+            }),
+          );
+        },
+      },
+    );
+  if (!open) {
+    return (
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+        {t('pos.handins.edit')}
+      </Button>
+    );
+  }
+  return (
+    <div className="flex w-full flex-wrap items-center gap-1.5">
+      <Input
+        aria-label={t('pos.handins.cashAmountOf', { shift: shift.number })}
+        inputMode="decimal"
+        className="h-8 w-32 font-mono"
+        value={amount}
+        onChange={(event) => setAmount(event.target.value.replace(/[\s,]/g, ''))}
+      />
+      <Input
+        aria-label={t('pos.handins.changeReason')}
+        placeholder={t('pos.handins.changeReason')}
+        className="h-8 w-56"
+        value={reason}
+        maxLength={300}
+        onChange={(event) => setReason(event.target.value)}
+      />
+      <Button
+        size="sm"
+        disabled={!valid || mutations.changeShiftCash.isPending}
+        onClick={() => send(amount)}
+      >
+        {t('pos.handins.save')}
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={mutations.changeShiftCash.isPending}
+        onClick={() => setCancelling(true)}
+      >
+        {t('pos.handins.cancelHandin')}
+      </Button>
+      <ConfirmDialog
+        open={cancelling}
+        title={t('pos.handins.cancelTitle')}
+        description={t('pos.handins.cancelDescription', {
+          shift: shift.number,
+          amount: formatTugrik(shift.cash ?? '0'),
+        })}
+        confirmLabel={t('pos.handins.cancelHandin')}
+        variant="destructive"
+        pending={mutations.changeShiftCash.isPending}
+        problem={
+          mutations.changeShiftCash.error ? problemFromError(mutations.changeShiftCash.error) : null
+        }
+        onConfirm={() => send(null)}
+        onClose={() => setCancelling(false)}
+      />
+      {mutations.changeShiftCash.error && !cancelling ? (
+        <div className="w-full">
+          <ProblemAlert problem={problemFromError(mutations.changeShiftCash.error)} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** ADR-0354: every change of a confirmed cash hand-in, newest first; never removed. */
+function ChangeHistory({ changes }: { changes: HandinChange[] }) {
+  const { t } = useTranslation();
+  if (changes.length === 0) return null;
+  return (
+    <div className="w-full text-[0.75rem] text-muted-foreground">
+      <div className="font-medium">{t('pos.handins.history')}</div>
+      <ul className="flex flex-col gap-0.5">
+        {changes.map((change) => (
+          <li key={`${change.at}-${change.oldPaymentNumber ?? ''}`}>
+            {t('pos.handins.historyLine', {
+              at: formatUbDateTime(Date.parse(change.at)),
+              by: change.byName ?? '',
+              from: formatTugrik(change.oldAmount),
+              to:
+                change.newAmount === null
+                  ? t('pos.handins.historyCancelled')
+                  : formatTugrik(change.newAmount),
+            })}
+            {change.reason ? ` · ${change.reason}` : null}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -1013,6 +1137,7 @@ function TypedCashLine({ day, row }: { day: HandinDay; row: HandinCashierCash })
       {stamps.length > 0 ? (
         <span className="text-[0.75rem] text-muted-foreground">{stamps.join(' · ')}</span>
       ) : null}
+      <ChangeHistory changes={row.changes} />
       {mutations.setCash.error ? (
         <ProblemAlert problem={problemFromError(mutations.setCash.error)} />
       ) : null}

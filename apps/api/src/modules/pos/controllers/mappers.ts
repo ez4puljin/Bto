@@ -110,6 +110,7 @@ export const saleDto = (sale: SaleSummary): SaleDto => ({
   vatTotal: money(sale.vatTotal),
   cashAmount: money(sale.cashAmount),
   cardAmount: money(sale.cardAmount),
+  transferAmount: money(sale.transferAmount),
   creditAmount: money(sale.creditAmount),
   creditExcess: moneyOrNull(sale.creditExcess),
   creditReviewedAt: isoOrNull(sale.creditReviewedAt),

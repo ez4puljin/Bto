@@ -438,6 +438,7 @@ describe('supermarket pages (ADR-0063 #8)', () => {
           variance: '-600.00',
           handoverNumber: null,
           handoverPaymentId: null,
+          changes: [],
         },
       ],
       cashiers: [
@@ -461,6 +462,7 @@ describe('supermarket pages (ADR-0063 #8)', () => {
           updatedBy: null,
           updatedAt: null,
           note: null,
+          changes: [],
         },
         {
           cashierUserId: 9,
@@ -482,6 +484,7 @@ describe('supermarket pages (ADR-0063 #8)', () => {
           updatedBy: null,
           updatedAt: null,
           note: null,
+          changes: [],
         },
       ],
       transferLines: 0,
