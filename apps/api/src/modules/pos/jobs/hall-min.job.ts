@@ -5,7 +5,8 @@ import { PosHallOrdersService } from '../services/pos-hall-orders.service';
 /**
  * pos.hallMin, hourly at five past (ADR-0330): every hall with «Автомат захиалга» on orders from the
  * warehouse what fell to its minimum, between 09:05 and 21:05 Ulaanbaatar time only. A second
- * delivery asks for nothing twice: the hall's open orders are checked first.
+ * delivery asks for nothing twice: the hall's open orders are checked first. ADR-0361: a hall with
+ * «Тасарсан бараа» on also orders what its tills sold within its window and ran out of.
  */
 @Injectable()
 export class HallMinJob implements JobHandler<'pos.hallMin'> {

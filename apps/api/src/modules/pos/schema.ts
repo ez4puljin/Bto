@@ -1745,28 +1745,42 @@ export const posQpayInvoices = pgTable(
  * pipeline that brings the goods into this warehouse, the stage an order lands on, and the
  * customer the board's card names. Set by the supermarket's admin.
  */
-export const posConversionLocations = pgTable('pos_conversion_locations', {
-  warehouseId: ref('warehouse_id')
-    .primaryKey()
-    .references(() => warehouses.id),
-  pipelineId: ref('pipeline_id')
-    .notNull()
-    .references(() => salesPipelines.id),
-  stageId: ref('stage_id')
-    .notNull()
-    .references(() => salesStages.id),
-  customerId: ref('customer_id')
-    .notNull()
-    .references(() => customers.id),
-  /**
-   * ADR-0330: the hall orders by itself — its products at or below their minimum here are put on
-   * one automatic order on this pipeline and stage, never twice. On by default (owner 2026-12-11:
-   * a product with a minimum is ordered, one without is not); the admin may switch a hall off.
-   */
-  autoMin: boolean('auto_min').notNull().default(true),
-  updatedBy: userRef('updated_by'),
-  updatedAt: updatedAt(),
-});
+export const posConversionLocations = pgTable(
+  'pos_conversion_locations',
+  {
+    warehouseId: ref('warehouse_id')
+      .primaryKey()
+      .references(() => warehouses.id),
+    pipelineId: ref('pipeline_id')
+      .notNull()
+      .references(() => salesPipelines.id),
+    stageId: ref('stage_id')
+      .notNull()
+      .references(() => salesStages.id),
+    customerId: ref('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    /**
+     * ADR-0330: the hall orders by itself — its products at or below their minimum here are put on
+     * one automatic order on this pipeline and stage, never twice. On by default (owner 2026-12-11:
+     * a product with a minimum is ordered, one without is not); the admin may switch a hall off.
+     */
+    autoMin: boolean('auto_min').notNull().default(true),
+    /**
+     * ADR-0361: the hall also orders what ran out by itself — a product without a minimum here that
+     * the hall's tills sold within the last `stock_out_days` days and that has nothing available
+     * here now goes on one automatic order (HALL_STOCK_OUT). Off by default: the admin switches it on.
+     */
+    autoStockOut: boolean('auto_stock_out').notNull().default(false),
+    /** ADR-0361: how far back a till sale makes a product «sold here» (1–365 days). */
+    stockOutDays: smallint('stock_out_days').notNull().default(30),
+    updatedBy: userRef('updated_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('pos_conversion_locations_stock_out_days', sql`${t.stockOutDays} BETWEEN 1 AND 365`),
+  ],
+);
 
 /** One peak window of a hall (ADR-0337): ISO weekdays (1 = Monday) and a start and end time. */
 export interface StockOutPeakWindow {
