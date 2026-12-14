@@ -77,6 +77,12 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.bins': copy(),
   'public.uoms': copy(),
   'public.categories': copy(),
+  'public.freight_classes': copy(
+    'the freight classes; the migration writes the first six (ADR-0355)',
+    {
+      seeded: true,
+    },
+  ),
   'public.products': copy(),
   'public.product_units': copy(),
   'public.product_barcodes': copy(),

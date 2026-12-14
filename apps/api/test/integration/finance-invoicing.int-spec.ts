@@ -138,10 +138,12 @@ describe('finance invoicing', () => {
     expect((await finance.invoices({ settlement: 'PAID', customerId: shop.id })).data).toEqual([]);
   });
 
-  it('issues no invoice when nothing was delivered: the order stays DELIVERED', async () => {
+  it('issues no invoice when nothing was prepared: the order is not sold (owner 2026-12-14)', async () => {
     const draft = await flow.draft(shop.id, [{ productUnitId: flow.pcs(cola), qty: '3' }]);
-    const sold = await flow.sell(draft.id, { 0: '0' });
-    expect(sold.status).toBe('DELIVERED');
+    await flow.pack(draft.id, { 0: '0' });
+    const refused = (await flow.move(draft.id, flow.stage('Борлуулалт').id).expect(409))
+      .body as ProblemJson;
+    expect(refused.code).toBe('SALE_NOTHING_PREPARED');
     expect(await financeApi(app, accountant).invoiceOfOrder(draft.id)).toBeNull();
   });
 
