@@ -169,3 +169,14 @@ The expiry register's cost-protected exceptions panel exposes the combined repor
 of an item detail, with document/original-sale identity, barcode, quantity, warehouse, stable
 reason and unresolved-return warning. The database forbids diagnostic deletion, pre-acknowledged
 inserts and changes to original facts. Error details/stacks and arbitrary parameters are omitted.
+
+## 9. Markdown workflow (ADR-0358, built in phases on `feat/expiry-markdowns-plan`)
+
+| Part | What | Where | State |
+|---|---|---|---|
+| «Хугацаанаас үүссэн» tab | read-only list of every expiry markdown on «Хямдралын тохиргоо»; a row opens the record; loss only for those who see it on the record | `GET /expiry/markdowns`; `apps/web/src/features/pricing/discount-pages.tsx` | phase 1 |
+| Sold-out check | view `SOLD_OUT_CHECK` when hall + warehouse entered quantity is all sold; banner on the record and a home tile; «Дууссан» archives, «Үлдэгдэл байна» edits the quantity; a return clears it | `EXPIRY_VIEWS`, `expiry-view.service.ts`, `expiry-page.tsx` | phase 2 |
+| Loss from the unit price | `loss_basis = 'UNIT_PRICE'`: per sold unit max(0, catalogue base price frozen at publication − charged); a free N+M unit loses the whole unit price; percent discount (ordinary price × (1 − %), whole tögrög); staff picked in the form, saved to the record's «Хариуцлага»; live breakdown (hall price, %, discounted, unit price, loss per unit, quantity, total, per person) and a 10–50 % comparison | migration `0208_expiry_unit_price_loss`; `expiry-commerce.service.ts`; `expiry-commerce-section.tsx` | phase 3 |
+| Warehouse → hall moves | «Заал руу шилжүүлэх» places an order on the hall's transfer pipeline (as `PosHallOrdersService.orderStockOuts`); done at the TRANSFER stage's TR- transfer, at the picked quantity; cancelled with its order; links to the order and the transfer; remainder per location; «Заал дууссан» reminder; refused while the automatic hall order holding the product is being picked | migration `0207_expiry_item_moves`; `POST /expiry/items/:id/moves` (`expiry.items.manage`) | phase 4 |
+
+Approvals published before ADR-0358 keep their basis (`PRICE` or cost) for their remaining sales and returns.
