@@ -1106,6 +1106,41 @@ describe('the delivery note header', () => {
     expect(history.getByText(/Нярав Дорж/)).toBeInTheDocument();
     expect(history.getByText(/2 хайрцаг → 1 хайрцаг/)).toBeInTheDocument();
   });
+  it('cancels a posted receipt by taking every line out, with a reason (ADR-0362)', async () => {
+    const revision = mn.inventory.revision;
+    const seen: Request[] = [];
+    let current: Detail = POSTED;
+    renderApp(
+      '/inventory/receipts/5',
+      signedIn(WAREHOUSE_ME, {
+        ...editorRoutes,
+        'GET /api/v1/receipts/5': () => json(current),
+        'POST /api/v1/receipts/5/revise': (request) => {
+          seen.push(request.clone());
+          current = { ...POSTED, status: 'CANCELLED', lines: [] };
+          return json(current);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: revision.edit }));
+    const dialog = within(await screen.findByRole('dialog', { name: revision.title }));
+    for (const line of POSTED.lines) {
+      await user.click(
+        dialog.getByRole('button', {
+          name: revision.remove.replace('{{product}}', line.productName),
+        }),
+      );
+    }
+    expect(dialog.getByText(revision.cancelHint)).toBeInTheDocument();
+    // No reason, no cancelling.
+    const cancel = dialog.getByRole('button', { name: revision.cancelSave });
+    expect(cancel).toBeDisabled();
+    await user.type(dialog.getByLabelText(revision.reason), 'Давхар орсон');
+    await user.click(cancel);
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(await seen[0]?.json()).toEqual({ reason: 'Давхар орсон', lines: [] });
+  });
 });
 
 describe('delivery-note prices (ADR-0078, ADR-0099)', () => {

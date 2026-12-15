@@ -685,6 +685,45 @@ describe('finance stock and cost', () => {
       data: [{ productId: flour.id, qty: '5', freeInQty: '0' }],
     });
     await inventoryMatches();
+
+    // ADR-0362: no line left cancels a posted receipt. It says why; the goods go out again, the
+    // payable returns to zero, and the receipt keeps its number and history as CANCELLED.
+    type Cancelled = Detail & { status: string };
+    const netStock = async (id: number) =>
+      (
+        await sql.query<{ qty: string }>(
+          `SELECT coalesce(sum(qty_base), 0)::text AS qty FROM stock_ledger
+            WHERE doc_type = 'GR' AND doc_id = $1`,
+          [id],
+        )
+      ).rows[0]?.qty;
+    // Enough on the shelf for the cancelled goods to leave.
+    const loose = await receive('10', '10000');
+    await revise(priced, { lines: [] }, admin, 422);
+    const cancelled = (await revise(priced, { reason: 'Давхар орсон', lines: [] }))
+      .body as Cancelled;
+    expect(cancelled.status).toBe('CANCELLED');
+    expect(cancelled.number).toBe(noted.number);
+    expect(cancelled.lines).toHaveLength(0);
+    expect(cancelled.noteTotalQty).toBe('0');
+    expect(cancelled.revisions).toHaveLength(3);
+    expect(cancelled.revisions[2]?.reason).toBe('Давхар орсон');
+    expect(cancelled.revisions[2]?.changes).toEqual([expect.objectContaining({ kind: 'REMOVED' })]);
+    expect(Number.parseFloat((await owed(priced)) ?? '1')).toBe(0);
+    expect(Number.parseFloat((await netStock(priced)) ?? '1')).toBe(0);
+    // A cancelled receipt is no longer edited.
+    await revise(priced, { reason: 'Дахин', lines: [] }, admin, 409);
+    // A receipt not priced yet is cancelled the same way: it never made a bill.
+    const dropped = (await revise(loose, { reason: 'Буруу нийлүүлэгч', lines: [] }))
+      .body as Cancelled;
+    expect(dropped.status).toBe('CANCELLED');
+    expect(dropped.costingVersion).toBe(0);
+    expect(Number.parseFloat((await owed(loose)) ?? '1')).toBe(0);
+    expect(Number.parseFloat((await netStock(loose)) ?? '1')).toBe(0);
+    await inventoryMatches();
+    // The right to edit a receipt is the right to cancel it: a cashier has neither.
+    const cashier = (await login(app, await seedUser(app, { roles: ['POS_CASHIER'] }))).accessToken;
+    await revise(pending, { reason: 'Үгүй', lines: [] }, cashier, 403);
   });
 
   it('sells beyond the stock at the average and books the difference when the goods arrive (ADR-0341)', async () => {

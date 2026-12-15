@@ -20351,6 +20351,7 @@ export interface components {
             freeGoods?: boolean;
         };
         ReceiptReviseRequest: {
+            /** @description No line cancels the receipt (ADR-0362): then `reason` is needed. */
             lines: components["schemas"]["ReceiptReviseLine"][];
             /** @description Why it was edited */
             reason?: string | null;

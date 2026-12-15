@@ -77763,7 +77763,7 @@
         "type": "object",
         "properties": {
           "lines": {
-            "minItems": 1,
+            "description": "No line cancels the receipt (ADR-0362): then `reason` is needed.",
             "maxItems": 500,
             "type": "array",
             "items": {

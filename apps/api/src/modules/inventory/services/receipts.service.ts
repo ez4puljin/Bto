@@ -1536,26 +1536,29 @@ export class ReceiptsService implements OnModuleInit {
         'printed supplier references freeze on the first costing',
       );
     }
-    await this.posting.revalue(tx, ctx, {
-      docId: id,
-      version,
-      lines: lines.map((line) => {
-        const docAmount = typed.get(line.id) ?? new Decimal(0);
-        const share = free(line) ? null : (shares.get(line.id) ?? new Decimal(0));
-        return {
-          docLineId: line.id,
-          warehouseId: line.warehouseId,
-          productId: line.productId,
-          lotId: line.lotId,
-          qtyBase: line.qtyBase,
-          // The cost before the discount (ADR-0236): the discount is income in the books.
-          amount: receiptLineCost(docAmount, rates.get(line.id) ?? 0),
-          docAmount,
-          discountAmount: share,
-          freeGoods: free(line),
-        };
-      }),
-    });
+    // A cancelled receipt (ADR-0362) has no line left to value.
+    if (lines.length > 0) {
+      await this.posting.revalue(tx, ctx, {
+        docId: id,
+        version,
+        lines: lines.map((line) => {
+          const docAmount = typed.get(line.id) ?? new Decimal(0);
+          const share = free(line) ? null : (shares.get(line.id) ?? new Decimal(0));
+          return {
+            docLineId: line.id,
+            warehouseId: line.warehouseId,
+            productId: line.productId,
+            lotId: line.lotId,
+            qtyBase: line.qtyBase,
+            // The cost before the discount (ADR-0236): the discount is income in the books.
+            amount: receiptLineCost(docAmount, rates.get(line.id) ?? 0),
+            docAmount,
+            discountAmount: share,
+            freeGoods: free(line),
+          };
+        }),
+      });
+    }
     await tx
       .update(goodsReceipts)
       .set({
@@ -1635,8 +1638,20 @@ export class ReceiptsService implements OnModuleInit {
         });
       }
       if (header.number === null) throw new Error(`posted receipt ${id} has no number`);
-      if (input.lines.length === 0) {
-        throw invalid('lines', 'empty', 'a receipt needs at least one line');
+      // ADR-0362: no line left cancels the receipt. Every line goes out again as an edit takes it
+      // out, the books follow, and the receipt keeps its number and history as CANCELLED.
+      const cancelling = input.lines.length === 0;
+      if (cancelling) {
+        if (!optionalText(input.reason)) {
+          throw invalid('reason', 'required', 'say why the receipt is cancelled');
+        }
+        if (header.origin !== 'MANUAL') {
+          // An order's or a store's receipt steps back where it came from, keeping the two in step.
+          throw new AppError('RECEIPT_FROM_ORDER', `receipt ${id} came from ${header.origin}`, {
+            origin: header.origin,
+            originRef: header.originRef,
+          });
+        }
       }
       const costed = header.costingVersion > 0;
       const live = await this.linesOf(tx, id);
@@ -2053,6 +2068,19 @@ export class ReceiptsService implements OnModuleInit {
           },
           { noteFollows: true, previous },
         );
+      }
+      if (cancelling) {
+        await tx
+          .update(goodsReceipts)
+          .set({ status: 'CANCELLED', updatedAt: sql`now()` })
+          .where(eq(goodsReceipts.id, id));
+        await this.audit.record(tx, ctx, {
+          action: 'CANCEL',
+          entity: 'goods_receipts',
+          entityId: id,
+          before: { status: 'POSTED', number: header.number },
+          after: { status: 'CANCELLED', revision, reason },
+        });
       }
       return this.get(id, tx);
     });

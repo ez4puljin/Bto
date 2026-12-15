@@ -1429,6 +1429,13 @@
       "when": 1797293016071,
       "tag": "0210_hall_stock_out_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 214,
+      "version": "7",
+      "when": 1797315805310,
+      "tag": "0214_receipt_cancel_posted",
+      "breakpoints": true
     }
   ]
 }

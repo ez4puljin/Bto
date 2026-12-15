@@ -115,8 +115,10 @@ function ReceiptRevisionDialog({
   const clean = (value: string) => value.trim().replace(',', '.');
   const missingPrice = (row: Row) =>
     priced && row.lineId === null && !row.free && clean(row.price) === '';
+  // ADR-0362: every line taken out cancels the receipt; it needs to say why.
+  const cancelling = rows.length === 0;
   const valid =
-    rows.length > 0 &&
+    (!cancelling || reason.trim() !== '') &&
     rows.every(
       (row) =>
         isQty(clean(row.qty)) &&
@@ -131,29 +133,31 @@ function ReceiptRevisionDialog({
       ...(note.trim() === (detail.note ?? '')
         ? {}
         : { note: note.trim() === '' ? null : note.trim() }),
-      lines: [
-        ...rows.map((row) => {
-          const price = clean(row.price);
-          return {
-            lineId: row.lineId,
-            productUnitId: row.productUnitId,
-            enteredQty: clean(row.qty),
-            ...(withPrice && !row.free && price !== '' && price !== clean(row.initialPrice)
-              ? { unitPrice: price }
-              : {}),
-          };
-        }),
-        // A line that did not arrive is kept as it is.
-        ...empty.map((line) => ({
-          lineId: line.id,
-          productUnitId: line.productUnitId,
-          enteredQty: line.enteredQty,
-        })),
-      ],
+      lines: cancelling
+        ? []
+        : [
+            ...rows.map((row) => {
+              const price = clean(row.price);
+              return {
+                lineId: row.lineId,
+                productUnitId: row.productUnitId,
+                enteredQty: clean(row.qty),
+                ...(withPrice && !row.free && price !== '' && price !== clean(row.initialPrice)
+                  ? { unitPrice: price }
+                  : {}),
+              };
+            }),
+            // A line that did not arrive is kept as it is.
+            ...empty.map((line) => ({
+              lineId: line.id,
+              productUnitId: line.productUnitId,
+              enteredQty: line.enteredQty,
+            })),
+          ],
     };
     void action.run(async () => {
       await reviseReceipt.mutateAsync({ id: detail.id, key, body });
-      toast.success(t('inventory.revision.saved'));
+      toast.success(t(cancelling ? 'inventory.revision.cancelled' : 'inventory.revision.saved'));
       onClose();
     });
   };
@@ -271,8 +275,8 @@ function ReceiptRevisionDialog({
               {t('inventory.revision.add')}
             </Button>
           )}
-          {rows.length === 0 ? (
-            <p className="text-sm text-danger">{t('inventory.revision.noLines')}</p>
+          {cancelling ? (
+            <p className="text-sm text-danger">{t('inventory.revision.cancelHint')}</p>
           ) : null}
           {rows.some(missingPrice) ? (
             <p className="text-sm text-danger">{t('inventory.revision.priceNeeded')}</p>
@@ -300,10 +304,11 @@ function ReceiptRevisionDialog({
             </Button>
             <Button
               type="submit"
+              variant={cancelling ? 'destructive' : 'default'}
               disabled={!valid || reviseReceipt.isPending}
               pending={reviseReceipt.isPending}
             >
-              {t('inventory.revision.save')}
+              {t(cancelling ? 'inventory.revision.cancelSave' : 'inventory.revision.save')}
             </Button>
           </div>
         </form>

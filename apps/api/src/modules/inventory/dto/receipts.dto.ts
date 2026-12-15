@@ -733,9 +733,9 @@ export class ReviseReceiptLineDto {
 /** The whole new content of a posted receipt, saved at once (ADR-0336). */
 @ApiSchema({ name: 'ReceiptReviseRequest' })
 export class ReviseReceiptDto {
+  /** No line cancels the receipt (ADR-0362): then `reason` is needed. */
   @ApiProperty({ type: [ReviseReceiptLineDto] })
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(500)
   @ValidateNested({ each: true })
   @Type(() => ReviseReceiptLineDto)
