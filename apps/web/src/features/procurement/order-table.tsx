@@ -427,6 +427,8 @@ function ProductRow(
       ? arrivedUnits.times(typedPrice.price).toDecimalPlaces(2)
       : null;
   const previous = row.receipt?.previousUnitPrice ?? null;
+  // ADR-0365: a product never received in Bto compares with Erkhet's last receipt price.
+  const previousErkhet = row.receipt?.previousSource === 'ERKHET';
   const priceDiff =
     typedPrice?.price && previous ? new Decimal(typedPrice.price).minus(previous) : null;
 
@@ -542,7 +544,27 @@ function ProductRow(
             </p>
           </TableCell>
           {view.canPrices
-            ? cell(row.lastBasePrice ? formatTugrik(row.lastBasePrice) : t('common.none'))
+            ? cell(
+                row.lastBasePrice ? (
+                  <span
+                    className="flex flex-col items-end leading-tight"
+                    title={row.lastPriceDate ?? undefined}
+                  >
+                    <span>{formatTugrik(row.lastBasePrice)}</span>
+                    {row.lastPriceDate ? (
+                      <span className="font-sans text-xs whitespace-nowrap text-muted-foreground">
+                        {row.lastPriceSource === 'ERKHET'
+                          ? t('procurement.detail.lastPriceErkhet', { date: row.lastPriceDate })
+                          : row.lastPriceDate}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : (
+                  <span className="font-sans text-xs text-muted-foreground">
+                    {t('procurement.detail.noLastPrice')}
+                  </span>
+                ),
+              )
             : null}
           {view.canPrices ? cell(estimated ? formatTugrik(estimated) : '') : null}
         </>
@@ -702,12 +724,17 @@ function ProductRow(
                   className="text-xs text-muted-foreground"
                   title={row.receipt?.previousDate ?? undefined}
                 >
-                  {t('procurement.detail.previousPrice', { price: formatTugrik(previous) })}
+                  {t(
+                    previousErkhet
+                      ? 'procurement.detail.previousPriceErkhet'
+                      : 'procurement.detail.previousPrice',
+                    { price: formatTugrik(previous) },
+                  )}
                 </span>
               </span>
-            ) : (
+            ) : row.receipt ? (
               <Badge variant="outline">{t('procurement.detail.noPrevious')}</Badge>
-            )}
+            ) : null}
           </TableCell>
         </>
       ) : null}

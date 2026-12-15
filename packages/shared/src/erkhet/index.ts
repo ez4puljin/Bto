@@ -385,8 +385,15 @@ export type ErkhetOpeningRefusal = (typeof ERKHET_OPENING_REFUSALS)[number];
  * - `NO_PARTY`: the party code is not a customer (receivables) or supplier (payables) in Bto.
  * - `NO_ACCOUNT`: Erkhet's account is not in Bto's chart (the owner: «Bto-д байхгүй дансны үлдэгдэл
  *   оруулах шаардлагагүй»); counted, never posted.
+ * - `AGREED`: Bto already equals Erkhet; listed so the page shows both sides, never posted.
  */
-export const ERKHET_OPENING_DIFF_STATES = ['CORRECTED', 'FOUND', 'NO_PARTY', 'NO_ACCOUNT'] as const;
+export const ERKHET_OPENING_DIFF_STATES = [
+  'CORRECTED',
+  'FOUND',
+  'NO_PARTY',
+  'NO_ACCOUNT',
+  'AGREED',
+] as const;
 export type ErkhetOpeningDiffState = (typeof ERKHET_OPENING_DIFF_STATES)[number];
 
 export const ERKHET_OPENING_LIMITS = {
@@ -394,8 +401,8 @@ export const ERKHET_OPENING_LIMITS = {
   staleMinutes: 30,
   /** Erkhet writes a report of a whole history for minutes. */
   reportTimeoutMs: 600_000,
-  /** Differences kept on a run for the page. */
-  maxListed: 1_000,
+  /** Balances kept on a run for the page, the differences first, then the agreed ones. */
+  maxListed: 3_000,
   /** Lines of one correction document. */
   linesPerDocument: 499,
 } as const;

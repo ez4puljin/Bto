@@ -20,6 +20,7 @@ import {
 } from '../../../finance-core';
 import { FinPartiesBridge } from '../../fin-bridge';
 import type { AuthContext } from '../../identity';
+import { ReceiptsService } from '../../inventory';
 import { CustomersService, SuppliersService } from '../../partners';
 import { VOUCHER_MEMO_LABELS, type VoucherMemoLabels } from '../hooks';
 import { invoices } from '../schema';
@@ -109,6 +110,7 @@ export class LedgerReportsService implements OnModuleInit {
     private readonly parties: FinPartiesBridge,
     private readonly customers: CustomersService,
     private readonly suppliers: SuppliersService,
+    private readonly receipts: ReceiptsService,
     private readonly moduleRef: ModuleRef,
   ) {}
 
@@ -215,9 +217,34 @@ export class LedgerReportsService implements OnModuleInit {
     return { ...found, rows, parties, orderNumbers, memoLabels };
   }
 
-  /** The labels, by line id, of the vouchers' texts that another module names otherwise. */
+  /**
+   * The labels, by line id, of the vouchers' texts that another module names otherwise, and a goods
+   * receipt's own «Гүйлгээний утга» in place of its number (owner 2026-12-15); its padaan discount
+   * line reads «Падааны хөнгөлөлт — <утга>».
+   */
   private async memoLabelsOf(rows: FinLedgerLines['rows']): Promise<Map<number, string>> {
     const out = new Map<number, string>();
+    const receiptLines = rows.flatMap((row) => {
+      if (row.system === 'FIN' || row.sourceDocType !== 'GOODS_RECEIPT' || !row.sourceDocId) {
+        return [];
+      }
+      const discount = row.lineDescription === mn.finance.stockBooks.purchaseDiscount;
+      const match = /^(\d+)/.exec(row.sourceDocId);
+      return match?.[1]
+        ? [{ lineId: row.lineId, receiptId: Number.parseInt(match[1], 10), discount }]
+        : [];
+    });
+    if (receiptLines.length > 0) {
+      const notes = await this.receipts.notesOf(receiptLines.map((line) => line.receiptId));
+      for (const line of receiptLines) {
+        const note = notes.get(line.receiptId);
+        if (!note) continue;
+        out.set(
+          line.lineId,
+          line.discount ? `${mn.finance.stockBooks.purchaseDiscount} — ${note}` : note,
+        );
+      }
+    }
     if (this.memoLabeller === null) return out;
     const vouchers = rows.flatMap((row) => {
       const memo = row.documentAttributes[VOUCHER_MEMO]?.trim();
@@ -435,7 +462,7 @@ type FinLedgerLine = FinLedgerLines['rows'][number];
  * several entries — a supplier return's part per warehouse, a stock document's entries — is one
  * line with its debit and credit summed, the other side's accounts joined and the balance after its
  * last entry. Only neighbouring lines of one day, source and party merge; a voucher, a manual entry
- * or a line without a source stays its own line.
+ * or a line without a source stays its own line, and so does a receipt's padaan discount.
  */
 export function byDocument(rows: readonly FinLedgerLine[]): FinLedgerLine[] {
   const out: FinLedgerLine[] = [];
@@ -468,7 +495,10 @@ function documentKey(row: FinLedgerLine): string | null {
       ? /^([A-Z]+:\d+)/.exec(row.sourceDocId)?.[1]
       : /^(\d+)/.exec(row.sourceDocId)?.[1];
   if (!doc) return null;
-  return [row.entryDate, row.system, row.sourceDocType, doc, row.partyId ?? ''].join('|');
+  // A receipt's padaan discount (the payable it takes off) stays its own line under the receipt,
+  // named «Падааны хөнгөлөлт» (owner 2026-12-15): one line with both a debit and a credit hid it.
+  const part = row.lineDescription === mn.finance.stockBooks.purchaseDiscount ? 'discount' : '';
+  return [row.entryDate, row.system, row.sourceDocType, doc, row.partyId ?? '', part].join('|');
 }
 
 function other(partyId: string, name: string | null): LedgerParty {

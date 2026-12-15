@@ -213,7 +213,7 @@ Other cases:
 - **Products:** the supplier's main products, plus any already ordered, that are ACTIVE, by name, searched like the product list (`ProductQueryService.orderedIds`, at most 5,000); `warehouseId` keeps the rows homed there.
 - **On hand and minimum:** the home warehouse's `warehouse_stock.on_hand` and `product_locations.min_qty`.
 - **Sales:** `StockQueryService.outflowByMonth` over the 12 calendar months before this one (Asia/Ulaanbaatar): `avg12` = Σ / 12, `avg3` = Σ of the last three / 3, `lastMonth`, `sameMonthLastYear` (the first of the twelve), base units, home warehouse; `lastMonthOut` is kept.
-- **Last price:** `ReceiptsService.lastPrices`, for price readers only (the key is absent for others).
+- **Last price:** `OrderLastPricesService.of` (ADR-0365): the newer by date of `ReceiptsService.lastPrices` and Erkhet's last 2026 receipt price (`ErkhetPricesModule`), Bto's on the same day, with `lastPriceSource` `BTO` | `ERKHET`; for price readers only (the keys are absent for others). A receipt line's `previousUnitPrice` falls back to it (before posting Bto's or Erkhet's, after posting Erkhet's only) with `previousSource`. The receipt made at «Ирсэн» is still prefilled from Bto's receipts only.
 - **Estimated cost:** Σ ordered `qty_base` × last price per base unit.
 - **Receipt line:** from `ReceiptsService.get` (and `costing` for cost holders of a posted receipt): expected and arrived base quantities, the note, whether its warehouse is confirmed, `canCount`, the prices.
 

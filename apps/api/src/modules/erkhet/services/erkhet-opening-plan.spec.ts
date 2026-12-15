@@ -69,7 +69,16 @@ describe('planOpeningTieOut', () => {
       ],
     });
     expect(result.lines).toEqual([]);
-    expect(result.diffs).toEqual([]);
+    // The agreed balances are listed for the page, both sides shown, never posted.
+    expect(result.diffs).toEqual([
+      expect.objectContaining({
+        account: '100101',
+        erkhet: '500.00',
+        bto: '500.00',
+        state: 'AGREED',
+      }),
+      expect.objectContaining({ account: '120101', partyCode: '11', state: 'AGREED' }),
+    ]);
     expect(result.agreed).toBe(result.compared);
   });
 
@@ -115,6 +124,8 @@ describe('planOpeningTieOut', () => {
       expect.objectContaining({ customerId: 1, side: 'CREDIT', amount: '100.00' }),
       expect.objectContaining({ customerId: 2, side: 'DEBIT', amount: '50.00' }),
     ]);
+    // Only the differing parties are corrected; none is AGREED here.
+    expect(result.diffs.some((diff) => diff.state === 'AGREED')).toBe(false);
     // 13 is not a customer the map knows: shown, never posted.
     expect(result.diffs.find((diff) => diff.partyCode === '13')?.state).toBe('NO_PARTY');
   });

@@ -175,6 +175,8 @@ export interface ErkhetLedgerPartyFilter {
   /** The run the totals belong to: a new run is a new list. */
   runId: number | null;
   unmatched: boolean;
+  /** Only parties whose Erkhet balance and Bto balance differ. */
+  differs: boolean;
   q: string;
 }
 
@@ -190,6 +192,7 @@ export function useErkhetLedgerParties(filter: ErkhetLedgerPartyFilter) {
           params: {
             query: {
               unmatched: filter.unmatched || undefined,
+              differs: filter.differs || undefined,
               q: filter.q || undefined,
               cursor: pageParam,
               limit: 100,

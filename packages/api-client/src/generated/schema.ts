@@ -34661,6 +34661,11 @@ export interface components {
             /** @enum {string} */
             status: "OUT" | "LOW" | "OK";
         };
+        /**
+         * @description Whose receipt the last price is: Bto's own or Erkhet's 2026 (ADR-0365)
+         * @enum {string}
+         */
+        LastPriceSource: "BTO" | "ERKHET";
         PurchaseOrderGridLine: {
             productUnitId: number;
             qty: string;
@@ -34690,10 +34695,12 @@ export interface components {
             docUnitPrice?: string | null;
             /** @description Cost holders only */
             docAmount?: string | null;
-            /** @description The product’s price on the receipt before, per this unit (posted, cost holders) */
+            /** @description The product’s price before this receipt, per this unit: Bto’s or Erkhet’s (cost holders, ADR-0365) */
             previousUnitPrice?: string | null;
             /** Format: date */
             previousDate?: string | null;
+            /** @description Whose receipt the previous price is (ADR-0365) */
+            previousSource?: components["schemas"]["LastPriceSource"] | null;
         };
         PurchaseOrderGridRow: {
             productId: number;
@@ -34718,10 +34725,12 @@ export interface components {
             stock: components["schemas"]["PurchaseOrderLiveStock"];
             /** @description ADR-0308 */
             suggestion: components["schemas"]["PurchaseOrderGridSuggestion"] | null;
-            /** @description Last delivery-note price per base unit (price readers only) */
+            /** @description Last receipt price per base unit (price readers only): Bto's or Erkhet's, the newer (ADR-0365) */
             lastBasePrice?: string | null;
             /** Format: date */
             lastPriceDate?: string | null;
+            /** @description Whose receipt the last price is: Bto's own or Erkhet's 2026 (ADR-0365) */
+            lastPriceSource?: components["schemas"]["LastPriceSource"] | null;
             line: components["schemas"]["PurchaseOrderGridLine"] | null;
             /** @description May the caller change the ordered quantity now */
             editable: boolean;
@@ -36857,8 +36866,10 @@ export interface components {
             debit: string;
             /** @description MNT */
             credit: string;
-            /** @description MNT */
+            /** @description MNT, Erkhet's balance now */
             closing: string;
+            /** @description MNT, Bto's balance of the party on the account today */
+            bto: string;
         };
         ErkhetLedgerPartyPage: {
             data: components["schemas"]["ErkhetLedgerParty"][];
@@ -36907,7 +36918,7 @@ export interface components {
             /** @description Bto's balance before the run, debit − credit */
             bto: string;
             /** @enum {string} */
-            state: "CORRECTED" | "FOUND" | "NO_PARTY" | "NO_ACCOUNT";
+            state: "CORRECTED" | "FOUND" | "NO_PARTY" | "NO_ACCOUNT" | "AGREED";
         };
         ErkhetOpeningSummary: {
             /** Format: date */
@@ -74818,6 +74829,8 @@ export interface operations {
                 account?: string;
                 /** @description true: only parties Bto does not have */
                 unmatched?: boolean;
+                /** @description true: only parties whose Erkhet and Bto balances differ */
+                differs?: boolean;
                 /** @description A code or a part of a name */
                 q?: string;
             };

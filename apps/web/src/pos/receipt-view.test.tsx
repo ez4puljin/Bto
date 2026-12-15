@@ -253,7 +253,7 @@ describe('the N+M on the receipt (owner 2026-11-17)', () => {
 });
 
 it.each([true, false])(
-  'marks the expiry discount without its internal code on a compact=%s receipt',
+  'prints no expiry-discount note nor its internal code on a compact=%s receipt (owner 2026-12-15)',
   (compact) => {
     const base = defaultReceiptLayout();
     draw({ ...base, blocks: [{ type: 'LINES', compact }] }, false, (receipt) => ({
@@ -262,7 +262,7 @@ it.each([true, false])(
         index === 0 ? { ...line, expiryBarcode: 'BTOEXP-7' } : line,
       ),
     }));
-    expect(screen.getByText(mn.expiry.commerce.variant)).toBeInTheDocument();
+    expect(screen.queryByText(mn.expiry.commerce.variant)).not.toBeInTheDocument();
     expect(screen.queryByText(/BTOEXP-/)).not.toBeInTheDocument();
   },
 );

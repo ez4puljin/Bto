@@ -1,6 +1,12 @@
 import { Decimal } from '@tugeel/shared/money';
-import type { SnapshotProduct, SnapshotTill, SnapshotExpiryOffer } from '@tugeel/shared/pos';
-import { cartOffers, priceCart } from './expiry-cart';
+import type {
+  EdgeLineBonus,
+  EdgeQuotedLine,
+  SnapshotExpiryOffer,
+  SnapshotProduct,
+  SnapshotTill,
+} from '@tugeel/shared/pos';
+import { cartDisplay, cartOffers, priceCart } from './expiry-cart';
 
 const product: SnapshotProduct = {
   id: 1,
@@ -95,5 +101,48 @@ describe('automatic POS clearance', () => {
     );
     expect(priced.lines).toEqual([{ ...pieces('3'), expiryBarcode: 'BTOEXP-1' }, pieces('1')]);
     expect(cartOffers(loaded, priced.lines, till.code)).toEqual([]);
+  });
+});
+
+describe('an expiry N+M on the till row (owner 2026-12-15, К1-261215-0430)', () => {
+  const bonus: EdgeLineBonus = {
+    n: '2',
+    m: '1',
+    freeQty: '0',
+    paidQty: '2',
+    freeAmount: '0.00',
+    paidEntry: true,
+  };
+  const part = (qty: string, patch: Partial<EdgeQuotedLine> = {}): EdgeQuotedLine => ({
+    productId: 1,
+    productUnitId: 11,
+    expiryBarcode: 'BTOEXP-4',
+    sku: 'T',
+    name: 'Tea',
+    uomName: 'ea',
+    qty,
+    priced: true,
+    unitPrice: '500.00',
+    total: new Decimal(qty).times(500).toFixed(2),
+    discount: '0.00',
+    bonus,
+    ...patch,
+  });
+
+  it('carries the bonus on the row when the whole row is the expiry offer, so the till adds the free piece', () => {
+    const [row] = cartDisplay(snapshot(), [pieces('2')], [0], [part('2')]);
+    expect(row?.bonus).toEqual(bonus);
+    expect(row?.expiryParts?.[0]?.bonus).toBeNull();
+  });
+
+  it('keeps the bonus on its part when the row is split between the offer and the ordinary price', () => {
+    const [row] = cartDisplay(
+      snapshot(),
+      [pieces('4')],
+      [0, 0],
+      [part('3'), part('1', { expiryBarcode: undefined, bonus: null })],
+    );
+    expect(row?.bonus).toBeUndefined();
+    expect(row?.expiryParts?.[0]?.bonus).toEqual(bonus);
   });
 });
