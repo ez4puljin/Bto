@@ -1,12 +1,15 @@
 import { Decimal } from '@tugeel/shared/money';
 import { BookCheck, RefreshCw, Scale } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import {
   EmptyState,
+  FilterBar,
+  FilterToggle,
   ListCard,
+  SearchField,
   ListTable,
   SpacerCell,
   SpacerHead,
@@ -69,6 +72,7 @@ const STATE_VARIANT = {
   FOUND: 'warning',
   NO_PARTY: 'secondary',
   NO_ACCOUNT: 'secondary',
+  AGREED: 'outline',
 } as const;
 
 /**
@@ -85,6 +89,9 @@ export function ErkhetOpeningPanel() {
   const settings = useErkhetOpeningSettings();
   const action = useAction();
   const [confirming, setConfirming] = useState(false);
+  // Only the differing rows by default; the agreed ones are a switch away (owner 2026-12-15).
+  const [differsOnly, setDiffersOnly] = useState(true);
+  const [q, setQ] = useState('');
   const autoId = useId();
 
   const state = overview.data;
@@ -92,6 +99,21 @@ export function ErkhetOpeningPanel() {
   const summary = latest?.summary ?? null;
   const date = state?.openingDate ?? state?.defaultDate ?? '';
   const running = Boolean(state?.active) || start.isPending;
+  const rows = useMemo(() => {
+    const all = summary?.diffs ?? [];
+    const needle = q.trim().toLocaleLowerCase('mn');
+    return all.filter(
+      (diff) =>
+        (!differsOnly || diff.state !== 'AGREED') &&
+        (!needle ||
+          diff.account.includes(needle) ||
+          diff.accountName.toLocaleLowerCase('mn').includes(needle) ||
+          (diff.partyCode ?? '').includes(needle) ||
+          (diff.partyName ?? '').toLocaleLowerCase('mn').includes(needle)),
+    );
+  }, [summary, differsOnly, q]);
+  // A run before agreed rows were kept lists only its differences.
+  const listsAgreed = (summary?.diffs ?? []).some((diff) => diff.state === 'AGREED');
 
   const run = async (correct: boolean): Promise<boolean> =>
     action.run(async () => {
@@ -128,6 +150,7 @@ export function ErkhetOpeningPanel() {
                 : null}{' '}
             {state?.openingDate ? nightly : null}
           </p>
+          <p>{t('erkhet.opening.correctOnly')}</p>
         </div>
         {canSet ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -216,9 +239,33 @@ export function ErkhetOpeningPanel() {
 
           <section aria-label={t('erkhet.opening.diffs.title')}>
             <h2 className="mb-1 text-sm font-semibold">{t('erkhet.opening.diffs.title')}</h2>
-            <p className="mb-2 text-sm text-muted-foreground">{t('erkhet.opening.diffs.help')}</p>
-            {summary.diffs.length === 0 ? (
+            <FilterBar>
+              <SearchField
+                aria-label={t('common.search')}
+                placeholder={t('erkhet.opening.filter.search')}
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+              />
+              <FilterToggle
+                label={t('erkhet.opening.filter.differsOnly')}
+                checked={differsOnly}
+                onCheckedChange={setDiffersOnly}
+              />
+            </FilterBar>
+            <p className="mb-2 text-sm text-muted-foreground">
+              {t('erkhet.opening.diffs.helpAll', { date: summary.date })}{' '}
+              {t('erkhet.opening.diffs.help')}{' '}
+              {!differsOnly && !listsAgreed ? t('erkhet.opening.diffs.noAgreedYet') : null}{' '}
+              {t('erkhet.opening.filter.shown', {
+                shown: formatCount(rows.length),
+                total: formatCount(summary.diffs.length),
+              })}
+            </p>
+            {summary.diffs.length === 0 ||
+            (differsOnly && summary.diffs.every((diff) => diff.state === 'AGREED')) ? (
               <EmptyState icon={Scale} title={t('erkhet.opening.diffs.none')} />
+            ) : rows.length === 0 ? (
+              <EmptyState icon={Scale} title={t('erkhet.opening.diffs.noneShown')} />
             ) : (
               <ListCard scroll>
                 <ListTable columns={DIFF_COLUMNS}>
@@ -238,7 +285,7 @@ export function ErkhetOpeningPanel() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {summary.diffs.map((diff) => (
+                    {rows.map((diff) => (
                       <DiffRow key={`${diff.account}/${diff.partyCode ?? ''}`} diff={diff} />
                     ))}
                   </TableBody>
@@ -260,7 +307,7 @@ export function ErkhetOpeningPanel() {
         open={confirming}
         variant="default"
         title={t('erkhet.opening.confirm.title')}
-        description={t('erkhet.opening.confirm.body', { date })}
+        description={`${t('erkhet.opening.confirm.body', { date })} ${t('erkhet.opening.confirm.only')}`}
         confirmLabel={t('erkhet.opening.confirm.action')}
         pending={start.isPending}
         problem={action.problem}
@@ -286,7 +333,15 @@ function DiffRow({ diff }: { diff: ErkhetOpeningDiff }) {
       />
       <TableCell className="text-right font-mono">{formatMnt(diff.erkhet)}</TableCell>
       <TableCell className="text-right font-mono">{formatMnt(diff.bto)}</TableCell>
-      <TableCell className="text-right font-mono font-semibold">{formatMnt(delta)}</TableCell>
+      <TableCell
+        className={
+          diff.state === 'AGREED'
+            ? 'text-right font-mono text-muted-foreground'
+            : 'text-right font-mono font-semibold'
+        }
+      >
+        {formatMnt(delta)}
+      </TableCell>
       <TableCell>
         <Badge variant={STATE_VARIANT[diff.state]}>{t(`erkhet.opening.state.${diff.state}`)}</Badge>
       </TableCell>

@@ -60676,6 +60676,15 @@
             }
           },
           {
+            "name": "differs",
+            "required": false,
+            "in": "query",
+            "description": "true: only parties whose Erkhet and Bto balances differ",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "q",
             "required": false,
             "in": "query",
@@ -135250,7 +135259,11 @@
           },
           "closing": {
             "type": "string",
-            "description": "MNT"
+            "description": "MNT, Erkhet's balance now"
+          },
+          "bto": {
+            "type": "string",
+            "description": "MNT, Bto's balance of the party on the account today"
           }
         },
         "required": [
@@ -135263,7 +135276,8 @@
           "opening",
           "debit",
           "credit",
-          "closing"
+          "closing",
+          "bto"
         ]
       },
       "ErkhetLedgerPartyPage": {
@@ -135422,7 +135436,8 @@
               "CORRECTED",
               "FOUND",
               "NO_PARTY",
-              "NO_ACCOUNT"
+              "NO_ACCOUNT",
+              "AGREED"
             ],
             "type": "string"
           }
