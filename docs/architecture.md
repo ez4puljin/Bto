@@ -267,8 +267,8 @@ Dependency graph (acyclic; build order follows it). Each module owns its tables,
    notifications, sales) reach segments through hooks their own module declares.
  ebarimt-check -> identity, partners, inventory, procurement (ADR-0168); nobody imports it; its worker module (the nightly pull, ADR-0228) imports only identity and partners.
  erkhet -> identity, partners, catalog, pricing (ADR-0203), fin-bridge, finance (ADR-0219), erxes
-   (ADR-0223: ErxesFactsModule only, the category and price profile erxes gives a product); nobody
-   imports it. It reads Erkhet through integrations/erkhet from its worker jobs and its flow services.
+   (ADR-0223: ErxesFactsModule only, the category and price profile erxes gives a product); only
+   procurement imports it, ErkhetPricesModule alone (Erkhet's last receipt prices, ADR-0365). It reads Erkhet through integrations/erkhet from its worker jobs and its flow services.
    The copies of Erkhet's receivable and payable transactions reach the books only through fin-bridge's
    FinErkhetBooks (as source BTO); Bto's own vouchers and entries are reversed through finance.
  erxes -> identity, catalog, partners, sales (ADR-0218), inventory (ADR-0221, reads only), pricing

@@ -36,6 +36,7 @@ import {
   ReceiptsService,
 } from '../../inventory';
 import { ProductSuppliersService, SuppliersService, type SupplierSummary } from '../../partners';
+import { OrderLastPricesService } from './order-last-prices.service';
 import { type OrderLoad, OrderLoadsService } from './order-loads.service';
 import {
   purchaseOrderLines,
@@ -228,6 +229,7 @@ export class PurchaseOrdersService {
     private readonly locations: ProductLocationsService,
     private readonly receipts: ReceiptsService,
     private readonly loads: OrderLoadsService,
+    private readonly lastPrices: OrderLastPricesService,
   ) {}
 
   /**
@@ -644,9 +646,10 @@ export class PurchaseOrdersService {
       ]),
     );
     const withPrices = ctx.permissions.has(PRICES);
+    // ADR-0365: the newer of Bto's and Erkhet's last receipt price, as the lines show it.
     const prices = withPrices
       ? new Map(
-          (await this.receipts.lastPrices(productIds, {}, executor)).map((price) => [
+          [...(await this.lastPrices.of(productIds, executor)).values()].map((price) => [
             price.productId,
             price.basePrice,
           ]),

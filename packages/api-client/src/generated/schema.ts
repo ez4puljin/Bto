@@ -34557,6 +34557,11 @@ export interface components {
             /** @enum {string} */
             status: "OUT" | "LOW" | "OK";
         };
+        /**
+         * @description Whose receipt the last price is: Bto's own or Erkhet's 2026 (ADR-0365)
+         * @enum {string}
+         */
+        LastPriceSource: "BTO" | "ERKHET";
         PurchaseOrderGridLine: {
             productUnitId: number;
             qty: string;
@@ -34586,10 +34591,12 @@ export interface components {
             docUnitPrice?: string | null;
             /** @description Cost holders only */
             docAmount?: string | null;
-            /** @description The product’s price on the receipt before, per this unit (posted, cost holders) */
+            /** @description The product’s price before this receipt, per this unit: Bto’s or Erkhet’s (cost holders, ADR-0365) */
             previousUnitPrice?: string | null;
             /** Format: date */
             previousDate?: string | null;
+            /** @description Whose receipt the previous price is (ADR-0365) */
+            previousSource?: components["schemas"]["LastPriceSource"] | null;
         };
         PurchaseOrderGridRow: {
             productId: number;
@@ -34614,10 +34621,12 @@ export interface components {
             stock: components["schemas"]["PurchaseOrderLiveStock"];
             /** @description ADR-0308 */
             suggestion: components["schemas"]["PurchaseOrderGridSuggestion"] | null;
-            /** @description Last delivery-note price per base unit (price readers only) */
+            /** @description Last receipt price per base unit (price readers only): Bto's or Erkhet's, the newer (ADR-0365) */
             lastBasePrice?: string | null;
             /** Format: date */
             lastPriceDate?: string | null;
+            /** @description Whose receipt the last price is: Bto's own or Erkhet's 2026 (ADR-0365) */
+            lastPriceSource?: components["schemas"]["LastPriceSource"] | null;
             line: components["schemas"]["PurchaseOrderGridLine"] | null;
             /** @description May the caller change the ordered quantity now */
             editable: boolean;
