@@ -58,6 +58,31 @@ describe('byDocument (owner 2026-12-12: one line per document)', () => {
     expect(rows[1]?.lineId).toBe(3);
   });
 
+  it("keeps a receipt's padaan discount as its own line under the receipt", () => {
+    const rows = byDocument([
+      line({
+        lineId: 1,
+        sourceDocType: 'GOODS_RECEIPT',
+        sourceDocId: '288',
+        credit: new Decimal(17112000),
+        balanceAfter: new Decimal(-17112000),
+      }),
+      line({
+        lineId: 2,
+        sourceDocType: 'GOODS_RECEIPT',
+        sourceDocId: '288',
+        lineDescription: 'Падааны хөнгөлөлт',
+        debit: new Decimal(387000),
+        balanceAfter: new Decimal(-16725000),
+      }),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.credit.toFixed(0)).toBe('17112000');
+    expect(rows[0]?.debit.toFixed(0)).toBe('0');
+    expect(rows[1]?.debit.toFixed(0)).toBe('387000');
+    expect(rows[1]?.lineDescription).toBe('Падааны хөнгөлөлт');
+  });
+
   it('merges stock entries by document type and id, never vouchers', () => {
     const stock = byDocument([
       line({ lineId: 1, sourceDocType: 'STOCK', sourceDocId: 'GI:12:100', credit: new Decimal(5) }),

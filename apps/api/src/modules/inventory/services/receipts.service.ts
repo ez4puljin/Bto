@@ -2756,6 +2756,21 @@ export class ReceiptsService implements OnModuleInit {
     return this.purchases.lineRates(executor, lines, receiptRate);
   }
 
+  /** Each receipt's «Гүйлгээний утга» (its note), by id; absent when it has none. */
+  async notesOf(ids: readonly number[]): Promise<Map<number, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: goodsReceipts.id, note: goodsReceipts.note })
+      .from(goodsReceipts)
+      .where(inArray(goodsReceipts.id, [...new Set(ids)]));
+    const result = new Map<number, string>();
+    for (const row of rows) {
+      const note = row.note?.trim();
+      if (note) result.set(row.id, note);
+    }
+    return result;
+  }
+
   /** Who last confirmed each receipt's prices («Баталсан нягтлан»), by full name; absent when nobody. */
   async costedByOf(ids: readonly number[]): Promise<Map<number, string>> {
     if (ids.length === 0) return new Map();
