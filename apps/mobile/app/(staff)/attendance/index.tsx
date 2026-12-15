@@ -26,13 +26,15 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { type AttendanceEvent, useMyAttendance, usePunch } from '../../../src/api/attendance';
+import { type AttendanceEvent, useMyAttendance } from '../../../src/api/attendance';
 import { feedCount, useFeed } from '../../../src/api/community';
 import { useNotificationSummary } from '../../../src/api/notifications';
 import { type AppProblem, problemFrom } from '../../../src/api/problem';
 import { formatDistance } from '../../../src/attendance/distance';
 import { MapSheet } from '../../../src/attendance/map-sheet';
+import { PendingPunches } from '../../../src/attendance/pending-list';
 import { PUNCH_SIZE, PunchButton } from '../../../src/attendance/punch-button';
+import { usePunchAction } from '../../../src/attendance/punch-queue';
 import SiteMap from '../../../src/attendance/site-map';
 import {
   blockerOf,
@@ -85,7 +87,7 @@ export default function AttendanceScreen() {
   const notifications = useNotificationSummary(rep);
   const feed = useFeed();
   const attendance = useMyAttendance();
-  const punch = usePunch();
+  const punch = usePunchAction();
   const [problem, setProblem] = useState<AppProblem | null>(null);
   const [fix, setFix] = useState<Fix | null>(null);
   const [where, setWhere] = useState<Whereabouts>('asking');
@@ -232,25 +234,32 @@ export default function AttendanceScreen() {
       return;
     }
     setProblem(null);
-    punch.mutate(
-      {
-        kind,
-        lat: coordinateText(fix.lat),
-        lng: coordinateText(fix.lng),
-        accuracyM: fix.accuracyM,
-      },
-      {
-        onSuccess: (event) => {
-          toast.show({
-            message: t(
-              event.kind === 'IN' ? 'mobile.attendance.punchedIn' : 'mobile.attendance.punchedOut',
-              { time: ubTime(event.at) },
-            ),
-          });
-        },
-        onError: (error) => setProblem(problemFrom(error)),
-      },
-    );
+    void (async () => {
+      try {
+        const result = await punch.press(kind, {
+          lat: coordinateText(fix.lat),
+          lng: coordinateText(fix.lng),
+          accuracyM: fix.accuracyM,
+        });
+        // Without the server the punch is kept on the phone and goes once it can (ADR-0366).
+        toast.show({
+          message: result.kept
+            ? t(
+                kind === 'IN'
+                  ? 'mobile.attendance.offline.keptIn'
+                  : 'mobile.attendance.offline.keptOut',
+              )
+            : t(
+                result.event.kind === 'IN'
+                  ? 'mobile.attendance.punchedIn'
+                  : 'mobile.attendance.punchedOut',
+                { time: ubTime(result.event.at) },
+              ),
+        });
+      } catch (error) {
+        setProblem(problemFrom(error));
+      }
+    })();
   };
 
   const blockerText = (() => {
@@ -377,6 +386,7 @@ export default function AttendanceScreen() {
     sheetBody = (
       <>
         <ProblemText problem={problem} style={styles.problem} />
+        <PendingPunches fromPhone={attendance.fromPhone} />
         <View style={styles.buttons}>
           <Pressable
             accessibilityRole="button"
@@ -613,7 +623,7 @@ export default function AttendanceScreen() {
             hoursUnit={t('mobile.attendance.unitHours')}
             minutesUnit={t('mobile.attendance.unitMinutes')}
             disabled={punchOff}
-            loading={punch.isPending}
+            loading={punch.busy}
             label={t(kind === 'IN' ? 'mobile.attendance.punchIn' : 'mobile.attendance.punchOut')}
             onPress={onPunch}
           />

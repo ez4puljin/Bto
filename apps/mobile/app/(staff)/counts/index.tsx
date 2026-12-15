@@ -1,17 +1,19 @@
 import { useRouter } from 'expo-router';
-import { ClipboardCheck, ClipboardList } from 'lucide-react-native';
+import { ClipboardCheck, ClipboardList, CloudOff } from 'lucide-react-native';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type OpenStockCount, useOpenCounts } from '../../../src/api/counts';
 import { problemFrom } from '../../../src/api/problem';
+import { useCountQueue } from '../../../src/counts/count-queue';
 import { formatCount } from '../../../src/format/format';
 import { colors, spacing } from '../../../src/theme/tokens';
 import { PillButton } from '../../../src/ui/controls';
 import { Group, ICON_INSET, IconTile, Row } from '../../../src/ui/grouped';
 import { EmptyState, ProblemText } from '../../../src/ui/kit';
 import { FootNote, Page, SectionHeader } from '../../../src/ui/layout';
-import { Pill } from '../../../src/ui/staff-kit';
+import { Notice, Pill } from '../../../src/ui/staff-kit';
 import { StoreHeader } from '../../../src/ui/store-header';
 
 /**
@@ -25,6 +27,12 @@ export default function CountsScreen() {
   const insets = useSafeAreaInsets();
   const counts = useOpenCounts();
   const rows = counts.data ?? [];
+  const { pending, ensureCatalogue } = useCountQueue();
+  // The product list goes on the phone while there is a server, before the walk into the
+  // warehouse (ADR-0366).
+  useEffect(() => {
+    if (rows.length > 0) ensureCatalogue();
+  }, [rows.length, ensureCatalogue]);
 
   // A sent count with products nobody counted is still work to do (ADR-0281).
   const counting = rows.filter((count) => count.mine !== 'SENT' || count.recount > 0);
@@ -48,7 +56,17 @@ export default function CountsScreen() {
       subtitle={[count.scopeLabel, count.note].filter(Boolean).join(' · ')}
       minHeight={56}
       right={
-        count.recount > 0 ? (
+        pending.some((entry) => entry.countId === count.id && entry.status === 'waiting') ? (
+          <Pill
+            label={t('mobile.counts.offline.pill', {
+              n: formatCount(
+                pending.filter((entry) => entry.countId === count.id && entry.status === 'waiting')
+                  .length,
+              ),
+            })}
+            tone="warn"
+          />
+        ) : count.recount > 0 ? (
           <Pill
             label={t('mobile.counts.recount.pill', { n: formatCount(count.recount) })}
             tone="warn"
@@ -78,9 +96,14 @@ export default function CountsScreen() {
           />
         }
       >
-        {counts.isPending ? (
+        {counts.fromPhone ? (
+          <Notice icon={CloudOff} tone="warn">
+            {t('mobile.counts.offline.listNotice')}
+          </Notice>
+        ) : null}
+        {counts.isPending && !counts.data ? (
           <ActivityIndicator style={styles.loading} color={colors.primary} />
-        ) : counts.error ? (
+        ) : counts.error && !counts.data ? (
           <View style={styles.failed}>
             <ProblemText problem={problemFrom(counts.error)} />
             <PillButton

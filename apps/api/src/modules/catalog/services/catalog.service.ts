@@ -35,6 +35,22 @@ export interface PosCatalogueProduct {
   }[];
 }
 
+/** A product as a counter's phone keeps it to count without the server (ADR-0366). */
+export interface CountCatalogueProduct {
+  id: number;
+  sku: string;
+  name: string;
+  units: {
+    unitId: number;
+    uomName: string;
+    factor: Decimal;
+    isBase: boolean;
+    fractional: boolean;
+    /** Barcode lookup keys (`lookupCandidates` of a read code finds them). */
+    barcodes: string[];
+  }[];
+}
+
 /** What a receipt needs of a sold product and unit (ADR-0185): the codes PosAPI asks for. */
 export interface EbarimtAttributes {
   /** By product: its own classification code, else its nearest category's default; the tax code. */
@@ -211,6 +227,57 @@ export class CatalogService {
         isBase: unit.isBase,
         barcodes: codes.get(unit.unitId) ?? [],
         codes: printed.get(unit.unitId) ?? [],
+      });
+    }
+    return [...byProduct.values()];
+  }
+
+  /**
+   * Every active product with its current units and their barcode lookup keys, sale-ready or not:
+   * what a counter's phone keeps to recognise a scan without the server (ADR-0366). Three queries
+   * whatever the count.
+   */
+  async countCatalogue(executor: Db | Tx = this.db): Promise<CountCatalogueProduct[]> {
+    const rows = await executor
+      .select({ id: products.id, sku: products.sku, name: products.name })
+      .from(products)
+      .where(eq(products.status, 'ACTIVE'))
+      .orderBy(asc(products.id));
+    const byProduct = new Map<number, CountCatalogueProduct>(
+      rows.map((row) => [row.id, { ...row, units: [] }]),
+    );
+    const unitRows = await executor
+      .select({
+        unitId: productUnits.id,
+        productId: productUnits.productId,
+        uomName: uoms.name,
+        factor: productUnits.factorToBase,
+        isBase: productUnits.isBase,
+        fractional: uoms.fractional,
+      })
+      .from(productUnits)
+      .innerJoin(uoms, eq(uoms.id, productUnits.uomId))
+      .innerJoin(products, eq(products.id, productUnits.productId))
+      .where(and(eq(products.status, 'ACTIVE'), isNull(productUnits.supersededAt)))
+      .orderBy(asc(productUnits.productId), asc(productUnits.factorToBase), asc(productUnits.id));
+    const keyRows = await executor
+      .select({ unitId: productBarcodes.productUnitId, lookupKey: productBarcodes.lookupKey })
+      .from(productBarcodes)
+      .innerJoin(productUnits, eq(productUnits.id, productBarcodes.productUnitId))
+      .innerJoin(products, eq(products.id, productUnits.productId))
+      .where(and(eq(products.status, 'ACTIVE'), isNull(productUnits.supersededAt)))
+      .orderBy(asc(productBarcodes.id));
+    const keys = new Map<number, string[]>();
+    for (const row of keyRows)
+      keys.set(row.unitId, [...(keys.get(row.unitId) ?? []), row.lookupKey]);
+    for (const unit of unitRows) {
+      byProduct.get(unit.productId)?.units.push({
+        unitId: unit.unitId,
+        uomName: unit.uomName,
+        factor: unit.factor,
+        isBase: unit.isBase,
+        fractional: unit.fractional,
+        barcodes: keys.get(unit.unitId) ?? [],
       });
     }
     return [...byProduct.values()];

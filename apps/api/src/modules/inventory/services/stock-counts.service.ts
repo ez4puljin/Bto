@@ -26,6 +26,7 @@ import { DEFAULT_PAGE_LIMIT, decodeCursor, toPage } from '../../../common/pagina
 import {
   BarcodeService,
   CatalogService,
+  type CountCatalogueProduct,
   PRODUCT_SET_RESOLVER,
   ProductQueryService,
   type ProductSetResolver,
@@ -1245,6 +1246,14 @@ export class StockCountsService implements OnModuleInit {
   }
 
   // ───────────────────────────── counting ─────────────────────────────
+
+  /**
+   * What a counter's phone keeps to count without the server (ADR-0366): every active product with
+   * its current units and barcode keys. Anyone who may count some warehouse reads it.
+   */
+  catalogue(): Promise<CountCatalogueProduct[]> {
+    return this.catalog.countCatalogue();
+  }
 
   /** The counts a phone may count now, with this counter's own state in each. */
   async open(ctx: AuthContext): Promise<OpenStockCount[]> {
