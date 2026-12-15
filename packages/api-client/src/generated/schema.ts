@@ -36753,8 +36753,10 @@ export interface components {
             debit: string;
             /** @description MNT */
             credit: string;
-            /** @description MNT */
+            /** @description MNT, Erkhet's balance now */
             closing: string;
+            /** @description MNT, Bto's balance of the party on the account today */
+            bto: string;
         };
         ErkhetLedgerPartyPage: {
             data: components["schemas"]["ErkhetLedgerParty"][];
@@ -36803,7 +36805,7 @@ export interface components {
             /** @description Bto's balance before the run, debit − credit */
             bto: string;
             /** @enum {string} */
-            state: "CORRECTED" | "FOUND" | "NO_PARTY" | "NO_ACCOUNT";
+            state: "CORRECTED" | "FOUND" | "NO_PARTY" | "NO_ACCOUNT" | "AGREED";
         };
         ErkhetOpeningSummary: {
             /** Format: date */
@@ -74590,6 +74592,8 @@ export interface operations {
                 account?: string;
                 /** @description true: only parties Bto does not have */
                 unmatched?: boolean;
+                /** @description true: only parties whose Erkhet and Bto balances differ */
+                differs?: boolean;
                 /** @description A code or a part of a name */
                 q?: string;
             };

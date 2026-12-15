@@ -521,6 +521,23 @@ describe('Erkhet ledger copy', () => {
       `SELECT action FROM audit_log WHERE entity = 'erkhet_ledger_runs' ORDER BY id`,
     );
     expect(audit.rows.map((row) => row.action)).toEqual(['POST', 'POSTED']);
+
+    // Erkhet's balance against Bto's own today: once copied only the party Bto lacks differs.
+    const differing = (
+      await http()
+        .get('/api/v1/erkhet/ledger/parties')
+        .query({ differs: true })
+        .set(bearer(reader))
+        .expect(200)
+    ).body as { data: Record<string, unknown>[] };
+    expect(differing.data).toEqual([
+      expect.objectContaining({ code: '70007', closing: '125.00', bto: '0.00' }),
+    ]);
+    const all = (await http().get('/api/v1/erkhet/ledger/parties').set(bearer(reader)).expect(200))
+      .body as { data: { btoId: number | null; closing: string; bto: string }[] };
+    for (const row of all.data.filter((one) => one.btoId !== null)) {
+      expect(row.bto).toBe(row.closing);
+    }
   });
 
   it('shows a copied row as Erkhet’s in the ledgers, with its address in Erkhet', async () => {
