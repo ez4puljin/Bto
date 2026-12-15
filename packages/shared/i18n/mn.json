@@ -16459,6 +16459,7 @@
       "previousPrice": "Хуучин: {{price}}",
       "previousPriceErkhet": "Хуучин: {{price}} · Эрхэт",
       "lastPriceErkhet": "{{date}} · Эрхэт",
+      "noLastPrice": "Эрхэт дээр орлого олдсонгүй",
       "noPrevious": "Өмнө үнэ байхгүй",
       "conflictShipped": "{{product}}: ачигдсан тоо одоо {{qty}}",
       "conflictArrived": "{{product}}: ирсэн тоо одоо {{qty}}",
