@@ -2,11 +2,10 @@ import { Injectable } from '@nestjs/common';
 import type { PostBody } from '@tugeel/fin-contract';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
-import { sql } from 'drizzle-orm';
 import { businessDate } from '@tugeel/shared/time';
 import type { Tx } from '../../../common/db/db.types';
 import { AppError } from '../../../common/errors/app-error';
-import { FinReader } from '../../../finance-core';
+import { FinPurge, finPurgeRefusal, FinReader } from '../../../finance-core';
 import { BTO_SOURCE, FIN_DOC_TYPES, FinPartiesBridge } from '../../fin-bridge';
 import { type Actor, OrgService } from '../../identity';
 import {
@@ -23,16 +22,6 @@ import { controlTotal, intakeLines, type RoleLine } from './intake-lines';
 import { receiptCounterKey } from './receipt-counter-key';
 
 const ZERO = new Decimal(0);
-
-/** An error's message with its causes' (the driver's text sits under drizzle's). */
-function errorText(error: unknown): string {
-  const parts: string[] = [];
-  for (let at: unknown = error, depth = 0; at instanceof Error && depth < 5; depth += 1) {
-    parts.push(at.message);
-    at = at.cause;
-  }
-  return parts.join(' | ');
-}
 
 /** The open items of one receipt's payable share this group (its bill and its re-costings). */
 export const receiptGroupRef = (receiptId: number): string => `receipt:${receiptId}`;
@@ -72,6 +61,7 @@ export class SupplierBillsService implements PurchaseBooks {
     private readonly reader: FinReader,
     private readonly org: OrgService,
     private readonly stock: StockPostingService,
+    private readonly purge: FinPurge,
   ) {}
 
   /**
@@ -224,40 +214,31 @@ export class SupplierBillsService implements PurchaseBooks {
    * is settled against one outside the set, or whose month is not open.
    */
   async receiptDeletedInTx(tx: Tx, receiptId: number): Promise<unknown[]> {
-    const { rows } = await tx.execute<{ id: string; company_id: string }>(sql`
-      SELECT d.id::text AS id, d.company_id::text AS company_id
-        FROM fin.documents d JOIN fin.source_systems s ON s.id = d.source_system_id
-       WHERE s.code = ${BTO_SOURCE}
-         AND ((d.source_doc_type = ${FIN_DOC_TYPES.SUPPLIER_BILL.docType} AND d.source_doc_id = ${String(receiptId)})
-           OR (d.source_doc_type = ${FIN_DOC_TYPES.RECEIPT_RECOST.docType} AND d.source_doc_id LIKE ${`${receiptId}:%`})
-           OR (d.source_doc_type = ${FIN_DOC_TYPES.STOCK_VALUE.docType} AND d.source_doc_id LIKE ${`GR:${receiptId}:%`}))`);
-    const byCompany = new Map<string, string[]>();
-    for (const row of rows) {
-      byCompany.set(row.company_id, [...(byCompany.get(row.company_id) ?? []), row.id]);
-    }
-    const copies: unknown[] = [];
-    for (const [company, ids] of byCompany) {
-      try {
-        const { rows: purged } = await tx.execute<{ copy: unknown }>(
-          sql`SELECT fin.purge_documents(${company}::bigint, ${`{${ids.join(',')}}`}::bigint[]) AS copy`,
-        );
-        copies.push(purged[0]?.copy ?? null);
-      } catch (error) {
-        const text = errorText(error);
-        if (text.includes('FIN_PURGE_SETTLED') || text.includes('FIN_PURGE_REVERSED')) {
-          throw new AppError('RECEIPT_PAID', `receipt ${receiptId} is settled in the books`, {});
-        }
-        if (text.includes('FIN_PERIOD_CLOSED')) {
-          throw new AppError(
-            'RECEIPT_PERIOD_CLOSED',
-            `receipt ${receiptId} lies in a closed month`,
-            {},
-          );
-        }
-        throw error;
+    const documents = await this.purge.documentsOfSourceInTx(tx, BTO_SOURCE, [
+      { docType: FIN_DOC_TYPES.SUPPLIER_BILL.docType, docId: String(receiptId) },
+      { docType: FIN_DOC_TYPES.RECEIPT_RECOST.docType, docIdLike: `${receiptId}:%` },
+      { docType: FIN_DOC_TYPES.STOCK_VALUE.docType, docIdLike: `GR:${receiptId}:%` },
+    ]);
+    try {
+      const purged = await this.purge.purgeInTx(
+        tx,
+        documents.map((document) => document.id),
+      );
+      return purged.map((own) => own.copy);
+    } catch (error) {
+      const refusal = finPurgeRefusal(error);
+      if (refusal === 'SETTLED' || refusal === 'REVERSED') {
+        throw new AppError('RECEIPT_PAID', `receipt ${receiptId} is settled in the books`, {});
       }
+      if (refusal === 'PERIOD_CLOSED') {
+        throw new AppError(
+          'RECEIPT_PERIOD_CLOSED',
+          `receipt ${receiptId} lies in a closed month`,
+          {},
+        );
+      }
+      throw error;
     }
-    return copies;
   }
 
   /**

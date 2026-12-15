@@ -164,15 +164,51 @@ describe('finance pages (ADR-0060 #11)', () => {
       collectedBy: null,
       allocations: null,
     });
-    // The voucher opens in the panel, named after its number.
+    // The voucher opens in the panel, named after its number (slow beside other suites: every
+    // finance list is read again first).
     const panel = within(
-      await screen.findByRole('dialog', {
-        name: mn.finance.payments.panelTitle.replace('{{number}}', 'Т-20261016-0001'),
-      }),
+      await screen.findByRole(
+        'dialog',
+        { name: mn.finance.payments.panelTitle.replace('{{number}}', 'Т-20261016-0001') },
+        { timeout: 12_000 },
+      ),
     );
     // No invoice block on the voucher: the company does not use invoices (owner, 2026-11-27).
     expect(panel.queryByRole('link', { name: 'Н-20261016-0001' })).toBeNull();
     expect(panel.getByText(/Жолооч Дорж/)).toBeInTheDocument();
+  }, 30_000);
+
+  it('deletes a voucher from its panel with a reason; the panel closes (ADR-0362)', async () => {
+    const user = userEvent.setup();
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...routes(),
+      'POST /api/v1/payments/21/delete': () =>
+        json({ id: 21, number: 'Т-20261016-0001', archiveId: 4 }),
+    });
+    renderApp('/finance/payments?payment=21', fetchMock);
+    const name = mn.finance.payments.panelTitle.replace('{{number}}', 'Т-20261016-0001');
+    const panel = within(await screen.findByRole('dialog', { name }));
+    await user.click(panel.getByRole('button', { name: mn.finance.actions.other }));
+    // Voiding stays beside it.
+    expect(await screen.findByRole('menuitem', { name: mn.finance.actions.void })).toBeVisible();
+    await user.click(screen.getByRole('menuitem', { name: mn.finance.payments.delete }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: mn.finance.payments.deleteTitle }),
+    );
+    const submit = dialog.getByRole('button', { name: mn.finance.payments.delete });
+    expect(submit).toBeDisabled();
+    await user.type(dialog.getByLabelText(mn.finance.fields.reason), 'Давхар бичсэн');
+    await user.click(submit);
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/payments/21/delete')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/payments/21/delete')[0])).toEqual({
+      reason: 'Давхар бичсэн',
+    });
+    expect(
+      await screen.findByText(mn.finance.payments.deleted.replace('{{number}}', 'Т-20261016-0001')),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name })).toBeNull());
   });
 
   it('shows the cash book of the chosen account with the balance after each voucher', async () => {

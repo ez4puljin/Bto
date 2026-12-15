@@ -35674,6 +35674,62 @@
         ]
       }
     },
+    "/api/v1/payments/{id}/delete": {
+      "post": {
+        "operationId": "Payments_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0362 #10: a posted voucher deleted for good. Nothing is reversed, the invoices it settled\nare open again, and a whole copy waits in «Архив».",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/gl-accounts/groups": {
       "get": {
         "operationId": "GlAccounts_groups",
@@ -104209,6 +104265,26 @@
           "paidOn"
         ]
       },
+      "PaymentDeleted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "archiveId": {
+            "type": "number",
+            "description": "Its row in «Архив»"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "archiveId"
+        ]
+      },
       "GlAccountGroup": {
         "type": "object",
         "properties": {
@@ -143257,6 +143333,11 @@
           "PAYMENT_NOT_VERIFIED",
           "INVOICE_STATE_INVALID",
           "PAYMENT_STATE_INVALID",
+          "PAYMENT_BANK_MATCHED",
+          "PAYMENT_TILL_HANDIN",
+          "PAYMENT_OWNED_ELSEWHERE",
+          "PAYMENT_PERIOD_CLOSED",
+          "PAYMENT_ALLOCATED",
           "ALLOCATION_EXCEEDS",
           "JOURNAL_UNBALANCED",
           "JOURNAL_NOT_CORRECTABLE",

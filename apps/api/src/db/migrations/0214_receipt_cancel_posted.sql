@@ -86,64 +86,136 @@ ALTER TABLE "base_price_states" DROP CONSTRAINT "base_price_states_last_receipt_
 -- intake rows. Refused while one of them is settled against a document outside the set, is reversed
 -- by one outside it, or lies in a month that is not open. Rewrites the balance cache of the (party, account)
 -- pairs it touched and returns a whole copy of the rows it deleted, for the archive.
-CREATE FUNCTION fin.purge_documents(p_company bigint, p_ids bigint[]) RETURNS jsonb
+--
+-- `p_release` (a deleted money transaction, ADR-0362 #10) gives the debt back instead of refusing:
+-- the set first grows by every document that only pairs items of the set (a later ALLOCATION of
+-- the voucher's advance, and the document that took such a pairing back); then each allocation of
+-- the set is deleted and what it had lowered on an item outside the set is raised again (a pairing
+-- gives its amount back, the row that undid a pairing takes it away again, so a pairing already
+-- undone gives nothing twice). Still refused when a document that would have to go has entries or
+-- items of its own or pairs items that are not of the set. Without it nothing changed: a settled
+-- receipt is refused.
+CREATE FUNCTION fin.purge_documents(p_company bigint, p_ids bigint[], p_release boolean DEFAULT false) RETURNS jsonb
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, fin, pg_temp AS $$
 DECLARE
+  v_ids bigint[] := p_ids;
+  v_more bigint[];
   v_items bigint[];
   v_requests bigint[];
   v_pairs jsonb;
+  v_released jsonb := '[]'::jsonb;
   v_copy jsonb;
 BEGIN
   IF p_ids IS NULL OR cardinality(p_ids) = 0 THEN
     RETURN '[]'::jsonb;
   END IF;
-  PERFORM 1 FROM fin.documents WHERE company_id = p_company AND id = ANY (p_ids) FOR UPDATE;
+  PERFORM 1 FROM fin.documents WHERE company_id = p_company AND id = ANY (v_ids) FOR UPDATE;
+  SELECT coalesce(array_agg(i.id), '{}') INTO v_items
+    FROM fin.open_items i WHERE i.company_id = p_company AND i.document_id = ANY (v_ids);
+  IF p_release THEN
+    -- The balance changes of these parties wait for this one, as in a posting (ADR-0072 #5).
+    PERFORM 1 FROM fin.party_companies pc
+      WHERE pc.company_id = p_company
+        AND pc.party_id IN (SELECT i.party_id FROM fin.open_items i WHERE i.id = ANY (v_items))
+      ORDER BY pc.party_id FOR NO KEY UPDATE;
+    -- The documents that pair an item of the set, and the ones that reversed those.
+    SELECT coalesce(array_agg(DISTINCT a.document_id), '{}') INTO v_more
+      FROM fin.allocations a
+     WHERE a.company_id = p_company AND NOT a.document_id = ANY (v_ids)
+       AND (a.debit_item_id = ANY (v_items) OR a.credit_item_id = ANY (v_items));
+    SELECT v_more || coalesce(array_agg(d.id), '{}') INTO v_more
+      FROM fin.documents d
+     WHERE d.company_id = p_company AND d.reverses_document_id = ANY (v_more)
+       AND NOT d.id = ANY (v_more) AND NOT d.id = ANY (v_ids);
+    IF cardinality(v_more) > 0 THEN
+      -- Only a document that is nothing but pairings of the set's items goes with it.
+      IF EXISTS (SELECT 1 FROM fin.open_items i WHERE i.company_id = p_company AND i.document_id = ANY (v_more))
+         OR EXISTS (SELECT 1 FROM fin.journal_entries e WHERE e.company_id = p_company AND e.document_id = ANY (v_more))
+         OR EXISTS (SELECT 1 FROM fin.allocations a
+                     WHERE a.company_id = p_company AND a.document_id = ANY (v_more)
+                       AND NOT (a.debit_item_id = ANY (v_items) OR a.credit_item_id = ANY (v_items))) THEN
+        RAISE EXCEPTION 'FIN_PURGE_SETTLED' USING ERRCODE = 'P0001';
+      END IF;
+      PERFORM 1 FROM fin.documents WHERE company_id = p_company AND id = ANY (v_more) FOR UPDATE;
+      v_ids := v_ids || v_more;
+    END IF;
+  END IF;
   IF EXISTS (SELECT 1 FROM fin.documents d JOIN fin.fiscal_periods p ON p.company_id = d.company_id AND p.id = d.period_id
-              WHERE d.company_id = p_company AND d.id = ANY (p_ids) AND p.status <> 'OPEN') THEN
+              WHERE d.company_id = p_company AND d.id = ANY (v_ids) AND p.status <> 'OPEN') THEN
     RAISE EXCEPTION 'FIN_PERIOD_CLOSED' USING ERRCODE = 'P0001';
   END IF;
-  SELECT coalesce(array_agg(i.id), '{}') INTO v_items
-    FROM fin.open_items i WHERE i.company_id = p_company AND i.document_id = ANY (p_ids);
-  IF EXISTS (SELECT 1 FROM fin.allocations a
+  IF p_release THEN
+    -- Every pairing of the set's items is now made by a document of the set; one that undoes a
+    -- pairing made outside the set cannot go.
+    IF EXISTS (SELECT 1 FROM fin.allocations a
+                WHERE a.company_id = p_company AND NOT a.document_id = ANY (v_ids)
+                  AND (a.debit_item_id = ANY (v_items) OR a.credit_item_id = ANY (v_items)))
+       OR EXISTS (SELECT 1 FROM fin.allocations a JOIN fin.allocations o ON o.company_id = a.company_id AND o.id = a.reverses_allocation_id
+                   WHERE a.company_id = p_company AND a.document_id = ANY (v_ids) AND NOT o.document_id = ANY (v_ids)) THEN
+      RAISE EXCEPTION 'FIN_PURGE_SETTLED' USING ERRCODE = 'P0001';
+    END IF;
+  ELSIF EXISTS (SELECT 1 FROM fin.allocations a
               WHERE a.company_id = p_company
-                AND (a.document_id = ANY (p_ids) OR a.debit_item_id = ANY (v_items) OR a.credit_item_id = ANY (v_items))
-                AND NOT (a.document_id = ANY (p_ids) AND a.debit_item_id = ANY (v_items) AND a.credit_item_id = ANY (v_items))) THEN
+                AND (a.document_id = ANY (v_ids) OR a.debit_item_id = ANY (v_items) OR a.credit_item_id = ANY (v_items))
+                AND NOT (a.document_id = ANY (v_ids) AND a.debit_item_id = ANY (v_items) AND a.credit_item_id = ANY (v_items))) THEN
     RAISE EXCEPTION 'FIN_PURGE_SETTLED' USING ERRCODE = 'P0001';
   END IF;
   IF EXISTS (SELECT 1 FROM fin.documents d
-              WHERE d.company_id = p_company AND d.reverses_document_id = ANY (p_ids) AND NOT d.id = ANY (p_ids))
+              WHERE d.company_id = p_company AND d.reverses_document_id = ANY (v_ids) AND NOT d.id = ANY (v_ids))
      OR EXISTS (SELECT 1 FROM fin.journal_entries e JOIN fin.journal_entries o ON o.company_id = e.company_id AND o.id = e.reverses_id
-                 WHERE e.company_id = p_company AND o.document_id = ANY (p_ids) AND NOT e.document_id = ANY (p_ids)) THEN
+                 WHERE e.company_id = p_company AND o.document_id = ANY (v_ids) AND NOT e.document_id = ANY (v_ids)) THEN
     RAISE EXCEPTION 'FIN_PURGE_REVERSED' USING ERRCODE = 'P0001';
   END IF;
+  IF p_release THEN
+    -- What the set's allocations net to on each item that stays: the amount it gets back.
+    SELECT coalesce(jsonb_agg(jsonb_build_object('itemId', r.item_id, 'amount', r.amount) ORDER BY r.item_id), '[]'::jsonb)
+      INTO v_released
+      FROM (SELECT x.item_id, sum(CASE WHEN a.reverses_allocation_id IS NULL THEN a.amount ELSE -a.amount END) AS amount
+              FROM fin.allocations a
+              CROSS JOIN LATERAL (VALUES (a.debit_item_id), (a.credit_item_id)) AS x(item_id)
+             WHERE a.company_id = p_company AND a.document_id = ANY (v_ids) AND NOT x.item_id = ANY (v_items)
+             GROUP BY x.item_id) r
+     WHERE r.amount <> 0;
+  END IF;
   SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object('partyId', i.party_id, 'accountId', i.account_id)), '[]'::jsonb)
-    INTO v_pairs FROM fin.open_items i WHERE i.id = ANY (v_items);
+    INTO v_pairs FROM fin.open_items i
+   WHERE i.id = ANY (v_items)
+      OR i.id IN (SELECT (k->>'itemId')::bigint FROM jsonb_array_elements(v_released) k);
   SELECT coalesce(array_agg(d.intake_request_id) FILTER (WHERE d.intake_request_id IS NOT NULL), '{}') INTO v_requests
-    FROM fin.documents d WHERE d.company_id = p_company AND d.id = ANY (p_ids);
+    FROM fin.documents d WHERE d.company_id = p_company AND d.id = ANY (v_ids);
   SELECT jsonb_build_object(
       'documents', (SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id), '[]'::jsonb) FROM fin.documents d
-                     WHERE d.company_id = p_company AND d.id = ANY (p_ids)),
+                     WHERE d.company_id = p_company AND d.id = ANY (v_ids)),
       'entries', (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id), '[]'::jsonb) FROM fin.journal_entries e
-                   WHERE e.company_id = p_company AND e.document_id = ANY (p_ids)),
+                   WHERE e.company_id = p_company AND e.document_id = ANY (v_ids)),
       'lines', (SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.id), '[]'::jsonb)
                   FROM fin.journal_lines l JOIN fin.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
-                 WHERE e.company_id = p_company AND e.document_id = ANY (p_ids)),
+                 WHERE e.company_id = p_company AND e.document_id = ANY (v_ids)),
       'openItems', (SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.id), '[]'::jsonb) FROM fin.open_items i
                      WHERE i.id = ANY (v_items)),
       'allocations', (SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.id), '[]'::jsonb) FROM fin.allocations a
-                       WHERE a.company_id = p_company AND a.document_id = ANY (p_ids)))
+                       WHERE a.company_id = p_company AND a.document_id = ANY (v_ids)))
     INTO v_copy;
+  IF p_release THEN
+    v_copy := v_copy || jsonb_build_object('released', v_released);
+  END IF;
   PERFORM set_config('bto.purge', 'on', true);
-  DELETE FROM fin.allocations a WHERE a.company_id = p_company AND a.document_id = ANY (p_ids);
+  DELETE FROM fin.allocations a WHERE a.company_id = p_company AND a.document_id = ANY (v_ids);
+  PERFORM set_config('bto.purge', 'off', true);
+  -- Only the open amount of an item that stays changes (fin.open_item_guard).
+  UPDATE fin.open_items i SET open_amount = i.open_amount + (k->>'amount')::numeric
+    FROM jsonb_array_elements(v_released) k
+   WHERE i.company_id = p_company AND i.id = (k->>'itemId')::bigint;
+  PERFORM set_config('bto.purge', 'on', true);
   DELETE FROM fin.open_items i WHERE i.company_id = p_company AND i.id = ANY (v_items);
   DELETE FROM fin.journal_lines l USING fin.journal_entries e
-   WHERE e.company_id = p_company AND e.document_id = ANY (p_ids) AND l.company_id = e.company_id AND l.entry_id = e.id;
-  DELETE FROM fin.journal_entries e WHERE e.company_id = p_company AND e.document_id = ANY (p_ids);
-  DELETE FROM fin.documents d WHERE d.company_id = p_company AND d.id = ANY (p_ids);
+   WHERE e.company_id = p_company AND e.document_id = ANY (v_ids) AND l.company_id = e.company_id AND l.entry_id = e.id;
+  DELETE FROM fin.journal_entries e WHERE e.company_id = p_company AND e.document_id = ANY (v_ids);
+  DELETE FROM fin.documents d WHERE d.company_id = p_company AND d.id = ANY (v_ids);
   DELETE FROM fin.intake_attempts t WHERE t.company_id = p_company AND t.request_id = ANY (v_requests);
   DELETE FROM fin.intake_requests r WHERE r.company_id = p_company AND r.id = ANY (v_requests);
   PERFORM set_config('bto.purge', 'off', true);
-  -- The balance cache of each party the deleted items belonged to, from the items that stay.
+  -- The balance cache of each party whose items were deleted or given back, from the items that stay.
   INSERT INTO fin.party_balances (company_id, party_id, account_id, open_debit, open_credit, oldest_due_date)
   SELECT p_company, (k->>'partyId')::bigint, (k->>'accountId')::bigint,
          coalesce(sum(i.open_amount) FILTER (WHERE i.side = 'DEBIT'), 0),
@@ -159,9 +231,9 @@ BEGIN
   RETURN v_copy;
 END $$;
 --> statement-breakpoint
-REVOKE ALL ON FUNCTION fin.purge_documents(bigint, bigint[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION fin.purge_documents(bigint, bigint[], boolean) FROM PUBLIC;
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION fin.purge_documents(bigint, bigint[]) TO app;
+GRANT EXECUTE ON FUNCTION fin.purge_documents(bigint, bigint[], boolean) TO app;
 --> statement-breakpoint
 -- Deletes a goods receipt with every stock row it wrote and takes its goods off the balances.
 -- Refused unless every piece it still holds is untouched: its cost layers hold exactly what its

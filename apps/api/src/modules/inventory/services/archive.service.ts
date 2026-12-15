@@ -1,10 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Decimal } from '@tugeel/shared/money';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { notFound } from '../../../common/errors/app-error';
+import type { Permission } from '@tugeel/shared/auth';
 import {
   type Actor,
   actorUserId,
@@ -14,9 +15,20 @@ import {
 } from '../../identity';
 import { archivedDocuments } from '../schema';
 
-/** The kinds of document «Архив» holds (ADR-0362); receivables and money transactions follow. */
-export const ARCHIVE_KINDS = ['GOODS_RECEIPT'] as const;
+/** The kinds of document «Архив» holds (ADR-0362); receivables follow. */
+export const ARCHIVE_KINDS = ['GOODS_RECEIPT', 'MONEY_TRANSACTION'] as const;
 export type ArchiveKind = (typeof ARCHIVE_KINDS)[number];
+
+/** The right that covers each kind: its holder sees those copies and deletes them for good. */
+export const ARCHIVE_KIND_RIGHT = {
+  GOODS_RECEIPT: 'inventory.receipts.manage',
+  MONEY_TRANSACTION: 'finance.payments.record',
+} as const satisfies Record<ArchiveKind, Permission>;
+
+/** The kinds these rights cover. */
+export function archiveKindsOf(permissions: ReadonlySet<string>): ArchiveKind[] {
+  return ARCHIVE_KINDS.filter((kind) => permissions.has(ARCHIVE_KIND_RIGHT[kind]));
+}
 
 export interface ArchivedDocument {
   id: number;
@@ -69,7 +81,9 @@ export class ArchiveService {
     return row.id;
   }
 
-  async list(limit = 200): Promise<ArchivedDocument[]> {
+  /** The copies of these kinds, newest first. */
+  async list(kinds: readonly ArchiveKind[], limit = 200): Promise<ArchivedDocument[]> {
+    if (kinds.length === 0) return [];
     const rows = await this.db
       .select({
         id: archivedDocuments.id,
@@ -85,6 +99,7 @@ export class ArchiveService {
         createdAt: archivedDocuments.createdAt,
       })
       .from(archivedDocuments)
+      .where(inArray(archivedDocuments.kind, [...kinds]))
       .orderBy(desc(archivedDocuments.id))
       .limit(limit);
     const names = await this.userNames.namesOf(
@@ -98,13 +113,17 @@ export class ArchiveService {
     }));
   }
 
-  /** Deletes an archived copy for good: the audit log keeps who did it and what it was. */
-  remove(ctx: AuthContext, id: number): Promise<void> {
+  /**
+   * Deletes an archived copy for good: the audit log keeps who did it and what it was. A copy of a
+   * kind outside `kinds` (the caller's rights) is not found.
+   */
+  remove(ctx: AuthContext, id: number, kinds: readonly ArchiveKind[]): Promise<void> {
+    if (kinds.length === 0) throw notFound('archived document', id);
     return inTransaction(this.db, async (tx) => {
       // No row lock first: the app role may not UPDATE this table, so it may not lock a row either.
       const [row] = await tx
         .delete(archivedDocuments)
-        .where(eq(archivedDocuments.id, id))
+        .where(and(eq(archivedDocuments.id, id), inArray(archivedDocuments.kind, [...kinds])))
         .returning({
           id: archivedDocuments.id,
           kind: archivedDocuments.kind,

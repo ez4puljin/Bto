@@ -260,7 +260,10 @@ export function PaymentsPage() {
   );
 }
 
-/** One voucher in the panel (`?payment=`): facts, its allocations, printing and voiding. */
+/**
+ * One voucher in the panel (`?payment=`): facts, its allocations, printing, voiding and deleting
+ * (ADR-0362 #10).
+ */
 export function PaymentPanel({
   paymentId,
   onClose,
@@ -287,7 +290,7 @@ export function PaymentPanel({
           </>
         ) : null
       }
-      actions={detail ? <PaymentActions payment={detail} /> : null}
+      actions={detail ? <PaymentActions payment={detail} onDeleted={onClose} /> : null}
     >
       <ProblemAlert problem={problemFromError(payment.error)} onRetry={payment.refetch} />
       {detail ? <PaymentBody payment={detail} /> : null}
@@ -295,11 +298,12 @@ export function PaymentPanel({
   );
 }
 
-function PaymentActions({ payment }: { payment: PaymentDetail }) {
+function PaymentActions({ payment, onDeleted }: { payment: PaymentDetail; onDeleted: () => void }) {
   const { t } = useTranslation();
   const canRecord = useHasPermission('finance.payments.record');
   const [format, choose] = usePrintFormat();
   const [voiding, setVoiding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const mutations = useFinanceMutations();
   const action = useAction();
   const [key, setKey] = useState(randomUuid);
@@ -314,6 +318,20 @@ function PaymentActions({ payment }: { payment: PaymentDetail }) {
           toast.success(t('finance.payments.voided'));
           setVoiding(false);
           setKey(randomUuid());
+        }
+      });
+  };
+
+  const deletePayment = (reason: string) => {
+    void action
+      .run(async () => {
+        await mutations.deletePayment.mutateAsync({ id: payment.id, reason });
+      })
+      .then((ok) => {
+        if (ok) {
+          toast.success(t('finance.payments.deleted', { number: payment.number }));
+          setDeleting(false);
+          onDeleted();
         }
       });
   };
@@ -341,6 +359,9 @@ function PaymentActions({ payment }: { payment: PaymentDetail }) {
             <DropdownMenuItem variant="destructive" onSelect={() => setVoiding(true)}>
               {t('finance.actions.void')}
             </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+              {t('finance.payments.delete')}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
@@ -356,6 +377,21 @@ function PaymentActions({ payment }: { payment: PaymentDetail }) {
             action.clear();
           }}
           onConfirm={voidPayment}
+        />
+      ) : null}
+      {deleting ? (
+        <VoidDialog
+          open
+          title={t('finance.payments.deleteTitle')}
+          description={t('finance.payments.deleteDescription', { number: payment.number })}
+          submitLabel={t('finance.payments.delete')}
+          pending={mutations.deletePayment.isPending}
+          problem={action.problem}
+          onClose={() => {
+            setDeleting(false);
+            action.clear();
+          }}
+          onConfirm={deletePayment}
         />
       ) : null}
     </>

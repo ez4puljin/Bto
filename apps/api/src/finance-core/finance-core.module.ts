@@ -11,6 +11,7 @@ import { FinJournalPosting } from './posting/journal-posting.service';
 import { FinJournalReader } from './posting/journal-reader.service';
 import { FinConfig } from './config/fin-config.service';
 import { FinReader } from './posting/fin-reader.service';
+import { FinPurge } from './posting/purge';
 import { FinReports } from './posting/report-reader.service';
 import { FinIntakeInTx } from './posting/intake.service';
 
@@ -39,6 +40,7 @@ class FinBootGuard implements OnApplicationBootstrap {
     FinJournalReader,
     FinIntakeInTx,
     FinReader,
+    FinPurge,
     FinReports,
     FinConfig,
     FinBootGuard,
@@ -53,6 +55,7 @@ class FinBootGuard implements OnApplicationBootstrap {
     FinJournalReader,
     FinIntakeInTx,
     FinReader,
+    FinPurge,
     FinReports,
     FinConfig,
   ],

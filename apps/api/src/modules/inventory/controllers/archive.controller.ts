@@ -1,10 +1,24 @@
 import { Controller, Delete, Get, HttpCode, Param, ParseIntPipe } from '@nestjs/common';
 import { ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
+import { AppError } from '../../../common/errors/app-error';
+import { type AuthContext, Authenticated, CurrentUser } from '../../identity';
 import { ArchivedDocumentDto } from '../dto/archive.dto';
-import { ArchiveService } from '../services/archive.service';
+import { type ArchiveKind, archiveKindsOf, ArchiveService } from '../services/archive.service';
 
-const MANAGE = 'inventory.receipts.manage';
+/**
+ * The kinds the caller's rights cover (`inventory.receipts.manage` the goods receipts,
+ * `finance.payments.record` the money transactions); 403 when they cover none.
+ */
+function kindsOf(ctx: AuthContext): ArchiveKind[] {
+  const kinds = archiveKindsOf(ctx.permissions);
+  if (kinds.length === 0) {
+    throw new AppError('FORBIDDEN', 'missing permission inventory.receipts.manage', {
+      reason: 'PERMISSION',
+      permission: 'inventory.receipts.manage',
+    });
+  }
+  return kinds;
+}
 
 /**
  * «Архив» (ADR-0362): the documents deleted from their ledgers, and the one step that removes one
@@ -16,10 +30,10 @@ export class ArchiveController {
   constructor(private readonly archive: ArchiveService) {}
 
   @Get()
-  @RequirePermission(MANAGE)
+  @Authenticated()
   @ApiOkResponse({ type: [ArchivedDocumentDto] })
-  async list(): Promise<ArchivedDocumentDto[]> {
-    return (await this.archive.list()).map((row) => ({
+  async list(@CurrentUser() ctx: AuthContext): Promise<ArchivedDocumentDto[]> {
+    return (await this.archive.list(kindsOf(ctx))).map((row) => ({
       ...row,
       amount: row.amount?.toFixed(2) ?? null,
       archivedAt: row.archivedAt.toISOString(),
@@ -29,12 +43,12 @@ export class ArchiveController {
   /** Deletes the archived copy for good; nothing brings it back. */
   @Delete(':id')
   @HttpCode(204)
-  @RequirePermission(MANAGE)
+  @Authenticated()
   @ApiNoContentResponse()
   async remove(
     @CurrentUser() ctx: AuthContext,
     @Param('id', ParseIntPipe) id: number,
   ): Promise<void> {
-    await this.archive.remove(ctx, id);
+    await this.archive.remove(ctx, id, kindsOf(ctx));
   }
 }

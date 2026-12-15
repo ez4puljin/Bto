@@ -240,7 +240,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'nav.archive',
         // ADR-0362: what was deleted from the ledgers, and the place it is deleted for good.
         icon: Archive,
-        permission: 'inventory.receipts.manage',
+        // Each right shows its own kinds: the receipts, the money transactions.
+        permission: ['inventory.receipts.manage', 'finance.payments.record'],
       },
       {
         to: '/inventory/issues',

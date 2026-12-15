@@ -70,6 +70,13 @@ export {
 } from './posting/fin-reader.service';
 export { type FinDocumentClass } from './posting/intake-command';
 export {
+  FinPurge,
+  finPurgeRefusal,
+  type FinPurgeRefusal,
+  type FinReleasedItem,
+  type FinSourceDocumentMatch,
+} from './posting/purge';
+export {
   type FinAccountPartyBalance,
   type FinLedgerAccountOption,
   type FinLedgerControl,
