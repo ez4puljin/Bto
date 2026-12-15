@@ -24,6 +24,7 @@ import { ProductPricesService } from './services/product-prices.service';
 import { ProgramTargetsService } from './services/program-targets.service';
 import { IssueSalePricesHook } from './services/issue-sale-prices.hook';
 import { ReceiptSalePricesHook } from './services/receipt-sale-prices.hook';
+import { RevisedReceiptRepairService } from './services/revised-receipt-repair.service';
 import { SaleReadinessService } from './services/sale-readiness.service';
 import { SupplierPricingService } from './services/supplier-pricing.service';
 import { PriceReviewsService } from './services/price-reviews.service';
@@ -44,6 +45,7 @@ const CORE_SERVICES = [
   ProductDealsService,
   ProductPricesService,
   ProgramTargetsService,
+  RevisedReceiptRepairService,
   SaleReadinessService,
 ];
 

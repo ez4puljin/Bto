@@ -1,0 +1,195 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Client } from 'pg';
+import request from 'supertest';
+import { systemActor } from '../../src/modules/identity';
+import { RevisedReceiptRepairService } from '../../src/modules/pricing/services/revised-receipt-repair.service';
+import { connectAs, createHttpApp } from '../harness/apps';
+import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
+import { bearer, login, seedUser } from '../harness/identity';
+import { expectReconciled, inventoryApi, postReceipt } from '../harness/inventory';
+import { partnersApi } from '../harness/partners';
+
+interface ReviewJson {
+  eventId: number;
+  productId: number;
+  receiptId: number | null;
+  purchasePrice: string | null;
+}
+interface ReceiptJson {
+  id: number;
+  number: string;
+  lines: { id: number; productId: number; printedUnitPrice?: string | null }[];
+}
+
+/**
+ * The one-time repair of receipts edited before ADR-0363. The state such an edit left is made by
+ * hand: an edit of the count (which keeps the printed reference and writes no event), then the
+ * corrected price put on the new line directly, as the old edit did.
+ */
+describe('the repair of receipts edited before ADR-0363', () => {
+  let app: NestExpressApplication;
+  let sql: Client;
+  let admin: string;
+  let supplierId: number;
+  let categoryId: number;
+  let pcsUom: number;
+  let warehouseId: number;
+  let sequence = 0;
+  const actor = systemActor('cli:revised-receipt-prices');
+  const http = () => request(app.getHttpServer());
+  const pcs = (product: ProductJson) => unitOf(product, 'PCS').id;
+  const repair = () => app.get(RevisedReceiptRepairService);
+  const product = async (name: string): Promise<ProductJson> => {
+    const made = await catalogApi(app, admin).product({
+      sku: String(9975100 + ++sequence),
+      name,
+      categoryId,
+      baseUomId: pcsUom,
+    });
+    await inventoryApi(app, admin).setHome(made.id, warehouseId);
+    return made;
+  };
+  const receipt = async (id: number): Promise<ReceiptJson> =>
+    (await http().get(`/api/v1/receipts/${id}`).set(bearer(admin)).expect(200)).body as ReceiptJson;
+  const receive = async (item: ProductJson, qty: string, price?: string): Promise<ReceiptJson> => {
+    const draft = await http()
+      .post('/api/v1/receipts')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        supplierId,
+        lines: [
+          {
+            productUnitId: pcs(item),
+            enteredQty: qty,
+            ...(price === undefined ? {} : { docUnitPrice: price }),
+          },
+        ],
+      })
+      .expect(201);
+    const id = (draft.body as { id: number }).id;
+    await postReceipt(app, admin, id);
+    return receipt(id);
+  };
+  /** An edit as it was before ADR-0363: the new count and price, the old printed reference. */
+  const oldEdit = async (
+    doc: ReceiptJson,
+    item: ProductJson,
+    qty: string,
+    price: string | null,
+  ): Promise<ReceiptJson> => {
+    const edited = (
+      await http()
+        .post(`/api/v1/receipts/${doc.id}/revise`)
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({ lines: [{ lineId: doc.lines[0]?.id, productUnitId: pcs(item), enteredQty: qty }] })
+        .expect(200)
+    ).body as ReceiptJson;
+    if (price !== null) {
+      await sql.query(
+        `UPDATE goods_receipt_lines
+            SET doc_unit_price = $2::numeric, doc_amount = round($2::numeric * entered_qty, 2)
+          WHERE id = $1`,
+        [edited.lines[0]?.id, price],
+      );
+    }
+    return receipt(doc.id);
+  };
+  const waiting = async (item: ProductJson): Promise<ReviewJson | undefined> =>
+    (
+      (
+        await http()
+          .get('/api/v1/pricing/reviews')
+          .query({ limit: 200 })
+          .set(bearer(admin))
+          .expect(200)
+      ).body as { data: ReviewJson[] }
+    ).data.find((row) => row.productId === item.id);
+
+  beforeAll(async () => {
+    app = await createHttpApp();
+    sql = await connectAs('admin');
+    admin = (await login(app, await seedUser(app, { roles: ['ADMIN'] }))).accessToken;
+    warehouseId = (await inventoryApi(app, admin).warehouse('RRR')).id;
+    supplierId = (await partnersApi(app, admin).supplier({ name: 'RRR дүрэмгүй' })).id;
+    const catalog = catalogApi(app, admin);
+    categoryId = await catalog.category('RRR засвар');
+    pcsUom = await catalog.uomId('PCS');
+  });
+  afterAll(async () => {
+    if (app) await expectReconciled(app);
+    await sql?.end();
+    await app?.close();
+  });
+
+  it('shows the corrected price after the repair, writes nothing in a dry run, and runs once', async () => {
+    // Eggs typed per piece, corrected by an old edit: the line says 16,500, the review 550.
+    const eggs = await product('RRR өндөг 30ш');
+    const stale = await oldEdit(await receive(eggs, '3600', '550'), eggs, '120', '16500');
+    expect(stale.lines[0]?.printedUnitPrice).toBe('550.00');
+    const wrong = await waiting(eggs);
+    expect(wrong).toMatchObject({ receiptId: stale.id, purchasePrice: '550' });
+    // A later receipt holds this product's price: its older receipt's line is corrected only.
+    const sugar = await product('RRR элсэн чихэр');
+    const older = await oldEdit(await receive(sugar, '100', '10'), sugar, '10', '100');
+    const newer = await receive(sugar, '10', '120');
+    // A line without a price is left alone.
+    const plain = await product('RRR үнэгүй мөр');
+    const unpriced = await oldEdit(await receive(plain, '5'), plain, '4', null);
+    const receiptNumbers = [stale.number, older.number, newer.number, unpriced.number];
+
+    const dry = await repair().run(actor, { dryRun: true, receiptNumbers });
+    expect(dry.applied).toBe(false);
+    expect(dry.rows).toEqual([
+      expect.objectContaining({
+        receiptNumber: stale.number,
+        productId: eggs.id,
+        outcome: 'REPRICED',
+        priceBefore: '550',
+        priceAfter: '16500',
+        eventKind: 'SKIPPED',
+        linesFixed: 1,
+      }),
+      expect.objectContaining({
+        receiptNumber: older.number,
+        productId: sugar.id,
+        outcome: 'LINE_ONLY',
+        priceAfter: null,
+        linesFixed: 1,
+      }),
+      expect.objectContaining({
+        receiptNumber: unpriced.number,
+        productId: plain.id,
+        outcome: 'LEFT',
+        linesFixed: 0,
+      }),
+    ]);
+    // Nothing was written.
+    expect((await receipt(stale.id)).lines[0]?.printedUnitPrice).toBe('550.00');
+    expect((await waiting(eggs))?.eventId).toBe(wrong?.eventId);
+
+    const done = await repair().run(actor, { dryRun: false, receiptNumbers });
+    expect(done.applied).toBe(true);
+    expect(done.rows).toEqual(dry.rows);
+    expect((await receipt(stale.id)).lines[0]?.printedUnitPrice).toBe('16500.00');
+    const right = await waiting(eggs);
+    expect(right).toMatchObject({ receiptId: stale.id, purchasePrice: '16500' });
+    expect(right?.eventId).not.toBe(wrong?.eventId);
+    expect((await receipt(older.id)).lines[0]?.printedUnitPrice).toBe('100.00');
+    expect(await waiting(sugar)).toMatchObject({ receiptId: newer.id, purchasePrice: '120' });
+    expect(await waiting(plain)).toMatchObject({ receiptId: unpriced.id, purchasePrice: null });
+    const audit = await sql.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM audit_log
+        WHERE actor_label = 'cli:revised-receipt-prices' AND action = 'REPAIR'
+          AND entity = 'goods_receipts' AND entity_id = ANY($1)`,
+      [[String(stale.id), String(older.id)]],
+    );
+    expect(audit.rows[0]?.n).toBe(2);
+
+    // A second run finds only the line it leaves alone.
+    const again = await repair().run(actor, { dryRun: false, receiptNumbers });
+    expect(again.rows.map((row) => row.outcome)).toEqual(['LEFT']);
+    expect((await waiting(eggs))?.eventId).toBe(right?.eventId);
+  });
+});
