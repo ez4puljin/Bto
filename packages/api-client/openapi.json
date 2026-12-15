@@ -7110,6 +7110,84 @@
         ]
       }
     },
+    "/api/v1/archive": {
+      "get": {
+        "operationId": "Archive_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArchivedDocument"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/archive/{id}": {
+      "delete": {
+        "operationId": "Archive_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deletes the archived copy for good; nothing brings it back.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/bins": {
       "get": {
         "operationId": "Bins_list",
@@ -10663,6 +10741,62 @@
           }
         ],
         "summary": "Withdraws a warehouse's confirmation while the receipt is a draft (that warehouse's scope).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/receipts/{id}/delete": {
+      "post": {
+        "operationId": "Receipts_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0362: a POSTED receipt deleted for good, with its stock rows and its entries in the books.\nNothing is reversed; the audit log keeps who deleted what and why.",
         "tags": [
           "inventory"
         ]
@@ -35633,6 +35767,62 @@
         ]
       }
     },
+    "/api/v1/payments/{id}/delete": {
+      "post": {
+        "operationId": "Payments_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0362 #10: a posted voucher deleted for good. Nothing is reversed, the invoices it settled\nare open again, and a whole copy waits in «Архив».",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/gl-accounts/groups": {
       "get": {
         "operationId": "GlAccounts_groups",
@@ -42652,6 +42842,62 @@
           }
         ],
         "summary": "«Шалгасан» on a credit sale accepted past its customer's limit or hold (ADR-0109 #7).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/sales/{id}/delete": {
+      "post": {
+        "operationId": "PosSales_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosSaleDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosSaleDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0367: a till's sale deleted at the office with a reason, for «Архив». It leaves the stock,\nthe books and the reports with nothing reversed; a confirmed e-Barimt is cancelled at the tax\noffice through the store edge. Money paid by card or QPay is not given back by it.",
         "tags": [
           "pos"
         ]
@@ -69006,6 +69252,7 @@
           "pos.stockouts.charge",
           "pos.stockouts.order",
           "pos.returns.manage",
+          "pos.sales.delete",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -74533,6 +74780,65 @@
           "supplierId"
         ]
       },
+      "ArchivedDocument": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Which kind of document, e.g. 'GOODS_RECEIPT'"
+          },
+          "docId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "docDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "party": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "number"
+          },
+          "archivedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "docId",
+          "number",
+          "docDate",
+          "party",
+          "amount",
+          "reason",
+          "lines",
+          "archivedBy",
+          "archivedAt"
+        ]
+      },
       "Bin": {
         "type": "object",
         "properties": {
@@ -77887,6 +78193,39 @@
         },
         "required": [
           "lines"
+        ]
+      },
+      "ReceiptDeleteRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ReceiptDeleted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "archiveId": {
+            "type": "number",
+            "description": "Its row in «Архив»"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "archiveId"
         ]
       },
       "ReceiptCostingLine": {
@@ -104228,6 +104567,26 @@
           "paidOn"
         ]
       },
+      "PaymentDeleted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "archiveId": {
+            "type": "number",
+            "description": "Its row in «Архив»"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "archiveId"
+        ]
+      },
       "GlAccountGroup": {
         "type": "object",
         "properties": {
@@ -111674,6 +112033,39 @@
             "maxLength": 300
           }
         }
+      },
+      "PosSaleDeleteRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "PosSaleDeleted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "archiveId": {
+            "type": "number",
+            "description": "Its row in «Архив»"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "archiveId"
+        ]
       },
       "PosShortfallPage": {
         "type": "object",
@@ -143196,6 +143588,18 @@
           "RECEIPT_NOTE_AMOUNT_MISMATCH",
           "RECEIPT_PRODUCT_INACTIVE",
           "RECEIPT_LINE_EXPIRY",
+          "RECEIPT_GOODS_USED",
+          "RECEIPT_PAID",
+          "RECEIPT_PERIOD_CLOSED",
+          "POS_SALE_DELETE_RETURN",
+          "POS_SALE_DELETE_RETURNED",
+          "POS_SALE_DELETE_CREDIT",
+          "POS_SALE_DELETE_VOUCHER",
+          "POS_SALE_DELETE_EXPIRY",
+          "POS_SALE_DELETE_SHORTFALL",
+          "POS_SALE_DELETE_SHIFT_BOOKED",
+          "POS_SALE_HANDIN_SETTLED",
+          "POS_SALE_PERIOD_CLOSED",
           "ISSUE_LINES_UNCHECKED",
           "ISSUE_WAREHOUSE_CONFIRMED",
           "ISSUE_PARTLY_POSTED",
@@ -143307,6 +143711,11 @@
           "PAYMENT_NOT_VERIFIED",
           "INVOICE_STATE_INVALID",
           "PAYMENT_STATE_INVALID",
+          "PAYMENT_BANK_MATCHED",
+          "PAYMENT_TILL_HANDIN",
+          "PAYMENT_OWNED_ELSEWHERE",
+          "PAYMENT_PERIOD_CLOSED",
+          "PAYMENT_ALLOCATED",
           "ALLOCATION_EXCEEDS",
           "JOURNAL_UNBALANCED",
           "JOURNAL_NOT_CORRECTABLE",

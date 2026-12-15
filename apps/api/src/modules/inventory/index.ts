@@ -46,6 +46,7 @@ export {
   type SupplierReturnFacts,
 } from './hooks';
 export { InventoryHttpModule, InventoryModule, InventoryWorkerModule } from './inventory.module';
+export { type ArchiveKind, ArchiveService } from './services/archive.service';
 export {
   type AdjustmentDetail,
   type AdjustmentInput,

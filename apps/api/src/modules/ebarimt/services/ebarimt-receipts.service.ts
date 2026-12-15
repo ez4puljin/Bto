@@ -14,7 +14,7 @@ import {
   type WholesaleReceiptStatus,
   wholesaleReceiptType,
 } from '@tugeel/shared/mn';
-import type { Decimal } from '@tugeel/shared/money';
+import { Decimal } from '@tugeel/shared/money';
 import { businessInstant } from '@tugeel/shared/time';
 import {
   and,
@@ -303,6 +303,79 @@ export class EbarimtReceiptsService {
       },
     });
     if (neverIssued) this.secrets.forget(row.id);
+    return row.id;
+  }
+
+  /**
+   * ADR-0367: a receipt the store's till issued itself (not through this list) whose document was
+   * deleted at the office: it is written here as CONFIRMED with its ДДТД and PosAPI's date and a
+   * cancellation for the store edge to relay, as a voided invoice's is, so the list shows it until
+   * the tax office has taken it back. A document that already has its row only asks the cancel.
+   */
+  async cancelIssuedInTx(
+    tx: Tx,
+    actor: Actor,
+    receipt: {
+      source: ReceiptSourceKey;
+      docNumber: string;
+      buyerName: string;
+      receiptType: ReceiptType;
+      customerTin: string | null;
+      consumerNo: string | null;
+      total: Decimal;
+      vatTotal: Decimal;
+      ddtd: string;
+      posapiDate: string;
+      reason: string;
+    },
+  ): Promise<number> {
+    const existing = await this.bySourceInTx(tx, receipt.source, true);
+    if (existing) {
+      return (
+        (await this.requestCancelInTx(tx, actor, receipt.source, receipt.reason)) ?? existing.id
+      );
+    }
+    const [row] = await tx
+      .insert(t)
+      .values({
+        companyCode: receipt.source.companyCode,
+        sourceSystem: receipt.source.system,
+        sourceDocType: receipt.source.docType,
+        sourceDocId: receipt.source.docId,
+        docNumber: receipt.docNumber,
+        orderNumber: null,
+        buyerName: receipt.buyerName.slice(0, 200) || '—',
+        receiptType: receipt.receiptType,
+        status: 'CONFIRMED',
+        customerTin: receipt.customerTin,
+        consumerNo: receipt.consumerNo,
+        lines: [],
+        payments: [],
+        total: receipt.total,
+        vatTotal: receipt.vatTotal,
+        cityTaxTotal: new Decimal(0),
+        ddtd: receipt.ddtd,
+        posapiDate: receipt.posapiDate,
+        issuedAt: sql`now()`,
+        cancelStatus: 'PENDING',
+        cancelReason: receipt.reason.slice(0, 300),
+        cancelRequestedAt: sql`now()`,
+        createdBy: actorUserId(actor),
+      })
+      .returning({ id: t.id });
+    if (!row) throw new Error('ebarimt_receipts insert returned no row');
+    await this.audit.record(tx, actor, {
+      action: 'CANCEL_REQUEST',
+      entity: 'ebarimt_receipts',
+      entityId: row.id,
+      after: {
+        source: `${receipt.source.system}/${receipt.source.docType}/${receipt.source.docId}`,
+        docNumber: receipt.docNumber,
+        ddtd: receipt.ddtd,
+        status: 'CONFIRMED',
+        cancel: 'PENDING',
+      },
+    });
     return row.id;
   }
 

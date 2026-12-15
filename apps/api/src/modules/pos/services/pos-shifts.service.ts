@@ -762,6 +762,66 @@ export class PosShiftsService {
     return entry;
   }
 
+  /**
+   * ADR-0367: a closed shift one of whose sales was deleted at the office. Its close entry has
+   * already left the books with nothing reversed (`PosCreditService.saleDeletedInTx`); this books it
+   * again from the shift's documents as they are now, dated the close day, and keeps the new totals
+   * on the shift. The cash the cashier counted stays; what was expected and the variance follow
+   * (a shift the system closed without a count, ADR-0346, books its cash as expected again).
+   */
+  async rebookCloseInTx(tx: Tx, actor: Actor, shiftId: number): Promise<void> {
+    const [row] = await tx.select().from(posShifts).where(eq(posShifts.id, shiftId)).for('update');
+    if (!row || row.status === 'OPEN' || row.closedAt === null) return;
+    const totals = await this.totals(row.id, tx);
+    const expected = expectedCash({
+      openingFloat: row.openingFloat,
+      cashSales: totals.cashSales,
+      cashRefunds: totals.cashRefunds,
+    });
+    const counted = row.autoClosed ? expected : (row.countedCash ?? expected);
+    const variance = cashVariance(counted, expected);
+    const entry = await this.bookClose(
+      tx,
+      actor,
+      row,
+      totals,
+      counted,
+      variance,
+      businessDate(row.closedAt),
+      await this.booked(row.id, tx),
+    );
+    await tx
+      .update(posShifts)
+      .set({
+        countedCash: counted,
+        expectedCash: expected,
+        variance,
+        salesCount: totals.salesCount,
+        returnsCount: totals.returnsCount,
+        cashSales: totals.cashSales,
+        cashRefunds: totals.cashRefunds,
+        cardSales: totals.cardSales,
+        cardRefunds: totals.cardRefunds,
+        salesTotal: totals.salesTotal,
+        returnsTotal: totals.returnsTotal,
+        salesVat: totals.salesVat,
+        returnsVat: totals.returnsVat,
+        creditSales: totals.creditSales,
+        creditRefunds: totals.creditRefunds,
+        voucherSales: totals.voucherSales,
+        transferSales: totals.transferSales,
+        transferRefunds: totals.transferRefunds,
+        pointsSales: totals.pointsSales,
+        pointsRefunds: totals.pointsRefunds,
+        pointsEarned: totals.pointsEarned,
+        pointsClawback: totals.pointsClawback,
+        journalEntryId: entry?.id ?? null,
+        journalNumber: entry?.number ?? null,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(posShifts.id, row.id));
+  }
+
   /** The closed shifts without an entry, oldest close first (the development re-post). */
   async closedWithoutEntry(): Promise<number[]> {
     const rows = await this.db

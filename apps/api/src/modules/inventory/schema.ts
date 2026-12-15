@@ -1281,6 +1281,26 @@ export const goodsReceiptRevisions = pgTable(
 );
 
 /**
+ * «Архив» (ADR-0362): a document deleted from its ledgers waits here as a whole copy of the rows it
+ * had (`payload`), until someone deletes it here for good. Written once, never changed.
+ */
+export const archivedDocuments = pgTable('archived_documents', {
+  id: id(),
+  /** Which kind of document: 'GOODS_RECEIPT' today. */
+  kind: text('kind').notNull(),
+  docId: ref('doc_id').notNull(),
+  number: text('number'),
+  docDate: date('doc_date', { mode: 'string' }),
+  /** The other side's name as it was (the supplier of a receipt). */
+  party: text('party'),
+  amount: money('amount'),
+  reason: text('reason').notNull(),
+  payload: jsonValue('payload').notNull(),
+  createdBy: userRef('created_by'),
+  createdAt: createdAt(),
+});
+
+/**
  * «Нийлүүлэгчийн буцаалт» (ADR-0328): the location each person's supplier-return lines leave from,
  * set by the person in the menu's settings; one row per person.
  */

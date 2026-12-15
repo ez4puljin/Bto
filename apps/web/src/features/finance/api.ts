@@ -699,6 +699,21 @@ export function useFinanceMutations() {
         ),
       onSuccess: () => changed(),
     }),
+    /** ADR-0362 #10: the voucher leaves the books for «Архив», nothing reversed. */
+    deletePayment: useMutation({
+      mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+        unwrap(
+          await api.POST('/api/v1/payments/{id}/delete', {
+            params: { path: { id } },
+            body: { reason },
+          }),
+        ),
+      onSuccess: () =>
+        Promise.all([
+          changed(),
+          queryClient.invalidateQueries({ queryKey: ['inventory', 'archive'] }),
+        ]),
+    }),
     allocate: useMutation({
       mutationFn: async ({ key, body }: Keyed<{ body: AllocationRequest }>) =>
         unwrap(

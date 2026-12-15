@@ -19,12 +19,14 @@ describe('finance guards', () => {
   let migrator: Client;
   let invoiceId: number;
   let entryId: number;
+  let admin: string;
+  let shopId: number;
 
   beforeAll(async () => {
     app = await createHttpApp();
     asApp = await connectAs('app');
     migrator = await connectAs('migrator');
-    const admin = (await login(app, await seedUser(app, { roles: ['ADMIN'] }))).accessToken;
+    admin = (await login(app, await seedUser(app, { roles: ['ADMIN'] }))).accessToken;
     const flow = await salesFlow(app, admin, 'FG');
     const product = await flow.product('8501', 'Талх', '1000', '20');
     const shop = await partnersApi(app, admin).customer({ name: 'Хамгаалалтын дэлгүүр' });
@@ -33,6 +35,7 @@ describe('finance guards', () => {
     const invoice = await financeApi(app, admin).invoiceOfOrder(draft.id);
     if (!invoice?.journalEntryId) throw new Error('no invoice');
     invoiceId = invoice.id;
+    shopId = shop.id;
     entryId = invoice.journalEntryId;
   });
   afterAll(async () => {
@@ -115,6 +118,49 @@ describe('finance guards', () => {
     ).toBe('23001');
   });
 
+  it('opens the ledger to the purge functions only: the switch alone deletes nothing as app and never lets a row change (ADR-0362)', async () => {
+    await asApp.query('BEGIN');
+    await asApp.query(`SET LOCAL bto.purge = 'on'`);
+    expect(
+      await sqlStateOf(asApp.query('DELETE FROM fin.journal_lines WHERE entry_id = $1', [entryId])),
+    ).toBe('42501');
+    await asApp.query('ROLLBACK');
+    await asApp.query('BEGIN');
+    await asApp.query(`SET LOCAL bto.purge = 'on'`);
+    expect(await sqlStateOf(asApp.query('DELETE FROM stock_ledger'))).toBe('42501');
+    await asApp.query('ROLLBACK');
+    await migrator.query('BEGIN');
+    await migrator.query(`SET LOCAL bto.purge = 'on'`);
+    expect(
+      await sqlStateOf(
+        migrator.query('UPDATE fin.journal_lines SET debit = debit + 1 WHERE entry_id = $1', [
+          entryId,
+        ]),
+      ),
+    ).toBe('23001');
+    await migrator.query('ROLLBACK');
+    // A document settled or reversed outside the set, or in a closed month, is refused by the
+    // function itself; here the invoice's own document goes whole, inside a rolled-back transaction.
+    await asApp.query('BEGIN');
+    const { rows } = await asApp.query<{ id: string; company_id: string }>(
+      `SELECT id::text, company_id::text FROM fin.documents
+        WHERE source_doc_type = 'SALES_INVOICE' AND source_doc_id = $1::text`,
+      [invoiceId],
+    );
+    expect(rows).toHaveLength(1);
+    await asApp.query('SELECT fin.purge_documents($1::bigint, $2::bigint[])', [
+      rows[0]?.company_id,
+      `{${rows[0]?.id}}`,
+    ]);
+    expect(
+      (await asApp.query('SELECT 1 FROM fin.journal_entries WHERE id = $1', [entryId])).rowCount,
+    ).toBe(0);
+    await asApp.query('ROLLBACK');
+    expect(
+      (await asApp.query('SELECT 1 FROM fin.journal_entries WHERE id = $1', [entryId])).rowCount,
+    ).toBe(1);
+  });
+
   it('never commits an entry that does not balance or has one line, as app or as migrator', async () => {
     const attempt = async (as: Client, lines: [number, number][]): Promise<string | undefined> => {
       await as.query('BEGIN');
@@ -166,5 +212,92 @@ describe('finance guards', () => {
         [0, 100],
       ]),
     ).toBeUndefined();
+  });
+
+  it('gives a settled invoice its open amount back only when the purge is asked to release (ADR-0362 #10)', async () => {
+    const finance = financeApi(app, admin);
+    const cash = await finance.cashBox('FG-CASH');
+    const payment = (
+      await finance
+        .payment({
+          kind: 'CUSTOMER_PAYMENT',
+          moneyAccountId: cash.id,
+          customerId: shopId,
+          amount: '1500',
+          paidOn: businessDate(),
+        })
+        .expect(201)
+    ).body as { id: number };
+    const { rows } = await asApp.query<{ id: string; company_id: string }>(
+      `SELECT id::text, company_id::text FROM fin.documents
+        WHERE source_doc_type = 'SALES_INVOICE' AND source_doc_id = $1::text`,
+      [invoiceId],
+    );
+    const company = rows[0]?.company_id;
+    const open = async (): Promise<string[]> =>
+      (
+        await asApp.query<{ open: string }>(
+          `SELECT open_amount::text AS open FROM fin.open_items WHERE document_id = $1`,
+          [rows[0]?.id],
+        )
+      ).rows.map((row) => row.open);
+    const cached = async (): Promise<string | undefined> =>
+      (
+        await asApp.query<{ net: string }>(
+          `SELECT (b.open_debit - b.open_credit)::text AS net FROM fin.party_balances b
+            WHERE (b.party_id, b.account_id) IN (SELECT i.party_id, i.account_id FROM fin.open_items i
+                                                  WHERE i.document_id = $1)`,
+          [rows[0]?.id],
+        )
+      ).rows[0]?.net;
+    expect(await open()).toEqual(['500.00']);
+    expect(await cached()).toBe('500.00');
+    const refused = async (ids: string, release?: boolean): Promise<string> => {
+      await asApp.query('BEGIN');
+      try {
+        await asApp.query(
+          release === undefined
+            ? 'SELECT fin.purge_documents($1::bigint, $2::bigint[])'
+            : 'SELECT fin.purge_documents($1::bigint, $2::bigint[], $3)',
+          release === undefined ? [company, ids] : [company, ids, release],
+        );
+        return 'none';
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      } finally {
+        await asApp.query('ROLLBACK');
+      }
+    };
+    // Without the release a settled document stays, the invoice and the voucher alike.
+    expect(await refused(`{${rows[0]?.id}}`)).toBe('FIN_PURGE_SETTLED');
+    expect(await refused(`{${payment.id}}`)).toBe('FIN_PURGE_SETTLED');
+    expect(await refused(`{${payment.id}}`, false)).toBe('FIN_PURGE_SETTLED');
+    // With it the voucher goes, and what it took from the invoice comes back: the item's open
+    // amount and the party's cached balance, with no allocation left.
+    await asApp.query('BEGIN');
+    const { rows: purged } = await asApp.query<{ copy: { released: unknown[] } }>(
+      'SELECT fin.purge_documents($1::bigint, $2::bigint[], true) AS copy',
+      [company, `{${payment.id}}`],
+    );
+    expect(purged[0]?.copy.released).toEqual([
+      { itemId: expect.any(Number), amount: expect.anything() },
+    ]);
+    expect(await open()).toEqual(['2000.00']);
+    expect(await cached()).toBe('2000.00');
+    expect(
+      (await asApp.query('SELECT 1 FROM fin.allocations WHERE document_id = $1', [payment.id]))
+        .rowCount,
+    ).toBe(0);
+    expect(
+      (await asApp.query('SELECT 1 FROM fin.documents WHERE id = $1', [payment.id])).rowCount,
+    ).toBe(0);
+    // The switch is off again: the release opened nothing for the caller.
+    expect(
+      await sqlStateOf(
+        asApp.query('DELETE FROM fin.allocations WHERE document_id = $1', [rows[0]?.id]),
+      ),
+    ).toBeDefined();
+    await asApp.query('ROLLBACK');
+    expect(await open()).toEqual(['500.00']);
   });
 });

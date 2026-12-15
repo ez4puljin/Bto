@@ -1,6 +1,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { FormField } from '@/components/form';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -83,7 +84,8 @@ function ReceiptRevisionDialog({
 }) {
   const { t } = useTranslation();
   const withPrice = useHasPermission('inventory.costs.manage');
-  const { reviseReceipt } = useInventoryMutations();
+  const { reviseReceipt, deleteReceipt } = useInventoryMutations();
+  const navigate = useNavigate();
   const action = useAction();
   const [key] = useState(randomUuid);
   const empty = detail.lines.filter((line) => Number.parseFloat(line.enteredQty) === 0);
@@ -115,8 +117,10 @@ function ReceiptRevisionDialog({
   const clean = (value: string) => value.trim().replace(',', '.');
   const missingPrice = (row: Row) =>
     priced && row.lineId === null && !row.free && clean(row.price) === '';
+  // ADR-0362: every line taken out deletes the receipt for good; it needs to say why.
+  const cancelling = rows.length === 0;
   const valid =
-    rows.length > 0 &&
+    (!cancelling || reason.trim() !== '') &&
     rows.every(
       (row) =>
         isQty(clean(row.qty)) &&
@@ -131,27 +135,36 @@ function ReceiptRevisionDialog({
       ...(note.trim() === (detail.note ?? '')
         ? {}
         : { note: note.trim() === '' ? null : note.trim() }),
-      lines: [
-        ...rows.map((row) => {
-          const price = clean(row.price);
-          return {
-            lineId: row.lineId,
-            productUnitId: row.productUnitId,
-            enteredQty: clean(row.qty),
-            ...(withPrice && !row.free && price !== '' && price !== clean(row.initialPrice)
-              ? { unitPrice: price }
-              : {}),
-          };
-        }),
-        // A line that did not arrive is kept as it is.
-        ...empty.map((line) => ({
-          lineId: line.id,
-          productUnitId: line.productUnitId,
-          enteredQty: line.enteredQty,
-        })),
-      ],
+      lines: cancelling
+        ? []
+        : [
+            ...rows.map((row) => {
+              const price = clean(row.price);
+              return {
+                lineId: row.lineId,
+                productUnitId: row.productUnitId,
+                enteredQty: clean(row.qty),
+                ...(withPrice && !row.free && price !== '' && price !== clean(row.initialPrice)
+                  ? { unitPrice: price }
+                  : {}),
+              };
+            }),
+            // A line that did not arrive is kept as it is.
+            ...empty.map((line) => ({
+              lineId: line.id,
+              productUnitId: line.productUnitId,
+              enteredQty: line.enteredQty,
+            })),
+          ],
     };
     void action.run(async () => {
+      if (cancelling) {
+        await deleteReceipt.mutateAsync({ id: detail.id, reason: reason.trim() });
+        toast.success(t('inventory.revision.cancelled'));
+        onClose();
+        await navigate('/inventory/receipts');
+        return;
+      }
       await reviseReceipt.mutateAsync({ id: detail.id, key, body });
       toast.success(t('inventory.revision.saved'));
       onClose();
@@ -271,8 +284,8 @@ function ReceiptRevisionDialog({
               {t('inventory.revision.add')}
             </Button>
           )}
-          {rows.length === 0 ? (
-            <p className="text-sm text-danger">{t('inventory.revision.noLines')}</p>
+          {cancelling ? (
+            <p className="text-sm text-danger">{t('inventory.revision.cancelHint')}</p>
           ) : null}
           {rows.some(missingPrice) ? (
             <p className="text-sm text-danger">{t('inventory.revision.priceNeeded')}</p>
@@ -300,10 +313,11 @@ function ReceiptRevisionDialog({
             </Button>
             <Button
               type="submit"
-              disabled={!valid || reviseReceipt.isPending}
-              pending={reviseReceipt.isPending}
+              variant={cancelling ? 'destructive' : 'default'}
+              disabled={!valid || reviseReceipt.isPending || deleteReceipt.isPending}
+              pending={reviseReceipt.isPending || deleteReceipt.isPending}
             >
-              {t('inventory.revision.save')}
+              {t(cancelling ? 'inventory.revision.cancelSave' : 'inventory.revision.save')}
             </Button>
           </div>
         </form>

@@ -16,6 +16,7 @@ import {
   InvoiceDetailDto,
   InvoiceListQueryDto,
   InvoicePageDto,
+  PaymentDeletedDto,
   PaymentDetailDto,
   PaymentListQueryDto,
   PaymentPageDto,
@@ -263,5 +264,21 @@ export class PaymentsController {
     @Body() body: VoidRequestDto,
   ): Promise<PaymentDetailDto> {
     return paymentDetailDto(await this.payments.void(ctx, id, body.reason));
+  }
+
+  /**
+   * ADR-0362 #10: a posted voucher deleted for good. Nothing is reversed, the invoices it settled
+   * are open again, and a whole copy waits in «Архив».
+   */
+  @Post(':id/delete')
+  @HttpCode(200)
+  @RequirePermission(PAYMENTS)
+  @ApiOkResponse({ type: PaymentDeletedDto })
+  remove(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: VoidRequestDto,
+  ): Promise<PaymentDeletedDto> {
+    return this.payments.remove(ctx, id, body.reason);
   }
 }

@@ -171,6 +171,9 @@ export const PERMISSIONS = [
   // ADR-0350: «Супермаркетын буцаалт»: taking a till's sale back at the office, for cash from the
   // store's cash box or for other goods; its cash voucher is posted at once.
   'pos.returns.manage',
+  // ADR-0367 (owner 2026-12-15): deleting a till's sale at the office with a reason: it leaves the
+  // stock, the books and the reports for «Архив». No role holds it: the admin holds every code.
+  'pos.sales.delete',
   // The bonus card (ADR-0112): registering members, their PINs, blocks and hand adjustments.
   'pos.loyalty.manage',
   // App notices (ADR-0062 #5): writing, listing and withdrawing the notices the rep app shows.
