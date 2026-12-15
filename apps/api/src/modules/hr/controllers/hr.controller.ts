@@ -11,7 +11,13 @@ import {
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { businessDate } from '@tugeel/shared/time';
-import { type AuthContext, Authenticated, CurrentUser, RequirePermission } from '../../identity';
+import {
+  type AuthContext,
+  Authenticated,
+  CurrentUser,
+  Idempotent,
+  RequirePermission,
+} from '../../identity';
 import {
   AttendanceDashboardDto,
   AttendanceDayDto,
@@ -29,6 +35,7 @@ import {
   HrScheduleRequestDto,
   MyAttendanceDto,
   MyDaysQueryDto,
+  OfflinePunchRequestDto,
   PunchRequestDto,
   WorkSiteArchiveRequestDto,
   WorkSiteDto,
@@ -83,6 +90,8 @@ const toEvent = (event: AttendanceEvent): AttendanceEventDto => ({
   note: event.note,
   deletedAt: event.deletedAt?.toISOString() ?? null,
   deleteReason: event.deleteReason,
+  offlineArrivedAt: event.offlineArrivedAt?.toISOString() ?? null,
+  offlineClock: event.offlineClock,
 });
 
 const toDay = (row: DayRow): AttendanceDayDto => ({ ...row });
@@ -237,6 +246,30 @@ export class AttendanceController {
         lat: body.lat,
         lng: body.lng,
         accuracyM: body.accuracyM ?? null,
+      }),
+    );
+  }
+
+  /**
+   * A punch pressed while the phone could not reach the server, sent once it can (ADR-0366): dated
+   * by the time the phone measured since the press, checked at the place it was pressed.
+   */
+  @Post('punch/offline')
+  @Authenticated()
+  @Idempotent()
+  @ApiCreatedResponse({ type: AttendanceEventDto })
+  async punchOffline(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: OfflinePunchRequestDto,
+  ): Promise<AttendanceEventDto> {
+    return toEvent(
+      await this.attendance.punchOffline(ctx, {
+        kind: body.kind,
+        lat: body.lat,
+        lng: body.lng,
+        accuracyM: body.accuracyM ?? null,
+        elapsedMs: body.elapsedMs,
+        clock: body.clock,
       }),
     );
   }

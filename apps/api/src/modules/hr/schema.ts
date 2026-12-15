@@ -11,6 +11,7 @@ import {
   LEFT_REASON_KINDS,
   MARITAL_STATUSES,
   MESSAGE_KINDS,
+  OFFLINE_CLOCKS,
   POLL_KINDS,
   POLL_QUESTION_KINDS,
   REQUEST_GROUPS,
@@ -305,6 +306,15 @@ export const hrAttendanceEvents = pgTable(
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     deletedBy: userRef('deleted_by'),
     deleteReason: text('delete_reason'),
+    /**
+     * A punch pressed while the phone could not reach the server (ADR-0366): when the server got
+     * it. NULL for every punch that arrived at once. `at` is then the press's moment, measured by
+     * the phone as time elapsed since the press (`offline_clock`: STEADY = the phone's uptime
+     * clock, which a changed phone clock does not move; PHONE = the phone's clock, the app having
+     * been closed in between).
+     */
+    offlineArrivedAt: timestamp('offline_arrived_at', { withTimezone: true }),
+    offlineClock: text('offline_clock', { enum: OFFLINE_CLOCKS }),
   },
   (t) => [
     index('hr_attendance_events_user_date_idx').on(t.userId, t.businessDate, t.at),
@@ -315,6 +325,12 @@ export const hrAttendanceEvents = pgTable(
     check(
       'hr_attendance_events_app_fix',
       sql`${t.source} <> 'APP' OR (${t.lat} IS NOT NULL AND ${t.siteId} IS NOT NULL AND ${t.distanceM} IS NOT NULL)`,
+    ),
+    check(
+      'hr_attendance_events_offline',
+      sql`(${t.offlineArrivedAt} IS NULL) = (${t.offlineClock} IS NULL)
+        AND (${t.offlineClock} IS NULL OR ${t.offlineClock} IN ('STEADY', 'PHONE'))
+        AND (${t.offlineArrivedAt} IS NULL OR ${t.offlineArrivedAt} >= ${t.at})`,
     ),
     check(
       'hr_attendance_events_note',

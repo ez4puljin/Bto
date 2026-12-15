@@ -26,6 +26,7 @@ import {
   MyStockCountDto,
   OpenStockCountDto,
   StockCountAccountChoiceDto,
+  StockCountCatalogueDto,
   StockCountDefaultsDto,
   StockCountDetailDto,
   StockCountEntryDto,
@@ -128,6 +129,33 @@ export class StockCountsController {
   }
 
   /** The accounts a difference may be booked to (set up under finance). */
+  /**
+   * Every active product with its units and barcode keys: a counter's phone keeps it to recognise
+   * a scan and count without the server (ADR-0366).
+   */
+  @Get('catalogue')
+  @Authenticated()
+  @ApiOkResponse({ type: StockCountCatalogueDto })
+  async catalogue(): Promise<StockCountCatalogueDto> {
+    const products = await this.counts.catalogue();
+    return {
+      at: new Date().toISOString(),
+      products: products.map((product) => ({
+        id: product.id,
+        sku: product.sku,
+        name: product.name,
+        units: product.units.map((unit) => ({
+          id: unit.unitId,
+          uomName: unit.uomName,
+          factorToBase: unit.factor.toString(),
+          isBase: unit.isBase,
+          fractional: unit.fractional,
+          barcodes: unit.barcodes,
+        })),
+      })),
+    };
+  }
+
   @Get('accounts')
   @Authenticated()
   @ApiOkResponse({ type: [StockCountAccountChoiceDto] })

@@ -6,6 +6,7 @@ import {
   type DaySummary,
   HR_LIMITS,
   isWorkday,
+  type OfflineClock,
   type Schedule,
   summarizeDay,
   ubMinutesOf,
@@ -29,6 +30,16 @@ export interface PunchInput {
   accuracyM: number | null;
 }
 
+/** A punch the phone kept while it could not reach the server (ADR-0366). */
+export interface OfflinePunchInput extends PunchInput {
+  /** Milliseconds from the press to the send, by the phone. */
+  elapsedMs: number;
+  clock: OfflineClock;
+}
+
+/** The same punch sent twice (its first answer lost) is answered with the first one. */
+const SAME_PUNCH_MS = 15 * 60_000;
+
 export interface AttendanceEvent {
   id: number;
   userId: number;
@@ -46,6 +57,9 @@ export interface AttendanceEvent {
   createdBy: number;
   deletedAt: Date | null;
   deleteReason: string | null;
+  /** When the server got a punch pressed without it (ADR-0366); null when it came at once. */
+  offlineArrivedAt: Date | null;
+  offlineClock: OfflineClock | null;
 }
 
 /** One person on one day: the summary plus the site of the first IN. */
@@ -135,29 +149,7 @@ export class AttendanceService {
   }
 
   async punch(ctx: AuthContext, input: PunchInput): Promise<AttendanceEvent> {
-    if (input.accuracyM !== null && input.accuracyM > HR_LIMITS.maxAccuracyM) {
-      throw new AppError('ATTENDANCE_LOCATION_IMPRECISE', 'the fix is too loose', {
-        accuracyM: Math.round(input.accuracyM),
-        maxAccuracyM: HR_LIMITS.maxAccuracyM,
-      });
-    }
-    const here: Coordinates = {
-      lat: new Decimal(input.lat).toDecimalPlaces(6).toString(),
-      lng: new Decimal(input.lng).toDecimalPlaces(6).toString(),
-    };
-    const sites = await this.sitesFor(ctx.userId);
-    if (sites.length === 0) throw new AppError('ATTENDANCE_NO_SITE', 'no work site to punch at');
-    const nearest = sites
-      .map((site) => ({ site, distanceM: distanceMeters(here, site) }))
-      .sort((a, b) => a.distanceM - b.distanceM)[0];
-    if (!nearest) throw new AppError('ATTENDANCE_NO_SITE', 'no work site to punch at');
-    if (nearest.distanceM > nearest.site.radiusM) {
-      throw new AppError('ATTENDANCE_OUT_OF_RANGE', 'outside every work site', {
-        site: nearest.site.name,
-        distanceM: nearest.distanceM,
-        radiusM: nearest.site.radiusM,
-      });
-    }
+    const { here, nearest } = await this.siteOf(ctx, input);
     return inTransaction(this.db, async (tx) => {
       await this.lockUser(tx, ctx.userId);
       const now = new Date();
@@ -189,6 +181,110 @@ export class AttendanceService {
       });
       return this.event(tx, row.id);
     });
+  }
+
+  /**
+   * A punch pressed while the phone could not reach the server (ADR-0366), sent once it can. The
+   * place is the phone's at the press and is checked like a live punch's; the time is the server's
+   * now less what the phone measured since the press, so a phone clock set wrong does not move it.
+   * It must keep the day's turns. The same punch arriving again (its first answer lost) is
+   * answered with the event already there; the route's key answers an exact repeat.
+   */
+  async punchOffline(ctx: AuthContext, input: OfflinePunchInput): Promise<AttendanceEvent> {
+    const maxMs = HR_LIMITS.maxOfflinePunchHours * 3600_000;
+    if (!Number.isInteger(input.elapsedMs) || input.elapsedMs < 0) {
+      throw invalid('elapsedMs', 'min', 'elapsedMs is a whole number of milliseconds');
+    }
+    if (input.elapsedMs > maxMs) {
+      throw new AppError('ATTENDANCE_OFFLINE_TOO_OLD', 'the punch is too old to send', {
+        hours: HR_LIMITS.maxOfflinePunchHours,
+      });
+    }
+    const { here, nearest } = await this.siteOf(ctx, input);
+    return inTransaction(this.db, async (tx) => {
+      await this.lockUser(tx, ctx.userId);
+      const arrived = new Date();
+      const at = new Date(arrived.getTime() - input.elapsedMs);
+      const date = businessDate(at);
+      const live = await this.liveEvents({ from: date, to: date, userIds: [ctx.userId] }, tx);
+      const before = live.filter((event) => event.at.getTime() <= at.getTime()).at(-1);
+      if (
+        before &&
+        before.kind === input.kind &&
+        before.source === 'APP' &&
+        at.getTime() - before.at.getTime() <= SAME_PUNCH_MS
+      ) {
+        return before;
+      }
+      const turns = [...live, { kind: input.kind, at }].sort(
+        (a, b) => a.at.getTime() - b.at.getTime(),
+      );
+      if (!alternates(turns)) {
+        throw new AppError('ATTENDANCE_EVENT_ORDER', 'IN and OUT must alternate', {
+          date,
+          kind: input.kind,
+        });
+      }
+      const [row] = await tx
+        .insert(hrAttendanceEvents)
+        .values({
+          userId: ctx.userId,
+          kind: input.kind,
+          at,
+          businessDate: date,
+          source: 'APP',
+          siteId: nearest.site.id,
+          lat: new Decimal(here.lat),
+          lng: new Decimal(here.lng),
+          accuracyM: input.accuracyM === null ? null : Math.round(input.accuracyM),
+          distanceM: nearest.distanceM,
+          createdBy: ctx.userId,
+          offlineArrivedAt: arrived,
+          offlineClock: input.clock,
+        })
+        .returning({ id: hrAttendanceEvents.id });
+      if (!row) throw new Error('punch returned no row');
+      await this.audit.record(tx, ctx, {
+        action: 'PUNCH',
+        entity: 'hr_attendance_event',
+        entityId: row.id,
+        after: {
+          kind: input.kind,
+          siteId: nearest.site.id,
+          distanceM: nearest.distanceM,
+          offline: { at: at.toISOString(), elapsedMs: input.elapsedMs, clock: input.clock },
+        },
+      });
+      return this.event(tx, row.id);
+    });
+  }
+
+  /** The fix's nearest work site of the person, refused when loose or outside every one. */
+  private async siteOf(ctx: AuthContext, input: PunchInput) {
+    if (input.accuracyM !== null && input.accuracyM > HR_LIMITS.maxAccuracyM) {
+      throw new AppError('ATTENDANCE_LOCATION_IMPRECISE', 'the fix is too loose', {
+        accuracyM: Math.round(input.accuracyM),
+        maxAccuracyM: HR_LIMITS.maxAccuracyM,
+      });
+    }
+    const here: Coordinates = {
+      lat: new Decimal(input.lat).toDecimalPlaces(6).toString(),
+      lng: new Decimal(input.lng).toDecimalPlaces(6).toString(),
+    };
+    const sites = await this.sitesFor(ctx.userId);
+    if (sites.length === 0) throw new AppError('ATTENDANCE_NO_SITE', 'no work site to punch at');
+    const nearest = sites
+      .map((site) => ({ site, distanceM: distanceMeters(here, site) }))
+      .sort((a, b) => a.distanceM - b.distanceM)[0];
+    if (!nearest) throw new AppError('ATTENDANCE_NO_SITE', 'no work site to punch at');
+    if (nearest.distanceM > nearest.site.radiusM) {
+      throw new AppError('ATTENDANCE_OUT_OF_RANGE', 'outside every work site', {
+        site: nearest.site.name,
+        distanceM: nearest.distanceM,
+        radiusM: nearest.site.radiusM,
+      });
+    }
+    return { here, nearest };
   }
 
   /** The signed-in person's own picture: today, the sites, the schedule, this month. */
@@ -572,6 +668,8 @@ export class AttendanceService {
       createdBy: row.createdBy,
       deletedAt: row.deletedAt,
       deleteReason: row.deleteReason,
+      offlineArrivedAt: row.offlineArrivedAt,
+      offlineClock: row.offlineClock,
     }));
   }
 }
