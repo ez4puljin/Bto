@@ -170,6 +170,19 @@ export function useCreditNotes(filter: { invoiceId?: number; customerId?: number
   });
 }
 
+/** One credit note with its lines: what came back and the document it came back by. */
+export function useCreditNote(id: number | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.creditNotes, id],
+    enabled: id !== null && id > 0,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/credit-notes/{id}', { params: { path: { id: id ?? 0 } }, signal }),
+      ),
+  });
+}
+
 export interface PaymentFilter {
   q?: string;
   moneyAccountId?: number;

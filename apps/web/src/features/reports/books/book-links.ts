@@ -79,6 +79,7 @@ export type RecordPeek = {
     | 'payment'
     | 'entry'
     | 'invoice'
+    | 'creditNote'
     | 'shift'
     | 'sale'
     | 'order'

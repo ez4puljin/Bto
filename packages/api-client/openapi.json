@@ -117787,6 +117787,14 @@
             ],
             "type": "string"
           },
+          "creditOnly": {
+            "type": "boolean",
+            "description": "Sold wholly on credit: returned in mode CREDIT only, off the customer debt"
+          },
+          "creditCustomerName": {
+            "type": "string",
+            "nullable": true
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -117814,6 +117822,8 @@
           "windowDays",
           "withinWindow",
           "block",
+          "creditOnly",
+          "creditCustomerName",
           "lines",
           "others"
         ]
@@ -117868,7 +117878,8 @@
           "mode": {
             "enum": [
               "CASH",
-              "EXCHANGE"
+              "EXCHANGE",
+              "CREDIT"
             ],
             "type": "string"
           },
@@ -118016,7 +118027,8 @@
           "mode": {
             "enum": [
               "CASH",
-              "EXCHANGE"
+              "EXCHANGE",
+              "CREDIT"
             ],
             "type": "string"
           },
@@ -118046,6 +118058,15 @@
             "nullable": true
           },
           "journalNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "creditNoteId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The credit note of a CREDIT return"
+          },
+          "creditNoteNumber": {
             "type": "string",
             "nullable": true
           },
@@ -118086,6 +118107,8 @@
           "paymentId",
           "paymentNumber",
           "journalNumber",
+          "creditNoteId",
+          "creditNoteNumber",
           "receiptState",
           "note",
           "createdByName",
@@ -118136,7 +118159,8 @@
           "mode": {
             "enum": [
               "CASH",
-              "EXCHANGE"
+              "EXCHANGE",
+              "CREDIT"
             ],
             "type": "string"
           },
@@ -118166,6 +118190,15 @@
             "nullable": true
           },
           "journalNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "creditNoteId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The credit note of a CREDIT return"
+          },
+          "creditNoteNumber": {
             "type": "string",
             "nullable": true
           },
@@ -118218,6 +118251,8 @@
           "paymentId",
           "paymentNumber",
           "journalNumber",
+          "creditNoteId",
+          "creditNoteNumber",
           "receiptState",
           "note",
           "createdByName",

@@ -32033,6 +32033,9 @@ export interface components {
             withinWindow: boolean;
             /** @enum {string|null} */
             block: "CREDIT" | "VOUCHER" | "LOYALTY" | "EXPIRY" | null;
+            /** @description Sold wholly on credit: returned in mode CREDIT only, off the customer debt */
+            creditOnly: boolean;
+            creditCustomerName: string | null;
             lines: components["schemas"]["PosOfficeReturnableLine"][];
             /** @description Other receipts whose number contains what was typed, newest first */
             others: string[];
@@ -32058,7 +32061,7 @@ export interface components {
         PosOfficeReturnRequest: {
             saleId: number;
             /** @enum {string} */
-            mode: "CASH" | "EXCHANGE";
+            mode: "CASH" | "EXCHANGE" | "CREDIT";
             lines: components["schemas"]["PosOfficeReturnLineRequest"][];
             given?: components["schemas"]["PosOfficeReturnGivenRequest"][];
             note?: string | null;
@@ -32094,7 +32097,7 @@ export interface components {
             warehouseId: number;
             warehouseName: string | null;
             /** @enum {string} */
-            mode: "CASH" | "EXCHANGE";
+            mode: "CASH" | "EXCHANGE" | "CREDIT";
             returnedDay: string;
             returnedTotal: string;
             givenTotal: string;
@@ -32104,6 +32107,9 @@ export interface components {
             paymentId: number | null;
             paymentNumber: string | null;
             journalNumber: string | null;
+            /** @description The credit note of a CREDIT return */
+            creditNoteId: number | null;
+            creditNoteNumber: string | null;
             /** @enum {string} */
             receiptState: "NONE" | "PENDING" | "DONE" | "ERROR";
             note: string | null;
@@ -32122,7 +32128,7 @@ export interface components {
             warehouseId: number;
             warehouseName: string | null;
             /** @enum {string} */
-            mode: "CASH" | "EXCHANGE";
+            mode: "CASH" | "EXCHANGE" | "CREDIT";
             returnedDay: string;
             returnedTotal: string;
             givenTotal: string;
@@ -32132,6 +32138,9 @@ export interface components {
             paymentId: number | null;
             paymentNumber: string | null;
             journalNumber: string | null;
+            /** @description The credit note of a CREDIT return */
+            creditNoteId: number | null;
+            creditNoteNumber: string | null;
             /** @enum {string} */
             receiptState: "NONE" | "PENDING" | "DONE" | "ERROR";
             note: string | null;

@@ -72,7 +72,8 @@ const validQty = (value: string) => QTY.test(value) && new Decimal(value).gt(0);
 /**
  * «Супермаркет → Супермаркетын буцаалт» (ADR-0350): the floor organiser finds a till's receipt by
  * its number (`?number=`), chooses what comes back and how many, and presses «Буцаалт хийх»: the
- * money back from the cash box, or other goods with the difference shown at once.
+ * money back from the cash box, or other goods with the difference shown at once. A receipt sold
+ * on credit has no such choice (ADR-0364): its goods come off the customer's debt.
  */
 export function PosOfficeReturnsPage() {
   const { t } = useTranslation();
@@ -306,7 +307,10 @@ function SaleCard({ sale, onDone }: { sale: OfficeReturnableSale; onDone: () => 
   );
 }
 
-/** «Буцаалт хийх»: the two ways, then the sums of the chosen one and its confirmation. */
+/**
+ * «Буцаалт хийх»: the two ways, then the sums of the chosen one and its confirmation. A sale on
+ * credit (ADR-0364) shows neither way nor goods to give: only what comes off the debt.
+ */
 function ReturnDialog(props: {
   sale: OfficeReturnableSale;
   lines: OfficeReturnRequest['lines'];
@@ -317,7 +321,8 @@ function ReturnDialog(props: {
   const settings = useOfficeReturnSettings();
   const mutations = useOfficeReturnMutations();
   const action = useAction();
-  const [mode, setMode] = useState<OfficeReturnMode | null>(null);
+  const onCredit = props.sale.creditOnly;
+  const [mode, setMode] = useState<OfficeReturnMode | null>(onCredit ? 'CREDIT' : null);
   const [given, setGiven] = useState<GivenLine[]>([]);
   const [note, setNote] = useState('');
   // One key per dialog: pressing again after a lost answer repeats the same return, not a second.
@@ -339,8 +344,13 @@ function ReturnDialog(props: {
   }, [mode, given, givenValid, props.sale.saleId, props.lines]);
   // Cash needs no goods; the returned sum of an exchange shows before any goods are chosen.
   const preview = useMemo<OfficeReturnRequest>(
-    () => ({ saleId: props.sale.saleId, mode: 'CASH', lines: props.lines, given: [] }),
-    [props.sale.saleId, props.lines],
+    () => ({
+      saleId: props.sale.saleId,
+      mode: onCredit ? 'CREDIT' : 'CASH',
+      lines: props.lines,
+      given: [],
+    }),
+    [props.sale.saleId, props.lines, onCredit],
   );
   const quote = useOfficeReturnQuote(body ?? preview);
   const exact = body !== null && !quote.isPlaceholderData && !quote.isFetching;
@@ -374,7 +384,12 @@ function ReturnDialog(props: {
         <DialogHeader>
           <DialogTitle>{t('pos.officeReturns.start')}</DialogTitle>
           <DialogDescription>
-            {t('pos.officeReturns.startHint', { number: props.sale.number })}
+            {onCredit
+              ? t('pos.officeReturns.creditHint', {
+                  number: props.sale.number,
+                  customer: props.sale.creditCustomerName ?? '',
+                })
+              : t('pos.officeReturns.startHint', { number: props.sale.number })}
           </DialogDescription>
         </DialogHeader>
         <ProblemAlert
@@ -382,24 +397,26 @@ function ReturnDialog(props: {
             action.problem ?? problemFromError(quote.error) ?? problemFromError(settings.error)
           }
         />
-        <div className="grid grid-cols-2 gap-3">
-          <Button
-            variant={mode === 'EXCHANGE' ? 'default' : 'outline'}
-            className="h-auto min-h-14 whitespace-normal"
-            onClick={() => setMode('EXCHANGE')}
-          >
-            <Repeat />
-            {t('pos.officeReturns.modes.EXCHANGE')}
-          </Button>
-          <Button
-            variant={mode === 'CASH' ? 'default' : 'outline'}
-            className="h-auto min-h-14 whitespace-normal"
-            onClick={() => setMode('CASH')}
-          >
-            <Banknote />
-            {t('pos.officeReturns.modes.CASH')}
-          </Button>
-        </div>
+        {onCredit ? null : (
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              variant={mode === 'EXCHANGE' ? 'default' : 'outline'}
+              className="h-auto min-h-14 whitespace-normal"
+              onClick={() => setMode('EXCHANGE')}
+            >
+              <Repeat />
+              {t('pos.officeReturns.modes.EXCHANGE')}
+            </Button>
+            <Button
+              variant={mode === 'CASH' ? 'default' : 'outline'}
+              className="h-auto min-h-14 whitespace-normal"
+              onClick={() => setMode('CASH')}
+            >
+              <Banknote />
+              {t('pos.officeReturns.modes.CASH')}
+            </Button>
+          </div>
+        )}
         {mode === 'EXCHANGE' ? (
           <div className="flex flex-col gap-3">
             <ProductSearch
@@ -514,18 +531,26 @@ function ReturnDialog(props: {
               </>
             ) : (
               <>
-                <dt className="font-semibold">{t('pos.officeReturns.sums.payOut')}</dt>
+                <dt className="font-semibold">
+                  {mode === 'CREDIT'
+                    ? t('pos.officeReturns.sums.offDebt')
+                    : t('pos.officeReturns.sums.payOut')}
+                </dt>
                 <dd className="text-right font-mono text-base font-semibold">
                   {returnedTotal === null ? '' : formatTugrik(returnedTotal)}
                 </dd>
               </>
             )}
-            <dt className="text-muted-foreground">{t('pos.officeReturns.sums.cashBox')}</dt>
-            <dd className="text-right text-muted-foreground">
-              {settings.data?.moneyAccountName
-                ? `${settings.data.moneyAccountCode ?? ''} ${settings.data.moneyAccountName}`
-                : t('pos.officeReturns.sums.noCashBox')}
-            </dd>
+            {mode === 'CREDIT' ? null : (
+              <>
+                <dt className="text-muted-foreground">{t('pos.officeReturns.sums.cashBox')}</dt>
+                <dd className="text-right text-muted-foreground">
+                  {settings.data?.moneyAccountName
+                    ? `${settings.data.moneyAccountCode ?? ''} ${settings.data.moneyAccountName}`
+                    : t('pos.officeReturns.sums.noCashBox')}
+                </dd>
+              </>
+            )}
           </dl>
         ) : null}
         {mode !== null ? (
@@ -574,7 +599,7 @@ function RecentReturns() {
               <TableHead className="text-right">{t('pos.officeReturns.sums.returned')}</TableHead>
               <TableHead className="text-right">{t('pos.officeReturns.sums.given')}</TableHead>
               <TableHead className="text-right">{t('pos.officeReturns.fields.money')}</TableHead>
-              <TableHead>{t('pos.officeReturns.fields.voucher')}</TableHead>
+              <TableHead>{t('pos.officeReturns.fields.document')}</TableHead>
               <TableHead>{t('pos.officeReturns.fields.createdBy')}</TableHead>
             </TableRow>
           </TableHeader>
@@ -608,7 +633,9 @@ function RecentReturns() {
                           { amount: formatTugrik(money.abs().toFixed(2)) },
                         )}
                   </TableCell>
-                  <TableCell className="font-mono">{row.paymentNumber ?? ''}</TableCell>
+                  <TableCell className="font-mono">
+                    {row.paymentNumber ?? row.creditNoteNumber ?? ''}
+                  </TableCell>
                   <TableCell>{row.createdByName ?? ''}</TableCell>
                 </TableRow>
               );

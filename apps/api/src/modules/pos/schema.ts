@@ -2006,7 +2006,9 @@ export const posOfficeReturnSettings = pgTable(
  * A till's sale taken back at the office by the floor organiser (ADR-0350): posted at once (the
  * stock document PR), never changed and never deleted. CASH pays `returned_total` back from the
  * cash box; EXCHANGE hands other goods over and moves only the difference (`returned_total` less
- * `given_total`: positive paid to the customer, negative taken from them).
+ * `given_total`: positive paid to the customer, negative taken from them). CREDIT (ADR-0364) takes
+ * `returned_total` off the debt of the customer the sale was sold to on credit: a credit note, no
+ * money and no goods given.
  */
 export const posOfficeReturns = pgTable(
   'pos_office_returns',
@@ -2039,6 +2041,9 @@ export const posOfficeReturns = pgTable(
     paymentNumber: text('payment_number'),
     journalEntryId: ref('journal_entry_id'),
     journalNumber: text('journal_number'),
+    /** The credit note (`credit_notes.id`) of a CREDIT return and its number (ADR-0364). */
+    creditNoteId: ref('credit_note_id'),
+    creditNoteNumber: text('credit_note_number'),
     receiptState: text('receipt_state', { enum: OFFICE_RETURN_RECEIPT_STATES })
       .notNull()
       .default('NONE'),
@@ -2064,6 +2069,10 @@ export const posOfficeReturns = pgTable(
     check(
       'pos_office_returns_payment',
       sql`(${t.paymentId} IS NULL) = (${t.paymentNumber} IS NULL) AND (${t.paymentId} IS NULL OR ${t.moneyAccountId} IS NOT NULL)`,
+    ),
+    check(
+      'pos_office_returns_credit',
+      sql`(${t.creditNoteId} IS NULL) = (${t.creditNoteNumber} IS NULL) AND (${t.creditNoteId} IS NULL OR ${t.mode} = 'CREDIT') AND (${t.mode} <> 'CREDIT' OR (${t.moneyAccountId} IS NULL AND ${t.paymentId} IS NULL AND ${t.journalEntryId} IS NULL))`,
     ),
     check(
       'pos_office_returns_note',

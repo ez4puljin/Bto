@@ -1,10 +1,15 @@
 import { Decimal, type DecimalInput, roundHalfUp } from '../money';
 
 // «Супермаркет → Супермаркетын буцаалт» (ADR-0350): a sale taken back at the office by the floor
-// organiser, for cash from the store's cash box or for other goods.
+// organiser, for cash from the store's cash box or for other goods; a sale sold on credit comes off
+// its customer's debt instead (ADR-0364).
 
-/** CASH: the money is paid back from the cash box. EXCHANGE: other goods are given instead. */
-export const OFFICE_RETURN_MODES = ['CASH', 'EXCHANGE'] as const;
+/**
+ * CASH: the money is paid back from the cash box. EXCHANGE: other goods are given instead.
+ * CREDIT (ADR-0364): a sale sold wholly on credit; the goods come back and the customer's debt is
+ * lowered by their money, no money moves and no goods are given.
+ */
+export const OFFICE_RETURN_MODES = ['CASH', 'EXCHANGE', 'CREDIT'] as const;
 export type OfficeReturnMode = (typeof OFFICE_RETURN_MODES)[number];
 
 /** RETURNED: a sold line taken back. GIVEN: goods handed over in an exchange. */
@@ -19,7 +24,10 @@ export type OfficeReturnSide = (typeof OFFICE_RETURN_SIDES)[number];
 export const OFFICE_RETURN_RECEIPT_STATES = ['NONE', 'PENDING', 'DONE', 'ERROR'] as const;
 export type OfficeReturnReceiptState = (typeof OFFICE_RETURN_RECEIPT_STATES)[number];
 
-/** Why a sale cannot be taken back at the office (it goes to its till instead). */
+/**
+ * Why a sale cannot be taken back at the office (it goes to its till instead). CREDIT: a sale sold
+ * partly on credit (one sold wholly on credit is returned in mode CREDIT, ADR-0364).
+ */
 export const OFFICE_RETURN_BLOCKS = ['CREDIT', 'VOUCHER', 'LOYALTY', 'EXPIRY'] as const;
 export type OfficeReturnBlock = (typeof OFFICE_RETURN_BLOCKS)[number];
 

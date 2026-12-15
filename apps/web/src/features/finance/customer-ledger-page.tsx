@@ -423,7 +423,10 @@ function DocumentLink({
         ? { kind: 'payment', id: entry.docId }
         : entry.docType === 'JOURNAL'
           ? { kind: 'entry', id: entry.docId }
-          : null;
+          : // «Буцаалт» (ADR-0364): the goods that came back, by the credit note.
+            entry.docType === 'CREDIT_NOTE'
+            ? { kind: 'creditNote', id: entry.docId }
+            : null;
   return peek ? (
     <PeekLink peek={peek} onOpen={onOpen}>
       {entry.docNumber}
