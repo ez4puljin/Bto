@@ -1429,6 +1429,13 @@
       "when": 1797293016071,
       "tag": "0210_hall_stock_out_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 215,
+      "version": "7",
+      "when": 1797319880538,
+      "tag": "0215_base_price_events_revised",
+      "breakpoints": true
     }
   ]
 }

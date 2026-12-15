@@ -71,9 +71,12 @@ type SkipReason =
   | 'PRINTED_PRICE_MISSING'
   | 'PRINTED_PRICE_CONFLICT'
   | 'PRICE_OUT_OF_RANGE'
-  | 'PRICE_DECREASE';
+  | 'PRICE_DECREASE'
+  | typeof RECEIPT_LINE_REMOVED_REASON;
 const MAX_PRICE = new Decimal('999999999999');
 const PRICING_GATE = 72_030_003;
+/** The reason on the event of a product an edit took off its posted receipt (ADR-0363). */
+export const RECEIPT_LINE_REMOVED_REASON = 'RECEIPT_LINE_REMOVED';
 /** The reason on a price a person put in force from the price review (ADR-0307). */
 export const PRICE_REVIEW_REASON = 'PRICE_REVIEW';
 
@@ -468,8 +471,18 @@ export class SupplierPricingService
     });
   }
 
+  /**
+   * A receipt's supplier prices become base prices or wait for review: at its posting (POST), at
+   * its first costing (FIRST_PRICED) and after an edit of the posted receipt (REVISED, ADR-0363).
+   * REVISED works a product only while this receipt still decides its price: it is the product's
+   * latest receipt, nobody set the price since, and the supplier's price really changed. The new
+   * event replaces the receipt's earlier one as the product's latest, so «Үнэ хянах» shows the
+   * corrected price. A product the edit added is priced as at a posting, unless a later receipt
+   * already priced it.
+   */
   async applyInTx(tx: Tx, actor: Actor, facts: SupplierReceiptPricingFacts): Promise<void> {
     await this.lockInTx(tx);
+    if (facts.phase === 'REVISED') await this.removedInTx(tx, actor, facts);
     const [currentRule] = await tx
       .select()
       .from(supplierPriceRules)
@@ -506,7 +519,7 @@ export class SupplierPricingService
           ),
         )
         .limit(1);
-      if (done) continue;
+      if (done && facts.phase !== 'REVISED') continue;
       const [previous] = await tx
         .select()
         .from(basePriceStates)
@@ -522,28 +535,38 @@ export class SupplierPricingService
           !samePrice(before, previous.postingPrice))
       )
         continue;
+      // An edit: this receipt still holds the product's price, or the product is new on it.
+      const holds = previous?.lastReceiptId === facts.receiptId;
+      if (
+        facts.phase === 'REVISED' &&
+        (holds
+          ? previous?.manualAfterReceipt === true ||
+            !samePrice(before, previous?.postingPrice ?? null)
+          : previous?.lastReceiptPostedAt != null && previous.lastReceiptPostedAt > facts.postedAt)
+      )
+        continue;
+      const asPosting = facts.phase === 'POST' || (facts.phase === 'REVISED' && !holds);
       const line = resolved.get(productId) ?? null;
-      const rule =
-        facts.phase === 'POST'
-          ? currentRule?.enabled && line
-            ? {
-                markupPct: line.markupPct,
-                markupAmount: line.markupAmount,
-                rounding: line.rounding,
-                version: currentRule.version,
-              }
-            : null
-          : previous &&
-              previous.receiptMarkupPct !== null &&
-              previous.receiptMarkupAmount !== null &&
-              previous.receiptRounding
-            ? {
-                markupPct: previous.receiptMarkupPct,
-                markupAmount: previous.receiptMarkupAmount,
-                rounding: previous.receiptRounding,
-                version: previous.receiptRuleVersion,
-              }
-            : null;
+      const rule = asPosting
+        ? currentRule?.enabled && line
+          ? {
+              markupPct: line.markupPct,
+              markupAmount: line.markupAmount,
+              rounding: line.rounding,
+              version: currentRule.version,
+            }
+          : null
+        : previous &&
+            previous.receiptMarkupPct !== null &&
+            previous.receiptMarkupAmount !== null &&
+            previous.receiptRounding
+          ? {
+              markupPct: previous.receiptMarkupPct,
+              markupAmount: previous.receiptMarkupAmount,
+              rounding: previous.receiptRounding,
+              version: previous.receiptRuleVersion,
+            }
+          : null;
       const lines = facts.lines.filter((l) => l.productId === productId && l.qtyBase.gt(0));
       const known = lines.flatMap((l) =>
         l.printedUnitPriceBase === null ? [] : [l.printedUnitPriceBase],
@@ -558,6 +581,39 @@ export class SupplierPricingService
               : null;
       let next: Decimal | null = null;
       const printed = known[0] ?? null;
+      if (facts.phase === 'REVISED') {
+        // An edit that left the supplier's price as the receipt's last event has it (a count
+        // alone) writes nothing.
+        const [last] = await tx
+          .select()
+          .from(basePriceEvents)
+          .where(
+            and(
+              eq(basePriceEvents.productId, productId),
+              eq(basePriceEvents.receiptId, facts.receiptId),
+            ),
+          )
+          .orderBy(desc(basePriceEvents.id))
+          .limit(1);
+        if (
+          last &&
+          last.reason !== 'PRINTED_PRICE_MISSING' &&
+          last.reason !== 'PRINTED_PRICE_CONFLICT' &&
+          (reason === null || reason === 'RULE_NOT_CONFIGURED') &&
+          known.length === lines.length &&
+          lines.every((one) => samePrintedPrice(lines[0], one)) &&
+          samePrintedPrice(lines[0], {
+            receiptLineId: 0,
+            productId,
+            qtyBase: new Decimal(0),
+            printedUnitPriceBase:
+              last.printedUnitPriceBase === null ? null : new Decimal(last.printedUnitPriceBase),
+            printedPriceAmount: last.printedPriceAmount,
+            printedPriceQtyBase: last.printedPriceQtyBase,
+          })
+        )
+          continue;
+      }
       if (reason === null && printed && rule) {
         const reference = lines[0];
         const candidate =
@@ -625,18 +681,17 @@ export class SupplierPricingService
         })
         .returning();
       if (!event) throw new Error('base price event insert returned no row');
-      const watermark =
-        facts.phase === 'POST'
-          ? {
-              lastReceiptId: facts.receiptId,
-              lastReceiptPostedAt: facts.postedAt,
-              manualAfterReceipt: false,
-              receiptRuleVersion: rule?.version ?? null,
-              receiptMarkupPct: rule?.markupPct ?? null,
-              receiptMarkupAmount: rule?.markupAmount ?? null,
-              receiptRounding: rule?.rounding ?? null,
-            }
-          : {};
+      const watermark = asPosting
+        ? {
+            lastReceiptId: facts.receiptId,
+            lastReceiptPostedAt: facts.postedAt,
+            manualAfterReceipt: false,
+            receiptRuleVersion: rule?.version ?? null,
+            receiptMarkupPct: rule?.markupPct ?? null,
+            receiptMarkupAmount: rule?.markupAmount ?? null,
+            receiptRounding: rule?.rounding ?? null,
+          }
+        : {};
       const values = {
         ...watermark,
         source: next ? ('RECEIPT' as const) : (previous?.source ?? ('LEGACY' as const)),
@@ -679,6 +734,66 @@ export class SupplierPricingService
     if (priced.length > 0) await this.readiness.completeManyInTx(tx, actor, priced);
     if (summary.changes.length + summary.warnings.length > 0 && this.notifier)
       await this.notifier.notifyInTx(tx, actor, summary);
+  }
+
+  /**
+   * Products an edit took off the receipt (ADR-0363): while the receipt's own event is still the
+   * product's latest, an event without a price follows it, so nothing waits in the review for
+   * goods the receipt no longer has. The price in force stays.
+   */
+  private async removedInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: SupplierReceiptPricingFacts,
+  ): Promise<void> {
+    const productIds = [...new Set(facts.removedProductIds ?? [])].sort((a, b) => a - b);
+    for (const productId of productIds) {
+      const [latest] = await tx
+        .select({ event: basePriceEvents })
+        .from(basePriceStates)
+        .innerJoin(basePriceEvents, eq(basePriceEvents.id, basePriceStates.lastEventId))
+        .where(eq(basePriceStates.productId, productId));
+      if (
+        !latest ||
+        latest.event.receiptId !== facts.receiptId ||
+        latest.event.reason === RECEIPT_LINE_REMOVED_REASON
+      )
+        continue;
+      const before =
+        (await this.prices.inForce([productId], businessDate(), tx)).get(productId)
+          ?.warehousePrice ?? null;
+      const [event] = await tx
+        .insert(basePriceEvents)
+        .values({
+          productId,
+          kind: 'SKIPPED',
+          phase: 'REVISED',
+          reason: RECEIPT_LINE_REMOVED_REASON,
+          oldBasePrice: before,
+          newBasePrice: null,
+          receiptId: facts.receiptId,
+          receiptNumber: facts.receiptNumber,
+          createdBy: actorUserId(actor),
+          validFrom: businessDate(),
+        })
+        .returning({ id: basePriceEvents.id });
+      if (!event) throw new Error('base price event insert returned no row');
+      await tx
+        .update(basePriceStates)
+        .set({ lastEventId: event.id })
+        .where(eq(basePriceStates.productId, productId));
+      await this.audit.record(tx, actor, {
+        action: 'SKIP',
+        entity: 'base_price_events',
+        entityId: productId,
+        after: {
+          eventId: event.id,
+          receiptId: facts.receiptId,
+          phase: facts.phase,
+          reason: RECEIPT_LINE_REMOVED_REASON,
+        },
+      });
+    }
   }
 
   /** «Одоо дахин бодох»: `repriceSupplierNowInTx` in its own transaction. */

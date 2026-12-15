@@ -1817,6 +1817,15 @@ export class ReceiptsService implements OnModuleInit {
         if (entry.source) {
           const source = entry.source;
           const converted = await this.convert(entry.input.productUnitId, qty, tx);
+          // The supplier's price follows a corrected price or unit (ADR-0363); an edit of the
+          // count alone, and a bonus line, keep the line's own.
+          const repriced =
+            !free &&
+            (source.productUnitId !== converted.unitId ||
+              (price?.toFixed(2) ?? null) !== (unitPriceOf(source)?.toFixed(2) ?? null));
+          const printed = repriced
+            ? referenceOf({ docUnitPrice: price }, converted.factorSnapshot, converted.qtyBase)
+            : { amount: source.printedUnitPrice, qtyBase: source.printedPriceFactor };
           const [row] = await tx
             .insert(goodsReceiptLines)
             .values({
@@ -1832,8 +1841,8 @@ export class ReceiptsService implements OnModuleInit {
               docUnitPrice: free || price === null ? null : price,
               docAmount: free || price === null ? null : lineAmountOf(price, qty),
               freeGoods: free,
-              printedUnitPrice: source.printedUnitPrice,
-              printedPriceFactor: source.printedPriceFactor,
+              printedUnitPrice: printed.amount,
+              printedPriceFactor: printed.qtyBase,
               salePrice: source.salePrice,
               expectedQty: source.expectedQty,
               checkedAt: now,
@@ -2053,6 +2062,30 @@ export class ReceiptsService implements OnModuleInit {
           },
           { noteFollows: true, previous },
         );
+      }
+      // The products the edit touched are priced again from the receipt as it stands (ADR-0363):
+      // «Үнэ хянах» and the base price must not keep a price the edit corrected.
+      if (this.supplierPrices && header.postedAt) {
+        const touched = new Set([...replaced, ...added].map((line) => line.productId));
+        const standing = current.filter(
+          (line) => touched.has(line.productId) && line.qtyBase.gt(0),
+        );
+        await this.supplierPrices.applyInTx(tx, ctx, {
+          receiptId: id,
+          receiptNumber: header.number ?? '',
+          supplierId: header.supplierId,
+          postedAt: header.postedAt,
+          phase: 'REVISED',
+          removedProductIds: [...touched].filter(
+            (productId) => !standing.some((line) => line.productId === productId),
+          ),
+          lines: standing.map((line) => ({
+            receiptLineId: line.id,
+            productId: line.productId,
+            qtyBase: line.qtyBase,
+            ...ratioFacts(printedBasisOf(line)),
+          })),
+        });
       }
       return this.get(id, tx);
     });

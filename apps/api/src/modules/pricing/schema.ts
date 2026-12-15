@@ -440,7 +440,8 @@ export const basePriceEvents = pgTable(
       .notNull()
       .references(() => products.id),
     kind: text('kind', { enum: ['RECEIPT', 'MANUAL', 'SKIPPED'] }).notNull(),
-    phase: text('phase', { enum: ['POST', 'FIRST_PRICED'] }),
+    /** REVISED (ADR-0363): an edit of the posted receipt; a receipt may have several per product. */
+    phase: text('phase', { enum: ['POST', 'FIRST_PRICED', 'REVISED'] }),
     reason: text('reason'),
     oldBasePrice: money('old_base_price'),
     newBasePrice: money('new_base_price'),
@@ -462,11 +463,11 @@ export const basePriceEvents = pgTable(
     index('base_price_events_product_idx').on(t.productId, t.id),
     uniqueIndex('base_price_events_receipt_phase_product')
       .on(t.receiptId, t.phase, t.productId)
-      .where(sql`${t.receiptId} IS NOT NULL`),
+      .where(sql`${t.receiptId} IS NOT NULL AND ${t.phase} <> 'REVISED'`),
     check('base_price_events_kind', sql`${t.kind} IN ('RECEIPT', 'MANUAL', 'SKIPPED')`),
     check(
       'base_price_events_shape',
-      sql`(${t.kind} = 'MANUAL' AND ${t.receiptId} IS NULL AND ${t.phase} IS NULL) OR (${t.kind} IN ('RECEIPT', 'SKIPPED') AND ${t.receiptId} IS NOT NULL AND ${t.phase} IS NOT NULL AND ${t.phase} IN ('POST', 'FIRST_PRICED'))`,
+      sql`(${t.kind} = 'MANUAL' AND ${t.receiptId} IS NULL AND ${t.phase} IS NULL) OR (${t.kind} IN ('RECEIPT', 'SKIPPED') AND ${t.receiptId} IS NOT NULL AND ${t.phase} IS NOT NULL AND ${t.phase} IN ('POST', 'FIRST_PRICED', 'REVISED'))`,
     ),
     check(
       'base_price_events_money',

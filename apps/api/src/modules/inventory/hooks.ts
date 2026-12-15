@@ -127,7 +127,13 @@ export interface SupplierReceiptPricingFacts {
   receiptNumber: string;
   supplierId: number;
   postedAt: Date;
-  phase: 'POST' | 'FIRST_PRICED';
+  /**
+   * REVISED (ADR-0363): an edit of the posted receipt changed these products' lines; `lines` holds
+   * what the receipt says about them now.
+   */
+  phase: 'POST' | 'FIRST_PRICED' | 'REVISED';
+  /** REVISED only: products the edit left without an arrived line on the receipt. */
+  removedProductIds?: readonly number[];
   lines: readonly {
     receiptLineId: number;
     productId: number;
