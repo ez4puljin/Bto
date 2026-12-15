@@ -115,6 +115,49 @@ describe('finance guards', () => {
     ).toBe('23001');
   });
 
+  it('opens the ledger to the purge functions only: the switch alone deletes nothing as app and never lets a row change (ADR-0362)', async () => {
+    await asApp.query('BEGIN');
+    await asApp.query(`SET LOCAL bto.purge = 'on'`);
+    expect(
+      await sqlStateOf(asApp.query('DELETE FROM fin.journal_lines WHERE entry_id = $1', [entryId])),
+    ).toBe('42501');
+    await asApp.query('ROLLBACK');
+    await asApp.query('BEGIN');
+    await asApp.query(`SET LOCAL bto.purge = 'on'`);
+    expect(await sqlStateOf(asApp.query('DELETE FROM stock_ledger'))).toBe('42501');
+    await asApp.query('ROLLBACK');
+    await migrator.query('BEGIN');
+    await migrator.query(`SET LOCAL bto.purge = 'on'`);
+    expect(
+      await sqlStateOf(
+        migrator.query('UPDATE fin.journal_lines SET debit = debit + 1 WHERE entry_id = $1', [
+          entryId,
+        ]),
+      ),
+    ).toBe('23001');
+    await migrator.query('ROLLBACK');
+    // A document settled or reversed outside the set, or in a closed month, is refused by the
+    // function itself; here the invoice's own document goes whole, inside a rolled-back transaction.
+    await asApp.query('BEGIN');
+    const { rows } = await asApp.query<{ id: string; company_id: string }>(
+      `SELECT id::text, company_id::text FROM fin.documents
+        WHERE source_doc_type = 'SALES_INVOICE' AND source_doc_id = $1::text`,
+      [invoiceId],
+    );
+    expect(rows).toHaveLength(1);
+    await asApp.query('SELECT fin.purge_documents($1::bigint, $2::bigint[])', [
+      rows[0]?.company_id,
+      `{${rows[0]?.id}}`,
+    ]);
+    expect(
+      (await asApp.query('SELECT 1 FROM fin.journal_entries WHERE id = $1', [entryId])).rowCount,
+    ).toBe(0);
+    await asApp.query('ROLLBACK');
+    expect(
+      (await asApp.query('SELECT 1 FROM fin.journal_entries WHERE id = $1', [entryId])).rowCount,
+    ).toBe(1);
+  });
+
   it('never commits an entry that does not balance or has one line, as app or as migrator', async () => {
     const attempt = async (as: Client, lines: [number, number][]): Promise<string | undefined> => {
       await as.query('BEGIN');

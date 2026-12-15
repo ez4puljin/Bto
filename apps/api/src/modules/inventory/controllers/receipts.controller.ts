@@ -37,6 +37,8 @@ import {
   ReceiptListQueryDto,
   ReceiptPageDto,
   ReviseReceiptDto,
+  DeleteReceiptDto,
+  ReceiptDeletedDto,
   ReceiptCounterAccountDto,
   ReceiptPaymentAccountDto,
   UpdateReceiptDto,
@@ -299,6 +301,22 @@ export class ReceiptsController {
     @Param('warehouseId', ParseIntPipe) warehouseId: number,
   ): Promise<ReceiptDetailDto> {
     return detail(ctx)(await this.receipts.withdraw(ctx, id, warehouseId));
+  }
+
+  /**
+   * ADR-0362: a POSTED receipt deleted for good, with its stock rows and its entries in the books.
+   * Nothing is reversed; the audit log keeps who deleted what and why.
+   */
+  @Post(':id/delete')
+  @HttpCode(200)
+  @RequirePermission(MANAGE)
+  @ApiOkResponse({ type: ReceiptDeletedDto })
+  remove(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: DeleteReceiptDto,
+  ): Promise<ReceiptDeletedDto> {
+    return this.receipts.remove(ctx, id, body.reason);
   }
 
   @Post(':id/cancel')

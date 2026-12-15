@@ -32,7 +32,6 @@ import { categories, products, productUnits, uoms } from '../catalog/schema';
 import { users } from '../identity/schema';
 import { warehouses } from '../identity/schema';
 import { suppliers } from '../partners/schema';
-import { goodsReceipts } from '../inventory/schema';
 
 // Tables owned by the pricing module (docs/modules/pricing.md, ADR-0041, ADR-0048). Migrations
 // 0013_pricing and 0019_price_profiles add by hand the EXCLUDE constraints that keep dated rows
@@ -450,7 +449,8 @@ export const basePriceEvents = pgTable(
     printedPriceQtyBase: factor('printed_price_qty_base'),
     ruleSnapshot: jsonValue('rule_snapshot'),
     overrodeManual: boolean('overrode_manual').notNull().default(false),
-    receiptId: ref('receipt_id').references(() => goodsReceipts.id),
+    /** A plain id: the receipt may have been deleted since (ADR-0362). */
+    receiptId: ref('receipt_id'),
     receiptNumber: text('receipt_number'),
     createdBy: userRef('created_by'),
     createdAt: createdAt(),
@@ -490,7 +490,8 @@ export const basePriceStates = pgTable(
     productId: ref('product_id')
       .primaryKey()
       .references(() => products.id),
-    lastReceiptId: ref('last_receipt_id').references(() => goodsReceipts.id),
+    /** A plain id: the receipt may have been deleted since (ADR-0362). */
+    lastReceiptId: ref('last_receipt_id'),
     lastReceiptPostedAt: timestamp('last_receipt_posted_at', { withTimezone: true }),
     lastEventId: ref('last_event_id').references(() => basePriceEvents.id),
     source: text('source', { enum: ['RECEIPT', 'MANUAL', 'LEGACY'] }).notNull(),

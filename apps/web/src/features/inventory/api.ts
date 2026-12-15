@@ -712,6 +712,17 @@ export function useInventoryMutations() {
         unwrap(await api.POST('/api/v1/receipts/{id}/cancel', { params: { path: { id } } })),
       onSuccess: receiptsChanged,
     }),
+    // ADR-0362: a posted receipt deleted for good, with everything it wrote.
+    deleteReceipt: useMutation({
+      mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+        unwrap(
+          await api.POST('/api/v1/receipts/{id}/delete', {
+            params: { path: { id } },
+            body: { reason },
+          }),
+        ),
+      onSuccess: receiptsChanged,
+    }),
     // ADR-0336: a posted receipt edited in place, with a line in its history.
     reviseReceipt: useMutation({
       mutationFn: async ({ id, key, body }: { id: number; key: string; body: ReceiptRevise }) =>

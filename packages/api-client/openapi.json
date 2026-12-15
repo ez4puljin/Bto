@@ -10668,6 +10668,62 @@
         ]
       }
     },
+    "/api/v1/receipts/{id}/delete": {
+      "post": {
+        "operationId": "Receipts_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0362: a POSTED receipt deleted for good, with its stock rows and its entries in the books.\nNothing is reversed; the audit log keeps who deleted what and why.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/receipts/{id}/cancel": {
       "post": {
         "operationId": "Receipts_cancel",
@@ -77763,7 +77819,7 @@
         "type": "object",
         "properties": {
           "lines": {
-            "description": "No line cancels the receipt (ADR-0362): then `reason` is needed.",
+            "minItems": 1,
             "maxItems": 500,
             "type": "array",
             "items": {
@@ -77785,6 +77841,34 @@
         },
         "required": [
           "lines"
+        ]
+      },
+      "ReceiptDeleteRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ReceiptDeleted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number"
         ]
       },
       "ReceiptCostingLine": {
@@ -142918,6 +143002,9 @@
           "RECEIPT_NOTE_AMOUNT_MISMATCH",
           "RECEIPT_PRODUCT_INACTIVE",
           "RECEIPT_LINE_EXPIRY",
+          "RECEIPT_GOODS_USED",
+          "RECEIPT_PAID",
+          "RECEIPT_PERIOD_CLOSED",
           "ISSUE_LINES_UNCHECKED",
           "ISSUE_WAREHOUSE_CONFIRMED",
           "ISSUE_PARTLY_POSTED",

@@ -686,44 +686,120 @@ describe('finance stock and cost', () => {
     });
     await inventoryMatches();
 
-    // ADR-0362: no line left cancels a posted receipt. It says why; the goods go out again, the
-    // payable returns to zero, and the receipt keeps its number and history as CANCELLED.
-    type Cancelled = Detail & { status: string };
-    const netStock = async (id: number) =>
+    // ADR-0362 (owner 2026-12-15): a posted receipt is deleted for good. Nothing is reversed: the
+    // receipt, its stock rows and its entries in the books are gone, and the audit log keeps a line.
+    const remove = (id: number, body: Record<string, unknown>, token = admin, status = 200) =>
+      http().post(`/api/v1/receipts/${id}/delete`).set(bearer(token)).send(body).expect(status);
+    const count = async (query: string, params: unknown[]) =>
+      Number.parseInt((await sql.query<{ n: string }>(query, params)).rows[0]?.n ?? '-1', 10);
+    const traces = async (id: number) => ({
+      ledger: await count(
+        `SELECT count(*)::text AS n FROM stock_ledger WHERE doc_type = 'GR' AND doc_id = $1`,
+        [id],
+      ),
+      layers: await count(
+        `SELECT count(*)::text AS n FROM stock_cost_layers WHERE source_doc_type = 'GR' AND source_doc_id = $1`,
+        [id],
+      ),
+      costings: await count(
+        `SELECT count(*)::text AS n FROM stock_valuation_adjustments WHERE doc_type = 'GR' AND doc_id = $1`,
+        [id],
+      ),
+      documents: await count(
+        `SELECT count(*)::text AS n FROM fin.documents
+          WHERE (source_doc_type = 'GOODS_RECEIPT' AND source_doc_id = $1::text)
+             OR (source_doc_type = 'RECEIPT_RECOST' AND source_doc_id LIKE $1::text || ':%')`,
+        [id],
+      ),
+      receipt: await count(`SELECT count(*)::text AS n FROM goods_receipts WHERE id = $1`, [id]),
+    });
+    const onHand = async () =>
       (
-        await sql.query<{ qty: string }>(
-          `SELECT coalesce(sum(qty_base), 0)::text AS qty FROM stock_ledger
-            WHERE doc_type = 'GR' AND doc_id = $1`,
-          [id],
+        await sql.query<{ on_hand: string }>(
+          'SELECT on_hand::text FROM warehouse_stock WHERE product_id = $1',
+          [flour.id],
         )
-      ).rows[0]?.qty;
-    // Enough on the shelf for the cancelled goods to leave.
+      ).rows[0]?.on_hand;
+    const reversalsBefore = await count(
+      `SELECT count(*)::text AS n FROM stock_ledger WHERE movement_type = 'RECEIPT_REVERSAL'`,
+      [],
+    );
+    const entriesBefore = await count(`SELECT count(*)::text AS n FROM fin.journal_entries`, []);
+    const booksBefore = await balance('140101');
+    const stockBefore = await stockValue();
+    const onHandBefore = await onHand();
+    // A priced receipt and one edited once: both leave no trace.
+    const doomed = await receive('10', '10000');
+    await costReceiptAsTyped(app, admin, doomed);
+    const [doomedLine] = (await app.get(ReceiptsService).get(doomed)).lines;
+    await revise(doomed, {
+      reason: 'Тоо буруу',
+      lines: [{ lineId: doomedLine?.id, productUnitId: pcs, enteredQty: '8' }],
+    });
+    expect((await traces(doomed)).documents).toBeGreaterThan(0);
+    await remove(doomed, {}, admin, 422);
+    const gone = (await remove(doomed, { reason: 'Давхар орсон' })).body as { number: string };
+    expect(gone.number).toMatch(/^R-/);
+    expect(await traces(doomed)).toEqual({
+      ledger: 0,
+      layers: 0,
+      costings: 0,
+      documents: 0,
+      receipt: 0,
+    });
+    await http().get(`/api/v1/receipts/${doomed}`).set(bearer(admin)).expect(404);
+    expect(await onHand()).toBe(onHandBefore);
+    expect(Number.parseFloat((await balance('140101')) ?? '0')).toBeCloseTo(
+      Number.parseFloat(booksBefore ?? '0'),
+      1,
+    );
+    expect(Number.parseFloat((await stockValue()) ?? '0')).toBeCloseTo(
+      Number.parseFloat(stockBefore ?? '0'),
+      1,
+    );
+    // No entry and no stock row was added to undo it: the only rows that stay are the edit's own
+    // reversal legs of other receipts.
+    expect(await count(`SELECT count(*)::text AS n FROM fin.journal_entries`, [])).toBe(
+      entriesBefore,
+    );
+    expect(
+      await count(
+        `SELECT count(*)::text AS n FROM stock_ledger WHERE movement_type = 'RECEIPT_REVERSAL'`,
+        [],
+      ),
+    ).toBe(reversalsBefore);
+    expect(
+      await count(
+        `SELECT count(*)::text AS n FROM audit_log
+          WHERE entity = 'goods_receipts' AND entity_id = $1::text AND action = 'DELETE'`,
+        [doomed],
+      ),
+    ).toBe(1);
+    // A second delete finds nothing.
+    await remove(doomed, { reason: 'Дахин' }, admin, 404);
+    // A receipt not priced yet never made a bill: it is deleted the same way.
     const loose = await receive('10', '10000');
-    await revise(priced, { lines: [] }, admin, 422);
-    const cancelled = (await revise(priced, { reason: 'Давхар орсон', lines: [] }))
-      .body as Cancelled;
-    expect(cancelled.status).toBe('CANCELLED');
-    expect(cancelled.number).toBe(noted.number);
-    expect(cancelled.lines).toHaveLength(0);
-    expect(cancelled.noteTotalQty).toBe('0');
-    expect(cancelled.revisions).toHaveLength(3);
-    expect(cancelled.revisions[2]?.reason).toBe('Давхар орсон');
-    expect(cancelled.revisions[2]?.changes).toEqual([expect.objectContaining({ kind: 'REMOVED' })]);
-    expect(Number.parseFloat((await owed(priced)) ?? '1')).toBe(0);
-    expect(Number.parseFloat((await netStock(priced)) ?? '1')).toBe(0);
-    // A cancelled receipt is no longer edited.
-    await revise(priced, { reason: 'Дахин', lines: [] }, admin, 409);
-    // A receipt not priced yet is cancelled the same way: it never made a bill.
-    const dropped = (await revise(loose, { reason: 'Буруу нийлүүлэгч', lines: [] }))
-      .body as Cancelled;
-    expect(dropped.status).toBe('CANCELLED');
-    expect(dropped.costingVersion).toBe(0);
-    expect(Number.parseFloat((await owed(loose)) ?? '1')).toBe(0);
-    expect(Number.parseFloat((await netStock(loose)) ?? '1')).toBe(0);
+    await remove(loose, { reason: 'Буруу нийлүүлэгч' });
+    expect((await traces(loose)).receipt).toBe(0);
+    expect(await onHand()).toBe(onHandBefore);
     await inventoryMatches();
-    // The right to edit a receipt is the right to cancel it: a cashier has neither.
+    // The right to edit a receipt is the right to delete it: a cashier has neither.
     const cashier = (await login(app, await seedUser(app, { roles: ['POS_CASHIER'] }))).accessToken;
-    await revise(pending, { reason: 'Үгүй', lines: [] }, cashier, 403);
+    await remove(pending, { reason: 'Үгүй' }, cashier, 403);
+    // Goods that have moved on stay with their receipt: most of the flour leaves, the last receipt's
+    // layer is drawn on, and the receipt is no longer deleted.
+    const drawn = await receive('10', '10000');
+    await costReceiptAsTyped(app, admin, drawn);
+    await issue(
+      'INTERNAL_USE',
+      { kind: 'OTHER', name: 'Оффис ФС устгал' },
+      String(Number.parseFloat((await onHand()) ?? '0') - 4),
+    );
+    const refused = (await remove(drawn, { reason: 'Оройтсон' }, admin, 409)).body as {
+      code: string;
+    };
+    expect(refused.code).toBe('RECEIPT_GOODS_USED');
+    expect((await traces(drawn)).receipt).toBe(1);
   });
 
   it('sells beyond the stock at the average and books the difference when the goods arrive (ADR-0341)', async () => {

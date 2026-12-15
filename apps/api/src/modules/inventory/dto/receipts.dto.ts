@@ -12,6 +12,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  MinLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -730,12 +731,29 @@ export class ReviseReceiptLineDto {
   freeGoods?: boolean;
 }
 
+/** Why a posted receipt is deleted for good (ADR-0362). */
+@ApiSchema({ name: 'ReceiptDeleteRequest' })
+export class DeleteReceiptDto {
+  @ApiProperty({ type: String, maxLength: 500 })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  reason: string;
+}
+
+@ApiSchema({ name: 'ReceiptDeleted' })
+export class ReceiptDeletedDto {
+  @ApiProperty() id: number;
+  @ApiProperty() number: string;
+}
+
 /** The whole new content of a posted receipt, saved at once (ADR-0336). */
 @ApiSchema({ name: 'ReceiptReviseRequest' })
 export class ReviseReceiptDto {
-  /** No line cancels the receipt (ADR-0362): then `reason` is needed. */
   @ApiProperty({ type: [ReviseReceiptLineDto] })
   @IsArray()
+  @ArrayMinSize(1)
   @ArrayMaxSize(500)
   @ValidateNested({ each: true })
   @Type(() => ReviseReceiptLineDto)

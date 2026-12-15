@@ -73,6 +73,7 @@ import type { IssueRevision, IssueRevisionChange } from './goods-issues.service'
 import { ProductLocationsService } from './product-locations.service';
 import { PurchaseBooksService } from './purchase-books.service';
 import { type Movement, StockPostingService, type Valuation } from './stock-posting.service';
+import { notifyStockResync } from './stock-notify';
 import { optionalText } from './support';
 
 type ReceiptRow = typeof goodsReceipts.$inferSelect;
@@ -1372,6 +1373,89 @@ export class ReceiptsService implements OnModuleInit {
   }
 
   /**
+   * Deletes a POSTED receipt for good (ADR-0362, owner 2026-12-15): the receipt, its lines and
+   * history, every stock row it wrote and every entry it made in the books are removed, nothing is
+   * reversed, and one audit line says who deleted what and why. Refused unless the goods it still
+   * holds are untouched (RECEIPT_GOODS_USED), nothing of its payable is settled (RECEIPT_PAID), its
+   * month is open (RECEIPT_PERIOD_CLOSED), no expiry record names a line (RECEIPT_LINE_EXPIRY) and
+   * it was typed by hand (RECEIPT_FROM_ORDER).
+   */
+  remove(ctx: AuthContext, id: number, reason: string): Promise<{ id: number; number: string }> {
+    return inTransaction(this.db, async (tx) => {
+      const header = await this.lockHeader(tx, id);
+      if (header.status !== 'POSTED') {
+        throw new AppError('DOC_STATE_INVALID', `receipt ${id} is ${header.status}`, {
+          status: header.status,
+        });
+      }
+      if (header.number === null) throw new Error(`posted receipt ${id} has no number`);
+      const why = optionalText(reason);
+      if (!why) throw invalid('reason', 'required', 'say why the receipt is deleted');
+      if (header.origin !== 'MANUAL') {
+        throw new AppError('RECEIPT_FROM_ORDER', `receipt ${id} came from ${header.origin}`, {
+          originRef: header.originRef,
+        });
+      }
+      const { rows: named } = await tx.execute<{ line_id: string }>(sql`
+        SELECT l.id::text AS line_id FROM goods_receipt_lines l
+         WHERE l.receipt_id = ${id}
+           AND (EXISTS (SELECT 1 FROM expiry_item_sources s WHERE s.receipt_line_id = l.id)
+             OR EXISTS (SELECT 1 FROM expiry_markdowns m WHERE m.receipt_line_id = l.id))
+         LIMIT 1`);
+      if (named.length > 0) {
+        throw new AppError(
+          'RECEIPT_LINE_EXPIRY',
+          `receipt line ${named[0]?.line_id} has expiry records`,
+          { lineId: int(named[0]?.line_id ?? '0') },
+        );
+      }
+      const { rows: used } = await tx.execute<{ product_id: string }>(sql`
+        SELECT coalesce(l.product_id, c.product_id)::text AS product_id
+          FROM (SELECT warehouse_id, product_id, lot_id, sum(qty_base) AS q FROM stock_ledger
+                 WHERE doc_type = 'GR' AND doc_id = ${id} GROUP BY 1, 2, 3) l
+          FULL JOIN (SELECT warehouse_id, product_id, lot_id, sum(qty_left) AS q FROM stock_cost_layers
+                      WHERE source_doc_type = 'GR' AND source_doc_id = ${id} GROUP BY 1, 2, 3) c
+            ON c.warehouse_id = l.warehouse_id AND c.product_id = l.product_id
+           AND c.lot_id IS NOT DISTINCT FROM l.lot_id
+         WHERE coalesce(l.q, 0) <> coalesce(c.q, 0)
+        UNION
+        SELECT l.product_id::text
+          FROM (SELECT warehouse_id, bin_id, product_id, lot_id, sum(qty_base) AS q FROM stock_ledger
+                 WHERE doc_type = 'GR' AND doc_id = ${id} GROUP BY 1, 2, 3, 4) l
+          LEFT JOIN bin_stock b ON b.warehouse_id = l.warehouse_id AND b.bin_id = l.bin_id
+                               AND b.product_id = l.product_id AND b.lot_id IS NOT DISTINCT FROM l.lot_id
+         WHERE l.q > coalesce(b.on_hand, 0)`);
+      if (used.length > 0) {
+        throw new AppError('RECEIPT_GOODS_USED', `goods of receipt ${id} have moved on`, {
+          products: used.length,
+        });
+      }
+      const lines = await this.linesOf(tx, id);
+      await this.purchases.receiptDeletedInTx(tx, id);
+      await tx.execute(sql`SELECT purge_goods_receipt(${id}::bigint)`);
+      await this.audit.record(tx, ctx, {
+        action: 'DELETE',
+        entity: 'goods_receipts',
+        entityId: id,
+        before: {
+          number: header.number,
+          supplierId: header.supplierId,
+          effectiveDate: header.effectiveDate,
+          postedAt: header.postedAt,
+          costingVersion: header.costingVersion,
+          lines: lines.map((line) => ({
+            productId: line.productId,
+            enteredQty: line.enteredQty.toString(),
+          })),
+        },
+        after: { deleted: true, reason: why },
+      });
+      await notifyStockResync(tx);
+      return { id, number: header.number };
+    });
+  }
+
+  /**
    * Cancels drafts an import made, in the import's transaction (ADR-0078 #7): refused unless each is
    * still a draft untouched since the import (IMPORT_REVERT_BLOCKED by the caller's check).
    */
@@ -1536,29 +1620,26 @@ export class ReceiptsService implements OnModuleInit {
         'printed supplier references freeze on the first costing',
       );
     }
-    // A cancelled receipt (ADR-0362) has no line left to value.
-    if (lines.length > 0) {
-      await this.posting.revalue(tx, ctx, {
-        docId: id,
-        version,
-        lines: lines.map((line) => {
-          const docAmount = typed.get(line.id) ?? new Decimal(0);
-          const share = free(line) ? null : (shares.get(line.id) ?? new Decimal(0));
-          return {
-            docLineId: line.id,
-            warehouseId: line.warehouseId,
-            productId: line.productId,
-            lotId: line.lotId,
-            qtyBase: line.qtyBase,
-            // The cost before the discount (ADR-0236): the discount is income in the books.
-            amount: receiptLineCost(docAmount, rates.get(line.id) ?? 0),
-            docAmount,
-            discountAmount: share,
-            freeGoods: free(line),
-          };
-        }),
-      });
-    }
+    await this.posting.revalue(tx, ctx, {
+      docId: id,
+      version,
+      lines: lines.map((line) => {
+        const docAmount = typed.get(line.id) ?? new Decimal(0);
+        const share = free(line) ? null : (shares.get(line.id) ?? new Decimal(0));
+        return {
+          docLineId: line.id,
+          warehouseId: line.warehouseId,
+          productId: line.productId,
+          lotId: line.lotId,
+          qtyBase: line.qtyBase,
+          // The cost before the discount (ADR-0236): the discount is income in the books.
+          amount: receiptLineCost(docAmount, rates.get(line.id) ?? 0),
+          docAmount,
+          discountAmount: share,
+          freeGoods: free(line),
+        };
+      }),
+    });
     await tx
       .update(goodsReceipts)
       .set({
@@ -1638,20 +1719,8 @@ export class ReceiptsService implements OnModuleInit {
         });
       }
       if (header.number === null) throw new Error(`posted receipt ${id} has no number`);
-      // ADR-0362: no line left cancels the receipt. Every line goes out again as an edit takes it
-      // out, the books follow, and the receipt keeps its number and history as CANCELLED.
-      const cancelling = input.lines.length === 0;
-      if (cancelling) {
-        if (!optionalText(input.reason)) {
-          throw invalid('reason', 'required', 'say why the receipt is cancelled');
-        }
-        if (header.origin !== 'MANUAL') {
-          // An order's or a store's receipt steps back where it came from, keeping the two in step.
-          throw new AppError('RECEIPT_FROM_ORDER', `receipt ${id} came from ${header.origin}`, {
-            origin: header.origin,
-            originRef: header.originRef,
-          });
-        }
+      if (input.lines.length === 0) {
+        throw invalid('lines', 'empty', 'a receipt needs at least one line');
       }
       const costed = header.costingVersion > 0;
       const live = await this.linesOf(tx, id);
@@ -2068,19 +2137,6 @@ export class ReceiptsService implements OnModuleInit {
           },
           { noteFollows: true, previous },
         );
-      }
-      if (cancelling) {
-        await tx
-          .update(goodsReceipts)
-          .set({ status: 'CANCELLED', updatedAt: sql`now()` })
-          .where(eq(goodsReceipts.id, id));
-        await this.audit.record(tx, ctx, {
-          action: 'CANCEL',
-          entity: 'goods_receipts',
-          entityId: id,
-          before: { status: 'POSTED', number: header.number },
-          after: { status: 'CANCELLED', revision, reason },
-        });
       }
       return this.get(id, tx);
     });

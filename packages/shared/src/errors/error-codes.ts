@@ -126,6 +126,10 @@ export const ErrorCode = {
   RECEIPT_PRODUCT_INACTIVE: 'RECEIPT_PRODUCT_INACTIVE',
   /** ADR-0336: a receipt line an expiry record names is not edited. */
   RECEIPT_LINE_EXPIRY: 'RECEIPT_LINE_EXPIRY',
+  /** ADR-0362: a posted receipt is deleted only while its goods, payable and month are untouched. */
+  RECEIPT_GOODS_USED: 'RECEIPT_GOODS_USED',
+  RECEIPT_PAID: 'RECEIPT_PAID',
+  RECEIPT_PERIOD_CLOSED: 'RECEIPT_PERIOD_CLOSED',
   // goods issues sent by the accountant and confirmed per warehouse (ADR-0117)
   ISSUE_LINES_UNCHECKED: 'ISSUE_LINES_UNCHECKED',
   ISSUE_WAREHOUSE_CONFIRMED: 'ISSUE_WAREHOUSE_CONFIRMED',

@@ -363,12 +363,10 @@ export const goodsReceipts = pgTable(
     check(
       'goods_receipts_posted',
       // A receipt has its number from the first save (ADR-0153): a draft may carry one, a posted
-      // receipt must. A posted receipt that was cancelled keeps what its posting wrote (ADR-0362);
-      // a draft was never posted.
-      sql`(${t.status} <> 'POSTED' OR (${t.postedAt} IS NOT NULL
-        AND ${t.effectiveDate} IS NOT NULL AND ${t.costingStatus} IS NOT NULL
-        AND ${t.number} IS NOT NULL))
-        AND (${t.status} <> 'DRAFT' OR ${t.postedAt} IS NULL)`,
+      // receipt must.
+      sql`(${t.status} = 'POSTED') = (${t.postedAt} IS NOT NULL
+        AND ${t.effectiveDate} IS NOT NULL AND ${t.costingStatus} IS NOT NULL)
+        AND (${t.status} <> 'POSTED' OR ${t.number} IS NOT NULL)`,
     ),
     check(
       'goods_receipts_costing',

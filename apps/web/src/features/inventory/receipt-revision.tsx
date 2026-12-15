@@ -1,6 +1,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { FormField } from '@/components/form';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -83,7 +84,8 @@ function ReceiptRevisionDialog({
 }) {
   const { t } = useTranslation();
   const withPrice = useHasPermission('inventory.costs.manage');
-  const { reviseReceipt } = useInventoryMutations();
+  const { reviseReceipt, deleteReceipt } = useInventoryMutations();
+  const navigate = useNavigate();
   const action = useAction();
   const [key] = useState(randomUuid);
   const empty = detail.lines.filter((line) => Number.parseFloat(line.enteredQty) === 0);
@@ -115,7 +117,7 @@ function ReceiptRevisionDialog({
   const clean = (value: string) => value.trim().replace(',', '.');
   const missingPrice = (row: Row) =>
     priced && row.lineId === null && !row.free && clean(row.price) === '';
-  // ADR-0362: every line taken out cancels the receipt; it needs to say why.
+  // ADR-0362: every line taken out deletes the receipt for good; it needs to say why.
   const cancelling = rows.length === 0;
   const valid =
     (!cancelling || reason.trim() !== '') &&
@@ -156,8 +158,15 @@ function ReceiptRevisionDialog({
           ],
     };
     void action.run(async () => {
+      if (cancelling) {
+        await deleteReceipt.mutateAsync({ id: detail.id, reason: reason.trim() });
+        toast.success(t('inventory.revision.cancelled'));
+        onClose();
+        await navigate('/inventory/receipts');
+        return;
+      }
       await reviseReceipt.mutateAsync({ id: detail.id, key, body });
-      toast.success(t(cancelling ? 'inventory.revision.cancelled' : 'inventory.revision.saved'));
+      toast.success(t('inventory.revision.saved'));
       onClose();
     });
   };
@@ -305,8 +314,8 @@ function ReceiptRevisionDialog({
             <Button
               type="submit"
               variant={cancelling ? 'destructive' : 'default'}
-              disabled={!valid || reviseReceipt.isPending}
-              pending={reviseReceipt.isPending}
+              disabled={!valid || reviseReceipt.isPending || deleteReceipt.isPending}
+              pending={reviseReceipt.isPending || deleteReceipt.isPending}
             >
               {t(cancelling ? 'inventory.revision.cancelSave' : 'inventory.revision.save')}
             </Button>
