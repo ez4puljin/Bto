@@ -560,7 +560,9 @@ function ProductRow(
                     ) : null}
                   </span>
                 ) : (
-                  t('common.none')
+                  <span className="font-sans text-xs text-muted-foreground">
+                    {t('procurement.detail.noLastPrice')}
+                  </span>
                 ),
               )
             : null}
