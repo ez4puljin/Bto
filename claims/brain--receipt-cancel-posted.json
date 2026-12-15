@@ -1,0 +1,19 @@
+{
+  "who": "brain",
+  "slug": "receipt-cancel-posted",
+  "paths": [
+    "apps/api/src/modules/inventory/controllers/receipts.controller.ts",
+    "apps/api/src/modules/inventory/dto/receipts.dto.ts",
+    "apps/api/src/modules/inventory/schema.ts",
+    "apps/api/src/modules/inventory/services/receipts.service.ts",
+    "apps/api/test/integration/receipt-cancel-posted.int-spec.ts",
+    "apps/web/src/features/inventory/api.ts",
+    "apps/web/src/features/inventory/receipt-revision.tsx",
+    "apps/web/src/features/inventory/receipts-pages.test.tsx",
+    "docs/modules/inventory.md",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/schema.ts"
+  ],
+  "what": "brain task receipt-cancel-posted",
+  "since": "2026-12-15T06:16:13.958Z"
+}
