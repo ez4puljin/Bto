@@ -2,14 +2,17 @@
   "who": "brain",
   "slug": "receipt-cancel-posted",
   "paths": [
+    "apps/api/src/db/migrations/0214_receipt_cancel_posted.sql",
     "apps/api/src/modules/inventory/controllers/receipts.controller.ts",
     "apps/api/src/modules/inventory/dto/receipts.dto.ts",
     "apps/api/src/modules/inventory/schema.ts",
     "apps/api/src/modules/inventory/services/receipts.service.ts",
+    "apps/api/test/integration/finance-stock.int-spec.ts",
     "apps/api/test/integration/receipt-cancel-posted.int-spec.ts",
     "apps/web/src/features/inventory/api.ts",
     "apps/web/src/features/inventory/receipt-revision.tsx",
     "apps/web/src/features/inventory/receipts-pages.test.tsx",
+    "docs/decisions/ADR-0362-cancel-posted-receipt.md",
     "docs/modules/inventory.md",
     "packages/api-client/openapi.json",
     "packages/api-client/src/generated/schema.ts"
