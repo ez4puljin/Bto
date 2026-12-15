@@ -6,6 +6,8 @@
     "apps/api/src/modules/pricing/schema.ts",
     "apps/api/src/modules/pricing/services/supplier-pricing.service.ts",
     "apps/api/test/integration/receipt-revise-prices.int-spec.ts",
+    "apps/web/src/features/guide/content/inventory/93-orlogo-zasah.md",
+    "apps/web/src/features/news/content/2026-12-15-receipt-edit-price-review.md",
     "docs/decisions/ADR-0363-receipt-edit-reprices.md",
     "docs/modules/pricing.md"
   ],
