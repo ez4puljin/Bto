@@ -1642,4 +1642,47 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     expect(screen.queryByRole('region', { name: discountsText.title })).toBeNull();
     expect(calls(fetchMock, 'GET', '/api/v1/receipts/5/costing')).toHaveLength(0);
   });
+  it('lists the deleted documents in «Архив» and deletes one for good (ADR-0362)', async () => {
+    const archive = mn.inventory.archive;
+    const seen: Request[] = [];
+    let rows = [
+      {
+        id: 3,
+        kind: 'GOODS_RECEIPT',
+        docId: 5,
+        number: 'R-20261212-0005',
+        docDate: '2026-12-12',
+        party: 'Туршилтын нийлүүлэгч',
+        amount: '23400.00',
+        reason: 'Давхар орсон',
+        lines: 8,
+        archivedBy: 'Нярав Дорж',
+        archivedAt: '2026-12-15T07:00:00.000Z',
+      },
+    ];
+    renderApp(
+      '/inventory/archive',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/archive': () => json(rows),
+        'DELETE /api/v1/archive/3': (request) => {
+          seen.push(request.clone());
+          rows = [];
+          return new Response(null, { status: 204 });
+        },
+      }),
+    );
+    expect(await screen.findByText('R-20261212-0005')).toBeInTheDocument();
+    expect(screen.getByText(archive.kinds.GOODS_RECEIPT)).toBeInTheDocument();
+    expect(screen.getByText('Давхар орсон')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('button', {
+        name: archive.remove.replace('{{number}}', 'R-20261212-0005'),
+      }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: archive.confirm }));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(await screen.findByText(archive.empty)).toBeInTheDocument();
+  });
 });

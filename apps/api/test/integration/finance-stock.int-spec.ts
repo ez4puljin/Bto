@@ -738,7 +738,10 @@ describe('finance stock and cost', () => {
     });
     expect((await traces(doomed)).documents).toBeGreaterThan(0);
     await remove(doomed, {}, admin, 422);
-    const gone = (await remove(doomed, { reason: 'Давхар орсон' })).body as { number: string };
+    const gone = (await remove(doomed, { reason: 'Давхар орсон' })).body as {
+      number: string;
+      archiveId: number;
+    };
     expect(gone.number).toMatch(/^R-/);
     expect(await traces(doomed)).toEqual({
       ledger: 0,
@@ -777,6 +780,41 @@ describe('finance stock and cost', () => {
     ).toBe(1);
     // A second delete finds nothing.
     await remove(doomed, { reason: 'Дахин' }, admin, 404);
+    // «Архив» holds a whole copy of what left: the receipt, its lines, stock rows and book entries.
+    type Archived = { id: number; kind: string; number: string; reason: string; lines: number };
+    const archive = async () =>
+      (await http().get('/api/v1/archive').set(bearer(admin)).expect(200)).body as Archived[];
+    expect((await archive()).find((row) => row.id === gone.archiveId)).toEqual(
+      expect.objectContaining({
+        kind: 'GOODS_RECEIPT',
+        number: gone.number,
+        reason: 'Давхар орсон',
+        lines: 2,
+      }),
+    );
+    const kept = (
+      await sql.query<{ ledger: number; documents: number; entries: number }>(
+        `SELECT jsonb_array_length(payload->'stock'->'stockLedger') AS ledger,
+                jsonb_array_length(payload->'books'->0->'documents') AS documents,
+                jsonb_array_length(payload->'books'->0->'entries') AS entries
+           FROM archived_documents WHERE id = $1`,
+        [gone.archiveId],
+      )
+    ).rows[0];
+    expect(kept?.ledger).toBeGreaterThan(0);
+    expect(kept?.documents).toBeGreaterThan(0);
+    expect(kept?.entries).toBe(kept?.documents);
+    // Deleting it there removes the copy for good; the audit log keeps the line.
+    await http().delete(`/api/v1/archive/${gone.archiveId}`).set(bearer(admin)).expect(204);
+    expect((await archive()).some((row) => row.id === gone.archiveId)).toBe(false);
+    await http().delete(`/api/v1/archive/${gone.archiveId}`).set(bearer(admin)).expect(404);
+    expect(
+      await count(
+        `SELECT count(*)::text AS n FROM audit_log
+          WHERE entity = 'archived_documents' AND entity_id = $1::text AND action = 'DELETE'`,
+        [gone.archiveId],
+      ),
+    ).toBe(1);
     // A receipt not priced yet never made a bill: it is deleted the same way.
     const loose = await receive('10', '10000');
     await remove(loose, { reason: 'Буруу нийлүүлэгч' });
@@ -786,6 +824,7 @@ describe('finance stock and cost', () => {
     // The right to edit a receipt is the right to delete it: a cashier has neither.
     const cashier = (await login(app, await seedUser(app, { roles: ['POS_CASHIER'] }))).accessToken;
     await remove(pending, { reason: 'Үгүй' }, cashier, 403);
+    await http().get('/api/v1/archive').set(bearer(cashier)).expect(403);
     // Goods that have moved on stay with their receipt: most of the flour leaves, the last receipt's
     // layer is drawn on, and the receipt is no longer deleted.
     const drawn = await receive('10', '10000');

@@ -68,6 +68,7 @@ import {
   PackageMinus,
   PackageOpen,
   PackagePlus,
+  Archive,
   PackageSearch,
   PackageX,
   Palette,
@@ -234,6 +235,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { to: '/inventory/stock', label: 'nav.stock', icon: Boxes },
       { to: '/inventory/receipts', label: 'nav.receipts', icon: PackagePlus },
+      {
+        to: '/inventory/archive',
+        label: 'nav.archive',
+        // ADR-0362: what was deleted from the ledgers, and the place it is deleted for good.
+        icon: Archive,
+        permission: 'inventory.receipts.manage',
+      },
       {
         to: '/inventory/issues',
         label: 'nav.issues',

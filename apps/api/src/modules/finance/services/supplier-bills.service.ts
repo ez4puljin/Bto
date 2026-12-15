@@ -223,7 +223,7 @@ export class SupplierBillsService implements PurchaseBooks {
    * the allocations among them. Nothing is reversed. `fin.purge_documents` refuses a document that
    * is settled against one outside the set, or whose month is not open.
    */
-  async receiptDeletedInTx(tx: Tx, receiptId: number): Promise<void> {
+  async receiptDeletedInTx(tx: Tx, receiptId: number): Promise<unknown[]> {
     const { rows } = await tx.execute<{ id: string; company_id: string }>(sql`
       SELECT d.id::text AS id, d.company_id::text AS company_id
         FROM fin.documents d JOIN fin.source_systems s ON s.id = d.source_system_id
@@ -235,11 +235,13 @@ export class SupplierBillsService implements PurchaseBooks {
     for (const row of rows) {
       byCompany.set(row.company_id, [...(byCompany.get(row.company_id) ?? []), row.id]);
     }
+    const copies: unknown[] = [];
     for (const [company, ids] of byCompany) {
       try {
-        await tx.execute(
-          sql`SELECT fin.purge_documents(${company}::bigint, ${`{${ids.join(',')}}`}::bigint[])`,
+        const { rows: purged } = await tx.execute<{ copy: unknown }>(
+          sql`SELECT fin.purge_documents(${company}::bigint, ${`{${ids.join(',')}}`}::bigint[]) AS copy`,
         );
+        copies.push(purged[0]?.copy ?? null);
       } catch (error) {
         const text = errorText(error);
         if (text.includes('FIN_PURGE_SETTLED') || text.includes('FIN_PURGE_REVERSED')) {
@@ -255,6 +257,7 @@ export class SupplierBillsService implements PurchaseBooks {
         throw error;
       }
     }
+    return copies;
   }
 
   /**

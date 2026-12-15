@@ -746,6 +746,7 @@ export class DeleteReceiptDto {
 export class ReceiptDeletedDto {
   @ApiProperty() id: number;
   @ApiProperty() number: string;
+  @ApiProperty({ description: 'Its row in «Архив»' }) archiveId: number;
 }
 
 /** The whole new content of a posted receipt, saved at once (ADR-0336). */

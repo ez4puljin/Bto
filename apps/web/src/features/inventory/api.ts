@@ -74,6 +74,7 @@ export const KEYS = {
   bins: ['inventory', 'bins'] as const,
   locations: ['inventory', 'locations'] as const,
   receipts: ['inventory', 'receipts'] as const,
+  archive: ['inventory', 'archive'] as const,
   moves: ['inventory', 'moves'] as const,
   adjustments: ['inventory', 'adjustments'] as const,
   reconciliation: ['inventory', 'reconciliation'] as const,
@@ -127,6 +128,17 @@ export function useStock(filter: StockFilter) {
       ),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
+  });
+}
+
+export type ArchivedDocument = Schemas['ArchivedDocument'];
+
+/** «Архив» (ADR-0362): the documents deleted from their ledgers, newest first. */
+export function useArchive() {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: KEYS.archive,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/archive', { signal })),
   });
 }
 
@@ -712,7 +724,7 @@ export function useInventoryMutations() {
         unwrap(await api.POST('/api/v1/receipts/{id}/cancel', { params: { path: { id } } })),
       onSuccess: receiptsChanged,
     }),
-    // ADR-0362: a posted receipt deleted for good, with everything it wrote.
+    // ADR-0362: a posted receipt deleted into «Архив», with everything it wrote.
     deleteReceipt: useMutation({
       mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
         unwrap(
@@ -721,7 +733,16 @@ export function useInventoryMutations() {
             body: { reason },
           }),
         ),
-      onSuccess: receiptsChanged,
+      onSuccess: () => {
+        void invalidate(KEYS.archive);
+        return receiptsChanged();
+      },
+    }),
+    // «Архив»: the kept copy of a deleted document, deleted for good.
+    deleteArchived: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(await api.DELETE('/api/v1/archive/{id}', { params: { path: { id } } })),
+      onSuccess: () => invalidate(KEYS.archive),
     }),
     // ADR-0336: a posted receipt edited in place, with a line in its history.
     reviseReceipt: useMutation({

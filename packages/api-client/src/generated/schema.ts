@@ -1857,6 +1857,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Archive_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/archive/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes the archived copy for good; nothing brings it back. */
+        delete: operations["Archive_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bins": {
         parameters: {
             query?: never;
@@ -19405,6 +19438,22 @@ export interface components {
             productIds: number[];
             supplierId: number;
         };
+        ArchivedDocument: {
+            id: number;
+            /** @description Which kind of document, e.g. 'GOODS_RECEIPT' */
+            kind: string;
+            docId: number;
+            number: string | null;
+            /** Format: date */
+            docDate: string | null;
+            party: string | null;
+            amount: string | null;
+            reason: string;
+            lines: number;
+            archivedBy: string | null;
+            /** Format: date-time */
+            archivedAt: string;
+        };
         Bin: {
             id: number;
             warehouseId: number;
@@ -20383,6 +20432,8 @@ export interface components {
         ReceiptDeleted: {
             id: number;
             number: string;
+            /** @description Its row in «Архив» */
+            archiveId: number;
         };
         ReceiptCostingLine: {
             lineId: number;
@@ -43501,6 +43552,62 @@ export interface operations {
         };
     };
     ProductSuppliers_unlink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Archive_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivedDocument"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Archive_remove: {
         parameters: {
             query?: never;
             header?: never;

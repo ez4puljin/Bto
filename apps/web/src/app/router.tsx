@@ -49,6 +49,7 @@ import {
 import { ReceiptPrintPage } from '@/features/inventory/receipt-print-page';
 import { ReceiptNotePage } from '@/features/inventory/receipt-note-page';
 import { ReceiptNoteStartPage } from '@/features/inventory/receipt-note-start-page';
+import { ArchivePage } from '@/features/inventory/archive-page';
 import { ReceiptPage, ReceiptsPage } from '@/features/inventory/receipts-pages';
 import { MovementsPage } from '@/features/inventory/movements-page';
 import { StockPage, StockProductPage } from '@/features/inventory/stock-pages';
@@ -650,6 +651,15 @@ export const routes: RouteObject[] = [
             ),
           },
           { path: 'inventory/receipts', handle: { width: 'wide' }, element: <ReceiptsPage /> },
+          {
+            path: 'inventory/archive',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="inventory.receipts.manage">
+                <ArchivePage />
+              </RequirePermission>
+            ),
+          },
           // One page for a new receipt (`new`) and an existing one, so the page that creates a
           // draft stays mounted when it takes the draft's address; `?new=1` on the list redirects
           // here. The old costing page is the receipt itself.

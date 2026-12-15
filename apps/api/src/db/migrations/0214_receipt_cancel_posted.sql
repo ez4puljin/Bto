@@ -1,5 +1,6 @@
--- ADR-0362: a posted document the owner deletes is really gone, with every row it wrote; the audit
--- log keeps one line. The append-only guards stay for every other path: a row of these ledgers is
+-- ADR-0362: a posted document the owner deletes leaves every ledger at once, with every row it
+-- wrote, and nothing is reversed. A whole copy of those rows waits in `archived_documents` («Архив»)
+-- until it is deleted there for good; the audit log keeps a line of both steps. The append-only guards stay for every other path: a row of these ledgers is
 -- deleted only while `bto.purge` is on, and only the two functions below turn it on. The app role
 -- still has no DELETE on any of these tables, so setting the switch by hand deletes nothing.
 CREATE FUNCTION forbid_update_delete_unless_purged() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -84,13 +85,14 @@ ALTER TABLE "base_price_states" DROP CONSTRAINT "base_price_states_last_receipt_
 -- Deletes these documents of one company with their entries, lines, open items, allocations and
 -- intake rows. Refused while one of them is settled against a document outside the set, is reversed
 -- by one outside it, or lies in a month that is not open. Rewrites the balance cache of the (party, account)
--- pairs it touched and returns them.
+-- pairs it touched and returns a whole copy of the rows it deleted, for the archive.
 CREATE FUNCTION fin.purge_documents(p_company bigint, p_ids bigint[]) RETURNS jsonb
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, fin, pg_temp AS $$
 DECLARE
   v_items bigint[];
   v_requests bigint[];
   v_pairs jsonb;
+  v_copy jsonb;
 BEGIN
   IF p_ids IS NULL OR cardinality(p_ids) = 0 THEN
     RETURN '[]'::jsonb;
@@ -118,6 +120,19 @@ BEGIN
     INTO v_pairs FROM fin.open_items i WHERE i.id = ANY (v_items);
   SELECT coalesce(array_agg(d.intake_request_id) FILTER (WHERE d.intake_request_id IS NOT NULL), '{}') INTO v_requests
     FROM fin.documents d WHERE d.company_id = p_company AND d.id = ANY (p_ids);
+  SELECT jsonb_build_object(
+      'documents', (SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id), '[]'::jsonb) FROM fin.documents d
+                     WHERE d.company_id = p_company AND d.id = ANY (p_ids)),
+      'entries', (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id), '[]'::jsonb) FROM fin.journal_entries e
+                   WHERE e.company_id = p_company AND e.document_id = ANY (p_ids)),
+      'lines', (SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.id), '[]'::jsonb)
+                  FROM fin.journal_lines l JOIN fin.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
+                 WHERE e.company_id = p_company AND e.document_id = ANY (p_ids)),
+      'openItems', (SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.id), '[]'::jsonb) FROM fin.open_items i
+                     WHERE i.id = ANY (v_items)),
+      'allocations', (SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.id), '[]'::jsonb) FROM fin.allocations a
+                       WHERE a.company_id = p_company AND a.document_id = ANY (p_ids)))
+    INTO v_copy;
   PERFORM set_config('bto.purge', 'on', true);
   DELETE FROM fin.allocations a WHERE a.company_id = p_company AND a.document_id = ANY (p_ids);
   DELETE FROM fin.open_items i WHERE i.company_id = p_company AND i.id = ANY (v_items);
@@ -141,7 +156,7 @@ BEGIN
   ON CONFLICT (company_id, party_id, account_id) DO UPDATE
     SET open_debit = excluded.open_debit, open_credit = excluded.open_credit,
         oldest_due_date = excluded.oldest_due_date, updated_at = now();
-  RETURN v_pairs;
+  RETURN v_copy;
 END $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION fin.purge_documents(bigint, bigint[]) FROM PUBLIC;
@@ -151,8 +166,10 @@ GRANT EXECUTE ON FUNCTION fin.purge_documents(bigint, bigint[]) TO app;
 -- Deletes a goods receipt with every stock row it wrote and takes its goods off the balances.
 -- Refused unless every piece it still holds is untouched: its cost layers hold exactly what its
 -- ledger rows net to, and each bin still has them.
-CREATE FUNCTION purge_goods_receipt(p_id bigint) RETURNS void
+CREATE FUNCTION purge_goods_receipt(p_id bigint) RETURNS jsonb
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  v_copy jsonb;
 BEGIN
   PERFORM 1 FROM goods_receipts WHERE id = p_id FOR UPDATE;
   IF NOT FOUND THEN
@@ -201,6 +218,19 @@ BEGIN
            WHERE s.doc_type = 'GR' AND s.doc_id = p_id GROUP BY 1, 2, 3) l
    WHERE w.warehouse_id = l.warehouse_id AND w.product_id = l.product_id
      AND w.lot_id IS NOT DISTINCT FROM l.lot_id AND l.q <> 0;
+  SELECT jsonb_build_object(
+      'receipt', (SELECT to_jsonb(r) FROM goods_receipts r WHERE r.id = p_id),
+      'lines', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id), '[]'::jsonb) FROM goods_receipt_lines x WHERE x.receipt_id = p_id),
+      'revisions', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id), '[]'::jsonb) FROM goods_receipt_revisions x WHERE x.receipt_id = p_id),
+      'confirmations', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) FROM goods_receipt_confirmations x WHERE x.receipt_id = p_id),
+      'discounts', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) FROM goods_receipt_discounts x WHERE x.receipt_id = p_id),
+      'discountLines', (SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) FROM goods_receipt_discount_lines x
+                         WHERE x.line_id IN (SELECT id FROM goods_receipt_lines WHERE receipt_id = p_id)),
+      'stockLedger', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id), '[]'::jsonb) FROM stock_ledger x WHERE x.doc_type = 'GR' AND x.doc_id = p_id),
+      'costLayers', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id), '[]'::jsonb) FROM stock_cost_layers x WHERE x.source_doc_type = 'GR' AND x.source_doc_id = p_id),
+      'costings', (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id), '[]'::jsonb) FROM stock_valuation_adjustments x WHERE x.doc_type = 'GR' AND x.doc_id = p_id),
+      'stockValue', (SELECT coalesce(sum(x.qty_left * x.unit_cost), 0) FROM stock_cost_layers x WHERE x.source_doc_type = 'GR' AND x.source_doc_id = p_id))
+    INTO v_copy;
   PERFORM set_config('bto.purge', 'on', true);
   DELETE FROM stock_valuation_adjustments WHERE doc_type = 'GR' AND doc_id = p_id;
   DELETE FROM stock_cost_layers WHERE source_doc_type = 'GR' AND source_doc_id = p_id;
@@ -213,8 +243,28 @@ BEGIN
   DELETE FROM goods_receipt_discounts WHERE receipt_id = p_id;
   DELETE FROM goods_receipt_lines WHERE receipt_id = p_id;
   DELETE FROM goods_receipts WHERE id = p_id;
+  RETURN v_copy;
 END $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION purge_goods_receipt(bigint) FROM PUBLIC;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION purge_goods_receipt(bigint) TO app;
+--> statement-breakpoint
+CREATE TABLE "archived_documents" (
+	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "archived_documents_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
+	"kind" text NOT NULL,
+	"doc_id" bigint NOT NULL,
+	"number" text,
+	"doc_date" date,
+	"party" text,
+	"amount" numeric(14, 2),
+	"reason" text NOT NULL,
+	"payload" jsonb NOT NULL,
+	"created_by" bigint,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+ALTER TABLE "archived_documents" ADD CONSTRAINT "archived_documents_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+-- An archived copy is written once: it is only ever deleted, from «Архив».
+REVOKE UPDATE, TRUNCATE ON "archived_documents" FROM app;

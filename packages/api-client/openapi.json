@@ -7110,6 +7110,84 @@
         ]
       }
     },
+    "/api/v1/archive": {
+      "get": {
+        "operationId": "Archive_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArchivedDocument"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/archive/{id}": {
+      "delete": {
+        "operationId": "Archive_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deletes the archived copy for good; nothing brings it back.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/bins": {
       "get": {
         "operationId": "Bins_list",
@@ -74487,6 +74565,65 @@
           "supplierId"
         ]
       },
+      "ArchivedDocument": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Which kind of document, e.g. 'GOODS_RECEIPT'"
+          },
+          "docId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "docDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "party": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "number"
+          },
+          "archivedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "docId",
+          "number",
+          "docDate",
+          "party",
+          "amount",
+          "reason",
+          "lines",
+          "archivedBy",
+          "archivedAt"
+        ]
+      },
       "Bin": {
         "type": "object",
         "properties": {
@@ -77864,11 +78001,16 @@
           },
           "number": {
             "type": "string"
+          },
+          "archiveId": {
+            "type": "number",
+            "description": "Its row in «Архив»"
           }
         },
         "required": [
           "id",
-          "number"
+          "number",
+          "archiveId"
         ]
       },
       "ReceiptCostingLine": {

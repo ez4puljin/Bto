@@ -73,6 +73,7 @@ import type { IssueRevision, IssueRevisionChange } from './goods-issues.service'
 import { ProductLocationsService } from './product-locations.service';
 import { PurchaseBooksService } from './purchase-books.service';
 import { type Movement, StockPostingService, type Valuation } from './stock-posting.service';
+import { ArchiveService } from './archive.service';
 import { notifyStockResync } from './stock-notify';
 import { optionalText } from './support';
 
@@ -611,6 +612,7 @@ export class ReceiptsService implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly archive: ArchiveService,
     private readonly bins: BinsService,
     private readonly catalog: CatalogService,
     private readonly locations: ProductLocationsService,
@@ -1373,14 +1375,19 @@ export class ReceiptsService implements OnModuleInit {
   }
 
   /**
-   * Deletes a POSTED receipt for good (ADR-0362, owner 2026-12-15): the receipt, its lines and
-   * history, every stock row it wrote and every entry it made in the books are removed, nothing is
-   * reversed, and one audit line says who deleted what and why. Refused unless the goods it still
+   * Deletes a POSTED receipt into «Архив» (ADR-0362, owner 2026-12-15): the receipt, its lines and
+   * history, every stock row it wrote and every entry it made in the books leave their tables,
+   * nothing is reversed, a whole copy of those rows is kept in `archived_documents`, and one audit
+   * line says who deleted what and why. Refused unless the goods it still
    * holds are untouched (RECEIPT_GOODS_USED), nothing of its payable is settled (RECEIPT_PAID), its
    * month is open (RECEIPT_PERIOD_CLOSED), no expiry record names a line (RECEIPT_LINE_EXPIRY) and
    * it was typed by hand (RECEIPT_FROM_ORDER).
    */
-  remove(ctx: AuthContext, id: number, reason: string): Promise<{ id: number; number: string }> {
+  remove(
+    ctx: AuthContext,
+    id: number,
+    reason: string,
+  ): Promise<{ id: number; number: string; archiveId: number }> {
     return inTransaction(this.db, async (tx) => {
       const header = await this.lockHeader(tx, id);
       if (header.status !== 'POSTED') {
@@ -1431,8 +1438,23 @@ export class ReceiptsService implements OnModuleInit {
         });
       }
       const lines = await this.linesOf(tx, id);
-      await this.purchases.receiptDeletedInTx(tx, id);
-      await tx.execute(sql`SELECT purge_goods_receipt(${id}::bigint)`);
+      const [supplier] =
+        header.supplierId === null ? [] : await this.suppliers.getMany([header.supplierId], tx);
+      const books = await this.purchases.receiptDeletedInTx(tx, id);
+      const { rows: purged } = await tx.execute<{ copy: { stockValue?: string | number } | null }>(
+        sql`SELECT purge_goods_receipt(${id}::bigint) AS copy`,
+      );
+      const stock = purged[0]?.copy ?? null;
+      const archiveId = await this.archive.addInTx(tx, ctx, {
+        kind: 'GOODS_RECEIPT',
+        docId: id,
+        number: header.number,
+        docDate: header.effectiveDate,
+        party: supplier?.name ?? null,
+        amount: stock?.stockValue == null ? null : new Decimal(stock.stockValue).toDecimalPlaces(2),
+        reason: why,
+        payload: { stock, books },
+      });
       await this.audit.record(tx, ctx, {
         action: 'DELETE',
         entity: 'goods_receipts',
@@ -1448,10 +1470,10 @@ export class ReceiptsService implements OnModuleInit {
             enteredQty: line.enteredQty.toString(),
           })),
         },
-        after: { deleted: true, reason: why },
+        after: { archived: true, archiveId, reason: why },
       });
       await notifyStockResync(tx);
-      return { id, number: header.number };
+      return { id, number: header.number, archiveId };
     });
   }
 
