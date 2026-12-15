@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed (on a branch stacked on ADR-0362's; lands after it) |
+| Status | Accepted (owner 2026-12-15 chose to land it together with ADR-0362) |
 | Date | 2026-12-15 |
 | Decider | Owner (2026-12-15: «Кассын баримт устгал хийх боломжтой болго. Шалтгаан бичиж оруулдаг байна. Устгахад архив орж посын тулгалт дээр харагдахгүй болж, барааны үлдэгдэл ч өөрчлөлт ороогүй байна.»); the conditions below are Claude's defaults, told to the owner |
 | Amends | ADR-0362 (a third kind in «Архив»), ADR-0063 (a posted till sale is immutable), ADR-0300 (a shift's close booked once) |
@@ -15,7 +15,7 @@ A till receipt rung up by mistake (twice, the wrong customer, a test) stayed in 
 
 1. **Right `pos.sales.delete`**, held by no role: the admin has it, and may tick it onto a position. `POST /pos/sales/:id/delete` with a `reason` (1–500 characters). «Устгах» on the sale's panel in «Супермаркет → Кассын баримт».
 2. **One transaction, nothing reversed** (`PosSaleDeletionsService`):
-   - The sale, its lines, tenders, points rows, shortfall rows and camera check leave their tables; its `stock_ledger` rows are deleted by `purge_pos_sale(id)` (SECURITY DEFINER, migration `0218_till_sale_delete`; `pos_tenders` and `pos_loyalty_entries` now use `forbid_update_delete_unless_purged`). The balances get the pieces back and a FIFO layer worth exactly what the sale took off (`source 'POS'`, the sale's id); a balance that was negative fills only its hole, as arriving stock does (ADR-0341).
+   - The sale, its lines, tenders, points rows, shortfall rows and camera check leave their tables; its `stock_ledger` rows are deleted by `purge_pos_sale(id)` (SECURITY DEFINER, migration `0220_till_sale_delete`; `pos_tenders` and `pos_loyalty_entries` now use `forbid_update_delete_unless_purged`). The balances get the pieces back and a FIFO layer worth exactly what the sale took off (`source 'POS'`, the sale's id); a balance that was negative fills only its hole, as arriving stock does (ADR-0341).
    - The stock value document `STOCK/POS:<id>:…` leaves the books through `FinPurge`.
    - A member's points: the balance and lifetime spend lose what the sale earned and get back what it spent.
    - A QPay invoice it used is freed (`used_by_sale_id` NULL).

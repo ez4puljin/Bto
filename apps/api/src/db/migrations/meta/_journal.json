@@ -1433,15 +1433,22 @@
     {
       "idx": 214,
       "version": "7",
-      "when": 1797315805310,
-      "tag": "0214_receipt_cancel_posted",
+      "when": 1797333275592,
+      "tag": "0214_attendance_offline_punch",
       "breakpoints": true
     },
     {
       "idx": 215,
       "version": "7",
-      "when": 1797334611161,
-      "tag": "0218_till_sale_delete",
+      "when": 1797333335592,
+      "tag": "0219_receipt_cancel_posted",
+      "breakpoints": true
+    },
+    {
+      "idx": 216,
+      "version": "7",
+      "when": 1797333395592,
+      "tag": "0220_till_sale_delete",
       "breakpoints": true
     }
   ]

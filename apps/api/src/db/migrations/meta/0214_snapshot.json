@@ -1,5 +1,5 @@
 {
-  "id": "faef38c5-235f-4524-ad39-0626c06c7ae0",
+  "id": "90cbae50-fd56-4ea6-a577-fb7ddf738bcd",
   "prevId": "2b1b42fe-070c-4283-9315-e1bdce56fe97",
   "version": "7",
   "dialect": "postgresql",
@@ -3301,6 +3301,19 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "base_price_events_receipt_id_goods_receipts_id_fk": {
+          "name": "base_price_events_receipt_id_goods_receipts_id_fk",
+          "tableFrom": "base_price_events",
+          "tableTo": "goods_receipts",
+          "columnsFrom": [
+            "receipt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "base_price_events_created_by_users_id_fk": {
           "name": "base_price_events_created_by_users_id_fk",
           "tableFrom": "base_price_events",
@@ -3429,6 +3442,19 @@
           "tableTo": "products",
           "columnsFrom": [
             "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "base_price_states_last_receipt_id_goods_receipts_id_fk": {
+          "name": "base_price_states_last_receipt_id_goods_receipts_id_fk",
+          "tableFrom": "base_price_states",
+          "tableTo": "goods_receipts",
+          "columnsFrom": [
+            "last_receipt_id"
           ],
           "columnsTo": [
             "id"
@@ -23897,6 +23923,18 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "offline_arrived_at": {
+          "name": "offline_arrived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "offline_clock": {
+          "name": "offline_clock",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -24022,6 +24060,10 @@
         "hr_attendance_events_app_fix": {
           "name": "hr_attendance_events_app_fix",
           "value": "\"hr_attendance_events\".\"source\" <> 'APP' OR (\"hr_attendance_events\".\"lat\" IS NOT NULL AND \"hr_attendance_events\".\"site_id\" IS NOT NULL AND \"hr_attendance_events\".\"distance_m\" IS NOT NULL)"
+        },
+        "hr_attendance_events_offline": {
+          "name": "hr_attendance_events_offline",
+          "value": "(\"hr_attendance_events\".\"offline_arrived_at\" IS NULL) = (\"hr_attendance_events\".\"offline_clock\" IS NULL)\n        AND (\"hr_attendance_events\".\"offline_clock\" IS NULL OR \"hr_attendance_events\".\"offline_clock\" IN ('STEADY', 'PHONE'))\n        AND (\"hr_attendance_events\".\"offline_arrived_at\" IS NULL OR \"hr_attendance_events\".\"offline_arrived_at\" >= \"hr_attendance_events\".\"at\")"
         },
         "hr_attendance_events_note": {
           "name": "hr_attendance_events_note",
@@ -59211,111 +59253,6 @@
           "value": "\"warehouses\".\"status\" IN ('ACTIVE', 'INACTIVE')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.archived_documents": {
-      "name": "archived_documents",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "archived_documents_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "doc_id": {
-          "name": "doc_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "doc_date": {
-          "name": "doc_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "party": {
-          "name": "party",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric(14, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "archived_documents_created_by_users_id_fk": {
-          "name": "archived_documents_created_by_users_id_fk",
-          "tableFrom": "archived_documents",
-          "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     }
   },

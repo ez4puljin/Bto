@@ -3,6 +3,7 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import {
   CircleCheck,
   ClipboardCheck,
+  CloudOff,
   Package,
   Plus,
   ScanLine,
@@ -10,7 +11,7 @@ import {
   TriangleAlert,
   Video,
 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -32,20 +33,25 @@ import {
 import { useProductSearch } from '../../../src/api/expiry';
 import { type AppProblem, problemFrom } from '../../../src/api/problem';
 import { useBarcodeLookup } from '../../../src/api/transfers';
+import { findByCode, productOf, searchCatalogue } from '../../../src/counts/catalogue';
+import { useCountQueue } from '../../../src/counts/count-queue';
+import { type PendingCount, pendingOf } from '../../../src/counts/pending';
 import { ClipCamera } from '../../../src/counts/clip-camera';
 import { baseQtyOf, CLIP, isPack, sameQty, totalAfter } from '../../../src/counts/rules';
 import { ubTime } from '../../../src/dates/dates';
 import { useLeaveGuard } from '../../../src/expiry/leave-guard';
+import { unreachable } from '../../../src/later/queue';
 import { HeaderSearch } from '../../../src/expiry/parts';
 import { cleanQty, createTurns, isAwaitingRows } from '../../../src/expiry/rules';
 import { formatCount, formatQty } from '../../../src/format/format';
+import { useSignedIn } from '../../../src/state/session';
 import { useDebounced } from '../../../src/state/use-debounced';
 import { colors, radii, spacing, tabular, type } from '../../../src/theme/tokens';
 import { ScanSheet } from '../../../src/transfers/scan-sheet';
 import { PillButton, Segmented } from '../../../src/ui/controls';
 import { TextField } from '../../../src/ui/field';
 import { Group, Row } from '../../../src/ui/grouped';
-import { EmptyState, ProblemText } from '../../../src/ui/kit';
+import { EmptyState, ProblemText, useProblemText } from '../../../src/ui/kit';
 import { Page, SectionHeader } from '../../../src/ui/layout';
 import { ActionSheet } from '../../../src/ui/sheet';
 import { Card, FooterBar, Notice, Pill } from '../../../src/ui/staff-kit';
@@ -54,7 +60,8 @@ import { Text } from '../../../src/ui/text';
 import { useToast } from '../../../src/ui/toast';
 
 interface Chosen {
-  id: number;
+  /** Null: a code the phone's list did not know, read without the server (ADR-0366). */
+  id: number | null;
   sku: string;
   name: string;
   /** The unit the barcode was of (a box's barcode counts in boxes); null picks the base unit. */
@@ -71,7 +78,21 @@ interface Last {
   unit: string;
   /** Set when the count shows the stock and the two differ. */
   mismatch: { counted: string; expected: string } | null;
+  /** Kept on the phone: it goes to the server by itself later (ADR-0366). */
+  kept: boolean;
 }
+
+/** A unit as the screen needs it, from the server or the phone's list. */
+interface CountUnit {
+  id: number;
+  uomName: string;
+  factorToBase: string;
+  isBase: boolean;
+  fractional: boolean;
+}
+
+/** The single unit of a code the phone did not know: the number counts what was read. */
+const SCANNED_UNIT_ID = -1;
 
 /**
  * Counting one count (ADR-0176 #4). «Тоолж эхлэх» opens this person's session; then a scan or a
@@ -80,7 +101,9 @@ interface Last {
  * unsent one can be taken back. «Илгээх» adds the session to the count window, and it must be
  * pressed even when nothing was counted: leaving before it reminds. The three states of the screen
  * (not begun, a product chosen, the history) share the cards, the bar under the page and one
- * button height.
+ * button height. Without the server (ADR-0366) a scan is found in the product list kept on the
+ * phone (an unknown code is kept by its digits), and every number waits on the phone and goes by
+ * itself once the server answers; the history shows those as not sent yet.
  */
 export default function CountScreen() {
   const { t } = useTranslation();
@@ -92,6 +115,12 @@ export default function CountScreen() {
   const mine = useMyCount(id);
   const { start, send, add, takeBack } = useCountMutations(id);
   const lookup = useBarcodeLookup();
+  const { offline } = useSignedIn();
+  const problemText = useProblemText();
+  const later = useCountQueue();
+  const { catalogue, ensureCatalogue, forgetStarted } = later;
+  const pendingHere = useMemo(() => pendingOf(later.pending, id), [later.pending, id]);
+  const waitingHere = pendingHere.filter((entry) => entry.status === 'waiting').length;
 
   const [scanning, setScanning] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -105,28 +134,69 @@ export default function CountScreen() {
   const [last, setLast] = useState<Last | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [taking, setTaking] = useState<StockCountEntry | null>(null);
+  const [dropping, setDropping] = useState<PendingCount | null>(null);
   // The clip of the chosen product, when the count takes videos (ADR-0282).
   const [clip, setClip] = useState<string | null>(null);
   const [filming, setFilming] = useState(false);
 
   const count = mine.data?.count ?? null;
-  const counting = mine.data?.session != null;
   const open = mine.data?.status === 'COUNTING';
+  // Begun on the phone without the server: its session opens when its numbers go (ADR-0366).
+  const startedHere = open && later.startedHere.has(id);
+  const counting = mine.data?.session != null || startedHere;
+  const noServer = offline || mine.fromPhone;
   const withVideo = count?.requireVideo === true;
   const entries = mine.data?.entries ?? [];
   const recount = mine.data?.recount ?? [];
   const guard = useLeaveGuard(counting);
 
-  const results = useProductSearch(counting && !product ? q : '');
-  const found = results.data ?? [];
-  const units = useCountUnits(product?.id ?? null);
-  const info = useCountProductInfo(id, product?.id ?? null);
+  // The product list for counting without the server: downloaded while there is one.
+  useEffect(() => {
+    if (counting) ensureCatalogue();
+  }, [counting, ensureCatalogue]);
+  // The server holds the session again and nothing waits here: the phone's mark goes.
+  useEffect(() => {
+    if (mine.fromPhone || !mine.data) return;
+    if (mine.data.session != null || pendingHere.length === 0) forgetStarted(id);
+  }, [mine.fromPhone, mine.data, pendingHere.length, forgetStarted, id]);
+
+  const results = useProductSearch(counting && !product && !offline ? q : '');
+  // Without the server the search runs over the phone's list.
+  const listFound = useMemo(
+    () =>
+      counting && !product && q !== '' && (offline || results.isError) && catalogue
+        ? searchCatalogue(catalogue, q).map((item) => ({
+            id: item.id,
+            sku: item.sku,
+            name: item.name,
+            baseUnit: { uomName: item.units.find((unit) => unit.isBase)?.uomName ?? '' },
+          }))
+        : null,
+    [counting, product, q, offline, results.isError, catalogue],
+  );
+  const found = listFound ?? results.data ?? [];
+  const units = useCountUnits(offline ? null : (product?.id ?? null));
+  const info = useCountProductInfo(id, offline ? null : (product?.id ?? null));
+  const listed = product?.id != null && catalogue ? productOf(catalogue, product.id) : null;
+  const unitList: CountUnit[] | null =
+    product !== null && product.id === null
+      ? [
+          {
+            id: SCANNED_UNIT_ID,
+            uomName: t('mobile.counts.offline.scannedUnit'),
+            factorToBase: '1',
+            isBase: true,
+            fractional: false,
+          },
+        ]
+      : (units.data ?? listed?.units ?? null);
+  const unitsWaiting = unitList === null && units.isPending && !offline;
   const unit =
-    units.data?.find((entry) => entry.id === product?.unitId) ??
-    units.data?.find((entry) => entry.isBase) ??
+    unitList?.find((entry) => entry.id === product?.unitId) ??
+    unitList?.find((entry) => entry.isBase) ??
     null;
   const typedBase = unit ? baseQtyOf(qty, unit.factorToBase) : null;
-  const base = units.data?.find((entry) => entry.isBase)?.uomName ?? '';
+  const base = unitList?.find((entry) => entry.isBase)?.uomName ?? '';
 
   const choose = (next: Chosen) => {
     turns.take();
@@ -141,7 +211,30 @@ export default function CountScreen() {
     setFilming(withVideo);
   };
 
+  /** A code read without the server: the phone's list, else kept by its digits (ADR-0366). */
+  const chooseHere = (code: string) => {
+    const hit = catalogue ? findByCode(catalogue, code) : null;
+    choose(
+      hit
+        ? {
+            id: hit.product.id,
+            sku: hit.product.sku,
+            name: hit.product.name,
+            unitId: hit.unit.id,
+            scanned: true,
+            code,
+          }
+        : { id: null, sku: code, name: code, unitId: null, scanned: true, code },
+    );
+  };
+
   const onCode = async (code: string) => {
+    if (offline) {
+      setScanning(false);
+      setProblem(null);
+      chooseHere(code);
+      return;
+    }
     const turn = turns.take();
     setScanning(false);
     setProblem(null);
@@ -162,16 +255,56 @@ export default function CountScreen() {
         toast.show({ message: t('mobile.counts.unknownBarcode') });
       }
     } catch (error) {
-      if (turns.isLatest(turn)) setProblem(problemFrom(error));
+      if (!turns.isLatest(turn)) return;
+      const failed = problemFrom(error);
+      if (unreachable(failed)) {
+        setLooking(false);
+        chooseHere(code);
+      } else {
+        setProblem(failed);
+      }
     } finally {
       if (turns.isLatest(turn)) setLooking(false);
     }
+  };
+
+  /** After a number is in (on the server or on the phone): ready for the next product. */
+  const next = (scanned: boolean) => {
+    setProduct(null);
+    setQty('');
+    setClip(null);
+    setKey(Crypto.randomUUID());
+    // Whoever scanned goes on scanning; a search goes back to the search.
+    if (scanned && navigation.isFocused()) setScanning(true);
+  };
+
+  /** The number waits on the phone and goes by itself once the server answers (ADR-0366). */
+  const keepHere = async (chosen: Chosen, chosenUnit: CountUnit) => {
+    await later.keep({
+      key,
+      countId: id,
+      productId: chosen.id,
+      unitId: chosen.id === null ? null : chosenUnit.id,
+      code: chosen.code,
+      qty,
+      name: chosen.name,
+      sku: chosen.sku,
+      unitName: chosenUnit.uomName,
+      videoUri: withVideo ? clip : null,
+    });
+    setLast({ name: chosen.name, qty, unit: chosenUnit.uomName, mismatch: null, kept: true });
+    toast.show({ message: t('mobile.counts.offline.kept') });
+    next(chosen.scanned);
   };
 
   const save = async () => {
     if (!product || !unit || typedBase === null || add.isPending) return;
     if (withVideo && clip === null) return;
     setProblem(null);
+    if (offline || product.id === null) {
+      await keepHere(product, unit);
+      return;
+    }
     try {
       const answer = await add.mutateAsync({
         key,
@@ -187,24 +320,32 @@ export default function CountScreen() {
         !sameQty(answer.expectedQty, answer.countedQty)
           ? { counted: answer.countedQty, expected: answer.expectedQty }
           : null;
-      setLast({ name: product.name, qty, unit: unit.uomName, mismatch });
+      setLast({ name: product.name, qty, unit: unit.uomName, mismatch, kept: false });
       toast.show({
         message: mismatch ? t('mobile.counts.mismatch') : t('mobile.counts.added'),
       });
-      setProduct(null);
-      setQty('');
-      setClip(null);
-      setKey(Crypto.randomUUID());
-      // Whoever scanned goes on scanning; a search goes back to the search.
-      if (product.scanned && navigation.isFocused()) setScanning(true);
+      next(product.scanned);
     } catch (error) {
-      setProblem(problemFrom(error));
+      const failed = problemFrom(error);
+      // No server: the same key goes later, so a request that did arrive is counted once.
+      if (unreachable(failed)) await keepHere(product, unit);
+      else setProblem(failed);
     }
   };
 
   const sendNow = async (thenLeave: boolean) => {
     setConfirming(false);
     setProblem(null);
+    // The numbers waiting on the phone go first; «Илгээх» waits for them (ADR-0366).
+    if (waitingHere > 0) {
+      await later.sendNow();
+      const left = pendingOf(later.pending, id).filter((one) => one.status === 'waiting');
+      if (left.length > 0 || offline) {
+        guard.stay();
+        toast.show({ message: t('mobile.counts.offline.sendWaits', { n: waitingHere }) });
+        return;
+      }
+    }
     try {
       await send.mutateAsync();
       setLast(null);
@@ -219,25 +360,38 @@ export default function CountScreen() {
 
   const begin = async () => {
     setProblem(null);
+    // Without the server the count begins on the phone; the session opens with its first number.
+    if (offline) {
+      later.startHere(id);
+      return;
+    }
     try {
       await start.mutateAsync();
     } catch (error) {
-      setProblem(problemFrom(error));
+      const failed = problemFrom(error);
+      if (unreachable(failed)) later.startHere(id);
+      else setProblem(failed);
     }
   };
 
   const lastText = (entry: Last) =>
-    entry.mismatch
-      ? t('mobile.counts.lastMismatch', {
-          name: entry.name,
-          counted: formatQty(entry.mismatch.counted),
-          expected: formatQty(entry.mismatch.expected),
-        })
-      : t('mobile.counts.lastAdded', {
+    entry.kept
+      ? t('mobile.counts.offline.lastKept', {
           name: entry.name,
           qty: formatQty(entry.qty),
           unit: entry.unit,
-        });
+        })
+      : entry.mismatch
+        ? t('mobile.counts.lastMismatch', {
+            name: entry.name,
+            counted: formatQty(entry.mismatch.counted),
+            expected: formatQty(entry.mismatch.expected),
+          })
+        : t('mobile.counts.lastAdded', {
+            name: entry.name,
+            qty: formatQty(entry.qty),
+            unit: entry.unit,
+          });
 
   const header = (
     <StoreHeader
@@ -299,6 +453,34 @@ export default function CountScreen() {
         onCancel={guard.stay}
       />
       <ActionSheet
+        visible={dropping !== null}
+        title={dropping?.name ?? ''}
+        message={
+          dropping
+            ? t('mobile.counts.offline.dropMessage', {
+                qty: formatQty(dropping.qty),
+                unit: dropping.unitName,
+              })
+            : ''
+        }
+        actions={[
+          {
+            label: t('mobile.counts.takeBack.confirm'),
+            destructive: true,
+            onPress: () => {
+              const entry = dropping;
+              setDropping(null);
+              if (!entry) return;
+              void later.remove(entry.key).then((removed) => {
+                if (removed) toast.show({ message: t('mobile.counts.takeBack.done') });
+              });
+            },
+          },
+        ]}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setDropping(null)}
+      />
+      <ActionSheet
         visible={taking !== null}
         title={taking?.name ?? ''}
         message={
@@ -330,7 +512,7 @@ export default function CountScreen() {
     </>
   );
 
-  if (mine.isPending || mine.error || !count) {
+  if (!count) {
     return (
       <Page edges={[]}>
         {header}
@@ -479,10 +661,13 @@ export default function CountScreen() {
                 <Notice icon={Video} tone="info">
                   {t('mobile.counts.clip.needed', { min: CLIP.minSeconds, max: CLIP.maxSeconds })}
                 </Notice>
-              ) : units.isPending ? (
+              ) : unitsWaiting ? (
                 <ActivityIndicator color={colors.primary} />
-              ) : units.error ? (
-                <ProblemText problem={problemFrom(units.error)} style={styles.flat} />
+              ) : unitList === null ? (
+                <ProblemText
+                  problem={units.error ? problemFrom(units.error) : null}
+                  style={styles.flat}
+                />
               ) : (
                 <>
                   {withVideo ? (
@@ -500,10 +685,15 @@ export default function CountScreen() {
                       />
                     </View>
                   ) : null}
-                  {(units.data?.length ?? 0) > 1 ? (
+                  {product.id === null ? (
+                    <Notice icon={CloudOff} tone="warn">
+                      {t('mobile.counts.offline.unknownCode')}
+                    </Notice>
+                  ) : null}
+                  {unitList.length > 1 ? (
                     <Segmented
-                      small={(units.data?.length ?? 0) > 2}
-                      options={(units.data ?? []).map((entry) => ({
+                      small={unitList.length > 2}
+                      options={unitList.map((entry) => ({
                         value: String(entry.id),
                         label: isPack(entry)
                           ? t('mobile.counts.pack', {
@@ -514,7 +704,7 @@ export default function CountScreen() {
                       }))}
                       value={unit ? String(unit.id) : null}
                       onChange={(value) => {
-                        const entry = units.data?.find((option) => String(option.id) === value);
+                        const entry = unitList.find((option) => String(option.id) === value);
                         if (!entry) return;
                         setProduct({ ...product, unitId: entry.id });
                         setQty((current) => cleanQty(current, entry.fractional));
@@ -589,10 +779,15 @@ export default function CountScreen() {
       >
         {looking ? <ActivityIndicator style={styles.loading} color={colors.primary} /> : null}
         <ProblemText problem={problem} style={styles.flat} />
+        {noServer ? (
+          <Notice icon={CloudOff} tone="warn">
+            {t('mobile.counts.offline.notice')}
+          </Notice>
+        ) : null}
         {q !== '' ? (
-          isAwaitingRows(results, found.length) ? (
+          listFound === null && isAwaitingRows(results, found.length) ? (
             <ActivityIndicator style={styles.loading} color={colors.primary} />
-          ) : results.error ? (
+          ) : listFound === null && results.error ? (
             <ProblemText problem={problemFrom(results.error)} style={styles.flat} />
           ) : found.length === 0 ? (
             <EmptyState title={t('mobile.counts.noResults')} />
@@ -622,8 +817,8 @@ export default function CountScreen() {
             {last ? (
               <View accessibilityRole={last.mismatch ? 'alert' : undefined}>
                 <Notice
-                  icon={last.mismatch ? TriangleAlert : CircleCheck}
-                  tone={last.mismatch ? 'warn' : 'ok'}
+                  icon={last.kept ? CloudOff : last.mismatch ? TriangleAlert : CircleCheck}
+                  tone={last.kept ? 'info' : last.mismatch ? 'warn' : 'ok'}
                 >
                   {lastText(last)}
                 </Notice>
@@ -643,6 +838,36 @@ export default function CountScreen() {
                   {t('mobile.counts.recount.hint')}
                 </Text>
                 <RecountList rows={recount} onPress={() => setScanning(true)} />
+              </View>
+            ) : null}
+            {pendingHere.length > 0 ? (
+              <View>
+                <SectionHeader style={styles.head}>
+                  {t('mobile.counts.offline.title', { n: formatCount(pendingHere.length) })}
+                </SectionHeader>
+                <Group>
+                  {pendingHere.map((entry) => (
+                    <Row
+                      key={entry.key}
+                      title={entry.name}
+                      subtitle={
+                        entry.status === 'refused' && entry.problem
+                          ? problemText(entry.problem)
+                          : `${entry.sku} · ${ubTime(entry.writtenAt)} · ${t('mobile.counts.offline.waiting')}`
+                      }
+                      chevron={false}
+                      right={
+                        <Text style={[type.rowStrong, tabular]}>
+                          {t('mobile.counts.entryQty', {
+                            qty: formatQty(entry.qty),
+                            unit: entry.unitName,
+                          })}
+                        </Text>
+                      }
+                      onPress={() => setDropping(entry)}
+                    />
+                  ))}
+                </Group>
               </View>
             ) : null}
             <View>

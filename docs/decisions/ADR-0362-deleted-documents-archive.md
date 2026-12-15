@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed (on a branch; the owner lands it) |
+| Status | Accepted (owner 2026-12-15 chose on a card to land it with ADR-0367) |
 | Date | 2026-12-15 |
 | Decider | Owner (2026-12-15: «Батлагдсан падаан устгах, засах боломжтой болго»; «цуцлахад устгахад эсрэг бичилт биш зүгээр байхгүй алга болдог байх нь зөв»; asked whether hidden or really deleted: «2», really deleted; then on a call: the deleted documents are listed in an archive, and deleting one there removes it for good) |
 | Amends | ADR-0007 («Posted documents are immutable; corrections are reversing documents»), ADR-0072 #6 and #11, ADR-0089 (the journal is append-only), ADR-0336 (a posted receipt kept at least one line) |
@@ -46,7 +46,7 @@ One delivery was entered several times. ADR-0336 lets a posted receipt be edited
 - A report printed before a delete and the same report run after it differ, and only the audit line says why. That is the owner's choice.
 - An earlier edit of the receipt may have moved a little value between the stock and the cost of goods (the gap of ADR-0336 #4) while shifting the average of what was on hand. Deleting the receipt removes that entry too but cannot undo the shift, so the books and the stock value may differ by that amount afterwards.
 - The Erkhet ledger copy runs from Erkhet into Bto only; nothing of a receipt was sent there, so there is nothing to follow.
-- Migration `0214_receipt_cancel_posted` rewrites no row. `archived_documents` is written once: the app role may insert and delete, never update.
+- Migration `0219_receipt_cancel_posted` rewrites no row. `archived_documents` is written once: the app role may insert and delete, never update.
 - The archive is one table for every kind. `GET /archive` and `DELETE /archive/:id` are open to a holder of `inventory.receipts.manage` or `finance.payments.record`; each sees and deletes only the kinds the right covers (goods receipts, money transactions), and a copy of another kind is answered 404. The page and the menu item accept either right. Each further kind adds its own right to the list.
 - A deleted voucher changes the cash box's or the bank account's balance of its day and every day after, and the customer's statement, with no entry that says so. A day's cash that was counted against the book before the delete no longer agrees with it; only the audit line and «Архив» explain the difference.
 - An Erkhet export or a VAT report that already carried the voucher is not corrected: nothing is sent anywhere when it is deleted.

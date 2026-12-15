@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
-import { ATTENDANCE_KINDS, HR_LIMITS } from '@tugeel/shared/hr';
+import { ATTENDANCE_KINDS, HR_LIMITS, OFFLINE_CLOCKS } from '@tugeel/shared/hr';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -151,6 +151,26 @@ export class PunchRequestDto {
   accuracyM?: number | null;
 }
 
+/** A punch the phone kept while it could not reach the server (ADR-0366). */
+@ApiSchema({ name: 'AttendanceOfflinePunchRequest' })
+export class OfflinePunchRequestDto extends PunchRequestDto {
+  @ApiProperty({
+    description:
+      'Milliseconds from the press to this send, by the phone; the server dates the punch now less this',
+    minimum: 0,
+  })
+  @IsInt()
+  @Min(0)
+  elapsedMs: number;
+
+  @ApiProperty({
+    enum: OFFLINE_CLOCKS,
+    description: 'STEADY: measured by the phone’s uptime clock; PHONE: by its clock',
+  })
+  @IsIn(OFFLINE_CLOCKS)
+  clock: 'STEADY' | 'PHONE';
+}
+
 @ApiSchema({ name: 'AttendanceEvent' })
 export class AttendanceEventDto {
   @ApiProperty() id: number;
@@ -168,6 +188,14 @@ export class AttendanceEventDto {
   @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) deletedAt: string | null;
   @ApiProperty({ type: String, nullable: true }) deleteReason: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the server got a punch pressed without it (ADR-0366); null when at once',
+  })
+  offlineArrivedAt: string | null;
+  @ApiProperty({ enum: OFFLINE_CLOCKS, nullable: true }) offlineClock: 'STEADY' | 'PHONE' | null;
 }
 
 @ApiSchema({ name: 'AttendanceSite' })

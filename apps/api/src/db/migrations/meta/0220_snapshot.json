@@ -24002,6 +24002,18 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "offline_arrived_at": {
+          "name": "offline_arrived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "offline_clock": {
+          "name": "offline_clock",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -24127,6 +24139,10 @@
         "hr_attendance_events_app_fix": {
           "name": "hr_attendance_events_app_fix",
           "value": "\"hr_attendance_events\".\"source\" <> 'APP' OR (\"hr_attendance_events\".\"lat\" IS NOT NULL AND \"hr_attendance_events\".\"site_id\" IS NOT NULL AND \"hr_attendance_events\".\"distance_m\" IS NOT NULL)"
+        },
+        "hr_attendance_events_offline": {
+          "name": "hr_attendance_events_offline",
+          "value": "(\"hr_attendance_events\".\"offline_arrived_at\" IS NULL) = (\"hr_attendance_events\".\"offline_clock\" IS NULL)\n        AND (\"hr_attendance_events\".\"offline_clock\" IS NULL OR \"hr_attendance_events\".\"offline_clock\" IN ('STEADY', 'PHONE'))\n        AND (\"hr_attendance_events\".\"offline_arrived_at\" IS NULL OR \"hr_attendance_events\".\"offline_arrived_at\" >= \"hr_attendance_events\".\"at\")"
         },
         "hr_attendance_events_note": {
           "name": "hr_attendance_events_note",
@@ -32331,7 +32347,7 @@
         },
         "payroll_terms_register_no": {
           "name": "payroll_terms_register_no",
-          "value": "\"payroll_terms\".\"register_no\" IS NULL OR \"payroll_terms\".\"register_no\" ~ '^[А-ЯЁӨҮ]{2}[0-9]{8}$'"
+          "value": "\"payroll_terms\".\"register_no\" IS NULL OR \"payroll_terms\".\"register_no\" ~ '^[\u0410-\u042f\u0401\u04e8\u04ae]{2}[0-9]{8}$'"
         }
       },
       "isRLSEnabled": false

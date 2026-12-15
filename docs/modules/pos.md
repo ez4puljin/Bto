@@ -227,7 +227,7 @@ Tables: `pos_conversion_locations` (per STORE warehouse: the transfer pipeline, 
 - `pos_sales`, shifts and hand-ins are not touched. `receipt_state` PENDING marks a cash return whose e-Barimt is still to be replaced (phase 2).
 - Tests: `test/integration/pos-office-returns.int-spec.ts`.
 
-## 13. Deleting a till's sale (ADR-0367, migration `0218_till_sale_delete`)
+## 13. Deleting a till's sale (ADR-0367, migration `0220_till_sale_delete`)
 
 «Супермаркет → Кассын баримт» → the sale's panel → «Устгах» (`pos.sales.delete`, no role; the admin). `POST /pos/sales/:id/delete` `{ reason }`, service `PosSaleDeletionsService`, table `pos_sale_tombstones` (the edge's key of a deleted sale; `acceptSale` answers a replay as accepted, `recordReceiptStatus` cancels a receipt confirmed later).
 

@@ -281,6 +281,31 @@ export class StockCountMovedDocumentDto {
   @ApiProperty() afterApproval: boolean;
 }
 
+@ApiSchema({ name: 'StockCountCatalogueUnit' })
+export class StockCountCatalogueUnitDto {
+  @ApiProperty() id: number;
+  @ApiProperty() uomName: string;
+  @ApiProperty({ description: 'Base units in one of this unit' }) factorToBase: string;
+  @ApiProperty() isBase: boolean;
+  @ApiProperty({ description: 'Counted in fractions (kg)' }) fractional: boolean;
+  @ApiProperty({ type: [String], description: 'Barcode lookup keys' }) barcodes: string[];
+}
+
+@ApiSchema({ name: 'StockCountCatalogueProduct' })
+export class StockCountCatalogueProductDto {
+  @ApiProperty() id: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ type: [StockCountCatalogueUnitDto], description: 'Smallest first' })
+  units: StockCountCatalogueUnitDto[];
+}
+
+@ApiSchema({ name: 'StockCountCatalogue' })
+export class StockCountCatalogueDto {
+  @ApiProperty({ type: String, format: 'date-time' }) at: string;
+  @ApiProperty({ type: [StockCountCatalogueProductDto] }) products: StockCountCatalogueProductDto[];
+}
+
 @ApiSchema({ name: 'OpenStockCount' })
 export class OpenStockCountDto {
   @ApiProperty() id: number;

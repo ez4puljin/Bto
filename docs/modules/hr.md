@@ -26,7 +26,7 @@ Staff press «Ирсэн» and «Явсан» on the staff app; the press counts
 
 - `WorkSitesService.list(includeArchived) / active() / create / update / setArchived` — HR's sites; `ATTENDANCE_VIEW = 'hr.attendance.view'`, `ATTENDANCE_MANAGE = 'hr.attendance.manage'`.
 - `HrSettingsService.schedule() / updateSchedule(ctx, schedule)`; `employees()` (every staff record from identity's `UserNamesService.allStaff()` with its terms and the schedule that applies), `employee(userId)`, `updateEmployee(ctx, userId, terms)`.
-- `AttendanceService.punch(ctx, { kind, lat, lng, accuracyM })` (the geofence and the turn, under a per-user advisory lock), `me(ctx)` (today, the sites, the schedule, this month), `myDays(ctx, month)`, `dashboard(date)`, `days({ from, to, userId? })` (≤ 62 days), `events(userId, date)` (struck-out ones included), `addEvent(ctx, { userId, kind, at, note })` (source OFFICE, must keep the day's turns), `strike(ctx, id, reason)`.
+- `AttendanceService.punch(ctx, { kind, lat, lng, accuracyM })` (the geofence and the turn, under a per-user advisory lock), `punchOffline(ctx, { …, elapsedMs, clock })` (ADR-0366: `hr_attendance_events.offline_arrived_at` / `offline_clock`, migration 0214), `me(ctx)` (today, the sites, the schedule, this month), `myDays(ctx, month)`, `dashboard(date)`, `days({ from, to, userId? })` (≤ 62 days), `events(userId, date)` (struck-out ones included), `addEvent(ctx, { userId, kind, at, note })` (source OFFICE, must keep the day's turns), `strike(ctx, id, reason)`.
 
 - `WorkforceService` (ADR-0144): divisions, `employees()` (the cards with photo URL, division and schedule names), `create` / `update` (through identity's `StaffAccountsService`), `setLeft`, `setPhoto`, `setOwnPhoto` (the employee's own, ADR-0209), schedules (`list`, `save` assigning members, `archive`), the timely import (`importDivisions`, `importEmployees`, `importSchedule`, `tidyImportedSchedules`).
 - `RequestsService`: `types` / `saveType`, `list(filter)`, `mine(ctx)`, `pendingCount`, `create(ctx, input)` (own, or anybody's with manage), `decide(ctx, id, …)` (an approved punch writes the event via `AttendanceService.addRequestEventInTx`), `cancel`, `approvedIn(range)`.
@@ -42,6 +42,7 @@ Nobody imports hr; the composition root mounts `HrHttpModule`.
 | `GET /hr/schedule` · `PUT /hr/schedule` | view / manage | the company schedule |
 | `GET /hr/employees` · `PUT /hr/employees/:userId` | view / manage | the employees' terms and sites |
 | `GET /hr/attendance/me` · `GET /hr/attendance/me/days?month=` · `POST /hr/attendance/punch` | any signed-in staff | the app's screen |
+| `POST /hr/attendance/punch/offline` (Idempotency-Key; `elapsedMs`, `clock` STEADY / PHONE) | any signed-in staff | a punch pressed without the server, dated now − `elapsedMs`, place checked as a live punch, in turn, ≤ 72 h; the same APP punch within 15 min answers with the event there (ADR-0366) |
 | `GET /hr/attendance/dashboard?date=` · `GET /hr/attendance/days?from&to&userId?` · `GET /hr/attendance/events?userId&date` | view | the dashboard and the log |
 | `POST /hr/attendance/events` · `DELETE /hr/attendance/events/:id` (body `reason`) | manage | HR's corrections |
 

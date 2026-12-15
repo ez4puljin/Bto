@@ -27,6 +27,7 @@ export {
 } from './services/catalog-registration.service';
 export {
   CatalogService,
+  type CountCatalogueProduct,
   type EbarimtAttributes,
   type PosCatalogueProduct,
 } from './services/catalog.service';
