@@ -134,6 +134,14 @@ export function cartDisplay(
     const sum = (key: 'total' | 'discount') =>
       group.reduce((n, part) => n.plus(part[key] ?? 0), new Decimal(0));
     const total = sum('total');
+    // An expiry N+M that takes the whole row is entered by the paid quantity, as an ordinary
+    // N+M is (owner 2026-12-15, К1-261215-0430): its bonus lets the till add the free units and
+    // the receipt print them under «Урамшуулал».
+    const only = group.length === 1 ? group[0] : undefined;
+    const bonus =
+      only?.bonus && only.productUnitId === line.productUnitId && new Decimal(only.qty).eq(line.qty)
+        ? only.bonus
+        : null;
     return {
       productId: first.productId,
       productUnitId: line.productUnitId,
@@ -151,8 +159,10 @@ export function cartDisplay(
         uomName: part.uomName,
         unitPrice: part.unitPrice,
         total: part.total,
-        bonus: part.bonus ?? null,
+        // The hoisted bonus is shown once, on the row.
+        bonus: bonus ? null : (part.bonus ?? null),
       })),
+      ...(bonus ? { bonus } : {}),
     };
   });
 }
