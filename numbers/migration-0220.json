@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0220",
+  "who": "brain",
+  "slug": "till-sale-delete-renumber",
+  "at": "2026-12-15T16:05:01.122Z"
+}
