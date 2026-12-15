@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog';
+import { ErkhetPricesModule } from '../erkhet';
 import { IdentityModule } from '../identity';
 import { InventoryModule, RECEIPT_PROGRESS } from '../inventory';
 import { PartnersModule } from '../partners';
@@ -12,6 +13,7 @@ import { PurchasePlansController } from './controllers/purchase-plans.controller
 import { ReorderControlController } from './controllers/reorder-control.controller';
 import { InvoiceCheckFlowService } from './services/invoice-check-flow.service';
 import { OrderHistoryService } from './services/order-history.service';
+import { OrderLastPricesService } from './services/order-last-prices.service';
 import { OrderLoadsService } from './services/order-loads.service';
 import { OrderProgressService } from './services/order-progress.service';
 import { PurchaseOrderGridService } from './services/purchase-order-grid.service';
@@ -30,7 +32,8 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
  * accountant's price check without inventory importing this module.
  */
 @Module({
-  imports: [IdentityModule, CatalogModule, PartnersModule, InventoryModule],
+  // ADR-0365: Erkhet's last receipt prices for the order window's «Сүүлийн үнэ» (read only).
+  imports: [IdentityModule, CatalogModule, PartnersModule, InventoryModule, ErkhetPricesModule],
   providers: [
     PurchaseOrdersService,
     PurchaseOrderGridService,
@@ -38,6 +41,7 @@ import { SupplierOrderersService } from './services/supplier-orderers.service';
     OrderProgressService,
     OrderHistoryService,
     OrderLoadsService,
+    OrderLastPricesService,
     InvoiceCheckFlowService,
     ReorderControlService,
     ReorderDecisionsService,

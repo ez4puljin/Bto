@@ -127048,6 +127048,14 @@
           "status"
         ]
       },
+      "LastPriceSource": {
+        "type": "string",
+        "enum": [
+          "BTO",
+          "ERKHET"
+        ],
+        "description": "Whose receipt the last price is: Bto's own or Erkhet's 2026 (ADR-0365)"
+      },
       "PurchaseOrderGridLine": {
         "type": "object",
         "properties": {
@@ -127130,12 +127138,21 @@
           "previousUnitPrice": {
             "type": "string",
             "nullable": true,
-            "description": "The product’s price on the receipt before, per this unit (posted, cost holders)"
+            "description": "The product’s price before this receipt, per this unit: Bto’s or Erkhet’s (cost holders, ADR-0365)"
           },
           "previousDate": {
             "type": "string",
             "nullable": true,
             "format": "date"
+          },
+          "previousSource": {
+            "nullable": true,
+            "description": "Whose receipt the previous price is (ADR-0365)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastPriceSource"
+              }
+            ]
           }
         },
         "required": [
@@ -127227,12 +127244,21 @@
           "lastBasePrice": {
             "type": "string",
             "nullable": true,
-            "description": "Last delivery-note price per base unit (price readers only)"
+            "description": "Last receipt price per base unit (price readers only): Bto's or Erkhet's, the newer (ADR-0365)"
           },
           "lastPriceDate": {
             "type": "string",
             "nullable": true,
             "format": "date"
+          },
+          "lastPriceSource": {
+            "nullable": true,
+            "description": "Whose receipt the last price is: Bto's own or Erkhet's 2026 (ADR-0365)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastPriceSource"
+              }
+            ]
           },
           "line": {
             "nullable": true,

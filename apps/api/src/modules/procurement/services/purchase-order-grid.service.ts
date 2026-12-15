@@ -27,6 +27,11 @@ import {
   supplierOrderers,
 } from '../schema';
 import {
+  type LastPriceSource,
+  type OrderLastPrice,
+  OrderLastPricesService,
+} from './order-last-prices.service';
+import {
   type CompanyFigures,
   ReorderControlService,
   type ReorderSuggestion,
@@ -118,9 +123,13 @@ export interface GridReceiptLine {
   /** Cost data (cost holders only): the draft's or typed price per the line's unit and amount. */
   docUnitPrice: Decimal | null;
   docAmount: Decimal | null;
-  /** The product's price on the receipt before (per the line's unit), once the receipt is posted. */
+  /**
+   * The product's price before this receipt, per the line's unit: once posted, the receipt posted
+   * before it; before that, the last receipt price; Erkhet's when Bto has none older (ADR-0365).
+   */
   previousUnitPrice: Decimal | null;
   previousDate: string | null;
+  previousSource: LastPriceSource | null;
 }
 
 /** One product of a supplier's grid with what Bto knows beside it (ADR-0115, ADR-0118). */
@@ -144,9 +153,14 @@ export interface GridRow {
   /** Live «Нөөц» at the time of reading (ADR-0308). */
   stock: LiveStock;
   suggestion: GridSuggestion | null;
-  /** The last delivery-note price per base unit and its date (price readers only). */
+  /**
+   * The last receipt price per base unit and its date (price readers only): Bto's or Erkhet's,
+   * the newer (ADR-0365).
+   */
   lastBasePrice: Decimal | null;
   lastPriceDate: string | null;
+  /** Bto's own receipt or Erkhet's (ADR-0365): whichever is newer. */
+  lastPriceSource: LastPriceSource | null;
   line: {
     productUnitId: number;
     qty: Decimal;
@@ -308,6 +322,7 @@ export class PurchaseOrderGridService {
     private readonly receipts: ReceiptsService,
     private readonly suppliers: SuppliersService,
     private readonly reorder: ReorderControlService,
+    private readonly lastPrices: OrderLastPricesService,
   ) {}
 
   /**
@@ -1122,11 +1137,7 @@ export class PurchaseOrderGridService {
     const company = await this.reorder.companyFigures(productIds);
     const suggested = await this.reorder.suggestionsOf(company);
     const outflow = await this.stock.outflowByMonth(productIds, period.salesFrom, period.salesTo);
-    const prices = ctx.permissions.has(PRICES)
-      ? new Map(
-          (await this.receipts.lastPrices(productIds)).map((price) => [price.productId, price]),
-        )
-      : null;
+    const prices = ctx.permissions.has(PRICES) ? await this.lastPrices.of(productIds) : null;
     const warehouseNames = await this.warehouseNames([...new Set(allHomes.values())]);
     const months = monthKeys(period.salesFrom, SALES_MONTHS);
     const lastMonth = months[months.length - 1] ?? '';
@@ -1176,6 +1187,7 @@ export class PurchaseOrderGridService {
           suggestion: suggestionOf(company.get(productId), suggested.get(productId)),
           lastBasePrice: price?.basePrice ?? null,
           lastPriceDate: price?.date ?? null,
+          lastPriceSource: price?.source ?? null,
           line: line
             ? {
                 productUnitId: line.productUnitId,
@@ -1211,8 +1223,12 @@ export class PurchaseOrderGridService {
                   canCount(ctx, supplier.status, received.warehouseId),
                 docUnitPrice: withCosts ? received.docUnitPrice : null,
                 docAmount: withCosts ? received.docAmount : null,
-                previousUnitPrice: cost?.previousUnitPrice ?? null,
-                previousDate: cost?.previousDate ?? null,
+                ...previousOf(
+                  receipt?.detail.status === 'POSTED',
+                  cost,
+                  price,
+                  received.factorSnapshot,
+                ),
               }
             : null,
           extra: false,
@@ -1231,6 +1247,34 @@ export class PurchaseOrderGridService {
     const suppliers = await this.suppliers.getMany([...new Set(rows.map((row) => row.supplierId))]);
     return new Map(suppliers.map((supplier) => [supplier.id, supplier.name]));
   }
+}
+
+/**
+ * A receipt line's previous price (ADR-0365). A posted receipt keeps its costing's (the receipt
+ * posted before it); with none, or before posting, the order's last price stands in, but on a
+ * posted receipt only Erkhet's, since Bto's last price is then the receipt itself.
+ */
+function previousOf(
+  posted: boolean,
+  cost: { previousUnitPrice: Decimal | null; previousDate: string | null } | undefined,
+  last: OrderLastPrice | undefined,
+  factor: Decimal,
+): Pick<GridReceiptLine, 'previousUnitPrice' | 'previousDate' | 'previousSource'> {
+  if (cost?.previousUnitPrice) {
+    return {
+      previousUnitPrice: cost.previousUnitPrice,
+      previousDate: cost.previousDate,
+      previousSource: 'BTO',
+    };
+  }
+  if (last && (!posted || last.source === 'ERKHET')) {
+    return {
+      previousUnitPrice: last.basePrice.times(factor).toDecimalPlaces(2),
+      previousDate: last.date,
+      previousSource: last.source,
+    };
+  }
+  return { previousUnitPrice: null, previousDate: null, previousSource: null };
 }
 
 /** productId → reason of the «Энэ удаа захиалахгүй» decisions of one order supplier (ADR-0258). */

@@ -16457,6 +16457,8 @@
       "noteOf": "Тайлбар: {{product}}",
       "unitPriceOf": "Нэгж үнэ: {{product}}",
       "previousPrice": "Хуучин: {{price}}",
+      "previousPriceErkhet": "Хуучин: {{price}} · Эрхэт",
+      "lastPriceErkhet": "{{date}} · Эрхэт",
       "noPrevious": "Өмнө үнэ байхгүй",
       "conflictShipped": "{{product}}: ачигдсан тоо одоо {{qty}}",
       "conflictArrived": "{{product}}: ирсэн тоо одоо {{qty}}",
