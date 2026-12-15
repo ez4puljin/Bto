@@ -23,7 +23,6 @@ describe('position money and access database guards', () => {
       .set(bearer(admin))
       .send({
         name: 'Guarded position',
-        baseSalary: '1000000',
         permissions: ['sales.orders.read'],
         grantsAdmin: false,
       })
@@ -54,36 +53,21 @@ describe('position money and access database guards', () => {
     await app.close();
   });
 
-  it('refuses rewriting salary history and backdated or far-future inserts', async () => {
-    expect(
-      await sqlStateOf(
-        db.query(
-          'UPDATE hr_position_salaries SET base_salary=1 WHERE position_id=$1 AND effective_month=$2',
-          [positionId, month],
-        ),
-      ),
-    ).toBe('23514');
-    for (const value of [
-      addMonths(`${month}-01`, -1).slice(0, 7),
-      addMonths(`${month}-01`, 2).slice(0, 7),
+  it('keeps position rates as read-only history and refuses rewriting or far-future assignments', async () => {
+    // ADR-0359 #2: salaries live on the employee; the old position rates are history only.
+    for (const statement of [
+      'UPDATE hr_position_salaries SET base_salary=1 WHERE position_id=$1',
+      'INSERT INTO hr_position_salaries (position_id,effective_month,base_salary) SELECT $1, $2, 1',
     ]) {
       expect(
         await sqlStateOf(
           db.query(
-            'INSERT INTO hr_position_salaries (position_id,effective_month,base_salary) VALUES ($1,$2,1)',
-            [positionId, value],
+            statement,
+            statement.startsWith('UPDATE') ? [positionId] : [positionId, nextMonth],
           ),
         ),
-      ).toBe('23514');
+      ).toBe('42501');
     }
-    await db.query(
-      'INSERT INTO hr_position_salaries (position_id,effective_month,base_salary) VALUES ($1,$2,1200000)',
-      [positionId, nextMonth],
-    );
-    await db.query(
-      'UPDATE hr_position_salaries SET base_salary=1300000 WHERE position_id=$1 AND effective_month=$2',
-      [positionId, nextMonth],
-    );
     expect(
       await sqlStateOf(
         db.query(

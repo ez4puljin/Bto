@@ -39,7 +39,8 @@ function ScoringSheet({ scoring }: { scoring: PayrollScoring }) {
     ),
   );
   const [errors, setErrors] = useState<ReadonlySet<number>>(new Set());
-  const open = scoring.status === 'DRAFT';
+  // Scoring a month under review returns it to HR's draft (ADR-0359 #10).
+  const open = scoring.status !== 'APPROVED';
   const changed = items.filter((item) => {
     const draft = drafts[item.itemId];
     return (
@@ -135,6 +136,15 @@ function ScoringSheet({ scoring }: { scoring: PayrollScoring }) {
                       {[line.position, line.divisionName].filter(Boolean).join(' · ') ||
                         t('common.none')}
                     </p>
+                    {line.attendanceMeasured ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t('payroll.web.line.attendanceDays', {
+                          workdays: line.workdays ?? 0,
+                          attended: line.attendedDays ?? 0,
+                          late: line.lateDays ?? 0,
+                        })}
+                      </p>
+                    ) : null}
                   </div>
                   <ul className="flex flex-col gap-2.5">
                     {line.items.map((item) => {
@@ -217,7 +227,7 @@ export function PayrollScoringPage() {
   const [search] = useSearchParams();
   const setParam = useSetParam();
   const runs = useScoringRuns();
-  const drafts = (runs.data ?? []).filter((run) => run.status === 'DRAFT');
+  const drafts = (runs.data ?? []).filter((run) => run.status !== 'APPROVED');
   const chosen = Number(search.get('run') ?? '');
   const runId = Number.isInteger(chosen) && chosen > 0 ? chosen : (drafts[0]?.runId ?? null);
   const scoring = useScoring(runId);

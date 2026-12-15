@@ -6627,6 +6627,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/me/pending-deductions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_myPendingDeductions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/me/terms": {
         parameters: {
             query?: never;
@@ -6748,6 +6764,38 @@ export interface paths {
         };
         get: operations["Payroll_oneTerms"];
         put: operations["Payroll_saveTerms"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/terms/{userId}/salary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Payroll_saveSalary"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_banks"];
+        put: operations["Payroll_saveBanks"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6883,6 +6931,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/social-insurance.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_socialInsuranceXlsx"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/pit.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_pitXlsx"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/bank-transfer.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Payroll_bankTransferXlsx"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/lines/{lineId}": {
         parameters: {
             query?: never;
@@ -6909,6 +7005,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["Payroll_recompute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/runs/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Payroll_submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17694,7 +17806,7 @@ export interface components {
             password: string;
         };
         /** @enum {string} */
-        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "inventory.customer_returns.enter" | "inventory.customer_returns.confirm" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.returns.manage" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
+        Permission: "identity.users.read" | "identity.users.manage" | "identity.roles.manage" | "identity.org.manage" | "identity.settings.read" | "identity.settings.manage" | "identity.audit.read" | "catalog.products.manage" | "catalog.products.register" | "catalog.products.base_unit" | "catalog.ebarimt.manage" | "catalog.products.export" | "partners.customers.read" | "partners.customers.manage" | "partners.credit.manage" | "partners.suppliers.manage" | "partners.customer_app.manage" | "inventory.setup.manage" | "inventory.locations.manage" | "inventory.receipts.manage" | "inventory.moves.manage" | "inventory.adjustments.manage" | "inventory.adjustments.approve" | "inventory.stocktakes.manage" | "inventory.stocktakes.approve" | "inventory.costs.manage" | "inventory.transfers.manage" | "inventory.issues.manage" | "inventory.issues.confirm" | "inventory.store_receivings.manage" | "inventory.store_receivings.approve" | "inventory.store_receivings.price_alerts" | "inventory.supplier_returns.enter" | "inventory.supplier_returns.approve" | "inventory.customer_returns.enter" | "inventory.customer_returns.confirm" | "procurement.orders.read" | "procurement.orders.edit" | "procurement.orders.manage" | "procurement.prices.read" | "ebarimt.check.read" | "ebarimt.check.edit" | "ebarimt.check.assign" | "ebarimt.check.settings" | "erkhet.sync.read" | "erkhet.sync.manage" | "erkhet.settings.manage" | "imports.manage" | "pricing.manage" | "pricing.prices.manage" | "pricing.labels.followup" | "pricing.labels.print" | "ai.ask" | "ai.reports.manage" | "ai.settings.manage" | "ai.data.catalog" | "ai.data.stock" | "ai.data.customers" | "ai.data.suppliers" | "ai.data.pricing" | "ai.data.sales" | "ai.data.finance" | "marketing.images.create" | "segments.manage" | "sales.orders.read" | "sales.orders.manage" | "sales.boards.manage" | "sales.orders.pick" | "sales.orders.pickLead" | "sales.transfers.correct" | "sales.orders.moveAny" | "sales.orders.party" | "sales.orders.rep" | "sales.orders.load" | "sales.orders.reprint" | "finance.read" | "finance.payments.record" | "finance.invoices.manage" | "finance.journal.manage" | "finance.journal.correct" | "finance.settings.manage" | "finance.periods.close" | "finance.periods.reopen" | "finance.sms.send" | "finance.vat_waiver.manage" | "finance.ebarimt.read" | "pos.read" | "pos.manage" | "pos.till.operate" | "pos.till.supervise" | "pos.approval.codes" | "pos.voids.review" | "pos.conversions.manage" | "pos.handins.confirm" | "pos.handins.cash" | "pos.stockouts.charge" | "pos.stockouts.order" | "pos.returns.manage" | "pos.loyalty.manage" | "notifications.send" | "customer.home.manage" | "hr.attendance.view" | "hr.attendance.manage" | "hr.payroll.view" | "hr.payroll.manage" | "hr.payroll.score" | "hr.payroll.approve" | "reports.view" | "reports.margins.view" | "expiry.items.manage" | "expiry.liability.manage" | "expiry.items.carry" | "chat.answer" | "chat.answer_own" | "chat.settings.manage" | "problems.read" | "problems.count" | "problems.manage" | "phone.calls.read" | "phone.lines.manage" | "facility.photos.take" | "facility.checks.record" | "facility.settings.manage" | "facility.shelf.photos" | "facebook.messages.answer" | "facebook.posts.publish" | "facebook.settings.manage";
         RoleRef: {
             id: number;
             /** @description System roles only */
@@ -21560,6 +21672,11 @@ export interface components {
              * @enum {string}
              */
             uncounted: "ZERO" | "LEAVE";
+            /**
+             * @description Month whose pay takes the employees' charged shortage (ADR-0359 #7); absent or null keeps it a receivable
+             * @example 2026-12
+             */
+            payrollMonth?: string | null;
         };
         StoreReceivingWarehouse: {
             id: number;
@@ -23812,8 +23929,20 @@ export interface components {
             roles: string[];
             position: string | null;
             positionId: number | null;
+            /**
+             * @deprecated
+             * @description the position rate history (ADR-0359: salaries live on the employee)
+             */
             positionSalaryEffectiveMonth: string | null;
+            /**
+             * @deprecated
+             * @description the position rate history (ADR-0359: salaries live on the employee)
+             */
             positionBaseSalary: string | null;
+            /**
+             * @deprecated
+             * @description the position rate history (ADR-0359: salaries live on the employee)
+             */
             positionNextBaseSalary: string | null;
             positionNextEffectiveMonth: string | null;
             divisionId: number | null;
@@ -24053,10 +24182,10 @@ export interface components {
         HrPositionRequest: {
             name: string;
             /**
-             * @description null only while the position has no salary yet (ADR-0275)
-             * @example 1500000.00
+             * @deprecated
+             * @description ignored since ADR-0359: salaries live on the employee
              */
-            baseSalary: string | null;
+            baseSalary?: string | null;
             /** @description the rights the position gives (ADR-0275) */
             permissions: string[];
             /** @description the position also gives ADMIN, every right */
@@ -24517,7 +24646,12 @@ export interface components {
             id: number;
             name: string;
             /** @enum {string} */
-            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN";
+            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN" | "STOCK_COUNT" | "CARRY_OVER";
+            /**
+             * @description The payslip group of a CARRY_OVER
+             * @enum {string|null}
+             */
+            carriedGroup: "EXPIRY" | "STOCK_COUNT" | "OTHER" | null;
             sourceReference: string;
             /**
              * @description Positive deduction or negative untaxed refund
@@ -24543,7 +24677,7 @@ export interface components {
             month: string;
         };
         /** @enum {string} */
-        PayrollRunStatus: "DRAFT" | "APPROVED";
+        PayrollRunStatus: "DRAFT" | "REVIEW" | "APPROVED";
         /** @enum {string} */
         KpiSource: "ATTENDANCE" | "MANUAL";
         PayrollPayslipItem: {
@@ -24602,7 +24736,12 @@ export interface components {
             id: number;
             name: string;
             /** @enum {string} */
-            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN";
+            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN" | "STOCK_COUNT" | "CARRY_OVER";
+            /**
+             * @description The payslip group of a CARRY_OVER
+             * @enum {string|null}
+             */
+            carriedGroup: "EXPIRY" | "STOCK_COUNT" | "OTHER" | null;
             sourceReference: string;
             /**
              * @description Positive deduction or negative untaxed refund
@@ -24693,15 +24832,54 @@ export interface components {
              */
             otherAdditions: string;
             /**
-             * @description Money as text, «300000» or «300000.50»
+             * @description Taken this month: the three groups below
              * @example 300000.00
              */
             deductions: string;
+            /**
+             * @description Expiry loss taken this month
+             * @example 300000.00
+             */
+            deductionsExpiry: string;
+            /**
+             * @description Count shortage taken this month
+             * @example 300000.00
+             */
+            deductionsCount: string;
+            /**
+             * @description Other deductions taken this month
+             * @example 300000.00
+             */
+            deductionsOther: string;
+            /**
+             * @description Deductions the pay did not cover: the next month
+             * @example 300000.00
+             */
+            carried: string;
             /**
              * @description Paid out; negative when advances exceed the pay
              * @example 300000.00
              */
             net: string;
+        };
+        PayrollMyPendingDeduction: {
+            id: number;
+            name: string;
+            /** @enum {string} */
+            sourceKind: "EXPIRY_SALE" | "EXPIRY_RETURN" | "STOCK_COUNT" | "CARRY_OVER";
+            /**
+             * @description The payslip group of a CARRY_OVER
+             * @enum {string|null}
+             */
+            carriedGroup: "EXPIRY" | "STOCK_COUNT" | "OTHER" | null;
+            sourceReference: string;
+            /**
+             * @description Positive deduction or negative untaxed refund
+             * @example 300000.00
+             */
+            amount: string;
+            /** @description The month it is set for */
+            month: string | null;
         };
         PayrollKpiItem: {
             key: string;
@@ -24715,26 +24893,31 @@ export interface components {
             sort: number;
         };
         PayrollMyTerms: {
-            /** @description False: no pay terms are set for the caller */
+            /** @description False: no salary is set for the caller */
             hasTerms: boolean;
-            positionId: number | null;
-            positionSalaryEffectiveMonth: string | null;
             position: string | null;
             /**
              * @description Money as text, «300000» or «300000.50»
              * @example 300000.00
              */
             baseSalary: string;
-            /** @enum {string} */
-            salarySource: "POSITION" | "PERSONAL" | "LEGACY";
-            /** @enum {string|null} */
-            nextSalarySource: "POSITION" | "PERSONAL" | "LEGACY" | null;
-            positionBaseSalary: string | null;
-            positionNextBaseSalary: string | null;
-            positionNextEffectiveMonth: string | null;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            kpiAmount: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            monthlyTotal: string;
             nextBaseSalary: string | null;
+            nextKpiAmount: string | null;
             nextEffectiveMonth: string | null;
             paysSocialInsurance: boolean;
+            bankName: string | null;
+            bankAccount: string | null;
+            bankHolder: string | null;
             items: components["schemas"]["PayrollKpiItem"][];
             /**
              * @description Money as text, «300000» or «300000.50»
@@ -24817,17 +25000,35 @@ export interface components {
         PayrollTemplateApplyRequest: {
             userIds: number[];
         };
+        PayrollSalary: {
+            /** @example 2026-12 */
+            effectiveMonth: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            baseSalary: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            kpiAmount: string;
+            /**
+             * @description base + KPI amount
+             * @example 300000.00
+             */
+            total: string;
+        };
         PayrollTerms: {
             userId: number;
             fullName: string;
             positionId: number | null;
-            positionSalaryEffectiveMonth: string | null;
             position: string | null;
             divisionId: number | null;
             divisionName: string | null;
             /** @description The employee has left (a closed account or a leaving date) */
             left: boolean;
-            /** @description True when personal terms or a current position salary exist */
+            /** @description A salary applies this month */
             hasTerms: boolean;
             /** @description Only active terms put the person on a payroll run */
             active: boolean;
@@ -24836,40 +25037,63 @@ export interface components {
              * @example 300000.00
              */
             baseSalary: string;
-            /** @enum {string} */
-            salarySource: "POSITION" | "PERSONAL" | "LEGACY";
-            /** @enum {string|null} */
-            nextSalarySource: "POSITION" | "PERSONAL" | "LEGACY" | null;
-            positionBaseSalary: string | null;
-            positionNextBaseSalary: string | null;
-            positionNextEffectiveMonth: string | null;
-            nextBaseSalary: string | null;
-            nextEffectiveMonth: string | null;
-            paysSocialInsurance: boolean;
-            templateId: number | null;
-            templateName: string | null;
-            items: components["schemas"]["PayrollKpiItem"][];
             /**
              * @description Money as text, «300000» or «300000.50»
              * @example 300000.00
              */
-            kpiTotal: string;
+            kpiAmount: string;
+            /**
+             * @description base + KPI amount
+             * @example 300000.00
+             */
+            monthlyTotal: string;
+            salaryEffectiveMonth: string | null;
+            /** @description the month a THIS_MONTH salary change lands on */
+            salaryMonth: string;
+            nextBaseSalary: string | null;
+            nextKpiAmount: string | null;
+            nextEffectiveMonth: string | null;
+            paysSocialInsurance: boolean;
+            bankName: string | null;
+            bankAccount: string | null;
+            bankHolder: string | null;
+            /** @description The register number (РД) */
+            registerNo: string | null;
+            history: components["schemas"]["PayrollSalary"][];
             /** Format: date-time */
             updatedAt: string | null;
         };
         PayrollTermsRequest: {
+            paysSocialInsurance: boolean;
+            active: boolean;
+            /** @description A bank from the list */
+            bankName?: string | null;
+            /** @description 8–20 digits or an IBAN (MN…); spaces and dashes are dropped */
+            bankAccount?: string | null;
+            /** @description The account holder; empty = the employee */
+            bankHolder?: string | null;
+            /** @description The register number (РД): two Cyrillic letters, eight digits; absent = unchanged */
+            registerNo?: string | null;
+        };
+        PayrollSalaryRequest: {
             /**
-             * @description For assigned staff, schedules an employee-only override next month; omit to preserve inheritance
+             * @description Money as text, «300000» or «300000.50»
              * @example 300000.00
              */
-            baseSalary?: string;
-            /** @description Resume the position salary next month; cannot accompany baseSalary */
-            usePositionSalary?: boolean;
-            paysSocialInsurance: boolean;
-            /** @description The template the sheet came from */
-            templateId?: number | null;
-            items: components["schemas"]["PayrollKpiItemRequest"][];
-            active: boolean;
+            baseSalary: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
+            kpiAmount: string;
+            /**
+             * @description THIS_MONTH recomputes the month's draft line; NEXT_MONTH schedules it
+             * @enum {string}
+             */
+            effective: "THIS_MONTH" | "NEXT_MONTH";
+        };
+        PayrollBanks: {
+            banks: string[];
         };
         PayrollAdvance: {
             id: number;
@@ -24935,6 +25159,11 @@ export interface components {
             fullName: string;
             position: string | null;
             divisionName: string | null;
+            /** @description False: attendance is not tracked for this person */
+            attendanceMeasured: boolean;
+            workdays: number | null;
+            attendedDays: number | null;
+            lateDays: number | null;
             items: components["schemas"]["PayrollScoringItem"][];
         };
         PayrollScoring: {
@@ -25006,6 +25235,11 @@ export interface components {
              * @description Money as text, «300000» or «300000.50»
              * @example 300000.00
              */
+            carried: string;
+            /**
+             * @description Money as text, «300000» or «300000.50»
+             * @example 300000.00
+             */
             net: string;
             /**
              * @description Money as text, «300000» or «300000.50»
@@ -25028,6 +25262,9 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByName: string | null;
+            /** Format: date-time */
+            submittedAt: string | null;
+            submittedByName: string | null;
             /** Format: date-time */
             approvedAt: string | null;
             approvedByName: string | null;
@@ -25128,10 +25365,30 @@ export interface components {
              */
             otherAdditions: string;
             /**
-             * @description Money as text, «300000» or «300000.50»
+             * @description Taken this month: the three groups below
              * @example 300000.00
              */
             deductions: string;
+            /**
+             * @description Expiry loss taken this month
+             * @example 300000.00
+             */
+            deductionsExpiry: string;
+            /**
+             * @description Count shortage taken this month
+             * @example 300000.00
+             */
+            deductionsCount: string;
+            /**
+             * @description Other deductions taken this month
+             * @example 300000.00
+             */
+            deductionsOther: string;
+            /**
+             * @description Deductions the pay did not cover: the next month
+             * @example 300000.00
+             */
+            carried: string;
             /**
              * @description Paid out; negative when advances exceed the pay
              * @example 300000.00
@@ -25164,6 +25421,9 @@ export interface components {
             createdAt: string;
             createdByName: string | null;
             /** Format: date-time */
+            submittedAt: string | null;
+            submittedByName: string | null;
+            /** Format: date-time */
             approvedAt: string | null;
             approvedByName: string | null;
             /** Format: date-time */
@@ -25174,6 +25434,8 @@ export interface components {
             /** @description MANUAL items without a score; approval needs 0 */
             unscoredCount: number;
             totals: components["schemas"]["PayrollRunTotals"];
+            /** @description Open deductions assigned to a DRAFT or REVIEW since it was computed */
+            newDeductions: number;
             lines: components["schemas"]["PayrollLine"][];
         };
         PayrollRecomputeRequest: {
@@ -54628,6 +54890,34 @@ export interface operations {
             };
         };
     };
+    Payroll_myPendingDeductions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollMyPendingDeduction"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Payroll_myTerms: {
         parameters: {
             query?: never;
@@ -54975,6 +55265,100 @@ export interface operations {
             };
         };
     };
+    Payroll_saveSalary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollSalaryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollTerms"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_banks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBanks"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_saveBanks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayrollBanks"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollBanks"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Payroll_listAdvances: {
         parameters: {
             query?: {
@@ -55291,6 +55675,96 @@ export interface operations {
             };
         };
     };
+    Payroll_socialInsuranceXlsx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_pitXlsx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_bankTransferXlsx: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Payroll_getLine: {
         parameters: {
             query?: never;
@@ -55336,6 +55810,36 @@ export interface operations {
                 "application/json": components["schemas"]["PayrollRecomputeRequest"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Payroll_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {

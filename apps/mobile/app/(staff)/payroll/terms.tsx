@@ -13,7 +13,10 @@ import { Page } from '../../../src/ui/layout';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { Text } from '../../../src/ui/text';
 
-/** «Миний KPI»: the current fixed salary and the KPI items the person is scored on. */
+/**
+ * «Миний KPI»: the current fixed salary, the KPI items the person is scored on and their own salary
+ * account, read only (ADR-0359 #12).
+ */
 export default function MyKpiScreen() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -58,6 +61,20 @@ export default function MyKpiScreen() {
                 </Group>
               </>
             ) : null}
+            <Text style={[type.sectionHeader, styles.section]}>{t('payroll.app.account')}</Text>
+            {data.bankName && data.bankAccount ? (
+              <Group>
+                {[
+                  line('bank', data.bankName, data.bankAccount, true),
+                  ...(data.bankHolder
+                    ? [line('holder', t('payroll.app.accountHolder'), data.bankHolder)]
+                    : []),
+                ]}
+              </Group>
+            ) : (
+              <Text style={[type.secondary, styles.section]}>{t('payroll.app.noAccount')}</Text>
+            )}
+            <Text style={[type.secondary, styles.section]}>{t('payroll.app.accountHint')}</Text>
           </>
         ) : terms.isLoading ? (
           <ActivityIndicator style={styles.loading} color={colors.primary} />

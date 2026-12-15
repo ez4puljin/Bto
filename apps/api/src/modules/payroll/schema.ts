@@ -48,6 +48,8 @@ export const payrollSettings = pgTable(
     pitPercent: percent('pit_percent').notNull(),
     /** `PayrollTaxCreditBracket[]`, lowest first. */
     pitCredits: jsonValue('pit_credits').notNull(),
+    /** The banks an account is chosen from (ADR-0359 #3); null = `PAYROLL_DEFAULT_BANKS`. */
+    banks: jsonValue('banks'),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },
@@ -103,12 +105,49 @@ export const payrollTerms = pgTable(
     /** `{ key, name, source, amount, sort }[]`. */
     items: jsonValue('items').notNull(),
     active: boolean('active').notNull().default(true),
+    /** The salary account (ADR-0359 #3): a bank from the list, the number, the holder's name. */
+    bankName: text('bank_name'),
+    bankAccount: text('bank_account'),
+    bankHolder: text('bank_holder'),
+    /** The register number (РД) the bank transfer list carries (ADR-0359 #11). */
+    registerNo: text('register_no'),
     updatedBy: userRef('updated_by'),
     updatedAt: updatedAt(),
   },
   (t) => [
     check('payroll_terms_salary', sql`${t.baseSalary} >= 0`),
     check('payroll_terms_items_array', sql`jsonb_typeof(${t.items}) = 'array'`),
+    check(
+      'payroll_terms_bank_account',
+      sql`${t.bankAccount} IS NULL OR ${t.bankAccount} ~ '^([0-9]{8,20}|MN[0-9]{10,30})$'`,
+    ),
+    check('payroll_terms_bank_complete', sql`(${t.bankName} IS NULL) = (${t.bankAccount} IS NULL)`),
+    check(
+      'payroll_terms_register_no',
+      sql`${t.registerNo} IS NULL OR ${t.registerNo} ~ '^[А-ЯЁӨҮ]{2}[0-9]{8}$'`,
+    ),
+  ],
+);
+
+/**
+ * The employee's own salary (ADR-0359 #1): base salary and the KPI amount, dated by the month they
+ * apply from. A month's terms are the latest row at or before it; a row is replaced only while its
+ * month has no approved run, history is never rewritten.
+ */
+export const payrollSalaries = pgTable(
+  'payroll_salaries',
+  {
+    userId: userRef('user_id').notNull(),
+    effectiveMonth: text('effective_month').notNull(),
+    baseSalary: money('base_salary').notNull(),
+    kpiAmount: money('kpi_amount').notNull(),
+    updatedBy: userRef('updated_by'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.effectiveMonth] }),
+    check('payroll_salaries_month', sql`${t.effectiveMonth} ~ ${MONTH}`),
+    check('payroll_salaries_nonnegative', sql`${t.baseSalary} >= 0 AND ${t.kpiAmount} >= 0`),
   ],
 );
 
@@ -163,7 +202,10 @@ export const payrollAdvances = pgTable(
   ],
 );
 
-/** A month's payroll run (ADR-0235 #8): DRAFT while HR works on it, APPROVED once frozen. */
+/**
+ * A month's payroll run (ADR-0235 #8): DRAFT while HR works on it, REVIEW once sent to the
+ * accountant (ADR-0359 #10), APPROVED once frozen.
+ */
 export const payrollRuns = pgTable(
   'payroll_runs',
   {
@@ -178,6 +220,9 @@ export const payrollRuns = pgTable(
     computedAt: timestamp('computed_at', { withTimezone: true }).notNull().defaultNow(),
     createdBy: userRef('created_by').notNull(),
     createdAt: createdAt(),
+    /** Who sent it for review last (ADR-0359 #10); cleared when an edit returns it to DRAFT. */
+    submittedBy: userRef('submitted_by'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
     approvedBy: userRef('approved_by'),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     reopenedBy: userRef('reopened_by'),
@@ -191,6 +236,10 @@ export const payrollRuns = pgTable(
     check(
       'payroll_runs_approved',
       sql`(${t.status} = 'APPROVED') = (${t.approvedAt} IS NOT NULL) AND (${t.approvedAt} IS NULL) = (${t.approvedBy} IS NULL)`,
+    ),
+    check(
+      'payroll_runs_submitted',
+      sql`(${t.status} <> 'REVIEW' OR ${t.submittedAt} IS NOT NULL) AND (${t.submittedAt} IS NULL) = (${t.submittedBy} IS NULL)`,
     ),
     check('payroll_runs_note', sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 300`),
   ],
@@ -238,6 +287,19 @@ export const payrollLines = pgTable(
     advance: money('advance').notNull(),
     otherAdditions: money('other_additions').notNull(),
     deductions: money('deductions').notNull(),
+    // ADR-0359 #6, #8: the deductions taken by group, and what waits for the next month.
+    deductionsExpiry: money('deductions_expiry')
+      .notNull()
+      .default(sql`0`),
+    deductionsCount: money('deductions_count')
+      .notNull()
+      .default(sql`0`),
+    deductionsOther: money('deductions_other')
+      .notNull()
+      .default(sql`0`),
+    carried: money('carried')
+      .notNull()
+      .default(sql`0`),
     net: money('net').notNull(),
     updatedAt: updatedAt(),
   },
@@ -318,7 +380,9 @@ export const payrollSourceDeductions = pgTable(
   'payroll_source_deductions',
   {
     id: id(),
-    sourceKind: text('source_kind', { enum: ['EXPIRY_SALE', 'EXPIRY_RETURN'] }).notNull(),
+    sourceKind: text('source_kind', {
+      enum: ['EXPIRY_SALE', 'EXPIRY_RETURN', 'STOCK_COUNT', 'CARRY_OVER'],
+    }).notNull(),
     sourceKey: text('source_key').notNull(),
     sourceReference: text('source_reference').notNull(),
     userId: userRef('user_id').notNull(),
@@ -327,6 +391,10 @@ export const payrollSourceDeductions = pgTable(
     requestedMonth: text('requested_month'),
     assignedMonth: text('assigned_month'),
     reversesId: ref('reverses_id').references((): AnyPgColumn => payrollSourceDeductions.id),
+    /** CARRY_OVER (ADR-0359 #8): the part of a deduction the pay did not cover, moved on. */
+    carriedGroup: text('carried_group', { enum: ['EXPIRY', 'STOCK_COUNT', 'OTHER'] }),
+    carriedFromId: ref('carried_from_id').references((): AnyPgColumn => payrollSourceDeductions.id),
+    carriedByRunId: ref('carried_by_run_id').references((): AnyPgColumn => payrollRuns.id),
     createdBy: userRef('created_by'),
     createdAt: createdAt(),
     assignedBy: userRef('assigned_by'),
@@ -340,9 +408,14 @@ export const payrollSourceDeductions = pgTable(
     ),
     index('payroll_source_deductions_month_user_idx').on(t.assignedMonth, t.userId),
     index('payroll_source_deductions_reverses_idx').on(t.reversesId),
+    index('payroll_source_deductions_carried_run_idx').on(t.carriedByRunId),
     check(
       'payroll_source_deductions_kind',
-      sql`${t.sourceKind} IN ('EXPIRY_SALE', 'EXPIRY_RETURN')`,
+      sql`${t.sourceKind} IN ('EXPIRY_SALE', 'EXPIRY_RETURN', 'STOCK_COUNT', 'CARRY_OVER')`,
+    ),
+    check(
+      'payroll_source_deductions_carry',
+      sql`(${t.sourceKind} = 'CARRY_OVER') = (${t.carriedGroup} IS NOT NULL AND ${t.carriedByRunId} IS NOT NULL) AND (${t.carriedGroup} IS NULL OR ${t.carriedGroup} IN ('EXPIRY', 'STOCK_COUNT', 'OTHER')) AND (${t.carriedFromId} IS NULL OR ${t.sourceKind} = 'CARRY_OVER')`,
     ),
     check(
       'payroll_source_deductions_keys',
@@ -354,7 +427,7 @@ export const payrollSourceDeductions = pgTable(
     ),
     check(
       'payroll_source_deductions_signed',
-      sql`${t.amount} <> 'NaN'::numeric AND ((${t.sourceKind} = 'EXPIRY_SALE' AND ${t.amount} >= 0 AND ${t.reversesId} IS NULL) OR (${t.sourceKind} = 'EXPIRY_RETURN' AND ${t.amount} <= 0 AND ${t.reversesId} IS NOT NULL))`,
+      sql`${t.amount} <> 'NaN'::numeric AND ((${t.sourceKind} IN ('EXPIRY_SALE', 'STOCK_COUNT') AND ${t.amount} >= 0 AND ${t.reversesId} IS NULL) OR (${t.sourceKind} = 'EXPIRY_RETURN' AND ${t.amount} <= 0 AND ${t.reversesId} IS NOT NULL) OR (${t.sourceKind} = 'CARRY_OVER' AND ((${t.amount} > 0 AND ${t.reversesId} IS NULL) OR (${t.amount} < 0 AND ${t.reversesId} IS NOT NULL))))`,
     ),
   ],
 );

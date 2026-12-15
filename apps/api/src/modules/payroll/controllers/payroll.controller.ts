@@ -27,10 +27,12 @@ import {
   PayrollAdvanceRequestDto,
   PayrollAdvancesQueryDto,
   PayrollArchiveRequestDto,
+  PayrollBanksDto,
   PayrollIncludeArchivedQueryDto,
   PayrollKpiTemplateDto,
   PayrollKpiTemplateRequestDto,
   PayrollLineDto,
+  PayrollMyPendingDeductionDto,
   PayrollMyTermsDto,
   PayrollPayslipDto,
   PayrollReasonRequestDto,
@@ -38,6 +40,7 @@ import {
   PayrollRunCreateRequestDto,
   PayrollRunDetailDto,
   PayrollRunDto,
+  PayrollSalaryRequestDto,
   PayrollScoresRequestDto,
   PayrollScoringDto,
   PayrollScoringRunDto,
@@ -49,7 +52,7 @@ import {
   PayrollTermsDto,
   PayrollTermsRequestDto,
 } from '../dto/payroll.dto';
-import { PAYROLL_MANAGE, PAYROLL_VIEW } from '../payroll.rights';
+import { PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_VIEW } from '../payroll.rights';
 import { type PayrollAdvance, PayrollAdvancesService } from '../services/payroll-advances.service';
 import { PayrollExportsService } from '../services/payroll-exports.service';
 import {
@@ -59,6 +62,7 @@ import {
   PayrollRunsService,
   type PayrollScoringView,
 } from '../services/payroll-runs.service';
+import { PayrollSalariesService } from '../services/payroll-salaries.service';
 import { PayrollSettingsService } from '../services/payroll-settings.service';
 import {
   type KpiTemplate,
@@ -144,6 +148,10 @@ const toPayslip = (line: PayrollLineView): PayrollPayslipDto => ({
   advance: line.advance,
   otherAdditions: line.otherAdditions,
   deductions: line.deductions,
+  deductionsExpiry: line.deductionsExpiry,
+  deductionsCount: line.deductionsCount,
+  deductionsOther: line.deductionsOther,
+  carried: line.carried,
   net: line.net,
 });
 const toLine = (line: PayrollLineView): PayrollLineDto => ({
@@ -161,6 +169,8 @@ const toRun = (run: PayrollRunView): PayrollRunDto => ({
   computedAt: run.computedAt.toISOString(),
   createdAt: run.createdAt.toISOString(),
   createdByName: run.createdByName,
+  submittedAt: iso(run.submittedAt),
+  submittedByName: run.submittedByName,
   approvedAt: iso(run.approvedAt),
   approvedByName: run.approvedByName,
   reopenedAt: iso(run.reopenedAt),
@@ -172,6 +182,7 @@ const toRun = (run: PayrollRunView): PayrollRunDto => ({
 });
 const toDetail = (run: PayrollRunDetail): PayrollRunDetailDto => ({
   ...toRun(run),
+  newDeductions: run.newDeductions,
   lines: run.lines.map(toLine),
 });
 const toScoring = (view: PayrollScoringView): PayrollScoringDto => ({
@@ -193,6 +204,7 @@ export class PayrollController {
   constructor(
     private readonly settings: PayrollSettingsService,
     private readonly terms: PayrollTermsService,
+    private readonly salaries: PayrollSalariesService,
     private readonly advances: PayrollAdvancesService,
     private readonly runs: PayrollRunsService,
     private readonly exports: PayrollExportsService,
@@ -236,6 +248,13 @@ export class PayrollController {
     @Param('month') month: string,
   ): Promise<PayrollPayslipDto> {
     return toPayslip(await this.runs.myPayslip(ctx, month));
+  }
+
+  @Get('me/pending-deductions')
+  @Authenticated()
+  @ApiOkResponse({ type: [PayrollMyPendingDeductionDto] })
+  myPendingDeductions(@CurrentUser() ctx: AuthContext): Promise<PayrollMyPendingDeductionDto[]> {
+    return this.sources.mine(ctx.userId);
   }
 
   @Get('me/terms')
@@ -343,14 +362,43 @@ export class PayrollController {
   ): Promise<PayrollTermsDto> {
     return toTerms(
       await this.terms.save(ctx, userId, {
-        baseSalary: body.baseSalary,
-        usePositionSalary: body.usePositionSalary,
         paysSocialInsurance: body.paysSocialInsurance,
-        templateId: body.templateId ?? null,
-        items: body.items,
         active: body.active,
+        bankName: body.bankName ?? null,
+        bankAccount: body.bankAccount ?? null,
+        bankHolder: body.bankHolder ?? null,
+        registerNo: body.registerNo,
       }),
     );
+  }
+
+  @Put('terms/:userId/salary')
+  @RequirePermission(PAYROLL_MANAGE)
+  @ApiOkResponse({ type: PayrollTermsDto })
+  async saveSalary(
+    @CurrentUser() ctx: AuthContext,
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body() body: PayrollSalaryRequestDto,
+  ): Promise<PayrollTermsDto> {
+    return toTerms(await this.salaries.save(ctx, userId, body));
+  }
+
+  // the banks an account is chosen from
+  @Get('banks')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiOkResponse({ type: PayrollBanksDto })
+  async banks(): Promise<PayrollBanksDto> {
+    return { banks: await this.settings.banks() };
+  }
+
+  @Put('banks')
+  @RequirePermission(PAYROLL_MANAGE)
+  @ApiOkResponse({ type: PayrollBanksDto })
+  async saveBanks(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: PayrollBanksDto,
+  ): Promise<PayrollBanksDto> {
+    return { banks: await this.settings.saveBanks(ctx, body.banks) };
   }
 
   // advances
@@ -448,6 +496,34 @@ export class PayrollController {
     return xlsxFile(sheet.buffer, `payroll-${sheet.month}`, sheet.title);
   }
 
+  // the reports of an approved month (ADR-0359 #11)
+  @Get('runs/:id/social-insurance.xlsx')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiProduces(XLSX_CONTENT_TYPE)
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async socialInsuranceXlsx(@Param('id', ParseIntPipe) id: number): Promise<StreamableFile> {
+    const sheet = await this.exports.socialInsuranceWorkbook(id);
+    return xlsxFile(sheet.buffer, `payroll-si-${sheet.month}`, sheet.title);
+  }
+
+  @Get('runs/:id/pit.xlsx')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiProduces(XLSX_CONTENT_TYPE)
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async pitXlsx(@Param('id', ParseIntPipe) id: number): Promise<StreamableFile> {
+    const sheet = await this.exports.pitWorkbook(id);
+    return xlsxFile(sheet.buffer, `payroll-pit-${sheet.month}`, sheet.title);
+  }
+
+  @Get('runs/:id/bank-transfer.xlsx')
+  @RequirePermission(PAYROLL_VIEW)
+  @ApiProduces(XLSX_CONTENT_TYPE)
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async bankTransferXlsx(@Param('id', ParseIntPipe) id: number): Promise<StreamableFile> {
+    const sheet = await this.exports.bankTransferWorkbook(id);
+    return xlsxFile(sheet.buffer, `payroll-bank-${sheet.month}`, sheet.title);
+  }
+
   @Get('runs/:id/lines/:lineId')
   @RequirePermission(PAYROLL_VIEW)
   @ApiOkResponse({ type: PayrollLineDto })
@@ -470,9 +546,20 @@ export class PayrollController {
     return toDetail(await this.runs.recompute(ctx, id, body.refreshTerms ?? false));
   }
 
-  @Post('runs/:id/approve')
+  @Post('runs/:id/submit')
   @HttpCode(200)
   @RequirePermission(PAYROLL_MANAGE)
+  @ApiOkResponse({ type: PayrollRunDetailDto })
+  async submit(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<PayrollRunDetailDto> {
+    return toDetail(await this.runs.submit(ctx, id));
+  }
+
+  @Post('runs/:id/approve')
+  @HttpCode(200)
+  @RequirePermission(PAYROLL_APPROVE)
   @ApiOkResponse({ type: PayrollRunDetailDto })
   async approve(
     @CurrentUser() ctx: AuthContext,
@@ -483,7 +570,7 @@ export class PayrollController {
 
   @Post('runs/:id/reopen')
   @HttpCode(200)
-  @RequirePermission(PAYROLL_MANAGE)
+  @RequirePermission(PAYROLL_APPROVE)
   @ApiOkResponse({ type: PayrollRunDetailDto })
   async reopen(
     @CurrentUser() ctx: AuthContext,

@@ -5,6 +5,7 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
@@ -54,13 +55,15 @@ export class HrPositionRequestDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    example: '1500000.00',
-    description: 'null only while the position has no salary yet (ADR-0275)',
+    required: false,
+    deprecated: true,
+    description: 'ignored since ADR-0359: salaries live on the employee',
   })
-  @ValidateIf((_, value) => value !== null)
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString()
   @Matches(/^\d{1,12}(\.\d{1,2})?$/)
-  baseSalary: string | null;
+  baseSalary?: string | null;
   @ApiProperty({ type: [String], description: 'the rights the position gives (ADR-0275)' })
   @IsArray()
   @ArrayMaxSize(500)

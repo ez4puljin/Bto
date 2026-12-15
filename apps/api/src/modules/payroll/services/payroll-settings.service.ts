@@ -3,6 +3,8 @@ import { Decimal, toMoney } from '@tugeel/shared/money';
 import {
   checkPayrollSettings,
   DEFAULT_PAYROLL_SETTINGS,
+  PAYROLL_BANK_LIMITS,
+  PAYROLL_DEFAULT_BANKS,
   type PayrollSettings,
   type PayrollTaxCreditBracket,
 } from '@tugeel/shared/payroll';
@@ -48,6 +50,64 @@ export class PayrollSettingsService {
         credit: step.credit,
       })),
     };
+  }
+
+  /** The banks an account is chosen from (ADR-0359 #3). */
+  async banks(executor: Db | Tx = this.db): Promise<string[]> {
+    const [row] = await executor
+      .select({ banks: payrollSettings.banks })
+      .from(payrollSettings)
+      .where(eq(payrollSettings.id, 1));
+    const stored = row?.banks;
+    return Array.isArray(stored) ? (stored as string[]) : [...PAYROLL_DEFAULT_BANKS];
+  }
+
+  async saveBanks(ctx: AuthContext, input: readonly string[]): Promise<string[]> {
+    assertPayroll(ctx, PAYROLL_MANAGE);
+    const banks: string[] = [];
+    for (const [index, raw] of input.entries()) {
+      const name = raw.trim().replace(/\s+/g, ' ');
+      if (name.length === 0) throw invalid(`banks[${index}]`, 'isNotEmpty', 'a bank needs a name');
+      if ([...name].length > PAYROLL_BANK_LIMITS.maxBankName)
+        throw invalid(`banks[${index}]`, 'maxLength', `at most ${PAYROLL_BANK_LIMITS.maxBankName}`);
+      if (banks.some((bank) => bank.toLowerCase() === name.toLowerCase()))
+        throw invalid(`banks[${index}]`, 'unique', 'a bank is listed once');
+      banks.push(name);
+    }
+    if (banks.length === 0) throw invalid('banks', 'arrayNotEmpty', 'at least one bank');
+    if (banks.length > PAYROLL_BANK_LIMITS.maxBanks)
+      throw invalid('banks', 'arrayMaxSize', `at most ${PAYROLL_BANK_LIMITS.maxBanks} banks`);
+    return inTransaction(this.db, async (tx) => {
+      const before = await this.banks(tx);
+      const current = await this.get(tx);
+      // The row may not exist yet: it is created with the rates as they read now.
+      await tx
+        .insert(payrollSettings)
+        .values({
+          id: 1,
+          latePenaltyPercent: new Decimal(current.latePenaltyPercent),
+          employeeSiPercent: new Decimal(current.employeeSiPercent),
+          employerSiPercent: new Decimal(current.employerSiPercent),
+          minimumWage: toMoney(current.minimumWage),
+          siCapMultiplier: new Decimal(current.siCapMultiplier),
+          pitPercent: new Decimal(current.pitPercent),
+          pitCredits: current.pitCredits,
+          banks,
+          updatedBy: ctx.userId,
+        })
+        .onConflictDoUpdate({
+          target: payrollSettings.id,
+          set: { banks, updatedBy: ctx.userId, updatedAt: sql`now()` },
+        });
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'payroll_settings',
+        entityId: 1,
+        before: { banks: before },
+        after: { banks },
+      });
+      return banks;
+    });
   }
 
   async update(ctx: AuthContext, input: PayrollSettings): Promise<PayrollSettings> {

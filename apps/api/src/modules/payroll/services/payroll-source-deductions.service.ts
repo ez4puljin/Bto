@@ -1,6 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
 import mn from '@tugeel/shared/i18n/mn.json';
+import {
+  type CappedDeductions,
+  PAYROLL_DEDUCTION_GROUPS,
+  type PayrollDeductionGroup,
+} from '@tugeel/shared/payroll';
+import { addMonths } from '@tugeel/shared/time';
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -22,6 +29,30 @@ export type PayrollSourceKind = SourceRow['sourceKind'];
 export type PayrollSourceState =
   'NEEDS_MONTH' | 'WAITING_RUN' | 'MONTH_CLOSED' | 'MISSING_LINE' | 'READY' | 'SETTLED';
 export const EXPIRY_DEDUCTION_LABEL = mn.payroll.web.sourceDeductions.title;
+const SOURCE_LABELS: Record<PayrollSourceKind, string> = {
+  EXPIRY_SALE: EXPIRY_DEDUCTION_LABEL,
+  EXPIRY_RETURN: EXPIRY_DEDUCTION_LABEL,
+  STOCK_COUNT: mn.payroll.web.sourceDeductions.kinds.STOCK_COUNT,
+  CARRY_OVER: mn.payroll.web.sourceDeductions.kinds.CARRY_OVER,
+};
+
+/** A recompute of one person's DRAFT line of a month (registered by the payroll runs). */
+export type LineRecompute = (tx: Tx, month: string, userId: number) => Promise<void>;
+
+/** One person's open sources of a month, by the payslip's deduction group (ADR-0359 #6). */
+export interface PayrollSourceTotals {
+  groups: Record<PayrollDeductionGroup, Decimal>;
+  /** Untaxed refunds of returned goods (EXPIRY_RETURN), a positive amount. */
+  refunds: Decimal;
+}
+
+/** What approval carries on for one person (ADR-0359 #8): the capped result and the free
+ * deductions «Бусад» held on the line itself. */
+export interface PayrollCarryInput {
+  userId: number;
+  capped: CappedDeductions;
+  otherAdjustments: Decimal;
+}
 
 /** Trusted module port only. The caller owns pricing, VAT and the frozen liable employee list. */
 export interface PayrollSourceDeductionInput {
@@ -38,6 +69,8 @@ export interface PayrollSourcePayslipEntry {
   id: number;
   name: string;
   sourceKind: PayrollSourceKind;
+  /** The payslip group a CARRY_OVER belongs to; null for the other kinds. */
+  carriedGroup: PayrollDeductionGroup | null;
   sourceReference: string;
   amount: string;
 }
@@ -59,6 +92,11 @@ export interface PayrollSourceDeductionView extends PayrollSourcePayslipEntry {
   }[];
 }
 
+/** A deduction of the caller's still to come: the month it is set for, or null while unset. */
+export interface PayrollMyPendingDeduction extends PayrollSourcePayslipEntry {
+  month: string | null;
+}
+
 export interface PayrollSourceFilter {
   sourceReference?: string;
   sourceKey?: string;
@@ -70,6 +108,23 @@ export interface PayrollSourceFilter {
 const ZERO = new Decimal(0);
 const sum = (values: readonly Decimal[]) =>
   values.reduce((total, value) => total.plus(value), ZERO);
+const nextMonthOf = (month: string): string => addMonths(`${month}-01`, 1).slice(0, 7);
+
+/** The payslip group of a source row; null for a refund. */
+export function groupOf(
+  row: Pick<SourceRow, 'sourceKind' | 'carriedGroup'>,
+): PayrollDeductionGroup | null {
+  switch (row.sourceKind) {
+    case 'EXPIRY_SALE':
+      return 'EXPIRY';
+    case 'STOCK_COUNT':
+      return 'STOCK_COUNT';
+    case 'CARRY_OVER':
+      return row.carriedGroup;
+    default:
+      return null;
+  }
+}
 const unsettledSource = sql`NOT EXISTS (SELECT 1 FROM ${payrollSourceSettlements} WHERE ${payrollSourceSettlements.deductionId} = ${payrollSourceDeductions.id} AND ${payrollSourceSettlements.releasedAt} IS NULL)`;
 
 /**
@@ -80,10 +135,17 @@ const unsettledSource = sql`NOT EXISTS (SELECT 1 FROM ${payrollSourceSettlements
  */
 @Injectable()
 export class PayrollSourceDeductionsService {
+  private recompute: LineRecompute | null = null;
+
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
   ) {}
+
+  /** The payroll runs recompute a DRAFT line whenever its sources change (ADR-0359 #8). */
+  useLineRecompute(fn: LineRecompute): void {
+    this.recompute = fn;
+  }
 
   /** Commerce prelocks the whole batch before expiry financial row locks (and follows its
    * existing stock lock order). Repeated calls in the same transaction are reentrant. */
@@ -215,7 +277,7 @@ export class PayrollSourceDeductionsService {
         }),
       )
       .returning();
-    for (const row of rows) await this.projectDelta(tx, row, 1);
+    await this.touch(tx, rows);
     await this.audit.record(tx, actor, {
       action: 'CREATE',
       entity: 'payroll_source_deduction',
@@ -259,6 +321,29 @@ export class PayrollSourceDeductionsService {
       .orderBy(desc(payrollSourceDeductions.id))
       .limit(2000);
     return this.views(this.db, rows);
+  }
+
+  /**
+   * The caller's own deductions that no approved payslip holds yet (ADR-0359 #12): what is coming,
+   * with the month it is set for; nothing of anyone else.
+   */
+  async mine(userId: number): Promise<PayrollMyPendingDeduction[]> {
+    const onApproved = sql`EXISTS (SELECT 1 FROM ${payrollSourceSettlements} JOIN ${payrollRuns} ON ${payrollRuns.id} = ${payrollSourceSettlements.runId} WHERE ${payrollSourceSettlements.deductionId} = ${payrollSourceDeductions.id} AND ${payrollSourceSettlements.releasedAt} IS NULL AND ${payrollRuns.status} = 'APPROVED')`;
+    const rows = await this.db
+      .select()
+      .from(payrollSourceDeductions)
+      .where(and(eq(payrollSourceDeductions.userId, userId), sql`NOT ${onApproved}`))
+      .orderBy(desc(payrollSourceDeductions.id))
+      .limit(500);
+    return (await this.views(this.db, rows)).map((row) => ({
+      id: row.id,
+      name: row.name,
+      sourceKind: row.sourceKind,
+      carriedGroup: row.carriedGroup,
+      sourceReference: row.sourceReference,
+      amount: row.amount,
+      month: row.assignedMonth ?? row.requestedMonth,
+    }));
   }
 
   /** Move the employee's pending sale and its pending reversals together. Settled rows never move. */
@@ -315,15 +400,13 @@ export class PayrollSourceDeductionsService {
           id,
           status: 'SETTLED',
         });
-      for (const row of rows) {
-        if (row.assignedMonth === month) continue;
-        await this.projectDelta(tx, row, -1);
+      const moved = rows.filter((row) => row.assignedMonth !== month);
+      for (const row of moved)
         await tx
           .update(payrollSourceDeductions)
           .set({ assignedMonth: month, assignedBy: ctx.userId, assignedAt: sql`now()` })
           .where(eq(payrollSourceDeductions.id, row.id));
-        await this.projectDelta(tx, { ...row, assignedMonth: month }, 1);
-      }
+      await this.touch(tx, [...moved, ...moved.map((row) => ({ ...row, assignedMonth: month }))]);
       await this.audit.record(tx, ctx, {
         action: 'ASSIGN_MONTH',
         entity: 'payroll_source_deduction',
@@ -337,29 +420,48 @@ export class PayrollSourceDeductionsService {
     });
   }
 
-  /** Called under the run's month lock. Positive deductions and negative refunds stay untaxed. */
-  async totalsInTx(
-    tx: Tx,
-    month: string,
-    userId: number,
-  ): Promise<{ deductions: Decimal; refunds: Decimal }> {
-    const rows = await tx
-      .select({ amount: payrollSourceDeductions.amount })
+  /** Called under the run's month lock. Deductions by group; returns stay untaxed refunds. */
+  async totalsInTx(tx: Tx, month: string, userId: number): Promise<PayrollSourceTotals> {
+    const rows = await this.openRows(tx, month, userId);
+    const groups = Object.fromEntries(
+      PAYROLL_DEDUCTION_GROUPS.map((group) => [group, ZERO]),
+    ) as Record<PayrollDeductionGroup, Decimal>;
+    let refunds = ZERO;
+    for (const row of rows) {
+      const group = groupOf(row);
+      if (group) groups[group] = groups[group].plus(row.amount);
+      else refunds = refunds.plus(row.amount.negated());
+    }
+    return { groups, refunds };
+  }
+
+  /** New open sources of a month assigned after `since`: the run's «new deductions» banner. */
+  async newSinceCount(executor: Db | Tx, month: string, since: Date): Promise<number> {
+    const [row] = await executor
+      .select({ count: sql<number>`count(*)::int` })
       .from(payrollSourceDeductions)
       .where(
         and(
           eq(payrollSourceDeductions.assignedMonth, month),
-          eq(payrollSourceDeductions.userId, userId),
+          sql`${payrollSourceDeductions.assignedAt} > ${since}`,
           unsettledSource,
         ),
       );
-    return {
-      deductions: sum(rows.filter((row) => row.amount.gt(0)).map((row) => row.amount)),
-      refunds: sum(rows.filter((row) => row.amount.lt(0)).map((row) => row.amount.negated())),
-    };
+    return row?.count ?? 0;
   }
 
-  async settleInTx(tx: Tx, actor: Actor, run: RunRow): Promise<void> {
+  /**
+   * Approval (the run still DRAFT, its month locked): every open source of a line is settled in
+   * full, and what the pay did not cover becomes a CARRY_OVER of the next month, linked to its
+   * source (ADR-0359 #8). Within a group the oldest is paid first, so the newest is carried.
+   */
+  async settleInTx(
+    tx: Tx,
+    actor: Actor,
+    run: RunRow,
+    carries: readonly PayrollCarryInput[] = [],
+  ): Promise<void> {
+    await this.carryInTx(tx, actor, run, carries);
     const rows = await tx
       .select({ source: payrollSourceDeductions })
       .from(payrollSourceDeductions)
@@ -388,8 +490,10 @@ export class PayrollSourceDeductionsService {
     });
   }
 
-  /** The run must already be DRAFT. History remains, and a later approval creates new rows. */
+  /** The run must already be DRAFT. History remains, and a later approval creates new rows.
+   * What its approval carried on is reversed, unless a later approved month already took it. */
   async releaseInTx(tx: Tx, actor: Actor, run: RunRow): Promise<void> {
+    await this.reverseCarriesInTx(tx, actor, run);
     const released = await tx
       .update(payrollSourceSettlements)
       .set({ releasedAt: sql`now()`, releasedBy: actorUserId(actor) })
@@ -461,25 +565,159 @@ export class PayrollSourceDeductionsService {
       await lockMonth(tx, month);
   }
 
-  /** Delta only changes net deductions/refunds. Gross, SI and PIT never change here. */
-  private async projectDelta(tx: Tx, row: SourceRow, direction: 1 | -1): Promise<void> {
-    if (!row.assignedMonth) return;
-    const [run] = await tx
+  /** Brings the DRAFT lines the rows land on up to date (the months are locked by the caller). */
+  private async touch(
+    tx: Tx,
+    rows: readonly Pick<SourceRow, 'assignedMonth' | 'userId'>[],
+  ): Promise<void> {
+    const seen = new Set<string>();
+    for (const row of rows) {
+      if (!row.assignedMonth) continue;
+      const key = `${row.assignedMonth}:${row.userId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (this.recompute) await this.recompute(tx, row.assignedMonth, row.userId);
+    }
+  }
+
+  private async openRows(tx: Tx, month: string, userId: number): Promise<SourceRow[]> {
+    return tx
       .select()
-      .from(payrollRuns)
-      .where(eq(payrollRuns.month, row.assignedMonth));
-    if (!run || run.status !== 'DRAFT') return;
-    const debt = Decimal.max(row.amount, 0).mul(direction);
-    const refund = Decimal.max(row.amount.negated(), 0).mul(direction);
-    await tx
-      .update(payrollLines)
-      .set({
-        deductions: sql`${payrollLines.deductions} + ${debt.toFixed(2)}::numeric`,
-        otherAdditions: sql`${payrollLines.otherAdditions} + ${refund.toFixed(2)}::numeric`,
-        net: sql`${payrollLines.net} - ${row.amount.mul(direction).toFixed(2)}::numeric`,
-        updatedAt: sql`now()`,
-      })
-      .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, row.userId)));
+      .from(payrollSourceDeductions)
+      .where(
+        and(
+          eq(payrollSourceDeductions.assignedMonth, month),
+          eq(payrollSourceDeductions.userId, userId),
+          unsettledSource,
+        ),
+      )
+      .orderBy(asc(payrollSourceDeductions.id));
+  }
+
+  private async carryInTx(
+    tx: Tx,
+    actor: Actor,
+    run: RunRow,
+    carries: readonly PayrollCarryInput[],
+  ): Promise<void> {
+    const due = carries.filter((entry) => entry.capped.carriedTotal.gt(0));
+    if (!due.length) return;
+    const next = nextMonthOf(run.month);
+    await lockMonth(tx, next);
+    const [nextRun] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, next));
+    const assigned = nextRun?.status === 'APPROVED' ? null : next;
+    const values: (typeof payrollSourceDeductions.$inferInsert)[] = [];
+    for (const entry of due) {
+      const rows = await this.openRows(tx, run.month, entry.userId);
+      // A reversal nets against its original: only what is still owed can be carried.
+      const reversed = new Map<number, Decimal>();
+      for (const row of rows)
+        if (row.reversesId !== null && row.sourceKind === 'CARRY_OVER')
+          reversed.set(row.reversesId, (reversed.get(row.reversesId) ?? ZERO).plus(row.amount));
+      for (const group of PAYROLL_DEDUCTION_GROUPS) {
+        let left = entry.capped.carried[group];
+        if (left.lte(0)) continue;
+        const pieces: { from: SourceRow | null; amount: Decimal }[] = rows
+          .filter((row) => row.reversesId === null && groupOf(row) === group)
+          .map((row) => ({ from: row, amount: row.amount.plus(reversed.get(row.id) ?? ZERO) }));
+        // The month's own free deductions are the newest of «Бусад».
+        if (group === 'OTHER') pieces.push({ from: null, amount: entry.otherAdjustments });
+        for (const piece of [...pieces].reverse()) {
+          if (left.lte(0)) break;
+          const take = Decimal.min(left, piece.amount);
+          if (take.lte(0)) continue;
+          left = left.minus(take);
+          values.push({
+            sourceKind: 'CARRY_OVER',
+            sourceKey: `carry:${run.id}:${randomUUID()}`,
+            sourceReference: piece.from?.sourceReference ?? run.month,
+            userId: entry.userId,
+            amount: take,
+            requestedMonth: next,
+            assignedMonth: assigned,
+            carriedGroup: group,
+            carriedFromId: piece.from?.id ?? null,
+            carriedByRunId: run.id,
+            createdBy: actorUserId(actor),
+            assignedBy: actorUserId(actor),
+          });
+        }
+        if (left.gt(0)) throw new Error(`payroll carry of ${group} exceeds its sources`);
+      }
+    }
+    if (!values.length) return;
+    const created = await tx.insert(payrollSourceDeductions).values(values).returning();
+    await this.touch(tx, created);
+    await this.audit.record(tx, actor, {
+      action: 'CARRY',
+      entity: 'payroll_source_deduction',
+      entityId: created[0]!.id,
+      after: { runId: run.id, month: next, sourceIds: created.map((row) => row.id) },
+    });
+  }
+
+  private async reverseCarriesInTx(tx: Tx, actor: Actor, run: RunRow): Promise<void> {
+    const carried = await tx
+      .select()
+      .from(payrollSourceDeductions)
+      .where(
+        and(
+          eq(payrollSourceDeductions.carriedByRunId, run.id),
+          isNull(payrollSourceDeductions.reversesId),
+          sql`NOT EXISTS (SELECT 1 FROM ${payrollSourceDeductions} r WHERE r.reverses_id = ${payrollSourceDeductions.id})`,
+        ),
+      )
+      .orderBy(asc(payrollSourceDeductions.id));
+    if (!carried.length) return;
+    await this.lockMonths(
+      tx,
+      carried.map((row) => row.assignedMonth),
+    );
+    const settled = await tx
+      .select({ deductionId: payrollSourceSettlements.deductionId })
+      .from(payrollSourceSettlements)
+      .where(
+        and(
+          inArray(
+            payrollSourceSettlements.deductionId,
+            carried.map((row) => row.id),
+          ),
+          isNull(payrollSourceSettlements.releasedAt),
+        ),
+      );
+    if (settled.length)
+      throw new AppError(
+        'DOC_STATE_INVALID',
+        'the next approved month already took what this run carried',
+        { status: 'SETTLED', month: run.month },
+      );
+    const reversals = await tx
+      .insert(payrollSourceDeductions)
+      .values(
+        carried.map((row) => ({
+          sourceKind: 'CARRY_OVER' as const,
+          sourceKey: `${row.sourceKey}:reversal`,
+          sourceReference: row.sourceReference,
+          userId: row.userId,
+          amount: row.amount.negated(),
+          requestedMonth: row.requestedMonth,
+          assignedMonth: row.assignedMonth,
+          reversesId: row.id,
+          carriedGroup: row.carriedGroup,
+          carriedFromId: row.carriedFromId,
+          carriedByRunId: run.id,
+          createdBy: actorUserId(actor),
+          assignedBy: actorUserId(actor),
+        })),
+      )
+      .returning();
+    await this.touch(tx, reversals);
+    await this.audit.record(tx, actor, {
+      action: 'REVERSE_CARRY',
+      entity: 'payroll_source_deduction',
+      entityId: reversals[0]!.id,
+      after: { runId: run.id, sourceIds: reversals.map((row) => row.id) },
+    });
   }
 
   private async views(
@@ -558,16 +796,22 @@ export class PayrollSourceDeductionsService {
 function brief(row: SourceRow): PayrollSourcePayslipEntry {
   return {
     id: row.id,
-    name: EXPIRY_DEDUCTION_LABEL,
+    name: SOURCE_LABELS[row.sourceKind],
     sourceKind: row.sourceKind,
+    carriedGroup: row.carriedGroup,
     sourceReference: row.sourceReference,
     amount: row.amount.toFixed(2),
   };
 }
 
 function normalizeSource(input: PayrollSourceDeductionInput): PayrollSourceDeductionInput {
-  if (input.sourceKind !== 'EXPIRY_SALE' && input.sourceKind !== 'EXPIRY_RETURN')
-    throw invalid('sourceKind', 'isIn', 'EXPIRY_SALE or EXPIRY_RETURN');
+  // CARRY_OVER rows are made by approval alone, never recorded by a source (ADR-0359 #8).
+  if (
+    input.sourceKind !== 'EXPIRY_SALE' &&
+    input.sourceKind !== 'EXPIRY_RETURN' &&
+    input.sourceKind !== 'STOCK_COUNT'
+  )
+    throw invalid('sourceKind', 'isIn', 'EXPIRY_SALE, EXPIRY_RETURN or STOCK_COUNT');
   for (const [path, value] of [
     ['sourceKey', input.sourceKey],
     ['sourceReference', input.sourceReference],
@@ -601,7 +845,10 @@ function normalizeSource(input: PayrollSourceDeductionInput): PayrollSourceDeduc
       if (typeof entry.amount !== 'string' || !/^-?\d{1,12}(?:\.\d{1,2})?$/.test(entry.amount))
         throw invalid('allocations.amount', 'isMoney', 'finite money with at most two decimals');
       const amount = new Decimal(entry.amount);
-      if (!amount.isFinite() || (input.sourceKind === 'EXPIRY_SALE' ? amount.lt(0) : amount.gt(0)))
+      if (
+        !amount.isFinite() ||
+        (input.sourceKind === 'EXPIRY_RETURN' ? amount.gt(0) : amount.lt(0))
+      )
         throw invalid(
           'allocations.amount',
           'sign',

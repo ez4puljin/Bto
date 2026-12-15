@@ -34,7 +34,7 @@ interface PositionJson {
   grantsAdmin: boolean;
 }
 
-describe('HR positions: a position is the access (ADR-0275), dated salary, legacy rollout', () => {
+describe('HR positions: a position is the access (ADR-0275), no salary since ADR-0359, legacy rollout', () => {
   let app: NestExpressApplication;
   let db: Db;
   let admin: string;
@@ -141,10 +141,11 @@ describe('HR positions: a position is the access (ADR-0275), dated salary, legac
         .send(body('Shared staff', '1000000', ['sales.orders.read', 'partners.customers.read']))
         .expect(201)
     ).body as PositionJson;
+    // ADR-0359: a salary sent by an old client is ignored; salaries live on the employee.
     expect(position).toMatchObject({
-      baseSalary: '1000000.00',
+      baseSalary: null,
       nextBaseSalary: null,
-      salaryHistory: [{ effectiveMonth: month, baseSalary: '1000000.00' }],
+      salaryHistory: [],
       permissions: ['partners.customers.read', 'sales.orders.read'],
       grantsAdmin: false,
       adminPosition: false,
@@ -172,13 +173,13 @@ describe('HR positions: a position is the access (ADR-0275), dated salary, legac
     expect(created.body).toMatchObject({
       positionId: position.id,
       position: position.name,
-      positionBaseSalary: '1000000.00',
+      positionBaseSalary: null,
       positionSalaryEffectiveMonth: month,
     });
     expect(await rolesOf(staffId)).toEqual([position.roleId]);
   });
 
-  it('changes rights at once through the role, salary next month, without touching credentials or scopes', async () => {
+  it('changes rights at once through the role, never a salary, without touching credentials or scopes', async () => {
     const [branch] = await db
       .insert(branches)
       .values({ code: 'POSITION', name: 'Position scope' })
@@ -212,12 +213,12 @@ describe('HR positions: a position is the access (ADR-0275), dated salary, legac
       ).body as PositionJson;
     }
     expect(position).toMatchObject({
-      baseSalary: '1000000.00',
-      nextBaseSalary: '1300000.00',
-      nextEffectiveMonth: nextMonth,
+      baseSalary: null,
+      nextBaseSalary: null,
+      nextEffectiveMonth: null,
       permissions: ['catalog.products.manage'],
     });
-    expect(position.salaryHistory).toHaveLength(2);
+    expect(position.salaryHistory).toHaveLength(0);
     expect(await permissionsOf(staffToken)).toEqual(['catalog.products.manage']);
     const [renamed] = await db
       .select({ name: roles.name })
@@ -258,12 +259,7 @@ describe('HR positions: a position is the access (ADR-0275), dated salary, legac
       (await http().get(`/api/v1/users/${staffId}`).set(bearer(admin)).expect(200)).body,
     ).toMatchObject({ scopes: { branchIds: [branch.id], warehouseIds: [] } });
     const rates = app.get(PositionsService);
-    expect((await rates.baseSalariesForUsers(db, [staffId], month)).get(staffId)?.baseSalary).toBe(
-      '1000000.00',
-    );
-    expect(
-      (await rates.baseSalariesForUsers(db, [staffId], nextMonth)).get(staffId)?.baseSalary,
-    ).toBe('1300000.00');
+    expect((await rates.baseSalariesForUsers(db, [staffId], nextMonth)).has(staffId)).toBe(false);
     await http()
       .put(`/api/v1/hr/staff/${staffId}`)
       .set(bearer(admin))
@@ -300,8 +296,7 @@ describe('HR positions: a position is the access (ADR-0275), dated salary, legac
       .expect(200);
     expect(mapped.body).toMatchObject({
       positionBaseSalary: null,
-      positionNextBaseSalary: '1300000.00',
-      positionNextEffectiveMonth: nextMonth,
+      positionNextBaseSalary: null,
       positionSalaryEffectiveMonth: nextMonth,
     });
     expect(await rolesOf(legacy.id)).toEqual([position.roleId]);
@@ -320,13 +315,14 @@ describe('HR positions: a position is the access (ADR-0275), dated salary, legac
       .set(bearer(admin))
       .send(card('88110102', higher.id))
       .expect(200);
-    const rates = app.get(PositionsService);
-    expect((await rates.baseSalariesForUsers(db, [staffId], month)).get(staffId)?.baseSalary).toBe(
-      '1000000.00',
+    // The current month keeps the position the employee had; the new one starts next month.
+    const names = app.get(PositionsService);
+    expect((await names.positionNamesAt(db, [staffId], month)).get(staffId)).toBe(
+      'Renamed shared staff',
     );
-    expect(
-      (await rates.baseSalariesForUsers(db, [staffId], nextMonth)).get(staffId)?.baseSalary,
-    ).toBe('2000000.00');
+    expect((await names.positionNamesAt(db, [staffId], nextMonth)).get(staffId)).toBe(
+      'Higher staff',
+    );
   });
 
   it('reserves ADMIN assignment and existing ADMIN access for ADMIN, including self-edit protection', async () => {
@@ -361,7 +357,7 @@ describe('HR positions: a position is the access (ADR-0275), dated salary, legac
         .expect(200)
     ).body as PositionJson;
     expect(kept.permissions).toContain('identity.roles.manage');
-    // A position carried over from a role has no salary until one is typed; its first starts now.
+    // A typed salary no longer reaches the position (ADR-0359).
     expect(kept).toMatchObject({ baseSalary: null, salaryHistory: [] });
     expect(
       (
@@ -373,7 +369,7 @@ describe('HR positions: a position is the access (ADR-0275), dated salary, legac
             .expect(200)
         ).body as PositionJson
       ).salaryHistory,
-    ).toEqual([{ effectiveMonth: month, baseSalary: '0.00' }]);
+    ).toEqual([]);
     const currentAdmin = await seedUser(app, { roles: ['ADMIN'] });
     const own = (await login(app, currentAdmin)).accessToken;
     const self = await http()
@@ -449,7 +445,7 @@ describe('HR positions: a position is the access (ADR-0275), dated salary, legac
       ).body,
     ).toMatchObject({
       name: 'Allowed catalog edit',
-      nextBaseSalary: '1500000.00',
+      nextBaseSalary: null,
       grantsAdmin: true,
     });
   });

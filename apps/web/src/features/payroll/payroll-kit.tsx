@@ -16,6 +16,8 @@ import { draftsTotal, type ItemDraft, money, newDraft } from './payroll-helpers'
 
 export function RunStatusBadge({ status }: { status: PayrollRun['status'] }) {
   const { t } = useTranslation();
+  if (status === 'REVIEW')
+    return <Badge variant="default">{t('payroll.web.runs.statusReview')}</Badge>;
   return status === 'APPROVED' ? (
     <Badge variant="success">{t('payroll.web.runs.statusApproved')}</Badge>
   ) : (

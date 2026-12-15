@@ -5,11 +5,14 @@ import {
   PAYROLL_ADJUSTMENT_KINDS,
   type PayrollAdjustmentKind,
   PAYROLL_AMOUNT_PATTERN,
+  PAYROLL_BANK_LIMITS,
   PAYROLL_LIMITS,
   PAYROLL_MONTH_PATTERN,
   PAYROLL_PERCENT_PATTERN,
   PAYROLL_RUN_STATUSES,
+  PAYROLL_SALARY_EFFECTIVE,
   type PayrollRunStatus,
+  type PayrollSalaryEffective,
 } from '@tugeel/shared/payroll';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -151,95 +154,122 @@ export class PayrollIncludeArchivedQueryDto {
   includeArchived?: boolean;
 }
 
+@ApiSchema({ name: 'PayrollSalary' })
+export class PayrollSalaryDto {
+  @ApiProperty({ example: '2026-12' }) effectiveMonth: string;
+  @ApiProperty(AMOUNT) baseSalary: string;
+  @ApiProperty(AMOUNT) kpiAmount: string;
+  @ApiProperty({ ...AMOUNT, description: 'base + KPI amount' }) total: string;
+}
+
 @ApiSchema({ name: 'PayrollTerms' })
 export class PayrollTermsDto {
   @ApiProperty() userId: number;
   @ApiProperty() fullName: string;
   @ApiProperty({ type: Number, nullable: true }) positionId: number | null;
-  @ApiProperty({ type: String, nullable: true }) positionSalaryEffectiveMonth: string | null;
   @ApiProperty({ type: String, nullable: true }) position: string | null;
   @ApiProperty({ type: Number, nullable: true }) divisionId: number | null;
   @ApiProperty({ type: String, nullable: true }) divisionName: string | null;
   @ApiProperty({ description: 'The employee has left (a closed account or a leaving date)' })
   left: boolean;
-  @ApiProperty({ description: 'True when personal terms or a current position salary exist' })
-  hasTerms: boolean;
+  @ApiProperty({ description: 'A salary applies this month' }) hasTerms: boolean;
   @ApiProperty({ description: 'Only active terms put the person on a payroll run' })
   active: boolean;
   @ApiProperty(AMOUNT) baseSalary: string;
-  @ApiProperty({ enum: ['POSITION', 'PERSONAL', 'LEGACY'] }) salarySource:
-    'POSITION' | 'PERSONAL' | 'LEGACY';
-  @ApiProperty({ enum: ['POSITION', 'PERSONAL', 'LEGACY'], nullable: true }) nextSalarySource:
-    'POSITION' | 'PERSONAL' | 'LEGACY' | null;
-  @ApiProperty({ type: String, nullable: true }) positionBaseSalary: string | null;
-  @ApiProperty({ type: String, nullable: true }) positionNextBaseSalary: string | null;
-  @ApiProperty({ type: String, nullable: true }) positionNextEffectiveMonth: string | null;
-
+  @ApiProperty(AMOUNT) kpiAmount: string;
+  @ApiProperty({ ...AMOUNT, description: 'base + KPI amount' }) monthlyTotal: string;
+  @ApiProperty({ type: String, nullable: true }) salaryEffectiveMonth: string | null;
+  @ApiProperty({ description: 'the month a THIS_MONTH salary change lands on' })
+  salaryMonth: string;
   @ApiProperty({ type: String, nullable: true }) nextBaseSalary: string | null;
+  @ApiProperty({ type: String, nullable: true }) nextKpiAmount: string | null;
   @ApiProperty({ type: String, nullable: true }) nextEffectiveMonth: string | null;
   @ApiProperty() paysSocialInsurance: boolean;
-  @ApiProperty({ type: Number, nullable: true }) templateId: number | null;
-  @ApiProperty({ type: String, nullable: true }) templateName: string | null;
-  @ApiProperty({ type: [PayrollKpiItemDto] }) items: PayrollKpiItemDto[];
-  @ApiProperty(AMOUNT) kpiTotal: string;
+  @ApiProperty({ type: String, nullable: true }) bankName: string | null;
+  @ApiProperty({ type: String, nullable: true }) bankAccount: string | null;
+  @ApiProperty({ type: String, nullable: true }) bankHolder: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'The register number (РД)' })
+  registerNo: string | null;
+  @ApiProperty({ type: [PayrollSalaryDto] }) history: PayrollSalaryDto[];
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) updatedAt: string | null;
 }
 
 @ApiSchema({ name: 'PayrollTermsRequest' })
 export class PayrollTermsRequestDto {
-  @ApiPropertyOptional({
-    ...AMOUNT,
-    description:
-      'For assigned staff, schedules an employee-only override next month; omit to preserve inheritance',
-  })
-  @ValidateIf((_object, value: unknown) => value !== undefined)
-  @IsString()
-  @Matches(PAYROLL_AMOUNT_PATTERN)
-  baseSalary?: string;
-  @ApiPropertyOptional({
-    description: 'Resume the position salary next month; cannot accompany baseSalary',
-  })
-  @IsOptional()
-  @IsBoolean()
-  usePositionSalary?: boolean;
   @ApiProperty() @IsBoolean() paysSocialInsurance: boolean;
+  @ApiProperty() @IsBoolean() active: boolean;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'A bank from the list' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(PAYROLL_BANK_LIMITS.maxBankName)
+  bankName?: string | null;
   @ApiPropertyOptional({
-    type: Number,
+    type: String,
     nullable: true,
-    description: 'The template the sheet came from',
+    description: '8–20 digits or an IBAN (MN…); spaces and dashes are dropped',
   })
   @IsOptional()
-  @IsInt()
-  @Min(1)
-  templateId?: number | null;
-  @ApiProperty({ type: [PayrollKpiItemRequestDto] })
+  @IsString()
+  @MaxLength(40)
+  bankAccount?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'The account holder; empty = the employee',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(PAYROLL_BANK_LIMITS.maxHolder)
+  bankHolder?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'The register number (РД): two Cyrillic letters, eight digits; absent = unchanged',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  registerNo?: string | null;
+}
+
+@ApiSchema({ name: 'PayrollSalaryRequest' })
+export class PayrollSalaryRequestDto {
+  @ApiProperty(AMOUNT) @IsString() @Matches(PAYROLL_AMOUNT_PATTERN) baseSalary: string;
+  @ApiProperty(AMOUNT) @IsString() @Matches(PAYROLL_AMOUNT_PATTERN) kpiAmount: string;
+  @ApiProperty({
+    enum: PAYROLL_SALARY_EFFECTIVE,
+    description: "THIS_MONTH recomputes the month's draft line; NEXT_MONTH schedules it",
+  })
+  @IsIn(PAYROLL_SALARY_EFFECTIVE)
+  effective: PayrollSalaryEffective;
+}
+
+@ApiSchema({ name: 'PayrollBanks' })
+export class PayrollBanksDto {
+  @ApiProperty({ type: [String] })
   @IsArray()
-  @ArrayMaxSize(PAYROLL_LIMITS.maxItems)
-  @ValidateNested({ each: true })
-  @Type(() => PayrollKpiItemRequestDto)
-  items: PayrollKpiItemRequestDto[];
-  @ApiProperty() @IsBoolean() active: boolean;
+  @ArrayMinSize(1)
+  @ArrayMaxSize(PAYROLL_BANK_LIMITS.maxBanks)
+  @IsString({ each: true })
+  @MaxLength(PAYROLL_BANK_LIMITS.maxBankName, { each: true })
+  banks: string[];
 }
 
 /** The caller's own terms: no names, nothing of anyone else. */
 @ApiSchema({ name: 'PayrollMyTerms' })
 export class PayrollMyTermsDto {
-  @ApiProperty({ description: 'False: no pay terms are set for the caller' }) hasTerms: boolean;
-  @ApiProperty({ type: Number, nullable: true }) positionId: number | null;
-  @ApiProperty({ type: String, nullable: true }) positionSalaryEffectiveMonth: string | null;
+  @ApiProperty({ description: 'False: no salary is set for the caller' }) hasTerms: boolean;
   @ApiProperty({ type: String, nullable: true }) position: string | null;
   @ApiProperty(AMOUNT) baseSalary: string;
-  @ApiProperty({ enum: ['POSITION', 'PERSONAL', 'LEGACY'] }) salarySource:
-    'POSITION' | 'PERSONAL' | 'LEGACY';
-  @ApiProperty({ enum: ['POSITION', 'PERSONAL', 'LEGACY'], nullable: true }) nextSalarySource:
-    'POSITION' | 'PERSONAL' | 'LEGACY' | null;
-  @ApiProperty({ type: String, nullable: true }) positionBaseSalary: string | null;
-  @ApiProperty({ type: String, nullable: true }) positionNextBaseSalary: string | null;
-  @ApiProperty({ type: String, nullable: true }) positionNextEffectiveMonth: string | null;
-
+  @ApiProperty(AMOUNT) kpiAmount: string;
+  @ApiProperty(AMOUNT) monthlyTotal: string;
   @ApiProperty({ type: String, nullable: true }) nextBaseSalary: string | null;
+  @ApiProperty({ type: String, nullable: true }) nextKpiAmount: string | null;
   @ApiProperty({ type: String, nullable: true }) nextEffectiveMonth: string | null;
   @ApiProperty() paysSocialInsurance: boolean;
+  @ApiProperty({ type: String, nullable: true }) bankName: string | null;
+  @ApiProperty({ type: String, nullable: true }) bankAccount: string | null;
+  @ApiProperty({ type: String, nullable: true }) bankHolder: string | null;
   @ApiProperty({ type: [PayrollKpiItemDto] }) items: PayrollKpiItemDto[];
   @ApiProperty(AMOUNT) kpiTotal: string;
 }
@@ -347,11 +377,24 @@ export class PayrollPayslipAdvanceDto {
 export class PayrollSourcePayslipEntryDto {
   @ApiProperty() id: number;
   @ApiProperty() name: string;
-  @ApiProperty({ enum: ['EXPIRY_SALE', 'EXPIRY_RETURN'] }) sourceKind:
-    'EXPIRY_SALE' | 'EXPIRY_RETURN';
+  @ApiProperty({ enum: ['EXPIRY_SALE', 'EXPIRY_RETURN', 'STOCK_COUNT', 'CARRY_OVER'] })
+  sourceKind: 'EXPIRY_SALE' | 'EXPIRY_RETURN' | 'STOCK_COUNT' | 'CARRY_OVER';
+  @ApiProperty({
+    enum: ['EXPIRY', 'STOCK_COUNT', 'OTHER'],
+    nullable: true,
+    description: 'The payslip group of a CARRY_OVER',
+  })
+  carriedGroup: 'EXPIRY' | 'STOCK_COUNT' | 'OTHER' | null;
   @ApiProperty() sourceReference: string;
   @ApiProperty({ ...AMOUNT, description: 'Positive deduction or negative untaxed refund' })
   amount: string;
+}
+
+/** One of the caller's own deductions not on an approved payslip yet (ADR-0359 #12). */
+@ApiSchema({ name: 'PayrollMyPendingDeduction' })
+export class PayrollMyPendingDeductionDto extends PayrollSourcePayslipEntryDto {
+  @ApiProperty({ type: String, nullable: true, description: 'The month it is set for' })
+  month: string | null;
 }
 
 @ApiSchema({ name: 'PayrollSourceSettlement' })
@@ -449,7 +492,15 @@ export class PayrollPayslipDto {
   @ApiProperty({ ...AMOUNT, description: 'ХХОАТ after the credit' }) pit: string;
   @ApiProperty(AMOUNT) advance: string;
   @ApiProperty(AMOUNT) otherAdditions: string;
-  @ApiProperty(AMOUNT) deductions: string;
+  @ApiProperty({ ...AMOUNT, description: 'Taken this month: the three groups below' })
+  deductions: string;
+  @ApiProperty({ ...AMOUNT, description: 'Expiry loss taken this month' }) deductionsExpiry: string;
+  @ApiProperty({ ...AMOUNT, description: 'Count shortage taken this month' })
+  deductionsCount: string;
+  @ApiProperty({ ...AMOUNT, description: 'Other deductions taken this month' })
+  deductionsOther: string;
+  @ApiProperty({ ...AMOUNT, description: 'Deductions the pay did not cover: the next month' })
+  carried: string;
   @ApiProperty({ ...AMOUNT, description: 'Paid out; negative when advances exceed the pay' })
   net: string;
 }
@@ -473,6 +524,7 @@ export class PayrollRunTotalsDto {
   @ApiProperty(AMOUNT) advance: string;
   @ApiProperty(AMOUNT) otherAdditions: string;
   @ApiProperty(AMOUNT) deductions: string;
+  @ApiProperty(AMOUNT) carried: string;
   @ApiProperty(AMOUNT) net: string;
   @ApiProperty(AMOUNT) totalCost: string;
 }
@@ -491,6 +543,8 @@ export class PayrollRunDto {
   @ApiProperty({ type: String, format: 'date-time' }) computedAt: string;
   @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) submittedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) submittedByName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) approvedAt: string | null;
   @ApiProperty({ type: String, nullable: true }) approvedByName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) reopenedAt: string | null;
@@ -504,6 +558,10 @@ export class PayrollRunDto {
 
 @ApiSchema({ name: 'PayrollRunDetail' })
 export class PayrollRunDetailDto extends PayrollRunDto {
+  @ApiProperty({
+    description: 'Open deductions assigned to a DRAFT or REVIEW since it was computed',
+  })
+  newDeductions: number;
   @ApiProperty({ type: [PayrollLineDto] }) lines: PayrollLineDto[];
 }
 
@@ -591,6 +649,11 @@ export class PayrollScoringLineDto {
   @ApiProperty() fullName: string;
   @ApiProperty({ type: String, nullable: true }) position: string | null;
   @ApiProperty({ type: String, nullable: true }) divisionName: string | null;
+  @ApiProperty({ description: 'False: attendance is not tracked for this person' })
+  attendanceMeasured: boolean;
+  @ApiProperty({ type: Number, nullable: true }) workdays: number | null;
+  @ApiProperty({ type: Number, nullable: true }) attendedDays: number | null;
+  @ApiProperty({ type: Number, nullable: true }) lateDays: number | null;
   @ApiProperty({ type: [PayrollScoringItemDto] }) items: PayrollScoringItemDto[];
 }
 

@@ -1,5 +1,62 @@
 # payroll — «Цалин» with KPI evaluation (ADR-0235)
 
+> **Being rebuilt as one window (ADR-0359, branch `feat/payroll-one-window`).** Salary moves from positions and overrides to `payroll_salaries` on the employee (base + KPI amount, this month or next), KPI becomes one amount × a monthly percent, bonuses and grouped deductions are added, net never goes below zero (the rest carries over), the accountant approves with `hr.payroll.approve`, and the insurance, PIT and bank lists come from the approved month. Sections below describe main until each phase lands and are updated with it.
+
+### Phase 1 on the branch: salaries on the employee (ADR-0359 #1–#3)
+
+- `payroll_salaries` (migration `0209_payroll_salaries_bank`): user + `effective_month`, `base_salary`, `kpi_amount` ≥ 0. The salary in force for a month is the latest row at or before it; total = base + KPI. Only added to: the `app` role may not DELETE or TRUNCATE, and the trigger `payroll_salary_history_guard` refuses a key change and any write into a month whose run left DRAFT (23514). `PayrollSalariesService.save` decides which month a change names: «Энэ сараас» = the salary month (`PayrollTermsService.salaryMonth`: the calendar UB month, or the month before while its run is still DRAFT), and recomputes that draft's line at once; «Дараа сараас» = the month after it. A second save for the same month replaces the scheduled row. The audit (`payroll_salary`) never holds amounts.
+- The migration copied, for this month, next month and every DRAFT run month, the salary the old rules gave (personal override > position rate via the assignment in force > the terms' own amount, the legacy flag as before) and KPI = the sum of the old KPI items; a month repeating the one before is not copied. `test/integration/payroll-salaries.int-spec.ts` runs that SELECT (between `-- copy:select:begin` / `end`). Before merge, compare the copy with the old resolution on the real data (the verification SQL in the PR).
+- A run takes a person whose terms are not inactive and who has a salary in force for the month. The KPI becomes one line item `kpi` (MANUAL) = the KPI amount, scored 100 % until a scorer sets the month's percent; the attendance stays on the line beside it.
+- `payroll_terms` adds `bank_name`, `bank_account` (8–20 digits or `MN` + 18 digits, spaces and dashes dropped), `bank_holder` (defaults to the name); the bank comes from `payroll_settings.banks` (`GET/PUT /payroll/banks`, default `PAYROLL_DEFAULT_BANKS`). The full account is shown only with `hr.payroll.view` and to the employee in `/me/terms`; the list and the audit keep the last 4 digits.
+- `PUT /terms/:userId` = `{ paysSocialInsurance, active, bankName?, bankAccount?, bankHolder? }`; `PUT /terms/:userId/salary` = `{ baseSalary, kpiAmount, effective: THIS_MONTH | NEXT_MONTH }`. `Terms` adds `kpiAmount`, `monthlyTotal`, `salaryMonth`, `nextKpiAmount`, `history`, the bank fields.
+- Positions carry no salary: `hr_position_salaries` and `payroll_salary_overrides` are history only (`REVOKE INSERT, UPDATE` on the position rates); the position screens lost their salary fields.
+
+### Phase 2 on the branch: KPI percent and bonuses (ADR-0359 #4, #5)
+
+- The run's sheet shows per person: «Тогтмол цалин», KPI (earned, with the month's percent under it), «Урамшуулал» (the taxable additions), «Нийт», НДШ, ХХОАТ, «Урьдчилгаа», «Суутгал» (free deductions + source deductions), «Гарт олгох», the employer's НДШ.
+- The KPI percent is the `kpi` item's score, set in the line window or by a scorer (`hr.payroll.score`, no amounts) with a note; empty = not scored, which blocks approval. The scoring view adds `attendanceMeasured`, `workdays`, `attendedDays`, `lateDays` so the month's attendance stands beside the percent.
+- A bonus («Урамшуулал») is an `ADDITION` adjustment with `taxable = true` and its description as the name; the line window offers «Урамшуулал нэмэх» and «Суутгал нэмэх» only. Old untaxed additions still show as «Нэмэгдэл».
+
+### Phase 3 on the branch: deduction groups, the cap and the carry-over (ADR-0359 #6, #8, #9)
+
+- A line keeps its deductions by group (migration `0211_payroll_carry_over`): `deductions_expiry` (EXPIRY_SALE), `deductions_count` (STOCK_COUNT, phase 4), `deductions_other` (free DEDUCTION adjustments + carried «Бусад»), and `carried`. `deductions` = their sum. Returns stay untaxed refunds in `other_additions`.
+- The cap: the room is the net with no deduction (gross − НДШ − ХХОАТ − advance + untaxed additions). `capDeductions` (`@tugeel/shared/payroll`) takes what fits; the excess is carried «Бусад» first, then the count shortage, then the expiry loss. Net = room − taken, so it is below zero only when the advance alone is larger than the pay (the web shows it red).
+- Every source change (record, month move, carry, reversal) recomputes the person's DRAFT line through the hook `useLineRecompute` that `PayrollRunsService` registers; the raw delta update is gone.
+- Approval recomputes the whole run first (attendance, rates, sources), then settles every open source in full and writes, per group, a `CARRY_OVER` source of the next month for what was not taken: the newest piece first, linked by `carried_from_id` to its source (null for this month's free deductions), `carried_group`, `carried_by_run_id`. It is assigned to the next month, or left without a month when that month is already approved. The next month's DRAFT line takes it at once.
+- Reopen reverses each carry of that run with a negative `CARRY_OVER` (`reverses_id`), unless a later approved month already settled one; then reopen is refused (409). The guard trigger now treats the carry columns as immutable and checks a carry reversal like a return.
+- `PayrollLine` adds `deductionsExpiry`, `deductionsCount`, `deductionsOther`, `carried`; run totals add `carried`; `PayrollRunDetail.newDeductions` counts open sources of a DRAFT assigned after `computedAt` (the banner «N шинэ суутгал»). A payslip source entry adds `carriedGroup` and a name per kind.
+
+### Phase 4 on the branch: a count's shortage charged to an employee comes off pay (ADR-0359 #7)
+
+- `POST /stock-counts/{id}/approve` takes an optional `payrollMonth` (`YYYY-MM`). With it, each charged shortage whose party is a USER is recorded as a `STOCK_COUNT` source (key `count:{countId}:user:{userId}`, reference = the count number, requested month = `payrollMonth`) through the inventory port `COUNT_PAYROLL_DEDUCTIONS`, bound by `CountPayrollModule` (`apps/api/src/count-payroll.module.ts`) over `PayrollSourceDeductionsService`. Its `DAMAGE_CHARGE` receivable is not made; customers, suppliers and typed names stay receivables. Absent or null keeps the old receivable for everyone. Never both; receivables made before stay as they are. The stock still leaves as cost of sales; the amount is the line's `chargeAmount` at the selling price.
+- The web approval dialog has «Цалингаас суутгах» on by default with this month; off keeps receivables. The audit of the approval names the month when any amount went to pay.
+- `normalizeSource` accepts `STOCK_COUNT` (≥ 0, no reversal). The draft run line shows it under `deductionsCount`.
+
+### Phase 5 on the branch: HR sends the month for review, the accountant approves (ADR-0359 #10)
+
+- New right `hr.payroll.approve` («Хянуулсан цалинг батлах, буцааж нээх»): ADMIN and, with `hr.payroll.view`, ACCOUNTANT by default. HR keeps `manage` and no longer approves.
+- Run states `DRAFT → REVIEW → APPROVED` (migration `0212_payroll_review`: `payroll_runs.status` adds REVIEW, `submitted_by`/`submitted_at` with check `payroll_runs_submitted`; the settlement guard of 0129 now also accepts a REVIEW run).
+- `POST /payroll/runs/{id}/submit` (manage): a DRAFT with lines and every MANUAL item scored goes to REVIEW, audit SUBMIT. `approve` (approve right) only from REVIEW, 409 from DRAFT; it recomputes first as before. `reopen` needs the approve right and a reason.
+- Any edit of a month under REVIEW returns it to DRAFT first (audit `RETURN_TO_DRAFT`, submitter cleared): recompute, a score, a free line added or removed, an advance recorded or voided, a salary saved «Энэ сараас». New source deductions do not: the banner shows them and approval recomputes.
+- Web: «Хянуулахаар илгээх» for HR, «Батлах» and «Буцааж нээх» for the approver, a REVIEW badge «Хянуулж буй» and banner. Scoring stays open under REVIEW.
+
+### Phase 6 on the branch: the reports of an approved month (ADR-0359 #11)
+
+- `payroll_terms.register_no` (migration `0213_payroll_register_no`, check `payroll_terms_register_no`: two Cyrillic letters and eight digits). Optional, saved with the account (`registerNo` on `PUT /payroll/terms/{userId}`; absent keeps it, null clears it); spaces dropped and upper-cased (`normalizeRegisterNo`, `isRegisterNo` in `@tugeel/shared/payroll`). The audit keeps the two letters and the last two digits.
+- `GET /payroll/runs/{id}/social-insurance.xlsx`, `/pit.xlsx`, `/bank-transfer.xlsx` (`hr.payroll.view`), 409 `DOC_STATE_INVALID` unless the run is APPROVED.
+  - НДШ: every insured line with an insurance base above zero: №, name, register number, position, insured salary, employee share, employer share, total; a total row.
+  - ХХОАТ: every insured line (the payroll taxes the insured only): gross, employee insurance, taxable income, tax before the credit, the credit, the tax; a total row.
+  - Bank transfer: every line paid more than zero with an account, then a total row; under it «Данс бүртгэлгүй ажилтан» lists the rest with their own total, paid by hand. The description is «YYYY-MM сарын цалин».
+- The bank list's columns are one definition, `BANK_TRANSFER_TEMPLATE` in `modules/payroll/bank-transfer-template.ts`, with its labels in `mn.payroll.excel.bank`. When Khan Bank's sample file comes, that file is the one place to reshape.
+- Web: a «Тайлан» menu on an approved month's page with the three files; «Регистрийн дугаар» in the person's window.
+
+### Phase 7 on the branch: the staff app's «Миний цалин» (ADR-0359 #12)
+
+- `GET /payroll/me/pending-deductions` (any signed-in person): the caller's own source deductions that no approved payslip holds yet (unsettled, or settled to a run still DRAFT or REVIEW), each with its kind, group of a carry, reference, amount and the month it is set for. No user id, nothing of anyone else.
+- Payslip screen: bonuses (taxed additions) under «Урамшуулал» with their descriptions, the other free lines as before, the deductions by group (expiry loss, count shortage, other), untaxed additions, and the part carried to next month with a note.
+- «Миний цалин»: «Удахгүй суутгагдах» above the months lists the pending deductions; a return credit shows as a plus.
+- «Миний KPI»: the person's own salary account (bank, number, holder), read only, with «Данс бүртгэгдээгүй байна» when none.
+
 Status: the api built 2026-11-20 (branch `task/payroll-core`, migration `0119_payroll`). The web pages and the staff app's screens are separate tasks and build from this document. Nothing is posted to the books yet (finance-core D21).
 
 ## 1. Purpose
@@ -213,7 +270,7 @@ These three routes are `@Authenticated()` and check `hr.payroll.score` or `hr.pa
 
 `packages/shared/src/payroll/payroll.test.ts` (the KPI percent and its clamp; the counts from report days; the owner's 200,000 example; the fixed salary split by workdays — the owner's 1,000,000 → 500,000 example, a leaver mid-month, a whole month; the floor; an insured employee's НДШ and ХХОАТ with the credit; a non-insured employee; the capped base; a negative net; the credit table; the settings check; the month). `apps/api/test/integration/payroll.int-spec.ts` (the rates and the rights; templates, a duplicate name, two attendance items; a template applied and the sheet edited; a run built from 22 planned days with 20 attended and 2 late; an advance deducted; a manager scoring without seeing pay; an uninsured employee; free lines; recompute with and without `refreshTerms`; approval refused while unscored, then freezing — services and the `app` role's SQL; an employee reading only their own approved payslip; the Excel; reopen with a reason, a voided advance, the audit rows; a newcomer joined on 16 September: salary 11 / 22 = 500,000, attendance 11 of 11, a corrected card read on recompute, the approved line frozen and the payslip showing the split).
 
-`apps/api/test/integration/payroll-positions.int-spec.ts` covers assigned new staff without personal rows, preserved legacy fallback and exclusion before the first salary assignment (also after KPI terms are saved), pending legacy bindings and reassignments taking salary next month, rejection of personal salary overrides, current versus next-month rates, stable manual scores on refresh, unchanged approved salary and position snapshots, and explicit inactive terms excluding an assigned employee.
+Removed with ADR-0359 (replaced by `payroll-salaries.int-spec.ts`): `payroll-positions.int-spec.ts` covered assigned new staff without personal rows, preserved legacy fallback and exclusion before the first salary assignment (also after KPI terms are saved), pending legacy bindings and reassignments taking salary next month, rejection of personal salary overrides, current versus next-month rates, stable manual scores on refresh, unchanged approved salary and position snapshots, and explicit inactive terms excluding an assigned employee.
 
 ## 7. Screens
 

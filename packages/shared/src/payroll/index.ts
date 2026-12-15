@@ -24,7 +24,8 @@ export const AUTOMATIC_KPI_SOURCES: readonly KpiSource[] = ['ATTENDANCE'];
 export const isAutomaticKpiSource = (source: KpiSource): boolean =>
   AUTOMATIC_KPI_SOURCES.includes(source);
 
-export const PAYROLL_RUN_STATUSES = ['DRAFT', 'APPROVED'] as const;
+/** ADR-0359 #10: HR sends a DRAFT for review; the accountant approves it from REVIEW. */
+export const PAYROLL_RUN_STATUSES = ['DRAFT', 'REVIEW', 'APPROVED'] as const;
 export type PayrollRunStatus = (typeof PAYROLL_RUN_STATUSES)[number];
 
 export const PAYROLL_ADJUSTMENT_KINDS = ['ADDITION', 'DEDUCTION'] as const;
@@ -48,6 +49,50 @@ export const PAYROLL_PERCENT_PATTERN = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
 export const PAYROLL_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export const isPayrollMonth = (value: string): boolean => PAYROLL_MONTH_PATTERN.test(value);
+
+/**
+ * When a salary change applies (ADR-0359 #1): from this month (its draft line is recomputed; refused
+ * once the month's run is approved) or from the next month.
+ */
+export const PAYROLL_SALARY_EFFECTIVE = ['THIS_MONTH', 'NEXT_MONTH'] as const;
+export type PayrollSalaryEffective = (typeof PAYROLL_SALARY_EFFECTIVE)[number];
+
+/** The banks offered for an employee's account until HR edits the list (ADR-0359 #3). */
+export const PAYROLL_DEFAULT_BANKS: readonly string[] = [
+  'Хаан банк',
+  'Голомт банк',
+  'Худалдаа хөгжлийн банк',
+  'Төрийн банк',
+  'Хас банк',
+  'Капитрон банк',
+  'Богд банк',
+  'М банк',
+  'Ариг банк',
+  'Тээвэр хөгжлийн банк',
+  'Үндэсний хөрөнгө оруулалтын банк',
+  'Чингис хаан банк',
+];
+
+export const PAYROLL_BANK_LIMITS = { maxBanks: 40, maxBankName: 80, maxHolder: 120 } as const;
+
+/** An account number as typed: spaces and dashes dropped, letters upper-cased. */
+export const normalizeBankAccount = (value: string): string =>
+  value.replace(/[\s-]/g, '').toUpperCase();
+
+/** 8–20 digits, or an IBAN of Mongolia (`MN` and digits). Checked on the normalized value. */
+export const isBankAccount = (value: string): boolean =>
+  /^\d{8,20}$/.test(value) || /^MN\d{10,30}$/.test(value);
+
+/** What an audit line or a list for someone without the right shows: the last four digits. */
+export const maskBankAccount = (value: string): string =>
+  value.length <= 4 ? value : `••••${value.slice(-4)}`;
+
+/** A register number (РД) as typed: spaces dropped, letters upper-cased. */
+export const normalizeRegisterNo = (value: string): string =>
+  value.replace(/\s/g, '').toLocaleUpperCase('mn');
+
+/** Two Cyrillic letters and eight digits, as on the Mongolian ID card (ADR-0359 #11). */
+export const isRegisterNo = (value: string): boolean => /^[А-ЯЁӨҮ]{2}\d{8}$/.test(value);
 
 /** The first and last day of a `YYYY-MM` month. */
 export function payrollMonthRange(month: string): { from: string; to: string } {
@@ -397,5 +442,58 @@ export function payslipTotals(input: PayslipInput, settings: PayrollSettings): P
     otherAdditions,
     deductions,
     net: gross.minus(employeeSi).minus(pit).minus(advance).minus(deductions).plus(otherAdditions),
+  };
+}
+
+/** The groups a payslip's deductions are shown and capped in (ADR-0359 #6, #8). */
+export const PAYROLL_DEDUCTION_GROUPS = ['EXPIRY', 'STOCK_COUNT', 'OTHER'] as const;
+export type PayrollDeductionGroup = (typeof PAYROLL_DEDUCTION_GROUPS)[number];
+/** What is carried to the next month first when the pay does not cover every deduction. */
+export const PAYROLL_CARRY_ORDER: readonly PayrollDeductionGroup[] = [
+  'OTHER',
+  'STOCK_COUNT',
+  'EXPIRY',
+];
+
+export interface CappedDeductions {
+  applied: Record<PayrollDeductionGroup, Decimal>;
+  carried: Record<PayrollDeductionGroup, Decimal>;
+  appliedTotal: Decimal;
+  carriedTotal: Decimal;
+}
+
+/**
+ * Net never goes below zero because of deductions (ADR-0359 #8): `room` is the pay left after the
+ * taxes and the advance (it may be negative when the advance alone exceeds the pay, and then every
+ * deduction waits). What does not fit is carried to the next month, «Бусад» first, then the count
+ * shortage, then the expiry loss. Every amount is money, two decimals.
+ */
+export function capDeductions(
+  room: DecimalInput,
+  groups: Record<PayrollDeductionGroup, DecimalInput>,
+): CappedDeductions {
+  const zero = new Decimal(0);
+  const wanted = Object.fromEntries(
+    PAYROLL_DEDUCTION_GROUPS.map((group) => [group, toMoney(Decimal.max(groups[group], 0))]),
+  ) as Record<PayrollDeductionGroup, Decimal>;
+  const total = PAYROLL_DEDUCTION_GROUPS.reduce((sum, group) => sum.plus(wanted[group]), zero);
+  let excess = Decimal.max(total.minus(Decimal.max(toMoney(room), 0)), 0);
+  const carried = { EXPIRY: zero, STOCK_COUNT: zero, OTHER: zero } as Record<
+    PayrollDeductionGroup,
+    Decimal
+  >;
+  for (const group of PAYROLL_CARRY_ORDER) {
+    const part = Decimal.min(excess, wanted[group]);
+    carried[group] = part;
+    excess = excess.minus(part);
+  }
+  const applied = Object.fromEntries(
+    PAYROLL_DEDUCTION_GROUPS.map((group) => [group, wanted[group].minus(carried[group])]),
+  ) as Record<PayrollDeductionGroup, Decimal>;
+  return {
+    applied,
+    carried,
+    appliedTotal: PAYROLL_DEDUCTION_GROUPS.reduce((sum, group) => sum.plus(applied[group]), zero),
+    carriedTotal: PAYROLL_DEDUCTION_GROUPS.reduce((sum, group) => sum.plus(carried[group]), zero),
   };
 }

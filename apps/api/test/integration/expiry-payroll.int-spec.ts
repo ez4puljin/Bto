@@ -100,8 +100,21 @@ describe('expiry payroll source deductions', () => {
     http()
       .put(api(`/terms/${userId}`))
       .set(bearer(admin))
-      .send({ baseSalary: '1000000', paysSocialInsurance: true, items: [], active })
+      .send({ paysSocialInsurance: true, active })
       .expect(200);
+  /** The salary history from the month before (ADR-0359): latest at or before each run's month. */
+  const salary = async (userId: number) => {
+    const asApp = await connectAs('app');
+    try {
+      await asApp.query(
+        `INSERT INTO payroll_salaries (user_id, effective_month, base_salary, kpi_amount, updated_by)
+         VALUES ($1, $2, 1000000, 0, $1) ON CONFLICT DO NOTHING`,
+        [userId, previousMonth],
+      );
+    } finally {
+      await asApp.end();
+    }
+  };
   const recompute = async (): Promise<RunJson> =>
     (
       await http()
@@ -121,6 +134,8 @@ describe('expiry payroll source deductions', () => {
     other = await seedUser(app);
     employeeToken = (await login(app, employee)).accessToken;
     otherToken = (await login(app, other)).accessToken;
+    await salary(employee.id);
+    await salary(other.id);
     await terms(employee.id, true);
     await terms(other.id, true);
   });
@@ -253,6 +268,10 @@ describe('expiry payroll source deductions', () => {
       .send({ month: futureMonth })
       .expect(200);
     await http()
+      .post(api(`/runs/${previous.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
+    await http()
       .post(api(`/runs/${previous.id}/approve`))
       .set(bearer(admin))
       .expect(200);
@@ -322,6 +341,10 @@ describe('expiry payroll source deductions', () => {
   });
 
   it('freezes exact approvals, protects source privacy and queues later returns without editing approved payroll', async () => {
+    await http()
+      .post(api(`/runs/${current.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
     current = (
       await http()
         .post(api(`/runs/${current.id}/approve`))
@@ -347,6 +370,7 @@ describe('expiry payroll source deductions', () => {
     for (const entry of mine.sourceDeductions)
       expect(Object.keys(entry).sort()).toEqual([
         'amount',
+        'carriedGroup',
         'id',
         'name',
         'sourceKind',
@@ -433,6 +457,10 @@ describe('expiry payroll source deductions', () => {
       assignedMonth: futureMonth,
       state: 'WAITING_RUN',
     });
+    await http()
+      .post(api(`/runs/${current.id}/submit`))
+      .set(bearer(admin))
+      .expect(200);
     current = (
       await http()
         .post(api(`/runs/${current.id}/approve`))

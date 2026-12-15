@@ -4,6 +4,7 @@ import { Decimal, toMoney } from '@tugeel/shared/money';
 import {
   attendanceCounts,
   attendanceScore,
+  capDeductions,
   isAutomaticKpiSource,
   type KpiSource,
   kpiEarned,
@@ -30,7 +31,7 @@ import { HrReportsService } from '../../hr';
 import { type AuthContext, AuditService, UserNamesService } from '../../identity';
 import { amountOf, type KpiSheetItem } from '../kpi-sheet';
 import { assertMonth, lockMonth } from '../payroll-month';
-import { assertPayroll, PAYROLL_MANAGE, PAYROLL_SCORE } from '../payroll.rights';
+import { assertPayroll, PAYROLL_APPROVE, PAYROLL_MANAGE, PAYROLL_SCORE } from '../payroll.rights';
 import {
   payrollAdvances,
   payrollLineAdjustments,
@@ -40,8 +41,14 @@ import {
 } from '../schema';
 import { employedIn, PayrollPeopleService, type PayrollPerson } from './payroll-people.service';
 import { PayrollSettingsService, settingsOf } from './payroll-settings.service';
-import { PayrollTermsService } from './payroll-terms.service';
 import {
+  type ActivePayTerms,
+  KPI_ITEM_KEY,
+  kpiItem,
+  PayrollTermsService,
+} from './payroll-terms.service';
+import {
+  type PayrollCarryInput,
   type PayrollSourcePayslipEntry,
   PayrollSourceDeductionsService,
 } from './payroll-source-deductions.service';
@@ -125,7 +132,13 @@ export interface PayrollLineView {
   pit: string;
   advance: string;
   otherAdditions: string;
+  /** What is taken this month, in total and by group (ADR-0359 #6, #8). */
   deductions: string;
+  deductionsExpiry: string;
+  deductionsCount: string;
+  deductionsOther: string;
+  /** Deductions the pay did not cover: carried to the next month on approval. */
+  carried: string;
   net: string;
   employerSi: string;
   /** Gross + the untaxed additions + the employer's insurance. */
@@ -142,6 +155,7 @@ export interface PayrollRunTotals {
   advance: string;
   otherAdditions: string;
   deductions: string;
+  carried: string;
   net: string;
   totalCost: string;
 }
@@ -156,6 +170,9 @@ export interface PayrollRunView {
   computedAt: Date;
   createdAt: Date;
   createdByName: string | null;
+  /** Who sent it for review (ADR-0359 #10); kept once approved, cleared by an edit. */
+  submittedAt: Date | null;
+  submittedByName: string | null;
   approvedAt: Date | null;
   approvedByName: string | null;
   reopenedAt: Date | null;
@@ -167,6 +184,8 @@ export interface PayrollRunView {
 }
 
 export interface PayrollRunDetail extends PayrollRunView {
+  /** Open sources assigned since a DRAFT or REVIEW was computed (ADR-0359 #9); 0 once approved. */
+  newDeductions: number;
   lines: PayrollLineView[];
 }
 
@@ -181,6 +200,10 @@ export interface PayrollScoringView {
     fullName: string;
     position: string | null;
     divisionName: string | null;
+    attendanceMeasured: boolean;
+    workdays: number | null;
+    attendedDays: number | null;
+    lateDays: number | null;
     items: {
       itemId: number;
       name: string;
@@ -261,7 +284,9 @@ export class PayrollRunsService {
     private readonly settings: PayrollSettingsService,
     private readonly terms: PayrollTermsService,
     private readonly sources: PayrollSourceDeductionsService,
-  ) {}
+  ) {
+    this.sources.useLineRecompute((tx, month, userId) => this.lineChangedInTx(tx, month, userId));
+  }
 
   // ── reads ─────────────────────────────────────────────────────────────────
 
@@ -349,6 +374,11 @@ export class PayrollRunsService {
           fullName: line.fullName,
           position: line.position,
           divisionName: line.divisionName,
+          // ADR-0359 #4: the month's attendance beside the KPI percent; days, never money.
+          attendanceMeasured: line.attendanceMeasured,
+          workdays: line.workdays,
+          attendedDays: line.attendedDays,
+          lateDays: line.lateDays,
           items: line.items
             .filter((item) => !isAutomaticKpiSource(item.source))
             .map((item) => ({
@@ -425,7 +455,7 @@ export class PayrollRunsService {
     const { month } = await this.runRow(this.db, id);
     const facts = await this.facts(month);
     await inTransaction(this.db, async (tx) => {
-      const run = await this.draftInTx(tx, id);
+      const run = await this.editableInTx(tx, ctx, id);
       const changed = refreshTerms
         ? await this.syncTermsInTx(tx, run, facts)
         : { added: [], removed: [] };
@@ -469,7 +499,7 @@ export class PayrollRunsService {
       throw invalid('scores', 'unique', 'an item is scored once in a request');
     }
     await inTransaction(this.db, async (tx) => {
-      const run = await this.draftInTx(tx, id);
+      const run = await this.editableInTx(tx, ctx, id);
       const items = await tx
         .select({ item: payrollLineItems, line: payrollLines })
         .from(payrollLineItems)
@@ -544,7 +574,7 @@ export class PayrollRunsService {
       throw invalid('taxable', 'additionOnly', 'only an addition is taxed with the pay');
     }
     await inTransaction(this.db, async (tx) => {
-      const run = await this.draftInTx(tx, runId);
+      const run = await this.editableInTx(tx, ctx, runId);
       const line = await this.lineInTx(tx, runId, lineId);
       const [row] = await tx
         .insert(payrollLineAdjustments)
@@ -584,7 +614,7 @@ export class PayrollRunsService {
   ): Promise<PayrollLineView> {
     assertPayroll(ctx, PAYROLL_MANAGE);
     await inTransaction(this.db, async (tx) => {
-      const run = await this.draftInTx(tx, runId);
+      const run = await this.editableInTx(tx, ctx, runId);
       const line = await this.lineInTx(tx, runId, lineId);
       const [before] = await tx
         .select()
@@ -615,26 +645,54 @@ export class PayrollRunsService {
     return this.line(runId, lineId);
   }
 
-  /** Freezes the run: every MANUAL item must be scored first. */
-  async approve(ctx: AuthContext, id: number): Promise<PayrollRunDetail> {
+  /**
+   * HR sends a DRAFT to the accountant (ADR-0359 #10): it must have lines and every MANUAL item
+   * scored, the same as approval asks. Any edit afterwards returns it to DRAFT.
+   */
+  async submit(ctx: AuthContext, id: number): Promise<PayrollRunDetail> {
     assertPayroll(ctx, PAYROLL_MANAGE);
     await inTransaction(this.db, async (tx) => {
       const run = await this.draftInTx(tx, id);
       const lines = await this.lineViews(tx, [run], {});
-      if (lines.length === 0) {
-        throw new AppError('DOC_STATE_INVALID', 'a run without lines is not approved', {
+      assertApprovable(run, lines);
+      await tx
+        .update(payrollRuns)
+        .set({ status: 'REVIEW', submittedBy: ctx.userId, submittedAt: sql`now()` })
+        .where(eq(payrollRuns.id, id));
+      await this.audit.record(tx, ctx, {
+        action: 'SUBMIT',
+        entity: 'payroll_run',
+        entityId: id,
+        after: { month: run.month, lines: lines.length },
+      });
+    });
+    return this.get(id);
+  }
+
+  /**
+   * The accountant freezes a run under REVIEW (ADR-0359 #10). It is computed afresh first
+   * (ADR-0359 #9), so every deduction that came in since is on it; what the pay does not cover is
+   * carried to the next month. Every MANUAL item must still be scored.
+   */
+  async approve(ctx: AuthContext, id: number): Promise<PayrollRunDetail> {
+    assertPayroll(ctx, PAYROLL_APPROVE);
+    const { month } = await this.runRow(this.db, id);
+    const facts = await this.facts(month);
+    await inTransaction(this.db, async (tx) => {
+      const run = await this.lockedInTx(tx, id);
+      if (run.status !== 'REVIEW') {
+        throw new AppError('DOC_STATE_INVALID', `payroll run ${id} is ${run.status}`, {
           status: run.status,
-          lines: 0,
         });
       }
-      const unscored = lines.reduce((count, line) => count + line.unscoredCount, 0);
-      if (unscored > 0) {
-        throw new AppError('DOC_STATE_INVALID', `${unscored} KPI items are not scored`, {
-          status: run.status,
-          unscored,
-        });
-      }
-      await this.sources.settleInTx(tx, ctx, run);
+      await tx
+        .update(payrollRuns)
+        .set({ settings: facts.settings, attendanceTo: facts.attendanceTo, computedAt: sql`now()` })
+        .where(eq(payrollRuns.id, id));
+      const carries = await this.computeRunInTx(tx, run, facts);
+      const lines = await this.lineViews(tx, [run], {});
+      assertApprovable(run, lines);
+      await this.sources.settleInTx(tx, ctx, run, carries);
       await tx
         .update(payrollRuns)
         .set({ status: 'APPROVED', approvedBy: ctx.userId, approvedAt: sql`now()` })
@@ -650,9 +708,9 @@ export class PayrollRunsService {
     return this.get(id);
   }
 
-  /** Back to DRAFT, with a reason (ADR-0235 #8). */
+  /** Back to DRAFT, with a reason (ADR-0235 #8); the approver's alone (ADR-0359 #10). */
   async reopen(ctx: AuthContext, id: number, reason: string): Promise<PayrollRunDetail> {
-    assertPayroll(ctx, PAYROLL_MANAGE);
+    assertPayroll(ctx, PAYROLL_APPROVE);
     const text = cleanNote('reason', reason);
     if (text === null) throw invalid('reason', 'isNotEmpty', 'reopening needs a reason');
     await inTransaction(this.db, async (tx) => {
@@ -666,6 +724,8 @@ export class PayrollRunsService {
         .update(payrollRuns)
         .set({
           status: 'DRAFT',
+          submittedBy: null,
+          submittedAt: null,
           approvedBy: null,
           approvedAt: null,
           reopenedBy: ctx.userId,
@@ -696,7 +756,13 @@ export class PayrollRunsService {
    * For the advances (same transaction, the month's lock held by the caller): refuses when the
    * month's run is APPROVED, and brings the person's DRAFT line up to the advances as they now are.
    */
-  async advanceChangedInTx(tx: Tx, month: string, userId: number): Promise<void> {
+  async advanceChangedInTx(
+    tx: Tx,
+    actor: AuthContext,
+    month: string,
+    userId: number,
+  ): Promise<void> {
+    await this.returnToDraftInTx(tx, actor, month);
     const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
     if (!run) return;
     if (run.status === 'APPROVED') {
@@ -705,6 +771,17 @@ export class PayrollRunsService {
         month,
       });
     }
+    const [line] = await tx
+      .select()
+      .from(payrollLines)
+      .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, userId)));
+    if (line) await this.computeLineInTx(tx, month, line, settingsOf(run.settings));
+  }
+
+  /** For the payroll sources (same transaction, the month locked): recomputes a DRAFT line. */
+  private async lineChangedInTx(tx: Tx, month: string, userId: number): Promise<void> {
+    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
+    if (!run || run.status !== 'DRAFT') return;
     const [line] = await tx
       .select()
       .from(payrollLines)
@@ -799,46 +876,97 @@ export class PayrollRunsService {
       const person = facts.people.get(userId);
       const own = terms.get(userId);
       if (!person || !own || !employedIn(person, range.from, range.to)) continue;
-      const snapshot = {
-        fullName: person.fullName,
-        position: own.position,
-        divisionName: person.divisionName,
-        baseSalary: new Decimal(own.baseSalary),
-        paysSocialInsurance: own.paysSocialInsurance,
-      };
-      let line = byUser.get(userId);
-      if (line) {
-        await tx
-          .update(payrollLines)
-          .set({ ...snapshot, updatedAt: sql`now()` })
-          .where(eq(payrollLines.id, line.id));
-      } else {
-        [line] = await tx
-          .insert(payrollLines)
-          .values({
-            runId: run.id,
-            userId,
-            ...snapshot,
-            kpiTotal: ZERO,
-            taxableAdditions: ZERO,
-            gross: ZERO,
-            siBase: ZERO,
-            employeeSi: ZERO,
-            employerSi: ZERO,
-            pitCredit: ZERO,
-            pit: ZERO,
-            advance: ZERO,
-            otherAdditions: ZERO,
-            deductions: ZERO,
-            net: ZERO,
-          })
-          .returning();
-        if (!line) throw new Error('payroll line insert returned no row');
-        added.push(userId);
-      }
-      await this.syncItemsInTx(tx, line.id, own.items);
+      const created = await this.upsertLineInTx(tx, run, person, own, byUser.get(userId));
+      if (created) added.push(userId);
     }
     return { added, removed };
+  }
+
+  /** Writes one person's snapshot and KPI item onto the run; true when the line is new. */
+  private async upsertLineInTx(
+    tx: Tx,
+    run: RunRow,
+    person: PayrollPerson,
+    own: ActivePayTerms,
+    existing: LineRow | undefined,
+  ): Promise<boolean> {
+    const snapshot = {
+      fullName: person.fullName,
+      position: own.position,
+      divisionName: person.divisionName,
+      baseSalary: new Decimal(own.baseSalary),
+      paysSocialInsurance: own.paysSocialInsurance,
+    };
+    let line = existing;
+    if (line) {
+      await tx
+        .update(payrollLines)
+        .set({ ...snapshot, updatedAt: sql`now()` })
+        .where(eq(payrollLines.id, line.id));
+    } else {
+      [line] = await tx
+        .insert(payrollLines)
+        .values({
+          runId: run.id,
+          userId: person.userId,
+          ...snapshot,
+          kpiTotal: ZERO,
+          taxableAdditions: ZERO,
+          gross: ZERO,
+          siBase: ZERO,
+          employeeSi: ZERO,
+          employerSi: ZERO,
+          pitCredit: ZERO,
+          pit: ZERO,
+          advance: ZERO,
+          otherAdditions: ZERO,
+          deductions: ZERO,
+          net: ZERO,
+        })
+        .returning();
+      if (!line) throw new Error('payroll line insert returned no row');
+    }
+    // ADR-0359 #4: one KPI item worth the KPI amount, earned by the month's percent.
+    const sheet = new Decimal(own.kpiAmount).gt(0) ? [kpiItem(own.kpiAmount)] : [];
+    await this.syncItemsInTx(tx, line.id, sheet);
+    return !existing;
+  }
+
+  /**
+   * For a salary saved «from this month» (same transaction): refuses once the month is approved,
+   * and brings the person's DRAFT line up to the new salary.
+   */
+  async salaryChangedInTx(tx: Tx, month: string, userId: number): Promise<void> {
+    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
+    if (!run) return;
+    if (run.status === 'APPROVED') {
+      throw new AppError('DOC_STATE_INVALID', `the payroll of ${month} is approved`, {
+        status: run.status,
+        month,
+      });
+    }
+    const own = await this.terms.activeFor(tx, month, userId);
+    const facts = await this.facts(month);
+    const person = facts.people.get(userId);
+    const range = payrollMonthRange(month);
+    if (!own || !person || !employedIn(person, range.from, range.to)) return;
+    const [existing] = await tx
+      .select()
+      .from(payrollLines)
+      .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, userId)));
+    await this.upsertLineInTx(tx, run, person, own, existing);
+    const [line] = await tx
+      .select()
+      .from(payrollLines)
+      .where(and(eq(payrollLines.runId, run.id), eq(payrollLines.userId, userId)));
+    if (line)
+      await this.computeLineInTx(
+        tx,
+        month,
+        line,
+        settingsOf(run.settings),
+        this.lineFactsOf(facts, month, userId),
+      );
   }
 
   private async syncItemsInTx(
@@ -866,9 +994,14 @@ export class PayrollRunsService {
         sort: item.sort,
       };
       if (!before) {
-        await tx
-          .insert(payrollLineItems)
-          .values({ lineId, key: item.key, ...values, earned: ZERO });
+        // The KPI percent starts at 100 (ADR-0359 #4) until HR sets the month's own.
+        await tx.insert(payrollLineItems).values({
+          lineId,
+          key: item.key,
+          ...values,
+          scorePercent: item.key === KPI_ITEM_KEY ? new Decimal(100) : null,
+          earned: ZERO,
+        });
       } else if (before.source !== item.source) {
         // Another source is another score: a person's percent is not the attendance system's.
         await tx
@@ -889,21 +1022,28 @@ export class PayrollRunsService {
     }
   }
 
-  private async computeRunInTx(tx: Tx, run: RunRow, facts: MonthFacts): Promise<void> {
+  private async computeRunInTx(
+    tx: Tx,
+    run: RunRow,
+    facts: MonthFacts,
+  ): Promise<PayrollCarryInput[]> {
     const lines = await tx
       .select()
       .from(payrollLines)
       .where(eq(payrollLines.runId, run.id))
       .orderBy(asc(payrollLines.id));
+    const carries: PayrollCarryInput[] = [];
     for (const line of lines) {
-      await this.computeLineInTx(
+      const carry = await this.computeLineInTx(
         tx,
         run.month,
         line,
         facts.settings,
         this.lineFactsOf(facts, run.month, line.userId),
       );
+      carries.push(carry);
     }
+    return carries;
   }
 
   /**
@@ -918,7 +1058,7 @@ export class PayrollRunsService {
     line: LineRow,
     settings: PayrollSettings,
     fresh?: LineFacts,
-  ): Promise<void> {
+  ): Promise<PayrollCarryInput> {
     const attendance = fresh?.attendance;
     const [items, adjustments, advances, sourceTotals] = await Promise.all([
       tx.select().from(payrollLineItems).where(eq(payrollLineItems.lineId, line.id)),
@@ -975,31 +1115,36 @@ export class PayrollRunsService {
     const salaryPaid = days
       ? proratedSalary(line.baseSalary, days.days, days.monthDays)
       : toMoney(line.baseSalary);
+    // The pay before any deduction is the room the deductions are capped to (ADR-0359 #8): the
+    // net never goes below zero because of them, the advance alone may still take it below.
     const totals = payslipTotals(
       {
         baseSalary: salaryPaid,
         kpiEarned: earned,
         taxableAdditions: of('ADDITION', true),
         otherAdditions: of('ADDITION', false).plus(sourceTotals.refunds),
-        deductions: of('DEDUCTION', false).plus(sourceTotals.deductions),
+        deductions: ZERO,
         advance: sum(advances.map((row) => row.amount)),
         paysSocialInsurance: line.paysSocialInsurance,
       },
       settings,
     );
-    const hasAttendanceItem = items.some((item) => item.source === 'ATTENDANCE');
+    const otherAdjustments = of('DEDUCTION', false);
+    const capped = capDeductions(totals.net, {
+      EXPIRY: sourceTotals.groups.EXPIRY,
+      STOCK_COUNT: sourceTotals.groups.STOCK_COUNT,
+      OTHER: sourceTotals.groups.OTHER.plus(otherAdjustments),
+    });
+    // ADR-0359 #4: the month's attendance stays on the line beside the KPI %, scored or not.
     await tx
       .update(payrollLines)
       .set({
         ...(attendance
           ? {
               attendanceMeasured: attendance.measured,
-              workdays:
-                attendance.measured && hasAttendanceItem ? attendance.counts.workdays : null,
-              attendedDays:
-                attendance.measured && hasAttendanceItem ? attendance.counts.attendedDays : null,
-              lateDays:
-                attendance.measured && hasAttendanceItem ? attendance.counts.lateDays : null,
+              workdays: attendance.measured ? attendance.counts.workdays : null,
+              attendedDays: attendance.measured ? attendance.counts.attendedDays : null,
+              lateDays: attendance.measured ? attendance.counts.lateDays : null,
             }
           : {}),
         ...(fresh
@@ -1016,11 +1161,16 @@ export class PayrollRunsService {
         pit: totals.pit,
         advance: totals.advance,
         otherAdditions: totals.otherAdditions,
-        deductions: totals.deductions,
-        net: totals.net,
+        deductions: capped.appliedTotal,
+        deductionsExpiry: capped.applied.EXPIRY,
+        deductionsCount: capped.applied.STOCK_COUNT,
+        deductionsOther: capped.applied.OTHER,
+        carried: capped.carriedTotal,
+        net: totals.net.minus(capped.appliedTotal),
         updatedAt: sql`now()`,
       })
       .where(eq(payrollLines.id, line.id));
+    return { userId: line.userId, capped, otherAdjustments };
   }
 
   private async runRow(executor: Db | Tx, id: number): Promise<RunRow> {
@@ -1034,6 +1184,34 @@ export class PayrollRunsService {
     const { month } = await this.runRow(tx, id);
     await lockMonth(tx, month);
     return this.runRow(tx, id);
+  }
+
+  /**
+   * An edit of a month under REVIEW returns it to DRAFT (ADR-0359 #10): HR sends it again once
+   * done. The caller holds the month's lock. An APPROVED month is left for the caller to refuse.
+   */
+  async returnToDraftInTx(tx: Tx, actor: AuthContext, month: string): Promise<void> {
+    const [run] = await tx.select().from(payrollRuns).where(eq(payrollRuns.month, month));
+    if (run?.status !== 'REVIEW') return;
+    await tx
+      .update(payrollRuns)
+      .set({ status: 'DRAFT', submittedBy: null, submittedAt: null })
+      .where(eq(payrollRuns.id, run.id));
+    await this.audit.record(tx, actor, {
+      action: 'RETURN_TO_DRAFT',
+      entity: 'payroll_run',
+      entityId: run.id,
+      before: { submittedBy: run.submittedBy, submittedAt: run.submittedAt },
+      after: { month: run.month },
+    });
+  }
+
+  /** A DRAFT to edit; one under REVIEW returns to DRAFT first. */
+  private async editableInTx(tx: Tx, actor: AuthContext, id: number): Promise<RunRow> {
+    const { month } = await this.runRow(tx, id);
+    await lockMonth(tx, month);
+    await this.returnToDraftInTx(tx, actor, month);
+    return this.draftInTx(tx, id);
   }
 
   private async draftInTx(tx: Tx, id: number): Promise<RunRow> {
@@ -1060,33 +1238,43 @@ export class PayrollRunsService {
     const lines = await this.lineViews(executor, runs, {});
     const names = await this.names.namesOf(
       runs.flatMap((run) =>
-        [run.createdBy, run.approvedBy, run.reopenedBy].filter((id): id is number => id !== null),
+        [run.createdBy, run.submittedBy, run.approvedBy, run.reopenedBy].filter(
+          (id): id is number => id !== null,
+        ),
       ),
       executor,
     );
-    return runs.map((run) => {
-      const own = lines.filter((line) => line.runId === run.id);
-      return {
-        id: run.id,
-        month: run.month,
-        status: run.status,
-        note: run.note,
-        settings: settingsOf(run.settings),
-        attendanceTo: run.attendanceTo,
-        computedAt: run.computedAt,
-        createdAt: run.createdAt,
-        createdByName: names.get(run.createdBy) ?? null,
-        approvedAt: run.approvedAt,
-        approvedByName: run.approvedBy === null ? null : (names.get(run.approvedBy) ?? null),
-        reopenedAt: run.reopenedAt,
-        reopenedByName: run.reopenedBy === null ? null : (names.get(run.reopenedBy) ?? null),
-        reopenReason: run.reopenReason,
-        lineCount: own.length,
-        unscoredCount: own.reduce((count, line) => count + line.unscoredCount, 0),
-        totals: totalsOf(own),
-        lines: own,
-      };
-    });
+    return Promise.all(
+      runs.map(async (run) => {
+        const own = lines.filter((line) => line.runId === run.id);
+        return {
+          id: run.id,
+          month: run.month,
+          status: run.status,
+          note: run.note,
+          settings: settingsOf(run.settings),
+          attendanceTo: run.attendanceTo,
+          computedAt: run.computedAt,
+          createdAt: run.createdAt,
+          createdByName: names.get(run.createdBy) ?? null,
+          approvedAt: run.approvedAt,
+          approvedByName: run.approvedBy === null ? null : (names.get(run.approvedBy) ?? null),
+          reopenedAt: run.reopenedAt,
+          reopenedByName: run.reopenedBy === null ? null : (names.get(run.reopenedBy) ?? null),
+          reopenReason: run.reopenReason,
+          submittedAt: run.submittedAt,
+          submittedByName: run.submittedBy === null ? null : (names.get(run.submittedBy) ?? null),
+          newDeductions:
+            run.status !== 'APPROVED'
+              ? await this.sources.newSinceCount(executor, run.month, run.computedAt)
+              : 0,
+          lineCount: own.length,
+          unscoredCount: own.reduce((count, line) => count + line.unscoredCount, 0),
+          totals: totalsOf(own),
+          lines: own,
+        };
+      }),
+    );
   }
 
   /** The payslips of some runs, optionally one person's or one line, ordered by name. */
@@ -1212,6 +1400,10 @@ export class PayrollRunsService {
           advance: money(line.advance),
           otherAdditions: money(line.otherAdditions),
           deductions: money(line.deductions),
+          deductionsExpiry: money(line.deductionsExpiry),
+          deductionsCount: money(line.deductionsCount),
+          deductionsOther: money(line.deductionsOther),
+          carried: money(line.carried),
           net: money(line.net),
           employerSi: money(line.employerSi),
           totalCost: money(line.gross.plus(line.otherAdditions).plus(line.employerSi)),
@@ -1244,7 +1436,25 @@ function totalsOf(lines: readonly PayrollLineView[]): PayrollRunTotals {
     advance: of((line) => line.advance),
     otherAdditions: of((line) => line.otherAdditions),
     deductions: of((line) => line.deductions),
+    carried: of((line) => line.carried),
     net: of((line) => line.net),
     totalCost: of((line) => line.totalCost),
   };
+}
+
+/** What approval and sending for review both ask (ADR-0235 #8): lines, every MANUAL item scored. */
+function assertApprovable(run: RunRow, lines: readonly PayrollLineView[]): void {
+  if (lines.length === 0) {
+    throw new AppError('DOC_STATE_INVALID', 'a run without lines is not approved', {
+      status: run.status,
+      lines: 0,
+    });
+  }
+  const unscored = lines.reduce((count, line) => count + line.unscoredCount, 0);
+  if (unscored > 0) {
+    throw new AppError('DOC_STATE_INVALID', `${unscored} KPI items are not scored`, {
+      status: run.status,
+      unscored,
+    });
+  }
 }

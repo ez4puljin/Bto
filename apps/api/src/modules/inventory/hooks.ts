@@ -57,6 +57,24 @@ export interface StockCountAccounts {
 
 export const STOCK_COUNT_ACCOUNTS = Symbol('STOCK_COUNT_ACCOUNTS');
 
+/**
+ * ADR-0359 #7: a count shortage charged to employees, taken from their pay instead of becoming a
+ * receivable. Payroll owns the rows; bound by the application composition root.
+ */
+export const COUNT_PAYROLL_DEDUCTIONS = Symbol('COUNT_PAYROLL_DEDUCTIONS');
+export interface CountPayrollDeductions {
+  recordInTx(
+    tx: Tx,
+    actor: AuthContext,
+    input: {
+      sourceKey: string;
+      sourceReference: string;
+      month: string;
+      allocations: readonly { userId: number; amount: string }[];
+    },
+  ): Promise<void>;
+}
+
 /** An account a goods issue may be booked to (ADR-0327); finance's chart, by code. */
 export interface IssueAccount {
   code: string;

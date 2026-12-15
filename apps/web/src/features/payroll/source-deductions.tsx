@@ -80,13 +80,7 @@ export function PayrollSourceDeductions(props: { sourceReference?: string }) {
             </div>
             <div className="text-right">
               <p className="font-mono">{money(row.amount)}</p>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  row.sourceKind === 'EXPIRY_RETURN'
-                    ? 'payroll.web.sourceDeductions.refund'
-                    : 'payroll.web.sourceDeductions.deduction',
-                )}
-              </p>
+              <p className="text-xs text-muted-foreground">{t(kindLabel(row))}</p>
             </div>
             <Badge variant={row.state === 'SETTLED' ? 'success' : 'outline'}>
               {t(`payroll.web.sourceDeductions.states.${row.state}`)}
@@ -153,6 +147,28 @@ function AssignMonth({ row, onClose }: { row: PayrollSourceDeduction; onClose: (
 }
 
 /** Generated charges have no manual-adjustment delete action. */
+/** The payslip group a carried deduction came from (ADR-0359 #8). */
+const GROUP_LABELS = {
+  EXPIRY: 'payroll.web.line.deductionsExpiry',
+  STOCK_COUNT: 'payroll.web.line.deductionsCount',
+  OTHER: 'payroll.web.line.deductionsOther',
+} as const;
+type KindLabel =
+  | (typeof GROUP_LABELS)[keyof typeof GROUP_LABELS]
+  | 'payroll.web.sourceDeductions.refund'
+  | 'payroll.web.sourceDeductions.deduction';
+
+function kindLabel(row: { sourceKind: string; carriedGroup?: string | null }): KindLabel {
+  if (row.sourceKind === 'EXPIRY_RETURN') return 'payroll.web.sourceDeductions.refund';
+  if (row.sourceKind === 'CARRY_OVER') {
+    const group = row.carriedGroup ?? 'OTHER';
+    return group in GROUP_LABELS
+      ? GROUP_LABELS[group as keyof typeof GROUP_LABELS]
+      : 'payroll.web.sourceDeductions.deduction';
+  }
+  return 'payroll.web.sourceDeductions.deduction';
+}
+
 export function PayslipSourceDeductions({
   rows,
 }: {
@@ -160,6 +176,7 @@ export function PayslipSourceDeductions({
     id: number;
     name: string;
     sourceKind: string;
+    carriedGroup?: string | null;
     sourceReference: string;
     amount: string;
   }[];
@@ -179,13 +196,7 @@ export function PayslipSourceDeductions({
               <p className="text-xs">
                 <SourceReference value={row.sourceReference} />
               </p>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  row.sourceKind === 'EXPIRY_RETURN'
-                    ? 'payroll.web.sourceDeductions.refund'
-                    : 'payroll.web.sourceDeductions.deduction',
-                )}
-              </p>
+              <p className="text-xs text-muted-foreground">{t(kindLabel(row))}</p>
             </div>
             <span className="font-mono">{money(row.amount)}</span>
           </li>

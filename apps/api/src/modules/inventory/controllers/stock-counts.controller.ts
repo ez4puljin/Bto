@@ -427,6 +427,11 @@ export class StockCountsController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ApproveStockCountDto,
   ): Promise<StockCountDetailDto> {
-    return toStockCountDetailDto(await this.counts.approve(ctx, id, { uncounted: dto.uncounted }));
+    return toStockCountDetailDto(
+      await this.counts.approve(ctx, id, {
+        uncounted: dto.uncounted,
+        payrollMonth: dto.payrollMonth ?? null,
+      }),
+    );
   }
 }

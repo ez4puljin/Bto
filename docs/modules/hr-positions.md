@@ -1,5 +1,7 @@
 # HR positions (ADR-0243, ADR-0275)
 
+> **ADR-0359 (phase 1 on branch `feat/payroll-one-window`, not on main yet):** a position carries rights only. The monthly salary lives in payroll's `payroll_salaries` per employee. `hr_position_salaries` stays as read-only history (`REVOKE INSERT, UPDATE` from `app`); `baseSalary` sent on a position is ignored (deprecated), the position's salary fields read the old history, and the position screens show no salary. The salary text below describes main.
+
 Since ADR-0275 a position is a person's access: `hr_positions.role_id` (NOT NULL, UNIQUE) is the position's own role, named as the position, and `hr_position_roles` holds it plus ADMIN when the position grants admin. Roles are no longer edited on their own page or on a person's card. Migration `0144_positions_own_access` mapped every person to the position of exactly the roles they held, keeping effective rights identical (old text and roles in the audit log). `syncSystemRolePositions` (boot) gives each new system role a position by its label unless the name is taken.
 
 Migration `0124_hr_positions` adds `hr_positions`, `hr_position_roles`, `hr_position_salaries`, `hr_employee_position_assignments`, nullable `hr_employees.position_id`, identity's nullable `users.roles_managed_by`, and the payroll legacy salary marker. It does not infer mappings from existing text, roles or amounts.

@@ -112,7 +112,7 @@ export class PayrollAdvancesService {
         })
         .returning({ id: payrollAdvances.id });
       if (!row) throw new Error('advance insert returned no row');
-      await this.runs.advanceChangedInTx(tx, input.month, input.userId);
+      await this.runs.advanceChangedInTx(tx, ctx, input.month, input.userId);
       await this.audit.record(tx, ctx, {
         action: 'CREATE',
         entity: 'payroll_advance',
@@ -143,7 +143,7 @@ export class PayrollAdvancesService {
         .update(payrollAdvances)
         .set({ voidedAt: sql`now()`, voidedBy: ctx.userId, voidReason: text })
         .where(eq(payrollAdvances.id, id));
-      await this.runs.advanceChangedInTx(tx, row.month, row.userId);
+      await this.runs.advanceChangedInTx(tx, ctx, row.month, row.userId);
       await this.audit.record(tx, ctx, {
         action: 'VOID',
         entity: 'payroll_advance',

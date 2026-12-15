@@ -42,6 +42,8 @@ import {
 } from '../../identity';
 import { CustomersService, ProductSuppliersService, SuppliersService } from '../../partners';
 import {
+  COUNT_PAYROLL_DEDUCTIONS,
+  type CountPayrollDeductions,
   SALE_PRICE_READER,
   type SalePriceReader,
   STOCK_BOOKS,
@@ -476,6 +478,7 @@ export class StockCountsService implements OnModuleInit {
   private salePrices: SalePriceReader | null = null;
   private books: StockBooks | null = null;
   private accounts: StockCountAccounts | null = null;
+  private payroll: CountPayrollDeductions | null = null;
   private productSets: ProductSetResolver | null = null;
 
   constructor(
@@ -503,6 +506,7 @@ export class StockCountsService implements OnModuleInit {
     this.salePrices = this.optional<SalePriceReader>(SALE_PRICE_READER);
     this.books = this.optional<StockBooks>(STOCK_BOOKS);
     this.accounts = this.optional<StockCountAccounts>(STOCK_COUNT_ACCOUNTS);
+    this.payroll = this.optional<CountPayrollDeductions>(COUNT_PAYROLL_DEDUCTIONS);
     this.productSets = this.optional<ProductSetResolver>(PRODUCT_SET_RESOLVER);
   }
 
@@ -1957,13 +1961,17 @@ export class StockCountsService implements OnModuleInit {
    * REVIEW → APPROVED: posts counted less expected for every counted product onto the stock as it
    * is now (never below zero), and for the uncounted listed products either nothing (LEAVE) or
    * their whole stock (ZERO). Each difference carries its account and party into the books; a
-   * charged shortage also becomes its party's receivable at the selling price.
+   * charged shortage also becomes its party's receivable at the selling price — or, with
+   * `payrollMonth`, an employee's is taken from that month's pay instead (ADR-0359 #7).
    */
   async approve(
     ctx: AuthContext,
     id: number,
-    input: { uncounted: CountUncountedMode },
+    input: { uncounted: CountUncountedMode; payrollMonth?: string | null },
   ): Promise<StockCountDetail> {
+    const payrollMonth = input.payrollMonth ?? null;
+    if (payrollMonth !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(payrollMonth))
+      throw invalid('payrollMonth', 'isMonth', 'a month YYYY-MM');
     await inTransaction(this.db, async (tx) => {
       const header = await this.lockState(tx, ctx, id, 'REVIEW');
       const open = await tx
@@ -2096,10 +2104,15 @@ export class StockCountsService implements OnModuleInit {
           .set({ unitCost })
           .where(eq(stockCountLines.id, plan.line.id));
       }
-      const charges = await this.charge(tx, ctx, header, plans, settled, {
-        number: result.numbers.get(id) ?? '',
-        date: result.effectiveDate,
-      });
+      const charges = await this.charge(
+        tx,
+        ctx,
+        header,
+        plans,
+        settled,
+        { number: result.numbers.get(id) ?? '', date: result.effectiveDate },
+        payrollMonth,
+      );
       await this.audit.record(tx, ctx, {
         action: 'POST',
         entity: 'stocktakes',
@@ -2109,7 +2122,8 @@ export class StockCountsService implements OnModuleInit {
           number: result.numbers.get(id),
           corrections: movements.length,
           uncounted: input.uncounted,
-          charged: charges.toFixed(2),
+          charged: charges.total.toFixed(2),
+          payrollMonth: charges.payroll.gt(0) ? payrollMonth : null,
         },
       });
     });
@@ -2231,7 +2245,8 @@ export class StockCountsService implements OnModuleInit {
 
   /**
    * A charged shortage as its party's receivable at the selling price (ADR-0176 #8): one document
-   * per party, the amounts kept on the lines. Returns the total charged.
+   * per party, the amounts kept on the lines. With `payrollMonth` an employee's share is a payroll
+   * deduction of that month instead, never both (ADR-0359 #7). Returns the totals charged.
    */
   private async charge(
     tx: Tx,
@@ -2240,9 +2255,10 @@ export class StockCountsService implements OnModuleInit {
     plans: readonly Planned[],
     settled: Map<number, CountSettlement>,
     doc: { number: string; date: string },
-  ): Promise<Decimal> {
+    payrollMonth: string | null,
+  ): Promise<{ total: Decimal; payroll: Decimal }> {
     const charged = plans.filter((plan) => settled.get(plan.line.id)?.charged);
-    if (charged.length === 0) return ZERO;
+    if (charged.length === 0) return { total: ZERO, payroll: ZERO };
     if (!this.salePrices) {
       throw new AppError('PRICE_MISSING', 'no price reader is bound', { productId: null });
     }
@@ -2272,7 +2288,19 @@ export class StockCountsService implements OnModuleInit {
       byParty.set(key, { party, amount: (sum?.amount ?? ZERO).plus(amount) });
       total = total.plus(amount);
     }
+    let payroll = ZERO;
     for (const [key, { party, amount }] of byParty) {
+      if (payrollMonth !== null && party.kind === 'USER' && party.id !== null) {
+        if (!this.payroll) throw new Error('no payroll deduction sink is bound');
+        await this.payroll.recordInTx(tx, ctx, {
+          sourceKey: `count:${header.id}:user:${party.id}`,
+          sourceReference: doc.number || `count:${header.id}`,
+          month: payrollMonth,
+          allocations: [{ userId: party.id, amount: amount.toFixed(2) }],
+        });
+        payroll = payroll.plus(amount);
+        continue;
+      }
       await this.books?.damageChargedInTx(tx, ctx, {
         issueId: header.id,
         docId: `count:${header.id}:${key}`,
@@ -2283,7 +2311,7 @@ export class StockCountsService implements OnModuleInit {
         warehouseIds: [header.warehouseId],
       });
     }
-    return total;
+    return { total, payroll };
   }
 
   // ───────────────────────────── the variance report ─────────────────────────────

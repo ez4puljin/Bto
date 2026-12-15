@@ -213,11 +213,20 @@ export function useStockCountMutations() {
       onSuccess: changed,
     }),
     approve: useMutation({
-      mutationFn: async ({ id, uncounted }: { id: number; uncounted: StockCountUncounted }) =>
+      mutationFn: async ({
+        id,
+        uncounted,
+        payrollMonth = null,
+      }: {
+        id: number;
+        uncounted: StockCountUncounted;
+        /** ADR-0359 #7: the month whose pay takes employees' charged shortage; null keeps receivables. */
+        payrollMonth?: string | null;
+      }) =>
         unwrap(
           await api.POST('/api/v1/stock-counts/{id}/approve', {
             params: { path: { id } },
-            body: { uncounted },
+            body: { uncounted, payrollMonth },
           }),
         ),
       // The warehouse's stock becomes the counted quantity.

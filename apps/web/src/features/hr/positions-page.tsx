@@ -1,5 +1,4 @@
 import type { Permission } from '@tugeel/shared/auth';
-import { PAYROLL_AMOUNT_PATTERN } from '@tugeel/shared/payroll';
 import { Archive, ArchiveRestore, BriefcaseBusiness, Pencil, Plus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +15,6 @@ import {
   RowActions,
   SkeletonRows,
 } from '@/components/list';
-import { MoneyInput } from '@/components/money-input';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { CheckboxGroup } from '@/components/checkbox-group';
@@ -29,20 +27,16 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/compon
 import { usePermissionCatalog } from '@/features/identity/api';
 import { groupPermissions } from '@/features/identity/permission-groups';
 import type { ColumnSpec } from '@/lib/column-layout';
-import { formatMnt } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { useCreateParam } from '@/lib/use-create-param';
-import { nextPositionMonth } from './position-helpers';
 import { PositionPermissions } from './position-kit';
 import { type HrPosition, usePositions, useWorkforceMutations } from './workforce-api';
 
 const COLUMNS: readonly ColumnSpec[] = [
   { key: 'name', kind: 'text', weight: 3, min: 12 },
-  { key: 'salary', kind: 'money', width: 11 },
-  { key: 'scheduled', kind: 'text', weight: 2, min: 12 },
   { key: 'members', kind: 'count', width: 7 },
   { key: 'actions', kind: 'actions', actions: 2 },
 ];
@@ -69,37 +63,24 @@ function PositionDialog({
   const mutations = useWorkforceMutations();
   const action = useAction();
   const [name, setName] = useState(position?.name ?? '');
-  const [salary, setSalary] = useState(
-    (position?.nextBaseSalary ?? position?.baseSalary ?? '').replace(/\.00$/, ''),
-  );
   const own = position?.roles.find((role) => role.id === position.roleId);
   const [permissions, setPermissions] = useState<string[]>(own?.permissions ?? []);
   const [grantsAdmin, setGrantsAdmin] = useState(position?.grantsAdmin ?? false);
-  const [errors, setErrors] = useState<{ name?: string; salary?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string }>({});
   const locked = position?.adminPosition ?? false;
-  // A position carried over from a role has no salary yet and may stay so (ADR-0275).
-  const salaryOptional =
-    position !== null && position.baseSalary === null && position.nextBaseSalary === null;
   const offered = (catalog.data ?? []).filter(
     (permission) => permission.assignable || (locked && permissions.includes(permission.code)),
   );
   const groups = groupPermissions(offered.map((permission) => permission.code));
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const next = {
-      name: name.trim() === '' ? 'validation.required' : undefined,
-      salary:
-        PAYROLL_AMOUNT_PATTERN.test(salary) || (salaryOptional && salary === '')
-          ? undefined
-          : 'validation.money',
-    };
+    const next = { name: name.trim() === '' ? 'validation.required' : undefined };
     setErrors(next);
-    if (next.name || next.salary) return;
+    if (next.name) return;
     const ok = await action.run(() =>
       mutations.savePosition.mutateAsync({
         id: position?.id ?? null,
         name: name.trim(),
-        baseSalary: salary === '' ? null : salary,
         permissions,
         grantsAdmin,
       }),
@@ -134,24 +115,9 @@ function PositionDialog({
                 onChange={(event) => setName(event.target.value)}
               />
             </FormField>
-            <FormField
-              label={t(position ? 'hr.positions.nextSalary' : 'hr.positions.salary')}
-              htmlFor="position-salary"
-              error={errors.salary}
-              hint={
-                position
-                  ? t('hr.positions.nextMonthHint', { month: nextPositionMonth() })
-                  : t('hr.positions.initialMonthHint')
-              }
-            >
-              <MoneyInput id="position-salary" value={salary} onValueChange={setSalary} />
-            </FormField>
           </div>
-          {position && position.baseSalary !== null ? (
-            <p className="text-sm text-muted-foreground">
-              {t('hr.positions.currentAmount', { amount: formatMnt(position.baseSalary) })}
-            </p>
-          ) : null}
+          {/* ADR-0359: salaries are set per employee in Payroll, not on the position. */}
+          <p className="text-sm text-muted-foreground">{t('hr.positions.salaryInPayroll')}</p>
           <fieldset className="flex flex-col gap-4">
             <legend className="mb-2 text-sm font-medium">{t('hr.positions.rights')}</legend>
             {locked ? (
@@ -259,8 +225,6 @@ export function PositionsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{t('hr.positions.name')}</TableHead>
-                <TableHead className="text-right">{t('hr.positions.salary')}</TableHead>
-                <TableHead>{t('hr.positions.scheduled')}</TableHead>
                 <TableHead className="text-right">{t('hr.positions.members')}</TableHead>
                 <TableHead>
                   <span className="sr-only">{t('common.actions')}</span>
@@ -268,7 +232,7 @@ export function PositionsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {positions.isPending ? <SkeletonRows columns={5} /> : null}
+              {positions.isPending ? <SkeletonRows columns={3} /> : null}
               {(positions.data ?? []).map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>
@@ -284,21 +248,6 @@ export function PositionsPage() {
                       </Badge>
                     ) : null}
                     <PositionPermissions permissions={row.permissions} />
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {row.baseSalary !== null ? formatMnt(row.baseSalary) : t('common.none')}
-                  </TableCell>
-                  <TableCell>
-                    {row.nextBaseSalary && row.nextEffectiveMonth ? (
-                      <>
-                        <p className="font-mono">{formatMnt(row.nextBaseSalary)}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {t('hr.positions.effectiveMonth', { month: row.nextEffectiveMonth })}
-                        </p>
-                      </>
-                    ) : (
-                      t('hr.positions.noScheduled')
-                    )}
                   </TableCell>
                   <TableCell className="text-right font-mono">{row.employeeCount}</TableCell>
                   {admin ? (

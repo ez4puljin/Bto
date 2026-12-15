@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { businessDate } from '@tugeel/shared/time';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
@@ -10,6 +11,7 @@ import { StickyActions } from '@/components/sticky-actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -18,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatUbMinute } from '@/lib/dayjs';
@@ -394,9 +397,13 @@ function ApproveDialog({ detail, onDone }: { detail: StockCountDetail; onDone: (
   const [surplus, setSurplus] = useState<SettlementDraft>(() => draftOf(detail.surplus));
   const [shortage, setShortage] = useState<SettlementDraft>(() => draftOf(detail.shortage));
   const [uncounted, setUncounted] = useState<StockCountUncounted>('LEAVE');
+  // ADR-0359 #7: an employee's charged shortage comes off that month's pay by default.
+  const [fromPay, setFromPay] = useState(true);
+  const [payrollMonth, setPayrollMonth] = useState(() => businessDate().slice(0, 7));
   const choices: readonly StockCountAccountChoice[] = accounts.data ?? [];
   const pending = mutations.defaults.isPending || mutations.approve.isPending;
-  const valid = draftValid(surplus) && draftValid(shortage);
+  const monthValid = !fromPay || /^\d{4}-(0[1-9]|1[0-2])$/.test(payrollMonth);
+  const valid = draftValid(surplus) && draftValid(shortage) && monthValid;
 
   const approve = () =>
     void action.run(async () => {
@@ -405,7 +412,11 @@ function ApproveDialog({ detail, onDone }: { detail: StockCountDetail; onDone: (
         surplus: inputOf(surplus),
         shortage: inputOf(shortage),
       });
-      const approved = await mutations.approve.mutateAsync({ id: detail.id, uncounted });
+      const approved = await mutations.approve.mutateAsync({
+        id: detail.id,
+        uncounted,
+        payrollMonth: fromPay ? payrollMonth : null,
+      });
       toast.success(t('inventory.stocktake.approved', { number: approved.number ?? '' }));
       onDone();
     });
@@ -449,6 +460,24 @@ function ApproveDialog({ detail, onDone }: { detail: StockCountDetail; onDone: (
               mayCharge
             />
           </fieldset>
+        </div>
+        <div className="flex flex-col gap-2 text-sm">
+          <label className="flex items-center gap-2 font-medium">
+            <Checkbox checked={fromPay} onCheckedChange={(value) => setFromPay(value === true)} />
+            {t('inventory.counts.fromPay')}
+          </label>
+          {fromPay ? (
+            <Input
+              type="month"
+              aria-label={t('inventory.counts.payrollMonth')}
+              className="w-44"
+              value={payrollMonth}
+              onChange={(event) => setPayrollMonth(event.target.value)}
+            />
+          ) : null}
+          <span className="text-[0.8125rem] text-muted-foreground">
+            {t(fromPay ? 'inventory.counts.fromPayHint' : 'inventory.counts.receivableHint')}
+          </span>
         </div>
         {detail.uncountedLines > 0 ? (
           <div className="flex flex-col gap-2 text-sm">

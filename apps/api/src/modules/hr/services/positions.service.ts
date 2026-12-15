@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Decimal } from '@tugeel/shared/money';
 import { addMonths, businessDate } from '@tugeel/shared/time';
 import { asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
@@ -59,8 +58,8 @@ export interface Position {
 }
 export interface PositionInput {
   name: string;
-  /** Null only on a position that has no salary yet (one carried over from a role, ADR-0275). */
-  baseSalary: string | null;
+  /** Ignored since ADR-0359: salaries live on the employee. Kept so old clients still save. */
+  baseSalary?: string | null;
   /** The rights the position gives (ADR-0275); ignored on the ADMIN position. */
   permissions: string[];
   /** Whether the position also gives ADMIN, every right of the system. */
@@ -193,17 +192,8 @@ export class PositionsService {
     const name = input.name.replace(/\s+/g, ' ').trim();
     if (!name || [...name].length > 80)
       throw invalid('name', 'length', 'a position name needs 1–80 characters');
-    if (input.baseSalary !== null && !/^\d{1,12}(\.\d{1,2})?$/.test(input.baseSalary))
-      throw invalid(
-        'baseSalary',
-        'money',
-        'a nonnegative money amount with at most two decimals is required',
-      );
-    if (input.baseSalary === null && id === null)
-      throw invalid('baseSalary', 'money', 'a new position needs a base salary');
-    const baseSalary = input.baseSalary === null ? null : new Decimal(input.baseSalary);
-    if (baseSalary?.gte('1000000000000'))
-      throw invalid('baseSalary', 'money', 'salary exceeds the money limit');
+    // ADR-0359: salaries live on the employee (payroll_salaries); a position carries none, and
+    // its old rates stay as history only.
     const savedId = await inTransaction(this.db, async (tx) => {
       const adminRoleId = await this.accounts.lockAccess(tx);
       await this.assertAdmin(tx, ctx);
@@ -265,30 +255,6 @@ export class PositionsService {
       const roleIds = [
         ...new Set([roleId, ...(input.grantsAdmin && !ownIsAdmin ? [adminRoleId] : [])]),
       ].sort((a, b) => a - b);
-      const month = businessDate().slice(0, 7);
-      const rates = await tx
-        .select()
-        .from(hrPositionSalaries)
-        .where(eq(hrPositionSalaries.positionId, positionId))
-        .orderBy(desc(hrPositionSalaries.effectiveMonth));
-      const nextMonth = nextPositionMonth(month);
-      const intendedRate =
-        rates.find((row) => row.effectiveMonth === nextMonth) ??
-        rates.find((row) => row.effectiveMonth <= month);
-      if (baseSalary === null && rates.length > 0)
-        throw invalid('baseSalary', 'money', 'a position with a salary keeps one');
-      // Name/role-only saves never create a spurious rate. Repeated salary edits replace next month's
-      // rate; a position's first rate (a new one, or one carried over from a role) starts this month.
-      if (baseSalary !== null && (rates.length === 0 || !intendedRate?.baseSalary.eq(baseSalary))) {
-        const effectiveMonth = rates.length === 0 ? month : nextMonth;
-        await tx
-          .insert(hrPositionSalaries)
-          .values({ positionId, effectiveMonth, baseSalary, updatedBy: ctx.userId })
-          .onConflictDoUpdate({
-            target: [hrPositionSalaries.positionId, hrPositionSalaries.effectiveMonth],
-            set: { baseSalary, updatedBy: ctx.userId, updatedAt: sql`now()` },
-          });
-      }
       const held = await tx
         .select({ roleId: hrPositionRoles.roleId })
         .from(hrPositionRoles)
@@ -318,7 +284,6 @@ export class PositionsService {
           name,
           roleId,
           roleIds,
-          effectiveMonth: rates.length === 0 ? month : nextMonth,
         },
       });
       return positionId;
@@ -513,6 +478,32 @@ export class PositionsService {
         }
       }
       result.set(userId, { current, next });
+    }
+    return result;
+  }
+
+  /** Trusted payroll reader: each person's position name as assigned for the month. */
+  async positionNamesAt(
+    executor: Db | Tx,
+    userIds: readonly number[],
+    month: string,
+  ): Promise<Map<number, string>> {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw invalid('month', 'month', 'YYYY-MM');
+    if (!userIds.length) return new Map();
+    const rows = await executor
+      .select({
+        userId: hrEmployeePositionAssignments.userId,
+        position: hrPositions.name,
+        effectiveMonth: hrEmployeePositionAssignments.effectiveMonth,
+      })
+      .from(hrEmployeePositionAssignments)
+      .innerJoin(hrPositions, eq(hrPositions.id, hrEmployeePositionAssignments.positionId))
+      .where(inArray(hrEmployeePositionAssignments.userId, [...userIds]))
+      .orderBy(desc(hrEmployeePositionAssignments.effectiveMonth));
+    const result = new Map<number, string>();
+    for (const row of rows) {
+      if (row.effectiveMonth <= month && !result.has(row.userId))
+        result.set(row.userId, row.position);
     }
     return result;
   }

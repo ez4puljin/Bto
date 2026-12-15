@@ -1,5 +1,4 @@
-import { focusManager } from '@tanstack/react-query';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
 import mn from '@tugeel/shared/i18n/mn.json';
@@ -17,6 +16,12 @@ const HR: Me = {
   fullName: 'Хүний нөөц Оюун',
   permissions: ['hr.payroll.view', 'hr.payroll.manage', 'hr.payroll.score'],
   roles: [],
+};
+const ACCOUNTANT: Me = {
+  ...HR,
+  id: 32,
+  username: 'accountant',
+  permissions: ['hr.payroll.view', 'hr.payroll.approve'],
 };
 const SCORER: Me = { ...HR, id: 31, username: 'scorer', permissions: ['hr.payroll.score'] };
 
@@ -39,6 +44,7 @@ const TOTALS: Schemas['PayrollRunTotals'] = {
   advance: '100000.00',
   otherAdditions: '0.00',
   deductions: '0.00',
+  carried: '0.00',
   net: '914581.70',
   totalCost: '1433025.00',
 };
@@ -63,29 +69,15 @@ const line = (scored: boolean): Schemas['PayrollLine'] => ({
   lateDays: 2,
   items: [
     {
-      id: 11,
-      key: 'att',
-      name: 'Ирц',
-      source: 'ATTENDANCE',
-      amount: '200000.00',
-      scorePercent: '86.9',
-      basePercent: '90.9',
-      penaltyPercent: '4',
-      earned: '173800.00',
-      note: null,
-      scoredByName: null,
-      scoredAt: null,
-    },
-    {
       id: 12,
-      key: 'work',
-      name: 'Үйлчилгээний чанар',
+      key: 'kpi',
+      name: 'KPI',
       source: 'MANUAL',
-      amount: '100000.00',
+      amount: '273800.00',
       scorePercent: scored ? '100' : null,
       basePercent: null,
       penaltyPercent: null,
-      earned: scored ? '100000.00' : '0.00',
+      earned: scored ? '273800.00' : '0.00',
       note: null,
       scoredByName: null,
       scoredAt: null,
@@ -105,20 +97,29 @@ const line = (scored: boolean): Schemas['PayrollLine'] => ({
   advance: '100000.00',
   otherAdditions: '0.00',
   deductions: '0.00',
+  deductionsExpiry: '0.00',
+  deductionsCount: '0.00',
+  deductionsOther: '0.00',
+  carried: '0.00',
   net: '914581.70',
   employerSi: '159225.00',
   totalCost: '1433025.00',
 });
-const run = (scored: boolean): Schemas['PayrollRunDetail'] => ({
+const run = (
+  scored: boolean,
+  status: Schemas['PayrollRunDetail']['status'] = 'DRAFT',
+): Schemas['PayrollRunDetail'] => ({
   id: 3,
   month: '2026-11',
-  status: 'DRAFT',
+  status,
   note: null,
   settings: SETTINGS,
   attendanceTo: null,
   computedAt: STAMP,
   createdAt: STAMP,
   createdByName: null,
+  submittedAt: status === 'REVIEW' ? STAMP : null,
+  submittedByName: status === 'REVIEW' ? 'Хүний нөөц Номин' : null,
   approvedAt: null,
   approvedByName: null,
   reopenedAt: null,
@@ -127,6 +128,7 @@ const run = (scored: boolean): Schemas['PayrollRunDetail'] => ({
   lineCount: 1,
   unscoredCount: scored ? 0 : 1,
   totals: TOTALS,
+  newDeductions: 0,
   lines: [line(scored)],
 });
 const SCORING: Schemas['PayrollScoring'] = {
@@ -140,10 +142,14 @@ const SCORING: Schemas['PayrollScoring'] = {
       fullName: 'Кассчин Сараа',
       position: 'Кассчин',
       divisionName: 'Супермаркет',
+      attendanceMeasured: true,
+      workdays: 22,
+      attendedDays: 20,
+      lateDays: 2,
       items: [
         {
           itemId: 12,
-          name: 'Үйлчилгээний чанар',
+          name: 'KPI',
           scorePercent: null,
           note: null,
           scoredByName: null,
@@ -154,22 +160,27 @@ const SCORING: Schemas['PayrollScoring'] = {
   ],
 };
 
-const routes = (scored: boolean) => ({
+const routes = (scored: boolean, status: Schemas['PayrollRunDetail']['status'] = 'DRAFT') => ({
   'GET /api/v1/payroll/source-deductions': () => json([]),
   'GET /api/v1/payroll/runs': () => json([]),
-  'GET /api/v1/payroll/runs/3': () => json(run(scored)),
+  'GET /api/v1/payroll/runs/3': () => json(run(scored, status)),
   'GET /api/v1/payroll/scoring/runs': () =>
     json([{ runId: 3, month: '2026-11', status: 'DRAFT', manualCount: 1, unscoredCount: 1 }]),
   'GET /api/v1/payroll/scoring/runs/3': () => json(SCORING),
   'PUT /api/v1/payroll/scoring/runs/3/scores': () => json(SCORING),
-  'POST /api/v1/payroll/runs/3/approve': () => json(run(true)),
+  'POST /api/v1/payroll/runs/3/submit': () => json(run(true, 'REVIEW')),
+  'POST /api/v1/payroll/runs/3/approve': () => json(run(true, 'APPROVED')),
+  'POST /api/v1/payroll/runs/3/lines/7/adjustments': () => json(line(true)),
 });
+const attendance = mn.payroll.web.line.attendanceDays
+  .replace('{{workdays}}', '22')
+  .replace('{{attended}}', '20')
+  .replace('{{late}}', '2');
 
 const payTerms = (changes: Partial<Schemas['PayrollTerms']> = {}): Schemas['PayrollTerms'] => ({
   userId: 5,
   fullName: 'Кассчин Сараа',
   positionId: 2,
-  positionSalaryEffectiveMonth: '2026-11',
   position: 'Кассчин',
   divisionId: null,
   divisionName: null,
@@ -177,191 +188,148 @@ const payTerms = (changes: Partial<Schemas['PayrollTerms']> = {}): Schemas['Payr
   hasTerms: true,
   active: true,
   baseSalary: '1000000.00',
+  kpiAmount: '300000.00',
+  monthlyTotal: '1300000.00',
+  salaryEffectiveMonth: '2026-11',
+  salaryMonth: '2026-11',
   nextBaseSalary: null,
+  nextKpiAmount: null,
   nextEffectiveMonth: null,
-  salarySource: 'POSITION',
-  nextSalarySource: null,
-  positionBaseSalary: '1000000.00',
-  positionNextBaseSalary: null,
-  positionNextEffectiveMonth: null,
   paysSocialInsurance: true,
-  templateId: null,
-  templateName: null,
-  items: [],
-  kpiTotal: '0.00',
+  bankName: null,
+  bankAccount: null,
+  bankHolder: null,
+  registerNo: null,
+  history: [
+    {
+      effectiveMonth: '2026-11',
+      baseSalary: '1000000.00',
+      kpiAmount: '300000.00',
+      total: '1300000.00',
+    },
+  ],
   updatedAt: null,
   ...changes,
 });
 const termsRoutes = (terms: Schemas['PayrollTerms']) => ({
   'GET /api/v1/payroll/terms': () => json([terms]),
+  'GET /api/v1/payroll/banks': () => json({ banks: ['Хаан банк', 'Голомт банк'] }),
   'GET /api/v1/hr/divisions': () => json([]),
-  'GET /api/v1/payroll/templates': () => json([]),
   'PUT /api/v1/payroll/terms/5': () => json(terms),
+  'PUT /api/v1/payroll/terms/5/salary': () => json(terms),
 });
+const staff = mn.payroll.web.staff;
 
-describe('payroll pages (ADR-0235)', () => {
-  it('prefills the position salary and saves a changed amount only for this employee', async () => {
+describe('payroll pages (ADR-0235, ADR-0359)', () => {
+  it('lists each employee’s base, KPI and total, with the bank or «Дансгүй»', async () => {
+    const fetchMock = signedIn(
+      HR,
+      termsRoutes(payTerms({ bankName: 'Хаан банк', bankAccount: '5012345678' })),
+    );
+    renderApp('/hr/payroll/terms', fetchMock);
+    expect(await screen.findByText('Кассчин Сараа')).toBeInTheDocument();
+    expect(screen.getByText('1,300,000')).toBeInTheDocument();
+    // The account shows masked on the list.
+    expect(screen.getByText('••••5678')).toBeInTheDocument();
+    expect(screen.queryByText('5012345678')).toBeNull();
+  });
+
+  it('saves a salary change from next month by default, base and KPI together', async () => {
     const fetchMock = signedIn(HR, termsRoutes(payTerms()));
     renderApp('/hr/payroll/terms?user=5', fetchMock);
     const dialog = within(await screen.findByRole('dialog'));
-    const salary = dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary });
-    expect(salary).toHaveValue('1,000,000');
-    expect(salary).toBeEnabled();
+    const base = dialog.getByRole('textbox', { name: staff.base });
+    expect(base).toHaveValue('1,000,000');
+    expect(dialog.getByRole('textbox', { name: staff.kpi })).toHaveValue('300,000');
+    expect(
+      dialog.getByRole('tab', {
+        name: staff.effectiveOptions.NEXT_MONTH.replace('{{month}}', '2026-12'),
+      }),
+    ).toHaveAttribute('aria-selected', 'true');
     const user = userEvent.setup();
-    await user.clear(salary);
-    await user.type(salary, '1250000');
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0])).toMatchObject({
+    await user.clear(base);
+    await user.type(base, '1250000');
+    await user.click(dialog.getByRole('button', { name: staff.saveSalary }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5/salary')).toHaveLength(1),
+    );
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5/salary')[0])).toEqual({
       baseSalary: '1250000',
+      kpiAmount: '300000',
+      effective: 'NEXT_MONTH',
     });
     expect(calls(fetchMock, 'PUT', '/api/v1/hr/positions/2')).toHaveLength(0);
   });
 
-  it('does not create an override when the salary is restored to the same decimal amount', async () => {
+  it('puts a change into this month’s payroll when chosen', async () => {
     const fetchMock = signedIn(HR, termsRoutes(payTerms()));
     renderApp('/hr/payroll/terms?user=5', fetchMock);
     const dialog = within(await screen.findByRole('dialog'));
-    const salary = dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary });
     const user = userEvent.setup();
-    await user.clear(salary);
-    await user.type(salary, '1000000.00');
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0])).not.toHaveProperty(
-      'baseSalary',
+    await user.click(
+      dialog.getByRole('tab', {
+        name: staff.effectiveOptions.THIS_MONTH.replace('{{month}}', '2026-11'),
+      }),
     );
-  });
-
-  it('does not freeze an untouched salary when position pay refreshes while the dialog is open', async () => {
-    let current = payTerms();
-    const fetchMock = signedIn(HR, {
-      ...termsRoutes(current),
-      'GET /api/v1/payroll/terms': () => json([current]),
-    });
-    renderApp('/hr/payroll/terms?user=5', fetchMock);
-    const dialog = within(await screen.findByRole('dialog'));
-    const salary = dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary });
-    expect(salary).toHaveValue('1,000,000');
-    current = payTerms({
-      nextBaseSalary: '1200000.00',
-      nextEffectiveMonth: '2026-12',
-      nextSalarySource: 'POSITION',
-      positionNextBaseSalary: '1200000.00',
-      positionNextEffectiveMonth: '2026-12',
-    });
-    try {
-      act(() => {
-        focusManager.setFocused(false);
-        focusManager.setFocused(true);
-      });
-      expect(
-        await dialog.findByText(
-          mn.payroll.web.terms.positionScheduled
-            .replace('{{amount}}', '1,200,000')
-            .replace('{{month}}', '2026-12'),
-        ),
-      ).toBeInTheDocument();
-      // A refetch updates the hints while preserving the user's in-progress form draft.
-      expect(salary).toHaveValue('1,000,000');
-      const user = userEvent.setup();
-      await user.click(dialog.getByRole('switch', { name: mn.payroll.web.terms.insured }));
-      await user.click(dialog.getByRole('button', { name: mn.common.save }));
-      await waitFor(() =>
-        expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1),
-      );
-      const body = await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0]);
-      expect(body).toHaveProperty('paysSocialInsurance', false);
-      expect(body).not.toHaveProperty('baseSalary');
-      expect(body).not.toHaveProperty('usePositionSalary');
-    } finally {
-      focusManager.setFocused(undefined);
-    }
-  });
-
-  it('reopens with the scheduled personal salary while showing the current salary separately', async () => {
-    const terms = payTerms({
-      nextBaseSalary: '1800000.00',
-      nextEffectiveMonth: '2026-12',
-      nextSalarySource: 'PERSONAL',
-    });
-    const fetchMock = signedIn(HR, termsRoutes(terms));
-    renderApp('/hr/payroll/terms?user=5', fetchMock);
-    const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toHaveValue(
-      '1,800,000',
+    const kpi = dialog.getByRole('textbox', { name: staff.kpi });
+    await user.clear(kpi);
+    await user.type(kpi, '0');
+    await user.click(dialog.getByRole('button', { name: staff.saveSalary }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5/salary')).toHaveLength(1),
     );
     expect(
-      dialog.getByText(mn.payroll.web.terms.currentSalary.replace('{{amount}}', '1,000,000')),
-    ).toBeInTheDocument();
+      await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5/salary')[0]),
+    ).toMatchObject({ kpiAmount: '0', effective: 'THIS_MONTH' });
+  });
+
+  it('saves insurance and the bank account, refusing an account that is no account', async () => {
+    const fetchMock = signedIn(HR, termsRoutes(payTerms()));
+    renderApp('/hr/payroll/terms?user=5', fetchMock);
+    const dialog = within(await screen.findByRole('dialog'));
     const user = userEvent.setup();
     await user.click(dialog.getByRole('switch', { name: mn.payroll.web.terms.insured }));
+    await user.selectOptions(await dialog.findByLabelText(staff.bank), 'Хаан банк');
+    const account = dialog.getByLabelText(staff.account);
+    await user.type(account, '12-34');
+    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    expect(await dialog.findByText(mn.validation.bankAccount)).toBeInTheDocument();
+    expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(0);
+    await user.clear(account);
+    await user.type(account, '5012 3456-78');
+    // The register number is two Cyrillic letters and eight digits, typed loosely.
+    const register = dialog.getByLabelText(staff.registerNo);
+    await user.type(register, 'AB1');
+    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    expect(await dialog.findByText(mn.validation.registerNo)).toBeInTheDocument();
+    await user.clear(register);
+    await user.type(register, 'уб 12345678');
     await user.click(dialog.getByRole('button', { name: mn.common.save }));
     await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0])).not.toHaveProperty(
-      'baseSalary',
-    );
-  });
-
-  it('restores next-month position inheritance without sending a conflicting salary', async () => {
-    const terms = payTerms({
-      salarySource: 'PERSONAL',
-      baseSalary: '1800000.00',
-      positionNextBaseSalary: '1200000.00',
-      positionNextEffectiveMonth: '2026-12',
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0])).toEqual({
+      paysSocialInsurance: false,
+      active: true,
+      bankName: 'Хаан банк',
+      bankAccount: '5012345678',
+      bankHolder: null,
+      registerNo: 'УБ12345678',
     });
-    const fetchMock = signedIn(HR, termsRoutes(terms));
-    renderApp('/hr/payroll/terms?user=5', fetchMock);
-    const dialog = within(await screen.findByRole('dialog'));
-    const user = userEvent.setup();
-    await user.click(dialog.getByRole('button', { name: mn.payroll.web.terms.usePositionSalary }));
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toHaveValue(
-      '1,200,000',
-    );
-    expect(dialog.getByText(mn.payroll.web.terms.resetSalaryHint)).toBeInTheDocument();
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    const body = await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0]);
-    expect(body).toHaveProperty('usePositionSalary', true);
-    expect(body).not.toHaveProperty('baseSalary');
   });
 
-  it('lets editing after a reset select a personal zero salary instead', async () => {
-    const fetchMock = signedIn(HR, termsRoutes(payTerms({ salarySource: 'PERSONAL' })));
-    renderApp('/hr/payroll/terms?user=5', fetchMock);
-    const dialog = within(await screen.findByRole('dialog'));
-    const user = userEvent.setup();
-    await user.click(dialog.getByRole('button', { name: mn.payroll.web.terms.usePositionSalary }));
-    const salary = dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary });
-    await user.clear(salary);
-    await user.type(salary, '0');
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')).toHaveLength(1));
-    const body = await bodyOf(calls(fetchMock, 'PUT', '/api/v1/payroll/terms/5')[0]);
-    expect(body).toHaveProperty('baseSalary', '0');
-    expect(body).not.toHaveProperty('usePositionSalary');
-  });
-
-  it('keeps a scheduled zero visible and disables salary edits for payroll readers', async () => {
+  it('shows payroll readers the salary without any edit', async () => {
     const viewer: Me = { ...HR, permissions: ['hr.payroll.view'] };
     const fetchMock = signedIn(
       viewer,
       termsRoutes(
-        payTerms({
-          nextBaseSalary: '0.00',
-          nextEffectiveMonth: '2026-12',
-          nextSalarySource: 'PERSONAL',
-        }),
+        payTerms({ nextBaseSalary: '0.00', nextKpiAmount: '0.00', nextEffectiveMonth: '2026-12' }),
       ),
     );
     renderApp('/hr/payroll/terms?user=5', fetchMock);
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toHaveValue('0');
-    expect(dialog.getByRole('textbox', { name: mn.payroll.web.terms.salary })).toBeDisabled();
+    expect(dialog.queryByRole('textbox', { name: staff.base })).toBeNull();
+    expect(dialog.queryByRole('button', { name: staff.saveSalary })).toBeNull();
     expect(dialog.queryByRole('button', { name: mn.common.save })).toBeNull();
-    expect(
-      dialog.queryByRole('button', { name: mn.payroll.web.terms.usePositionSalary }),
-    ).toBeNull();
+    expect(dialog.getByLabelText(staff.account)).toBeDisabled();
   });
 
   it('shows a scorer only «KPI үнэлгээ» in the menu', async () => {
@@ -380,7 +348,7 @@ describe('payroll pages (ADR-0235)', () => {
       await screen.findByText(mn.payroll.web.run.unscoredTitle.replace('{{count}}', '1')),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Кассчин Сараа' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: mn.payroll.web.run.approve })).toBeDisabled();
+    expect(screen.getByRole('button', { name: mn.payroll.web.run.submit })).toBeDisabled();
     // The sheet shows whole tögrög with thousands, and the employer's share in the totals row.
     const table = within(screen.getByRole('table'));
     expect(table.getAllByText('914,582').length).toBeGreaterThan(0);
@@ -404,10 +372,65 @@ describe('payroll pages (ADR-0235)', () => {
     expect(table.queryByText(/22 \/ 22/)).toBeNull();
   });
 
-  it('approves a fully scored run after asking', async () => {
+  it('shows the deductions by group, what moves to next month and a net in red (ADR-0359 #6–#9)', async () => {
+    const short = run(true);
+    short.newDeductions = 2;
+    short.lines = [
+      {
+        ...line(true),
+        advance: '1100000.00',
+        deductions: '0.00',
+        deductionsExpiry: '0.00',
+        deductionsOther: '0.00',
+        carried: '45000.00',
+        net: '-85418.30',
+        sourceDeductions: [
+          {
+            id: 40,
+            name: mn.payroll.web.sourceDeductions.kinds.CARRY_OVER,
+            sourceKind: 'CARRY_OVER',
+            carriedGroup: 'EXPIRY',
+            sourceReference: '2026-10',
+            amount: '45000.00',
+          },
+        ],
+      },
+    ];
+    renderApp(
+      '/hr/payroll/runs/3?line=7',
+      signedIn(HR, { ...routes(true), 'GET /api/v1/payroll/runs/3': () => json(short) }),
+    );
+    expect(
+      await screen.findByText(mn.payroll.web.run.newDeductions.replace('{{count}}', '2')),
+    ).toBeInTheDocument();
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(mn.payroll.web.line.carried)).toBeInTheDocument();
+    expect(dialog.getByText(mn.payroll.web.line.carriedHint)).toBeInTheDocument();
+    expect(dialog.getByText(mn.payroll.web.line.negativeNet)).toBeInTheDocument();
+    expect(dialog.getByText(mn.payroll.web.sourceDeductions.kinds.CARRY_OVER)).toBeInTheDocument();
+  });
+
+  it('sends a fully scored run for review; HR has no «Батлах» (ADR-0359 #10)', async () => {
     const fetchMock = signedIn(HR, routes(true));
     renderApp('/hr/payroll/runs/3', fetchMock);
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: mn.payroll.web.run.submit }));
+    expect(screen.queryByRole('button', { name: mn.payroll.web.run.approve })).toBeNull();
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(
+      dialog.getByRole('button', { name: mn.payroll.web.run.confirm.submit.action }),
+    );
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/payroll/runs/3/submit')).toHaveLength(1),
+    );
+  });
+
+  it('lets the accountant approve a run under review after asking', async () => {
+    const fetchMock = signedIn(ACCOUNTANT, routes(true, 'REVIEW'));
+    renderApp('/hr/payroll/runs/3', fetchMock);
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Хүний нөөц Номин/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: mn.payroll.web.run.submit })).toBeNull();
     await user.click(await screen.findByRole('button', { name: mn.payroll.web.run.approve }));
     const dialog = within(await screen.findByRole('dialog'));
     await user.click(
@@ -418,6 +441,65 @@ describe('payroll pages (ADR-0235)', () => {
     );
   });
 
+  it('offers the insurance, tax and bank lists of an approved month only (ADR-0359 #11)', async () => {
+    const reports = mn.payroll.web.run.reports;
+    const draft = signedIn(ACCOUNTANT, routes(true, 'REVIEW'));
+    renderApp('/hr/payroll/runs/3', draft);
+    expect(await screen.findByRole('button', { name: mn.payroll.web.run.approve })).toBeVisible();
+    expect(screen.queryByRole('button', { name: reports.menu })).toBeNull();
+    cleanup();
+
+    const original = URL.createObjectURL;
+    const revoke = URL.revokeObjectURL;
+    const created: Blob[] = [];
+    URL.createObjectURL = (blob: Blob) => {
+      created.push(blob);
+      return 'blob:bank';
+    };
+    URL.revokeObjectURL = () => undefined;
+    try {
+      const fetchMock = signedIn(ACCOUNTANT, {
+        ...routes(true, 'APPROVED'),
+        'GET /api/v1/payroll/runs/3/bank-transfer.xlsx': () =>
+          new Response(new Blob(['xlsx']), { status: 200 }),
+      });
+      renderApp('/hr/payroll/runs/3', fetchMock);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: reports.menu }));
+      await user.click(await screen.findByRole('menuitem', { name: reports.bankTransfer }));
+      await waitFor(() => expect(created).toHaveLength(1));
+      expect(calls(fetchMock, 'GET', '/api/v1/payroll/runs/3/bank-transfer.xlsx')).toHaveLength(1);
+    } finally {
+      URL.createObjectURL = original;
+      URL.revokeObjectURL = revoke;
+    }
+  });
+
+  it('adds a bonus with its description, always taxed with the pay (ADR-0359 #5)', async () => {
+    const fetchMock = signedIn(HR, routes(true));
+    renderApp('/hr/payroll/runs/3?line=7', fetchMock);
+    const user = userEvent.setup();
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(attendance)).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: mn.payroll.web.line.addBonus }));
+    expect(calls(fetchMock, 'POST', '/api/v1/payroll/runs/3/lines/7/adjustments')).toHaveLength(0);
+    await user.type(dialog.getByLabelText(mn.payroll.web.line.description), 'Шилдэг кассчин');
+    await user.type(dialog.getByLabelText(mn.payroll.web.line.amount), '50000');
+    await user.click(dialog.getByRole('button', { name: mn.payroll.web.line.addBonus }));
+    await waitFor(() =>
+      expect(calls(fetchMock, 'POST', '/api/v1/payroll/runs/3/lines/7/adjustments')).toHaveLength(
+        1,
+      ),
+    );
+    const request = calls(fetchMock, 'POST', '/api/v1/payroll/runs/3/lines/7/adjustments')[0];
+    expect(await bodyOf(request)).toEqual({
+      kind: 'ADDITION',
+      name: 'Шилдэг кассчин',
+      amount: '50000',
+      taxable: true,
+    });
+  });
+
   it('lets a scorer enter a score with no amount on the page', async () => {
     const fetchMock = signedIn(SCORER, routes(false));
     renderApp('/hr/payroll/scoring', fetchMock);
@@ -425,9 +507,11 @@ describe('payroll pages (ADR-0235)', () => {
     const score = await screen.findByRole('textbox', {
       name: mn.payroll.web.scoring.scoreFor
         .replace('{{name}}', 'Кассчин Сараа')
-        .replace('{{item}}', 'Үйлчилгээний чанар'),
+        .replace('{{item}}', 'KPI'),
     });
     expect(screen.queryByText(/₮/)).toBeNull();
+    // The month's attendance stands beside the KPI percent (ADR-0359 #4).
+    expect(screen.getByText(attendance)).toBeInTheDocument();
     await user.type(score, '50');
     await user.click(screen.getByRole('button', { name: mn.payroll.web.scoring.save }));
     await waitFor(() =>

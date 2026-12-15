@@ -27,6 +27,8 @@ export {
   type ReceiptSalePrices,
   STOCK_BOOKS,
   STOCK_COUNT_ACCOUNTS,
+  COUNT_PAYROLL_DEDUCTIONS,
+  type CountPayrollDeductions,
   ISSUE_ACCOUNTS,
   type IssueAccount,
   type IssueAccounts,

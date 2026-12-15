@@ -187,6 +187,8 @@ export const PERMISSIONS = [
   'hr.payroll.view',
   'hr.payroll.manage',
   'hr.payroll.score',
+  // ADR-0359 #10: approving a month sent for review, and reopening an approved one.
+  'hr.payroll.approve',
   // Management reports (ADR-0108): the dashboard and the reports; costs, profit, margins and stock
   // values in them only with the second code.
   'reports.view',
@@ -405,6 +407,9 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
     // A record's status and who is liable for it (ADR-0172 #4).
     'expiry.items.manage',
     'expiry.liability.manage',
+    // The month's payroll read and approved once HR sends it for review (ADR-0359 #10).
+    'hr.payroll.view',
+    'hr.payroll.approve',
   ],
   // Attendance (ADR-0131): the dashboard, the work sites, the schedule and the corrections. Liability
   // on the expiry register reads as pay (ADR-0172 #4).

@@ -15,6 +15,7 @@ export type PayrollKpiItemRequest = Schemas['PayrollKpiItemRequest'];
 export type PayrollTemplate = Schemas['PayrollKpiTemplate'];
 export type PayrollTerms = Schemas['PayrollTerms'];
 export type PayrollTermsRequest = Schemas['PayrollTermsRequest'];
+export type PayrollSalaryRequest = Schemas['PayrollSalaryRequest'];
 export type PayrollAdvance = Schemas['PayrollAdvance'];
 export type PayrollRun = Schemas['PayrollRun'];
 export type PayrollRunDetail = Schemas['PayrollRunDetail'];
@@ -28,6 +29,7 @@ export const PAYROLL_KEYS = {
   settings: ['payroll', 'settings'] as const,
   templates: ['payroll', 'templates'] as const,
   terms: ['payroll', 'terms'] as const,
+  banks: ['payroll', 'banks'] as const,
   advances: ['payroll', 'advances'] as const,
   runs: ['payroll', 'runs'] as const,
   scoring: ['payroll', 'scoring'] as const,
@@ -107,6 +109,16 @@ export function useTemplates(includeArchived = false) {
   });
 }
 
+/** The banks an account is chosen from (ADR-0359 #3). */
+export function useBanks(enabled = true) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: PAYROLL_KEYS.banks,
+    enabled,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/payroll/banks', { signal })).banks,
+  });
+}
+
 export function useAllTerms(enabled = true) {
   const api = useApiClient();
   return useQuery({
@@ -180,6 +192,27 @@ export function useRunDownload() {
   });
 }
 
+/** The reports of an approved month (ADR-0359 #11). */
+export const PAYROLL_REPORTS = ['socialInsurance', 'pit', 'bankTransfer'] as const;
+export type PayrollReport = (typeof PAYROLL_REPORTS)[number];
+
+export function useRunReportDownload() {
+  const api = useApiClient();
+  return useMutation({
+    mutationFn: async ({ id, report }: { id: number; report: PayrollReport }): Promise<Blob> => {
+      const options = { params: { path: { id } }, parseAs: 'blob' as const };
+      switch (report) {
+        case 'socialInsurance':
+          return unwrap(await api.GET('/api/v1/payroll/runs/{id}/social-insurance.xlsx', options));
+        case 'pit':
+          return unwrap(await api.GET('/api/v1/payroll/runs/{id}/pit.xlsx', options));
+        case 'bankTransfer':
+          return unwrap(await api.GET('/api/v1/payroll/runs/{id}/bank-transfer.xlsx', options));
+      }
+    },
+  });
+}
+
 export function usePayrollMutations() {
   const api = useApiClient();
   const queryClient = useQueryClient();
@@ -247,6 +280,21 @@ export function usePayrollMutations() {
         ),
       onSuccess: refresh,
     }),
+    saveSalary: useMutation({
+      mutationFn: async ({ userId, ...body }: PayrollSalaryRequest & { userId: number }) =>
+        unwrap(
+          await api.PUT('/api/v1/payroll/terms/{userId}/salary', {
+            params: { path: { userId } },
+            body,
+          }),
+        ),
+      onSuccess: refresh,
+    }),
+    saveBanks: useMutation({
+      mutationFn: async (banks: string[]) =>
+        unwrap(await api.PUT('/api/v1/payroll/banks', { body: { banks } })),
+      onSuccess: refresh,
+    }),
     createAdvance: useMutation({
       mutationFn: async ({ key, ...body }: Schemas['PayrollAdvanceRequest'] & { key: string }) =>
         unwrap(
@@ -285,6 +333,11 @@ export function usePayrollMutations() {
             body: { refreshTerms },
           }),
         ),
+      onSuccess: refresh,
+    }),
+    submit: useMutation({
+      mutationFn: async (id: number) =>
+        unwrap(await api.POST('/api/v1/payroll/runs/{id}/submit', run(id))),
       onSuccess: refresh,
     }),
     approve: useMutation({

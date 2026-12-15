@@ -99,9 +99,27 @@ export class HrStaffDto {
   @ApiProperty({ type: [String] }) roles: string[];
   @ApiProperty({ type: String, nullable: true }) position: string | null;
   @ApiProperty({ type: Number, nullable: true }) positionId: number | null;
-  @ApiProperty({ type: String, nullable: true }) positionSalaryEffectiveMonth: string | null;
-  @ApiProperty({ type: String, nullable: true }) positionBaseSalary: string | null;
-  @ApiProperty({ type: String, nullable: true }) positionNextBaseSalary: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    deprecated: true,
+    description: 'the position rate history (ADR-0359: salaries live on the employee)',
+  })
+  positionSalaryEffectiveMonth: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    deprecated: true,
+    description: 'the position rate history (ADR-0359: salaries live on the employee)',
+  })
+  positionBaseSalary: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    deprecated: true,
+    description: 'the position rate history (ADR-0359: salaries live on the employee)',
+  })
+  positionNextBaseSalary: string | null;
   @ApiProperty({ type: String, nullable: true }) positionNextEffectiveMonth: string | null;
   @ApiProperty({ type: Number, nullable: true }) divisionId: number | null;
   @ApiProperty({ type: String, nullable: true }) divisionName: string | null;

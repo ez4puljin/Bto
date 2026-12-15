@@ -9,6 +9,7 @@ import { useSignedIn } from '../state/session';
 export type Payslip = components['schemas']['PayrollPayslip'];
 export type PayslipItem = components['schemas']['PayrollPayslipItem'];
 export type MyTerms = components['schemas']['PayrollMyTerms'];
+export type PendingDeduction = components['schemas']['PayrollMyPendingDeduction'];
 export type ScoringRun = components['schemas']['PayrollScoringRun'];
 export type Scoring = components['schemas']['PayrollScoring'];
 export type ScoringLine = components['schemas']['PayrollScoringLine'];
@@ -31,6 +32,17 @@ export function useMyTerms() {
   return useQuery({
     queryKey: ['payroll', 'terms'],
     queryFn: async () => unwrap(await session.client.GET('/api/v1/payroll/me/terms')),
+    staleTime: 60_000,
+    refetchOnMount: true,
+  });
+}
+
+/** The person's own deductions not on an approved payslip yet (ADR-0359 #12). */
+export function useMyPendingDeductions() {
+  const { session } = useSignedIn();
+  return useQuery({
+    queryKey: ['payroll', 'pending'],
+    queryFn: async () => unwrap(await session.client.GET('/api/v1/payroll/me/pending-deductions')),
     staleTime: 60_000,
     refetchOnMount: true,
   });
