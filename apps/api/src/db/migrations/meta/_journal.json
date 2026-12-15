@@ -1436,6 +1436,13 @@
       "when": 1797315805310,
       "tag": "0214_receipt_cancel_posted",
       "breakpoints": true
+    },
+    {
+      "idx": 215,
+      "version": "7",
+      "when": 1797334611161,
+      "tag": "0218_till_sale_delete",
+      "breakpoints": true
     }
   ]
 }

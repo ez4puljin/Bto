@@ -656,7 +656,11 @@ export const routes: RouteObject[] = [
             handle: { width: 'wide' },
             element: (
               <RequirePermission
-                permission={['inventory.receipts.manage', 'finance.payments.record']}
+                permission={[
+                  'inventory.receipts.manage',
+                  'finance.payments.record',
+                  'pos.sales.delete',
+                ]}
               >
                 <ArchivePage />
               </RequirePermission>

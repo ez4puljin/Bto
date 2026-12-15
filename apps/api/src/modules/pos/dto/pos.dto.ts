@@ -1129,6 +1129,24 @@ export class CreditReviewDto {
   note?: string | null;
 }
 
+/** Why a till's sale is deleted at the office (ADR-0367). */
+@ApiSchema({ name: 'PosSaleDeleteRequest' })
+export class SaleDeleteDto {
+  @ApiProperty({ type: String, maxLength: 500 })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  reason: string;
+}
+
+@ApiSchema({ name: 'PosSaleDeleted' })
+export class SaleDeletedDto {
+  @ApiProperty() id: number;
+  @ApiProperty() number: string;
+  @ApiProperty({ description: 'Its row in «Архив»' }) archiveId: number;
+}
+
 // ---------------------------------------------------------------- sync (the edge's documents)
 
 @ApiSchema({ name: 'PosEbarimtFacts' })

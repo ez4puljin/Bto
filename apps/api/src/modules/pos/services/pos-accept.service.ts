@@ -64,6 +64,7 @@ import { PosDayCountsService } from './pos-day-counts.service';
 import { PosLoyaltyService } from './pos-loyalty.service';
 import { PosPaymentTypesService } from './pos-payment-types.service';
 import { PosQpayService } from './pos-qpay.service';
+import { PosSaleDeletionsService } from './pos-sale-deletions.service';
 import type { EdgeNode } from './pos-edge-nodes.service';
 import { PosSettingsService } from './pos-settings.service';
 import { PosShiftsService } from './pos-shifts.service';
@@ -114,6 +115,7 @@ export class PosAcceptService {
     private readonly loyalty: PosLoyaltyService,
     private readonly qpay: PosQpayService,
     private readonly moduleRef: ModuleRef,
+    private readonly deletions: PosSaleDeletionsService,
   ) {}
 
   private expiry(): ExpirySalePosting {
@@ -214,6 +216,9 @@ export class PosAcceptService {
   async acceptSale(tx: Tx, actor: Actor, node: EdgeNode, doc: SaleDoc): Promise<Accepted> {
     const existing = await this.saleByClientId(tx, node.id, doc.clientId);
     if (existing) return { id: existing.id, number: existing.number, created: false };
+    // ADR-0367: a sale deleted at the office never comes back from the edge that still holds it.
+    const deleted = await this.deletions.deletedInTx(tx, node.id, doc.clientId);
+    if (deleted) return { id: deleted.saleId, number: deleted.number, created: false };
     this.checkShape(doc);
     const till = await this.tills.activeByCode(node.id, doc.tillCode, tx);
     const shift = await this.shifts.lockOpen(tx, node.id, doc.shiftClientId);
@@ -573,7 +578,13 @@ export class PosAcceptService {
       .from(posSales)
       .where(and(eq(posSales.edgeNodeId, node.id), eq(posSales.clientId, doc.saleClientId)))
       .for('update');
-    if (!sale) throw notFound('pos_sale', 0);
+    if (!sale) {
+      // ADR-0367: the sale was deleted at the office; a receipt confirmed since is cancelled too.
+      const deleted = await this.deletions.deletedInTx(tx, node.id, doc.saleClientId);
+      if (!deleted) throw notFound('pos_sale', 0);
+      await this.deletions.lateReceiptInTx(tx, actor, deleted, doc.ebarimt);
+      return { id: deleted.saleId, number: deleted.number, created: false };
+    }
     await tx
       .update(posSales)
       .set({

@@ -7,7 +7,8 @@ import { type ArchiveKind, archiveKindsOf, ArchiveService } from '../services/ar
 
 /**
  * The kinds the caller's rights cover (`inventory.receipts.manage` the goods receipts,
- * `finance.payments.record` the money transactions); 403 when they cover none.
+ * `finance.payments.record` the money transactions, `pos.sales.delete` the till receipts);
+ * 403 when they cover none.
  */
 function kindsOf(ctx: AuthContext): ArchiveKind[] {
   const kinds = archiveKindsOf(ctx.permissions);

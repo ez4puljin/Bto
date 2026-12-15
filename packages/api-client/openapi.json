@@ -42754,6 +42754,62 @@
         ]
       }
     },
+    "/api/v1/pos/sales/{id}/delete": {
+      "post": {
+        "operationId": "PosSales_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosSaleDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosSaleDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0367: a till's sale deleted at the office with a reason, for «Архив». It leaves the stock,\nthe books and the reports with nothing reversed; a confirmed e-Barimt is cancelled at the tax\noffice through the store edge. Money paid by card or QPay is not given back by it.",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
     "/api/v1/pos/shortfalls": {
       "get": {
         "operationId": "PosShortfalls_list",
@@ -69103,6 +69159,7 @@
           "pos.stockouts.charge",
           "pos.stockouts.order",
           "pos.returns.manage",
+          "pos.sales.delete",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -111741,6 +111798,39 @@
           }
         }
       },
+      "PosSaleDeleteRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "PosSaleDeleted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "archiveId": {
+            "type": "number",
+            "description": "Its row in «Архив»"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "archiveId"
+        ]
+      },
       "PosShortfallPage": {
         "type": "object",
         "properties": {
@@ -143264,6 +143354,15 @@
           "RECEIPT_GOODS_USED",
           "RECEIPT_PAID",
           "RECEIPT_PERIOD_CLOSED",
+          "POS_SALE_DELETE_RETURN",
+          "POS_SALE_DELETE_RETURNED",
+          "POS_SALE_DELETE_CREDIT",
+          "POS_SALE_DELETE_VOUCHER",
+          "POS_SALE_DELETE_EXPIRY",
+          "POS_SALE_DELETE_SHORTFALL",
+          "POS_SALE_DELETE_SHIFT_BOOKED",
+          "POS_SALE_HANDIN_SETTLED",
+          "POS_SALE_PERIOD_CLOSED",
           "ISSUE_LINES_UNCHECKED",
           "ISSUE_WAREHOUSE_CONFIRMED",
           "ISSUE_PARTLY_POSTED",

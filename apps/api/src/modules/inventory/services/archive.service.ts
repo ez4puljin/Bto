@@ -16,13 +16,15 @@ import {
 import { archivedDocuments } from '../schema';
 
 /** The kinds of document «Архив» holds (ADR-0362); receivables follow. */
-export const ARCHIVE_KINDS = ['GOODS_RECEIPT', 'MONEY_TRANSACTION'] as const;
+export const ARCHIVE_KINDS = ['GOODS_RECEIPT', 'MONEY_TRANSACTION', 'POS_SALE'] as const;
 export type ArchiveKind = (typeof ARCHIVE_KINDS)[number];
 
 /** The right that covers each kind: its holder sees those copies and deletes them for good. */
 export const ARCHIVE_KIND_RIGHT = {
   GOODS_RECEIPT: 'inventory.receipts.manage',
   MONEY_TRANSACTION: 'finance.payments.record',
+  // ADR-0367: a till's sale deleted at the office.
+  POS_SALE: 'pos.sales.delete',
 } as const satisfies Record<ArchiveKind, Permission>;
 
 /** The kinds these rights cover. */
@@ -94,7 +96,7 @@ export class ArchiveService {
         party: archivedDocuments.party,
         amount: archivedDocuments.amount,
         reason: archivedDocuments.reason,
-        lines: sql<number>`coalesce(jsonb_array_length(${archivedDocuments.payload}->'stock'->'lines'), 0)::int`,
+        lines: sql<number>`coalesce(jsonb_array_length(${archivedDocuments.payload}->'stock'->'lines'), jsonb_array_length(${archivedDocuments.payload}->'sale'->'lines'), 0)::int`,
         createdBy: archivedDocuments.createdBy,
         createdAt: archivedDocuments.createdAt,
       })
