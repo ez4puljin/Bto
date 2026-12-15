@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0219",
+  "who": "brain",
+  "slug": "receipt-cancel-posted-renumber",
+  "at": "2026-12-15T16:04:52.628Z"
+}
