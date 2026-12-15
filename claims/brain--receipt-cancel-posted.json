@@ -12,6 +12,7 @@
     "apps/web/src/features/inventory/api.ts",
     "apps/web/src/features/inventory/receipt-revision.tsx",
     "apps/web/src/features/inventory/receipts-pages.test.tsx",
+    "apps/web/src/features/news/content/2026-12-15-cancel-posted-receipt.md",
     "docs/decisions/ADR-0362-cancel-posted-receipt.md",
     "docs/modules/inventory.md",
     "packages/api-client/openapi.json",
