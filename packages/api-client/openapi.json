@@ -46537,7 +46537,7 @@
             "bearer": []
           }
         ],
-        "summary": "«Одоо шалгах» (ADR-0330): every hall with «Автомат захиалга» on orders what fell to its\nminimum now, as the hourly job does; answers what each hall did.",
+        "summary": "«Одоо шалгах» (ADR-0330): every hall with «Автомат захиалга» on orders what fell to its\nminimum now, and every hall with «Тасарсан бараа» on what sold and ran out (ADR-0361), as the\nhourly job does; answers what each hall did.",
         "tags": [
           "pos"
         ]
@@ -97474,7 +97474,8 @@
           "autoReason": {
             "nullable": true,
             "enum": [
-              "HALL_MIN"
+              "HALL_MIN",
+              "HALL_STOCK_OUT"
             ],
             "type": "string",
             "description": "ADR-0330: the system made it by itself (HALL_MIN: a hall at its minimums)"
@@ -116049,6 +116050,14 @@
           "autoMin": {
             "type": "boolean",
             "description": "ADR-0330: the hall orders by itself from its minimums"
+          },
+          "autoStockOut": {
+            "type": "boolean",
+            "description": "ADR-0361: the hall orders by itself what sold and ran out"
+          },
+          "stockOutDays": {
+            "type": "number",
+            "description": "ADR-0361: how far back a till sale makes a product «sold here»"
           }
         },
         "required": [
@@ -116060,7 +116069,9 @@
           "stageName",
           "customerId",
           "customerName",
-          "autoMin"
+          "autoMin",
+          "autoStockOut",
+          "stockOutDays"
         ]
       },
       "PosConversionOptionWarehouse": {
@@ -116170,12 +116181,29 @@
           "autoMin": {
             "type": "boolean",
             "description": "ADR-0330; absent: kept"
+          },
+          "autoStockOut": {
+            "type": "boolean",
+            "description": "ADR-0361; absent: kept (off for a new hall)"
+          },
+          "stockOutDays": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 365,
+            "description": "ADR-0361: days; absent: kept (30 for a new hall)"
           }
         },
         "required": [
           "pipelineId",
           "stageId",
           "customerId"
+        ]
+      },
+      "AutoOrderReason": {
+        "type": "string",
+        "enum": [
+          "HALL_MIN",
+          "HALL_STOCK_OUT"
         ]
       },
       "PosHallMinOrder": {
@@ -116190,12 +116218,20 @@
           },
           "lines": {
             "type": "number"
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AutoOrderReason"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "number",
-          "lines"
+          "lines",
+          "reason"
         ]
       },
       "PosHallMinResult": {
@@ -116220,6 +116256,22 @@
             "type": "number",
             "description": "Of them, not on sale"
           },
+          "soldOut": {
+            "type": "number",
+            "description": "ADR-0361: sold here within the window, no minimum, none left"
+          },
+          "soldOutAlreadyOrdered": {
+            "type": "number",
+            "description": "Of them, already on an open order of the hall"
+          },
+          "soldOutNothingFree": {
+            "type": "number",
+            "description": "Of them, nothing free in their home warehouse"
+          },
+          "soldOutNotSellable": {
+            "type": "number",
+            "description": "Of them, not on sale"
+          },
           "orders": {
             "type": "array",
             "items": {
@@ -116238,6 +116290,10 @@
           "alreadyOrdered",
           "nothingFree",
           "notSellable",
+          "soldOut",
+          "soldOutAlreadyOrdered",
+          "soldOutNothingFree",
+          "soldOutNotSellable",
           "orders",
           "error"
         ]

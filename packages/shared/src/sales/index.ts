@@ -30,10 +30,12 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const ORDER_CHANNELS = ['ADMIN', 'CUSTOMER_APP', 'SALES_REP', 'POS', 'PHONE_AI'] as const;
 
 /**
- * Why the system made an order by itself (ADR-0330): HALL_MIN = a supermarket hall's products fell
- * to their minimum and were ordered from the warehouse on the hall's transfer pipeline.
+ * Why the system made an order by itself: HALL_MIN — a hall's products at their minimum (ADR-0330);
+ * HALL_STOCK_OUT — a hall's products that sold there and ran out, without a minimum (ADR-0361).
  */
-export const AUTO_ORDER_REASONS = ['HALL_MIN'] as const;
+export const AUTO_ORDER_REASONS = ['HALL_MIN', 'HALL_STOCK_OUT'] as const;
+/** ADR-0361: the default and the bounds of a hall's «sold here» window, in days. */
+export const STOCK_OUT_DAYS = { default: 30, min: 1, max: 365 } as const;
 export type AutoOrderReason = (typeof AUTO_ORDER_REASONS)[number];
 
 /**

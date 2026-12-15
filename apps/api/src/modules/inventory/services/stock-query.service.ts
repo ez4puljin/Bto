@@ -768,6 +768,52 @@ export class StockQueryService {
     return result.rows.map((row) => Number.parseInt(row.product_id, 10));
   }
 
+  /**
+   * ADR-0361: the products this warehouse's tills sold (a POS sale's ledger row, out) within the
+   * last `days` days, ascending: what a hall «was selling». Read from the ledger's warehouse index.
+   */
+  async productIdsSoldIn(
+    warehouseId: number,
+    days: number,
+    executor: Db | Tx = this.db,
+  ): Promise<number[]> {
+    const result = await executor.execute<{ product_id: string }>(sql`
+      SELECT DISTINCT l.product_id::text AS product_id
+        FROM stock_ledger l
+       WHERE l.warehouse_id = ${warehouseId}
+         AND l.doc_type = 'POS'
+         AND l.qty_base < 0
+         AND l.posted_at >= now() - make_interval(days => ${days}::int)
+       ORDER BY 1`);
+    return result.rows.map((row) => Number.parseInt(row.product_id, 10)).sort((a, b) => a - b);
+  }
+
+  /**
+   * ADR-0361: per product, how much its latest document that brought it into this warehouse brought
+   * (the document's rows here summed, only where they came to more than zero), in base units: what
+   * the hall last received of it. Products never brought in are left out.
+   */
+  async lastInQtyIn(
+    warehouseId: number,
+    productIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<Map<number, Decimal>> {
+    if (productIds.length === 0) return new Map();
+    const result = await executor.execute<{ product_id: string; net: string }>(sql`
+      SELECT DISTINCT ON (d.product_id) d.product_id::text AS product_id, d.net::text AS net
+        FROM (
+          SELECT l.product_id, sum(l.qty_base) AS net, max(l.id) AS last_id
+            FROM stock_ledger l
+           WHERE l.warehouse_id = ${warehouseId} AND ${idIn(sql`l.product_id`, productIds)}
+           GROUP BY l.product_id, l.doc_type, l.doc_id
+          HAVING sum(l.qty_base) > 0
+        ) d
+       ORDER BY d.product_id, d.last_id DESC`);
+    return new Map(
+      result.rows.map((row) => [Number.parseInt(row.product_id, 10), new Decimal(row.net)]),
+    );
+  }
+
   /** Warehouse balances per product, lots summed; the value is Σ on hand × average per row. */
   private async balances(
     productIds: readonly number[],

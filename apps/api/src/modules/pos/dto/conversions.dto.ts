@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import { CONVERSION_LIMITS, CONVERSION_STATUSES, type ConversionStatus } from '@tugeel/shared/pos';
+import { AUTO_ORDER_REASONS, type AutoOrderReason, STOCK_OUT_DAYS } from '@tugeel/shared/sales';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -11,6 +12,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -36,6 +38,10 @@ export class ConversionLocationDto {
   @ApiProperty() customerName: string;
   @ApiProperty({ description: 'ADR-0330: the hall orders by itself from its minimums' })
   autoMin: boolean;
+  @ApiProperty({ description: 'ADR-0361: the hall orders by itself what sold and ran out' })
+  autoStockOut: boolean;
+  @ApiProperty({ description: 'ADR-0361: how far back a till sale makes a product «sold here»' })
+  stockOutDays: number;
 }
 
 @ApiSchema({ name: 'PosConversionOptionStage' })
@@ -75,6 +81,20 @@ export class ConversionLocationRequestDto {
   @IsOptional()
   @IsBoolean()
   autoMin?: boolean;
+  @ApiPropertyOptional({ description: 'ADR-0361; absent: kept (off for a new hall)' })
+  @IsOptional()
+  @IsBoolean()
+  autoStockOut?: boolean;
+  @ApiPropertyOptional({
+    description: 'ADR-0361: days; absent: kept (30 for a new hall)',
+    minimum: STOCK_OUT_DAYS.min,
+    maximum: STOCK_OUT_DAYS.max,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(STOCK_OUT_DAYS.min)
+  @Max(STOCK_OUT_DAYS.max)
+  stockOutDays?: number;
 }
 
 @ApiSchema({ name: 'PosConversionOrderLineRequest' })
@@ -238,9 +258,11 @@ export class HallMinOrderDto {
   @ApiProperty() id: number;
   @ApiProperty({ type: String, nullable: true }) number: string | null;
   @ApiProperty() lines: number;
+  @ApiProperty({ enum: AUTO_ORDER_REASONS, enumName: 'AutoOrderReason' })
+  reason: AutoOrderReason;
 }
 
-/** What one hall's automatic order check did (ADR-0330). */
+/** What one hall's automatic order check did (ADR-0330, ADR-0361). */
 @ApiSchema({ name: 'PosHallMinResult' })
 export class HallMinResultDto {
   @ApiProperty() warehouseId: number;
@@ -250,6 +272,13 @@ export class HallMinResultDto {
   @ApiProperty({ description: 'Of them, nothing free in their home warehouse' })
   nothingFree: number;
   @ApiProperty({ description: 'Of them, not on sale' }) notSellable: number;
+  @ApiProperty({ description: 'ADR-0361: sold here within the window, no minimum, none left' })
+  soldOut: number;
+  @ApiProperty({ description: 'Of them, already on an open order of the hall' })
+  soldOutAlreadyOrdered: number;
+  @ApiProperty({ description: 'Of them, nothing free in their home warehouse' })
+  soldOutNothingFree: number;
+  @ApiProperty({ description: 'Of them, not on sale' }) soldOutNotSellable: number;
   @ApiProperty({ type: [HallMinOrderDto] }) orders: HallMinOrderDto[];
   @ApiProperty({ type: String, nullable: true, description: 'A refusal code' })
   error: string | null;

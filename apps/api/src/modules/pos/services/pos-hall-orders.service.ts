@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Decimal } from '@tugeel/shared/money';
-import { ORDER_LIMITS } from '@tugeel/shared/sales';
+import { type AutoOrderReason, ORDER_LIMITS } from '@tugeel/shared/sales';
 import { businessDate, businessDateTime } from '@tugeel/shared/time';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, or } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
@@ -33,13 +33,50 @@ export interface HallMinResult {
   nothingFree: number;
   /** Of them, not on sale (inactive or not sale-ready). */
   notSellable: number;
-  /** The orders made (one per 200 lines), with their numbers. */
-  orders: { id: number; number: string | null; lines: number }[];
+  /**
+   * ADR-0361 (when the hall's «Тасарсан бараа» switch is on): products without a minimum here that
+   * the hall's tills sold within its window and that have nothing available here now.
+   */
+  soldOut: number;
+  /** Of them, already asked for by an open order of the hall (left out: never twice). */
+  soldOutAlreadyOrdered: number;
+  /** Of them, with nothing free in their home warehouse. */
+  soldOutNothingFree: number;
+  /** Of them, not on sale (inactive or not sale-ready). */
+  soldOutNotSellable: number;
+  /** The orders made (one per 200 lines), with their numbers and why they were made. */
+  orders: HallAutoOrder[];
   /** A refusal of the order (its problem code), e.g. a product without a price. */
   error: string | null;
 }
 
+/** One automatic order a hall's check made. */
+export interface HallAutoOrder {
+  id: number;
+  number: string | null;
+  lines: number;
+  reason: AutoOrderReason;
+}
+
+type Hall = typeof posConversionLocations.$inferSelect;
+type Line = { productUnitId: number; qty: Decimal };
+
 const ZERO = new Decimal(0);
+const ONE = new Decimal(1);
+
+const emptyResult = (warehouseId: number): HallMinResult => ({
+  warehouseId,
+  low: 0,
+  alreadyOrdered: 0,
+  nothingFree: 0,
+  notSellable: 0,
+  soldOut: 0,
+  soldOutAlreadyOrdered: 0,
+  soldOutNothingFree: 0,
+  soldOutNotSellable: 0,
+  orders: [],
+  error: null,
+});
 
 /** What «Захиалга үүсгэх» on «Тасарсан бараа» did (owner 2026-12-11). */
 export interface StockOutOrderResult {
@@ -64,6 +101,12 @@ export interface StockOutOrderResult {
  * Sales' own create path does the rest: the order is marked HALL_MIN, and the hall's other open
  * orders are checked once more inside its transaction (never twice), so a seller's order made
  * meanwhile wins.
+ *
+ * ADR-0361: a hall with «Тасарсан бараа» on also orders what ran out without a minimum: the products
+ * with no minimum here that the hall's tills sold within its window (30 days unless set) and that
+ * have nothing available here now. Each asks for the maximum set here less what is available, else
+ * what the hall last received of it, else 1, rounded up, never more than the home has free; the
+ * order is marked HALL_STOCK_OUT. The minimums go first, so nothing is asked for twice.
  */
 @Injectable()
 export class PosHallOrdersService {
@@ -91,27 +134,31 @@ export class PosHallOrdersService {
     const halls = await this.db
       .select()
       .from(posConversionLocations)
-      .where(eq(posConversionLocations.autoMin, true))
+      .where(
+        or(eq(posConversionLocations.autoMin, true), eq(posConversionLocations.autoStockOut, true)),
+      )
       .orderBy(asc(posConversionLocations.warehouseId));
     const results: HallMinResult[] = [];
     for (const hall of halls) {
-      try {
-        results.push(await this.runHall(hall));
-      } catch (error) {
-        const code = error instanceof AppError ? error.code : 'INTERNAL';
-        this.logger.warn(`hall ${hall.warehouseId}: the automatic order failed (${code})`);
-        results.push({
-          warehouseId: hall.warehouseId,
-          low: 0,
-          alreadyOrdered: 0,
-          nothingFree: 0,
-          notSellable: 0,
-          orders: [],
-          error: code,
-        });
+      const result = emptyResult(hall.warehouseId);
+      // Each step on its own: a refusal of the minimums' order still lets the stock-outs order.
+      if (hall.autoMin) await this.guarded(hall, result, () => this.runMinimums(hall, result));
+      if (hall.autoStockOut) {
+        await this.guarded(hall, result, () => this.runStockOuts(hall, result));
       }
+      results.push(result);
     }
     return results;
+  }
+
+  private async guarded(hall: Hall, result: HallMinResult, step: () => Promise<void>) {
+    try {
+      await step();
+    } catch (error) {
+      const code = error instanceof AppError ? error.code : 'INTERNAL';
+      this.logger.warn(`hall ${hall.warehouseId}: the automatic order failed (${code})`);
+      result.error ??= code;
+    }
   }
 
   /**
@@ -177,23 +224,15 @@ export class PosHallOrdersService {
     }
     for (let at = 0; at < lines.length; at += ORDER_LIMITS.maxLines) {
       const made = await this.place(hall, lines.slice(at, at + ORDER_LIMITS.maxLines), actor);
-      if (made) result.orders.push(made);
+      if (made) result.orders.push({ id: made.id, number: made.number, lines: made.lines });
     }
     return result;
   }
 
-  private async runHall(hall: typeof posConversionLocations.$inferSelect): Promise<HallMinResult> {
-    const result: HallMinResult = {
-      warehouseId: hall.warehouseId,
-      low: 0,
-      alreadyOrdered: 0,
-      nothingFree: 0,
-      notSellable: 0,
-      orders: [],
-      error: null,
-    };
+  /** ADR-0330: the products at or below their minimum here. */
+  private async runMinimums(hall: Hall, result: HallMinResult): Promise<void> {
     const levels = await this.locations.minLevelsIn(hall.warehouseId);
-    if (levels.length === 0) return result;
+    if (levels.length === 0) return;
     const ids = levels.map((level) => level.productId);
     const balances = await this.stock.balancesOf(ids);
     const availableAt = (productId: number, warehouseId: number): Decimal =>
@@ -204,7 +243,7 @@ export class PosHallOrdersService {
       availableAt(level.productId, hall.warehouseId).lte(level.minQty),
     );
     result.low = low.length;
-    if (low.length === 0) return result;
+    if (low.length === 0) return;
 
     const asked = await this.orders.openHallDemand(
       hall.warehouseId,
@@ -214,7 +253,7 @@ export class PosHallOrdersService {
     const products = new Map(
       (await this.catalog.getMany(low.map((level) => level.productId))).map((p) => [p.id, p]),
     );
-    const lines: { productUnitId: number; qty: Decimal }[] = [];
+    const lines: Line[] = [];
     for (const level of low) {
       if (asked.has(level.productId)) {
         result.alreadyOrdered += 1;
@@ -237,15 +276,76 @@ export class PosHallOrdersService {
           : level.minQty.times(2);
       const wanted = Decimal.max(
         target.minus(availableAt(level.productId, hall.warehouseId)).ceil(),
-        new Decimal(1),
+        ONE,
       );
       lines.push({ productUnitId: product.baseUnit.id, qty: Decimal.min(wanted, free) });
     }
-    for (let at = 0; at < lines.length; at += ORDER_LIMITS.maxLines) {
-      const made = await this.place(hall, lines.slice(at, at + ORDER_LIMITS.maxLines));
-      if (made) result.orders.push(made);
+    await this.placeAll(hall, lines, 'HALL_MIN', result);
+  }
+
+  /**
+   * ADR-0361: the products without a minimum here that the hall's tills sold within its window and
+   * that have nothing available here now.
+   */
+  private async runStockOuts(hall: Hall, result: HallMinResult): Promise<void> {
+    const sold = await this.stock.productIdsSoldIn(hall.warehouseId, hall.stockOutDays);
+    if (sold.length === 0) return;
+    // A product with a minimum here is the minimums' own (ADR-0330), switched on or not.
+    const levels = await this.locations.levelsOf(hall.warehouseId, sold);
+    const unset = sold.filter((id) => !(levels.get(id)?.minQty?.gt(0) ?? false));
+    if (unset.length === 0) return;
+    const balances = await this.stock.balancesOf(unset);
+    const availableAt = (productId: number, warehouseId: number): Decimal =>
+      (balances.get(productId) ?? [])
+        .filter((balance) => balance.warehouseId === warehouseId)
+        .reduce((sum, balance) => sum.plus(balance.available), ZERO);
+    const out = unset.filter((id) => !availableAt(id, hall.warehouseId).gt(0));
+    result.soldOut = out.length;
+    if (out.length === 0) return;
+
+    const asked = await this.orders.openHallDemand(hall.warehouseId, out);
+    const homes = await this.locations.homeOf(out);
+    const products = new Map((await this.catalog.getMany(out)).map((p) => [p.id, p]));
+    const lastIn = await this.stock.lastInQtyIn(hall.warehouseId, out);
+    const lines: Line[] = [];
+    for (const productId of out) {
+      if (asked.has(productId)) {
+        result.soldOutAlreadyOrdered += 1;
+        continue;
+      }
+      const product = products.get(productId);
+      if (!product || product.status !== 'ACTIVE' || product.saleReadyAt === null) {
+        result.soldOutNotSellable += 1;
+        continue;
+      }
+      const home = homes.get(productId);
+      const free = home === undefined ? ZERO : availableAt(productId, home);
+      if (!free.gt(0)) {
+        result.soldOutNothingFree += 1;
+        continue;
+      }
+      const maxQty = levels.get(productId)?.maxQty ?? null;
+      const target =
+        maxQty !== null && maxQty.gt(0)
+          ? maxQty.minus(availableAt(productId, hall.warehouseId))
+          : (lastIn.get(productId) ?? ONE);
+      const wanted = Decimal.max(target.ceil(), ONE);
+      lines.push({ productUnitId: product.baseUnit.id, qty: Decimal.min(wanted, free) });
     }
-    return result;
+    await this.placeAll(hall, lines, 'HALL_STOCK_OUT', result);
+  }
+
+  /** The hourly check's orders of one step, 200 lines each. */
+  private async placeAll(
+    hall: Hall,
+    lines: readonly Line[],
+    reason: AutoOrderReason,
+    result: HallMinResult,
+  ): Promise<void> {
+    for (let at = 0; at < lines.length; at += ORDER_LIMITS.maxLines) {
+      const made = await this.place(hall, lines.slice(at, at + ORDER_LIMITS.maxLines), reason);
+      if (made) result.orders.push({ ...made, reason });
+    }
   }
 
   /** ADR-0358 #3: the halls an order can go to, each with its transfer pipeline set (ADR-0309). */
@@ -310,15 +410,13 @@ export class PosHallOrdersService {
 
   /** One automatic order on the hall's pipeline and stage; null when nothing was left to ask. */
   private async place(
-    hall: typeof posConversionLocations.$inferSelect,
-    lines: readonly { productUnitId: number; qty: Decimal }[],
-    /** A person's order (no automatic reason); the hourly check's own when left out. */
-    person?: Actor,
+    hall: Hall,
+    lines: readonly Line[],
+    /** A person's order (no automatic reason), or the hourly check's own with its reason. */
+    by: Actor | AutoOrderReason,
   ): Promise<{ id: number; number: string | null; lines: number } | null> {
     try {
-      const id = await inTransaction(this.db, (tx) =>
-        this.placeInTx(tx, hall, lines, person, null),
-      );
+      const id = await inTransaction(this.db, (tx) => this.placeInTx(tx, hall, lines, by, null));
       const number = await this.orders.numberOf(this.db, id);
       return { id, number, lines: lines.length };
     } catch (error) {
@@ -330,13 +428,14 @@ export class PosHallOrdersService {
   /** The order itself, inside the caller's transaction; answers its id. */
   private async placeInTx(
     tx: Tx,
-    hall: typeof posConversionLocations.$inferSelect,
-    lines: readonly { productUnitId: number; qty: Decimal }[],
-    person: Actor | undefined,
+    hall: Hall,
+    lines: readonly Line[],
+    by: Actor | AutoOrderReason,
     note: string | null,
   ): Promise<number> {
     const system = systemActor(HALL_MIN_LABEL);
-    const actor = person ?? system;
+    const reason = typeof by === 'string' ? by : null;
+    const actor = typeof by === 'string' ? system : by;
     const pipelineId = await this.pipelines.lockStage(tx, hall.stageId);
     // The stage's action decides the submit, whoever orders (as the hourly check sees it).
     const access = await this.access.load(system, tx);
@@ -361,7 +460,7 @@ export class PosHallOrdersService {
         channel: 'ADMIN',
         placement: () => Promise.resolve(placement),
         numberLater: confirm,
-        ...(person ? {} : { autoReason: 'HALL_MIN' as const }),
+        ...(reason ? { autoReason: reason } : {}),
       },
     );
     if (confirm) await this.orders.submitDraftInTx(tx, actor, orderId);

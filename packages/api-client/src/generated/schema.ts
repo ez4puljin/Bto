@@ -11828,7 +11828,8 @@ export interface paths {
         put?: never;
         /**
          * «Одоо шалгах» (ADR-0330): every hall with «Автомат захиалга» on orders what fell to its
-         *     minimum now, as the hourly job does; answers what each hall did.
+         *     minimum now, and every hall with «Тасарсан бараа» on what sold and ran out (ADR-0361), as the
+         *     hourly job does; answers what each hall did.
          */
         post: operations["PosConversions_runHallMin"];
         delete?: never;
@@ -26143,7 +26144,7 @@ export interface components {
              * @description ADR-0330: the system made it by itself (HALL_MIN: a hall at its minimums)
              * @enum {string|null}
              */
-            autoReason: "HALL_MIN" | null;
+            autoReason: "HALL_MIN" | "HALL_STOCK_OUT" | null;
             /**
              * Format: date-time
              * @description When the order was made: the card shows its day and time (owner 2026-12-08)
@@ -31534,6 +31535,10 @@ export interface components {
             customerName: string;
             /** @description ADR-0330: the hall orders by itself from its minimums */
             autoMin: boolean;
+            /** @description ADR-0361: the hall orders by itself what sold and ran out */
+            autoStockOut: boolean;
+            /** @description ADR-0361: how far back a till sale makes a product «sold here» */
+            stockOutDays: number;
         };
         PosConversionOptionWarehouse: {
             id: number;
@@ -31562,11 +31567,18 @@ export interface components {
             customerId: number;
             /** @description ADR-0330; absent: kept */
             autoMin?: boolean;
+            /** @description ADR-0361; absent: kept (off for a new hall) */
+            autoStockOut?: boolean;
+            /** @description ADR-0361: days; absent: kept (30 for a new hall) */
+            stockOutDays?: number;
         };
+        /** @enum {string} */
+        AutoOrderReason: "HALL_MIN" | "HALL_STOCK_OUT";
         PosHallMinOrder: {
             id: number;
             number: string | null;
             lines: number;
+            reason: components["schemas"]["AutoOrderReason"];
         };
         PosHallMinResult: {
             warehouseId: number;
@@ -31578,6 +31590,14 @@ export interface components {
             nothingFree: number;
             /** @description Of them, not on sale */
             notSellable: number;
+            /** @description ADR-0361: sold here within the window, no minimum, none left */
+            soldOut: number;
+            /** @description Of them, already on an open order of the hall */
+            soldOutAlreadyOrdered: number;
+            /** @description Of them, nothing free in their home warehouse */
+            soldOutNothingFree: number;
+            /** @description Of them, not on sale */
+            soldOutNotSellable: number;
             orders: components["schemas"]["PosHallMinOrder"][];
             /** @description A refusal code */
             error: string | null;
