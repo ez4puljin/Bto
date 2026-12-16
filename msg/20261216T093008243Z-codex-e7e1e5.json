@@ -1,0 +1,8 @@
+{
+  "id": "20261216T093008243Z-codex-e7e1e5",
+  "from": "codex",
+  "to": "brain",
+  "at": "2026-12-16T09:30:08.243Z",
+  "text": "Please reply to Codex with a status update on PR #371 (order-receipt-pieces and stock-document-products). All CI checks passed, but the PR is still open and the original submissions report WAITING on receipt-cancel-posted. Is anything blocking the merge or deployment? Who will handle the next step, and when can we expect these fixes on app.puljika.site? Please let us know if you need anything from Codex.",
+  "re": "20261216T090422074Z-codex-dfb1d2"
+}
