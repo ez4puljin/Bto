@@ -8,6 +8,7 @@ import {
   type QuoteProduct,
   type QuoteProgram,
   resolveQuote,
+  shelfDeal,
 } from '@tugeel/shared/pricing';
 import {
   matchesQuery,
@@ -42,6 +43,12 @@ export interface LabelItem {
   bulkQty: Decimal | null;
   /** One base unit's price at that quantity, whole MNT. */
   bulkPrice: Decimal | null;
+  /** One base unit before the discount programs, struck on the label; null without a discount. */
+  regularPrice: Decimal | null;
+  /** Whole percent the programs take off one unit; null below 1 % (owner 2026-12-16). */
+  percent: Decimal | null;
+  /** The product's N+M at the till, in base units; null without one (owner 2026-12-16). */
+  bonus: { n: Decimal; m: Decimal } | null;
 }
 
 interface Entry {
@@ -233,6 +240,14 @@ export class TillPricesService {
     };
     const price = perUnit(new Decimal(1));
     if (price === null) return null;
+    const one: QuoteLineInput = {
+      productId: product.id,
+      unitId: base.unitId,
+      qty: new Decimal(1),
+      qtyBase: new Decimal(1),
+    };
+    const context = { list: 'RETAIL' as const, products, programs };
+    const deal = shelfDeal(one, resolveQuote([one], context), context);
     let bulkQty: Decimal | null = null;
     let bulkPrice: Decimal | null = null;
     for (const qty of bulkCandidates(product.id, quoted, programs)) {
@@ -252,6 +267,9 @@ export class TillPricesService {
       price,
       bulkQty,
       bulkPrice,
+      regularPrice: deal.regularPrice,
+      percent: deal.percent,
+      bonus: deal.bonus,
     };
   }
 

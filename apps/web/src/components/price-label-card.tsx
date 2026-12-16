@@ -13,6 +13,13 @@ export interface PriceLabelFace {
   price: string;
   /** From how many base units the bulk price applies, and one unit's price at it. */
   bulk: { qty: string; price: string } | null;
+  /**
+   * The offer behind the price (owner 2026-12-16): the price before the discount, struck before
+   * the price; the whole percent off; the product's N+M. Absent or null: none.
+   */
+  regularPrice?: string | null;
+  percent?: string | null;
+  bonus?: { n: string; m: string } | null;
   /** The day it is printed, YYYY-MM-DD. */
   date: string;
 }
@@ -45,7 +52,32 @@ export function PriceLabelCard({
       style={style}
     >
       <p className="line-clamp-2 text-[0.9375em] leading-tight font-semibold">{label.name}</p>
-      <p className="font-mono text-[2em] leading-none font-bold">{formatTugrik(label.price)}</p>
+      <p className="flex flex-wrap items-baseline gap-x-[0.4em]">
+        {label.regularPrice ? (
+          <s
+            data-testid="price-label-regular"
+            className="font-mono text-[1.0625em] leading-none font-semibold"
+          >
+            {formatTugrik(label.regularPrice)}
+          </s>
+        ) : null}
+        <span className="font-mono text-[2em] leading-none font-bold">
+          {formatTugrik(label.price)}
+        </span>
+      </p>
+      {label.percent || label.bonus ? (
+        <p
+          data-testid="price-label-deal"
+          className="flex flex-wrap gap-x-[0.5em] text-[0.875em] leading-snug font-bold"
+        >
+          {label.percent ? (
+            <span>{t('pricing.labels.percent', { percent: label.percent })}</span>
+          ) : null}
+          {label.bonus ? (
+            <span>{t('pricing.labels.bonus', { n: label.bonus.n, m: label.bonus.m })}</span>
+          ) : null}
+        </p>
+      ) : null}
       {label.bulk ? (
         <p className="text-[0.8125em] leading-snug font-medium">
           {t('pricing.labels.bulk', {

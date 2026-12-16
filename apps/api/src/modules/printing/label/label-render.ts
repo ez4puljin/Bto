@@ -27,6 +27,12 @@ export interface LabelFace {
   /** Empty when the till has no bulk price for the product. */
   bulkQty: string;
   bulkPrice: string;
+  /** The price before the discount, struck through before the price; empty without one. */
+  regularPrice?: string;
+  /** Whole percent off, digits only; empty without one (owner 2026-12-16). */
+  percent?: string;
+  /** The product's N+M, «1+1»; empty without one (owner 2026-12-16). */
+  bonus?: string;
 }
 
 /** A label as 8-bit grey pixels, one byte a dot, rows top to bottom; 255 is white. */
@@ -69,6 +75,7 @@ interface Segment {
   text: string;
   px: number;
   bold?: boolean;
+  strike?: boolean;
 }
 
 interface Run {
@@ -86,7 +93,7 @@ const escapeMarkup = (value: string) =>
 const span = (segment: Segment, scale: number) =>
   `<span size="${Math.max(1, Math.round(segment.px * scale * 1024))}"${
     segment.bold ? ' weight="bold"' : ''
-  } foreground="#000000">${escapeMarkup(segment.text)}</span>`;
+  }${segment.strike ? ' strikethrough="true"' : ''} foreground="#000000">${escapeMarkup(segment.text)}</span>`;
 
 async function rasterise(markup: string): Promise<{ data: Buffer; width: number; height: number }> {
   const sharp = await vips();
@@ -209,6 +216,14 @@ const bulkSegments = (face: LabelFace, factor: number): Segment[] => [
   { text: face.bulkPrice, px: 20 * factor, bold: true },
 ];
 
+/** The offer line (owner 2026-12-16): «Хямдрал −10%», «1+1 урамшуулалтай», or both. */
+function dealText(face: LabelFace): string {
+  const parts: string[] = [];
+  if (face.percent) parts.push(`Хямдрал −${face.percent}%`);
+  if (face.bonus) parts.push(`${face.bonus} урамшуулалтай`);
+  return parts.join(`${NBSP}·${NBSP}`);
+}
+
 interface Placed {
   run: Run;
   /** Left edge of the visible text, in dots. */
@@ -266,12 +281,32 @@ export async function renderLabel(face: LabelFace, widthDots = 576): Promise<Lab
     [
       { text: 'Үнэ :', px: 18 },
       { text: `${NBSP} `, px: ROOT_PX },
+      // A discounted price follows its old price, struck through (owner 2026-12-16).
+      ...(face.regularPrice
+        ? [
+            { text: face.regularPrice, px: 16, strike: true },
+            { text: `${NBSP} `, px: ROOT_PX },
+          ]
+        : []),
       { text: `${face.price} `, px: 22, bold: true },
     ],
     scale,
   );
   placed.push({ run: priceRun, x: dots(contentLeft), baselineY: dots(y + baselineIn(22)) });
   y += lineHeight(22) + MARGIN;
+  const deal = dealText(face);
+  if (deal) {
+    let dealFactor = 1;
+    const dealSegments = (at: number): Segment[] => [{ text: deal, px: 18 * at, bold: true }];
+    let dealRun = await run(dealSegments(dealFactor), scale);
+    while (dealRun.width > dots(contentWidth + 1) && dealFactor > 0.5) {
+      dealFactor -= 0.03;
+      dealRun = await run(dealSegments(dealFactor), scale);
+    }
+    const dealLine = Math.max(18 * dealFactor, ROOT_PX);
+    placed.push({ run: dealRun, x: dots(contentLeft), baselineY: dots(y + baselineIn(dealLine)) });
+    y += lineHeight(dealLine) + MARGIN;
+  }
   // _FIT_JS: every span 3 % smaller at a time until the line fits, never below half.
   let factor = 1;
   let bulkRun = await run(bulkSegments(face, factor), scale);

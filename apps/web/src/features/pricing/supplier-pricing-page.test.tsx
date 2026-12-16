@@ -614,6 +614,20 @@ describe('supplier receipt and location pricing settings', () => {
                 bulkQty: null,
                 bulkPrice: null,
               },
+              {
+                productId: 8,
+                name: 'Чипс',
+                code: '10008',
+                barcodes: [],
+                unit: 'ш',
+                price: 4500,
+                bulkQty: null,
+                bulkPrice: null,
+                regularPrice: 5000,
+                discountPercent: 10,
+                bonusBuy: 1,
+                bonusFree: 1,
+              },
             ],
             missing: [],
           });
@@ -621,6 +635,14 @@ describe('supplier receipt and location pricing settings', () => {
       }),
     );
     expect(await screen.findByText(formatTugrik('12650'))).toBeInTheDocument();
+    // A discounted product: its old price struck, the percent and its N+M (owner 2026-12-16).
+    expect(await screen.findByText(formatTugrik('5000'))).toHaveProperty('tagName', 'S');
+    expect(
+      screen.getByText(mn.pricing.labels.percent.replace('{{percent}}', '10')),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(mn.pricing.labels.bonus.replace('{{n}}', '1').replace('{{m}}', '1')),
+    ).toBeInTheDocument();
     expect(bodies).toEqual([{ tillId: 2, productIds: [7] }]);
     expect(
       await screen.findByRole('option', { name: 'К2 · Касс 2 · Дэлгүүр' }),
