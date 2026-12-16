@@ -70670,8 +70670,13 @@ export interface operations {
                 customerCategoryId?: number;
                 customerId?: number;
                 productId?: number;
+                /** @description Several products at once (2026-12-16), together with `productId`. */
+                productIds?: number[];
                 categoryId?: number;
                 warehouseId?: number;
+                /** @description Several locations at once (2026-12-16), together with `warehouseId`. */
+                warehouseIds?: number[];
+                /** @description Products whose main supplier is one of these («Нийлүүлэгч»). */
                 brandIds?: number[];
                 segmentIds?: number[];
                 by?: "none" | "category" | "brand" | "segment" | "user";
@@ -70716,8 +70721,13 @@ export interface operations {
                 customerCategoryId?: number;
                 customerId?: number;
                 productId?: number;
+                /** @description Several products at once (2026-12-16), together with `productId`. */
+                productIds?: number[];
                 categoryId?: number;
                 warehouseId?: number;
+                /** @description Several locations at once (2026-12-16), together with `warehouseId`. */
+                warehouseIds?: number[];
+                /** @description Products whose main supplier is one of these («Нийлүүлэгч»). */
                 brandIds?: number[];
                 segmentIds?: number[];
                 by?: "none" | "category" | "brand" | "segment" | "user";
@@ -70793,8 +70803,13 @@ export interface operations {
                 customerCategoryId?: number;
                 customerId?: number;
                 productId?: number;
+                /** @description Several products at once (2026-12-16), together with `productId`. */
+                productIds?: number[];
                 categoryId?: number;
                 warehouseId?: number;
+                /** @description Several locations at once (2026-12-16), together with `warehouseId`. */
+                warehouseIds?: number[];
+                /** @description Products whose main supplier is one of these («Нийлүүлэгч»). */
                 brandIds?: number[];
                 segmentIds?: number[];
                 by?: "none" | "category" | "brand" | "segment" | "user";
@@ -70836,6 +70851,8 @@ export interface operations {
                 docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV" | "PR")[];
                 warehouseIds?: number[];
                 productId?: number;
+                /** @description Several products at once (2026-12-16), together with `productId`. */
+                productIds?: number[];
                 customerId?: number;
                 supplierId?: number;
                 userId?: number;
@@ -70873,6 +70890,8 @@ export interface operations {
                 docTypes?: ("GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV" | "PR")[];
                 warehouseIds?: number[];
                 productId?: number;
+                /** @description Several products at once (2026-12-16), together with `productId`. */
+                productIds?: number[];
                 customerId?: number;
                 supplierId?: number;
                 userId?: number;

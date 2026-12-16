@@ -46,9 +46,13 @@ export interface ProductSalesFilter {
   customerCategoryId?: number;
   customerId?: number;
   productId?: number;
+  /** Several products (the prompt's pick-many, 2026-12-16). */
+  productIds?: readonly number[];
   /** A category and everything under it. */
   categoryId?: number;
   warehouseId?: number;
+  /** Several locations (the prompt's pick-many, 2026-12-16). */
+  warehouseIds?: readonly number[];
   /** Products whose main supplier is one of these. */
   brandIds?: number[];
   /** Products in one of these hand-picked product segments. */
@@ -269,8 +273,10 @@ function filterSql(filter: ProductSalesFilter, range: DateRange): SQL {
       ? sql`m.customer_id IN (SELECT c.id FROM public.customers c WHERE c.category_id = ${filter.customerCategoryId})`
       : null,
     filter.productId ? sql`m.product_id = ${filter.productId}` : null,
+    idsIn(sql`m.product_id`, filter.productIds),
     filter.repUserId ? sql`(${CREATOR}) = ${filter.repUserId}` : null,
     filter.warehouseId ? sql`m.warehouse_id = ${filter.warehouseId}` : null,
+    idsIn(sql`m.warehouse_id`, filter.warehouseIds),
     inCategory(sql`m.product_id`, filter.categoryId),
     brands
       ? sql`EXISTS (SELECT 1 FROM public.product_suppliers ps

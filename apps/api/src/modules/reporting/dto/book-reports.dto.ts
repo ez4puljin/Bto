@@ -190,8 +190,13 @@ export class ProductSalesQueryDto extends RangeQueryDto {
   @optionalId() customerCategoryId?: number;
   @optionalId() customerId?: number;
   @optionalId() productId?: number;
+  /** Several products at once (2026-12-16), together with `productId`. */
+  @optionalIds() productIds?: number[];
   @optionalId() categoryId?: number;
   @optionalId() warehouseId?: number;
+  /** Several locations at once (2026-12-16), together with `warehouseId`. */
+  @optionalIds() warehouseIds?: number[];
+  /** Products whose main supplier is one of these («Нийлүүлэгч»). */
   @optionalIds() brandIds?: number[];
   @optionalIds() segmentIds?: number[];
 
@@ -379,6 +384,8 @@ export class StockDocumentsQueryDto extends RangeQueryDto {
 
   @optionalIds() warehouseIds?: number[];
   @optionalId() productId?: number;
+  /** Several products at once (2026-12-16), together with `productId`. */
+  @optionalIds() productIds?: number[];
   @optionalId() customerId?: number;
   @optionalId() supplierId?: number;
   @optionalId() userId?: number;

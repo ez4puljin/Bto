@@ -1,12 +1,9 @@
-import { Boxes, X } from 'lucide-react';
+import { Boxes } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FormField } from '@/components/form';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
-import { Button } from '@/components/ui/button';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ProductSearch } from '@/features/inventory/shared';
 import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
 import { useAction } from '@/lib/use-action';
@@ -51,6 +48,7 @@ import {
   EmptyRow,
   GroupRow,
   MultiPick,
+  ProductMultiPick,
   NoteRow,
   PrecisionField,
   PromptDialog,
@@ -67,6 +65,8 @@ import {
   useBookParams,
   useDrill,
   usePromptDates,
+  type PickedProduct,
+  pickedProductsOf,
 } from './book-state';
 import { ReceiptBonusRow } from './receipt-bonus-row';
 
@@ -187,23 +187,6 @@ function stockBalanceColumns(values: boolean): BookColumn[] {
   return [COL.code, textColumn(18.5, 10), COL.unit, ...pair, ...pair, ...pair, ...pair];
 }
 
-interface PickedProduct {
-  id: number;
-  label: string;
-}
-
-/** The products of the address: `pr` once per product, its `prn` (the label) in the same place. */
-function pickedProducts(search: URLSearchParams): PickedProduct[] {
-  const ids = idsParam(search, 'pr');
-  const labels = search.getAll('pr').length === ids.length ? search.getAll('prn') : [];
-  const seen = new Set<number>();
-  return ids.flatMap((id, at) => {
-    if (seen.has(id)) return [];
-    seen.add(id);
-    return [{ id, label: labels[at] || String(id) }];
-  });
-}
-
 function StockBalancePrompt(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -223,7 +206,7 @@ function StockBalancePrompt(props: {
     if (!props.open) return;
     setWarehouses(search.getAll('w'));
     setCategoryId(search.get('cat') ?? '');
-    setProducts(pickedProducts(search));
+    setProducts(pickedProductsOf(search));
   }, [props.open, search]);
   const categories = useMemo(
     () => categoryOptions(props.options?.categories ?? []),
@@ -271,49 +254,11 @@ function StockBalancePrompt(props: {
             options={categories}
             onChange={setCategoryId}
           />
-          <FormField label={t('reports.books.prompt.product')} htmlFor="book-product">
-            <div className="space-y-2">
-              {products.length > 0 ? (
-                <ul className="flex flex-wrap gap-1.5">
-                  {products.map((product) => (
-                    <li
-                      key={product.id}
-                      className="inline-flex max-w-full items-center gap-1 rounded-full bg-secondary py-0.5 pr-0.5 pl-2.5 text-xs text-secondary-foreground"
-                    >
-                      <span className="truncate">{product.label}</span>
-                      <Button
-                        type="button"
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={t('reports.books.prompt.removeProduct', {
-                          name: product.label,
-                        })}
-                        onClick={() =>
-                          setProducts((current) =>
-                            current.filter((entry) => entry.id !== product.id),
-                          )
-                        }
-                      >
-                        <X />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <ProductSearch
-                id="book-product"
-                className="max-w-none"
-                pickLabel={t('reports.prompt.choose')}
-                onPick={(picked) =>
-                  setProducts((current) =>
-                    current.some((entry) => entry.id === picked.id)
-                      ? current
-                      : [...current, { id: picked.id, label: `${picked.sku} - ${picked.name}` }],
-                  )
-                }
-              />
-            </div>
-          </FormField>
+          <ProductMultiPick
+            label={t('reports.books.prompt.product')}
+            values={products}
+            onChange={setProducts}
+          />
         </>
       }
       view={

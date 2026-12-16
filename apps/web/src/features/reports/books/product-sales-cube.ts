@@ -24,10 +24,13 @@ export interface SalesConditions {
   repUserId?: number;
   customerCategoryId?: number;
   customerId?: number;
-  productId?: number;
+  /** Products picked by name (none: every product). */
+  productIds?: readonly number[];
   /** A category and everything under it (`categoryTree`). */
   categoryIds?: ReadonlySet<number>;
-  warehouseId?: number;
+  /** Locations picked (none: every location). */
+  warehouseIds?: readonly number[];
+  /** Products whose main supplier is one of these («Нийлүүлэгч»). */
   brandIds: readonly number[];
   segmentIds: readonly number[];
 }
@@ -170,7 +173,7 @@ function docPasses(doc: Doc, cond: SalesConditions, cube: SalesCube): boolean {
 }
 
 function productPasses(product: Product, cond: SalesConditions): boolean {
-  if (cond.productId !== undefined && product.id !== cond.productId) return false;
+  if (cond.productIds?.length && !cond.productIds.includes(product.id)) return false;
   if (
     cond.categoryIds &&
     (product.categoryId === null || !cond.categoryIds.has(product.categoryId))
@@ -217,10 +220,11 @@ function passing(cube: SalesCube, cond: SalesConditions) {
   const docs = cube.data.docs.map((doc) => docPasses(doc, cond, cube));
   const products = cube.data.products.map((product) => productPasses(product, cond));
   const { lines } = cube.data;
+  const warehouses = cond.warehouseIds?.length ? new Set(cond.warehouseIds) : null;
   return (line: number) =>
     (docs[lines.doc[line] ?? -1] ?? false) &&
     (products[lines.product[line] ?? -1] ?? false) &&
-    (cond.warehouseId === undefined || lines.warehouse[line] === cond.warehouseId);
+    (warehouses === null || warehouses.has(lines.warehouse[line] ?? -1));
 }
 
 interface Sum {

@@ -146,9 +146,14 @@ describe('salesReport', () => {
     expect(salesReport(cube, { ...ALL, kind: 'RETURNS' }, 'none', false, NAMES).totals.sales).toBe(
       '-100.00',
     );
-    expect(salesReport(cube, { ...ALL, warehouseId: 3 }, 'none', false, NAMES).rows).toHaveLength(
-      2,
-    );
+    expect(
+      salesReport(cube, { ...ALL, warehouseIds: [3] }, 'none', false, NAMES).rows,
+    ).toHaveLength(2);
+    expect(
+      salesReport(cube, { ...ALL, productIds: [100] }, 'none', false, NAMES).rows.map(
+        (row) => row.productId,
+      ),
+    ).toEqual([100]);
     expect(
       salesReport(cube, { ...ALL, customerCategoryId: 9 }, 'none', false, NAMES).totals.sales,
     ).toBe('1200.00');

@@ -17,6 +17,8 @@ export interface StockDocumentsFilter {
   docTypes?: readonly BookDocType[];
   warehouseIds?: readonly number[];
   productId?: number;
+  /** Several products (the prompt's pick-many, 2026-12-16). */
+  productIds?: readonly number[];
   customerId?: number;
   supplierId?: number;
   /** The staff member who wrote the document (the cashier for the till). */
@@ -111,6 +113,7 @@ export class StockDocumentsService {
         : null,
       idsIn(sql`l.warehouse_id`, filter.warehouseIds),
       filter.productId ? sql`l.product_id = ${filter.productId}` : null,
+      idsIn(sql`l.product_id`, filter.productIds),
     ]);
     const header = allOf([
       filter.customerId

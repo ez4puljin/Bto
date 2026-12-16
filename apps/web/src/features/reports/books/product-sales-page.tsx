@@ -15,7 +15,6 @@ import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ProductSearch } from '@/features/inventory/shared';
 import { CustomerPicker, type PickedCustomer } from '@/features/partners/customer-picker';
 import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
@@ -67,6 +66,7 @@ import {
   MultiPick,
   NoteRow,
   PickedField,
+  ProductMultiPick,
   PrecisionField,
   PromptDialog,
   SelectField,
@@ -82,6 +82,8 @@ import {
   useBookParams,
   useDrill,
   usePromptDates,
+  type PickedProduct,
+  pickedProductsOf,
 } from './book-state';
 import {
   buildCube,
@@ -130,10 +132,11 @@ function useProductSalesQuery() {
       repUserId: idParamOf(search, 'rep'),
       customerCategoryId: idParamOf(search, 'cc'),
       customerId: idParamOf(search, 'c'),
-      productId: idParamOf(search, 'pr'),
       categoryId: idParamOf(search, 'cat'),
-      warehouseId: idParamOf(search, 'w'),
     };
+    // Several products and locations (owner 2026-12-16); one each in an older link.
+    const productIds = [...new Set(idsParam(search, 'pr'))];
+    const warehouseIds = [...new Set(idsParam(search, 'w'))];
     const brandIds = idsParam(search, 'br');
     const segmentIds = idsParam(search, 'sg');
     return {
@@ -142,6 +145,8 @@ function useProductSalesQuery() {
       ...(source && source !== 'ALL' ? { source } : {}),
       ...(kind && kind !== 'ALL' ? { kind } : {}),
       ...Object.fromEntries(Object.entries(ids).filter(([, value]) => value !== undefined)),
+      ...(productIds.length ? { productIds } : {}),
+      ...(warehouseIds.length ? { warehouseIds } : {}),
       ...(brandIds.length ? { brandIds } : {}),
       ...(segmentIds.length ? { segmentIds } : {}),
       ...(grouping === 'none' ? {} : { by: grouping }),
@@ -162,10 +167,10 @@ function conditionsOf(
     repUserId: query.repUserId,
     customerCategoryId: query.customerCategoryId,
     customerId: query.customerId,
-    productId: query.productId,
+    productIds: query.productIds ?? [],
     categoryIds:
       query.categoryId === undefined ? undefined : categoryTree(categories ?? [], query.categoryId),
-    warehouseId: query.warehouseId,
+    warehouseIds: query.warehouseIds ?? [],
     brandIds: query.brandIds ?? [],
     segmentIds: query.segmentIds ?? [],
   };
@@ -226,16 +231,17 @@ export function ProductSalesPage() {
     ...(idParamOf(search, 'cc')
       ? [options.data?.customerCategories.find((c) => c.id === idParamOf(search, 'cc'))?.name ?? '']
       : []),
-    ...(idParamOf(search, 'w')
-      ? [options.data?.warehouses.find((w) => w.id === idParamOf(search, 'w'))?.name ?? '']
-      : []),
+    ...idsParam(search, 'w').map(
+      (id) => options.data?.warehouses.find((w) => w.id === id)?.name ?? String(id),
+    ),
     ...idsParam(search, 'br').map(
       (id) => options.data?.brands.find((b) => b.id === id)?.name ?? String(id),
     ),
     ...idsParam(search, 'sg').map(
       (id) => options.data?.segments.find((g) => g.id === id)?.name ?? String(id),
     ),
-    ...['cn', 'prn', 'catn'].flatMap((key) => (search.get(key) ? [search.get(key) ?? ''] : [])),
+    ...search.getAll('prn'),
+    ...['cn', 'catn'].flatMap((key) => (search.get(key) ? [search.get(key) ?? ''] : [])),
     ...(search.get('src')
       ? [t(`reports.books.prompt.sources.${search.get('src') as Source}`)]
       : []),
@@ -350,14 +356,19 @@ function SalesConditionBar(props: {
       onChange={(value) => update({ [key]: value })}
     />
   );
-  const many = (key: string, label: string, options: readonly ComboboxOption[]) => {
+  const many = (
+    key: string,
+    label: string,
+    options: readonly ComboboxOption[],
+    emptyLabel: string = label,
+  ) => {
     const chosen = search.getAll(key);
     return (
       <>
         <Combobox
           aria-label={label}
           value=""
-          emptyLabel={chosen.length > 0 ? t('reports.books.bar.more', { name: label }) : label}
+          emptyLabel={chosen.length > 0 ? t('reports.books.bar.more', { name: label }) : emptyLabel}
           options={options.filter((option) => !chosen.includes(option.value))}
           onChange={(value) => {
             if (value) update({ [key]: [...chosen, value] });
@@ -431,14 +442,15 @@ function SalesConditionBar(props: {
           label: t(`reports.books.prompt.kinds.${value}`),
         })),
       )}
-      {pill(
+      {many(
         'w',
         t('reports.books.prompt.warehouse'),
-        t('reports.books.bar.allWarehouses'),
         (props.options?.warehouses ?? []).map((w) => ({
           value: String(w.id),
           label: `${w.code ?? ''} - ${w.name}`,
+          keys: [w.code ?? ''],
         })),
+        t('reports.books.bar.allWarehouses'),
       )}
       {pill(
         'rep',
@@ -464,7 +476,21 @@ function SalesConditionBar(props: {
       {many('br', t('reports.books.prompt.brands'), brands)}
       {many('sg', t('reports.books.prompt.segments'), segments)}
       {chip('c', 'cn')}
-      {chip('pr', 'prn')}
+      {pickedProductsOf(search).map((product, _at, all) => (
+        <FilterChip
+          key={`pr:${product.id}`}
+          clearLabel={t('reports.prompt.remove', { name: product.label })}
+          onClear={() => {
+            const rest = all.filter((entry) => entry.id !== product.id);
+            update({
+              pr: rest.map((entry) => String(entry.id)),
+              prn: rest.map((entry) => entry.label),
+            });
+          }}
+        >
+          {product.label}
+        </FilterChip>
+      ))}
       {/* The bar's end; in the swiped row it stays in sight, over the pills that pass under it. */}
       {filtered ? (
         <div className="ml-auto flex items-center max-lg:sticky max-lg:-right-1 max-lg:-my-1 max-lg:self-stretch max-lg:bg-canvas max-lg:pl-1">
@@ -515,9 +541,9 @@ function ProductSalesPrompt(props: {
   const [customerLabel, setCustomerLabel] = useState(search.get('cn'));
   const [source, setSource] = useState(search.get('src') ?? 'ALL');
   const [grouping, setGrouping] = useState<Grouping>(props.state.grouping);
-  const [product, setProduct] = useState<{ id: number; label: string } | null>(null);
+  const [products, setProducts] = useState<PickedProduct[]>([]);
   const [categoryId, setCategoryId] = useState(search.get('cat') ?? '');
-  const [warehouse, setWarehouse] = useState(search.get('w') ?? '');
+  const [warehouses, setWarehouses] = useState<string[]>(search.getAll('w'));
   const [kind, setKind] = useState(search.get('kind') ?? 'ALL');
   const [brands, setBrands] = useState<string[]>(search.getAll('br'));
   const [segments, setSegments] = useState<string[]>(search.getAll('sg'));
@@ -530,10 +556,9 @@ function ProductSalesPrompt(props: {
     setCustomer(null);
     setCustomerLabel(search.get('cn'));
     setSource(search.get('src') ?? 'ALL');
-    const id = idParamOf(search, 'pr');
-    setProduct(id ? { id, label: search.get('prn') ?? String(id) } : null);
+    setProducts(pickedProductsOf(search));
     setCategoryId(search.get('cat') ?? '');
-    setWarehouse(search.get('w') ?? '');
+    setWarehouses(search.getAll('w'));
     setKind(search.get('kind') ?? 'ALL');
     setBrands(search.getAll('br'));
     setSegments(search.getAll('sg'));
@@ -557,11 +582,11 @@ function ProductSalesPrompt(props: {
       cn: customerId ? (customer ? `${customer.name} · ${customer.code}` : customerLabel) : null,
       src: source === 'ALL' ? null : source,
       by: grouping === 'none' ? null : grouping,
-      pr: product?.id,
-      prn: product?.label,
+      pr: products.map((product) => String(product.id)),
+      prn: products.map((product) => product.label),
       cat: categoryId,
       catn: categories.find((c) => c.value === categoryId)?.label,
-      w: warehouse,
+      w: warehouses,
       kind: kind === 'ALL' ? null : kind,
       br: brands,
       sg: segments,
@@ -637,15 +662,15 @@ function ProductSalesPrompt(props: {
             }))}
             onChange={setKind}
           />
-          <SelectField
-            id="book-warehouse"
+          <MultiPick
             label={t('reports.books.prompt.warehouse')}
-            value={warehouse}
             options={(props.options?.warehouses ?? []).map((w) => ({
               value: String(w.id),
               label: `${w.code ?? ''} - ${w.name}`,
+              keys: [w.code ?? ''],
             }))}
-            onChange={setWarehouse}
+            values={warehouses}
+            onChange={setWarehouses}
           />
           <SelectField
             id="book-category"
@@ -654,21 +679,11 @@ function ProductSalesPrompt(props: {
             options={categories}
             onChange={setCategoryId}
           />
-          <PickedField
+          <ProductMultiPick
             label={t('reports.books.prompt.product')}
-            htmlFor="book-product"
-            picked={product?.label ?? null}
-            onClear={() => setProduct(null)}
-          >
-            <ProductSearch
-              id="book-product"
-              className="max-w-none"
-              pickLabel={t('reports.prompt.choose')}
-              onPick={(picked) =>
-                setProduct({ id: picked.id, label: `${picked.sku} - ${picked.name}` })
-              }
-            />
-          </PickedField>
+            values={products}
+            onChange={setProducts}
+          />
           <MultiPick
             label={t('reports.books.prompt.brands')}
             options={(props.options?.brands ?? []).map((b) => ({
