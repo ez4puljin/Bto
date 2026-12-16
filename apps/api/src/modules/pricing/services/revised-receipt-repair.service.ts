@@ -67,15 +67,22 @@ export class RevisedReceiptRepairService {
 
   async run(
     actor: Actor,
-    options: { dryRun: boolean; receiptNumbers?: readonly string[] },
+    options: {
+      dryRun: boolean;
+      receiptNumbers?: readonly string[];
+      /** Price a costed receipt's stale lines by their own price; only for receipts named. */
+      costedByOwnPrice?: boolean;
+    },
   ): Promise<RevisedReceiptRepairResult> {
+    if (options.costedByOwnPrice && !options.receiptNumbers?.length) {
+      throw new Error('costed receipts are repaired only by number');
+    }
     try {
       return await inTransaction(this.db, async (tx) => {
-        const repairs = await this.printed.repairInTx(
-          tx,
-          actor,
-          options.receiptNumbers ? { receiptNumbers: options.receiptNumbers } : {},
-        );
+        const repairs = await this.printed.repairInTx(tx, actor, {
+          ...(options.receiptNumbers ? { receiptNumbers: options.receiptNumbers } : {}),
+          costedByOwnPrice: options.costedByOwnPrice ?? false,
+        });
         const rows: RevisedReceiptRepairRow[] = [];
         for (const repair of repairs) {
           const { facts } = repair;
