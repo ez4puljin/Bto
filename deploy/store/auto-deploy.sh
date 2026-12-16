@@ -124,6 +124,37 @@ left_behind() {
   done
 }
 
+# The office's words (mn.json) are read by the api and the till server too, but only by keys
+# their own code names. When a change only ADDS words, no running process can be missing one it
+# uses: a new word is used only by new code, and new code of the api is a change of its own that
+# makes a whole update anyway. Such a change of mn.json alone is then no reason to rebuild the api
+# and pause the tills (2026-12-16: nearly every screen change adds its words, and each of those
+# took the 6-7 minute whole update instead of the web's one minute). A changed or removed word,
+# or anything that cannot be read, still makes a whole update.
+I18N_FILE=packages/shared/i18n/mn.json
+
+# True when every word of <from>'s mn.json is in <to>'s, unchanged (new words may be added).
+i18n_adds_only() {
+  command -v python3 >/dev/null 2>&1 || return 1
+  local dir rc=1
+  dir=$(mktemp -d) || return 1
+  if git show "$1:$I18N_FILE" >"$dir/old.json" 2>/dev/null &&
+    git show "$2:$I18N_FILE" >"$dir/new.json" 2>/dev/null; then
+    python3 -I - "$dir/old.json" "$dir/new.json" 2>/dev/null <<'PY' && rc=0
+import json, sys
+def kept(old, new):
+    if isinstance(old, dict):
+        return isinstance(new, dict) and all(k in new and kept(v, new[k]) for k, v in old.items())
+    return old == new and type(old) is type(new)
+with open(sys.argv[1], encoding="utf-8") as f: old = json.load(f)
+with open(sys.argv[2], encoding="utf-8") as f: new = json.load(f)
+sys.exit(0 if kept(old, new) else 1)
+PY
+  fi
+  rm -rf "$dir"
+  return "$rc"
+}
+
 # The version the running api answers with (/health), or nothing when it does not answer.
 api_version() {
   curl -fsS --max-time 5 http://127.0.0.1/health 2>/dev/null |
@@ -259,11 +290,24 @@ if [ -n "$RUNNING" ] && git merge-base --is-ancestor "$RUNNING" HEAD 2>/dev/null
     mapfile -t CHANGED < <(printf '%s\n' "${CHANGED[@]}" "${BEHIND[@]}" | sed '/^$/d' | sort -u)
   fi
 fi
+# Words only added to mn.json do not need the api or the tills (see i18n_adds_only). Checked from
+# the version the api runs, so words a pages-only update moved past are judged too.
+I18N_NOTE=""
+if printf '%s\n' "${CHANGED[@]}" | grep -qxF "$I18N_FILE"; then
+  I18N_BASE=$HEAD_SHA
+  if [ -n "$RUNNING" ] && git merge-base --is-ancestor "$RUNNING" HEAD 2>/dev/null; then I18N_BASE=$RUNNING; fi
+  if i18n_adds_only "$I18N_BASE" "$TARGET"; then
+    mapfile -t CHANGED < <(printf '%s\n' "${CHANGED[@]}" | grep -vxF "$I18N_FILE" || true)
+    I18N_NOTE=", mn.json-д зөвхөн шинэ үг нэмэгдсэн"
+  fi
+fi
 VERDICT=$(ci_verdict "$TARGET")
 PLAN=$(plan_update "$VERDICT" "${CHANGED[@]}")
+# Only added words changed: nothing to build, but the checkout still moves on.
+if [ "$PLAN" = none ]; then PLAN=docs; fi
 
 if [ "$CHECK" = yes ]; then
-  say "$SHORT: ${#CHANGED[@]} файл өөрчлөгдсөн, CI $VERDICT → $PLAN"
+  say "$SHORT: ${#CHANGED[@]} файл өөрчлөгдсөн$I18N_NOTE, CI $VERDICT → $PLAN"
   exit 0
 fi
 
@@ -309,7 +353,7 @@ stamp() { while IFS= read -r line; do printf '%s %s\n' "$(date +%T)" "$line"; do
 tidy() { timeout 600 bash deploy/store/housekeeping.sh --quiet 2>&1 | stamp >>"$RUN" || true; }
 EDGE=$(needs_edge "${CHANGED[@]}")
 started=$(date +%s)
-say "$SHORT: тавьж эхэллээ ($PLAN, ${#CHANGED[@]} файл, касс: $EDGE, CI $VERDICT)"
+say "$SHORT: тавьж эхэллээ ($PLAN, ${#CHANGED[@]} файл$I18N_NOTE, касс: $EDGE, CI $VERDICT)"
 git merge --ff-only -q "$TARGET"
 SETUP=(bash deploy/store/setup.sh)
 if [ "$PLAN" = web ]; then SETUP+=(--only-web); fi

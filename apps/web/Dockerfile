@@ -64,4 +64,6 @@ COPY --from=build /repo/apps/web/dist /srv
 COPY --from=staff-web /staff-web /srv/m
 COPY --from=staff-web /store-web /srv/orgil
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
+# --start-period/--start-interval: looked at every second while it starts, so an update that waits
+# for the door to be healthy goes on at once instead of after the first 30-second tick (2026-12-16).
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --start-interval=1s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
