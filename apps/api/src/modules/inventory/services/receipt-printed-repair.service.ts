@@ -26,7 +26,8 @@ export interface RevisedReceiptRepair {
  * each live, arrived, priced line whose reference no longer says its own price per base unit gets
  * its reference from that price, as `ReceiptsService.revise` does now. Only on a receipt that is
  * not costed yet: after the first costing the reference is frozen (`receipt_printed_price_guard`)
- * and such a line is reported instead. Moves no stock, cost or payable.
+ * and such a line is reported instead; with `costedByOwnPrice` its own price still goes to pricing,
+ * while the line itself stays as it is. Moves no stock, cost or payable.
  */
 @Injectable()
 export class ReceiptPrintedRepairService {
@@ -35,7 +36,7 @@ export class ReceiptPrintedRepairService {
   async repairInTx(
     tx: Tx,
     actor: Actor,
-    filter: { receiptNumbers?: readonly string[] } = {},
+    filter: { receiptNumbers?: readonly string[]; costedByOwnPrice?: boolean } = {},
   ): Promise<RevisedReceiptRepair[]> {
     const headers = await tx
       .select()
@@ -101,7 +102,7 @@ export class ReceiptPrintedRepairService {
         } else if (stale) {
           frozenLines.push({ lineId: line.id, productId: line.productId });
           // Without a reference of its own the line's price is the reference, as in the receipt.
-          basis ??= own;
+          basis = filter.costedByOwnPrice ? own : (basis ?? own);
         }
         if (basis === null) continue;
         standing.push({

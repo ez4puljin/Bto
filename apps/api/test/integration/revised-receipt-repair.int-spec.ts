@@ -6,7 +6,12 @@ import { RevisedReceiptRepairService } from '../../src/modules/pricing/services/
 import { connectAs, createHttpApp } from '../harness/apps';
 import { catalogApi, idempotency, type ProductJson, unitOf } from '../harness/catalog';
 import { bearer, login, seedUser } from '../harness/identity';
-import { expectReconciled, inventoryApi, postReceipt } from '../harness/inventory';
+import {
+  costReceiptAsTyped,
+  expectReconciled,
+  inventoryApi,
+  postReceipt,
+} from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
 
 interface ReviewJson {
@@ -190,6 +195,43 @@ describe('the repair of receipts edited before ADR-0363', () => {
     // A second run finds only the line it leaves alone.
     const again = await repair().run(actor, { dryRun: false, receiptNumbers });
     expect(again.rows.map((row) => row.outcome)).toEqual(['LEFT']);
+    expect((await waiting(eggs))?.eventId).toBe(right?.eventId);
+  });
+
+  it('prices a costed receipt by its own price only when asked, and leaves its line frozen', async () => {
+    const eggs = await product('RRR баталсан өндөг 30ш');
+    const doc = await oldEdit(await receive(eggs, '3600', '550'), eggs, '120', '16500');
+    await costReceiptAsTyped(app, admin, doc.id);
+    expect((await waiting(eggs))?.purchasePrice).toBe('550');
+    const named = { receiptNumbers: [doc.number] };
+
+    const plain = await repair().run(actor, { dryRun: false, ...named });
+    expect(plain.rows).toEqual([
+      expect.objectContaining({ outcome: 'LINE_ONLY', priceAfter: null, linesFrozen: 1 }),
+    ]);
+    expect((await waiting(eggs))?.purchasePrice).toBe('550');
+
+    await expect(repair().run(actor, { dryRun: true, costedByOwnPrice: true })).rejects.toThrow(
+      'only by number',
+    );
+    const done = await repair().run(actor, { dryRun: false, costedByOwnPrice: true, ...named });
+    expect(done.rows).toEqual([
+      expect.objectContaining({
+        productId: eggs.id,
+        outcome: 'REPRICED',
+        priceBefore: '550',
+        priceAfter: '16500',
+        eventKind: 'SKIPPED',
+        linesFixed: 0,
+        linesFrozen: 1,
+      }),
+    ]);
+    const right = await waiting(eggs);
+    expect(right).toMatchObject({ receiptId: doc.id, purchasePrice: '16500' });
+    expect((await receipt(doc.id)).lines[0]?.printedUnitPrice).toBe('550.00');
+
+    const again = await repair().run(actor, { dryRun: false, costedByOwnPrice: true, ...named });
+    expect(again.rows.map((row) => row.outcome)).toEqual(['LINE_ONLY']);
     expect((await waiting(eggs))?.eventId).toBe(right?.eventId);
   });
 });

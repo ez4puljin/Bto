@@ -16,14 +16,16 @@ import {
 class RepairRevisedReceiptsModule {}
 
 /**
- * `node dist/modules/pricing/cli/repair-revised-receipts.js [--receipt <R-number>]… [--apply]`,
+ * `node dist/modules/pricing/cli/repair-revised-receipts.js [--receipt <R-number>]… [--costed] [--apply]`,
  * from `apps/api` after `nest build`, or inside the api's container (ADR-0363): the one-time
  * repair of receipts edited before an edit priced its products again. It corrects the stale
  * printed supplier references of their lines and writes the price events the edits should have
  * written, so «Үнэ хянах» shows the corrected prices. Without `--apply` it is a dry run:
  * everything is worked out in a transaction that is rolled back, and the rows are printed
  * (receipt, sku, outcome, the supplier price before and after). `--receipt` narrows it to the
- * named receipts. Audit label `cli:revised-receipt-prices`. Needs migration 0221, and the
+ * named receipts. `--costed` (only with `--receipt`) also prices a costed receipt's stale lines by
+ * their own price: the line's printed reference is frozen and stays, only the review's price
+ * changes. Audit label `cli:revised-receipt-prices`. Needs migration 0221, and the
  * compiled build: `tsx` emits no decorator metadata. Running it again finds nothing to do.
  */
 async function main(): Promise<void> {
@@ -34,6 +36,7 @@ async function main(): Promise<void> {
     args,
     options: {
       receipt: { type: 'string', multiple: true },
+      costed: { type: 'boolean', default: false },
       apply: { type: 'boolean', default: false },
     },
   });
@@ -45,6 +48,7 @@ async function main(): Promise<void> {
       .get(RevisedReceiptRepairService)
       .run(systemActor('cli:revised-receipt-prices'), {
         dryRun: !values.apply,
+        costedByOwnPrice: values.costed,
         ...(values.receipt && values.receipt.length > 0 ? { receiptNumbers: values.receipt } : {}),
       });
     for (const line of describeRevisedReceiptRepair(result)) console.log(line);
