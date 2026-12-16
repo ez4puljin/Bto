@@ -526,17 +526,35 @@ describe('Erkhet ledger copy', () => {
     const differing = (
       await http()
         .get('/api/v1/erkhet/ledger/parties')
-        .query({ differs: true })
+        .query({ differs: true, asOf: today })
         .set(bearer(reader))
         .expect(200)
     ).body as { data: Record<string, unknown>[] };
     expect(differing.data).toEqual([
       expect.objectContaining({ code: '70007', closing: '125.00', bto: '0.00' }),
     ]);
-    const all = (await http().get('/api/v1/erkhet/ledger/parties').set(bearer(reader)).expect(200))
-      .body as { data: { btoId: number | null; closing: string; bto: string }[] };
+    const all = (
+      await http()
+        .get('/api/v1/erkhet/ledger/parties')
+        .query({ asOf: today })
+        .set(bearer(reader))
+        .expect(200)
+    ).body as { asOf: string; data: { btoId: number | null; closing: string; bto: string }[] };
+    expect(all.asOf).toBe(today);
     for (const row of all.data.filter((one) => one.btoId !== null)) {
       expect(row.bto).toBe(row.closing);
+    }
+    // Before any of the copied days nothing of the turnover counts on either side.
+    const before = (
+      await http()
+        .get('/api/v1/erkhet/ledger/parties')
+        .query({ asOf: addDays(START, -1) })
+        .set(bearer(reader))
+        .expect(200)
+    ).body as { data: { btoId: number | null; debit: string; credit: string }[] };
+    for (const row of before.data) {
+      expect(row.debit).toBe('0.00');
+      expect(row.credit).toBe('0.00');
     }
   });
 

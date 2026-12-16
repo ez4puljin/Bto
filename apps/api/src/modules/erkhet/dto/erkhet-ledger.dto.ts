@@ -222,6 +222,15 @@ export class ErkhetLedgerPartiesQueryDto extends PageQueryDto {
   @IsBoolean()
   differs?: boolean;
 
+  @ApiPropertyOptional({
+    format: 'date',
+    description: "The day both balances are taken at; the opening tie-out's date unless named",
+  })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  @Length(10, 10)
+  asOf?: string;
+
   @ApiPropertyOptional({ description: 'A code or a part of a name' })
   @IsOptional()
   @IsString()
@@ -242,8 +251,8 @@ export class ErkhetLedgerPartyDto {
   @ApiProperty({ description: 'MNT' }) opening: string;
   @ApiProperty({ description: 'MNT' }) debit: string;
   @ApiProperty({ description: 'MNT' }) credit: string;
-  @ApiProperty({ description: "MNT, Erkhet's balance now" }) closing: string;
-  @ApiProperty({ description: "MNT, Bto's balance of the party on the account today" })
+  @ApiProperty({ description: "MNT, Erkhet's balance at the day asked" }) closing: string;
+  @ApiProperty({ description: "MNT, Bto's balance of the party on the account at that day" })
   bto: string;
 }
 
@@ -251,6 +260,8 @@ export class ErkhetLedgerPartyDto {
 export class ErkhetLedgerPartyPageDto {
   @ApiProperty({ type: [ErkhetLedgerPartyDto] }) data: ErkhetLedgerPartyDto[];
   @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
+  @ApiProperty({ format: 'date', description: 'The day both balances were taken at' })
+  asOf: string;
 }
 
 @ApiSchema({ name: 'ErkhetLedgerOwnDocument' })
