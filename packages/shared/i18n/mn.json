@@ -3878,6 +3878,7 @@
       "confirmDescription": "Бараа дэлгүүрийн үлдэгдэлд орж, зөрүү таны агуулахын үлдэгдэлд тусна.",
       "confirmedToast": "{{number}} батлагдлаа",
       "goesBack": "{{qty}} → {{bin}} буцна",
+      "goesBackToSender": "{{qty}} илгээгчийн үлдэгдэлд буцна",
       "comesFrom": "{{qty}} илгээгчийн үлдэгдлээс",
       "returnCount": "Буцаах",
       "returnTitle": "Тоололтыг дэлгүүр рүү буцаах уу?",
