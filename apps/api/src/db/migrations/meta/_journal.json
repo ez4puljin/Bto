@@ -1450,6 +1450,13 @@
       "when": 1797333395592,
       "tag": "0220_till_sale_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 217,
+      "version": "7",
+      "when": 1797387837478,
+      "tag": "0221_base_price_events_revised",
+      "breakpoints": true
     }
   ]
 }

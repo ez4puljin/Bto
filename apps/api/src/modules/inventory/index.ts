@@ -190,3 +190,7 @@ export {
   type LastReceivedPrice,
   ReceiptPriceQueryService,
 } from './services/receipt-price-query.service';
+export {
+  ReceiptPrintedRepairService,
+  type RevisedReceiptRepair,
+} from './services/receipt-printed-repair.service';
