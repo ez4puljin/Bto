@@ -1,0 +1,19 @@
+{
+  "who": "codex",
+  "slug": "order-receipt-pieces",
+  "paths": [
+    "apps/api/src/modules/inventory/controllers/mappers.ts",
+    "apps/api/src/modules/inventory/dto/receipts.dto.ts",
+    "apps/api/src/modules/inventory/services/receipts.service.ts",
+    "apps/api/test/integration/procurement.int-spec.ts",
+    "apps/web/src/features/inventory/receipt-discounts.tsx",
+    "apps/web/src/features/inventory/receipt-form.tsx",
+    "apps/web/src/features/inventory/receipt-line-panel.tsx",
+    "apps/web/src/features/inventory/receipts-pages.test.tsx",
+    "apps/web/src/features/news/content/2026-12-16-receipt-pieces.md",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/schema.ts"
+  ],
+  "what": "Count order receipt boxes in pieces, preview quantities and weights, mark missing lines and fix price references and totals",
+  "since": "2026-12-16T08:36:22.832Z"
+}
