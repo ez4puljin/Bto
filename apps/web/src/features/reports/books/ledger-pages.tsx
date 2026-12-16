@@ -1,5 +1,6 @@
+import { Decimal } from '@tugeel/shared/money';
 import { Landmark, Wallet } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
@@ -51,6 +52,7 @@ import {
   DetailCapRow,
   DetailSkeleton,
   DrillCell,
+  DrillMark,
   DrillRow,
   EmptyRow,
   GroupRow,
@@ -790,7 +792,7 @@ function MoneyTable(props: {
 }
 
 /**
- * The journal lines behind a row, each named by its date, party and description (no number); a
+ * The journal lines behind a row, named by their date, party and description. A
  * click opens its record in the side panel over the report.
  */
 function LedgerDetail(props: {
@@ -828,68 +830,178 @@ function LedgerDetail(props: {
       )
       .join(', ');
   const money = (value: string) => amount(value, props.precision);
+  const renderLine = (line: LedgerLine, itemLabel?: string) => {
+    const party = line.party?.name ?? null;
+    // A voucher's own text (гүйлгээний утга) first: its entry is named only by the party.
+    const description =
+      line.memo ??
+      withoutNumber(line.lineDescription ?? line.entryDescription, [
+        line.sourceDocNo,
+        line.documentNumber,
+        line.entryNumber,
+      ]);
+    // A supplier's receipt keeps its number even when the memo is shared by many receipts.
+    const receipt = props.kind === 'PARTY' && isSupplierReceipt(line);
+    const docNo = receipt
+      ? (line.sourceDocNo ?? line.documentNumber)
+      : line.system === 'FIN' || line.memo
+        ? null
+        : line.sourceDocNo;
+    // A sale names its board order and its customer by name and code, even when the row
+    // above already does (owner 2026-12-12).
+    const parts = itemLabel
+      ? [itemLabel]
+      : line.orderNumber
+        ? detailParts(null, [
+            line.entryDate,
+            line.orderNumber,
+            line.party
+              ? line.party.code
+                ? `${line.party.name} (${line.party.code})`
+                : line.party.name
+              : null,
+          ])
+        : detailParts(
+            null,
+            [line.entryDate, docNo, party, description === party ? null : description],
+            props.omit,
+          );
+    return (
+      <DetailRow
+        key={line.lineId}
+        href={ledgerLineHref(line)}
+        peek={ledgerLinePeek(line)}
+        label={detailText(null, parts)}
+      >
+        {itemLabel ? (
+          <TableCell colSpan={2} className="pl-14!">
+            {itemLabel}
+          </TableCell>
+        ) : (
+          <DetailLabel number={null} parts={parts} colSpan={2} />
+        )}
+        <TextCell
+          text={counters(line)}
+          colSpan={props.kind === 'PARTY' ? 2 : 1}
+          className={cn('text-right', GROUP_END)}
+        />
+        <TableCell className={NUM}>{money(line.debit)}</TableCell>
+        <TableCell className={cn(NUM, GROUP_END)}>{money(line.credit)}</TableCell>
+        {props.kind === 'PARTY' ? (
+          <BalanceCells balance={line.balanceAfter} precision={props.precision} />
+        ) : (
+          <TableCell className={NUM}>{amount(line.balanceAfter, props.precision, '0')}</TableCell>
+        )}
+      </DetailRow>
+    );
+  };
+  const rows = lines.data.data;
+  const discountLabel = t('finance.stockBooks.purchaseDiscount');
   return (
     <>
-      {lines.data.data.map((line) => {
-        const party = line.party?.name ?? null;
-        // A voucher's own text (гүйлгээний утга) first: its entry is named only by the party.
-        const description =
-          line.memo ??
-          withoutNumber(line.lineDescription ?? line.entryDescription, [
-            line.sourceDocNo,
-            line.documentNumber,
-            line.entryNumber,
-          ]);
-        // A Bto document (a receipt, a return, a stock document) is one line named by its own
-        // number (owner 2026-12-12, «баримтаар»); a voucher keeps its text.
-        // A document with its «Гүйлгээний утга» (a receipt, an issue, a supplier return) is named
-        // by that text, not its number (owner 2026-12-15, 2026-12-16); the line still opens it.
-        const docNo = line.system === 'FIN' || line.memo ? null : line.sourceDocNo;
-        // A sale names its board order and its customer by name and code, even when the row
-        // above already does (owner 2026-12-12).
-        const parts = line.orderNumber
-          ? detailParts(null, [
-              line.entryDate,
-              line.orderNumber,
-              line.party
-                ? line.party.code
-                  ? `${line.party.name} (${line.party.code})`
-                  : line.party.name
-                : null,
-            ])
-          : detailParts(
-              null,
-              [line.entryDate, docNo, party, description === party ? null : description],
-              props.omit,
-            );
+      {rows.map((line, index) => {
+        if (props.kind !== 'PARTY') return renderLine(line);
+        if (isReceiptPair(rows[index - 1], line, discountLabel)) return null;
+        const discount = rows[index + 1];
+        if (!discount || !isReceiptPair(line, discount, discountLabel)) return renderLine(line);
         return (
-          <DetailRow
+          <ReceiptGroup
             key={line.lineId}
-            href={ledgerLineHref(line)}
-            peek={ledgerLinePeek(line)}
-            label={detailText(null, parts)}
+            receipt={line}
+            discount={discount}
+            precision={props.precision}
           >
-            <DetailLabel number={null} parts={parts} colSpan={2} />
-            <TextCell
-              text={counters(line)}
-              colSpan={props.kind === 'PARTY' ? 2 : 1}
-              className={cn('text-right', GROUP_END)}
-            />
-            <TableCell className={NUM}>{money(line.debit)}</TableCell>
-            <TableCell className={cn(NUM, GROUP_END)}>{money(line.credit)}</TableCell>
-            {props.kind === 'PARTY' ? (
-              <BalanceCells balance={line.balanceAfter} precision={props.precision} />
-            ) : (
-              <TableCell className={NUM}>
-                {amount(line.balanceAfter, props.precision, '0')}
-              </TableCell>
+            {renderLine(line, t('reports.ledger.table.receiptGross'))}
+            {renderLine(
+              discount,
+              discount.sourceDocType === 'RECEIPT_RECOST' && discount.sourceDocNo
+                ? detailText(null, [discountLabel, discount.sourceDocNo])
+                : discountLabel,
             )}
-          </DetailRow>
+          </ReceiptGroup>
         );
       })}
       {lines.data.truncated ? (
         <NoteRow colSpan={span}>{t('reports.prompt.truncated')}</NoteRow>
       ) : null}
+    </>
+  );
+}
+
+function isSupplierReceipt(line: LedgerLine) {
+  return (
+    line.system === 'BTO' &&
+    (line.sourceDocType === 'GOODS_RECEIPT' || line.sourceDocType === 'RECEIPT_RECOST') &&
+    line.party?.kind === 'SUPPLIER'
+  );
+}
+
+/** Only collapse adjacent postings of the same receipt. Never move an intervening balance. */
+function isReceiptPair(gross: LedgerLine | undefined, discount: LedgerLine, label: string) {
+  if (!gross || gross.sourceDocType !== 'GOODS_RECEIPT' || !gross.sourceDocId) return false;
+  // A discount added at recosting is a separate posting keyed by <receiptId>:<version>.
+  const sameReceipt =
+    discount.sourceDocType === 'RECEIPT_RECOST'
+      ? /^(\d+):e?\d+$/.exec(discount.sourceDocId ?? '')?.[1] === gross.sourceDocId
+      : gross.entryId === discount.entryId && gross.sourceDocId === discount.sourceDocId;
+  return (
+    sameReceipt &&
+    isSupplierReceipt(gross) &&
+    isSupplierReceipt(discount) &&
+    gross.entryDate === discount.entryDate &&
+    gross.party?.partyId === discount.party?.partyId &&
+    gross.lineDescription !== label &&
+    discount.lineDescription === label &&
+    isZero(gross.debit) &&
+    isZero(discount.credit) &&
+    new Decimal(gross.credit).gt(0) &&
+    new Decimal(discount.debit).gt(0)
+  );
+}
+
+function ReceiptGroup(props: {
+  receipt: LedgerLine;
+  discount: LedgerLine;
+  precision: Precision;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { receipt, discount, precision } = props;
+  const [expanded, setExpanded] = useState(false);
+  const toggle = () => setExpanded((value) => !value);
+  const number = receipt.sourceDocNo ?? receipt.documentNumber ?? receipt.entryNumber;
+  const name = detailText(null, detailParts(null, [receipt.entryDate, number, receipt.memo]));
+  const net = new Decimal(receipt.credit).minus(discount.debit).toFixed(2);
+  return (
+    <>
+      <DrillRow expanded={expanded} onToggle={toggle} className="text-xs">
+        <TableCell colSpan={4} className={cn('pl-4! whitespace-normal', GROUP_END)}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="flex min-w-0 items-center">
+              <DrillMark expanded={expanded} onToggle={toggle} name={number} />
+              <span className="font-medium wrap-anywhere">{name}</span>
+            </span>
+            <span className="ml-auto text-muted-foreground">
+              {t('reports.ledger.table.receiptNet')}{' '}
+              <strong className="text-foreground tabular-nums whitespace-nowrap">
+                {amount(net, precision, '0')} ₮
+              </strong>
+            </span>
+          </div>
+        </TableCell>
+        {expanded ? (
+          <TableCell colSpan={4} />
+        ) : (
+          <>
+            <TableCell className={NUM}>{amount(discount.debit, precision)}</TableCell>
+            <TableCell className={cn(NUM, GROUP_END)}>
+              {amount(receipt.credit, precision)}
+            </TableCell>
+            <BalanceCells balance={discount.balanceAfter} precision={precision} />
+          </>
+        )}
+      </DrillRow>
+      {expanded ? props.children : null}
     </>
   );
 }

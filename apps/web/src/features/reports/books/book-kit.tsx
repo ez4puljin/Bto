@@ -900,7 +900,7 @@ export function DrillCell(props: {
 }
 
 /** ▸ before a drillable row's first text, turning a quarter when open: opens the row on one click. */
-function DrillMark(props: { expanded: boolean; onToggle: () => void; name: string }) {
+export function DrillMark(props: { expanded: boolean; onToggle: () => void; name: string }) {
   const { t } = useTranslation();
   const label = t(props.expanded ? 'reports.prompt.closeLines' : 'reports.prompt.openLines', {
     name: props.name,

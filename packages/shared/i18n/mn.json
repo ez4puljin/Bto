@@ -15801,6 +15801,8 @@
         "out": "Зарлага",
         "party": "Харилцагч",
         "noParty": "Харилцагчгүй",
+        "receiptGross": "Падааны анхны дүн",
+        "receiptNet": "Хөнгөлөлт хассан дүн",
         "counterDebit": "дт:{{code}}",
         "counterCredit": "кт:{{code}}"
       },
