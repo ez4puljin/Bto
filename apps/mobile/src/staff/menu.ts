@@ -29,6 +29,7 @@ export type MenuKey =
   | 'loading'
   | 'board'
   | 'transfers'
+  | 'moves'
   | 'receivings'
   | 'supplierReturns'
   | 'customerReturns'
@@ -90,6 +91,8 @@ export function menuOf(me: Rights): MenuGroup[] {
         // «Захиалгын шат» (owner 2026-12-10): a board's card one stage on, as on the web board.
         ...(mayMoveStages(me) ? [{ key: 'board' as const, href: '/board' }] : []),
         ...(mayRequestTransfers(me) ? [{ key: 'transfers' as const, href: '/transfers' }] : []),
+        // «Хөдөлгөөн батлах» (ADR-0371): a move's quantities confirmed by each side's location.
+        ...(mayRequestTransfers(me) ? [{ key: 'moves' as const, href: '/moves' }] : []),
         // «Бараа хүлээн авалт» (ADR-0272): the supermarket's delivery notes and their review.
         ...(mayStoreReceive(me) ? [{ key: 'receivings' as const, href: '/receivings' }] : []),
         // «Нийлүүлэгчийн буцаалт» (ADR-0328): goods back to a supplier from one's own location.
@@ -182,6 +185,7 @@ const FIRST_FAVOURITES: readonly MenuKey[] = [
   'picking',
   'loading',
   'transfers',
+  'moves',
   'receivings',
   'community',
 ];

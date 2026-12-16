@@ -23,5 +23,5 @@ Goods often move between the warehouses and the halls with nobody making a trans
 ## Consequences
 
 - Movement history, reports and costs see ordinary `TR-` pushes; the move links each line to its push.
-- The staff app has no screen for it yet: sellers confirm on the web (also `/m` on a phone's browser) until the staff app gets one, which needs a new APK.
+- The staff app's «Цэс → Хөдөлгөөн батлах» lists the moves waiting for one's locations and confirms them (made on the web only); Android phones get it with the next staff APK, `/m` at once.
 - Audit: `location_moves` CREATE, UPDATE, REQUEST (sent), SUBMIT (a location's confirmation, with the confirmations it took back), RETURN (withdrawn or back to draft), CANCEL, POST.

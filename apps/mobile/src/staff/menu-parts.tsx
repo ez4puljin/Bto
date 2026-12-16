@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeftRight,
+  Shuffle,
   Boxes,
   Bell,
   CalendarCheck,
@@ -71,6 +72,7 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   board: { Icon: SquareKanban, color: colors.tint.indigo },
   visits: { Icon: MapPinned, color: colors.tint.green },
   transfers: { Icon: ArrowLeftRight, color: colors.tint.teal },
+  moves: { Icon: Shuffle, color: colors.tint.orange },
   receivings: { Icon: PackageSearch, color: colors.tint.green },
   supplierReturns: { Icon: Undo2, color: colors.tint.orange },
   customerReturns: { Icon: PackagePlus, color: colors.tint.teal },
