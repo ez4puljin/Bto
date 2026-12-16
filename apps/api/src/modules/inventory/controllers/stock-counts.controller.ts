@@ -41,6 +41,8 @@ import {
   StockCountMovedDocumentDto,
   StockCountPageDto,
   StockCountProductInfoDto,
+  StockCountSharePreviewDto,
+  StockCountSharePreviewQueryDto,
   StockCountVariancePageDto,
   StockCountVarianceQueryDto,
 } from '../dto/stock-counts.dto';
@@ -193,6 +195,23 @@ export class StockCountsController {
   ): Promise<StockCountDetailDto> {
     assertWindow(ctx);
     return toStockCountDetailDto(await this.counts.get(id));
+  }
+
+  /** ADR-0369: what employees bearing the difference by percent would split, before approval. */
+  @Get(':id/share-preview')
+  @RequirePermission(APPROVE)
+  @ApiOkResponse({ type: StockCountSharePreviewDto })
+  async sharePreview(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: StockCountSharePreviewQueryDto,
+  ): Promise<StockCountSharePreviewDto> {
+    const preview = await this.counts.sharePreview(id, query.uncounted);
+    return {
+      shortage: preview.shortage.toFixed(2),
+      surplus: preview.surplus.toFixed(2),
+      net: preview.net.toFixed(2),
+      unpriced: preview.unpriced,
+    };
   }
 
   @Get(':id/lines')
@@ -459,6 +478,7 @@ export class StockCountsController {
       await this.counts.approve(ctx, id, {
         uncounted: dto.uncounted,
         payrollMonth: dto.payrollMonth ?? null,
+        shares: dto.shares ?? null,
       }),
     );
   }

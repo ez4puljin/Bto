@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
+import { COUNT_SHARE_PERCENT, MAX_COUNT_SHARES } from '@tugeel/shared/inventory';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -106,6 +107,47 @@ export class StockCountPageDto {
   @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
 }
 
+@ApiSchema({ name: 'StockCountShare' })
+export class StockCountShareDto {
+  @ApiProperty() userId: number;
+  @ApiProperty() name: string;
+  @ApiProperty({ example: '40' }) percent: string;
+  @ApiProperty({ example: '12000', description: 'Whole tögrög taken from the pay' }) amount: string;
+}
+
+@ApiSchema({ name: 'StockCountShares' })
+export class StockCountSharesDto {
+  @ApiProperty({ example: '2026-12' }) month: string;
+  @ApiProperty({ description: 'The shortage at the selling price' }) shortage: string;
+  @ApiProperty({ description: 'The surplus at the selling price' }) surplus: string;
+  @ApiProperty({ description: 'Shortage less surplus, never below zero: what was split' })
+  net: string;
+  @ApiProperty({ type: [StockCountShareDto] }) people: StockCountShareDto[];
+}
+
+@ApiSchema({ name: 'StockCountUnpricedProduct' })
+export class StockCountUnpricedProductDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+}
+
+@ApiSchema({ name: 'StockCountSharePreview' })
+export class StockCountSharePreviewDto {
+  @ApiProperty() shortage: string;
+  @ApiProperty() surplus: string;
+  @ApiProperty() net: string;
+  @ApiProperty({ type: [StockCountUnpricedProductDto] })
+  unpriced: StockCountUnpricedProductDto[];
+}
+
+@ApiSchema({ name: 'StockCountSharePreviewQuery' })
+export class StockCountSharePreviewQueryDto {
+  @ApiProperty({ enum: COUNT_UNCOUNTED_MODES })
+  @IsIn(COUNT_UNCOUNTED_MODES)
+  uncounted: CountUncountedMode;
+}
+
 @ApiSchema({ name: 'StockCountDetail' })
 export class StockCountDetailDto extends StockCountSummaryDto {
   @ApiProperty({ type: [Number] }) scopeIds: number[];
@@ -126,6 +168,12 @@ export class StockCountDetailDto extends StockCountSummaryDto {
   recountAt: string | null;
   @ApiProperty({ description: 'Of those products, how many nobody has counted yet' })
   recountLeft: number;
+  @ApiProperty({
+    type: StockCountSharesDto,
+    nullable: true,
+    description: 'Approved with the difference split among employees (ADR-0369)',
+  })
+  shares: StockCountSharesDto | null;
 }
 
 @ApiSchema({ name: 'StockCountCounter' })
@@ -610,6 +658,15 @@ export class CreateStockCountEntryDto {
   videoFileId?: number | null;
 }
 
+@ApiSchema({ name: 'StockCountShareInput' })
+export class StockCountShareInputDto {
+  @ApiProperty() @IsInt() @Min(1) userId: number;
+  @ApiProperty({ example: '40', description: '0.01 … 100, at most two decimals' })
+  @IsString()
+  @Matches(COUNT_SHARE_PERCENT)
+  percent: string;
+}
+
 @ApiSchema({ name: 'StockCountApproveRequest' })
 export class ApproveStockCountDto {
   @ApiProperty({
@@ -629,4 +686,17 @@ export class ApproveStockCountDto {
   @IsOptional()
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)
   payrollMonth?: string | null;
+
+  @ApiPropertyOptional({
+    type: [StockCountShareInputDto],
+    nullable: true,
+    description:
+      'Employees bearing the difference by percent (ADR-0369); the percents add up to 100 and payrollMonth is required',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_COUNT_SHARES)
+  @ValidateNested({ each: true })
+  @Type(() => StockCountShareInputDto)
+  shares?: StockCountShareInputDto[] | null;
 }

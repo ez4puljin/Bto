@@ -1,4 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import type { Client } from 'pg';
 import request from 'supertest';
@@ -789,6 +790,95 @@ describe('stock counts', () => {
     expect(await finLines('STOCK', `ST:${counted.id}:%`)).toMatchObject({
       '140101': '-500.00',
       '610101': '500.00',
+    });
+  });
+
+  it('splits the shortage less the surplus among employees by percent, from pay (ADR-0369)', async () => {
+    const pricing = pricingApi(app, admin);
+    await pricing.terms(water.id, '300', await pricing.profile('Тооллого ТО2'), null);
+    await receive(rice, '5', '2500');
+    const riceNow = new Decimal((await onHand(rice.id)) ?? 0);
+    const waterNow = new Decimal((await onHand(water.id)) ?? 0);
+    const counted = await create({ scopeMode: 'SCANNED' });
+    await start(counter1, counted.id).expect(200);
+    // Four rice short (4 × 800) and one water over (300): the employees bear 2,900.
+    await count(counter1, counted.id, rice, 'PCS', riceNow.minus(4).toFixed()).expect(201);
+    await count(counter1, counted.id, water, 'PCS', waterNow.plus(1).toFixed()).expect(201);
+    await send(counter1, counted.id).expect(200);
+    await act(keeper, counted.id, 'close').expect(200);
+
+    const preview = await http()
+      .get(`${base}/${counted.id}/share-preview`)
+      .query({ uncounted: 'LEAVE' })
+      .set(bearer(admin))
+      .expect(200);
+    expect(preview.body).toEqual({
+      shortage: '3200.00',
+      surplus: '300.00',
+      net: '2900.00',
+      unpriced: [],
+    });
+
+    const shares = [
+      { userId: staffId, percent: '33.33' },
+      { userId: counter1Id, percent: '66.67' },
+    ];
+    // The percents make exactly 100, each employee once, and a month is named.
+    await act(admin, counted.id, 'approve', {
+      uncounted: 'LEAVE',
+      payrollMonth: '2025-08',
+      shares: [
+        { userId: staffId, percent: '60' },
+        { userId: counter1Id, percent: '30' },
+      ],
+    }).expect(422);
+    await act(admin, counted.id, 'approve', {
+      uncounted: 'LEAVE',
+      payrollMonth: '2025-08',
+      shares: [
+        { userId: staffId, percent: '50' },
+        { userId: staffId, percent: '50' },
+      ],
+    }).expect(422);
+    await act(admin, counted.id, 'approve', { uncounted: 'LEAVE', shares }).expect(422);
+    expect((await detail(counted.id)).status).toBe('REVIEW');
+
+    const approved = (
+      await act(admin, counted.id, 'approve', {
+        uncounted: 'LEAVE',
+        payrollMonth: '2025-08',
+        shares,
+      }).expect(200)
+    ).body as DetailJson & { shares: unknown };
+    expect(approved.status).toBe('APPROVED');
+    expect(await onHand(rice.id)).toBe(riceNow.minus(4).toFixed(3));
+    // 966.57 and 1,933.43: the tögrög left goes to the larger remainder.
+    expect(approved.shares).toEqual({
+      month: '2025-08',
+      shortage: '3200.00',
+      surplus: '300.00',
+      net: '2900.00',
+      people: [
+        { userId: staffId, name: expect.any(String), percent: '33.33', amount: '967.00' },
+        { userId: counter1Id, name: expect.any(String), percent: '66.67', amount: '1933.00' },
+      ],
+    });
+    const rows = await sql.query<{ user_id: string; amount: string; requested_month: string }>(
+      `SELECT user_id, amount::text, requested_month FROM payroll_source_deductions
+        WHERE source_kind = 'STOCK_COUNT' AND source_key = $1 ORDER BY user_id`,
+      [`count:${counted.id}:shares`],
+    );
+    expect(rows.rows).toEqual(
+      [
+        { user_id: String(staffId), amount: '967.00', requested_month: '2025-08' },
+        { user_id: String(counter1Id), amount: '1933.00', requested_month: '2025-08' },
+      ].sort((a, b) => Number(a.user_id) - Number(b.user_id)),
+    );
+    // No party and no receivable: the difference books to the default loss and gain accounts.
+    expect(await finLines('DAMAGE_CHARGE', `count:${counted.id}:%`)).toEqual({});
+    expect(await lineOf(counted.id, rice)).toMatchObject({
+      settleOwn: false,
+      settlement: { accountCode: null, party: null, charged: false },
     });
   });
 });

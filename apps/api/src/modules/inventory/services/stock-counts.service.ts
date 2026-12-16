@@ -1,6 +1,13 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { SELLABLE_BIN_TYPES } from '@tugeel/shared/inventory';
+import {
+  countShareNet,
+  countSharesComplete,
+  COUNT_SHARE_PERCENT,
+  MAX_COUNT_SHARES,
+  SELLABLE_BIN_TYPES,
+  splitByPercent,
+} from '@tugeel/shared/inventory';
 import { Decimal, toWholeMnt } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import {
@@ -64,6 +71,7 @@ import {
   stockCountEntries,
   stockCountLines,
   stockCountSessions,
+  stockCountShares,
   stocktakeLines,
   stocktakes,
   warehouseStock,
@@ -184,6 +192,42 @@ export interface StockCountDetail extends StockCountSummary {
   recountAt: Date | null;
   /** Of those products, how many nobody has counted yet. */
   recountLeft: number;
+  /** Set once approved with the difference split among employees (ADR-0369). */
+  shares: StockCountShares | null;
+}
+
+/** An employee's part of a count's difference, typed at approval (ADR-0369). */
+export interface CountShareInput {
+  userId: number;
+  /** 0.01 … 100, at most two decimals; all of them add up to 100. */
+  percent: string;
+}
+
+export interface StockCountShare {
+  userId: number;
+  name: string;
+  percent: Decimal;
+  /** Whole tögrög taken from the month's pay. */
+  amount: Decimal;
+}
+
+/** What the employees bore (ADR-0369): both sides at the selling price, and who took what. */
+export interface StockCountShares {
+  month: string;
+  shortage: Decimal;
+  surplus: Decimal;
+  /** The shortage less the surplus, never below zero: what was split. */
+  net: Decimal;
+  people: StockCountShare[];
+}
+
+/** Before approval: the shortage and surplus the employees would bear, at today's prices. */
+export interface StockCountSharePreview {
+  shortage: Decimal;
+  surplus: Decimal;
+  net: Decimal;
+  /** Products with a difference but no selling price: approval refuses them until priced. */
+  unpriced: { productId: number; sku: string; name: string }[];
 }
 
 export interface StockCountCounter {
@@ -453,6 +497,39 @@ const shortageOf = (header: HeaderRow): CountSettlement =>
     header.shortagePartyName,
     header.shortageCharged,
   );
+
+/** Where a difference goes when employees bear it by percent (ADR-0369): the default accounts. */
+const NO_SETTLEMENT: CountSettlement = { accountCode: null, party: null, charged: false };
+
+/**
+ * A line's difference against the stock held now: counted less expected, or all of it for an
+ * uncounted line taken to zero; never more than is held, as what left since cannot go twice.
+ */
+const deltaOf = (line: LineRow, now: Decimal): Decimal => {
+  const raw =
+    line.countedQty !== null ? line.countedQty.minus(line.expectedQty ?? ZERO) : now.negated();
+  return raw.lt(now.negated()) ? now.negated() : raw;
+};
+
+/** ADR-0369: one to fifty distinct employees whose percents add up to exactly 100. */
+function assertShares(shares: readonly CountShareInput[]): void {
+  if (shares.length > MAX_COUNT_SHARES) {
+    throw invalid('shares', 'arraySize', `at most ${MAX_COUNT_SHARES} employees`);
+  }
+  const seen = new Set<number>();
+  shares.forEach((share, index) => {
+    if (!Number.isSafeInteger(share.userId) || share.userId <= 0 || seen.has(share.userId)) {
+      throw invalid(`shares.${index}.userId`, 'unique', 'each employee once');
+    }
+    seen.add(share.userId);
+    if (!COUNT_SHARE_PERCENT.test(share.percent) || new Decimal(share.percent).lte(0)) {
+      throw invalid(`shares.${index}.percent`, 'isPercent', '0.01 to 100, two decimals at most');
+    }
+  });
+  if (!countSharesComplete(shares.map((share) => share.percent))) {
+    throw invalid('shares', 'total', 'the percents add up to 100');
+  }
+}
 
 const ownOf = (line: LineRow): CountSettlement =>
   settlementOfColumns(line.accountCode, line.partyKind, line.partyId, line.partyName, line.charged);
@@ -734,7 +811,30 @@ export class StockCountsService implements OnModuleInit {
     ]);
     const nameOf = (userId: number | null) =>
       userId === null ? null : (people.get(userId)?.fullName ?? '');
+    let shares: StockCountShares | null = null;
+    if (header.shareMonth !== null) {
+      const rows = await executor
+        .select()
+        .from(stockCountShares)
+        .where(eq(stockCountShares.stocktakeId, id))
+        .orderBy(asc(stockCountShares.id));
+      const shortage = header.shareShortage ?? ZERO;
+      const surplus = header.shareSurplus ?? ZERO;
+      shares = {
+        month: header.shareMonth,
+        shortage,
+        surplus,
+        net: countShareNet(shortage, surplus),
+        people: rows.map((row) => ({
+          userId: row.userId,
+          name: row.userName,
+          percent: row.percent,
+          amount: row.amount,
+        })),
+      };
+    }
     return {
+      shares,
       ...summary,
       scopeIds: header.scopeIds ?? [],
       uncounted: header.uncounted,
@@ -1971,18 +2071,33 @@ export class StockCountsService implements OnModuleInit {
    * is now (never below zero), and for the uncounted listed products either nothing (LEAVE) or
    * their whole stock (ZERO). Each difference carries its account and party into the books; a
    * charged shortage also becomes its party's receivable at the selling price — or, with
-   * `payrollMonth`, an employee's is taken from that month's pay instead (ADR-0359 #7).
+   * `payrollMonth`, an employee's is taken from that month's pay instead (ADR-0359 #7). With
+   * `shares`, every line without its own settlement books to the default loss and gain accounts
+   * with no party, and the shortage less the surplus at the selling price is split among the
+   * employees by their percents and taken from that month's pay (ADR-0369).
    */
   async approve(
     ctx: AuthContext,
     id: number,
-    input: { uncounted: CountUncountedMode; payrollMonth?: string | null },
+    input: {
+      uncounted: CountUncountedMode;
+      payrollMonth?: string | null;
+      shares?: readonly CountShareInput[] | null;
+    },
   ): Promise<StockCountDetail> {
     const payrollMonth = input.payrollMonth ?? null;
     if (payrollMonth !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(payrollMonth))
       throw invalid('payrollMonth', 'isMonth', 'a month YYYY-MM');
+    const shares = input.shares && input.shares.length > 0 ? input.shares : null;
+    if (shares !== null) {
+      if (payrollMonth === null) {
+        throw invalid('payrollMonth', 'required', 'the month whose pay takes the shares');
+      }
+      assertShares(shares);
+    }
     await inTransaction(this.db, async (tx) => {
       const header = await this.lockState(tx, ctx, id, 'REVIEW');
+      const sharers = shares === null ? null : await this.sharersOf(shares);
       const open = await tx
         .select({ id: stockCountSessions.id })
         .from(stockCountSessions)
@@ -2014,9 +2129,11 @@ export class StockCountsService implements OnModuleInit {
         const shortage = plan.delta.lt(0);
         const chosen = plan.line.settleOwn
           ? ownOf(plan.line)
-          : shortage
-            ? shortageOf(header)
-            : surplusOf(header);
+          : sharers !== null
+            ? NO_SETTLEMENT
+            : shortage
+              ? shortageOf(header)
+              : surplusOf(header);
         const settlement: CountSettlement = {
           ...chosen,
           charged: chosen.charged && shortage && chosen.party !== null,
@@ -2122,6 +2239,18 @@ export class StockCountsService implements OnModuleInit {
         { number: result.numbers.get(id) ?? '', date: result.effectiveDate },
         payrollMonth,
       );
+      const shared =
+        sharers === null || payrollMonth === null
+          ? null
+          : await this.shareOut(
+              tx,
+              ctx,
+              header,
+              plans.filter((plan) => !plan.line.settleOwn),
+              sharers,
+              payrollMonth,
+              result.numbers.get(id) ?? '',
+            );
       await this.audit.record(tx, ctx, {
         action: 'POST',
         entity: 'stocktakes',
@@ -2132,11 +2261,174 @@ export class StockCountsService implements OnModuleInit {
           corrections: movements.length,
           uncounted: input.uncounted,
           charged: charges.total.toFixed(2),
-          payrollMonth: charges.payroll.gt(0) ? payrollMonth : null,
+          payrollMonth: charges.payroll.gt(0) || shared !== null ? payrollMonth : null,
+          shares: shared?.toFixed(2) ?? null,
         },
       });
     });
     return this.get(id);
+  }
+
+  /** The employees named on the shares, each active, in the order typed (ADR-0369). */
+  private async sharersOf(
+    shares: readonly CountShareInput[],
+  ): Promise<{ userId: number; name: string; percent: Decimal }[]> {
+    const people = await this.users.summariesOf(shares.map((share) => share.userId));
+    return shares.map((share, index) => {
+      const user = people.get(share.userId);
+      if (user?.status !== 'ACTIVE') {
+        throw invalid(`shares.${index}.userId`, 'active', 'an active employee');
+      }
+      return { userId: share.userId, name: user.fullName, percent: new Decimal(share.percent) };
+    });
+  }
+
+  /**
+   * The shortage and the surplus of the differences at today's selling price, in whole tögrög per
+   * product, and the products that have no price (ADR-0369).
+   */
+  private async shareValues(
+    tx: Tx,
+    items: readonly { productId: number; delta: Decimal }[],
+  ): Promise<{
+    shortage: Decimal;
+    surplus: Decimal;
+    unpriced: StockCountSharePreview['unpriced'];
+  }> {
+    let shortage = ZERO;
+    let surplus = ZERO;
+    const unpriced: number[] = [];
+    if (items.length === 0) return { shortage, surplus, unpriced: [] };
+    if (!this.salePrices) {
+      throw new AppError('PRICE_MISSING', 'no price reader is bound', { productId: null });
+    }
+    const prices = new Map<number, Decimal>();
+    for (const part of chunksOf(items.map((item) => item.productId))) {
+      for (const [productId, price] of await this.salePrices.warehousePricesInTx(
+        tx,
+        part,
+        businessDate(),
+      )) {
+        prices.set(productId, price);
+      }
+    }
+    for (const item of items) {
+      const price = prices.get(item.productId);
+      if (!price) {
+        unpriced.push(item.productId);
+        continue;
+      }
+      const amount = toWholeMnt(price.times(item.delta.abs()));
+      if (item.delta.lt(0)) shortage = shortage.plus(amount);
+      else surplus = surplus.plus(amount);
+    }
+    const products = unpriced.length > 0 ? await this.catalog.getMany(unpriced, tx) : [];
+    return {
+      shortage,
+      surplus,
+      unpriced: products.map((product) => ({
+        productId: product.id,
+        sku: product.sku,
+        name: product.name,
+      })),
+    };
+  }
+
+  /**
+   * ADR-0369: the shortage less the surplus at the selling price, split among the employees by
+   * percent in whole tögrög, kept on the count and taken from the month's pay as one source.
+   * Returns the amount split.
+   */
+  private async shareOut(
+    tx: Tx,
+    ctx: AuthContext,
+    header: HeaderRow,
+    plans: readonly Planned[],
+    sharers: readonly { userId: number; name: string; percent: Decimal }[],
+    month: string,
+    number: string,
+  ): Promise<Decimal> {
+    const values = await this.shareValues(
+      tx,
+      plans.map((plan) => ({ productId: plan.line.productId, delta: plan.delta })),
+    );
+    const [first] = values.unpriced;
+    if (first) {
+      throw new AppError('PRICE_MISSING', `product ${first.productId} has no sale price`, {
+        productId: first.productId,
+        product: first.name,
+        sku: first.sku,
+      });
+    }
+    const net = countShareNet(values.shortage, values.surplus);
+    const parts = splitByPercent(
+      net,
+      sharers.map((sharer) => sharer.percent),
+    );
+    await tx.insert(stockCountShares).values(
+      sharers.map((sharer, index) => ({
+        stocktakeId: header.id,
+        userId: sharer.userId,
+        userName: sharer.name,
+        percent: sharer.percent,
+        amount: parts[index] ?? ZERO,
+      })),
+    );
+    await tx
+      .update(stocktakes)
+      .set({ shareMonth: month, shareShortage: values.shortage, shareSurplus: values.surplus })
+      .where(eq(stocktakes.id, header.id));
+    const allocations = sharers
+      .map((sharer, index) => ({ userId: sharer.userId, amount: parts[index] ?? ZERO }))
+      .filter((allocation) => allocation.amount.gt(0))
+      .map((allocation) => ({ userId: allocation.userId, amount: allocation.amount.toFixed(2) }));
+    if (allocations.length > 0) {
+      if (!this.payroll) throw new Error('no payroll deduction sink is bound');
+      await this.payroll.recordInTx(tx, ctx, {
+        sourceKey: `count:${header.id}:shares`,
+        sourceReference: number || `count:${header.id}`,
+        month,
+        allocations,
+      });
+    }
+    return net;
+  }
+
+  /**
+   * Before approval (ADR-0369): what the employees would bear — the differences of the lines
+   * without their own settlement, as approval would post them now, at today's selling price.
+   */
+  async sharePreview(id: number, uncounted: CountUncountedMode): Promise<StockCountSharePreview> {
+    return inTransaction(this.db, async (tx) => {
+      const header = await this.header(tx, id);
+      if (header.status !== 'REVIEW' && header.status !== 'COUNTING') {
+        throw new AppError('DOC_STATE_INVALID', 'only an open count is previewed', {
+          status: header.status,
+        });
+      }
+      const lines = await tx
+        .select()
+        .from(stockCountLines)
+        .where(and(eq(stockCountLines.stocktakeId, id), eq(stockCountLines.settleOwn, false)));
+      const wanted = lines.filter(
+        (line) => line.countedQty !== null || (line.listed && uncounted === 'ZERO'),
+      );
+      const held = await this.heldIn(
+        tx,
+        header.warehouseId,
+        wanted.map((line) => line.productId),
+      );
+      const items = wanted.flatMap((line) => {
+        const now = (held.get(line.productId) ?? []).reduce(
+          (sum, row) => sum.plus(row.onHand),
+          ZERO,
+        );
+        const delta = deltaOf(line, now);
+        return delta.isZero() ? [] : [{ productId: line.productId, delta }];
+      });
+      const values = await this.shareValues(tx, items);
+      return { ...values, net: countShareNet(values.shortage, values.surplus) };
+    });
   }
 
   /** What every line's difference does to which shelf. */
@@ -2151,10 +2443,7 @@ export class StockCountsService implements OnModuleInit {
     for (const line of wanted) {
       const rows = held.get(line.productId) ?? [];
       const now = rows.reduce((sum, row) => sum.plus(row.onHand), ZERO);
-      const raw =
-        line.countedQty !== null ? line.countedQty.minus(line.expectedQty ?? ZERO) : now.negated();
-      // Stock never goes below zero: what left since the count cannot be taken twice.
-      const delta = raw.lt(now.negated()) ? now.negated() : raw;
+      const delta = deltaOf(line, now);
       if (delta.isZero()) continue;
       if (delta.gt(0)) {
         surplus.push({ line, delta });
