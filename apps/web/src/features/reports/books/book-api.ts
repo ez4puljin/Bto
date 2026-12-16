@@ -305,9 +305,7 @@ export function useStockDocuments(query: StockDocumentsQuery | null) {
   });
 }
 
-export function useStockDocumentLines(
-  doc: { docType: StockDocType; docId: number; warehouseIds?: number[] } | null,
-) {
+export function useStockDocumentLines(doc: Query<'/api/v1/reports/stock-documents/lines'> | null) {
   const api = useApiClient();
   return useQuery({
     queryKey: [...KEYS.stockDocumentLines, doc],
