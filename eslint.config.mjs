@@ -87,7 +87,18 @@ const MODULE_DEPS = {
   // (`FinErkhetBooks`), and Bto's own vouchers and entries are reversed through finance.
   // ADR-0223: a product added from Erkhet takes the category and price profile erxes gives the
   // same product (erxes' `ErxesProductFactsFlowService`, read only).
-  erkhet: ['identity', 'partners', 'catalog', 'pricing', 'fin-bridge', 'finance', 'erxes'],
+  // ADR-0370: the stock tie-out reads Bto's opening stock and corrects it with opening adjustments
+  // through inventory's `AdjustmentsService`.
+  erkhet: [
+    'identity',
+    'partners',
+    'catalog',
+    'pricing',
+    'inventory',
+    'fin-bridge',
+    'finance',
+    'erxes',
+  ],
   // erxes's deals as draft orders (ADR-0218): reads the three, makes orders only through sales'
   // own draft path; nobody imports it. ADR-0221: reads inventory's on-hand (StockQueryService)
   // beside Erkhet's stock, never writes it. ADR-0223: reads pricing's profiles and terms in force to

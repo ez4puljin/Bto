@@ -350,6 +350,7 @@ export {
   erkhetLedgerTrs,
   erkhetOpeningRuns,
   erkhetSettings,
+  erkhetStockRuns,
   erkhetSyncItems,
   erkhetSyncRuns,
 } from '../modules/erkhet/schema';

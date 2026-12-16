@@ -50,6 +50,7 @@ import {
 import { ErkhetApplyDialog, type ErkhetApplyChosen } from './erkhet-apply-dialog';
 import { ErkhetLedgerPanel } from './erkhet-ledger-panel';
 import { ErkhetOpeningPanel } from './erkhet-opening-panel';
+import { ErkhetStockPanel } from './erkhet-stock-panel';
 import { ErkhetSettingsDialog } from './erkhet-settings-dialog';
 
 const CUSTOMER_COLUMNS: readonly ColumnSpec[] = [
@@ -78,8 +79,11 @@ const PRODUCT_COLUMNS: readonly ColumnSpec[] = [
 /** The tick column, before the others while rows can be ticked. */
 const CHECK_COLUMN: ColumnSpec = { key: 'check', kind: 'check' };
 
-/** The page's two parts: the check of customers and items, and the copy of the ledgers (ADR-0219). */
-const PARTS = ['check', 'ledger', 'opening'] as const;
+/**
+ * The page's parts: the check of customers and items, the copy of the ledgers (ADR-0219), the
+ * opening balances' tie-out (ADR-0297) and the opening stock's (ADR-0370).
+ */
+const PARTS = ['check', 'ledger', 'opening', 'stock'] as const;
 
 const isKind = (value: string | null): value is ErkhetSyncKind =>
   (ERKHET_SYNC_KINDS as readonly string[]).includes(value ?? '');
@@ -145,7 +149,7 @@ export function ErkhetSyncPage() {
   const [confirmingAll, setConfirmingAll] = useState(false);
   const settingsOpen = params.get('settings') === '1' && canSet;
   const asked = params.get('part');
-  const part = asked === 'ledger' || asked === 'opening' ? asked : 'check';
+  const part = asked === 'ledger' || asked === 'opening' || asked === 'stock' ? asked : 'check';
 
   const kindParam = params.get('kind');
   const kind: ErkhetSyncKind = isKind(kindParam) ? kindParam : 'CUSTOMER';
@@ -286,6 +290,7 @@ export function ErkhetSyncPage() {
       ) : null}
       {part === 'ledger' ? <ErkhetLedgerPanel /> : null}
       {part === 'opening' ? <ErkhetOpeningPanel /> : null}
+      {part === 'stock' ? <ErkhetStockPanel /> : null}
       {part === 'check' ? (
         <>
           {state?.failed ? (

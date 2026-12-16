@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ADJUSTMENT_REASONS, type AdjustmentReason } from '@tugeel/shared/inventory';
-import type { Decimal } from '@tugeel/shared/money';
+import { Decimal } from '@tugeel/shared/money';
 import { and, desc, eq, inArray, lt, type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -564,6 +564,42 @@ export class AdjustmentsService {
         unitCost: null,
       })),
     });
+  }
+
+  /**
+   * The opening stock each warehouse holds per product: its posted OPENING adjustments less their
+   * OPENING_REVERSALs, in base units, with the shelf its newest opening line used (the Erkhet stock
+   * tie-out, ADR-0370). Products whose lines cancel out are listed with zero.
+   */
+  async openingTotals(
+    warehouseIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<{ warehouseId: number; productId: number; qtyBase: Decimal; binId: number }[]> {
+    if (warehouseIds.length === 0) return [];
+    const rows = await executor
+      .select({
+        warehouseId: adjustments.warehouseId,
+        productId: adjustmentLines.productId,
+        qtyBase: sql<string>`sum(CASE WHEN ${adjustments.reason} = 'OPENING'
+          THEN ${adjustmentLines.qtyBase} ELSE -${adjustmentLines.qtyBase} END)::text`,
+        binId: sql<number>`(array_agg(${adjustmentLines.binId} ORDER BY ${adjustmentLines.id} DESC))[1]::int`,
+      })
+      .from(adjustments)
+      .innerJoin(adjustmentLines, eq(adjustmentLines.adjustmentId, adjustments.id))
+      .where(
+        and(
+          inArray(adjustments.warehouseId, [...warehouseIds]),
+          eq(adjustments.status, 'POSTED'),
+          inArray(adjustments.reason, ['OPENING', 'OPENING_REVERSAL']),
+        ),
+      )
+      .groupBy(adjustments.warehouseId, adjustmentLines.productId);
+    return rows.map((row) => ({
+      warehouseId: row.warehouseId,
+      productId: row.productId,
+      qtyBase: new Decimal(row.qtyBase),
+      binId: row.binId,
+    }));
   }
 
   async get(id: number, executor: Db | Tx = this.db): Promise<AdjustmentDetail> {

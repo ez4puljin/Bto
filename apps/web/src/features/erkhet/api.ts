@@ -275,3 +275,54 @@ export function useErkhetOpeningSettings() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: OPENING_KEY }),
   });
 }
+
+// «Барааны үлдэгдлийн тулгалт» (ADR-0370): Erkhet's closing stock against Bto's opening stock.
+export type ErkhetStockOverview = Schemas['ErkhetStockOverview'];
+export type ErkhetStockRun = Schemas['ErkhetStockRun'];
+export type ErkhetStockRow = Schemas['ErkhetStockRow'];
+export type ErkhetStockRowsQuery = { differs?: boolean; location?: string; q?: string };
+
+const STOCK_KEY = ['erkhet', 'stock'] as const;
+const STOCK_PAGE = 200;
+
+export function useErkhetStock(enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: STOCK_KEY,
+    enabled,
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/erkhet/stock', { signal })),
+    refetchInterval: (query) => (query.state.data?.active ? RUNNING_POLL_MS : false),
+  });
+}
+
+/** The latest finished run's rows, 200 at a time; the run's id is in the key so a new run reloads. */
+export function useErkhetStockRows(runId: number | null, query: ErkhetStockRowsQuery) {
+  const api = useApiClient();
+  return useInfiniteQuery({
+    queryKey: [...STOCK_KEY, 'rows', runId, query],
+    enabled: runId !== null,
+    initialPageParam: 0,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET('/api/v1/erkhet/stock/rows', {
+          params: { query: { ...query, offset: pageParam, limit: STOCK_PAGE } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((sum, page) => sum + page.data.length, 0);
+      return loaded < last.total ? loaded : undefined;
+    },
+  });
+}
+
+/** «Шалгах» or «Шалгаад засах»; a refusal comes back as an answer, not an error. */
+export function useErkhetStockStart() {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: Schemas['ErkhetStockStartRequest']) =>
+      unwrap(await api.POST('/api/v1/erkhet/stock/runs', { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: STOCK_KEY }),
+  });
+}
