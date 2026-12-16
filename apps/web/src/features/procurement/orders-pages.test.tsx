@@ -239,6 +239,51 @@ const base = (extra: Record<string, (request: Request) => Response | Promise<Res
 });
 
 describe('purchase orders', () => {
+  it('links the supplier menu to its own receipt as soon as arrival creates it', async () => {
+    const user = userEvent.setup();
+    const transit = { ...MSM, status: 'IN_TRANSIT' as const, canEdit: false };
+    const fetchMock = signedIn(
+      ADMIN_ME,
+      base({
+        'GET /api/v1/purchase-orders/7': () => json({ ...DETAIL, suppliers: [transit, MILK] }),
+        'GET /api/v1/procurement/orderer-candidates': () => json([]),
+        'POST /api/v1/purchase-orders/7/suppliers/31/status': () =>
+          json({
+            ...DETAIL,
+            suppliers: [{ ...transit, status: 'ARRIVED', receiptId: 83, canMoveNext: false }, MILK],
+          }),
+      }),
+    );
+    renderApp('/procurement/orders/7', fetchMock);
+    const more = (name: string) =>
+      screen.findByRole('button', {
+        name: mn.procurement.overview.moreNamed.replace('{{name}}', name),
+      });
+    const receipt = { name: mn.procurement.overview.openReceipt };
+    await user.click(await more(MSM.supplierName));
+    expect(screen.queryByRole('menuitem', receipt)).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(
+      screen.getByRole('button', {
+        name: mn.procurement.supplier.nextNamed.replace('{{name}}', MSM.supplierName),
+      }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: mn.procurement.supplier.arriveConfirm }),
+    );
+    await user.click(await more(MSM.supplierName));
+    expect(await screen.findByRole('menuitem', receipt)).toHaveAttribute(
+      'href',
+      '/inventory/receipts/83',
+    );
+    await user.keyboard('{Escape}');
+    await user.click(await more(MILK.supplierName));
+    expect(await screen.findByRole('menuitem', receipt)).toHaveAttribute(
+      'href',
+      '/inventory/receipts/55',
+    );
+  });
+
   it('lists orders with their suppliers and lowest status, and the archive toggle', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       'GET /api/v1/purchase-orders': (request) =>

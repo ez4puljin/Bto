@@ -7,6 +7,7 @@ import {
   Ellipsis,
   History,
   PackagePlus,
+  ReceiptText,
   RefreshCw,
   ScanSearch,
   Search,
@@ -839,6 +840,14 @@ function SupplierRow(props: {
               <Ellipsis aria-hidden className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {supplier.receiptId != null ? (
+                <DropdownMenuItem asChild>
+                  <Link to={`/inventory/receipts/${supplier.receiptId}`}>
+                    <ReceiptText aria-hidden className="size-4" />
+                    {t('procurement.overview.openReceipt')}
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
               {!mainIsNext && supplier.canMoveNext && next ? (
                 <DropdownMenuItem onSelect={() => props.onStep(supplier, 1)}>
                   {nextLabel}

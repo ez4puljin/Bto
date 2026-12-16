@@ -16562,6 +16562,7 @@
       "noMatch": "Таарах нийлүүлэгч алга",
       "showMore": "Дахин {{count}} харуулах · {{left}} үлдсэн",
       "moreNamed": "Бусад үйлдэл: {{name}}",
+      "openReceipt": "Орлого руу шилжих",
       "showLinesNamed": "Бараа харах: {{name}}",
       "noGoods": "Бараа захиалаагүй",
       "tabs": {
