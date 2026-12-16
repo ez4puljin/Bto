@@ -1,5 +1,6 @@
 import { type components } from '@tugeel/api-client';
 import { PRICE_REVIEW_REASONS, type PriceReviewReason } from '@tugeel/shared/pricing';
+import { matchesQuery, queryTerms, searchKeys } from '@tugeel/shared/text';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -7,8 +8,8 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { ScanSearch } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { ScanSearch, X } from 'lucide-react';
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useApiClient } from '@/app/api-client-context';
@@ -36,12 +37,32 @@ import { problemFromError, unwrap } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
+import { cn } from '@/lib/utils';
 
 type ReviewItem = components['schemas']['PriceReviewItem'];
 const KEY = ['price-reviews'] as const;
 
 const isReason = (value: string | null): value is PriceReviewReason =>
   PRICE_REVIEW_REASONS.some((entry) => entry === value);
+
+/** The columns a person narrows the list by, each kept in the URL as `c_<column>`. */
+const COLUMN_FILTERS = ['product', 'receipt', 'supplier', 'markup'] as const;
+type ColumnFilter = (typeof COLUMN_FILTERS)[number];
+const columnParam = (key: ColumnFilter) => `c_${key}`;
+const MARKUP_FILTERS = ['loss', 'gain'] as const;
+
+/** Names are found the way the rest of Bto finds them; codes and numbers as typed. */
+const wordsOk = (keys: ReturnType<typeof searchKeys>, filter: string) =>
+  !filter.trim() || matchesQuery(keys, queryTerms(filter));
+const textOk = (value: string, filter: string) =>
+  !filter.trim() || value.toLowerCase().includes(filter.trim().toLowerCase());
+/** «loss»: the price stands at or under what the supplier charged; «gain»: above it. */
+const markupOk = (row: ReviewItem, filter: string) => {
+  if (!filter) return true;
+  const percent = markupPercent(row.purchasePrice, row.currentPrice);
+  if (percent === null) return false;
+  return filter === 'gain' ? percent.startsWith('+') : !percent.startsWith('+');
+};
 
 function useReviews(reason: PriceReviewReason | undefined) {
   const api = useApiClient();
@@ -51,7 +72,7 @@ function useReviews(reason: PriceReviewReason | undefined) {
     queryFn: async ({ pageParam, signal }) =>
       unwrap(
         await api.GET('/api/v1/pricing/reviews', {
-          params: { query: { reason, cursor: pageParam, limit: 100 } },
+          params: { query: { reason, cursor: pageParam, limit: 200 } },
           signal,
         }),
       ),
@@ -114,12 +135,46 @@ export function PriceReviewsPage() {
   const reason = isReason(reasonParam) ? reasonParam : undefined;
   const list = useReviews(reason);
   const count = usePriceReviewCount();
-  const rows = list.data?.pages.flatMap((page) => page.data) ?? [];
+  const rows = useMemo(() => list.data?.pages.flatMap((page) => page.data) ?? [], [list.data]);
+  const filters = Object.fromEntries(
+    COLUMN_FILTERS.map((key) => [key, params.get(columnParam(key)) ?? '']),
+  ) as Record<ColumnFilter, string>;
+  const hasColumnFilters = COLUMN_FILTERS.some((key) => filters[key] !== '');
+  const searchIndex = useMemo(
+    () =>
+      new Map(
+        rows.map((row) => [
+          row.eventId,
+          {
+            product: searchKeys(row.name, [row.sku]),
+            supplier: searchKeys(row.supplierName ?? ''),
+          },
+        ]),
+      ),
+    [rows],
+  );
+  const shown = rows.filter((row) => {
+    const keys = searchIndex.get(row.eventId);
+    return (
+      keys !== undefined &&
+      wordsOk(keys.product, filters.product) &&
+      textOk(row.receiptNumber ?? '', filters.receipt) &&
+      wordsOk(keys.supplier, filters.supplier) &&
+      markupOk(row, filters.markup)
+    );
+  });
+  // A column filter looks through every waiting price, not only the first page.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
+  useEffect(() => {
+    if (hasColumnFilters && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasColumnFilters, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const mutations = useReviewMutations();
   const action = useAction();
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [setting, setSetting] = useState<ReviewItem | null>(null);
   const showPurchase = rows.some((row) => row.purchasePrice !== null);
+  const shownIds = new Set(shown.map((row) => row.eventId));
+  const pickedShown = [...picked].filter((id) => shownIds.has(id));
   const toggle = (eventId: number) =>
     setPicked((previous) => {
       const next = new Set(previous);
@@ -167,9 +222,16 @@ export function PriceReviewsPage() {
             </option>
           ))}
         </NativeSelect>
-        {picked.size > 0 ? (
-          <Button className="ml-auto" variant="outline" onClick={() => keep([...picked])}>
-            {t('pricing.reviews.keepSelected', { count: picked.size })}
+        {hasColumnFilters ? (
+          <span className="text-sm text-muted-foreground">
+            {hasNextPage
+              ? t('pricing.reviews.filters.loading')
+              : t('pricing.reviews.filters.shown', { shown: shown.length, total: rows.length })}
+          </span>
+        ) : null}
+        {pickedShown.length > 0 ? (
+          <Button className="ml-auto" variant="outline" onClick={() => keep(pickedShown)}>
+            {t('pricing.reviews.keepSelected', { count: pickedShown.length })}
           </Button>
         ) : null}
       </FilterBar>
@@ -181,13 +243,14 @@ export function PriceReviewsPage() {
               <TableHead className="w-10">
                 <Checkbox
                   aria-label={t('common.selectAll')}
-                  checked={rows.length > 0 && picked.size === rows.length}
+                  checked={shown.length > 0 && pickedShown.length === shown.length}
                   onCheckedChange={(on) =>
-                    setPicked(on ? new Set(rows.map((row) => row.eventId)) : new Set())
+                    setPicked(on ? new Set(shown.map((row) => row.eventId)) : new Set())
                   }
                 />
               </TableHead>
               <TableHead className="w-full">{t('pricing.reviews.fields.product')}</TableHead>
+              <TableHead>{t('pricing.reviews.fields.receipt')}</TableHead>
               <TableHead>{t('pricing.reviews.fields.reason')}</TableHead>
               <TableHead>{t('pricing.reviews.fields.supplier')}</TableHead>
               {showPurchase ? (
@@ -200,9 +263,66 @@ export function PriceReviewsPage() {
               <TableHead className="text-right">{t('pricing.reviews.fields.proposed')}</TableHead>
               <TableHead>{t('pricing.reviews.fields.actions')}</TableHead>
             </TableRow>
+            <TableRow>
+              <FilterHead>
+                {hasColumnFilters ? (
+                  <button
+                    type="button"
+                    aria-label={t('common.clearFilters')}
+                    title={t('common.clearFilters')}
+                    className="relative grid size-5 place-items-center rounded-full bg-danger-soft text-destructive touch:after:absolute touch:after:-inset-4"
+                    onClick={() => {
+                      for (const key of COLUMN_FILTERS) setParam(columnParam(key), null);
+                    }}
+                  >
+                    <X className="size-3" />
+                  </button>
+                ) : null}
+              </FilterHead>
+              <TextFilter
+                label={t('pricing.reviews.fields.product')}
+                value={filters.product}
+                onChange={(value) => setParam(columnParam('product'), value)}
+              />
+              <TextFilter
+                label={t('pricing.reviews.fields.receipt')}
+                value={filters.receipt}
+                onChange={(value) => setParam(columnParam('receipt'), value)}
+              />
+              <FilterHead />
+              <TextFilter
+                label={t('pricing.reviews.fields.supplier')}
+                value={filters.supplier}
+                onChange={(value) => setParam(columnParam('supplier'), value)}
+              />
+              {showPurchase ? <FilterHead /> : null}
+              <FilterHead />
+              {showPurchase ? (
+                <FilterHead>
+                  <NativeSelect
+                    variant="filter"
+                    className="h-7 w-full pl-2 text-xs touch:h-11"
+                    aria-label={t('pricing.reviews.filters.column', {
+                      column: t('pricing.reviews.fields.markup'),
+                    })}
+                    value={filters.markup}
+                    onChange={(event) => setParam(columnParam('markup'), event.target.value)}
+                  >
+                    <option value="">{t('common.all')}</option>
+                    {MARKUP_FILTERS.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`pricing.reviews.filters.markup.${value}`)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </FilterHead>
+              ) : null}
+              <FilterHead />
+              <FilterHead />
+            </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
+            {shown.map((row) => (
               <TableRow key={row.eventId}>
                 <TableCell>
                   <Checkbox
@@ -218,10 +338,18 @@ export function PriceReviewsPage() {
                   >
                     <span className="font-mono text-muted-foreground">{row.sku}</span> {row.name}
                   </Link>
+                </TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {row.receiptId !== null ? (
+                    <Link
+                      to={`/inventory/receipts/${row.receiptId}`}
+                      className="font-mono font-medium text-primary underline-offset-4 hover:underline"
+                    >
+                      {row.receiptNumber ?? `#${row.receiptId}`}
+                    </Link>
+                  ) : null}
                   <span className="block text-xs text-muted-foreground">
-                    {[row.receiptNumber, formatUbDateTime(Date.parse(row.createdAt))]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {formatUbDateTime(Date.parse(row.createdAt))}
                   </span>
                 </TableCell>
                 <TableCell>
@@ -281,12 +409,40 @@ export function PriceReviewsPage() {
             }
           />
         ) : null}
+        {rows.length > 0 && shown.length === 0 && !hasNextPage ? (
+          <EmptyState icon={ScanSearch} title={t('pricing.reviews.filters.none')} />
+        ) : null}
         <LoadMore query={list} />
       </ListCard>
       <Dialog open={setting !== null} onOpenChange={(open) => !open && setSetting(null)}>
         {setting ? <SetPriceDialog row={setting} onClose={() => setSetting(null)} /> : null}
       </Dialog>
     </div>
+  );
+}
+
+/** The second header row: each column's own filter, under the column's name. */
+function FilterHead(props: { children?: ReactNode }) {
+  return (
+    <TableHead className="top-10! h-9 py-1 font-normal normal-case">{props.children}</TableHead>
+  );
+}
+
+function TextFilter(props: { label: string; value: string; onChange: (value: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <FilterHead>
+      <Input
+        aria-label={t('pricing.reviews.filters.column', { column: props.label })}
+        placeholder={t('pricing.reviews.filters.placeholder')}
+        value={props.value}
+        className={cn(
+          'h-7 min-w-24 px-1.5 text-xs md:text-xs touch:h-11',
+          props.value && 'border-transparent bg-secondary',
+        )}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    </FilterHead>
   );
 }
 
