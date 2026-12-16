@@ -284,6 +284,7 @@ export class ReceiptsController {
             ? {}
             : { unitPrice: line.unitPrice === null ? null : new Decimal(line.unitPrice) }),
           ...(line.freeGoods === undefined ? {} : { freeGoods: line.freeGoods }),
+          ...(line.warehouseId === undefined ? {} : { warehouseId: line.warehouseId }),
         })),
         reason: body.reason ?? null,
         ...(body.note === undefined ? {} : { note: body.note }),

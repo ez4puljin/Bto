@@ -20579,6 +20579,8 @@ export interface components {
             unitPrice?: string | null;
             /** @description Free goods (бонус); absent keeps the line’s */
             freeGoods?: boolean;
+            /** @description The wholesale warehouse the line’s goods move to; absent keeps the line’s */
+            warehouseId?: number;
         };
         ReceiptReviseRequest: {
             lines: components["schemas"]["ReceiptReviseLine"][];

@@ -468,9 +468,7 @@ describe('transfers', () => {
         { productUnitId: pcs(water), qty: '1' },
       ],
     });
-    // Soap has no fixed shelf in WH1: the sender scans the shelf it takes it from.
-    const unscanned = await step(worker, sent.id, 'ship').expect(422);
-    expect((unscanned.body as ProblemJson).errors?.[0]).toMatchObject({ constraint: 'required' });
+    // Soap has no fixed shelf in WH1: a shelf may still be named for it (the web no longer asks, PR 362).
     const shipped = (
       await step(worker, sent.id, 'ship', {
         lines: [
