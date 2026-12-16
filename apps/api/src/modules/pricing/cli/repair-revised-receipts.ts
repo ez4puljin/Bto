@@ -23,7 +23,7 @@ class RepairRevisedReceiptsModule {}
  * written, so «Үнэ хянах» shows the corrected prices. Without `--apply` it is a dry run:
  * everything is worked out in a transaction that is rolled back, and the rows are printed
  * (receipt, sku, outcome, the supplier price before and after). `--receipt` narrows it to the
- * named receipts. Audit label `cli:revised-receipt-prices`. Needs migration 0215, and the
+ * named receipts. Audit label `cli:revised-receipt-prices`. Needs migration 0221, and the
  * compiled build: `tsx` emits no decorator metadata. Running it again finds nothing to do.
  */
 async function main(): Promise<void> {

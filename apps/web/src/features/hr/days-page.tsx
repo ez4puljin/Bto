@@ -37,7 +37,7 @@ import {
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import type { ColumnSpec } from '@/lib/column-layout';
-import { formatUbTime, ubInstant } from '@/lib/dayjs';
+import { formatUbMinute, formatUbTime, ubInstant } from '@/lib/dayjs';
 import { problemFromError } from '@/lib/problem';
 import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
@@ -305,7 +305,20 @@ function EventsSheet(props: {
                       <Badge variant={event.kind === 'IN' ? 'success' : 'secondary'}>{kind}</Badge>
                     )}
                   </TableCell>
-                  <TableCell>{t(`hr.sources.${event.source}`)}</TableCell>
+                  <TableCell>
+                    {t(`hr.sources.${event.source}`)}
+                    {/* A punch pressed without the server (ADR-0366): when it reached it. */}
+                    {event.offlineArrivedAt ? (
+                      <span className="block text-xs text-warning">
+                        {t(
+                          event.offlineClock === 'PHONE'
+                            ? 'hr.days.sheet.offlinePhoneClock'
+                            : 'hr.days.sheet.offline',
+                          { time: formatUbMinute(event.offlineArrivedAt) },
+                        )}
+                      </span>
+                    ) : null}
+                  </TableCell>
                   <TableCell>{event.siteName ?? t('common.none')}</TableCell>
                   <TableCell className="text-right font-mono">
                     {event.distanceM === null

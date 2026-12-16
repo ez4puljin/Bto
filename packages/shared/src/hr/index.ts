@@ -19,6 +19,14 @@ export type AttendanceKind = (typeof ATTENDANCE_KINDS)[number];
 export const ATTENDANCE_SOURCES = ['APP', 'OFFICE', 'REQUEST'] as const;
 export type AttendanceSource = (typeof ATTENDANCE_SOURCES)[number];
 
+/**
+ * How a punch pressed without the server measured the time since the press (ADR-0366): STEADY by
+ * the phone's uptime clock (a changed phone clock does not move it), PHONE by the phone's clock
+ * (the app was closed in between).
+ */
+export const OFFLINE_CLOCKS = ['STEADY', 'PHONE'] as const;
+export type OfflineClock = (typeof OFFLINE_CLOCKS)[number];
+
 export const HR_LIMITS = {
   maxSiteName: 60,
   minRadiusM: 30,
@@ -28,6 +36,8 @@ export const HR_LIMITS = {
   maxAccuracyM: 200,
   maxNote: 200,
   maxGraceMinutes: 120,
+  /** A punch pressed without the server is accepted this long after the press (ADR-0366). */
+  maxOfflinePunchHours: 72,
 } as const;
 
 /** `HH:mm`, 24-hour. */

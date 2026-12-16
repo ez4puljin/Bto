@@ -74,7 +74,8 @@ const MODULE_DEPS = {
     'hr',
   ],
   delivery: ['identity', 'partners', 'sales', 'inventory', 'finance', 'notifications'],
-  procurement: ['identity', 'partners', 'catalog', 'inventory', 'finance'],
+  // ADR-0365: Erkhet's last receipt prices (erkhet's `ErkhetPricesModule`, read only).
+  procurement: ['identity', 'partners', 'catalog', 'inventory', 'finance', 'erkhet'],
   // ADR-0168: suppliers, posted receipts and each supplier's orderer; only reads them, nobody imports it.
   'ebarimt-check': ['identity', 'partners', 'inventory', 'procurement'],
   // ADR-0172: a product's name, main supplier and home warehouse for the register's rows; it posts

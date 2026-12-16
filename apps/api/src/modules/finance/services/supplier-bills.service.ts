@@ -4,7 +4,8 @@ import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import type { Tx } from '../../../common/db/db.types';
-import { FinReader } from '../../../finance-core';
+import { AppError } from '../../../common/errors/app-error';
+import { FinPurge, finPurgeRefusal, FinReader } from '../../../finance-core';
 import { BTO_SOURCE, FIN_DOC_TYPES, FinPartiesBridge } from '../../fin-bridge';
 import { type Actor, OrgService } from '../../identity';
 import {
@@ -60,6 +61,7 @@ export class SupplierBillsService implements PurchaseBooks {
     private readonly reader: FinReader,
     private readonly org: OrgService,
     private readonly stock: StockPostingService,
+    private readonly purge: FinPurge,
   ) {}
 
   /**
@@ -203,6 +205,40 @@ export class SupplierBillsService implements PurchaseBooks {
       warehouseIds: facts.warehouseIds,
       lines: [signed('INVENTORY', facts.gap), signed('COGS', facts.gap.negated())],
     });
+  }
+
+  /**
+   * A deleted receipt (ADR-0362): every document its postings made (`GOODS_RECEIPT/<id>`,
+   * `RECEIPT_RECOST/<id>:…`, `STOCK/GR:<id>:…`) leaves the books with its entries, open items and
+   * the allocations among them. Nothing is reversed. `fin.purge_documents` refuses a document that
+   * is settled against one outside the set, or whose month is not open.
+   */
+  async receiptDeletedInTx(tx: Tx, receiptId: number): Promise<unknown[]> {
+    const documents = await this.purge.documentsOfSourceInTx(tx, BTO_SOURCE, [
+      { docType: FIN_DOC_TYPES.SUPPLIER_BILL.docType, docId: String(receiptId) },
+      { docType: FIN_DOC_TYPES.RECEIPT_RECOST.docType, docIdLike: `${receiptId}:%` },
+      { docType: FIN_DOC_TYPES.STOCK_VALUE.docType, docIdLike: `GR:${receiptId}:%` },
+    ]);
+    try {
+      const purged = await this.purge.purgeInTx(
+        tx,
+        documents.map((document) => document.id),
+      );
+      return purged.map((own) => own.copy);
+    } catch (error) {
+      const refusal = finPurgeRefusal(error);
+      if (refusal === 'SETTLED' || refusal === 'REVERSED') {
+        throw new AppError('RECEIPT_PAID', `receipt ${receiptId} is settled in the books`, {});
+      }
+      if (refusal === 'PERIOD_CLOSED') {
+        throw new AppError(
+          'RECEIPT_PERIOD_CLOSED',
+          `receipt ${receiptId} lies in a closed month`,
+          {},
+        );
+      }
+      throw error;
+    }
   }
 
   /**

@@ -18,7 +18,7 @@ ADR-0336 lets a posted receipt be edited in place. A changed line was a new row 
 3. **Only while the receipt still decides the product's price.** For a product whose latest receipt (`base_price_states.last_receipt_id`) is this one: nothing happens when a person set the price since (`manual_after_receipt`, which an accepted or set review also raises), when the price in force is no longer the one the receipt left, or when the supplier's price is the same as on the receipt's last event (a count alone). Otherwise a new event is written with the rule frozen at the posting, exactly as the first costing does: a higher price applies at once, a lower one or a product without a rule is SKIPPED and waits in the review (ADR-0307 #6). The new event is the product's latest, so the earlier one stops waiting and an answer to it is `PRICE_REVIEW_STALE`.
 4. **A product the edit added** is priced as at a posting (today's rule, the receipt becomes its watermark), unless a later receipt already holds its price.
 5. **A product the edit took off the receipt**: while the receipt's own event is the product's latest, a SKIPPED event with the reason `RECEIPT_LINE_REMOVED` follows it, so nothing waits for goods the receipt no longer has. The price in force is not taken back.
-6. **Storage** (migration `0215_base_price_events_revised`, widening only): `base_price_events.phase` may be `REVISED`; the unique index one-event-per-receipt-phase-product leaves `REVISED` out, because a receipt can be edited many times.
+6. **Storage** (migration `0221_base_price_events_revised`, widening only): `base_price_events.phase` may be `REVISED`; the unique index one-event-per-receipt-phase-product leaves `REVISED` out, because a receipt can be edited many times.
 
 ## Consequences
 

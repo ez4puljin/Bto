@@ -41,6 +41,7 @@ export interface OpeningPlan {
   /** Balances held against Erkhet's (accounts as a whole and party balances). */
   compared: number;
   agreed: number;
+  /** Every balance held against Erkhet's, the agreed ones too (`AGREED`), so the page can list both. */
   diffs: ErkhetOpeningDiff[];
   /** The correction: Erkhet − Bto of every postable difference. */
   lines: OpeningLine[];
@@ -157,6 +158,7 @@ export function planOpeningTieOut(input: OpeningPlanInput): OpeningPlan {
       const delta = erkhetAmount - (btoTotal.get(code) ?? 0n);
       if (delta === 0n) {
         agreed += 1;
+        diff(code, name, null, erkhetAmount, erkhetAmount, 'AGREED');
         continue;
       }
       const moneyAccountCode = control === 'MONEY' ? moneyAccountOf.get(code) : undefined;
@@ -204,11 +206,12 @@ export function planOpeningTieOut(input: OpeningPlanInput): OpeningPlan {
       const target = wanted.get(partyCode)?.amount ?? 0n;
       const bto = btoParty.get(`${code}/${kind}/${partyCode}`) ?? 0n;
       const delta = target - bto;
+      const party = { code: partyCode, name: wanted.get(partyCode)?.name ?? '' };
       if (delta === 0n) {
         agreed += 1;
+        diff(code, name, party, target, bto, 'AGREED');
         continue;
       }
-      const party = { code: partyCode, name: wanted.get(partyCode)?.name ?? '' };
       const id = ids.get(partyCode);
       if (id === undefined) {
         diff(code, name, party, target, bto, 'NO_PARTY');

@@ -73,6 +73,8 @@ import type { IssueRevision, IssueRevisionChange } from './goods-issues.service'
 import { ProductLocationsService } from './product-locations.service';
 import { PurchaseBooksService } from './purchase-books.service';
 import { type Movement, StockPostingService, type Valuation } from './stock-posting.service';
+import { ArchiveService } from './archive.service';
+import { notifyStockResync } from './stock-notify';
 import { optionalText } from './support';
 
 type ReceiptRow = typeof goodsReceipts.$inferSelect;
@@ -341,6 +343,8 @@ export interface ReceiptSummary {
   supplierId: number;
   supplierName: string;
   supplierDocNo: string | null;
+  /** «Гүйлгээний утга»: the receipt's note, shown in the list (owner 2026-12-16). */
+  note: string | null;
   supplierDocDate: string | null;
   status: ReceiptStatus;
   costingStatus: 'PENDING' | 'COSTED' | null;
@@ -610,6 +614,7 @@ export class ReceiptsService implements OnModuleInit {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly archive: ArchiveService,
     private readonly bins: BinsService,
     private readonly catalog: CatalogService,
     private readonly locations: ProductLocationsService,
@@ -1368,6 +1373,109 @@ export class ReceiptsService implements OnModuleInit {
       }
       await this.cancelLocked(tx, ctx, header);
       return this.get(id, tx);
+    });
+  }
+
+  /**
+   * Deletes a POSTED receipt into «Архив» (ADR-0362, owner 2026-12-15): the receipt, its lines and
+   * history, every stock row it wrote and every entry it made in the books leave their tables,
+   * nothing is reversed, a whole copy of those rows is kept in `archived_documents`, and one audit
+   * line says who deleted what and why. Refused unless the goods it still
+   * holds are untouched (RECEIPT_GOODS_USED), nothing of its payable is settled (RECEIPT_PAID), its
+   * month is open (RECEIPT_PERIOD_CLOSED), no expiry record names a line (RECEIPT_LINE_EXPIRY) and
+   * it was typed by hand (RECEIPT_FROM_ORDER).
+   */
+  remove(
+    ctx: AuthContext,
+    id: number,
+    reason: string,
+  ): Promise<{ id: number; number: string; archiveId: number }> {
+    return inTransaction(this.db, async (tx) => {
+      const header = await this.lockHeader(tx, id);
+      if (header.status !== 'POSTED') {
+        throw new AppError('DOC_STATE_INVALID', `receipt ${id} is ${header.status}`, {
+          status: header.status,
+        });
+      }
+      if (header.number === null) throw new Error(`posted receipt ${id} has no number`);
+      const why = optionalText(reason);
+      if (!why) throw invalid('reason', 'required', 'say why the receipt is deleted');
+      if (header.origin !== 'MANUAL') {
+        throw new AppError('RECEIPT_FROM_ORDER', `receipt ${id} came from ${header.origin}`, {
+          originRef: header.originRef,
+        });
+      }
+      const { rows: named } = await tx.execute<{ line_id: string }>(sql`
+        SELECT l.id::text AS line_id FROM goods_receipt_lines l
+         WHERE l.receipt_id = ${id}
+           AND (EXISTS (SELECT 1 FROM expiry_item_sources s WHERE s.receipt_line_id = l.id)
+             OR EXISTS (SELECT 1 FROM expiry_markdowns m WHERE m.receipt_line_id = l.id))
+         LIMIT 1`);
+      if (named.length > 0) {
+        throw new AppError(
+          'RECEIPT_LINE_EXPIRY',
+          `receipt line ${named[0]?.line_id} has expiry records`,
+          { lineId: int(named[0]?.line_id ?? '0') },
+        );
+      }
+      const { rows: used } = await tx.execute<{ product_id: string }>(sql`
+        SELECT coalesce(l.product_id, c.product_id)::text AS product_id
+          FROM (SELECT warehouse_id, product_id, lot_id, sum(qty_base) AS q FROM stock_ledger
+                 WHERE doc_type = 'GR' AND doc_id = ${id} GROUP BY 1, 2, 3) l
+          FULL JOIN (SELECT warehouse_id, product_id, lot_id, sum(qty_left) AS q FROM stock_cost_layers
+                      WHERE source_doc_type = 'GR' AND source_doc_id = ${id} GROUP BY 1, 2, 3) c
+            ON c.warehouse_id = l.warehouse_id AND c.product_id = l.product_id
+           AND c.lot_id IS NOT DISTINCT FROM l.lot_id
+         WHERE coalesce(l.q, 0) <> coalesce(c.q, 0)
+        UNION
+        SELECT l.product_id::text
+          FROM (SELECT warehouse_id, bin_id, product_id, lot_id, sum(qty_base) AS q FROM stock_ledger
+                 WHERE doc_type = 'GR' AND doc_id = ${id} GROUP BY 1, 2, 3, 4) l
+          LEFT JOIN bin_stock b ON b.warehouse_id = l.warehouse_id AND b.bin_id = l.bin_id
+                               AND b.product_id = l.product_id AND b.lot_id IS NOT DISTINCT FROM l.lot_id
+         WHERE l.q > coalesce(b.on_hand, 0)`);
+      if (used.length > 0) {
+        throw new AppError('RECEIPT_GOODS_USED', `goods of receipt ${id} have moved on`, {
+          products: used.length,
+        });
+      }
+      const lines = await this.linesOf(tx, id);
+      const [supplier] =
+        header.supplierId === null ? [] : await this.suppliers.getMany([header.supplierId], tx);
+      const books = await this.purchases.receiptDeletedInTx(tx, id);
+      const { rows: purged } = await tx.execute<{ copy: { stockValue?: string | number } | null }>(
+        sql`SELECT purge_goods_receipt(${id}::bigint) AS copy`,
+      );
+      const stock = purged[0]?.copy ?? null;
+      const archiveId = await this.archive.addInTx(tx, ctx, {
+        kind: 'GOODS_RECEIPT',
+        docId: id,
+        number: header.number,
+        docDate: header.effectiveDate,
+        party: supplier?.name ?? null,
+        amount: stock?.stockValue == null ? null : new Decimal(stock.stockValue).toDecimalPlaces(2),
+        reason: why,
+        payload: { stock, books },
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'DELETE',
+        entity: 'goods_receipts',
+        entityId: id,
+        before: {
+          number: header.number,
+          supplierId: header.supplierId,
+          effectiveDate: header.effectiveDate,
+          postedAt: header.postedAt,
+          costingVersion: header.costingVersion,
+          lines: lines.map((line) => ({
+            productId: line.productId,
+            enteredQty: line.enteredQty.toString(),
+          })),
+        },
+        after: { archived: true, archiveId, reason: why },
+      });
+      await notifyStockResync(tx);
+      return { id, number: header.number, archiveId };
     });
   }
 
@@ -2617,6 +2725,7 @@ export class ReceiptsService implements OnModuleInit {
       const match = or(
         ilike(goodsReceipts.number, pattern),
         ilike(goodsReceipts.supplierDocNo, pattern),
+        ilike(goodsReceipts.note, pattern),
       );
       if (match) filters.push(match);
     }
@@ -2628,6 +2737,7 @@ export class ReceiptsService implements OnModuleInit {
         number: goodsReceipts.number,
         supplierId: goodsReceipts.supplierId,
         supplierDocNo: goodsReceipts.supplierDocNo,
+        note: goodsReceipts.note,
         supplierDocDate: goodsReceipts.supplierDocDate,
         status: goodsReceipts.status,
         costingStatus: goodsReceipts.costingStatus,
@@ -2787,6 +2897,21 @@ export class ReceiptsService implements OnModuleInit {
     receiptRate: Decimal,
   ): Promise<Map<number, Decimal>> {
     return this.purchases.lineRates(executor, lines, receiptRate);
+  }
+
+  /** Each receipt's «Гүйлгээний утга» (its note), by id; absent when it has none. */
+  async notesOf(ids: readonly number[]): Promise<Map<number, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: goodsReceipts.id, note: goodsReceipts.note })
+      .from(goodsReceipts)
+      .where(inArray(goodsReceipts.id, [...new Set(ids)]));
+    const result = new Map<number, string>();
+    for (const row of rows) {
+      const note = row.note?.trim();
+      if (note) result.set(row.id, note);
+    }
+    return result;
   }
 
   /** Who last confirmed each receipt's prices («Баталсан нягтлан»), by full name; absent when nobody. */

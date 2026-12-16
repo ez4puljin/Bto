@@ -1190,6 +1190,14 @@ export class PaymentDetailDto extends PaymentDto {
   @ApiProperty({ type: [PaymentAllocationDto] }) allocations: PaymentAllocationDto[];
 }
 
+/** A voucher deleted for good (ADR-0362 #10). */
+@ApiSchema({ name: 'PaymentDeleted' })
+export class PaymentDeletedDto {
+  @ApiProperty() id: number;
+  @ApiProperty() number: string;
+  @ApiProperty({ description: 'Its row in «Архив»' }) archiveId: number;
+}
+
 @ApiSchema({ name: 'PaymentListQuery' })
 export class PaymentListQueryDto extends DateRangeQueryDto {
   @ApiPropertyOptional({ description: 'Part of the number, reference, counterparty or customer' })

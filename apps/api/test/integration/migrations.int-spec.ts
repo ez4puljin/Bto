@@ -46,8 +46,11 @@ describe('database bootstrap (ADR-0024)', () => {
     expect(finFunctions.rows.map((row) => row.proname)).toEqual([
       'control_line_has_item',
       'forbid_update_delete',
+      // ADR-0362: the ledger's delete guard with its one door, and the function that opens it.
+      'forbid_update_delete_unless_purged',
       'journal_entry_balanced',
       'open_item_guard',
+      'purge_documents',
     ]);
   });
 

@@ -722,11 +722,19 @@ export class GridReceiptLineDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    description: 'The product’s price on the receipt before, per this unit (posted, cost holders)',
+    description:
+      'The product’s price before this receipt, per this unit: Bto’s or Erkhet’s (cost holders, ADR-0365)',
   })
   previousUnitPrice?: string | null;
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
   previousDate?: string | null;
+  @ApiPropertyOptional({
+    enum: ['BTO', 'ERKHET'],
+    enumName: 'LastPriceSource',
+    nullable: true,
+    description: 'Whose receipt the previous price is (ADR-0365)',
+  })
+  previousSource?: 'BTO' | 'ERKHET' | null;
 }
 
 @ApiSchema({ name: 'PurchaseOrderGridRow' })
@@ -755,11 +763,19 @@ export class GridRowDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    description: 'Last delivery-note price per base unit (price readers only)',
+    description:
+      "Last receipt price per base unit (price readers only): Bto's or Erkhet's, the newer (ADR-0365)",
   })
   lastBasePrice?: string | null;
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
   lastPriceDate?: string | null;
+  @ApiPropertyOptional({
+    enum: ['BTO', 'ERKHET'],
+    enumName: 'LastPriceSource',
+    nullable: true,
+    description: "Whose receipt the last price is: Bto's own or Erkhet's 2026 (ADR-0365)",
+  })
+  lastPriceSource?: 'BTO' | 'ERKHET' | null;
   @ApiProperty({ type: GridLineDto, nullable: true }) line: GridLineDto | null;
   @ApiProperty({ description: 'May the caller change the ordered quantity now' }) editable: boolean;
   @ApiProperty({

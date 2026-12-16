@@ -1,3 +1,5 @@
+import { ArchiveController } from './controllers/archive.controller';
+import { ArchiveService } from './services/archive.service';
 import { Injectable, Logger, Module, type OnApplicationBootstrap } from '@nestjs/common';
 import { JobWorkerService } from '../../common/jobs/worker/job-worker.service';
 import { JobsWorkerModule } from '../../common/jobs/worker/jobs-worker.module';
@@ -54,6 +56,7 @@ import { TransferRequestsService } from './services/transfer-requests.service';
 import { TransfersService } from './services/transfers.service';
 
 const CORE_SERVICES = [
+  ArchiveService,
   TransferRequestsService,
   AdjustmentsService,
   GoodsIssuesService,
@@ -131,6 +134,7 @@ export class InventoryBootstrap implements OnApplicationBootstrap {
 @Module({
   imports: [InventoryModule, IdentityModule, CatalogModule, PartnersModule],
   controllers: [
+    ArchiveController,
     BinsController,
     IssuesController,
     IssueLinesController,

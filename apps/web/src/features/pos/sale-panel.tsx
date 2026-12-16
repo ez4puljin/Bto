@@ -1,11 +1,15 @@
-import { CircleCheck, Printer } from 'lucide-react';
+import { CircleCheck, Printer, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ListTable } from '@/components/list';
 import { ProblemAlert } from '@/components/problem-alert';
 import { FactChips, PanelSection, RecordSheet, TotalsGrid } from '@/components/record-sheet';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { printFormatParam, usePrintFormat } from '@/lib/print-format';
@@ -65,7 +69,7 @@ export function SalePanel({ saleId, onClose }: { saleId: number | null; onClose:
           </>
         ) : null
       }
-      actions={detail ? <PanelActions sale={detail} /> : null}
+      actions={detail ? <PanelActions sale={detail} onDeleted={onClose} /> : null}
     >
       <ProblemAlert problem={problemFromError(sale.error)} onRetry={sale.refetch} />
       {detail ? <SaleBody sale={detail} /> : null}
@@ -73,11 +77,15 @@ export function SalePanel({ saleId, onClose }: { saleId: number | null; onClose:
   );
 }
 
-function PanelActions({ sale }: { sale: SaleDetail }) {
+function PanelActions({ sale, onDeleted }: { sale: SaleDetail; onDeleted: () => void }) {
   const { t } = useTranslation();
   const [format, choose] = usePrintFormat();
+  const canDelete = useHasPermission('pos.sales.delete');
+  // ADR-0367: a plain sale only; the api names why it refuses the rest (credit, voucher, ...).
+  const deletable = canDelete && sale.kind === 'SALE' && sale.returns.length === 0;
   return (
     <>
+      {deletable ? <DeleteSale sale={sale} onDeleted={onDeleted} /> : null}
       <PrintFormatToggle value={format} onChange={choose} />
       <Button asChild variant="outline" size="sm">
         <Link to={`/pos/sales/${sale.id}/print?format=${printFormatParam(format)}`} target="_blank">
@@ -85,6 +93,77 @@ function PanelActions({ sale }: { sale: SaleDetail }) {
           {t('pos.actions.printCopy')}
         </Link>
       </Button>
+    </>
+  );
+}
+
+/**
+ * «Устгах» (ADR-0367): a reason is required; the receipt goes to «Архив», the stock reads it as
+ * never sold, the VAT receipt is cancelled at the tax office, and card or QPay money stays paid.
+ */
+function DeleteSale({ sale, onDeleted }: { sale: SaleDetail; onDeleted: () => void }) {
+  const { t } = useTranslation();
+  const { deleteSale } = usePosMutations();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const trimmed = reason.trim();
+  // Card, QPay and transfer money stays with the bank; a delete moves no money.
+  const paidOutside = sale.tenders.some(
+    (tender) => tender.kind === 'CARD' || tender.kind === 'TRANSFER',
+  );
+  const close = () => {
+    setOpen(false);
+    setReason('');
+    deleteSale.reset();
+  };
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Trash2 />
+        {t('pos.saleDelete.action')}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title={t('pos.saleDelete.title', { number: sale.number })}
+        description={t('pos.saleDelete.hint')}
+        confirmLabel={t('pos.saleDelete.confirm')}
+        initialFocus="first"
+        pending={deleteSale.isPending}
+        disabled={trimmed.length === 0}
+        problem={problemFromError(deleteSale.error)}
+        onClose={close}
+        onConfirm={() =>
+          deleteSale.mutate(
+            { id: sale.id, reason: trimmed },
+            {
+              onSuccess: (done) => {
+                toast.success(t('pos.saleDelete.done', { number: done.number }));
+                close();
+                onDeleted();
+              },
+            },
+          )
+        }
+      >
+        <div className="grid gap-2">
+          {sale.ddtd ? (
+            <p className="text-sm text-muted-foreground">
+              {t('pos.saleDelete.ebarimtHint', { ddtd: sale.ddtd })}
+            </p>
+          ) : null}
+          {paidOutside ? (
+            <p className="text-sm font-medium text-warning">{t('pos.saleDelete.moneyHint')}</p>
+          ) : null}
+          <Label htmlFor="pos-sale-delete-reason">{t('pos.saleDelete.reason')}</Label>
+          <Textarea
+            id="pos-sale-delete-reason"
+            value={reason}
+            maxLength={500}
+            placeholder={t('pos.saleDelete.reasonPlaceholder')}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </div>
+      </ConfirmDialog>
     </>
   );
 }

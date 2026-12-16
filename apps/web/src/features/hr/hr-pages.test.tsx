@@ -189,6 +189,8 @@ const event = (fields: Partial<Schemas['AttendanceEvent']>): Schemas['Attendance
   note: null,
   deletedAt: null,
   deleteReason: null,
+  offlineArrivedAt: null,
+  offlineClock: null,
   ...fields,
 });
 const EVENTS = [

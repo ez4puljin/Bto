@@ -14,15 +14,16 @@ import {
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid, notFound } from '../../../common/errors/app-error';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, encodeCursor } from '../../../common/pagination/page';
-import { type FinDocumentRow, FinReader } from '../../../finance-core';
+import { type FinDocumentRow, FinPurge, finPurgeRefusal, FinReader } from '../../../finance-core';
 import { FIN_DOC_TYPES, FIN_SOURCE, FinPartiesBridge } from '../../fin-bridge';
 import { AuditService, type AuthContext, UserNamesService } from '../../identity';
+import { ArchiveService } from '../../inventory';
 import { CustomersService } from '../../partners';
 import { PAYMENT_LISTENER, type PaymentListener } from '../hooks';
 import { invoices } from '../schema';
@@ -214,6 +215,8 @@ export class PaymentsService implements OnModuleInit {
     private readonly books: FinBooks,
     private readonly parties: FinPartiesBridge,
     private readonly moduleRef: ModuleRef,
+    private readonly purge: FinPurge,
+    private readonly archive: ArchiveService,
   ) {}
 
   /** The payment listener (ADR-0079 #8), or none when notifications is not loaded. */
@@ -482,6 +485,146 @@ export class PaymentsService implements OnModuleInit {
       before: { status: 'POSTED' },
       after: { status: 'VOID', reason: trimmed, reversal: result.document?.journalNo ?? null },
     });
+  }
+
+  /**
+   * Deletes a posted voucher into «Архив» (ADR-0362 #10, owner 2026-12-15): its document, entry,
+   * lines, open item and allocations leave the books with nothing reversed, the invoices it
+   * settled are open again by what it took, a whole copy is kept in `archived_documents` and one
+   * audit line says who deleted what and why. Refused when it is already voided
+   * (PAYMENT_STATE_INVALID: the pair stays as history), is matched to a bank statement line
+   * (PAYMENT_BANK_MATCHED), is a till's hand-in or a shift's handover (PAYMENT_TILL_HANDIN), was
+   * written by another document (PAYMENT_OWNED_ELSEWHERE), lies in a month that is not open
+   * (PAYMENT_PERIOD_CLOSED), or its money is paired by a document that cannot go with it
+   * (PAYMENT_ALLOCATED).
+   */
+  remove(
+    ctx: AuthContext,
+    id: number,
+    reason: string,
+  ): Promise<{ id: number; number: string; archiveId: number }> {
+    const why = reason.trim();
+    if (why.length === 0 || why.length > FINANCE_LIMITS.maxReason) {
+      throw invalid('reason', 'length', `1 to ${FINANCE_LIMITS.maxReason} characters`);
+    }
+    return inTransaction(this.db, async (tx) => {
+      const voucher = await this.voucher(id);
+      const voided = () =>
+        new AppError('PAYMENT_STATE_INVALID', `payment ${voucher.number} is VOID`, {
+          number: voucher.number,
+          status: 'VOID',
+        });
+      if (voucher.reversal) throw voided();
+      const customerId = await this.customerOf(voucher.partyId);
+      if (customerId !== null) await this.customers.lockForUpdate(tx, customerId);
+      const owner = await this.ownerOf(tx, voucher);
+      if (owner !== null) {
+        throw new AppError(owner.code, `payment ${voucher.number} belongs to ${owner.table}`, {
+          number: voucher.number,
+          owner: owner.table,
+        });
+      }
+      const [summary] = await this.summaries([voucher]);
+      if (!summary) throw notFound('payment', id);
+      let purged: Awaited<ReturnType<FinPurge['purgeInTx']>>;
+      try {
+        purged = await this.purge.purgeInTx(tx, [id], { release: true });
+      } catch (error) {
+        const refusal = finPurgeRefusal(error);
+        if (refusal === 'REVERSED') throw voided();
+        if (refusal === 'PERIOD_CLOSED') {
+          throw new AppError(
+            'PAYMENT_PERIOD_CLOSED',
+            `payment ${voucher.number} lies in a closed month`,
+            { number: voucher.number },
+          );
+        }
+        if (refusal === 'SETTLED') {
+          throw new AppError(
+            'PAYMENT_ALLOCATED',
+            `payment ${voucher.number} is paired by another document`,
+            { number: voucher.number },
+          );
+        }
+        throw error;
+      }
+      const copy = purged[0];
+      if (!copy) throw notFound('payment', id);
+      // The invoices' own open amounts follow the items that got theirs back.
+      const invoiceIds = await this.posting.syncInvoiceItems(
+        tx,
+        copy.released.map((item) => item.itemId),
+      );
+      // The customer app's «Төлбөр бүртгэгдлээ» notice stays, as after a void: it holds its facts by
+      // value and `customer_notifications` is never deleted from (migration 0031).
+      const archiveId = await this.archive.addInTx(tx, ctx, {
+        kind: 'MONEY_TRANSACTION',
+        docId: id,
+        number: voucher.number,
+        docDate: voucher.documentDate,
+        party: summary.customerName ?? summary.counterpartyName,
+        amount: voucher.amount,
+        reason: why,
+        payload: { books: copy.copy },
+      });
+      await this.audit.record(tx, ctx, {
+        action: 'DELETE',
+        entity: 'payments',
+        entityId: id,
+        before: {
+          number: voucher.number,
+          kind: summary.kind,
+          moneyAccountId: summary.moneyAccountId,
+          customerId: summary.customerId,
+          glAccountId: summary.glAccountId,
+          amount: voucher.amount.toFixed(MONEY_SCALE),
+          paidOn: voucher.documentDate,
+          released: copy.released.map((item) => ({ ...item })),
+          invoiceIds,
+        },
+        after: { archived: true, archiveId, reason: why },
+      });
+      return { id, number: voucher.number, archiveId };
+    });
+  }
+
+  /**
+   * The document a voucher belongs to, when it is not the accountant's own (ADR-0362 #10): a bank
+   * statement line matched to it, a till's hand-in, a shift's handover, an office return's refund,
+   * a rep's collection, a VAT waiver, or a source other than the core's own screens. Such a
+   * voucher is undone where it was made.
+   */
+  private async ownerOf(
+    tx: Tx,
+    voucher: FinDocumentRow,
+  ): Promise<{
+    code: 'PAYMENT_BANK_MATCHED' | 'PAYMENT_TILL_HANDIN' | 'PAYMENT_OWNED_ELSEWHERE';
+    table: string;
+  } | null> {
+    if (voucher.sourceSystem !== FIN_SOURCE) {
+      return { code: 'PAYMENT_OWNED_ELSEWHERE', table: voucher.sourceSystem };
+    }
+    const { rows } = await tx.execute<{ owner: string }>(sql`
+      SELECT 'bank_statement_lines' AS owner WHERE EXISTS (SELECT 1 FROM bank_statement_lines WHERE payment_id = ${voucher.id})
+      UNION ALL
+      SELECT 'pos_cash_handins' WHERE EXISTS (SELECT 1 FROM pos_cash_handins WHERE payment_id = ${voucher.id})
+      UNION ALL
+      SELECT 'pos_shifts' WHERE EXISTS (SELECT 1 FROM pos_shifts WHERE handover_payment_id = ${voucher.id})
+      UNION ALL
+      SELECT 'pos_office_returns' WHERE EXISTS (SELECT 1 FROM pos_office_returns WHERE payment_id = ${voucher.id})
+      UNION ALL
+      SELECT 'rep_collections' WHERE EXISTS (SELECT 1 FROM rep_collections WHERE payment_id = ${voucher.id})
+      UNION ALL
+      SELECT 'vat_waivers' WHERE EXISTS (SELECT 1 FROM vat_waivers WHERE document_id = ${voucher.id})`);
+    const owners = new Set(rows.map((row) => row.owner));
+    if (owners.has('bank_statement_lines')) {
+      return { code: 'PAYMENT_BANK_MATCHED', table: 'bank_statement_lines' };
+    }
+    for (const table of ['pos_cash_handins', 'pos_shifts']) {
+      if (owners.has(table)) return { code: 'PAYMENT_TILL_HANDIN', table };
+    }
+    const [other] = owners;
+    return other === undefined ? null : { code: 'PAYMENT_OWNED_ELSEWHERE', table: other };
   }
 
   async list(

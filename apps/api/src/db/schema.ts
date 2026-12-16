@@ -50,6 +50,7 @@ export {
 export {
   adjustmentLines,
   adjustments,
+  archivedDocuments,
   binMoveLines,
   binMoves,
   bins,
@@ -195,6 +196,7 @@ export {
   posConversionOutputs,
   posConversions,
   posOfficeReturnLines,
+  posSaleTombstones,
   posOfficeReturnSettings,
   posOfficeReturns,
   posCashierTills,

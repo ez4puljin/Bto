@@ -281,6 +281,7 @@ const summary = (id: number, fields: Partial<Schemas['ReceiptSummary']> = {}) =>
     supplierId: 3,
     supplierName: SUPPLIER.name,
     supplierDocNo: null,
+    note: null,
     supplierDocDate: '2026-10-10',
     status: 'POSTED',
     costingStatus: 'PENDING',
@@ -341,7 +342,14 @@ describe('the receipts list (ADR-0099)', () => {
       'GET /api/v1/suppliers/3': () => json(SUPPLIER),
       'GET /api/v1/stock/products/11': () => json(stockOf(RICE_ITEM, '44')),
       'GET /api/v1/receipts': () =>
-        list([summary(5, { netAmount: '47700', paymentMethod: 'CASH', supplierDocNo: 'П-1' })]),
+        list([
+          summary(5, {
+            netAmount: '47700',
+            paymentMethod: 'CASH',
+            supplierDocNo: 'П-1',
+            note: 'Цагаан будаа',
+          }),
+        ]),
     });
     renderApp(
       '/inventory/receipts?from=2026-10-01&to=2026-10-31&supplierId=3&productId=11',
@@ -352,6 +360,8 @@ describe('the receipts list (ADR-0099)', () => {
       'href',
       '/inventory/receipts/5',
     );
+    // «Гүйлгээний утга» stands where «Падаан» stood (owner 2026-12-16).
+    expect(screen.getByText('Цагаан будаа')).toBeInTheDocument();
     const query = () =>
       new URL(calls(fetchMock, 'GET', '/api/v1/receipts').at(-1)!.url).searchParams;
     expect(query().get('from')).toBe('2026-10-01');
@@ -1106,6 +1116,39 @@ describe('the delivery note header', () => {
     expect(history.getByText(/Нярав Дорж/)).toBeInTheDocument();
     expect(history.getByText(/2 хайрцаг → 1 хайрцаг/)).toBeInTheDocument();
   });
+  it('deletes a posted receipt by taking every line out, with a reason (ADR-0362)', async () => {
+    const revision = mn.inventory.revision;
+    const seen: Request[] = [];
+    renderApp(
+      '/inventory/receipts/5',
+      signedIn(WAREHOUSE_ME, {
+        ...editorRoutes,
+        'GET /api/v1/receipts/5': () => json(POSTED),
+        'POST /api/v1/receipts/5/delete': (request) => {
+          seen.push(request.clone());
+          return json({ id: 5, number: POSTED.number });
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: revision.edit }));
+    const dialog = within(await screen.findByRole('dialog', { name: revision.title }));
+    for (const line of POSTED.lines) {
+      await user.click(
+        dialog.getByRole('button', {
+          name: revision.remove.replace('{{product}}', line.productName),
+        }),
+      );
+    }
+    expect(dialog.getByText(revision.cancelHint)).toBeInTheDocument();
+    // No reason, no deleting.
+    const cancel = dialog.getByRole('button', { name: revision.cancelSave });
+    expect(cancel).toBeDisabled();
+    await user.type(dialog.getByLabelText(revision.reason), 'Давхар орсон');
+    await user.click(cancel);
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(await seen[0]?.json()).toEqual({ reason: 'Давхар орсон' });
+  });
 });
 
 describe('delivery-note prices (ADR-0078, ADR-0099)', () => {
@@ -1608,5 +1651,48 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     expect(screen.queryByRole('button', { name: mn.inventory.receipt.check.confirm })).toBeNull();
     expect(screen.queryByRole('region', { name: discountsText.title })).toBeNull();
     expect(calls(fetchMock, 'GET', '/api/v1/receipts/5/costing')).toHaveLength(0);
+  });
+  it('lists the deleted documents in «Архив» and deletes one for good (ADR-0362)', async () => {
+    const archive = mn.inventory.archive;
+    const seen: Request[] = [];
+    let rows = [
+      {
+        id: 3,
+        kind: 'GOODS_RECEIPT',
+        docId: 5,
+        number: 'R-20261212-0005',
+        docDate: '2026-12-12',
+        party: 'Туршилтын нийлүүлэгч',
+        amount: '23400.00',
+        reason: 'Давхар орсон',
+        lines: 8,
+        archivedBy: 'Нярав Дорж',
+        archivedAt: '2026-12-15T07:00:00.000Z',
+      },
+    ];
+    renderApp(
+      '/inventory/archive',
+      signedIn(ADMIN_ME, {
+        'GET /api/v1/archive': () => json(rows),
+        'DELETE /api/v1/archive/3': (request) => {
+          seen.push(request.clone());
+          rows = [];
+          return new Response(null, { status: 204 });
+        },
+      }),
+    );
+    expect(await screen.findByText('R-20261212-0005')).toBeInTheDocument();
+    expect(screen.getByText(archive.kinds.GOODS_RECEIPT)).toBeInTheDocument();
+    expect(screen.getByText('Давхар орсон')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('button', {
+        name: archive.remove.replace('{{number}}', 'R-20261212-0005'),
+      }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: archive.confirm }));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(await screen.findByText(archive.empty)).toBeInTheDocument();
   });
 });

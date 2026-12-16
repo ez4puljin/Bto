@@ -216,6 +216,12 @@ export class ErkhetLedgerPartiesQueryDto extends PageQueryDto {
   @IsBoolean()
   unmatched?: boolean;
 
+  @ApiPropertyOptional({ description: 'true: only parties whose Erkhet and Bto balances differ' })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  differs?: boolean;
+
   @ApiPropertyOptional({ description: 'A code or a part of a name' })
   @IsOptional()
   @IsString()
@@ -236,7 +242,9 @@ export class ErkhetLedgerPartyDto {
   @ApiProperty({ description: 'MNT' }) opening: string;
   @ApiProperty({ description: 'MNT' }) debit: string;
   @ApiProperty({ description: 'MNT' }) credit: string;
-  @ApiProperty({ description: 'MNT' }) closing: string;
+  @ApiProperty({ description: "MNT, Erkhet's balance now" }) closing: string;
+  @ApiProperty({ description: "MNT, Bto's balance of the party on the account today" })
+  bto: string;
 }
 
 @ApiSchema({ name: 'ErkhetLedgerPartyPage' })
@@ -333,6 +341,7 @@ export function toLedgerPartyDto(party: ErkhetLedgerParty): ErkhetLedgerPartyDto
     debit: party.debit.toFixed(2),
     credit: party.credit.toFixed(2),
     closing: party.closing.toFixed(2),
+    bto: party.bto.toFixed(2),
   };
 }
 

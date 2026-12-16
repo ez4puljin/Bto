@@ -214,6 +214,9 @@ function ProductPrices({ product }: { product: EdgeProductHit }) {
                 unit: uom,
                 price: unit.price ?? '0',
                 bulk: offer ? { qty: offer.fromQtyBase, price: offer.bulkPrice } : null,
+                regularPrice: unit.regularPrice ?? null,
+                percent: unit.discountPercent ?? null,
+                bonus: unit.bonus ?? null,
               },
               new Date().toISOString(),
             )

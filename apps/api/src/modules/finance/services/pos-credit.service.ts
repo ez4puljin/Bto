@@ -6,9 +6,10 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '../../../common/db/db.types';
 import { AppError, notFound } from '../../../common/errors/app-error';
 import type { VatType } from '../../catalog';
+import { FinPurge, finPurgeRefusal } from '../../../finance-core';
 import { type Actor, AuditService } from '../../identity';
 import { CustomersService } from '../../partners';
-import { BTO_SOURCE, FIN_DOC_TYPES, FinPartiesBridge } from '../../fin-bridge';
+import { BTO_SOURCE, FIN_DOC_TYPES, FinContexts, FinPartiesBridge } from '../../fin-bridge';
 import { creditNoteLines, creditNotes, invoiceLines, invoices } from '../schema';
 import { FinBooks } from './fin-books';
 import { FinPosting } from './fin-posting';
@@ -91,7 +92,72 @@ export class PosCreditService {
     private readonly books: FinBooks,
     private readonly parties: FinPartiesBridge,
     private readonly accounts: GlAccountsService,
+    private readonly purge: FinPurge,
+    private readonly contexts: FinContexts,
   ) {}
+
+  /** ADR-0367: the key a till's own receipt takes on the e-Barimt list when it is cancelled. */
+  async tillReceiptSource(
+    saleId: number,
+  ): Promise<{ companyCode: string; system: string; docType: string; docId: string }> {
+    return {
+      companyCode: await this.contexts.companyCode(),
+      system: BTO_SOURCE,
+      docType: 'POS_SALE',
+      docId: String(saleId),
+    };
+  }
+
+  /**
+   * ADR-0367: the books of a till's sale deleted at the office, taken out with nothing reversed
+   * (ADR-0362): the stock value its posting booked (`STOCK/POS:<id>:…`) and, when its shift is
+   * already closed, the shift's close (`POS_SHIFT/<shift>`), which the caller books again without
+   * the sale. Answers the copy of what left, for the archive. Refused when a document is settled
+   * against another one (a hand-in voucher took the close's cash: POS_SALE_HANDIN_SETTLED), or lies
+   * in a month that is not open (POS_SALE_PERIOD_CLOSED).
+   */
+  async saleDeletedInTx(
+    tx: Tx,
+    input: { saleId: number; shiftId: number | null },
+  ): Promise<{ documents: number; copies: unknown[]; shiftClose: boolean }> {
+    const documents = await this.purge.documentsOfSourceInTx(tx, BTO_SOURCE, [
+      { docType: FIN_DOC_TYPES.STOCK_VALUE.docType, docIdLike: `POS:${input.saleId}:%` },
+      ...(input.shiftId === null
+        ? []
+        : [{ docType: FIN_DOC_TYPES.POS_SHIFT.docType, docId: String(input.shiftId) }]),
+    ]);
+    const shiftClose =
+      input.shiftId !== null &&
+      (
+        await this.purge.documentsOfSourceInTx(tx, BTO_SOURCE, [
+          { docType: FIN_DOC_TYPES.POS_SHIFT.docType, docId: String(input.shiftId) },
+        ])
+      ).length > 0;
+    try {
+      const purged = await this.purge.purgeInTx(
+        tx,
+        documents.map((document) => document.id),
+      );
+      return { documents: documents.length, copies: purged.map((own) => own.copy), shiftClose };
+    } catch (error) {
+      const refusal = finPurgeRefusal(error);
+      if (refusal === 'SETTLED' || refusal === 'REVERSED') {
+        throw new AppError(
+          'POS_SALE_HANDIN_SETTLED',
+          `the books of till sale ${input.saleId} are settled`,
+          {},
+        );
+      }
+      if (refusal === 'PERIOD_CLOSED') {
+        throw new AppError(
+          'POS_SALE_PERIOD_CLOSED',
+          `till sale ${input.saleId} lies in a closed month`,
+          {},
+        );
+      }
+      throw error;
+    }
+  }
 
   /**
    * ADR-0300: the till party on the cash and card lines whose accounts are kept by party (the

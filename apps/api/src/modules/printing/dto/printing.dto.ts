@@ -52,6 +52,23 @@ export class PriceLabelItemDto {
   bulkQty: number | null;
   @ApiProperty({ type: Number, nullable: true, description: 'One base unit at the bulk price' })
   bulkPrice: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'One base unit before the discount programs, struck on the label; null = no discount',
+  })
+  regularPrice: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Whole percent the discount takes off one unit; null = none or below 1 %',
+  })
+  discountPercent: number | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'N of the product’s N+M; null = none' })
+  bonusBuy: number | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'M of the product’s N+M; null = none' })
+  bonusFree: number | null;
 }
 
 /** The office's label sheet holds at most this many products (as ADR-0182's page did). */

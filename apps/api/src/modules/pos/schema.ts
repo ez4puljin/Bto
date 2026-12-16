@@ -2125,3 +2125,34 @@ export const posOfficeReturnLines = pgTable(
     ),
   ],
 );
+
+/**
+ * ADR-0367 (owner 2026-12-15): a till's sale deleted at the office («Кассын баримт устгах») has left
+ * every table and ledger for «Архив»; what stays here is only its key, so that the edge, which still
+ * holds the sale, can never bring it back by sending it again, and a later answer of the tax office
+ * about its receipt is cancelled there too. Written once, never changed.
+ */
+export const posSaleTombstones = pgTable(
+  'pos_sale_tombstones',
+  {
+    edgeNodeId: ref('edge_node_id')
+      .notNull()
+      .references(() => posEdgeNodes.id),
+    clientId: uuid('client_id').notNull(),
+    /** The deleted sale's id and number: plain values, the row is gone. */
+    saleId: ref('sale_id').notNull(),
+    number: text('number').notNull(),
+    /** Its receipt's facts, to cancel a receipt the edge reports confirmed after the deletion. */
+    receiptType: text('receipt_type', { enum: RECEIPT_TYPES }).notNull(),
+    customerTin: text('customer_tin'),
+    consumerNo: text('consumer_no'),
+    total: money('total').notNull(),
+    vatTotal: money('vat_total').notNull(),
+    deletedBy: userRef('deleted_by').notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.edgeNodeId, t.clientId] }),
+    uniqueIndex('pos_sale_tombstones_sale').on(t.saleId),
+  ],
+);

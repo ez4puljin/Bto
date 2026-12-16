@@ -226,3 +226,12 @@ Tables: `pos_conversion_locations` (per STORE warehouse: the transfer pipeline, 
 - Refused: outside the window (`POS_RETURN_WINDOW`), more than is left (`POS_RETURN_EXCEEDS`), credit / voucher / loyalty / expiry-offer sales (`POS_OFFICE_RETURN_BLOCKED`), money without a cash box (`POS_OFFICE_RETURN_NOT_SET`).
 - `pos_sales`, shifts and hand-ins are not touched. `receipt_state` PENDING marks a cash return whose e-Barimt is still to be replaced (phase 2).
 - Tests: `test/integration/pos-office-returns.int-spec.ts`.
+
+## 13. Deleting a till's sale (ADR-0367, migration `0220_till_sale_delete`)
+
+«Супермаркет → Кассын баримт» → the sale's panel → «Устгах» (`pos.sales.delete`, no role; the admin). `POST /pos/sales/:id/delete` `{ reason }`, service `PosSaleDeletionsService`, table `pos_sale_tombstones` (the edge's key of a deleted sale; `acceptSale` answers a replay as accepted, `recordReceiptStatus` cancels a receipt confirmed later).
+
+- Rows go, nothing is reversed: `purge_pos_sale(id)` (SECURITY DEFINER) deletes the sale, lines, tenders, points rows, shortfalls, camera check and its `stock_ledger` rows, puts the pieces and a cost layer back, fixes the member's points; `PosCreditService.saleDeletedInTx` purges `STOCK/POS:<id>:…` and, for a closed shift, `POS_SHIFT/<shift>`, which `PosShiftsService.rebookCloseInTx` books again.
+- A CONFIRMED receipt gets an `ebarimt_receipts` row with a PENDING cancellation for the store edge's relay (`EbarimtReceiptsService.cancelIssuedInTx`).
+- Copy in «Архив» (kind `POS_SALE`), audit `DELETE` on `pos_sales`.
+- Refused: return, credit, vouchers, returned goods, expiry line, adjusted shortfall, a close the books paired with another document, a closed month. A hand-over already made stays; the counted cash stays, so the variance moves (`POS_SALE_DELETE_*`, `POS_SALE_HANDIN_SETTLED`, `POS_SALE_PERIOD_CLOSED`).

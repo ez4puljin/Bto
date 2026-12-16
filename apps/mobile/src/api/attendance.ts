@@ -1,5 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@tugeel/api-client';
+import { stateWith } from '../attendance/pending';
+import { usePunchQueue } from '../attendance/punch-queue';
+import { ubDate } from '../dates/dates';
+import { readJson, userKey, writeJson } from '../device/storage';
 import { useSignedIn } from '../state/session';
 import { unwrap } from './problem';
 
@@ -12,15 +16,58 @@ export type AttendanceEvent = components['schemas']['AttendanceEvent'];
 export type AttendanceSite = components['schemas']['AttendanceSite'];
 export type AttendancePunchRequest = components['schemas']['AttendancePunchRequest'];
 
-/** Today's state, events and figures, the schedule and the person's work sites. */
+/**
+ * Today's state, events and figures, the schedule and the person's work sites. Every answer is kept
+ * on the phone: without the server (ADR-0366) the last one stands in, so the sites are known for a
+ * punch kept on the phone (a copy from another day starts the day empty). The state follows the
+ * punches still waiting on the phone; `fromPhone` says the server did not answer.
+ */
 export function useMyAttendance() {
-  const { session } = useSignedIn();
-  return useQuery({
+  const { session, server, me } = useSignedIn();
+  const keptKey = userKey('attendance', server, me.id);
+  const { pending } = usePunchQueue();
+  const query = useQuery({
     queryKey: ['attendance', 'me'],
-    queryFn: async () => unwrap(await session.client.GET('/api/v1/hr/attendance/me')),
+    queryFn: async () => {
+      const data = unwrap(await session.client.GET('/api/v1/hr/attendance/me'));
+      void writeJson(keptKey, data);
+      return data;
+    },
     staleTime: 15_000,
     refetchOnMount: true,
   });
+  const kept = useQuery({
+    queryKey: ['attendance', 'kept', keptKey],
+    queryFn: async () => (await readJson(keptKey)) as MyAttendance | null,
+    enabled: query.data === undefined,
+    staleTime: Infinity,
+    networkMode: 'always',
+  });
+  const fromPhone = query.data === undefined && query.isError && kept.data != null;
+  const base = query.data ?? (fromPhone && kept.data ? keptForToday(kept.data) : undefined);
+  const data = base ? { ...base, state: stateWith(base.state, pending) } : undefined;
+  return Object.assign({}, query, { data, fromPhone });
+}
+
+/** A copy kept on another day: the same sites and schedule, nothing punched yet. */
+function keptForToday(kept: MyAttendance): MyAttendance {
+  const today = ubDate(new Date().toISOString());
+  if (kept.today === today) return kept;
+  return {
+    ...kept,
+    today,
+    now: new Date().toISOString(),
+    state: null,
+    todayEvents: [],
+    day: {
+      ...kept.day,
+      firstIn: null,
+      lastOut: null,
+      workedMinutes: 0,
+      lateMinutes: 0,
+      openIn: false,
+    },
+  };
 }
 
 /** One month's days (`YYYY-MM`), newest first. */

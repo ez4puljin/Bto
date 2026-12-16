@@ -1,3 +1,4 @@
+import { Decimal } from '@tugeel/shared/money';
 import { ArrowLeftRight, BookCheck, RefreshCw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -55,6 +56,8 @@ const PARTY_COLUMNS: readonly ColumnSpec[] = [
   { key: 'debit', kind: 'money' },
   { key: 'credit', kind: 'money' },
   { key: 'closing', kind: 'money' },
+  { key: 'bto', kind: 'money' },
+  { key: 'diff', kind: 'money' },
   { key: 'status', kind: 'status' },
   { key: 'spacer', kind: 'spacer' },
 ];
@@ -103,13 +106,20 @@ export function ErkhetLedgerPanel() {
   const start = useErkhetLedgerStart();
   const action = useAction();
   const [dialog, setDialog] = useState<'post' | 'revert' | null>(null);
-  const [unmatched, setUnmatched] = useState(true);
+  // The owner's question first: where Erkhet and Bto disagree (2026-12-15).
+  const [unmatched, setUnmatched] = useState(false);
+  const [differs, setDiffers] = useState(true);
   const [q, setQ] = useState('');
 
   const state = overview.data;
   const latest = state?.latest ?? null;
   const summary = latest?.summary ?? null;
-  const parties = useErkhetLedgerParties({ runId: latest?.id ?? null, unmatched, q });
+  const parties = useErkhetLedgerParties({
+    runId: latest?.id ?? null,
+    unmatched,
+    differs,
+    q,
+  });
   const partyRows = parties.data?.pages.flatMap((page) => page.data) ?? [];
   const running = Boolean(state?.active) || start.isPending;
   const canPost = Boolean(state?.configured) && (state?.posting || state?.checked);
@@ -314,13 +324,24 @@ export function ErkhetLedgerPanel() {
               onChange={(event) => setQ(event.target.value)}
             />
             <FilterToggle
+              label={t('erkhet.ledger.parties.differsOnly')}
+              checked={differs}
+              onCheckedChange={setDiffers}
+            />
+            <FilterToggle
               label={t('erkhet.ledger.parties.unmatchedOnly')}
               checked={unmatched}
               onCheckedChange={setUnmatched}
             />
           </FilterBar>
           <p className="mb-2 text-sm text-muted-foreground">
-            {t(unmatched ? 'erkhet.ledger.parties.helpUnmatched' : 'erkhet.ledger.parties.help')}
+            {t(
+              unmatched
+                ? 'erkhet.ledger.parties.helpUnmatched'
+                : differs
+                  ? 'erkhet.ledger.parties.helpDiffers'
+                  : 'erkhet.ledger.parties.helpAll',
+            )}
           </p>
           <ListCard scroll>
             <ListTable columns={PARTY_COLUMNS}>
@@ -333,7 +354,11 @@ export function ErkhetLedgerPanel() {
                   <TableHead className="text-right">{t('erkhet.ledger.column.opening')}</TableHead>
                   <TableHead className="text-right">{t('finance.fields.debit')}</TableHead>
                   <TableHead className="text-right">{t('finance.fields.credit')}</TableHead>
-                  <TableHead className="text-right">{t('erkhet.ledger.column.closing')}</TableHead>
+                  <TableHead className="text-right">
+                    {t('erkhet.ledger.column.closingErkhet')}
+                  </TableHead>
+                  <TableHead className="text-right">{t('erkhet.ledger.column.bto')}</TableHead>
+                  <TableHead className="text-right">{t('erkhet.ledger.column.diff')}</TableHead>
                   <TableHead>{t('erkhet.ledger.column.inBto')}</TableHead>
                   <SpacerHead />
                 </TableRow>
@@ -351,7 +376,9 @@ export function ErkhetLedgerPanel() {
                 title={t(
                   unmatched
                     ? 'erkhet.ledger.parties.emptyUnmatched'
-                    : 'erkhet.ledger.parties.empty',
+                    : differs
+                      ? 'erkhet.ledger.parties.emptyDiffers'
+                      : 'erkhet.ledger.parties.empty',
                 )}
               />
             ) : null}
@@ -407,6 +434,8 @@ function Stat(props: { label: string; value: number; warn?: boolean }) {
 
 function PartyRow({ party }: { party: ErkhetLedgerParty }) {
   const { t } = useTranslation();
+  // Erkhet − Bto: what Bto would need to agree with Erkhet.
+  const delta = new Decimal(party.closing).minus(party.bto);
   const to =
     party.btoId === null
       ? null
@@ -419,7 +448,7 @@ function PartyRow({ party }: { party: ErkhetLedgerParty }) {
       <TableCell className="tabular-nums">
         {party.code || t('erkhet.ledger.parties.noCode')}
       </TableCell>
-      <TruncateCell text={party.name}>
+      <TruncateCell text={party.name || t('erkhet.ledger.parties.btoOnly')}>
         {to ? (
           <Link to={to} className="text-link underline-offset-4 hover:underline">
             {party.name}
@@ -432,6 +461,16 @@ function PartyRow({ party }: { party: ErkhetLedgerParty }) {
       <TableCell className="text-right font-mono">{formatMnt(party.credit)}</TableCell>
       <TableCell className="text-right font-mono font-semibold">
         {formatMnt(party.closing)}
+      </TableCell>
+      <TableCell className="text-right font-mono font-semibold">{formatMnt(party.bto)}</TableCell>
+      <TableCell
+        className={
+          delta.isZero()
+            ? 'text-right font-mono text-muted-foreground'
+            : 'text-right font-mono font-semibold text-warning'
+        }
+      >
+        {formatMnt(delta.toFixed(2))}
       </TableCell>
       <TableCell>
         {party.btoId === null ? (

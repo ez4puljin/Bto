@@ -12,6 +12,8 @@ import {
   RejectionListQueryDto,
   RejectionPageDto,
   ResolveShortfallDto,
+  SaleDeletedDto,
+  SaleDeleteDto,
   SaleDetailDto,
   SaleListQueryDto,
   SalePageDto,
@@ -36,6 +38,7 @@ import { PosApprovalCodesService } from '../services/pos-approval-codes.service'
 import { PosDayCountsService } from '../services/pos-day-counts.service';
 import { PosQueryService } from '../services/pos-query.service';
 import { PosReplayService } from '../services/pos-replay.service';
+import { PosSaleDeletionsService } from '../services/pos-sale-deletions.service';
 import { PosShiftsService } from '../services/pos-shifts.service';
 import { PosVoidsService } from '../services/pos-voids.service';
 import {
@@ -115,7 +118,10 @@ export class PosShiftsController {
 @ApiTags('pos')
 @Controller('pos/sales')
 export class PosSalesController {
-  constructor(private readonly query: PosQueryService) {}
+  constructor(
+    private readonly query: PosQueryService,
+    private readonly deletions: PosSaleDeletionsService,
+  ) {}
 
   @Get()
   @RequirePermission(READ)
@@ -163,6 +169,23 @@ export class PosSalesController {
     @Body() body: CreditReviewDto,
   ): Promise<SaleDetailDto> {
     return saleDetailDto(await this.query.reviewCredit(ctx, id, body.note ?? null));
+  }
+
+  /**
+   * ADR-0367: a till's sale deleted at the office with a reason, for «Архив». It leaves the stock,
+   * the books and the reports with nothing reversed; a confirmed e-Barimt is cancelled at the tax
+   * office through the store edge. Money paid by card or QPay is not given back by it.
+   */
+  @Post(':id/delete')
+  @HttpCode(200)
+  @RequirePermission('pos.sales.delete')
+  @ApiOkResponse({ type: SaleDeletedDto })
+  remove(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: SaleDeleteDto,
+  ): Promise<SaleDeletedDto> {
+    return this.deletions.remove(ctx, id, body.reason);
   }
 }
 

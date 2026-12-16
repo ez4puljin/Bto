@@ -22,7 +22,12 @@ import { databaseErrorOf } from '../../../common/errors/problem-details';
 import { JobsService } from '../../../common/jobs/jobs.service';
 import { DEFAULT_PAGE_LIMIT, decodeCursor, encodeCursor } from '../../../common/pagination/page';
 import { FinErkhetBooks, type OwnDocument } from '../../fin-bridge';
-import { ArLedgerService, JournalService, PaymentsService } from '../../finance';
+import {
+  ArLedgerService,
+  FinanceImportsService,
+  JournalService,
+  PaymentsService,
+} from '../../finance';
 import {
   type Actor,
   actorUserId,
@@ -111,13 +116,18 @@ export interface ErkhetLedgerParty {
   opening: Decimal;
   debit: Decimal;
   credit: Decimal;
+  /** Erkhet's balance now: the opening plus the turnover. */
   closing: Decimal;
+  /** Bto's own books now: the party's balance on the same account, debit − credit. */
+  bto: Decimal;
 }
 
 export interface LedgerPartiesQuery {
   account?: string;
   /** Only parties Bto does not have. */
   unmatched?: boolean;
+  /** Only parties whose Erkhet balance and Bto balance differ. */
+  differs?: boolean;
   q?: string;
   cursor?: string;
   limit?: number;
@@ -145,6 +155,7 @@ export class ErkhetLedgerService {
     private readonly receivables: ArLedgerService,
     private readonly customers: CustomersService,
     private readonly suppliers: SuppliersService,
+    private readonly imports: FinanceImportsService,
   ) {}
 
   /** The settings row, made with its defaults when it is first read. */
@@ -422,8 +433,9 @@ export class ErkhetLedgerService {
 
   /**
    * The parties of the copied accounts as Erkhet shows them: the opening balance, the turnover
-   * since the start date and the balance now, to hold against Erkhet's own report; by account and
-   * code.
+   * since the start date and the balance now, held against Bto's own balance of the party on the
+   * same account today; a party only Bto holds a balance of is listed too, with Erkhet's zero. By
+   * account and code.
    */
   async parties(
     query: LedgerPartiesQuery,
@@ -438,18 +450,60 @@ export class ErkhetLedgerService {
     const q = query.q?.trim();
     const sideOf = (account: string): ErkhetLedgerSide =>
       account === settings.receivableAccount ? 'RECEIVABLE' : 'PAYABLE';
-    const rows = (await this.partyRows(accounts)).map((row) => ({
+    const kindOf = (side: ErkhetLedgerSide) => (side === 'RECEIVABLE' ? 'CUSTOMER' : 'SUPPLIER');
+    const erkhetRows = (await this.partyRows(accounts)).map((row) => ({
       ...row,
       side: sideOf(row.account),
     }));
+    const btoBalance = await this.btoBalances(accounts);
+    const zero = new Decimal(0);
+    const listed = new Set(erkhetRows.map((row) => `${row.account}/${row.code}`));
+    const btoOnly = [...btoBalance.keys()].flatMap((key) => {
+      const [account = '', kind = '', code = ''] = key.split('/');
+      if (listed.has(`${account}/${code}`) || kindOf(sideOf(account)) !== kind) return [];
+      return [
+        {
+          account,
+          code,
+          name: '',
+          lines: 0,
+          opening: zero,
+          debit: zero,
+          credit: zero,
+          side: sideOf(account),
+        },
+      ];
+    });
+    const rows = [...erkhetRows, ...btoOnly].sort((a, b) =>
+      a.account === b.account
+        ? a.code < b.code
+          ? -1
+          : a.code > b.code
+            ? 1
+            : 0
+        : a.account < b.account
+          ? -1
+          : 1,
+    );
     const known = await this.knownParties(rows);
+    const names = await this.btoNames(btoOnly);
     const data = rows
-      .map((row): ErkhetLedgerParty => ({
-        ...row,
-        btoId: known[row.side].get(row.code) ?? null,
-        closing: row.opening.plus(row.debit).minus(row.credit),
-      }))
+      .map((row): ErkhetLedgerParty => {
+        const closing = row.opening.plus(row.debit).minus(row.credit);
+        const bto =
+          row.code === ''
+            ? zero
+            : (btoBalance.get(`${row.account}/${kindOf(row.side)}/${row.code}`) ?? zero);
+        return {
+          ...row,
+          name: row.name || (names.get(`${row.side}/${row.code}`) ?? ''),
+          btoId: known[row.side].get(row.code) ?? null,
+          closing,
+          bto,
+        };
+      })
       .filter((row) => !query.unmatched || row.btoId === null)
+      .filter((row) => !query.differs || !row.closing.eq(row.bto))
       .filter(
         (row) =>
           !q ||
@@ -472,6 +526,42 @@ export class ErkhetLedgerService {
           ? encodeCursor({ account: last.account, code: last.code })
           : null,
     };
+  }
+
+  /**
+   * Bto's balances today per account × party of these accounts, keyed `account/kind/code`: the
+   * books' own lines, whatever posted them.
+   */
+  private async btoBalances(accounts: readonly string[]): Promise<Map<string, Decimal>> {
+    const facts = await this.imports.tieOutFacts(businessDate());
+    const wanted = new Set(accounts);
+    const out = new Map<string, Decimal>();
+    for (const row of facts.balances) {
+      if (!wanted.has(row.accountCode) || row.partyKind === null || row.partyCode === null) {
+        continue;
+      }
+      const key = `${row.accountCode}/${row.partyKind}/${row.partyCode}`;
+      out.set(key, (out.get(key) ?? new Decimal(0)).plus(row.balance));
+    }
+    for (const [key, balance] of out) if (balance.isZero()) out.delete(key);
+    return out;
+  }
+
+  /** Bto's names of the parties only Bto holds, keyed `side/code`. */
+  private async btoNames(
+    rows: readonly { side: ErkhetLedgerSide; code: string }[],
+  ): Promise<Map<string, string>> {
+    const codes = (side: ErkhetLedgerSide) => [
+      ...new Set(rows.filter((row) => row.side === side).map((row) => row.code)),
+    ];
+    const [customers, suppliers] = await Promise.all([
+      this.customers.findByCodes(codes('RECEIVABLE')),
+      this.suppliers.findByCodes(codes('PAYABLE')),
+    ]);
+    return new Map([
+      ...customers.map((row) => [`RECEIVABLE/${row.code}`, row.name] as const),
+      ...suppliers.map((row) => [`PAYABLE/${row.code}`, row.name] as const),
+    ]);
   }
 
   /**

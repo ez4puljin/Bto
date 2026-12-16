@@ -522,6 +522,18 @@ export function usePosMutations() {
         ),
       onSuccess: () => refresh(POS_KEYS.sales, ATTENTION_KEY),
     }),
+    // ADR-0367: the receipt leaves the ledgers for «Архив»; the lists, the day's totals and the
+    // stock read it as never sold.
+    deleteSale: useMutation({
+      mutationFn: async ({ id, reason }: { id: number; reason: string }) =>
+        unwrap(
+          await api.POST('/api/v1/pos/sales/{id}/delete', {
+            params: { path: { id } },
+            body: { reason },
+          }),
+        ),
+      onSuccess: () => refresh(POS_KEYS.sales, POS_KEYS.shifts, ATTENTION_KEY),
+    }),
     savePaymentTypes: useMutation({
       mutationFn: async (body: PaymentTypesRequest) =>
         unwrap(await api.PUT('/api/v1/pos/payment-types', { body })),

@@ -205,6 +205,14 @@ describe('pos hand-ins: whose cash a counted shift is (ADR-0346 #6)', () => {
     // Its voucher voided in Finance first: taking the shift back only frees it.
     day = (await view()).days[0];
     const voucherId = day?.shifts[0]?.handoverPaymentId;
+    // A shift's handover is not deleted from Finance (ADR-0362 #10): it is undone from the cash desk.
+    const refused = await who
+      .http()
+      .post(`/api/v1/payments/${voucherId}/delete`)
+      .set(bearer(actors.admin))
+      .send({ reason: 'давхар' })
+      .expect(409);
+    expect((refused.body as { code: string }).code).toBe('PAYMENT_TILL_HANDIN');
     await who
       .http()
       .post(`/api/v1/payments/${voucherId}/void`)

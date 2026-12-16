@@ -112,11 +112,17 @@ export class FinPosting {
       ids.add(Number.parseInt(allocation.debitItemId, 10));
       ids.add(Number.parseInt(allocation.creditItemId, 10));
     }
-    if (ids.size === 0) return;
+    await this.syncInvoiceItems(tx, [...ids]);
+  }
+
+  /** The same for these open items (a deleted voucher gave their amounts back, ADR-0362). */
+  async syncInvoiceItems(tx: Tx, ids: readonly number[]): Promise<number[]> {
+    if (ids.length === 0) return [];
     const items = await this.reader.itemsInTx(tx, this.books.source(), {
       company: await this.books.company(),
-      ids: [...ids],
+      ids,
     });
+    const touched: number[] = [];
     for (const item of items) {
       if (
         !item.ownParty ||
@@ -130,7 +136,9 @@ export class FinPosting {
         .update(invoices)
         .set({ openAmount: item.openAmount })
         .where(eq(invoices.id, Number.parseInt(item.sourceDocId, 10)));
+      touched.push(Number.parseInt(item.sourceDocId, 10));
     }
+    return touched;
   }
 }
 

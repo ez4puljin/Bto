@@ -7110,6 +7110,84 @@
         ]
       }
     },
+    "/api/v1/archive": {
+      "get": {
+        "operationId": "Archive_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArchivedDocument"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/archive/{id}": {
+      "delete": {
+        "operationId": "Archive_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deletes the archived copy for good; nothing brings it back.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/bins": {
       "get": {
         "operationId": "Bins_list",
@@ -10668,6 +10746,62 @@
         ]
       }
     },
+    "/api/v1/receipts/{id}/delete": {
+      "post": {
+        "operationId": "Receipts_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0362: a POSTED receipt deleted for good, with its stock rows and its entries in the books.\nNothing is reversed; the audit log keeps who deleted what and why.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/receipts/{id}/cancel": {
       "post": {
         "operationId": "Receipts_cancel",
@@ -13897,6 +14031,43 @@
         ]
       }
     },
+    "/api/v1/stock-counts/catalogue": {
+      "get": {
+        "operationId": "StockCounts_catalogue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountCatalogue"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The accounts a difference may be booked to (set up under finance).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/stock-counts/accounts": {
       "get": {
         "operationId": "StockCounts_accounts",
@@ -13931,7 +14102,6 @@
             "bearer": []
           }
         ],
-        "summary": "The accounts a difference may be booked to (set up under finance).",
         "tags": [
           "inventory"
         ]
@@ -21981,6 +22151,63 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/attendance/punch/offline": {
+      "post": {
+        "operationId": "Attendance_punchOffline",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceOfflinePunchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceEvent"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A punch pressed while the phone could not reach the server, sent once it can (ADR-0366): dated\nby the time the phone measured since the press, checked at the place it was pressed.",
         "tags": [
           "hr"
         ]
@@ -35540,6 +35767,62 @@
         ]
       }
     },
+    "/api/v1/payments/{id}/delete": {
+      "post": {
+        "operationId": "Payments_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0362 #10: a posted voucher deleted for good. Nothing is reversed, the invoices it settled\nare open again, and a whole copy waits in «Архив».",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/gl-accounts/groups": {
       "get": {
         "operationId": "GlAccounts_groups",
@@ -42559,6 +42842,62 @@
           }
         ],
         "summary": "«Шалгасан» on a credit sale accepted past its customer's limit or hold (ADR-0109 #7).",
+        "tags": [
+          "pos"
+        ]
+      }
+    },
+    "/api/v1/pos/sales/{id}/delete": {
+      "post": {
+        "operationId": "PosSales_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosSaleDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosSaleDeleted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0367: a till's sale deleted at the office with a reason, for «Архив». It leaves the stock,\nthe books and the reports with nothing reversed; a confirmed e-Barimt is cancelled at the tax\noffice through the store edge. Money paid by card or QPay is not given back by it.",
         "tags": [
           "pos"
         ]
@@ -60676,6 +61015,15 @@
             }
           },
           {
+            "name": "differs",
+            "required": false,
+            "in": "query",
+            "description": "true: only parties whose Erkhet and Bto balances differ",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "q",
             "required": false,
             "in": "query",
@@ -68904,6 +69252,7 @@
           "pos.stockouts.charge",
           "pos.stockouts.order",
           "pos.returns.manage",
+          "pos.sales.delete",
           "pos.loyalty.manage",
           "notifications.send",
           "customer.home.manage",
@@ -74431,6 +74780,65 @@
           "supplierId"
         ]
       },
+      "ArchivedDocument": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Which kind of document, e.g. 'GOODS_RECEIPT'"
+          },
+          "docId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "docDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date"
+          },
+          "party": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "number"
+          },
+          "archivedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "docId",
+          "number",
+          "docDate",
+          "party",
+          "amount",
+          "reason",
+          "lines",
+          "archivedBy",
+          "archivedAt"
+        ]
+      },
       "Bin": {
         "type": "object",
         "properties": {
@@ -76793,6 +77201,11 @@
             "type": "string",
             "nullable": true
           },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "description": "The receipt note"
+          },
           "supplierDocDate": {
             "type": "string",
             "nullable": true,
@@ -76867,6 +77280,7 @@
           "supplierId",
           "supplierName",
           "supplierDocNo",
+          "note",
           "supplierDocDate",
           "status",
           "costingStatus",
@@ -77785,6 +78199,39 @@
         },
         "required": [
           "lines"
+        ]
+      },
+      "ReceiptDeleteRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ReceiptDeleted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "archiveId": {
+            "type": "number",
+            "description": "Its row in «Архив»"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "archiveId"
         ]
       },
       "ReceiptCostingLine": {
@@ -81146,6 +81593,89 @@
           "startedAt",
           "mine",
           "recount"
+        ]
+      },
+      "StockCountCatalogueUnit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "uomName": {
+            "type": "string"
+          },
+          "factorToBase": {
+            "type": "string",
+            "description": "Base units in one of this unit"
+          },
+          "isBase": {
+            "type": "boolean"
+          },
+          "fractional": {
+            "type": "boolean",
+            "description": "Counted in fractions (kg)"
+          },
+          "barcodes": {
+            "description": "Barcode lookup keys",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "uomName",
+          "factorToBase",
+          "isBase",
+          "fractional",
+          "barcodes"
+        ]
+      },
+      "StockCountCatalogueProduct": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "units": {
+            "description": "Smallest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountCatalogueUnit"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "name",
+          "units"
+        ]
+      },
+      "StockCountCatalogue": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountCatalogueProduct"
+            }
+          }
+        },
+        "required": [
+          "at",
+          "products"
         ]
       },
       "StockCountAccountChoice": {
@@ -89178,6 +89708,20 @@
           "deleteReason": {
             "type": "string",
             "nullable": true
+          },
+          "offlineArrivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the server got a punch pressed without it (ADR-0366); null when at once"
+          },
+          "offlineClock": {
+            "nullable": true,
+            "enum": [
+              "STEADY",
+              "PHONE"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -89195,7 +89739,9 @@
           "distanceM",
           "note",
           "deletedAt",
-          "deleteReason"
+          "deleteReason",
+          "offlineArrivedAt",
+          "offlineClock"
         ]
       },
       "AttendanceDay": {
@@ -89394,6 +89940,50 @@
           "kind",
           "lat",
           "lng"
+        ]
+      },
+      "AttendanceOfflinePunchRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "type": "string"
+          },
+          "lat": {
+            "type": "string"
+          },
+          "lng": {
+            "type": "string"
+          },
+          "accuracyM": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "description": "The fix’s radius in metres"
+          },
+          "elapsedMs": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Milliseconds from the press to this send, by the phone; the server dates the punch now less this"
+          },
+          "clock": {
+            "enum": [
+              "STEADY",
+              "PHONE"
+            ],
+            "type": "string",
+            "description": "STEADY: measured by the phone’s uptime clock; PHONE: by its clock"
+          }
+        },
+        "required": [
+          "kind",
+          "lat",
+          "lng",
+          "elapsedMs",
+          "clock"
         ]
       },
       "AttendanceCounts": {
@@ -103983,6 +104573,26 @@
           "paidOn"
         ]
       },
+      "PaymentDeleted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "archiveId": {
+            "type": "number",
+            "description": "Its row in «Архив»"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "archiveId"
+        ]
+      },
       "GlAccountGroup": {
         "type": "object",
         "properties": {
@@ -111429,6 +112039,39 @@
             "maxLength": 300
           }
         }
+      },
+      "PosSaleDeleteRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "PosSaleDeleted": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "archiveId": {
+            "type": "number",
+            "description": "Its row in «Архив»"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "archiveId"
+        ]
       },
       "PosShortfallPage": {
         "type": "object",
@@ -127048,6 +127691,14 @@
           "status"
         ]
       },
+      "LastPriceSource": {
+        "type": "string",
+        "enum": [
+          "BTO",
+          "ERKHET"
+        ],
+        "description": "Whose receipt the last price is: Bto's own or Erkhet's 2026 (ADR-0365)"
+      },
       "PurchaseOrderGridLine": {
         "type": "object",
         "properties": {
@@ -127130,12 +127781,21 @@
           "previousUnitPrice": {
             "type": "string",
             "nullable": true,
-            "description": "The product’s price on the receipt before, per this unit (posted, cost holders)"
+            "description": "The product’s price before this receipt, per this unit: Bto’s or Erkhet’s (cost holders, ADR-0365)"
           },
           "previousDate": {
             "type": "string",
             "nullable": true,
             "format": "date"
+          },
+          "previousSource": {
+            "nullable": true,
+            "description": "Whose receipt the previous price is (ADR-0365)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastPriceSource"
+              }
+            ]
           }
         },
         "required": [
@@ -127227,12 +127887,21 @@
           "lastBasePrice": {
             "type": "string",
             "nullable": true,
-            "description": "Last delivery-note price per base unit (price readers only)"
+            "description": "Last receipt price per base unit (price readers only): Bto's or Erkhet's, the newer (ADR-0365)"
           },
           "lastPriceDate": {
             "type": "string",
             "nullable": true,
             "format": "date"
+          },
+          "lastPriceSource": {
+            "nullable": true,
+            "description": "Whose receipt the last price is: Bto's own or Erkhet's 2026 (ADR-0365)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastPriceSource"
+              }
+            ]
           },
           "line": {
             "nullable": true,
@@ -135224,7 +135893,11 @@
           },
           "closing": {
             "type": "string",
-            "description": "MNT"
+            "description": "MNT, Erkhet's balance now"
+          },
+          "bto": {
+            "type": "string",
+            "description": "MNT, Bto's balance of the party on the account today"
           }
         },
         "required": [
@@ -135237,7 +135910,8 @@
           "opening",
           "debit",
           "credit",
-          "closing"
+          "closing",
+          "bto"
         ]
       },
       "ErkhetLedgerPartyPage": {
@@ -135396,7 +136070,8 @@
               "CORRECTED",
               "FOUND",
               "NO_PARTY",
-              "NO_ACCOUNT"
+              "NO_ACCOUNT",
+              "AGREED"
             ],
             "type": "string"
           }
@@ -138719,6 +139394,26 @@
             "nullable": true,
             "description": "One base unit at the bulk price"
           },
+          "regularPrice": {
+            "type": "number",
+            "nullable": true,
+            "description": "One base unit before the discount programs, struck on the label; null = no discount"
+          },
+          "discountPercent": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole percent the discount takes off one unit; null = none or below 1 %"
+          },
+          "bonusBuy": {
+            "type": "number",
+            "nullable": true,
+            "description": "N of the product’s N+M; null = none"
+          },
+          "bonusFree": {
+            "type": "number",
+            "nullable": true,
+            "description": "M of the product’s N+M; null = none"
+          },
           "changedAt": {
             "type": "string",
             "format": "date-time"
@@ -138738,6 +139433,10 @@
           "price",
           "bulkQty",
           "bulkPrice",
+          "regularPrice",
+          "discountPercent",
+          "bonusBuy",
+          "bonusFree",
           "changedAt",
           "oldPrice"
         ]
@@ -138827,6 +139526,26 @@
             "type": "number",
             "nullable": true,
             "description": "One base unit at the bulk price"
+          },
+          "regularPrice": {
+            "type": "number",
+            "nullable": true,
+            "description": "One base unit before the discount programs, struck on the label; null = no discount"
+          },
+          "discountPercent": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole percent the discount takes off one unit; null = none or below 1 %"
+          },
+          "bonusBuy": {
+            "type": "number",
+            "nullable": true,
+            "description": "N of the product’s N+M; null = none"
+          },
+          "bonusFree": {
+            "type": "number",
+            "nullable": true,
+            "description": "M of the product’s N+M; null = none"
           }
         },
         "required": [
@@ -138837,7 +139556,11 @@
           "unit",
           "price",
           "bulkQty",
-          "bulkPrice"
+          "bulkPrice",
+          "regularPrice",
+          "discountPercent",
+          "bonusBuy",
+          "bonusFree"
         ]
       },
       "PriceLabelSheet": {
@@ -142900,6 +143623,7 @@
           "ATTENDANCE_ALREADY_IN",
           "ATTENDANCE_NOT_IN",
           "ATTENDANCE_EVENT_ORDER",
+          "ATTENDANCE_OFFLINE_TOO_OLD",
           "COSTING_CLOSED",
           "RECEIPT_DISCOUNT_TOO_LARGE",
           "RECEIPT_FROM_ORDER",
@@ -142918,6 +143642,18 @@
           "RECEIPT_NOTE_AMOUNT_MISMATCH",
           "RECEIPT_PRODUCT_INACTIVE",
           "RECEIPT_LINE_EXPIRY",
+          "RECEIPT_GOODS_USED",
+          "RECEIPT_PAID",
+          "RECEIPT_PERIOD_CLOSED",
+          "POS_SALE_DELETE_RETURN",
+          "POS_SALE_DELETE_RETURNED",
+          "POS_SALE_DELETE_CREDIT",
+          "POS_SALE_DELETE_VOUCHER",
+          "POS_SALE_DELETE_EXPIRY",
+          "POS_SALE_DELETE_SHORTFALL",
+          "POS_SALE_DELETE_SHIFT_BOOKED",
+          "POS_SALE_HANDIN_SETTLED",
+          "POS_SALE_PERIOD_CLOSED",
           "ISSUE_LINES_UNCHECKED",
           "ISSUE_WAREHOUSE_CONFIRMED",
           "ISSUE_PARTLY_POSTED",
@@ -143011,6 +143747,7 @@
           "COUNT_SESSION_REQUIRED",
           "COUNT_BARCODE_REQUIRED",
           "COUNT_BARCODE_MISMATCH",
+          "COUNT_OFFLINE_CODE_UNKNOWN",
           "COUNT_VIDEO_REQUIRED",
           "PICK_TAKEN",
           "LINE_EDIT_PART_DONE",
@@ -143028,6 +143765,11 @@
           "PAYMENT_NOT_VERIFIED",
           "INVOICE_STATE_INVALID",
           "PAYMENT_STATE_INVALID",
+          "PAYMENT_BANK_MATCHED",
+          "PAYMENT_TILL_HANDIN",
+          "PAYMENT_OWNED_ELSEWHERE",
+          "PAYMENT_PERIOD_CLOSED",
+          "PAYMENT_ALLOCATED",
           "ALLOCATION_EXCEEDS",
           "JOURNAL_UNBALANCED",
           "JOURNAL_NOT_CORRECTABLE",

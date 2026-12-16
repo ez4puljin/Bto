@@ -12,6 +12,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  MinLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -289,6 +290,8 @@ export class ReceiptSummaryDto {
   @ApiProperty() supplierId: number;
   @ApiProperty() supplierName: string;
   @ApiProperty({ type: String, nullable: true }) supplierDocNo: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'The receipt note' })
+  note: string | null;
   @ApiProperty({ type: String, format: 'date', nullable: true }) supplierDocDate: string | null;
   @ApiProperty({ enum: RECEIPT_STATUSES }) status: ReceiptStatus;
   @ApiProperty({ enum: COSTING_STATUSES, nullable: true }) costingStatus: CostingStatus | null;
@@ -728,6 +731,24 @@ export class ReviseReceiptLineDto {
   @IsOptional()
   @IsBoolean()
   freeGoods?: boolean;
+}
+
+/** Why a posted receipt is deleted for good (ADR-0362). */
+@ApiSchema({ name: 'ReceiptDeleteRequest' })
+export class DeleteReceiptDto {
+  @ApiProperty({ type: String, maxLength: 500 })
+  @Transform(trimmed)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  reason: string;
+}
+
+@ApiSchema({ name: 'ReceiptDeleted' })
+export class ReceiptDeletedDto {
+  @ApiProperty() id: number;
+  @ApiProperty() number: string;
+  @ApiProperty({ description: 'Its row in «Архив»' }) archiveId: number;
 }
 
 /** The whole new content of a posted receipt, saved at once (ADR-0336). */

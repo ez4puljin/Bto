@@ -208,7 +208,11 @@ function toRowDto(row: GridRow, withPrices: boolean, withCosts: boolean): GridRo
         }
       : null,
     ...(withPrices
-      ? { lastBasePrice: money(row.lastBasePrice), lastPriceDate: row.lastPriceDate }
+      ? {
+          lastBasePrice: money(row.lastBasePrice),
+          lastPriceDate: row.lastPriceDate,
+          lastPriceSource: row.lastPriceSource,
+        }
       : {}),
     line: row.line
       ? {
@@ -239,6 +243,7 @@ function toRowDto(row: GridRow, withPrices: boolean, withCosts: boolean): GridRo
                 docAmount: money(row.receipt.docAmount),
                 previousUnitPrice: money(row.receipt.previousUnitPrice),
                 previousDate: row.receipt.previousDate,
+                previousSource: row.receipt.previousSource,
               }
             : {}),
         }
