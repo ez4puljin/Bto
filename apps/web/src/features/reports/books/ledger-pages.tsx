@@ -842,12 +842,9 @@ function LedgerDetail(props: {
           ]);
         // A Bto document (a receipt, a return, a stock document) is one line named by its own
         // number (owner 2026-12-12, «баримтаар»); a voucher keeps its text.
-        // A goods receipt with its «Гүйлгээний утга» is named by that text, not its number (owner
-        // 2026-12-15); the line still opens the receipt.
-        const docNo =
-          line.system === 'FIN' || (line.sourceDocType === 'GOODS_RECEIPT' && line.memo)
-            ? null
-            : line.sourceDocNo;
+        // A document with its «Гүйлгээний утга» (a receipt, an issue, a supplier return) is named
+        // by that text, not its number (owner 2026-12-15, 2026-12-16); the line still opens it.
+        const docNo = line.system === 'FIN' || line.memo ? null : line.sourceDocNo;
         // A sale names its board order and its customer by name and code, even when the row
         // above already does (owner 2026-12-12).
         const parts = line.orderNumber

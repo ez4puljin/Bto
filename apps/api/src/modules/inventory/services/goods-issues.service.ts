@@ -330,6 +330,21 @@ export class GoodsIssuesService implements OnModuleInit {
     return this.accounts ? this.accounts.active() : [];
   }
 
+  /** The issues' «Гүйлгээний утга» (their note), by id; an issue without one is absent. */
+  async notesOf(ids: readonly number[]): Promise<Map<number, string>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: goodsIssues.id, note: goodsIssues.note })
+      .from(goodsIssues)
+      .where(inArray(goodsIssues.id, [...new Set(ids)]));
+    const result = new Map<number, string>();
+    for (const row of rows) {
+      const note = row.note?.trim();
+      if (note) result.set(row.id, note);
+    }
+    return result;
+  }
+
   /** A chosen account checked and made postable; null or absent passes through. */
   private async prepareAccount(
     tx: Tx,
