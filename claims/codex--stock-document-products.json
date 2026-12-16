@@ -1,0 +1,16 @@
+{
+  "who": "codex",
+  "slug": "stock-document-products",
+  "paths": [
+    "apps/api/src/modules/reporting/dto/book-reports.dto.ts",
+    "apps/api/src/modules/reporting/services/stock-documents.service.ts",
+    "apps/web/src/features/news/content/2026-12-16-stock-document-products.md",
+    "apps/web/src/features/reports/books/book-api.ts",
+    "apps/web/src/features/reports/books/stock-documents-filter.test.tsx",
+    "apps/web/src/features/reports/books/stock-documents-page.tsx",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/schema.ts"
+  ],
+  "what": "Keep the selected products and locations when expanding stock document report rows",
+  "since": "2026-12-16T08:42:51.557Z"
+}
