@@ -640,10 +640,12 @@ describe('the line panel (ADR-0099 #3)', () => {
       expect(panel().getByLabelText(panelText.weightTotalLabel)).toHaveValue('6.24'),
     );
     expect(info.getByText('0.26')).toBeInTheDocument();
+    expect(panel().getByLabelText(form.unitWeightColumn)).toHaveValue('6.24');
 
     // The same code again counts one more box, never a quantity of the barcode's digits.
     await wedgeScan('4006381333931');
     await waitFor(() => expect(qty).toHaveValue('2'));
+    expect(panel().getByLabelText(form.unitWeightColumn)).toHaveValue('6.24');
     expect(panel().getByLabelText(panelText.weightTotalLabel)).toHaveValue('12.48');
     expect(calls(fetchMock, 'POST', '/api/v1/receipts/5/lines')).toHaveLength(0);
     await user.keyboard('{Enter}');
@@ -788,6 +790,123 @@ describe('the line panel (ADR-0099 #3)', () => {
     });
   }, 15_000);
 
+  it('previews the ordered quantity and weight until a count is saved, including zero', async () => {
+    const line = {
+      ...BOX_LINE,
+      expectedQty: '50',
+      enteredQty: '0',
+      qtyBase: '0',
+      pieceUnitId: 70,
+      factorSnapshot: '15',
+      weightKg: '0.4',
+      checkedAt: null,
+    };
+    let receipt: Detail = {
+      ...DRAFT,
+      origin: 'ORDER',
+      uncheckedLines: 1,
+      lines: [line, { ...RICE_LINE, expectedQty: '6', weightKg: '1' }],
+      weightKg: '5',
+    };
+    const fetchMock = signedIn(WAREHOUSE_ME, {
+      ...editorRoutes,
+      'GET /api/v1/receipts/5': () => json(receipt),
+      'PATCH /api/v1/receipt-lines/1': () => {
+        receipt = {
+          ...receipt,
+          uncheckedLines: 0,
+          lines: [{ ...line, checkedAt: STAMP }, receipt.lines[1]!],
+        };
+        return json(receipt);
+      },
+    });
+    renderApp('/inventory/receipts/5', fetchMock);
+    const user = userEvent.setup();
+    const lines = within(await screen.findByRole('region', { name: form.linesTitle }));
+    const row = () => lines.getByText(COLA.name).closest('tr')!;
+    expect(within(row()).getAllByText('750')).toHaveLength(2);
+    const unitWeight = lines.getByRole('columnheader', { name: form.unitWeightColumn });
+    expect(unitWeight.nextElementSibling).toBe(
+      lines.getByRole('columnheader', { name: form.weightTotalColumn }),
+    );
+    expect(within(row()).getByText('0.4').nextElementSibling).toBe(within(row()).getByText('300'));
+    expect(within(row()).getByTitle(form.expectedPreview)).toBeVisible();
+    expect(lines.getByText(/305 кг/)).toBeVisible();
+    expect(calls(fetchMock, 'PATCH', '/api/v1/receipt-lines/1')).toHaveLength(0);
+    await user.click(row());
+    const edit = within(screen.getByRole('rowgroup', { name: panelText.editTitle }));
+    const qty = edit.getByLabelText(mn.inventory.qty);
+    expect(qty).toHaveValue('750');
+    expect(edit.getByLabelText(form.unitWeightColumn)).toHaveValue('0.4');
+    expect(edit.getByLabelText(form.unitWeightColumn)).toHaveAttribute('readonly');
+    expect(edit.getByLabelText(panelText.weightTotalLabel)).toHaveValue('300');
+    await user.clear(qty);
+    await user.type(qty, '0');
+    await user.click(edit.getByRole('button', { name: mn.common.save }));
+    await waitFor(() => expect(lines.queryByTitle(form.expectedPreview)).toBeNull());
+    expect(within(row()).getByText('750')).toBeVisible();
+    expect(within(row()).getByText('0.4')).toBeVisible();
+    expect(within(row()).getAllByText('0')).toHaveLength(2);
+    expect(lines.getByText(/5 кг/)).toBeVisible();
+    await user.click(row());
+    expect(
+      within(screen.getByRole('rowgroup', { name: panelText.editTitle })).getByLabelText(
+        mn.inventory.qty,
+      ),
+    ).toHaveValue('0');
+  });
+
+  it.each([
+    { count: '47', price: null, expected: { arrivedQtyBase: '47' } },
+    { count: '47', price: '1200', expected: { arrivedQtyBase: '47', docUnitPrice: '1200' } },
+    { count: '48', price: '1200', expected: { arrivedQtyBase: '48', docUnitPrice: '28800' } },
+    { count: '0', price: null, expected: { arrivedQtyBase: '0' } },
+  ])('counts a boxed order in pieces: $count at $price', async ({ count, price, expected }) => {
+    const receipt: Detail = {
+      ...DRAFT,
+      origin: 'ORDER',
+      totals: NO_TOTALS,
+      lines: [
+        {
+          ...BOX_LINE,
+          expectedQty: '2',
+          enteredQty: '0',
+          qtyBase: '0',
+          pieceUnitId: 70,
+          docUnitPrice: '24000',
+          checkedAt: null,
+        },
+      ],
+    };
+    const fetchMock = signedIn(ADMIN_ME, {
+      ...editorRoutes,
+      'GET /api/v1/receipts/5': () => json(receipt),
+      'PATCH /api/v1/receipt-lines/1': () => json(receipt),
+    });
+    renderApp('/inventory/receipts/5', fetchMock);
+    const user = userEvent.setup();
+    const lines = within(await screen.findByRole('region', { name: form.linesTitle }));
+    const row = lines.getByText(COLA.name).closest('tr')!;
+    expect(within(row).getAllByText('48')).toHaveLength(2);
+    expect(within(row).getByText(mn.uoms.system.PCS)).toBeVisible();
+    await user.click(row);
+    const edit = within(screen.getByRole('rowgroup', { name: panelText.editTitle }));
+    const qty = edit.getByLabelText(mn.inventory.qty);
+    expect(qty).toHaveValue('48');
+    expect(edit.getByLabelText(mn.inventory.unit)).toHaveDisplayValue(mn.uoms.system.PCS);
+    expect(edit.getByLabelText(form.unitPrice)).toHaveValue('1,000');
+    await user.clear(qty);
+    await user.type(qty, count);
+    if (price !== null) {
+      await user.clear(edit.getByLabelText(form.unitPrice));
+      await user.type(edit.getByLabelText(form.unitPrice), price);
+    }
+    await user.click(edit.getByRole('button', { name: mn.common.save }));
+    const patches = () => calls(fetchMock, 'PATCH', '/api/v1/receipt-lines/1');
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(await bodyOf(patches()[0])).toEqual(expected);
+  });
+
   it('opens a line with «Засах» and saves its quantity and prices', async () => {
     let receipt: Detail = {
       ...DRAFT,
@@ -846,6 +965,61 @@ describe('the line panel (ADR-0099 #3)', () => {
     expect(await screen.findByRole('rowgroup', { name: panelText.title })).toBeInTheDocument();
     expect(await lines.findByRole('cell', { name: '10,500' })).toBeInTheDocument();
   }, 15_000);
+
+  it('marks an ordered box as not arrived without deleting it, and allows correcting the count', async () => {
+    const ordered = {
+      ...BOX_LINE,
+      pieceUnitId: 70,
+      expectedQty: '2',
+      checkedAt: null,
+      enteredQty: '0',
+      qtyBase: '0',
+      weightKg: '0.5',
+    };
+    let receipt: Detail = {
+      ...DRAFT,
+      origin: 'ORDER',
+      lines: [ordered, RICE_LINE],
+      uncheckedLines: 1,
+    };
+    const fetchMock = signedIn(WAREHOUSE_ME, {
+      ...editorRoutes,
+      'GET /api/v1/receipts/5': () => json(receipt),
+      'PATCH /api/v1/receipt-lines/1': () => {
+        receipt = {
+          ...receipt,
+          uncheckedLines: 0,
+          lines: [{ ...ordered, checkedAt: STAMP }, RICE_LINE],
+        };
+        return json(receipt);
+      },
+    });
+    renderApp('/inventory/receipts/5', fetchMock);
+    const user = userEvent.setup();
+    const lines = within(await screen.findByRole('region', { name: form.linesTitle }));
+    const receive = mn.inventory.receipt.receive;
+    const label = receive.notArrivedFor
+      .replace('{{product}}', COLA.name)
+      .replace('{{unit}}', mn.uoms.system.PCS);
+    const mark = () => lines.getByRole('button', { name: label });
+    expect(
+      lines.getByRole('button', { name: `${mn.inventory.remove}: ${RICE_UNIT}` }),
+    ).toBeEnabled();
+    await user.click(mark());
+    expect(await lines.findByText(receive.notArrived)).toBeVisible();
+    expect(mark()).toBeDisabled();
+    expect(calls(fetchMock, 'DELETE', '/api/v1/receipt-lines/1')).toHaveLength(0);
+    const patches = calls(fetchMock, 'PATCH', '/api/v1/receipt-lines/1');
+    expect(patches).toHaveLength(1);
+    expect(await bodyOf(patches[0])).toEqual({ enteredQty: '0' });
+    const row = lines.getByText(COLA.name).closest('tr')!;
+    expect(within(row).getByText('48')).toBeVisible();
+    expect(within(row).getAllByText('0')).toHaveLength(2);
+    await user.click(row);
+    const edit = within(screen.getByRole('rowgroup', { name: panelText.editTitle }));
+    expect(edit.getByLabelText(mn.inventory.qty)).toHaveValue('0');
+    expect(edit.getByLabelText(mn.inventory.qty)).toBeEnabled();
+  });
 
   it('removes a line', async () => {
     const fetchMock = signedIn(WAREHOUSE_ME, {
@@ -1202,6 +1376,7 @@ describe('delivery-note prices (ADR-0078, ADR-0099)', () => {
     // «Жин (кг)»: 48 pieces of 0.26 kg; rice has no weight.
     expect(lines.getByRole('columnheader', { name: form.weightTotalColumn })).toBeInTheDocument();
     const cola = within(lines.getByRole('row', { name: /Кока кола/ }));
+    expect(cola.getByRole('cell', { name: '6.24' })).toBeInTheDocument();
     expect(cola.getByRole('cell', { name: '12.48' })).toBeInTheDocument();
     const rice = within(lines.getByRole('row', { name: /Будаа/ }));
     expect(rice.getAllByRole('cell', { name: mn.common.none }).length).toBeGreaterThan(0);

@@ -20500,6 +20500,8 @@ export interface components {
             productUnitId: number;
             /** @example хайрцаг */
             unitName: string;
+            /** @description Piece unit for counting a boxed order line on a draft receipt */
+            pieceUnitId?: number;
             /** @description The unit’s primary barcode, else its oldest */
             barcode?: string | null;
             /** @example 2 */

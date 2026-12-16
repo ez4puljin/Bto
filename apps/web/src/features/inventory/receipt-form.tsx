@@ -4,6 +4,7 @@ import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import {
   BadgePercent,
+  Ban,
   Check,
   ChevronDown,
   ChevronUp,
@@ -93,6 +94,7 @@ import {
   entryOfLine,
   focusNextPrice,
   type PostedCosts,
+  sameEntry,
   usePostedCosts,
 } from './receipt-prices';
 import { SaveState } from './shared';
@@ -496,6 +498,11 @@ function LinesTable(props: {
                 }
               >
                 {line.productName}
+                {entry && notArrived(line) ? (
+                  <Badge variant="secondary" className="ml-2">
+                    {t('inventory.receipt.receive.notArrived')}
+                  </Badge>
+                ) : null}
                 {/* Its barcode after the name, in brackets (owner 2026-12-02). */}
                 {line.barcode ? (
                   <span className="font-mono text-[0.8125rem] text-muted-foreground">
@@ -516,7 +523,17 @@ function LinesTable(props: {
                   {line.expectedQty === null ? t('common.none') : formatQty(line.expectedQty)}
                 </TableCell>
               ) : null}
-              <TableCell className="text-right font-mono">{formatQty(line.enteredQty)}</TableCell>
+              <TableCell className="text-right font-mono">
+                {formatQty(line.enteredQty)}
+                {entry && awaitingCount(line) ? (
+                  <sup
+                    className="ml-0.5 text-muted-foreground"
+                    title={t('inventory.receipt.form.expectedPreview')}
+                  >
+                    *
+                  </sup>
+                ) : null}
+              </TableCell>
               {shape.weight ? (
                 <>
                   <TableCell className="text-right font-mono">
@@ -682,7 +699,14 @@ function SummaryPopover({ detail, count }: { detail: ReceiptDetail | null; count
   const hasLines = (detail?.lines.length ?? 0) > 0;
   const showsTotals = canCost && hasLines && Boolean(detail?.totals);
   const missing = hasLines ? (detail?.weightMissing ?? 0) : 0;
-  const summary = <LinesSummary detail={detail} count={count} />;
+  const previewWeight = detail?.lines.reduce((sum, line) => {
+    if (!awaitingCount(line) || line.freeGoods || !line.weightKg) return sum;
+    const difference = new Decimal(line.expectedQty).times(line.factorSnapshot).minus(line.qtyBase);
+    return sum.plus(difference.times(line.weightKg));
+  }, new Decimal(0));
+  const summary = (
+    <LinesSummary detail={detail} count={count} previewWeight={previewWeight ?? null} />
+  );
   if (!detail || (!showsTotals && missing === 0)) {
     return <span className="px-1 font-medium whitespace-nowrap tabular-nums">{summary}</span>;
   }
@@ -716,10 +740,18 @@ function SummaryPopover({ detail, count }: { detail: ReceiptDetail | null; count
 }
 
 /** «12 мөр · 340.5 кг», under every receipt. */
-function LinesSummary({ detail, count }: { detail: ReceiptDetail | null; count: number }) {
+function LinesSummary({
+  detail,
+  count,
+  previewWeight,
+}: {
+  detail: ReceiptDetail | null;
+  count: number;
+  previewWeight?: Decimal | null;
+}) {
   const { t } = useTranslation();
   const canCost = useHasPermission('inventory.costs.manage');
-  const weight = detail ? new Decimal(detail.weightKg) : null;
+  const weight = detail ? new Decimal(detail.weightKg).plus(previewWeight ?? 0) : null;
   const total = canCost && detail?.totals ? new Decimal(detail.totals.netTotal) : null;
   return (
     <>
@@ -930,6 +962,63 @@ function priceBody(entry: CostEntry, before: CostEntry | null): ReceiptLineUpdat
   return entry.source === 'unitPrice' ? { docUnitPrice: money } : { docAmount: money };
 }
 
+function awaitingCount(line: ReceiptLine): line is ReceiptLine & { expectedQty: string } {
+  return line.checkedAt === null && line.expectedQty !== null;
+}
+
+function notArrived(line: ReceiptLine): boolean {
+  return (
+    line.expectedQty !== null && line.checkedAt !== null && new Decimal(line.enteredQty).isZero()
+  );
+}
+
+/** Only the receipt editor counts an ordered box in pieces. The cached line stays in its own unit. */
+function draftLine(line: ReceiptLine, pieceName: string): ReceiptLine {
+  if (line.expectedQty === null) return line;
+  const factor = new Decimal(line.factorSnapshot);
+  const expectedBase = new Decimal(line.expectedQty).times(factor).toFixed();
+  // The API stores zero until the first count. A confirmed zero must remain zero.
+  const qtyBase = awaitingCount(line) ? expectedBase : line.qtyBase;
+  if (line.pieceUnitId === undefined) {
+    return awaitingCount(line) ? { ...line, enteredQty: line.expectedQty, qtyBase } : line;
+  }
+  return {
+    ...line,
+    productUnitId: line.pieceUnitId,
+    unitName: pieceName,
+    factorSnapshot: '1',
+    expectedQty: expectedBase,
+    enteredQty: qtyBase,
+    qtyBase,
+    ...(line.docUnitPrice == null
+      ? {}
+      : { docUnitPrice: new Decimal(line.docUnitPrice).div(factor).toDecimalPlaces(2).toFixed() }),
+  };
+}
+
+function draftLineUpdate(
+  original: ReceiptLine,
+  shown: ReceiptLine,
+  line: PanelLine,
+): ReceiptLineUpdate {
+  const before = entryOfLine(shown, false);
+  const prices = line.price ? priceBody(line.price, before) : {};
+  if (original.pieceUnitId === undefined || original.expectedQty === null) {
+    return { enteredQty: line.enteredQty, ...prices };
+  }
+  // The existing count API keeps whole boxes, switching to PCS for a remainder. A typed
+  // unit price must match that saved unit. Never echo a rounded display price on a count.
+  const count = { arrivedQtyBase: line.enteredQty };
+  if (!line.price || sameEntry(line.price, before)) return count;
+  if (
+    prices.docUnitPrice != null &&
+    new Decimal(line.enteredQty).mod(original.factorSnapshot).isZero()
+  ) {
+    prices.docUnitPrice = new Decimal(prices.docUnitPrice).times(original.factorSnapshot).toFixed();
+  }
+  return { ...count, ...prices };
+}
+
 /**
  * A new receipt or a draft (owner, 2026-10-11, 2026-10-23, 2026-11-05). Nothing exists until the
  * first line is saved: then the draft is created with the header and that line, takes its number,
@@ -953,7 +1042,7 @@ function DraftEditor(props: {
     canCost && props.detail !== null,
   );
   const previousPriceOf = new Map(
-    (previousCosting.data?.lines ?? []).map((line) => [line.lineId, line.previousUnitPrice]),
+    (previousCosting.data?.lines ?? []).map((line) => [line.lineId, line]),
   );
   const mutations = useInventoryMutations();
   const accounts = useReceiptCounterAccounts();
@@ -984,7 +1073,11 @@ function DraftEditor(props: {
   const started = useRef(false);
 
   const lines = detail?.lines ?? [];
-  const bought = lines.filter((line) => !line.freeGoods);
+  const pieceName = t('uoms.system.PCS');
+  const bought = lines.filter((line) => !line.freeGoods).map((line) => draftLine(line, pieceName));
+  const editLine = (line: ReceiptLine) =>
+    setEditing(lines.find((row) => row.id === line.id) ?? null);
+  const shownEdit = editing && draftLine(editing, pieceName);
 
   // A line added shows where it landed: the lines scroll to it and it flashes once.
   const lastId = bought.at(-1)?.id ?? null;
@@ -1085,12 +1178,11 @@ function DraftEditor(props: {
       chain.current = chain.current.then(() =>
         action
           .run(async () => {
-            if (editing && !asNew) {
+            if (editing && shownEdit && !asNew) {
               await mutations.updateReceiptLine.mutateAsync({
                 id: editing.id,
                 body: {
-                  enteredQty: line.enteredQty,
-                  ...(line.price ? priceBody(line.price, entryOfLine(editing, false)) : {}),
+                  ...draftLineUpdate(editing, shownEdit, line),
                   ...(line.printedUnitPrice === undefined
                     ? {}
                     : { printedUnitPrice: line.printedUnitPrice }),
@@ -1300,6 +1392,42 @@ function DraftEditor(props: {
 
   const discounts = detail ? discountsOf(detail) : [];
   const freeCount = lines.length - bought.length;
+  // Order lines must remain linked for the discrepancy and the order history.
+  const removeAction = (line: ReceiptLine, name: string) => {
+    const ordered = line.expectedQty !== null;
+    return (
+      <RowAction
+        label={
+          ordered
+            ? t('inventory.receipt.receive.notArrivedFor', {
+                product: line.productName,
+                unit: line.unitName,
+              })
+            : `${t('inventory.remove')}: ${name}`
+        }
+        icon={ordered ? Ban : Trash2}
+        destructive
+        disabled={
+          notArrived(line) ||
+          mutations.updateReceiptLine.isPending ||
+          mutations.removeReceiptLine.isPending
+        }
+        onClick={() => {
+          void action.run(async () => {
+            if (ordered) {
+              await mutations.updateReceiptLine.mutateAsync({
+                id: line.id,
+                body: { enteredQty: '0' },
+              });
+            } else {
+              await mutations.removeReceiptLine.mutateAsync(line.id);
+            }
+            setEditing((current) => (current?.id === line.id ? null : current));
+          });
+        }}
+      />
+    );
+  };
 
   return (
     <DocumentWindow>
@@ -1322,6 +1450,11 @@ function DraftEditor(props: {
           aria-label={t('inventory.receipt.form.linesTitle')}
           className="min-h-0 flex-1 gap-0 py-0"
         >
+          {bought.some(awaitingCount) ? (
+            <p className="border-b bg-muted/30 px-4 py-1.5 text-xs text-muted-foreground">
+              * {t('inventory.receipt.form.expectedPreview')}
+            </p>
+          ) : null}
           <div ref={scroller} className={LINES_SCROLLER}>
             <LinesTable
               lines={bought}
@@ -1329,7 +1462,7 @@ function DraftEditor(props: {
               prices={canCost}
               actions
               selectedId={editing?.id ?? null}
-              onSelect={(line) => setEditing(line)}
+              onSelect={editLine}
               landedId={last.landed}
               removingId={
                 mutations.removeReceiptLine.isPending ? mutations.removeReceiptLine.variables : null
@@ -1341,7 +1474,7 @@ function DraftEditor(props: {
                 rows: (shape) => (
                   <ReceiptLinePanel
                     supplierId={supplier?.id}
-                    editing={editing}
+                    editing={shownEdit}
                     primary={lines.length === 0}
                     shape={shape}
                     searchInput={productSearch}
@@ -1363,10 +1496,20 @@ function DraftEditor(props: {
                   <PriceCells
                     name={name}
                     enteredQty={line.enteredQty}
-                    entry={entryOfLine(line, false)}
+                    entry={entryOfLine(
+                      line,
+                      line.pieceUnitId !== undefined &&
+                        !awaitingCount(line) &&
+                        line.docAmount != null &&
+                        !new Decimal(line.enteredQty).isZero(),
+                    )}
                     editable={false}
                     noFreeCell
-                    previousUnitPrice={previousPriceOf.get(line.id) ?? null}
+                    previousUnitPrice={
+                      line.pieceUnitId === undefined
+                        ? (previousPriceOf.get(line.id)?.previousUnitPrice ?? null)
+                        : (previousPriceOf.get(line.id)?.previousBasePrice ?? null)
+                    }
                   />
                 ),
                 actions: (
@@ -1374,17 +1517,9 @@ function DraftEditor(props: {
                     <RowAction
                       label={`${t('common.edit')}: ${name}`}
                       icon={Pencil}
-                      onClick={() => setEditing(line)}
+                      onClick={() => editLine(line)}
                     />
-                    <RowAction
-                      label={`${t('inventory.remove')}: ${name}`}
-                      icon={Trash2}
-                      destructive
-                      onClick={() => {
-                        if (editing?.id === line.id) setEditing(null);
-                        void action.run(() => mutations.removeReceiptLine.mutateAsync(line.id));
-                      }}
-                    />
+                    {removeAction(line, name)}
                   </RowActions>
                 ),
               })}
@@ -1394,7 +1529,10 @@ function DraftEditor(props: {
             ) : null}
           </div>
           <div className={WINDOW_FOOT}>
-            <SummaryPopover detail={detail} count={bought.length} />
+            <SummaryPopover
+              detail={detail}
+              count={bought.filter((line) => !notArrived(line)).length}
+            />
             {detail ? <ReceiptNoteCard detail={detail} editable inline /> : null}
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {canCost && detail ? (
@@ -1476,8 +1614,7 @@ function DraftEditor(props: {
                 supplierId: supplier?.id,
                 pending: mutations.addReceiptLine.isPending,
                 onAdd: (line) => submitLine(line, true),
-                onRemove: (lineId) =>
-                  void action.run(() => mutations.removeReceiptLine.mutateAsync(lineId)),
+                removeAction,
               }}
             />
           </SheetContent>

@@ -50,6 +50,7 @@ import {
 import {
   type CostEntry,
   entryAmount,
+  parseCount,
   parseMoney,
   parseScanQty,
   useWarehouseName,
@@ -322,7 +323,7 @@ export function ReceiptLinePanel(props: {
   const salePrice = current.data?.[0]?.warehousePrice ?? null;
 
   const unit = product?.units.find((candidate) => candidate.id === unitId) ?? null;
-  const qtyValue = parseScanQty(qty);
+  const qtyValue = editing?.expectedQty != null ? parseCount(qty) : parseScanQty(qty);
   const amount = canCost && qtyValue ? entryAmount(entry, qtyValue) : null;
   const unitWeight =
     product?.weightKg && unit ? new Decimal(product.weightKg).times(unit.factorToBase) : null;
@@ -844,7 +845,11 @@ export function ReceiptLinePanel(props: {
       disabled={entry.free}
       value={entry.source === 'unitPrice' ? entry.value : ''}
       placeholder={
-        entry.source === 'amount' && amount !== null && qtyValue && !entry.free
+        entry.source === 'amount' &&
+        amount !== null &&
+        qtyValue &&
+        !new Decimal(qtyValue).isZero() &&
+        !entry.free
           ? formatMnt(amount.dividedBy(qtyValue).toDecimalPlaces(2).toString())
           : undefined
       }

@@ -1,6 +1,6 @@
 import { Decimal } from '@tugeel/shared/money';
 import { ChevronDown, Plus, Trash2 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RowAction, RowActions } from '@/components/list';
 import { NativeSelect } from '@/components/native-select';
@@ -86,7 +86,7 @@ export function ReceiptDiscountsCard(props: {
     supplierId?: number;
     pending: boolean;
     onAdd: (line: PanelLine) => Promise<boolean>;
-    onRemove: (lineId: number) => void;
+    removeAction: (line: ReceiptLine, name: string) => ReactNode;
   };
 }) {
   const { t } = useTranslation();
@@ -331,14 +331,7 @@ export function ReceiptDiscountsCard(props: {
                       ) : null}
                     </TableCell>
                     {props.free ? (
-                      <RowActions>
-                        <RowAction
-                          label={`${t('inventory.remove')}: ${nameOf(line.id)}`}
-                          icon={Trash2}
-                          destructive
-                          onClick={() => props.free?.onRemove(line.id)}
-                        />
-                      </RowActions>
+                      <RowActions>{props.free.removeAction(line, nameOf(line.id))}</RowActions>
                     ) : null}
                   </TableRow>
                 ))}
