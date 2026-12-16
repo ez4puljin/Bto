@@ -22,6 +22,10 @@ export interface PriceLabelPrint {
   price: string;
   /** From how many base units the wholesale price applies, and one unit's price at it. */
   bulk: { qty: string; price: string } | null;
+  /** The offer behind the price (owner 2026-12-16); absent from an older edge. */
+  regularPrice?: string | null;
+  percent?: string | null;
+  bonus?: { n: string; m: string } | null;
 }
 
 interface PrintContextValue {

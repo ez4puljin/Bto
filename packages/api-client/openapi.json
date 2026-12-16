@@ -139388,6 +139388,26 @@
             "nullable": true,
             "description": "One base unit at the bulk price"
           },
+          "regularPrice": {
+            "type": "number",
+            "nullable": true,
+            "description": "One base unit before the discount programs, struck on the label; null = no discount"
+          },
+          "discountPercent": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole percent the discount takes off one unit; null = none or below 1 %"
+          },
+          "bonusBuy": {
+            "type": "number",
+            "nullable": true,
+            "description": "N of the product’s N+M; null = none"
+          },
+          "bonusFree": {
+            "type": "number",
+            "nullable": true,
+            "description": "M of the product’s N+M; null = none"
+          },
           "changedAt": {
             "type": "string",
             "format": "date-time"
@@ -139407,6 +139427,10 @@
           "price",
           "bulkQty",
           "bulkPrice",
+          "regularPrice",
+          "discountPercent",
+          "bonusBuy",
+          "bonusFree",
           "changedAt",
           "oldPrice"
         ]
@@ -139496,6 +139520,26 @@
             "type": "number",
             "nullable": true,
             "description": "One base unit at the bulk price"
+          },
+          "regularPrice": {
+            "type": "number",
+            "nullable": true,
+            "description": "One base unit before the discount programs, struck on the label; null = no discount"
+          },
+          "discountPercent": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole percent the discount takes off one unit; null = none or below 1 %"
+          },
+          "bonusBuy": {
+            "type": "number",
+            "nullable": true,
+            "description": "N of the product’s N+M; null = none"
+          },
+          "bonusFree": {
+            "type": "number",
+            "nullable": true,
+            "description": "M of the product’s N+M; null = none"
           }
         },
         "required": [
@@ -139506,7 +139550,11 @@
           "unit",
           "price",
           "bulkQty",
-          "bulkPrice"
+          "bulkPrice",
+          "regularPrice",
+          "discountPercent",
+          "bonusBuy",
+          "bonusFree"
         ]
       },
       "PriceLabelSheet": {

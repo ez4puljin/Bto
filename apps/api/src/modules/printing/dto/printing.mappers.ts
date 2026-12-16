@@ -25,6 +25,10 @@ export function itemDto(item: LabelItem): PriceLabelItemDto {
     price: item.price.toNumber(),
     bulkQty: item.bulkQty ? item.bulkQty.toNumber() : null,
     bulkPrice: item.bulkPrice ? item.bulkPrice.toNumber() : null,
+    regularPrice: item.regularPrice ? item.regularPrice.toNumber() : null,
+    discountPercent: item.percent ? item.percent.toNumber() : null,
+    bonusBuy: item.bonus ? item.bonus.n.toNumber() : null,
+    bonusFree: item.bonus ? item.bonus.m.toNumber() : null,
   };
 }
 

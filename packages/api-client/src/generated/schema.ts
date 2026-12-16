@@ -37958,6 +37958,14 @@ export interface components {
             bulkQty: number | null;
             /** @description One base unit at the bulk price */
             bulkPrice: number | null;
+            /** @description One base unit before the discount programs, struck on the label; null = no discount */
+            regularPrice: number | null;
+            /** @description Whole percent the discount takes off one unit; null = none or below 1 % */
+            discountPercent: number | null;
+            /** @description N of the product’s N+M; null = none */
+            bonusBuy: number | null;
+            /** @description M of the product’s N+M; null = none */
+            bonusFree: number | null;
             /** Format: date-time */
             changedAt: string;
             /** @description The base price before the change */
@@ -37991,6 +37999,14 @@ export interface components {
             bulkQty: number | null;
             /** @description One base unit at the bulk price */
             bulkPrice: number | null;
+            /** @description One base unit before the discount programs, struck on the label; null = no discount */
+            regularPrice: number | null;
+            /** @description Whole percent the discount takes off one unit; null = none or below 1 % */
+            discountPercent: number | null;
+            /** @description N of the product’s N+M; null = none */
+            bonusBuy: number | null;
+            /** @description M of the product’s N+M; null = none */
+            bonusFree: number | null;
         };
         PriceLabelSheet: {
             till: components["schemas"]["PriceLabelTill"];

@@ -34,6 +34,7 @@ import {
 import {
   type LineBonus,
   lineBonuses,
+  shelfDeal,
   type PricedPart,
   type QuoteCoupon,
   type QuoteLineInput,
@@ -1144,13 +1145,19 @@ export class CheckoutService {
       sku: product.sku,
       name: product.name,
       units: product.units.map((unit) => {
-        const { result } = this.price(
+        const { inputs, result, programs, products } = this.price(
           loaded,
           [{ productUnitId: unit.unitId, qty: '1' }],
           [],
           tillCode,
         );
         const line = result.lines[0];
+        const input = inputs[0];
+        // The shelf label's offer, of the base unit only (owner 2026-12-16).
+        const deal =
+          unit.isBase && input && line?.priced
+            ? shelfDeal(input, result, { list: 'RETAIL', products, programs })
+            : null;
         return {
           unitId: unit.unitId,
           uomName: unit.uomName,
@@ -1161,6 +1168,9 @@ export class CheckoutService {
           bulkOffer: line?.priced
             ? this.bulkOffer(loaded, unit.unitId, line.parts, tillCode)
             : null,
+          regularPrice: deal?.regularPrice ? deal.regularPrice.toFixed(2) : null,
+          discountPercent: deal?.percent ? deal.percent.toFixed(0) : null,
+          bonus: deal?.bonus ? { n: deal.bonus.n.toString(), m: deal.bonus.m.toString() } : null,
         };
       }),
     };

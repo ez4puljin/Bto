@@ -870,6 +870,14 @@ export interface EdgeProductUnitHit {
   barcodes: string[];
   /** The bulk price from its threshold; null without one (absent from an older edge). */
   bulkOffer?: EdgeBulkOffer | null;
+  /**
+   * The base unit's offer for its shelf label (owner 2026-12-16): the price before the discount
+   * programs (whole MNT), the whole percent off, and the product's N+M; null without one, absent
+   * on other units and from an older edge.
+   */
+  regularPrice?: string | null;
+  discountPercent?: string | null;
+  bonus?: { n: string; m: string } | null;
 }
 
 export interface EdgeProductHit {

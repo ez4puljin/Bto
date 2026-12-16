@@ -194,6 +194,13 @@ export function PriceLabelsPage() {
                     label.bulkQty !== null && label.bulkPrice !== null
                       ? { qty: String(label.bulkQty), price: String(label.bulkPrice) }
                       : null,
+                  // Absent from an api older than the page (a deploy in progress): no offer.
+                  regularPrice: label.regularPrice ? String(label.regularPrice) : null,
+                  percent: label.discountPercent ? String(label.discountPercent) : null,
+                  bonus:
+                    label.bonusBuy && label.bonusFree
+                      ? { n: String(label.bonusBuy), m: String(label.bonusFree) }
+                      : null,
                   date: labels.data?.date ?? '',
                 }}
               />
