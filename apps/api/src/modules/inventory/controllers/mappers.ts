@@ -229,6 +229,7 @@ export function toReceiptSummaryDto(summary: ReceiptSummary, withCosts = false):
     supplierId: summary.supplierId,
     supplierName: summary.supplierName,
     supplierDocNo: summary.supplierDocNo,
+    note: summary.note,
     supplierDocDate: summary.supplierDocDate,
     status: summary.status,
     costingStatus: summary.costingStatus,

@@ -77201,6 +77201,11 @@
             "type": "string",
             "nullable": true
           },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "description": "The receipt note"
+          },
           "supplierDocDate": {
             "type": "string",
             "nullable": true,
@@ -77275,6 +77280,7 @@
           "supplierId",
           "supplierName",
           "supplierDocNo",
+          "note",
           "supplierDocDate",
           "status",
           "costingStatus",

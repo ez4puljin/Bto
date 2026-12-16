@@ -20188,6 +20188,8 @@ export interface components {
             supplierId: number;
             supplierName: string;
             supplierDocNo: string | null;
+            /** @description The receipt note */
+            note: string | null;
             /** Format: date */
             supplierDocDate: string | null;
             /** @enum {string} */

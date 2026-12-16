@@ -281,6 +281,7 @@ const summary = (id: number, fields: Partial<Schemas['ReceiptSummary']> = {}) =>
     supplierId: 3,
     supplierName: SUPPLIER.name,
     supplierDocNo: null,
+    note: null,
     supplierDocDate: '2026-10-10',
     status: 'POSTED',
     costingStatus: 'PENDING',
@@ -341,7 +342,14 @@ describe('the receipts list (ADR-0099)', () => {
       'GET /api/v1/suppliers/3': () => json(SUPPLIER),
       'GET /api/v1/stock/products/11': () => json(stockOf(RICE_ITEM, '44')),
       'GET /api/v1/receipts': () =>
-        list([summary(5, { netAmount: '47700', paymentMethod: 'CASH', supplierDocNo: 'П-1' })]),
+        list([
+          summary(5, {
+            netAmount: '47700',
+            paymentMethod: 'CASH',
+            supplierDocNo: 'П-1',
+            note: 'Цагаан будаа',
+          }),
+        ]),
     });
     renderApp(
       '/inventory/receipts?from=2026-10-01&to=2026-10-31&supplierId=3&productId=11',
@@ -352,6 +360,8 @@ describe('the receipts list (ADR-0099)', () => {
       'href',
       '/inventory/receipts/5',
     );
+    // «Гүйлгээний утга» stands where «Падаан» stood (owner 2026-12-16).
+    expect(screen.getByText('Цагаан будаа')).toBeInTheDocument();
     const query = () =>
       new URL(calls(fetchMock, 'GET', '/api/v1/receipts').at(-1)!.url).searchParams;
     expect(query().get('from')).toBe('2026-10-01');

@@ -56,7 +56,8 @@ const COLUMNS: readonly ColumnSpec[] = [
   { key: 'number', kind: 'number' },
   { key: 'date', kind: 'date' },
   { key: 'supplier', kind: 'text', weight: 3, min: 12 },
-  { key: 'supplierDoc', kind: 'number' },
+  // «Гүйлгээний утга» in place of «Падаан» (owner 2026-12-16).
+  { key: 'note', kind: 'text', weight: 3, min: 12 },
   { key: 'payment', kind: 'text', weight: 1 },
   { key: 'amount', kind: 'money' },
   { key: 'lines', kind: 'count' },
@@ -137,7 +138,7 @@ export function ReceiptsPage() {
       <FilterBar>
         <SearchField
           aria-label={t('common.search')}
-          placeholder={t('inventory.receipts.searchPlaceholder')}
+          placeholder={t('inventory.receipts.searchWithNote')}
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -232,7 +233,7 @@ export function ReceiptsPage() {
               <TableHead>{t('inventory.number')}</TableHead>
               <TableHead>{t('inventory.date')}</TableHead>
               <TableHead>{t('inventory.receipts.supplier')}</TableHead>
-              <TableHead>{t('inventory.receipts.supplierDoc')}</TableHead>
+              <TableHead>{t('inventory.receipts.noteColumn')}</TableHead>
               <TableHead>{t('inventory.receipts.payment')}</TableHead>
               {canCost ? (
                 <TableHead className="text-right">{t('inventory.receipts.amount')}</TableHead>
@@ -259,9 +260,7 @@ export function ReceiptsPage() {
                   {receipt.supplierDocDate ?? receipt.effectiveDate ?? t('common.none')}
                 </TableCell>
                 <TruncateCell text={receipt.supplierName} />
-                <TableCell className="font-mono">
-                  {receipt.supplierDocNo ?? t('common.none')}
-                </TableCell>
+                <TruncateCell text={receipt.note ?? t('common.none')} />
                 <TableCell>
                   {t(`inventory.receipt.paymentMethods.${receipt.paymentMethod}`)}
                 </TableCell>

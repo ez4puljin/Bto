@@ -290,6 +290,8 @@ export class ReceiptSummaryDto {
   @ApiProperty() supplierId: number;
   @ApiProperty() supplierName: string;
   @ApiProperty({ type: String, nullable: true }) supplierDocNo: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'The receipt note' })
+  note: string | null;
   @ApiProperty({ type: String, format: 'date', nullable: true }) supplierDocDate: string | null;
   @ApiProperty({ enum: RECEIPT_STATUSES }) status: ReceiptStatus;
   @ApiProperty({ enum: COSTING_STATUSES, nullable: true }) costingStatus: CostingStatus | null;
