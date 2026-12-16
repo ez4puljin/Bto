@@ -98,6 +98,30 @@ expect "the staff app's screens are not left behind by a pages-only update" \
 expect "the staff app's package.json is left behind by a pages-only update" \
   "$(left_behind apps/mobile/package.json | tr '\n' ' ')" "apps/mobile/package.json "
 
+# Words only added to mn.json leave the api and the tills alone; a changed or removed word does not.
+i18n_case() {
+  local repo old new verdict
+  repo=$(mktemp -d)
+  git -C "$repo" init -q
+  mkdir -p "$repo/$(dirname "$I18N_FILE")"
+  printf '%s' "$1" >"$repo/$I18N_FILE"
+  git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm old
+  old=$(git -C "$repo" rev-parse HEAD)
+  printf '%s' "$2" >"$repo/$I18N_FILE"
+  git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm new
+  new=$(git -C "$repo" rev-parse HEAD)
+  if (cd "$repo" && i18n_adds_only "$old" "$new"); then verdict=adds; else verdict=changes; fi
+  rm -rf "$repo"
+  echo "$verdict"
+}
+expect "a new word in mn.json is only an addition" \
+  "$(i18n_case '{"a":{"b":"x"},"l":["p"]}' '{"a":{"b":"x","c":"y"},"d":"z","l":["p"]}')" "adds"
+expect "a changed word in mn.json is a change" "$(i18n_case '{"a":{"b":"x"}}' '{"a":{"b":"X"}}')" "changes"
+expect "a removed word in mn.json is a change" "$(i18n_case '{"a":{"b":"x","c":"y"}}' '{"a":{"b":"x"}}')" "changes"
+expect "a changed list in mn.json is a change" "$(i18n_case '{"l":["p"]}' '{"l":["p","q"]}')" "changes"
+expect "a word that became a group is a change" "$(i18n_case '{"a":"x"}' '{"a":{"b":"x"}}')" "changes"
+expect "an mn.json that cannot be read is a change" "$(i18n_case '{"a":"x"}' '{"a":')" "changes"
+
 # The images install their dependencies from the manifests alone, before the code is copied (the
 # install layer is reused while they stay the same): every workspace package.json must be copied there.
 for dockerfile in apps/api/Dockerfile apps/web/Dockerfile; do

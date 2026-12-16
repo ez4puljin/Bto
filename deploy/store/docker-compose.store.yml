@@ -229,6 +229,10 @@ services:
       interval: 30s
       timeout: 3s
       retries: 3
+      # Every second while it starts: the update that swaps the door waits for it to be healthy, and
+      # went on only at the first 30-second tick (2026-12-16). After the start nothing changes.
+      start_period: 20s
+      start_interval: 1s
     mem_limit: 128m
     logging: *logging
 
