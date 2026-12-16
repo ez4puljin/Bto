@@ -25,6 +25,18 @@ export interface StockDocumentsFilter {
   userId?: number;
 }
 
+type LineSelection = Pick<StockDocumentsFilter, 'warehouseIds' | 'productId' | 'productIds'>;
+
+/** The document totals and expanded rows must select the same ledger lines. */
+function selectedLines(filter: LineSelection) {
+  return allOf([
+    warehouseMovement,
+    idsIn(sql`l.warehouse_id`, filter.warehouseIds),
+    filter.productId ? sql`l.product_id = ${filter.productId}` : null,
+    idsIn(sql`l.product_id`, filter.productIds),
+  ]);
+}
+
 export const STOCK_PARTY_KINDS = ['CUSTOMER', 'SUPPLIER', 'USER', 'NAME'] as const;
 export type StockPartyKind = (typeof STOCK_PARTY_KINDS)[number];
 
@@ -103,7 +115,7 @@ export class StockDocumentsService {
     const scope = await this.context.scope(ctx);
     const range = checkedRange(filter.from, filter.to);
     const movement = allOf([
-      warehouseMovement,
+      selectedLines(filter),
       sql`l.effective_date BETWEEN ${range.from}::date AND ${range.to}::date`,
       filter.docTypes?.length
         ? sql`l.doc_type IN (${sql.join(
@@ -111,9 +123,6 @@ export class StockDocumentsService {
             sql`, `,
           )})`
         : null,
-      idsIn(sql`l.warehouse_id`, filter.warehouseIds),
-      filter.productId ? sql`l.product_id = ${filter.productId}` : null,
-      idsIn(sql`l.product_id`, filter.productIds),
     ]);
     const header = allOf([
       filter.customerId
@@ -195,10 +204,10 @@ export class StockDocumentsService {
     };
   }
 
-  /** The products a document moved (in the filter's warehouses), in ledger order. */
+  /** The selected products and warehouses of a document, in ledger order. */
   async lines(
     ctx: AuthContext,
-    query: { docType: BookDocType; docId: number; warehouseIds?: readonly number[] },
+    query: LineSelection & { docType: BookDocType; docId: number },
   ): Promise<StockDocumentLine[]> {
     const scope = await this.context.scope(ctx);
     const rows = await rowsOf(
@@ -212,9 +221,8 @@ export class StockDocumentsService {
             LEFT JOIN public.product_units pu ON pu.product_id = p.id AND pu.is_base AND pu.superseded_by IS NULL
             LEFT JOIN public.uoms u ON u.id = pu.uom_id
            WHERE ${allOf([
-             warehouseMovement,
+             selectedLines(query),
              sql`l.doc_type = ${query.docType} AND l.doc_id = ${query.docId}`,
-             idsIn(sql`l.warehouse_id`, query.warehouseIds),
            ])}
            GROUP BY l.product_id, p.sku, p.name, u.name, l.warehouse_id, w.name
            ORDER BY first_id`,

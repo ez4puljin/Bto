@@ -71926,6 +71926,8 @@ export interface operations {
                 docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV" | "PR";
                 docId: number;
                 warehouseIds?: number[];
+                productId?: number;
+                productIds?: number[];
             };
             header?: never;
             path?: never;
