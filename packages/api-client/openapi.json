@@ -14250,6 +14250,64 @@
         ]
       }
     },
+    "/api/v1/stock-counts/{id}/share-preview": {
+      "get": {
+        "operationId": "StockCounts_sharePreview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "uncounted",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ZERO",
+                "LEAVE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountSharePreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0369: what employees bearing the difference by percent would split, before approval.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/stock-counts/{id}/lines": {
       "get": {
         "operationId": "StockCounts_lines",
@@ -81718,6 +81776,66 @@
           "products"
         ]
       },
+      "StockCountShare": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "string",
+            "example": "40"
+          },
+          "amount": {
+            "type": "string",
+            "example": "12000",
+            "description": "Whole tögrög taken from the pay"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "percent",
+          "amount"
+        ]
+      },
+      "StockCountShares": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "shortage": {
+            "type": "string",
+            "description": "The shortage at the selling price"
+          },
+          "surplus": {
+            "type": "string",
+            "description": "The surplus at the selling price"
+          },
+          "net": {
+            "type": "string",
+            "description": "Shortage less surplus, never below zero: what was split"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountShare"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "shortage",
+          "surplus",
+          "net",
+          "people"
+        ]
+      },
       "StockCountDetail": {
         "type": "object",
         "properties": {
@@ -81840,6 +81958,16 @@
           "recountLeft": {
             "type": "number",
             "description": "Of those products, how many nobody has counted yet"
+          },
+          "shares": {
+            "nullable": true,
+            "description": "Approved with the difference split among employees (ADR-0369)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockCountShares"
+              }
+            ]
           }
         },
         "required": [
@@ -81867,7 +81995,8 @@
           "uncountedLines",
           "sessions",
           "recountAt",
-          "recountLeft"
+          "recountLeft",
+          "shares"
         ]
       },
       "OpenStockCount": {
@@ -82136,6 +82265,51 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "StockCountUnpricedProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name"
+        ]
+      },
+      "StockCountSharePreview": {
+        "type": "object",
+        "properties": {
+          "shortage": {
+            "type": "string"
+          },
+          "surplus": {
+            "type": "string"
+          },
+          "net": {
+            "type": "string"
+          },
+          "unpriced": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountUnpricedProduct"
+            }
+          }
+        },
+        "required": [
+          "shortage",
+          "surplus",
+          "net",
+          "unpriced"
         ]
       },
       "StockCountCounter": {
@@ -82952,6 +83126,24 @@
           "recount"
         ]
       },
+      "StockCountShareInput": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "percent": {
+            "type": "string",
+            "example": "40",
+            "description": "0.01 … 100, at most two decimals"
+          }
+        },
+        "required": [
+          "userId",
+          "percent"
+        ]
+      },
       "StockCountApproveRequest": {
         "type": "object",
         "properties": {
@@ -82969,6 +83161,14 @@
             "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
             "example": "2026-12",
             "description": "Month whose pay takes the employees' charged shortage (ADR-0359 #7); absent or null keeps it a receivable"
+          },
+          "shares": {
+            "nullable": true,
+            "description": "Employees bearing the difference by percent (ADR-0369); the percents add up to 100 and payrollMonth is required",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountShareInput"
+            }
           }
         },
         "required": [

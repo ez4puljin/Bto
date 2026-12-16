@@ -701,6 +701,20 @@ export function toStockCountDetailDto(count: StockCountDetail): StockCountDetail
     uncountedLines: count.uncountedLines,
     recountAt: count.recountAt?.toISOString() ?? null,
     recountLeft: count.recountLeft,
+    shares: count.shares
+      ? {
+          month: count.shares.month,
+          shortage: count.shares.shortage.toFixed(2),
+          surplus: count.shares.surplus.toFixed(2),
+          net: count.shares.net.toFixed(2),
+          people: count.shares.people.map((person) => ({
+            userId: person.userId,
+            name: person.name,
+            percent: person.percent.toFixed(),
+            amount: person.amount.toFixed(2),
+          })),
+        }
+      : null,
     sessions: count.sessions.map((session) => ({
       id: session.id,
       userId: session.userId,

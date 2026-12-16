@@ -137,13 +137,18 @@ const DRAFT_COLUMNS: readonly ColumnSpec[] = [
   QTY_INPUT,
   { key: 'actions', kind: 'actions', actions: 1 },
 ];
+/**
+ * The owner (2026-12-16): while the shelves are on hold a transfer shows and asks for no shelf at
+ * all; the sender only checks the quantities and sends, the api takes the shelf by itself.
+ */
+const SHELVES = !BINS_SOON;
 const SHIP_COLUMNS: readonly ColumnSpec[] = [
   PRODUCT,
   { key: 'requested', kind: 'qty', width: 8 },
   { ...QTY_INPUT, key: 'toShip' },
   UNIT_CHOICE,
   // The shelf, or «Тавиур уншуулна уу» until one is scanned.
-  { key: 'fromBin', kind: 'code', width: 10.5 },
+  ...(SHELVES ? [{ key: 'fromBin', kind: 'code', width: 10.5 } as const] : []),
 ];
 const RECEIVE_COLUMNS: readonly ColumnSpec[] = [
   PRODUCT,
@@ -151,7 +156,7 @@ const RECEIVE_COLUMNS: readonly ColumnSpec[] = [
   { ...QTY_INPUT, key: 'arrived' },
   UNIT_CHOICE,
   { key: 'difference', kind: 'qty', width: 8 },
-  { key: 'toBin', kind: 'code' },
+  ...(SHELVES ? [{ key: 'toBin', kind: 'code' } as const] : []),
 ];
 const COUNT_COLUMNS: readonly ColumnSpec[] = [
   PRODUCT,
@@ -160,7 +165,7 @@ const COUNT_COLUMNS: readonly ColumnSpec[] = [
   { key: 'arrived', kind: 'qty', width: 13 },
   UNIT_CHOICE,
   { key: 'difference', kind: 'qty', width: 8 },
-  { key: 'toBin', kind: 'code' },
+  ...(SHELVES ? [{ key: 'toBin', kind: 'code' } as const] : []),
   { key: 'actions', kind: 'actions', actions: 1 },
 ];
 const CONFIRM_COLUMNS: readonly ColumnSpec[] = [
@@ -169,7 +174,7 @@ const CONFIRM_COLUMNS: readonly ColumnSpec[] = [
   { key: 'counted', kind: 'qty', width: 8 },
   // The difference and, under it, where the goods go back to or come from.
   { key: 'difference', kind: 'text', weight: 2, min: 12 },
-  { key: 'toBin', kind: 'code' },
+  ...(SHELVES ? [{ key: 'toBin', kind: 'code' } as const] : []),
 ];
 
 const isStatus = (value: string | null): value is TransferStatus =>
@@ -894,7 +899,7 @@ function useLineScanner(
   const onScan = (code: string) =>
     void action.run(async () => {
       setMessage(null);
-      const label = looksLikeLabel(code);
+      const label = SHELVES && looksLikeLabel(code);
       const bin = label ? await orNull(lookupBin.mutateAsync({ warehouseId, code })) : null;
       if (bin) {
         setActiveBin(bin);
@@ -902,7 +907,8 @@ function useLineScanner(
       }
       const resolved = await orNull(lookupBarcode.mutateAsync(code));
       if (!resolved) {
-        const late = label ? null : await orNull(lookupBin.mutateAsync({ warehouseId, code }));
+        const late =
+          label || !SHELVES ? null : await orNull(lookupBin.mutateAsync({ warehouseId, code }));
         if (late) setActiveBin(late);
         else setMessage(t('inventory.scanNotFound', { code }));
         return;
@@ -918,6 +924,8 @@ function useLineScanner(
         );
       } else if (options.onProduct) {
         setMessage(options.onProduct(line, resolved));
+      } else if (!SHELVES) {
+        setMessage(line.productName);
       } else {
         setMessage(t('inventory.needBin'));
       }
@@ -1105,7 +1113,7 @@ function TransferShipEditor({
     (line) => (base(line)?.gt(0) ?? false) && !counts[line.id]?.binId,
   ).length;
   const invalid = invalidCount > 0;
-  const missingBin = missingBins > 0;
+  const missingBin = SHELVES && missingBins > 0;
   const nothing = detail.lines.every((line) => !(base(line)?.gt(0) ?? false));
   // Why «Илгээх» waits, said where the button is (ADR-0066).
   const blocked = invalid
@@ -1155,18 +1163,24 @@ function TransferShipEditor({
             scanBox={
               <ScanBox
                 letters
-                label={t('inventory.scanLabel')}
-                placeholder={t('inventory.scanPlaceholder')}
+                label={t(SHELVES ? 'inventory.scanLabel' : 'inventory.transfer.scanProduct')}
+                placeholder={t(
+                  SHELVES
+                    ? 'inventory.scanPlaceholder'
+                    : 'inventory.transfer.scanProductPlaceholder',
+                )}
                 onScan={scanner.onScan}
               />
             }
             status={
               <>
-                <span className="font-medium">
-                  {scanner.activeBin
-                    ? t('inventory.activeBin', { code: scanner.activeBin.code })
-                    : t('inventory.transfer.shelfHint')}
-                </span>
+                {SHELVES ? (
+                  <span className="font-medium">
+                    {scanner.activeBin
+                      ? t('inventory.activeBin', { code: scanner.activeBin.code })
+                      : t('inventory.transfer.shelfHint')}
+                  </span>
+                ) : null}
                 {scanner.message ? (
                   <span className="text-muted-foreground">{scanner.message}</span>
                 ) : null}
@@ -1181,7 +1195,7 @@ function TransferShipEditor({
                 <TableHead className="text-right">{t(requestedLabel(detail.origin))}</TableHead>
                 <TableHead className="text-right">{t('inventory.transfer.toShip')}</TableHead>
                 <TableHead>{t('inventory.unit')}</TableHead>
-                <TableHead>{t('inventory.transfer.fromBin')}</TableHead>
+                {SHELVES ? <TableHead>{t('inventory.transfer.fromBin')}</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1217,16 +1231,18 @@ function TransferShipEditor({
                         onChange={(value) => update(line.id, { base: value })}
                       />
                     </TableCell>
-                    <TableCell className="font-mono">
-                      {count?.binCode ??
-                        (qtyBase?.gt(0) ? (
-                          <span className="font-sans text-destructive">
-                            {t('inventory.transfer.scanShelf')}
-                          </span>
-                        ) : (
-                          t('common.none')
-                        ))}
-                    </TableCell>
+                    {SHELVES ? (
+                      <TableCell className="font-mono">
+                        {count?.binCode ??
+                          (qtyBase?.gt(0) ? (
+                            <span className="font-sans text-destructive">
+                              {t('inventory.transfer.scanShelf')}
+                            </span>
+                          ) : (
+                            t('common.none')
+                          ))}
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 );
               })}
@@ -1395,18 +1411,24 @@ function TransferReceiveEditor({ detail }: { detail: TransferDetail }) {
             scanBox={
               <ScanBox
                 letters
-                label={t('inventory.scanLabel')}
-                placeholder={t('inventory.scanPlaceholder')}
+                label={t(SHELVES ? 'inventory.scanLabel' : 'inventory.transfer.scanProduct')}
+                placeholder={t(
+                  SHELVES
+                    ? 'inventory.scanPlaceholder'
+                    : 'inventory.transfer.scanProductPlaceholder',
+                )}
                 onScan={scanner.onScan}
               />
             }
             status={
               <>
-                <span className="font-medium">
-                  {scanner.activeBin
-                    ? t('inventory.activeBin', { code: scanner.activeBin.code })
-                    : t('inventory.transfer.destinationHint')}
-                </span>
+                {SHELVES ? (
+                  <span className="font-medium">
+                    {scanner.activeBin
+                      ? t('inventory.activeBin', { code: scanner.activeBin.code })
+                      : t('inventory.transfer.destinationHint')}
+                  </span>
+                ) : null}
                 {scanner.message ? (
                   <span className="text-muted-foreground">{scanner.message}</span>
                 ) : null}
@@ -1422,7 +1444,7 @@ function TransferReceiveEditor({ detail }: { detail: TransferDetail }) {
                 <TableHead className="text-right">{t('inventory.transfer.arrived')}</TableHead>
                 <TableHead>{t('inventory.unit')}</TableHead>
                 <TableHead className="text-right">{t('inventory.transfer.difference')}</TableHead>
-                <TableHead>{t('inventory.transfer.toBin')}</TableHead>
+                {SHELVES ? <TableHead>{t('inventory.transfer.toBin')}</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1467,9 +1489,11 @@ function TransferReceiveEditor({ detail }: { detail: TransferDetail }) {
                           })
                         : t('common.none')}
                     </TableCell>
-                    <TableCell className="font-mono">
-                      {count?.binCode ?? t('common.none')}
-                    </TableCell>
+                    {SHELVES ? (
+                      <TableCell className="font-mono">
+                        {count?.binCode ?? t('common.none')}
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 );
               })}
@@ -1713,18 +1737,24 @@ function TransferCountEditor({ detail }: { detail: TransferDetail }) {
             scanBox={
               <ScanBox
                 letters
-                label={t('inventory.scanLabel')}
-                placeholder={t('inventory.scanPlaceholder')}
+                label={t(SHELVES ? 'inventory.scanLabel' : 'inventory.transfer.scanProduct')}
+                placeholder={t(
+                  SHELVES
+                    ? 'inventory.scanPlaceholder'
+                    : 'inventory.transfer.scanProductPlaceholder',
+                )}
                 onScan={scanner.onScan}
               />
             }
             status={
               <>
-                <span className="font-medium">
-                  {scanner.activeBin
-                    ? t('inventory.activeBin', { code: scanner.activeBin.code })
-                    : t('inventory.transfer.destinationHint')}
-                </span>
+                {SHELVES ? (
+                  <span className="font-medium">
+                    {scanner.activeBin
+                      ? t('inventory.activeBin', { code: scanner.activeBin.code })
+                      : t('inventory.transfer.destinationHint')}
+                  </span>
+                ) : null}
                 {scanner.message ? (
                   <span className="text-muted-foreground">{scanner.message}</span>
                 ) : null}
@@ -1743,7 +1773,7 @@ function TransferCountEditor({ detail }: { detail: TransferDetail }) {
                 <TableHead className="text-right">{t('inventory.transfer.arrived')}</TableHead>
                 <TableHead>{t('inventory.unit')}</TableHead>
                 <TableHead className="text-right">{t('inventory.transfer.difference')}</TableHead>
-                <TableHead>{t('inventory.transfer.toBin')}</TableHead>
+                {SHELVES ? <TableHead>{t('inventory.transfer.toBin')}</TableHead> : null}
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -1811,9 +1841,11 @@ function TransferCountEditor({ detail }: { detail: TransferDetail }) {
                               unit: line.baseUnitName,
                             })}
                     </TableCell>
-                    <TableCell className="font-mono">
-                      {count?.binCode ?? t('common.none')}
-                    </TableCell>
+                    {SHELVES ? (
+                      <TableCell className="font-mono">
+                        {count?.binCode ?? t('common.none')}
+                      </TableCell>
+                    ) : null}
                     {line.unrequested ? (
                       <RowActions>
                         <RowAction
@@ -1961,7 +1993,7 @@ function TransferConfirmView({ detail }: { detail: TransferDetail }) {
                 <TableHead className="text-right">{t('inventory.transfer.shipped')}</TableHead>
                 <TableHead className="text-right">{t('inventory.transfer.counted')}</TableHead>
                 <TableHead className="text-right">{t('inventory.transfer.difference')}</TableHead>
-                <TableHead>{t('inventory.transfer.toBin')}</TableHead>
+                {SHELVES ? <TableHead>{t('inventory.transfer.toBin')}</TableHead> : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1994,10 +2026,14 @@ function TransferConfirmView({ detail }: { detail: TransferDetail }) {
                           </span>
                           <span className="text-xs text-muted-foreground">
                             {difference.isNegative()
-                              ? t('inventory.transfer.goesBack', {
-                                  qty: differenceText(t, line, difference),
-                                  bin: line.fromBinCode ?? t('common.none'),
-                                })
+                              ? SHELVES
+                                ? t('inventory.transfer.goesBack', {
+                                    qty: differenceText(t, line, difference),
+                                    bin: line.fromBinCode ?? t('common.none'),
+                                  })
+                                : t('inventory.transfer.goesBackToSender', {
+                                    qty: differenceText(t, line, difference),
+                                  })
                               : t('inventory.transfer.comesFrom', {
                                   qty: differenceText(t, line, difference),
                                 })}
@@ -2007,9 +2043,11 @@ function TransferConfirmView({ detail }: { detail: TransferDetail }) {
                         t('common.none')
                       )}
                     </TableCell>
-                    <TableCell className="font-mono">
-                      {line.toBinCode ?? t('common.none')}
-                    </TableCell>
+                    {SHELVES ? (
+                      <TableCell className="font-mono">
+                        {line.toBinCode ?? t('common.none')}
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 );
               })}

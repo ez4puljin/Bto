@@ -1524,10 +1524,25 @@ export const stocktakes = pgTable(
      * counter of the count, and each of their entries must come with the product's scanned barcode.
      */
     recountAt: timestamp('recount_at', { withTimezone: true }),
+    /**
+     * Set at approval when employees bore the difference by percent (ADR-0369): the month whose pay
+     * takes it, and the shortage and the surplus at the selling price; see `stock_count_shares`.
+     */
+    shareMonth: text('share_month'),
+    shareShortage: money('share_shortage'),
+    shareSurplus: money('share_surplus'),
     ...postingColumns(),
   },
   (t) => [
     unique('stocktakes_number_key').on(t.number),
+    check(
+      'stocktakes_share',
+      sql`(${t.shareMonth} IS NULL) = (${t.shareShortage} IS NULL)
+        AND (${t.shareMonth} IS NULL) = (${t.shareSurplus} IS NULL)
+        AND (${t.shareMonth} IS NULL OR ${t.shareMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$')
+        AND (${t.shareShortage} IS NULL OR ${t.shareShortage} >= 0)
+        AND (${t.shareSurplus} IS NULL OR ${t.shareSurplus} >= 0)`,
+    ),
     check('stocktakes_kind', inList(t.kind, STOCKTAKE_KINDS)),
     check(
       'stocktakes_scope',
@@ -1677,6 +1692,33 @@ export const stockCountLines = pgTable(
     check(
       'stock_count_lines_reason',
       sql`${t.reason} IS NULL OR char_length(${t.reason}) BETWEEN 1 AND 500`,
+    ),
+  ],
+);
+
+/**
+ * An employee's part of an approved count's difference (ADR-0369): the percent typed at approval
+ * and the whole tögrög it came to, taken from the pay of the count's `share_month`.
+ */
+export const stockCountShares = pgTable(
+  'stock_count_shares',
+  {
+    id: id(),
+    stocktakeId: ref('stocktake_id')
+      .notNull()
+      .references(() => stocktakes.id),
+    userId: userRef('user_id').notNull(),
+    userName: text('user_name').notNull(),
+    percent: percent('percent').notNull(),
+    amount: money('amount').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('stock_count_shares_key').on(t.stocktakeId, t.userId),
+    check(
+      'stock_count_shares_values',
+      sql`${t.percent} > 0 AND ${t.percent} <= 100 AND ${t.amount} >= 0
+        AND ${t.amount} = round(${t.amount}) AND length(${t.userName}) BETWEEN 1 AND 200`,
     ),
   ],
 );

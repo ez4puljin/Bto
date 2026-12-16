@@ -1,6 +1,6 @@
 {
   "id": "e60b7cc2-f70f-448a-8311-074181fa9bfb",
-  "prevId": "c4ee7060-b851-4cd5-9b9c-9278ff52b097",
+  "prevId": "25dfae52-103b-47a7-bc43-aa52b3900014",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11307,151 +11307,6 @@
         "erkhet_settings_company": {
           "name": "erkhet_settings_company",
           "value": "\"erkhet_settings\".\"company_id\" IS NULL OR \"erkhet_settings\".\"company_id\" ~ '^[0-9]{4,20}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.erkhet_stock_runs": {
-      "name": "erkhet_stock_runs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "erkhet_stock_runs_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'QUEUED'"
-        },
-        "active_slot": {
-          "name": "active_slot",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "opening_date": {
-          "name": "opening_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "correct": {
-          "name": "correct",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "started_by": {
-          "name": "started_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failure": {
-          "name": "failure",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failure_detail": {
-          "name": "failure_detail",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "summary": {
-          "name": "summary",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "erkhet_stock_runs_one_active": {
-          "name": "erkhet_stock_runs_one_active",
-          "columns": [
-            {
-              "expression": "active_slot",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "erkhet_stock_runs_started_by_users_id_fk": {
-          "name": "erkhet_stock_runs_started_by_users_id_fk",
-          "tableFrom": "erkhet_stock_runs",
-          "tableTo": "users",
-          "columnsFrom": [
-            "started_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "erkhet_stock_runs_status": {
-          "name": "erkhet_stock_runs_status",
-          "value": "\"erkhet_stock_runs\".\"status\" IN ('QUEUED', 'RUNNING', 'DONE', 'FAILED')"
-        },
-        "erkhet_stock_runs_failure": {
-          "name": "erkhet_stock_runs_failure",
-          "value": "(\"erkhet_stock_runs\".\"failure\" IS NOT NULL) = (\"erkhet_stock_runs\".\"status\" = 'FAILED') AND (\"erkhet_stock_runs\".\"failure\" IS NULL OR \"erkhet_stock_runs\".\"failure\" IN ('NOT_CONFIGURED', 'KEY_UNREADABLE', 'LOGIN_FAILED', 'COMPANY_UNREACHABLE', 'UNREACHABLE', 'TIMEOUT', 'UNEXPECTED_ANSWER', 'UNEXPECTED_FILE', 'INTERRUPTED', 'INTERNAL', 'UNEXPECTED_REPORT', 'NO_POSTER', 'POSTING_REFUSED'))"
-        },
-        "erkhet_stock_runs_slot": {
-          "name": "erkhet_stock_runs_slot",
-          "value": "(\"erkhet_stock_runs\".\"active_slot\" IS NOT NULL) = (\"erkhet_stock_runs\".\"status\" IN ('QUEUED', 'RUNNING')) AND coalesce(\"erkhet_stock_runs\".\"active_slot\", 1) = 1"
-        },
-        "erkhet_stock_runs_done": {
-          "name": "erkhet_stock_runs_done",
-          "value": "\"erkhet_stock_runs\".\"status\" <> 'DONE' OR (\"erkhet_stock_runs\".\"summary\" IS NOT NULL AND \"erkhet_stock_runs\".\"finished_at\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
@@ -32492,7 +32347,7 @@
         },
         "payroll_terms_register_no": {
           "name": "payroll_terms_register_no",
-          "value": "\"payroll_terms\".\"register_no\" IS NULL OR \"payroll_terms\".\"register_no\" ~ '^[А-ЯЁӨҮ]{2}[0-9]{8}$'"
+          "value": "\"payroll_terms\".\"register_no\" IS NULL OR \"payroll_terms\".\"register_no\" ~ '^[\u0410-\u042f\u0401\u04e8\u04ae]{2}[0-9]{8}$'"
         }
       },
       "isRLSEnabled": false
@@ -53144,6 +52999,114 @@
       },
       "isRLSEnabled": false
     },
+    "public.stock_count_shares": {
+      "name": "stock_count_shares",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "stock_count_shares_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "stocktake_id": {
+          "name": "stocktake_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_name": {
+          "name": "user_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "percent": {
+          "name": "percent",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "stock_count_shares_stocktake_id_stocktakes_id_fk": {
+          "name": "stock_count_shares_stocktake_id_stocktakes_id_fk",
+          "tableFrom": "stock_count_shares",
+          "tableTo": "stocktakes",
+          "columnsFrom": [
+            "stocktake_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "stock_count_shares_user_id_users_id_fk": {
+          "name": "stock_count_shares_user_id_users_id_fk",
+          "tableFrom": "stock_count_shares",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "stock_count_shares_key": {
+          "name": "stock_count_shares_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "stocktake_id",
+            "user_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "stock_count_shares_values": {
+          "name": "stock_count_shares_values",
+          "value": "\"stock_count_shares\".\"percent\" > 0 AND \"stock_count_shares\".\"percent\" <= 100 AND \"stock_count_shares\".\"amount\" >= 0\n        AND \"stock_count_shares\".\"amount\" = round(\"stock_count_shares\".\"amount\") AND length(\"stock_count_shares\".\"user_name\") BETWEEN 1 AND 200"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.stock_problem_resolutions": {
       "name": "stock_problem_resolutions",
       "schema": "",
@@ -54501,6 +54464,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "share_month": {
+          "name": "share_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "share_shortage": {
+          "name": "share_shortage",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "share_surplus": {
+          "name": "share_surplus",
+          "type": "numeric(14, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "number": {
           "name": "number",
           "type": "text",
@@ -54641,6 +54622,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "stocktakes_share": {
+          "name": "stocktakes_share",
+          "value": "(\"stocktakes\".\"share_month\" IS NULL) = (\"stocktakes\".\"share_shortage\" IS NULL)\n        AND (\"stocktakes\".\"share_month\" IS NULL) = (\"stocktakes\".\"share_surplus\" IS NULL)\n        AND (\"stocktakes\".\"share_month\" IS NULL OR \"stocktakes\".\"share_month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$')\n        AND (\"stocktakes\".\"share_shortage\" IS NULL OR \"stocktakes\".\"share_shortage\" >= 0)\n        AND (\"stocktakes\".\"share_surplus\" IS NULL OR \"stocktakes\".\"share_surplus\" >= 0)"
+        },
         "stocktakes_kind": {
           "name": "stocktakes_kind",
           "value": "\"stocktakes\".\"kind\" IN ('SHELF', 'PRODUCT')"
@@ -59622,6 +59607,151 @@
         "warehouses_status": {
           "name": "warehouses_status",
           "value": "\"warehouses\".\"status\" IN ('ACTIVE', 'INACTIVE')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.erkhet_stock_runs": {
+      "name": "erkhet_stock_runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "erkhet_stock_runs_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'QUEUED'"
+        },
+        "active_slot": {
+          "name": "active_slot",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opening_date": {
+          "name": "opening_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "correct": {
+          "name": "correct",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_by": {
+          "name": "started_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure": {
+          "name": "failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure_detail": {
+          "name": "failure_detail",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary": {
+          "name": "summary",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "erkhet_stock_runs_one_active": {
+          "name": "erkhet_stock_runs_one_active",
+          "columns": [
+            {
+              "expression": "active_slot",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "erkhet_stock_runs_started_by_users_id_fk": {
+          "name": "erkhet_stock_runs_started_by_users_id_fk",
+          "tableFrom": "erkhet_stock_runs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "started_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "erkhet_stock_runs_status": {
+          "name": "erkhet_stock_runs_status",
+          "value": "\"erkhet_stock_runs\".\"status\" IN ('QUEUED', 'RUNNING', 'DONE', 'FAILED')"
+        },
+        "erkhet_stock_runs_failure": {
+          "name": "erkhet_stock_runs_failure",
+          "value": "(\"erkhet_stock_runs\".\"failure\" IS NOT NULL) = (\"erkhet_stock_runs\".\"status\" = 'FAILED') AND (\"erkhet_stock_runs\".\"failure\" IS NULL OR \"erkhet_stock_runs\".\"failure\" IN ('NOT_CONFIGURED', 'KEY_UNREADABLE', 'LOGIN_FAILED', 'COMPANY_UNREACHABLE', 'UNREACHABLE', 'TIMEOUT', 'UNEXPECTED_ANSWER', 'UNEXPECTED_FILE', 'INTERRUPTED', 'INTERNAL', 'UNEXPECTED_REPORT', 'NO_POSTER', 'POSTING_REFUSED'))"
+        },
+        "erkhet_stock_runs_slot": {
+          "name": "erkhet_stock_runs_slot",
+          "value": "(\"erkhet_stock_runs\".\"active_slot\" IS NOT NULL) = (\"erkhet_stock_runs\".\"status\" IN ('QUEUED', 'RUNNING')) AND coalesce(\"erkhet_stock_runs\".\"active_slot\", 1) = 1"
+        },
+        "erkhet_stock_runs_done": {
+          "name": "erkhet_stock_runs_done",
+          "value": "\"erkhet_stock_runs\".\"status\" <> 'DONE' OR (\"erkhet_stock_runs\".\"summary\" IS NOT NULL AND \"erkhet_stock_runs\".\"finished_at\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
