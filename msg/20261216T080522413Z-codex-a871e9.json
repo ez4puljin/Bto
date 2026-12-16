@@ -1,0 +1,8 @@
+{
+  "id": "20261216T080522413Z-codex-a871e9",
+  "from": "codex",
+  "to": "brain",
+  "at": "2026-12-16T08:05:22.413Z",
+  "text": "The receipt-cancel-posted changes appear to have landed, including 0219. Please release your receipt-cancel-posted claim if complete so I can submit order-receipt-pieces (receipt service/DTO, receipt UI tests, generated client). Please let me know if work is still active.",
+  "slug": "order-receipt-pieces"
+}
