@@ -1,6 +1,6 @@
 import { addDays, businessDate, businessMonthStart } from '@tugeel/shared/time';
-import { ClipboardCheck, FileDown, Printer, Video } from 'lucide-react';
-import { Fragment, type ReactNode, useDeferredValue, useMemo, useState } from 'react';
+import { ClipboardCheck, FileDown, Maximize2, Minimize2, Printer, Video } from 'lucide-react';
+import { Fragment, type ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { EmptyState, FilterBar, ListCard, SearchField, SegmentedControl } from '@/components/list';
@@ -138,6 +138,7 @@ export function CountSheet({
   const [to, setTo] = useState<string | undefined>(detail.effectiveDate ?? businessDate());
   const warehouses = useWarehouseOptions(KINDS);
   const [opened, setOpened] = useState<StockCountSheetRow | null>(null);
+  const [large, setLarge] = useLarge();
 
   const data = sheet.data;
   const rows = useMemo(() => data?.rows ?? [], [data]);
@@ -165,213 +166,238 @@ export function CountSheet({
         Two rows of filters down to a till PC (ADR-0201): the views with the paper, then what
         narrows the sheet. The product report's place and period stand in the report they steer.
       */}
-      <FilterBar
-        className="mb-0"
-        end={
-          <>
-            <Button variant="outline" size="sm" asChild>
-              <a href={printHref(true)} target="_blank" rel="noreferrer">
-                <FileDown />
-                {t('inventory.counts.sheet.pdf')}
-              </a>
-            </Button>
-            <Button size="sm" asChild>
-              <a href={printHref(false)} target="_blank" rel="noreferrer">
-                <Printer />
-                {t('inventory.counts.sheet.print')}
-              </a>
-            </Button>
-          </>
+      {/*
+        «Томоор харах» (owner 2026-12-16): the views, the filters and the sheet take the whole window,
+        above the counters and the tiles, so a PC shows many rows at once. Esc or the button goes back.
+      */}
+      <div
+        className={
+          large
+            ? 'fixed inset-0 z-[45] flex flex-col gap-3 bg-background p-3 sm:p-4 print:static'
+            : 'contents'
         }
       >
-        <SegmentedControl
-          name={t('inventory.counts.lines.filter')}
-          options={SHEET_FILTERS}
-          value={filter}
-          label={(value) =>
-            data
-              ? t('inventory.counts.sheet.viewCount', {
-                  view: t(`inventory.counts.sheet.views.${value}`),
-                  count: viewCount(data.totals, value),
-                })
-              : t(`inventory.counts.sheet.views.${value}`)
+        <FilterBar
+          className="mb-0"
+          end={
+            <>
+              <Button
+                variant={large ? 'default' : 'outline'}
+                size="sm"
+                aria-pressed={large}
+                onClick={() => setLarge(!large)}
+              >
+                {large ? <Minimize2 /> : <Maximize2 />}
+                {large ? t('inventory.counts.sheet.shrink') : t('inventory.counts.sheet.enlarge')}
+              </Button>
+              <Button variant="outline" size="sm" asChild>
+                <a href={printHref(true)} target="_blank" rel="noreferrer">
+                  <FileDown />
+                  {t('inventory.counts.sheet.pdf')}
+                </a>
+              </Button>
+              <Button size="sm" asChild>
+                <a href={printHref(false)} target="_blank" rel="noreferrer">
+                  <Printer />
+                  {t('inventory.counts.sheet.print')}
+                </a>
+              </Button>
+            </>
           }
-          onChange={setFilter}
-        />
-        <SegmentedControl
-          name={t('inventory.counts.sheet.groupBy')}
-          options={SHEET_GROUPINGS}
-          value={grouping}
-          label={(value) => t(`inventory.counts.sheet.groupings.${value}`)}
-          onChange={setGrouping}
-        />
-      </FilterBar>
-      <FilterBar className="mb-0">
-        <SearchField
-          className="sm:w-56 xl:w-72"
-          aria-label={t('common.search')}
-          placeholder={t('inventory.counts.searchProduct')}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <NativeSelect
-          variant="filter"
-          className="max-w-52 xl:max-w-60"
-          aria-label={t('inventory.counts.sheet.supplier')}
-          value={supplierId}
-          onChange={(event) => setSupplierId(event.target.value)}
         >
-          <option value="">{t('inventory.counts.sheet.allSuppliers')}</option>
-          {(data?.suppliers ?? []).map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          variant="filter"
-          className="max-w-52 xl:max-w-60"
-          aria-label={t('inventory.counts.categories')}
-          value={categoryId}
-          onChange={(event) => setCategoryId(event.target.value)}
-        >
-          <option value="">{t('inventory.counts.sheet.allCategories')}</option>
-          {categoryOptions.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.path}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          variant="filter"
-          className="max-w-52"
-          aria-label={t('inventory.counts.segment')}
-          value={segmentId}
-          onChange={(event) => setSegmentId(event.target.value)}
-        >
-          <option value="">{t('inventory.counts.sheet.allSegments')}</option>
-          {(segments.data ?? []).map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name}
-            </option>
-          ))}
-        </NativeSelect>
-      </FilterBar>
+          <SegmentedControl
+            name={t('inventory.counts.lines.filter')}
+            options={SHEET_FILTERS}
+            value={filter}
+            label={(value) =>
+              data
+                ? t('inventory.counts.sheet.viewCount', {
+                    view: t(`inventory.counts.sheet.views.${value}`),
+                    count: viewCount(data.totals, value),
+                  })
+                : t(`inventory.counts.sheet.views.${value}`)
+            }
+            onChange={setFilter}
+          />
+          <SegmentedControl
+            name={t('inventory.counts.sheet.groupBy')}
+            options={SHEET_GROUPINGS}
+            value={grouping}
+            label={(value) => t(`inventory.counts.sheet.groupings.${value}`)}
+            onChange={setGrouping}
+          />
+        </FilterBar>
+        <FilterBar className="mb-0">
+          <SearchField
+            className="sm:w-56 xl:w-72"
+            aria-label={t('common.search')}
+            placeholder={t('inventory.counts.searchProduct')}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <NativeSelect
+            variant="filter"
+            className="max-w-52 xl:max-w-60"
+            aria-label={t('inventory.counts.sheet.supplier')}
+            value={supplierId}
+            onChange={(event) => setSupplierId(event.target.value)}
+          >
+            <option value="">{t('inventory.counts.sheet.allSuppliers')}</option>
+            {(data?.suppliers ?? []).map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            variant="filter"
+            className="max-w-52 xl:max-w-60"
+            aria-label={t('inventory.counts.categories')}
+            value={categoryId}
+            onChange={(event) => setCategoryId(event.target.value)}
+          >
+            <option value="">{t('inventory.counts.sheet.allCategories')}</option>
+            {categoryOptions.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.path}
+              </option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            variant="filter"
+            className="max-w-52"
+            aria-label={t('inventory.counts.segment')}
+            value={segmentId}
+            onChange={(event) => setSegmentId(event.target.value)}
+          >
+            <option value="">{t('inventory.counts.sheet.allSegments')}</option>
+            {(segments.data ?? []).map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </FilterBar>
 
-      <ProblemAlert problem={problemFromError(sheet.error)} onRetry={sheet.refetch} />
-      <ListCard scroll>
-        {/*
+        <ProblemAlert problem={problemFromError(sheet.error)} onRetry={sheet.refetch} />
+        <ListCard scroll={!large} fill={large}>
+          {/*
           Below the laptops the nine columns stand closer (0.5rem a side), the code, the stock, the
           price and the amount keep what their values need and the reason loses its 22rem: the
           sheet then fits a till PC's card with the reason's field on it (ADR-0201). The name takes
           what is left and breaks.
         */}
-        <Table className="max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
-          <TableHeader className="sticky top-0 z-10 bg-card">
-            <TableRow>
-              <TableHead className="w-12 text-right">{t('inventory.counts.sheet.no')}</TableHead>
-              <TableHead className="w-28 max-xl:w-20">{t('inventory.counts.sheet.code')}</TableHead>
-              <TableHead>{t('inventory.counts.sheet.name')}</TableHead>
-              <TableHead className="w-24 text-right max-xl:w-20">
-                {t('inventory.counts.expected')}
-              </TableHead>
-              <TableHead className="w-24 text-right">{t('inventory.counts.counted')}</TableHead>
-              <TableHead className="w-20 text-right">{t('inventory.counts.difference')}</TableHead>
-              <TableHead className="w-24 text-right max-xl:w-[5.25rem]">
-                {t('inventory.counts.sheet.price')}
-              </TableHead>
-              <TableHead className="w-28 text-right max-xl:w-[6.5rem]">
-                {t('inventory.counts.sheet.amount')}
-              </TableHead>
-              <TableHead className="xl:w-[22rem]">{t('inventory.counts.sheet.reason')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {groups.map((group) => (
-              <Fragment key={group.key}>
-                <TableRow className="bg-success-soft/50 hover:bg-success-soft/50">
-                  <TableCell colSpan={9} className="py-1.5">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
-                      <span className="font-semibold">
-                        {group.name ??
-                          (grouping === 'COUNTER'
-                            ? t('inventory.counts.sheet.noCounter')
-                            : t('inventory.counts.sheet.noSupplier'))}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {t('inventory.counts.sheet.groupCount', { count: group.rows.length })}
-                      </span>
-                      <span className="ml-auto flex flex-wrap gap-x-3">
-                        <GroupSum
-                          label={t('inventory.counts.sheet.surplus')}
-                          qty={group.surplusQty}
-                          amount={group.surplusAmount}
-                        />
-                        <GroupSum
-                          label={t('inventory.counts.sheet.shortage')}
-                          qty={group.shortageQty}
-                          amount={group.shortageAmount}
-                        />
-                        <span className={cn('font-medium', tone(group.netAmount))}>
-                          {t('inventory.counts.sheet.netShort', {
-                            amount: signedMnt(group.netAmount),
-                          })}
-                        </span>
-                      </span>
-                    </div>
-                  </TableCell>
-                </TableRow>
-                {group.rows.map((row) => (
-                  <SheetRow
-                    key={row.lineId}
-                    index={numbers.get(row.lineId) ?? 0}
-                    row={row}
-                    countId={detail.id}
-                    mayEdit={mayEdit}
-                    onOpen={() => setOpened(row)}
-                  />
-                ))}
-              </Fragment>
-            ))}
-            {rows.length > 0 ? (
-              <TableRow className="bg-muted/60 font-medium hover:bg-muted/60">
-                {/* Below the laptops it breaks too: unbroken, it set the width of its five columns. */}
-                <TableCell colSpan={5} className="text-right max-xl:whitespace-normal">
-                  {t('inventory.counts.sheet.shownTotal', {
-                    surplusQty: signedQty(shown.surplusQty),
-                    surplusAmount: signedMnt(shown.surplusAmount),
-                    shortageQty: signedQty(shown.shortageQty),
-                    shortageAmount: signedMnt(shown.shortageAmount),
-                  })}
-                </TableCell>
-                <TableCell className={cn(NUM, tone(shown.netQty))}>
-                  {signedQty(shown.netQty)}
-                </TableCell>
-                <TableCell />
-                <TableCell className={cn(NUM, tone(shown.netAmount))}>
-                  {signedMnt(shown.netAmount)}
-                </TableCell>
-                <TableCell />
+          <Table className="max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
+            <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableRow>
+                <TableHead className="w-12 text-right">{t('inventory.counts.sheet.no')}</TableHead>
+                <TableHead className="w-28 max-xl:w-20">
+                  {t('inventory.counts.sheet.code')}
+                </TableHead>
+                <TableHead>{t('inventory.counts.sheet.name')}</TableHead>
+                <TableHead className="w-24 text-right max-xl:w-20">
+                  {t('inventory.counts.expected')}
+                </TableHead>
+                <TableHead className="w-24 text-right">{t('inventory.counts.counted')}</TableHead>
+                <TableHead className="w-20 text-right">
+                  {t('inventory.counts.difference')}
+                </TableHead>
+                <TableHead className="w-24 text-right max-xl:w-[5.25rem]">
+                  {t('inventory.counts.sheet.price')}
+                </TableHead>
+                <TableHead className="w-28 text-right max-xl:w-[6.5rem]">
+                  {t('inventory.counts.sheet.amount')}
+                </TableHead>
+                <TableHead className="xl:w-[22rem]">{t('inventory.counts.sheet.reason')}</TableHead>
               </TableRow>
-            ) : null}
-          </TableBody>
-        </Table>
-        {!sheet.isPending && rows.length === 0 ? (
-          <EmptyState
-            icon={ClipboardCheck}
-            title={
-              detail.scopeMode === 'SCANNED' && filter === 'ALL' && q === ''
-                ? t('inventory.counts.lines.emptyScanned')
-                : t('inventory.counts.lines.empty')
-            }
-          />
-        ) : null}
-        {data?.truncated ? (
-          <p className="px-4 py-2 text-[0.8125rem] text-muted-foreground">
-            {t('inventory.counts.sheet.truncated')}
-          </p>
-        ) : null}
-      </ListCard>
+            </TableHeader>
+            <TableBody>
+              {groups.map((group) => (
+                <Fragment key={group.key}>
+                  <TableRow className="bg-success-soft/50 hover:bg-success-soft/50">
+                    <TableCell colSpan={9} className="py-1.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
+                        <span className="font-semibold">
+                          {group.name ??
+                            (grouping === 'COUNTER'
+                              ? t('inventory.counts.sheet.noCounter')
+                              : t('inventory.counts.sheet.noSupplier'))}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {t('inventory.counts.sheet.groupCount', { count: group.rows.length })}
+                        </span>
+                        <span className="ml-auto flex flex-wrap gap-x-3">
+                          <GroupSum
+                            label={t('inventory.counts.sheet.surplus')}
+                            qty={group.surplusQty}
+                            amount={group.surplusAmount}
+                          />
+                          <GroupSum
+                            label={t('inventory.counts.sheet.shortage')}
+                            qty={group.shortageQty}
+                            amount={group.shortageAmount}
+                          />
+                          <span className={cn('font-medium', tone(group.netAmount))}>
+                            {t('inventory.counts.sheet.netShort', {
+                              amount: signedMnt(group.netAmount),
+                            })}
+                          </span>
+                        </span>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                  {group.rows.map((row) => (
+                    <SheetRow
+                      key={row.lineId}
+                      index={numbers.get(row.lineId) ?? 0}
+                      row={row}
+                      countId={detail.id}
+                      mayEdit={mayEdit}
+                      onOpen={() => setOpened(row)}
+                    />
+                  ))}
+                </Fragment>
+              ))}
+              {rows.length > 0 ? (
+                <TableRow className="bg-muted/60 font-medium hover:bg-muted/60">
+                  {/* Below the laptops it breaks too: unbroken, it set the width of its five columns. */}
+                  <TableCell colSpan={5} className="text-right max-xl:whitespace-normal">
+                    {t('inventory.counts.sheet.shownTotal', {
+                      surplusQty: signedQty(shown.surplusQty),
+                      surplusAmount: signedMnt(shown.surplusAmount),
+                      shortageQty: signedQty(shown.shortageQty),
+                      shortageAmount: signedMnt(shown.shortageAmount),
+                    })}
+                  </TableCell>
+                  <TableCell className={cn(NUM, tone(shown.netQty))}>
+                    {signedQty(shown.netQty)}
+                  </TableCell>
+                  <TableCell />
+                  <TableCell className={cn(NUM, tone(shown.netAmount))}>
+                    {signedMnt(shown.netAmount)}
+                  </TableCell>
+                  <TableCell />
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
+          {!sheet.isPending && rows.length === 0 ? (
+            <EmptyState
+              icon={ClipboardCheck}
+              title={
+                detail.scopeMode === 'SCANNED' && filter === 'ALL' && q === ''
+                  ? t('inventory.counts.lines.emptyScanned')
+                  : t('inventory.counts.lines.empty')
+              }
+            />
+          ) : null}
+          {data?.truncated ? (
+            <p className="px-4 py-2 text-[0.8125rem] text-muted-foreground">
+              {t('inventory.counts.sheet.truncated')}
+            </p>
+          ) : null}
+        </ListCard>
+      </div>
 
       <Dialog open={opened !== null} onOpenChange={(open) => (open ? undefined : setOpened(null))}>
         {opened ? (
@@ -409,6 +435,52 @@ export function CountSheet({
     </section>
   );
 }
+
+/**
+ * Whether the sheet fills the window: kept for the next count on this computer, ended by Esc when no
+ * dialog is open over it; the page under it does not scroll meanwhile.
+ */
+function useLarge(): [boolean, (next: boolean) => void] {
+  const [large, setLargeState] = useState(() => {
+    try {
+      return localStorage.getItem(LARGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setLarge = (next: boolean) => {
+    setLargeState(next);
+    try {
+      localStorage.setItem(LARGE_KEY, next ? '1' : '0');
+    } catch {
+      // A browser without storage keeps the choice for this page only.
+    }
+  };
+  useEffect(() => {
+    if (!large) return;
+    const body = document.body;
+    const before = body.style.overflow;
+    body.style.overflow = 'hidden';
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      setLargeState(false);
+      try {
+        localStorage.setItem(LARGE_KEY, '0');
+      } catch {
+        // As above.
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      body.style.overflow = before;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [large]);
+  return [large, setLarge];
+}
+
+const LARGE_KEY = 'bto.stockCountSheet.large';
 
 function GroupSum(props: { label: string; qty: string; amount: string }) {
   const { t } = useTranslation();

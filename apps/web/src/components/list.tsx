@@ -225,9 +225,15 @@ export function ListCard(props: {
   scroll?: boolean;
   /** One of two columns side by side: it fits the window whatever the other one's height. */
   beside?: boolean;
+  /** Takes what its flex column leaves (a list shown on the whole screen) and scrolls in it. */
+  fill?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const maxHeight = useFittedHeight(ref, props.scroll === true, props.beside === true);
+  const maxHeight = useFittedHeight(
+    ref,
+    props.scroll === true && props.fill !== true,
+    props.beside === true,
+  );
   return (
     <div
       ref={ref}
@@ -235,7 +241,8 @@ export function ListCard(props: {
       style={maxHeight === null ? undefined : { maxHeight }}
       className={cn(
         'overflow-hidden rounded-xl bg-card shadow-card ring-1 ring-black/[0.06] print:shadow-none',
-        props.scroll && SCROLLING_CARD,
+        (props.scroll || props.fill) && SCROLLING_CARD,
+        props.fill && 'min-h-0 flex-1',
         props.className,
       )}
     >
