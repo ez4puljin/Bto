@@ -1,0 +1,11 @@
+{
+  "who": "codex",
+  "slug": "order-receipt-link",
+  "paths": [
+    "apps/web/src/features/news/content/2026-12-16-order-receipt-link.md",
+    "apps/web/src/features/procurement/order-overview-page.tsx",
+    "apps/web/src/features/procurement/orders-pages.test.tsx"
+  ],
+  "what": "Open the linked supplier receipt directly from an order overview row",
+  "since": "2026-12-16T08:07:30.563Z"
+}
