@@ -20,7 +20,7 @@ import {
 } from '../../../finance-core';
 import { FinPartiesBridge } from '../../fin-bridge';
 import type { AuthContext } from '../../identity';
-import { ReceiptsService } from '../../inventory';
+import { GoodsIssuesService, ReceiptsService } from '../../inventory';
 import { CustomersService, SuppliersService } from '../../partners';
 import { VOUCHER_MEMO_LABELS, type VoucherMemoLabels } from '../hooks';
 import { invoices } from '../schema';
@@ -111,6 +111,7 @@ export class LedgerReportsService implements OnModuleInit {
     private readonly customers: CustomersService,
     private readonly suppliers: SuppliersService,
     private readonly receipts: ReceiptsService,
+    private readonly issues: GoodsIssuesService,
     private readonly moduleRef: ModuleRef,
   ) {}
 
@@ -218,32 +219,26 @@ export class LedgerReportsService implements OnModuleInit {
   }
 
   /**
-   * The labels, by line id, of the vouchers' texts that another module names otherwise, and a goods
-   * receipt's own «Гүйлгээний утга» in place of its number (owner 2026-12-15); its padaan discount
-   * line reads «Падааны хөнгөлөлт — <утга>».
+   * The labels, by line id, of the vouchers' texts that another module names otherwise, and a Bto
+   * document's own «Гүйлгээний утга» in place of its number (owner 2026-12-15 for receipts,
+   * 2026-12-16 for issues and supplier returns): a goods receipt's padaan discount line reads
+   * «Падааны хөнгөлөлт — <утга>»; a supplier return or a damage charge without a note is named by
+   * its kind, so it never reads as a bare number.
    */
   private async memoLabelsOf(rows: FinLedgerLines['rows']): Promise<Map<number, string>> {
     const out = new Map<number, string>();
-    const receiptLines = rows.flatMap((row) => {
-      if (row.system === 'FIN' || row.sourceDocType !== 'GOODS_RECEIPT' || !row.sourceDocId) {
-        return [];
-      }
-      const discount = row.lineDescription === mn.finance.stockBooks.purchaseDiscount;
-      const match = /^(\d+)/.exec(row.sourceDocId);
-      return match?.[1]
-        ? [{ lineId: row.lineId, receiptId: Number.parseInt(match[1], 10), discount }]
-        : [];
+    const docLines = rows.flatMap((row) => {
+      const doc = noteSourceOf(row);
+      return doc ? [{ lineId: row.lineId, ...doc }] : [];
     });
-    if (receiptLines.length > 0) {
-      const notes = await this.receipts.notesOf(receiptLines.map((line) => line.receiptId));
-      for (const line of receiptLines) {
-        const note = notes.get(line.receiptId);
-        if (!note) continue;
-        out.set(
-          line.lineId,
-          line.discount ? `${mn.finance.stockBooks.purchaseDiscount} — ${note}` : note,
-        );
-      }
+    const [receiptNotes, issueNotes] = await Promise.all([
+      this.receipts.notesOf(docLines.flatMap((line) => (line.kind === 'RECEIPT' ? [line.id] : []))),
+      this.issues.notesOf(docLines.flatMap((line) => (line.kind === 'ISSUE' ? [line.id] : []))),
+    ]);
+    for (const line of docLines) {
+      const note = (line.kind === 'RECEIPT' ? receiptNotes : issueNotes).get(line.id);
+      const label = note ? (line.prefix ? `${line.prefix} — ${note}` : note) : line.fallback;
+      if (label) out.set(line.lineId, label);
     }
     if (this.memoLabeller === null) return out;
     const vouchers = rows.flatMap((row) => {
@@ -499,6 +494,57 @@ function documentKey(row: FinLedgerLine): string | null {
   // named «Падааны хөнгөлөлт» (owner 2026-12-15): one line with both a debit and a credit hid it.
   const part = row.lineDescription === mn.finance.stockBooks.purchaseDiscount ? 'discount' : '';
   return [row.entryDate, row.system, row.sourceDocType, doc, row.partyId ?? '', part].join('|');
+}
+
+/**
+ * The Bto document whose «Гүйлгээний утга» names a line: a goods receipt (its bill, recost or stock
+ * entry) or a goods issue (its stock entry, a supplier return's or a damage charge's part), with
+ * the prefix its note takes and the label when it has none; null for any other line.
+ */
+function noteSourceOf(row: FinLedgerLine): {
+  kind: 'RECEIPT' | 'ISSUE';
+  id: number;
+  prefix: string | null;
+  fallback: string | null;
+} | null {
+  if (row.system === 'FIN' || !row.sourceDocType || !row.sourceDocId) return null;
+  const leading = (text: string) => {
+    const match = /^(\d+)/.exec(text);
+    return match?.[1] ? Number.parseInt(match[1], 10) : null;
+  };
+  const labels = mn.finance.stockBooks;
+  const of = (
+    kind: 'RECEIPT' | 'ISSUE',
+    id: number | null,
+    prefix: string | null = null,
+    fallback: string | null = null,
+  ) => (id === null ? null : { kind, id, prefix, fallback });
+  switch (row.sourceDocType) {
+    case 'GOODS_RECEIPT':
+      return of(
+        'RECEIPT',
+        leading(row.sourceDocId),
+        row.lineDescription === labels.purchaseDiscount ? labels.purchaseDiscount : null,
+      );
+    case 'RECEIPT_RECOST':
+      return of('RECEIPT', leading(row.sourceDocId), labels.revalue);
+    case 'SUPPLIER_RETURN':
+      return of(
+        'ISSUE',
+        leading(row.sourceDocId),
+        null,
+        mn.inventory.issueExpenseTypes.SUPPLIER_RETURN,
+      );
+    case 'DAMAGE_CHARGE':
+      return of('ISSUE', leading(row.sourceDocId), null, labels.damage);
+    case 'STOCK': {
+      const match = /^(GR|GI):(\d+)/.exec(row.sourceDocId);
+      if (!match?.[2]) return null;
+      return of(match[1] === 'GR' ? 'RECEIPT' : 'ISSUE', Number.parseInt(match[2], 10));
+    }
+    default:
+      return null;
+  }
 }
 
 function other(partyId: string, name: string | null): LedgerParty {
