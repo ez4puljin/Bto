@@ -731,6 +731,13 @@ export class ReviseReceiptLineDto {
   @IsOptional()
   @IsBoolean()
   freeGoods?: boolean;
+  @ApiPropertyOptional({
+    description: 'The wholesale warehouse the line’s goods move to; absent keeps the line’s',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  warehouseId?: number;
 }
 
 /** Why a posted receipt is deleted for good (ADR-0362). */
