@@ -46,6 +46,7 @@ import {
   productPrices,
   supplierMarkupRules,
   supplierPriceRules,
+  priceReviews,
 } from '../schema';
 import {
   type BasePriceObserver,
@@ -72,11 +73,15 @@ type SkipReason =
   | 'PRINTED_PRICE_CONFLICT'
   | 'PRICE_OUT_OF_RANGE'
   | 'PRICE_DECREASE'
+  | 'RECEIPT_REPRICED'
+  | typeof LATER_RECEIPT_REASON
   | typeof RECEIPT_LINE_REMOVED_REASON;
 const MAX_PRICE = new Decimal('999999999999');
 const PRICING_GATE = 72_030_003;
 /** The reason on the event of a product an edit took off its posted receipt (ADR-0363). */
 export const RECEIPT_LINE_REMOVED_REASON = 'RECEIPT_LINE_REMOVED';
+/** The reason on a changed price of a receipt a later receipt has replaced for the product (ADR-0368). */
+export const LATER_RECEIPT_REASON = 'LATER_RECEIPT';
 /** The reason on a price a person put in force from the price review (ADR-0307). */
 export const PRICE_REVIEW_REASON = 'PRICE_REVIEW';
 
@@ -474,11 +479,12 @@ export class SupplierPricingService
   /**
    * A receipt's supplier prices become base prices or wait for review: at its posting (POST), at
    * its first costing (FIRST_PRICED) and after an edit of the posted receipt (REVISED, ADR-0363).
-   * REVISED works a product only while this receipt still decides its price: it is the product's
-   * latest receipt, nobody set the price since, and the supplier's price really changed. The new
-   * event replaces the receipt's earlier one as the product's latest, so «Үнэ хянах» shows the
-   * corrected price. A product the edit added is priced as at a posting, unless a later receipt
-   * already priced it.
+   * REVISED works a product only when the supplier's price really changed. The new event replaces
+   * the receipt's earlier one as the product's latest, so «Үнэ хянах» shows the corrected price. A
+   * product the edit added is priced as at a posting. Once a person has set the price, a changed
+   * receipt price never changes it by itself: it waits for a person again (RECEIPT_REPRICED,
+   * ADR-0368); so does a raise a later price check brings. When a later receipt holds the product, the change is only written down
+   * (LATER_RECEIPT): the later receipt's price stands.
    */
   async applyInTx(tx: Tx, actor: Actor, facts: SupplierReceiptPricingFacts): Promise<void> {
     await this.lockInTx(tx);
@@ -527,24 +533,21 @@ export class SupplierPricingService
       const before =
         (await this.prices.inForce([productId], businessDate(), tx)).get(productId)
           ?.warehousePrice ?? null;
-      if (
-        facts.phase === 'FIRST_PRICED' &&
-        (!previous ||
-          previous.lastReceiptId !== facts.receiptId ||
-          previous.manualAfterReceipt ||
-          !samePrice(before, previous.postingPrice))
-      )
-        continue;
-      // An edit: this receipt still holds the product's price, or the product is new on it.
+      if (facts.phase === 'FIRST_PRICED' && !previous) continue;
+      // This receipt still holds the product's price, or the product is new on it.
       const holds = previous?.lastReceiptId === facts.receiptId;
-      if (
-        facts.phase === 'REVISED' &&
-        (holds
-          ? previous?.manualAfterReceipt === true ||
-            !samePrice(before, previous?.postingPrice ?? null)
-          : previous?.lastReceiptPostedAt != null && previous.lastReceiptPostedAt > facts.postedAt)
-      )
-        continue;
+      const replaced =
+        !holds &&
+        (facts.phase === 'FIRST_PRICED' ||
+          (facts.phase === 'REVISED' &&
+            previous?.lastReceiptPostedAt != null &&
+            previous.lastReceiptPostedAt > facts.postedAt));
+      // A person (or a price list) set the price since: the receipt no longer changes it by itself.
+      const personSet =
+        facts.phase !== 'POST' &&
+        holds &&
+        (previous?.manualAfterReceipt === true ||
+          !samePrice(before, previous?.postingPrice ?? null));
       const asPosting = facts.phase === 'POST' || (facts.phase === 'REVISED' && !holds);
       const line = resolved.get(productId) ?? null;
       const rule = asPosting
@@ -581,12 +584,16 @@ export class SupplierPricingService
               : null;
       let next: Decimal | null = null;
       const printed = known[0] ?? null;
-      if (facts.phase === 'REVISED') {
-        // An edit that left the supplier's price as the receipt's last event has it (a count
-        // alone) writes nothing.
-        const [last] = await tx
-          .select()
+      const onePrice =
+        known.length === lines.length && lines.every((one) => samePrintedPrice(lines[0], one));
+      if (facts.phase !== 'POST') {
+        // A supplier's price as the receipt's last event has it (an edit of the count alone, a
+        // price check that changed nothing) writes nothing; the first costing still writes its
+        // event while nobody has answered the posting's.
+        const [found] = await tx
+          .select({ event: basePriceEvents, answered: priceReviews.eventId })
           .from(basePriceEvents)
+          .leftJoin(priceReviews, eq(priceReviews.eventId, basePriceEvents.id))
           .where(
             and(
               eq(basePriceEvents.productId, productId),
@@ -595,13 +602,14 @@ export class SupplierPricingService
           )
           .orderBy(desc(basePriceEvents.id))
           .limit(1);
+        const last = found?.event;
         if (
+          (facts.phase === 'REVISED' || replaced || personSet || found?.answered != null) &&
           last &&
           last.reason !== 'PRINTED_PRICE_MISSING' &&
           last.reason !== 'PRINTED_PRICE_CONFLICT' &&
           (reason === null || reason === 'RULE_NOT_CONFIGURED') &&
-          known.length === lines.length &&
-          lines.every((one) => samePrintedPrice(lines[0], one)) &&
+          onePrice &&
           samePrintedPrice(lines[0], {
             receiptLineId: 0,
             productId,
@@ -613,6 +621,13 @@ export class SupplierPricingService
           })
         )
           continue;
+        // A first costing of a receipt that no longer decides the price: only a changed price counts.
+        if (facts.phase === 'FIRST_PRICED' && (replaced || personSet) && (!last || !onePrice))
+          continue;
+      }
+      if (replaced) {
+        if (onePrice) await this.replacedInTx(tx, actor, facts, productId, before, lines[0]);
+        continue;
       }
       if (reason === null && printed && rule) {
         const reference = lines[0];
@@ -637,6 +652,10 @@ export class SupplierPricingService
         proposed = next;
         next = null;
         reason = 'PRICE_DECREASE';
+      } else if (next && (personSet || facts.recheck) && !samePrice(next, before)) {
+        proposed = next;
+        next = null;
+        reason = 'RECEIPT_REPRICED';
       }
       const manual =
         previous?.source === 'MANUAL' ||
@@ -696,7 +715,8 @@ export class SupplierPricingService
         ...watermark,
         source: next ? ('RECEIPT' as const) : (previous?.source ?? ('LEGACY' as const)),
         lastEventId: event.id,
-        postingPrice: next ?? before,
+        // Kept after a person's price, so the next change of the receipt waits too.
+        ...(personSet ? {} : { postingPrice: next ?? before }),
         receiptApplied: next !== null,
       };
       await tx
@@ -714,7 +734,13 @@ export class SupplierPricingService
           newBasePrice: next.toFixed(0),
           overrodeManual: manual,
         });
-      if (reason && reason !== 'RULE_NOT_CONFIGURED' && reason !== 'PRICE_DECREASE' && rule)
+      if (
+        reason &&
+        reason !== 'RULE_NOT_CONFIGURED' &&
+        reason !== 'PRICE_DECREASE' &&
+        reason !== 'RECEIPT_REPRICED' &&
+        rule
+      )
         summary.warnings.push({
           eventId: event.id,
           productId,
@@ -734,6 +760,47 @@ export class SupplierPricingService
     if (priced.length > 0) await this.readiness.completeManyInTx(tx, actor, priced);
     if (summary.changes.length + summary.warnings.length > 0 && this.notifier)
       await this.notifier.notifyInTx(tx, actor, summary);
+  }
+
+  /** A changed price of a receipt a later one replaced: history only, the state stays. */
+  private async replacedInTx(
+    tx: Tx,
+    actor: Actor,
+    facts: SupplierReceiptPricingFacts,
+    productId: number,
+    before: Decimal | null,
+    line: SupplierReceiptPricingFacts['lines'][number] | undefined,
+  ): Promise<void> {
+    const [event] = await tx
+      .insert(basePriceEvents)
+      .values({
+        productId,
+        kind: 'SKIPPED',
+        phase: facts.phase,
+        reason: LATER_RECEIPT_REASON,
+        oldBasePrice: before,
+        newBasePrice: null,
+        printedUnitPriceBase: line?.printedUnitPriceBase?.toFixed() ?? null,
+        printedPriceAmount: line?.printedPriceAmount ?? null,
+        printedPriceQtyBase:
+          line?.printedPriceAmount == null ? null : (line.printedPriceQtyBase ?? null),
+        receiptId: facts.receiptId,
+        receiptNumber: facts.receiptNumber,
+        createdBy: actorUserId(actor),
+        validFrom: businessDate(),
+      })
+      .returning({ id: basePriceEvents.id });
+    await this.audit.record(tx, actor, {
+      action: 'SKIP',
+      entity: 'base_price_events',
+      entityId: productId,
+      after: {
+        eventId: event?.id ?? null,
+        receiptId: facts.receiptId,
+        phase: facts.phase,
+        reason: LATER_RECEIPT_REASON,
+      },
+    });
   }
 
   /**

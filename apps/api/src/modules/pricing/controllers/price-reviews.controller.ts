@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
+import { Authenticated, type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
   PriceReviewAnswerDto,
   PriceReviewCountDto,
@@ -8,6 +8,7 @@ import {
   PriceReviewKeptDto,
   PriceReviewListQueryDto,
   PriceReviewPageDto,
+  ReceiptPriceReviewDto,
 } from '../dto/price-reviews.dto';
 import { PriceReviewsService } from '../services/price-reviews.service';
 
@@ -43,6 +44,20 @@ export class PriceReviewsController {
   @ApiOkResponse({ type: PriceReviewCountDto })
   count(): Promise<PriceReviewCountDto> {
     return this.reviews.count();
+  }
+
+  /** Who reviewed the prices of one receipt, per product (ADR-0368); read by the receipt's page. */
+  @Get('receipts/:receiptId')
+  @Authenticated()
+  @ApiOkResponse({ type: [ReceiptPriceReviewDto] })
+  async ofReceipt(
+    @Param('receiptId', ParseIntPipe) receiptId: number,
+  ): Promise<ReceiptPriceReviewDto[]> {
+    return (await this.reviews.ofReceipt(receiptId)).map((row) => ({
+      ...row,
+      reviewedAt: row.reviewedAt?.toISOString() ?? null,
+      previousAt: row.previousAt?.toISOString() ?? null,
+    }));
   }
 
   /** «Хэвээр үлдээх» for many at once. */

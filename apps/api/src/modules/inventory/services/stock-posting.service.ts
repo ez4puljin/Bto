@@ -15,7 +15,7 @@ import {
 } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate, businessMonthStart, businessYear, isIsoDate } from '@tugeel/shared/time';
-import { and, desc, eq, gte, inArray, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { idIn } from '../../../common/db/days';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -1562,11 +1562,15 @@ export class StockPostingService implements OnModuleInit {
     return result;
   }
 
-  /** The latest costing of each line of a receipt (none for a receipt not costed yet). */
+  /**
+   * The latest costing of each line of a receipt (none for a receipt not costed yet), or with
+   * `pick` «first» the one that first priced the line.
+   */
   async costingOf(
     docId: number,
     executor: Db | Tx = this.db,
     version?: number,
+    pick: 'latest' | 'first' = 'latest',
   ): Promise<Map<number, Valuation>> {
     const rows = await executor
       .select()
@@ -1578,7 +1582,11 @@ export class StockPostingService implements OnModuleInit {
           version === undefined ? undefined : eq(stockValuationAdjustments.version, version),
         ),
       )
-      .orderBy(desc(stockValuationAdjustments.version));
+      .orderBy(
+        pick === 'first'
+          ? asc(stockValuationAdjustments.version)
+          : desc(stockValuationAdjustments.version),
+      );
     const latest = new Map<number, Valuation>();
     for (const row of rows) {
       if (latest.has(row.docLineId)) continue;

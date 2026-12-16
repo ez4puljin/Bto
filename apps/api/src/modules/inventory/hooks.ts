@@ -132,6 +132,11 @@ export interface SupplierReceiptPricingFacts {
    * what the receipt says about them now.
    */
   phase: 'POST' | 'FIRST_PRICED' | 'REVISED';
+  /**
+   * REVISED only: a later price check, not an edit (ADR-0368). A revaluation in the books is no new
+   * invoice, so it never changes a sale price by itself: a raise waits for a person.
+   */
+  recheck?: boolean;
   /** REVISED only: products the edit left without an arrived line on the receipt. */
   removedProductIds?: readonly number[];
   lines: readonly {

@@ -18,6 +18,8 @@ import {
   PRICE_REVIEW_REASONS,
   type PriceReviewOutcome,
   type PriceReviewReason,
+  RECEIPT_PRICE_STATUSES,
+  type ReceiptPriceStatus,
 } from '@tugeel/shared/pricing';
 
 export class PriceReviewListQueryDto {
@@ -76,6 +78,31 @@ export class PriceReviewCountDto {
   @ApiProperty() total: number;
   @ApiProperty() decreases: number;
   @ApiProperty() noRule: number;
+  @ApiProperty({
+    description: 'Receipt prices changed after a person’s price or at a later price check',
+  })
+  repriced: number;
+}
+
+@ApiSchema({ name: 'ReceiptPriceReview' })
+export class ReceiptPriceReviewDto {
+  @ApiProperty() productId: number;
+  @ApiProperty({
+    enum: RECEIPT_PRICE_STATUSES,
+    description:
+      'A person answered; it waits; the supplier’s rule applied it; a later price replaced it',
+  })
+  status: ReceiptPriceStatus;
+  @ApiProperty({ type: String, nullable: true, description: 'Who answered (REVIEWED)' })
+  reviewedBy: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) reviewedAt: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Who last answered an earlier price of this receipt, when this one has no answer',
+  })
+  previousBy: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) previousAt: string | null;
 }
 
 export class PriceReviewAnswerDto {

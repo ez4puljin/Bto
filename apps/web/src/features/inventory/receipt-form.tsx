@@ -81,6 +81,8 @@ import { BELOW_LAPTOP, BELOW_TILL_PC, type CostEntry, modalOpen, parseMoney } fr
 import { PriceCells, ReceiptTotals } from './receipt-costing';
 import { ReceiptDiscountsCard } from './receipt-discounts';
 import { type DraftShape, type PanelLine, ReceiptLinePanel } from './receipt-line-panel';
+import { PriceReviewLine } from './receipt-price-reviews';
+import { reviewProgress, useReceiptPriceReviews } from './receipt-price-status';
 import { ReceiptConfirmations, ReceiptNoteCard } from './receipt-note';
 import {
   arrivedLines,
@@ -177,7 +179,13 @@ function VatNote({ detail }: { detail: ReceiptDetail | null }) {
   );
 }
 
-function ReadOnlyHeader({ detail }: { detail: ReceiptDetail }) {
+function ReadOnlyHeader({
+  detail,
+  reviews,
+}: {
+  detail: ReceiptDetail;
+  reviews: ReturnType<typeof reviewProgress>;
+}) {
   const { t } = useTranslation();
   const none = t('common.none');
   const items: [string, ReactNode][] = [
@@ -210,6 +218,19 @@ function ReadOnlyHeader({ detail }: { detail: ReceiptDetail }) {
                   date: formatUbMinute(detail.costedAt),
                 })
               : t('inventory.receipt.costedByPending'),
+          ] as [string, ReactNode],
+        ]
+      : []),
+    ...(reviews
+      ? [
+          [
+            t('inventory.receipt.priceReview.progress'),
+            <span
+              key="reviews"
+              className={reviews.reviewed < reviews.total ? 'text-warning' : 'text-success'}
+            >
+              {t('inventory.receipt.priceReview.progressOf', reviews)}
+            </span>,
           ] as [string, ReactNode],
         ]
       : []),
@@ -254,6 +275,8 @@ function LinesTable(props: {
     unitPrice: (line: ReceiptLine) => Decimal | null;
   };
   cells: (line: ReceiptLine, name: string) => { prices?: ReactNode; actions?: ReactNode };
+  /** A posted receipt: who reviewed the product's price, under its name (ADR-0368). */
+  priceReview?: (line: ReceiptLine) => ReactNode;
 }) {
   const { t } = useTranslation();
   const countOf = new Map<number, number>();
@@ -476,6 +499,7 @@ function LinesTable(props: {
                     {` (${line.barcode})`}
                   </span>
                 ) : null}
+                {props.priceReview?.(line)}
               </TableCell>
               {shape.warehouse ? (
                 <TableCell title={entry ? line.warehouseName : undefined}>
@@ -715,6 +739,8 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
   const checking = changeable && detail.costingStatus === 'PENDING';
   const costing = useReceiptCosting(detail.id, canCost && detail.status === 'POSTED');
   const previousOf = new Map((costing.data?.lines ?? []).map((line) => [line.lineId, line]));
+  const reviews = useReceiptPriceReviews(detail);
+  const reviewOf = new Map((reviews.data ?? []).map((row) => [row.productId, row]));
   const arrived = arrivedLines(detail);
   const notArrived = detail.lines.length - arrived.length;
   /** The unit price the line holds now: typed per unit, else its amount over the quantity. */
@@ -735,7 +761,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
   return (
     <div className="space-y-3">
       {head()}
-      <ReadOnlyHeader detail={detail} />
+      <ReadOnlyHeader detail={detail} reviews={reviewProgress(reviews.data)} />
       <Card role="region" aria-labelledby="receipt-lines-title">
         <CardHeader>
           <CardTitle id="receipt-lines-title">{t('inventory.receipt.form.linesTitle')}</CardTitle>
@@ -765,6 +791,12 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
             prices={canCost}
             actions={false}
             previous={{ of: (line) => previousOf.get(line.id), unitPrice: unitPriceOf }}
+            priceReview={(line) => (
+              <PriceReviewLine
+                review={reviewOf.get(line.productId)}
+                receiptNumber={detail.number ?? null}
+              />
+            )}
             cells={(line, name) => ({
               prices: (
                 <PriceCells

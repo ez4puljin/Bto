@@ -27,8 +27,19 @@ export {
  * Why a receipt's price waits for a person (ADR-0307): it would lower the price, or the supplier
  * has no price rule for the product.
  */
-export const PRICE_REVIEW_REASONS = ['PRICE_DECREASE', 'RULE_NOT_CONFIGURED'] as const;
+export const PRICE_REVIEW_REASONS = [
+  'PRICE_DECREASE',
+  'RULE_NOT_CONFIGURED',
+  /** A receipt's price changed after a person's price, or at a later price check (ADR-0368). */
+  'RECEIPT_REPRICED',
+] as const;
 export type PriceReviewReason = (typeof PRICE_REVIEW_REASONS)[number];
+/**
+ * Where a receipt's price of a product stands (ADR-0368): a person answered it, it waits, the
+ * supplier's rule put it in force by itself, or a later price took its place unanswered.
+ */
+export const RECEIPT_PRICE_STATUSES = ['REVIEWED', 'WAITING', 'AUTO', 'REPLACED'] as const;
+export type ReceiptPriceStatus = (typeof RECEIPT_PRICE_STATUSES)[number];
 
 /** What the reviewer did (ADR-0307): took the proposed price, kept the price, or set another. */
 export const PRICE_REVIEW_OUTCOMES = ['ACCEPTED', 'KEPT', 'SET'] as const;

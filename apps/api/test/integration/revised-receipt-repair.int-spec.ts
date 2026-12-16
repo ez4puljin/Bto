@@ -159,8 +159,8 @@ describe('the repair of receipts edited before ADR-0363', () => {
       expect.objectContaining({
         receiptNumber: older.number,
         productId: sugar.id,
-        outcome: 'LINE_ONLY',
-        priceAfter: null,
+        outcome: 'REPRICED',
+        priceAfter: '100',
         linesFixed: 1,
       }),
       expect.objectContaining({
