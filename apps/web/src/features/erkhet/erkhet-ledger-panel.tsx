@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import {
+  DateFilter,
   EmptyState,
   FilterBar,
   FilterToggle,
@@ -109,6 +110,8 @@ export function ErkhetLedgerPanel() {
   // The owner's question first: where Erkhet and Bto disagree (2026-12-15).
   const [unmatched, setUnmatched] = useState(false);
   const [differs, setDiffers] = useState(true);
+  // Both sides at the go-live opening day unless another day is chosen (owner 2026-12-16).
+  const [asOf, setAsOf] = useState<string | undefined>(undefined);
   const [q, setQ] = useState('');
 
   const state = overview.data;
@@ -118,9 +121,11 @@ export function ErkhetLedgerPanel() {
     runId: latest?.id ?? null,
     unmatched,
     differs,
+    asOf,
     q,
   });
   const partyRows = parties.data?.pages.flatMap((page) => page.data) ?? [];
+  const shownDay = parties.data?.pages[0]?.asOf ?? asOf ?? '';
   const running = Boolean(state?.active) || start.isPending;
   const canPost = Boolean(state?.configured) && (state?.posting || state?.checked);
 
@@ -261,7 +266,9 @@ export function ErkhetLedgerPanel() {
 
           <section aria-label={t('erkhet.ledger.accounts.title')}>
             <h2 className="mb-1 text-sm font-semibold">{t('erkhet.ledger.accounts.title')}</h2>
-            <p className="mb-2 text-sm text-muted-foreground">{t('erkhet.ledger.accounts.help')}</p>
+            <p className="mb-2 text-sm text-muted-foreground">
+              {t('erkhet.ledger.accounts.help')} {t('erkhet.ledger.accounts.nowNote')}
+            </p>
             <ListCard scroll>
               <ListTable columns={ACCOUNT_COLUMNS}>
                 <TableHeader>
@@ -323,6 +330,11 @@ export function ErkhetLedgerPanel() {
               value={q}
               onChange={(event) => setQ(event.target.value)}
             />
+            <DateFilter
+              label={t('erkhet.ledger.parties.asOf')}
+              value={asOf ?? (shownDay || undefined)}
+              onChange={setAsOf}
+            />
             <FilterToggle
               label={t('erkhet.ledger.parties.differsOnly')}
               checked={differs}
@@ -341,7 +353,8 @@ export function ErkhetLedgerPanel() {
                 : differs
                   ? 'erkhet.ledger.parties.helpDiffers'
                   : 'erkhet.ledger.parties.helpAll',
-            )}
+            )}{' '}
+            {shownDay ? t('erkhet.ledger.parties.asOfHelp', { date: shownDay }) : null}
           </p>
           <ListCard scroll>
             <ListTable columns={PARTY_COLUMNS}>

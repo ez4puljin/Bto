@@ -36979,14 +36979,19 @@ export interface components {
             debit: string;
             /** @description MNT */
             credit: string;
-            /** @description MNT, Erkhet's balance now */
+            /** @description MNT, Erkhet's balance at the day asked */
             closing: string;
-            /** @description MNT, Bto's balance of the party on the account today */
+            /** @description MNT, Bto's balance of the party on the account at that day */
             bto: string;
         };
         ErkhetLedgerPartyPage: {
             data: components["schemas"]["ErkhetLedgerParty"][];
             nextCursor: string | null;
+            /**
+             * Format: date
+             * @description The day both balances were taken at
+             */
+            asOf: string;
         };
         ErkhetLedgerOwnDocument: {
             documentId: number | null;
@@ -75057,6 +75062,8 @@ export interface operations {
                 unmatched?: boolean;
                 /** @description true: only parties whose Erkhet and Bto balances differ */
                 differs?: boolean;
+                /** @description The day both balances are taken at; the opening tie-out's date unless named */
+                asOf?: string;
                 /** @description A code or a part of a name */
                 q?: string;
             };

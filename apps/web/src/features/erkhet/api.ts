@@ -177,6 +177,8 @@ export interface ErkhetLedgerPartyFilter {
   unmatched: boolean;
   /** Only parties whose Erkhet balance and Bto balance differ. */
   differs: boolean;
+  /** The day both balances are taken at; the server's opening day when absent. */
+  asOf: string | undefined;
   q: string;
 }
 
@@ -193,6 +195,7 @@ export function useErkhetLedgerParties(filter: ErkhetLedgerPartyFilter) {
             query: {
               unmatched: filter.unmatched || undefined,
               differs: filter.differs || undefined,
+              asOf: filter.asOf,
               q: filter.q || undefined,
               cursor: pageParam,
               limit: 100,

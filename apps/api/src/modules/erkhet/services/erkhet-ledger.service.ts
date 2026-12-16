@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   ERKHET_LEDGER_LIMITS,
+  ERKHET_OPENING_DEFAULT_DATE,
   type ErkhetOwnDocumentBlocker,
   type ErkhetLedgerFailure,
   type ErkhetLedgerRefusal,
@@ -116,9 +117,9 @@ export interface ErkhetLedgerParty {
   opening: Decimal;
   debit: Decimal;
   credit: Decimal;
-  /** Erkhet's balance now: the opening plus the turnover. */
+  /** Erkhet's balance at the day asked: the opening plus the turnover dated up to it. */
   closing: Decimal;
-  /** Bto's own books now: the party's balance on the same account, debit − credit. */
+  /** Bto's own books at that day: the party's balance on the same account, debit − credit. */
   bto: Decimal;
 }
 
@@ -128,6 +129,11 @@ export interface LedgerPartiesQuery {
   unmatched?: boolean;
   /** Only parties whose Erkhet balance and Bto balance differ. */
   differs?: boolean;
+  /**
+   * The day both balances are taken at (lines dated up to it); the go-live opening day (the
+   * opening tie-out's date, 2026-12-06) unless named (owner 2026-12-16).
+   */
+  asOf?: string;
   q?: string;
   cursor?: string;
   limit?: number;
@@ -439,23 +445,24 @@ export class ErkhetLedgerService {
    */
   async parties(
     query: LedgerPartiesQuery,
-  ): Promise<{ data: ErkhetLedgerParty[]; nextCursor: string | null }> {
+  ): Promise<{ data: ErkhetLedgerParty[]; nextCursor: string | null; asOf: string }> {
     const settings = await this.settings();
+    const asOf = query.asOf ?? (await this.openingDay());
     const limit = query.limit ?? DEFAULT_PAGE_LIMIT;
     const accounts = [settings.receivableAccount, settings.payableAccount].filter(
       (account) => query.account === undefined || query.account === account,
     );
-    if (accounts.length === 0) return { data: [], nextCursor: null };
+    if (accounts.length === 0) return { data: [], nextCursor: null, asOf };
     const after = decodeCursor(query.cursor);
     const q = query.q?.trim();
     const sideOf = (account: string): ErkhetLedgerSide =>
       account === settings.receivableAccount ? 'RECEIVABLE' : 'PAYABLE';
     const kindOf = (side: ErkhetLedgerSide) => (side === 'RECEIVABLE' ? 'CUSTOMER' : 'SUPPLIER');
-    const erkhetRows = (await this.partyRows(accounts)).map((row) => ({
+    const erkhetRows = (await this.partyRows(accounts, asOf)).map((row) => ({
       ...row,
       side: sideOf(row.account),
     }));
-    const btoBalance = await this.btoBalances(accounts);
+    const btoBalance = await this.btoBalances(accounts, asOf);
     const zero = new Decimal(0);
     const listed = new Set(erkhetRows.map((row) => `${row.account}/${row.code}`));
     const btoOnly = [...btoBalance.keys()].flatMap((key) => {
@@ -525,15 +532,28 @@ export class ErkhetLedgerService {
         data.length > limit && last
           ? encodeCursor({ account: last.account, code: last.code })
           : null,
+      asOf,
     };
   }
 
+  /** The go-live opening day the opening tie-out holds Erkhet against (ADR-0297). */
+  private async openingDay(): Promise<string> {
+    const [row] = await this.db
+      .select({ openingDate: erkhetSettings.openingDate })
+      .from(erkhetSettings)
+      .where(eq(erkhetSettings.id, 1));
+    return row?.openingDate ?? ERKHET_OPENING_DEFAULT_DATE;
+  }
+
   /**
-   * Bto's balances today per account × party of these accounts, keyed `account/kind/code`: the
-   * books' own lines, whatever posted them.
+   * Bto's balances at `asOf` per account × party of these accounts, keyed `account/kind/code`:
+   * the books' own lines dated up to that day, whatever posted them.
    */
-  private async btoBalances(accounts: readonly string[]): Promise<Map<string, Decimal>> {
-    const facts = await this.imports.tieOutFacts(businessDate());
+  private async btoBalances(
+    accounts: readonly string[],
+    asOf: string,
+  ): Promise<Map<string, Decimal>> {
+    const facts = await this.imports.tieOutFacts(asOf);
     const wanted = new Set(accounts);
     const out = new Map<string, Decimal>();
     for (const row of facts.balances) {
@@ -637,7 +657,10 @@ export class ErkhetLedgerService {
   }
 
   /** Erkhet's totals per party over what the last download holds. */
-  private async partyRows(accounts: readonly string[]): Promise<
+  private async partyRows(
+    accounts: readonly string[],
+    asOf: string,
+  ): Promise<
     {
       account: string;
       code: string;
@@ -666,7 +689,7 @@ export class ErkhetLedgerService {
                sum(l.debit) AS debit, sum(l.credit) AS credit
           FROM erkhet_ledger_lines l
           JOIN erkhet_ledger_trs t ON t.id = l.tr_row_id
-         WHERE NOT t.gone AND t.account IN (${list})
+         WHERE NOT t.gone AND t.account IN (${list}) AND t.tr_date <= ${asOf}::date
          GROUP BY t.account, l.party_code),
       opened AS (
         SELECT o.account, o.party_code AS code, o.party_name AS name, o.debit - o.credit AS opening

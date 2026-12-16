@@ -71,7 +71,11 @@ export class ErkhetLedgerController {
   @ApiOkResponse({ type: ErkhetLedgerPartyPageDto })
   async parties(@Query() query: ErkhetLedgerPartiesQueryDto): Promise<ErkhetLedgerPartyPageDto> {
     const page = await this.ledger.parties(query);
-    return { data: page.data.map(toLedgerPartyDto), nextCursor: page.nextCursor };
+    return {
+      data: page.data.map(toLedgerPartyDto),
+      nextCursor: page.nextCursor,
+      asOf: page.asOf,
+    };
   }
 
   /** Bto's own documents on the copied accounts: with the copies they count twice. */

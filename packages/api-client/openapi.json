@@ -61024,6 +61024,18 @@
             }
           },
           {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "description": "The day both balances are taken at; the opening tie-out's date unless named",
+            "schema": {
+              "minLength": 10,
+              "maxLength": 10,
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
             "name": "q",
             "required": false,
             "in": "query",
@@ -135893,11 +135905,11 @@
           },
           "closing": {
             "type": "string",
-            "description": "MNT, Erkhet's balance now"
+            "description": "MNT, Erkhet's balance at the day asked"
           },
           "bto": {
             "type": "string",
-            "description": "MNT, Bto's balance of the party on the account today"
+            "description": "MNT, Bto's balance of the party on the account at that day"
           }
         },
         "required": [
@@ -135926,11 +135938,17 @@
           "nextCursor": {
             "type": "string",
             "nullable": true
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date",
+            "description": "The day both balances were taken at"
           }
         },
         "required": [
           "data",
-          "nextCursor"
+          "nextCursor",
+          "asOf"
         ]
       },
       "ErkhetLedgerOwnDocument": {
