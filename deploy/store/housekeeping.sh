@@ -65,7 +65,11 @@ run "${DOCKER[@]}" image prune -f || FAILED="$FAILED image"
 if [ "$ALL" = yes ]; then
   run "${DOCKER[@]}" builder prune -af || FAILED="$FAILED cache"
 else
-  run "${DOCKER[@]}" builder prune -f --max-used-space "${CACHE_GB}gb" || FAILED="$FAILED cache"
+  # Never the downloaded npm packages (the images' `--mount=type=cache` pnpm store, about 1.5 GB):
+  # on 2026-12-16 the cache went over its limit, this removed them, and the next update fetched
+  # all 346 packages again over the store's slow line. Only `--all` empties them.
+  run "${DOCKER[@]}" builder prune -f --filter 'type!=exec.cachemount' --max-used-space "${CACHE_GB}gb" ||
+    FAILED="$FAILED cache"
 fi
 
 if [ "$QUIET" = no ]; then
