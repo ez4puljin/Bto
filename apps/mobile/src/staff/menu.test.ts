@@ -44,6 +44,8 @@ describe('the staff menu', () => {
     expect(keysOf(['sales.orders.pick'])).not.toContain('transfers');
     expect(keysOf(['inventory.transfers.manage'])).toContain('transfers');
     expect(keysOf(['inventory.transfers.manage'])).not.toContain('picking');
+    expect(keysOf(['inventory.transfers.manage'])).toContain('moves');
+    expect(keysOf(['sales.orders.pick'])).not.toContain('moves');
   });
 
   it('shows «Үлдэгдэл» only to a store seller (owner 2026-12-10)', () => {

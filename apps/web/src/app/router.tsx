@@ -78,6 +78,7 @@ import { DocumentTemplatesPage } from '@/features/sales/document-templates-page'
 import { SalesSettingsPage } from '@/features/sales/settings-page';
 import { SalesWorkPage } from '@/features/sales/work-page';
 import { SegmentEditorPage, SegmentPage, SegmentsPage } from '@/features/segments/segment-pages';
+import { LocationMovePage, LocationMovesPage } from '@/features/inventory/location-moves-pages';
 import { TransferCorrectionsPage } from '@/features/inventory/transfer-corrections-page';
 import { TransferPage, TransfersPage } from '@/features/inventory/transfers-pages';
 import { CustomerCreatePage } from '@/features/partners/customer-create-page';
@@ -1104,6 +1105,16 @@ export const routes: RouteObject[] = [
                 <ImportPage />
               </RequirePermission>
             ),
+          },
+          {
+            path: 'inventory/location-moves',
+            handle: { width: 'wide' },
+            element: <LocationMovesPage />,
+          },
+          {
+            path: 'inventory/location-moves/:id',
+            handle: { width: 'wide' },
+            element: <LocationMovePage />,
           },
           { path: 'inventory/transfers', handle: { width: 'wide' }, element: <TransfersPage /> },
           { path: 'inventory/transfers/:id', handle: { width: 'wide' }, element: <TransferPage /> },

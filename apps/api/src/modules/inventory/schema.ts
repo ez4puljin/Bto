@@ -1804,3 +1804,133 @@ export const reconciliationRuns = pgTable(
     ),
   ],
 );
+
+export const LOCATION_MOVE_STATUSES = ['DRAFT', 'SENT', 'POSTED', 'CANCELLED'] as const;
+export const LOCATION_MOVE_SIDES = ['SOURCE', 'DEST'] as const;
+
+/**
+ * «Хөдөлгөөн» (MV-, ADR-0371, owner 2026-12-16): goods already moved between locations in real
+ * life, written down afterwards. Every line has its own source and destination; once sent, the
+ * keeper of each location goods leave and the sellers of each location they reach confirm their
+ * quantities, in any order; the stock moves (one received push per source → destination pair,
+ * `transfers`) only when every location of both sides has confirmed and the two sides agree on
+ * every line. No shelf anywhere.
+ */
+export const locationMoves = pgTable(
+  'location_moves',
+  {
+    id: id(),
+    /** Drawn when first sent; kept when taken back to a draft. */
+    number: text('number'),
+    status: text('status', { enum: LOCATION_MOVE_STATUSES }).notNull().default('DRAFT'),
+    note: text('note'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    sentBy: userRef('sent_by'),
+    postedAt: timestamp('posted_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: userRef('cancelled_by'),
+    cancelReason: text('cancel_reason'),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('location_moves_number_key').on(t.number),
+    index('location_moves_status_idx').on(t.status, t.id),
+    check('location_moves_status', inList(t.status, LOCATION_MOVE_STATUSES)),
+    check(
+      'location_moves_states',
+      sql`(${t.status} = 'DRAFT' OR ${t.number} IS NOT NULL OR ${t.status} = 'CANCELLED')
+        AND (${t.status} <> 'SENT' OR ${t.sentAt} IS NOT NULL)
+        AND ((${t.status} = 'POSTED') = (${t.postedAt} IS NOT NULL))
+        AND ((${t.status} = 'CANCELLED') = (${t.cancelledAt} IS NOT NULL))`,
+    ),
+    check('location_moves_note', sql`${t.note} IS NULL OR length(${t.note}) BETWEEN 1 AND 500`),
+    check(
+      'location_moves_cancel_reason',
+      sql`${t.cancelReason} IS NULL OR length(${t.cancelReason}) BETWEEN 1 AND 300`,
+    ),
+  ],
+);
+
+/**
+ * One product moved from one location to another, in the product's base unit: what the maker
+ * wrote, what the source confirmed sending and what the destination confirmed receiving.
+ */
+export const locationMoveLines = pgTable(
+  'location_move_lines',
+  {
+    id: id(),
+    moveId: ref('move_id')
+      .notNull()
+      .references(() => locationMoves.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    sourceWarehouseId: ref('source_warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    destWarehouseId: ref('dest_warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    qtyBase: qty('qty_base').notNull(),
+    /** Set by the source's confirmation; kept when it is withdrawn. */
+    sentQtyBase: qty('sent_qty_base'),
+    /** Set by the destination's confirmation; kept when it is withdrawn. */
+    receivedQtyBase: qty('received_qty_base'),
+    /** The received push that moved the stock, once posted. */
+    transferId: ref('transfer_id').references(() => transfers.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('location_move_lines_key').on(
+      t.moveId,
+      t.productId,
+      t.sourceWarehouseId,
+      t.destWarehouseId,
+    ),
+    index('location_move_lines_move_idx').on(t.moveId, t.id),
+    check(
+      'location_move_lines_qty',
+      sql`${t.sourceWarehouseId} <> ${t.destWarehouseId}
+        AND ${t.qtyBase} > 0
+        AND (${t.sentQtyBase} IS NULL OR ${t.sentQtyBase} >= 0)
+        AND (${t.receivedQtyBase} IS NULL OR ${t.receivedQtyBase} >= 0)`,
+    ),
+  ],
+);
+
+/**
+ * Who must confirm a sent move: one row per location and side, made when it is sent; confirmed
+ * while `confirmed_at` is set. A confirmation is withdrawn by its own location, or by the other
+ * side confirming a different quantity on a line they share (the owner's card, 2026-12-16).
+ */
+export const locationMoveSignoffs = pgTable(
+  'location_move_signoffs',
+  {
+    id: id(),
+    moveId: ref('move_id')
+      .notNull()
+      .references(() => locationMoves.id),
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    side: text('side', { enum: LOCATION_MOVE_SIDES }).notNull(),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    confirmedBy: userRef('confirmed_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('location_move_signoffs_key').on(t.moveId, t.warehouseId, t.side),
+    index('location_move_signoffs_open_idx')
+      .on(t.warehouseId, t.moveId)
+      .where(sql`${t.confirmedAt} IS NULL`),
+    check('location_move_signoffs_side', inList(t.side, LOCATION_MOVE_SIDES)),
+    check(
+      'location_move_signoffs_confirmed',
+      sql`(${t.confirmedAt} IS NULL) = (${t.confirmedBy} IS NULL)`,
+    ),
+  ],
+);
