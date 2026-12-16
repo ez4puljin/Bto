@@ -78531,6 +78531,10 @@
             "type": "string",
             "example": "хайрцаг"
           },
+          "pieceUnitId": {
+            "type": "number",
+            "description": "Piece unit for counting a boxed order line on a draft receipt"
+          },
           "barcode": {
             "type": "string",
             "nullable": true,
