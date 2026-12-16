@@ -170,7 +170,7 @@ export function StockDocumentsPage() {
         >
           <StockDocumentsTable
             report={report.data ?? null}
-            warehouseIds={state.query.warehouseIds}
+            selection={state.query}
             precision={state.precision}
             onPrompt={openPrompt}
           />
@@ -365,13 +365,15 @@ function StockDocumentsHead({ values }: { values: boolean }) {
   );
 }
 
+type LineSelection = Pick<StockDocumentsQuery, 'warehouseIds' | 'productId' | 'productIds'>;
+
 function StockDocumentsTable(props: {
   report: {
     rows: readonly StockDocumentRow[];
     totals: { inValue: string | null; outValue: string | null; total: string; net: string };
     truncated: boolean;
   } | null;
-  warehouseIds?: number[];
+  selection: LineSelection;
   precision: Precision;
   onPrompt: () => void;
 }) {
@@ -429,7 +431,7 @@ function StockDocumentsTable(props: {
               {expanded ? (
                 <DocumentDetail
                   row={row}
-                  warehouseIds={props.warehouseIds}
+                  selection={props.selection}
                   values={values}
                   precision={props.precision}
                   span={span}
@@ -471,16 +473,19 @@ function movedValue(row: StockDocumentRow): string | null {
  */
 function DocumentDetail(props: {
   row: StockDocumentRow;
-  warehouseIds?: number[];
+  selection: LineSelection;
   values: boolean;
   precision: Precision;
   span: number;
 }) {
   const { t } = useTranslation();
+  const { warehouseIds, productId, productIds } = props.selection;
   const lines = useStockDocumentLines({
     docType: props.row.docType,
     docId: props.row.docId,
-    ...(props.warehouseIds?.length ? { warehouseIds: props.warehouseIds } : {}),
+    ...(warehouseIds?.length ? { warehouseIds } : {}),
+    ...(productId ? { productId } : {}),
+    ...(productIds?.length ? { productIds } : {}),
   });
   if (lines.isPending) return <DetailSkeleton colSpan={props.span} />;
   if (lines.error) {

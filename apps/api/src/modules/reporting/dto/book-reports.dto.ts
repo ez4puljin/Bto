@@ -438,6 +438,8 @@ export class StockDocumentLinesQueryDto {
   @ApiProperty({ enum: BOOK_DOC_TYPES }) @IsIn(BOOK_DOC_TYPES) docType: BookDocType;
   @ApiProperty() @Type(() => Number) @IsInt() @Min(1) docId: number;
   @optionalIds() warehouseIds?: number[];
+  @optionalId() productId?: number;
+  @optionalIds() productIds?: number[];
 }
 
 @ApiSchema({ name: 'StockDocumentLine' })

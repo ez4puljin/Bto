@@ -47,6 +47,10 @@ export class ReceiptLineDto {
   @ApiProperty() productName: string;
   @ApiProperty() productUnitId: number;
   @ApiProperty({ example: 'хайрцаг' }) unitName: string;
+  @ApiPropertyOptional({
+    description: 'Piece unit for counting a boxed order line on a draft receipt',
+  })
+  pieceUnitId?: number;
   @ApiProperty({
     type: String,
     nullable: true,

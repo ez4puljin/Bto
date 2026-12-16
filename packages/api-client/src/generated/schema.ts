@@ -20500,6 +20500,8 @@ export interface components {
             productUnitId: number;
             /** @example хайрцаг */
             unitName: string;
+            /** @description Piece unit for counting a boxed order line on a draft receipt */
+            pieceUnitId?: number;
             /** @description The unit’s primary barcode, else its oldest */
             barcode?: string | null;
             /** @example 2 */
@@ -71924,6 +71926,8 @@ export interface operations {
                 docType: "GR" | "GI" | "TR" | "ADJ" | "ST" | "SO" | "POS" | "CN" | "CV" | "PR";
                 docId: number;
                 warehouseIds?: number[];
+                productId?: number;
+                productIds?: number[];
             };
             header?: never;
             path?: never;

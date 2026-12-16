@@ -784,6 +784,84 @@ describe('purchase orders and receiving', () => {
     ]);
   });
 
+  it('keeps the order in boxes and the new price per piece when counting a partial box on the receipt', async () => {
+    const created = (
+      await http()
+        .post('/api/v1/purchase-orders')
+        .set(bearer(manager))
+        .set(idempotency())
+        .send({ supplierIds: [supplierA] })
+        .expect(201)
+    ).body as OrderJson;
+    await save(manager, created.id, supplierA, [ordered(juice, '4', 'BOX')]).expect(200);
+    for (const to of ['SENT', 'SHIPPING', 'IN_TRANSIT', 'ARRIVED']) {
+      await move(manager, created.id, supplierA, to).expect(200);
+    }
+    const id = supplierOf(await order(manager, created.id), supplierA).receiptId as number;
+    const line = lineOf(await receipt(admin, id), juice.id);
+    expect(line).toMatchObject({
+      pieceUnitId: unitOf(juice, 'PCS').id,
+      expectedQty: '4',
+      checkedAt: null,
+    });
+    const edit = (body: Record<string, string>) =>
+      http().patch(`/api/v1/receipt-lines/${line.id}`).set(bearer(admin)).send(body).expect(200);
+    await edit({ arrivedQtyBase: '48', docUnitPrice: '18000' });
+    expect(lineOf(await receipt(admin, id), juice.id)).toMatchObject({
+      productUnitId: unitOf(juice, 'BOX').id,
+      enteredQty: '4',
+      qtyBase: '48',
+      docAmount: '72000.00',
+      printedPriceFactor: '12',
+    });
+    await edit({ arrivedQtyBase: '47', docUnitPrice: '1750' });
+    const counted = lineOf(await receipt(admin, id), juice.id);
+    expect(counted).toMatchObject({
+      productUnitId: unitOf(juice, 'PCS').id,
+      enteredQty: '47',
+      expectedQty: '48',
+      docUnitPrice: '1750.00',
+      docAmount: '82250.00',
+      printedUnitPrice: '1750.00',
+      printedPriceFactor: '1',
+    });
+    expect(counted).not.toHaveProperty('pieceUnitId');
+    expect(rowOf(await rows(manager, created.id, supplierA), juice.id).line).toMatchObject({
+      productUnitId: unitOf(juice, 'BOX').id,
+      qty: '4',
+    });
+  });
+
+  it('excludes an amount-only line marked not arrived from the receipt total', async () => {
+    const created = (
+      await http()
+        .post('/api/v1/purchase-orders')
+        .set(bearer(manager))
+        .set(idempotency())
+        .send({ supplierIds: [supplierA] })
+        .expect(201)
+    ).body as OrderJson;
+    await save(manager, created.id, supplierA, [ordered(juice, '2', 'BOX')]).expect(200);
+    for (const to of ['SENT', 'SHIPPING', 'IN_TRANSIT', 'ARRIVED']) {
+      await move(manager, created.id, supplierA, to).expect(200);
+    }
+    const id = supplierOf(await order(manager, created.id), supplierA).receiptId as number;
+    const line = lineOf(await receipt(admin, id), juice.id);
+    await http()
+      .patch(`/api/v1/receipt-lines/${line.id}`)
+      .set(bearer(admin))
+      .send({ arrivedQtyBase: '24', docAmount: '28000' })
+      .expect(200);
+    await count(keeper1, line.id, '0').expect(200);
+    const missing = await receipt(admin, id);
+    expect(lineOf(missing, juice.id)).toMatchObject({ expectedQty: '2', qtyBase: '0' });
+    expect(missing).toMatchObject({ totals: { docTotal: '0.00', netTotal: '0.00' } });
+    await count(keeper1, line.id, '2').expect(200);
+    expect(await receipt(admin, id)).toMatchObject({
+      totals: { docTotal: '28000.00', netTotal: '28000.00' },
+    });
+  });
+
   it('steps back from «Ирсэн» by cancelling the untouched draft, never after a confirmation', async () => {
     const created = (
       await http()

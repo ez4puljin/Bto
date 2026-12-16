@@ -208,6 +208,8 @@ export interface ReceiptLine {
   productName: string;
   productUnitId: number;
   unitName: string;
+  /** A boxed line on a draft order receipt whose base unit is actually PCS. */
+  pieceUnitId?: number;
   /** The line unit's primary barcode (else its oldest); null when it has none. */
   barcode: string | null;
   enteredQty: Decimal;
@@ -987,7 +989,7 @@ export class ReceiptsService implements OnModuleInit {
     }
     const converted = await this.convert(unitId, enteredQty, tx);
     // Unchanged form echoes must not rebind an original BOX ratio to the current PCS unit.
-    const reference = draftPrintedBasis(line, patch, converted.qtyBase);
+    const reference = draftPrintedBasis(line, patch, converted.qtyBase, converted.factorSnapshot);
     const salePrice = patch.salePrice === undefined ? line.salePrice : patch.salePrice;
     if (salePrice !== null) assertSalePrice(salePrice);
     const priced =
@@ -2591,8 +2593,12 @@ export class ReceiptsService implements OnModuleInit {
     const [header] = await executor.select().from(goodsReceipts).where(eq(goodsReceipts.id, id));
     if (!header) throw notFound('goods receipt', id);
     const [supplier] = await this.suppliers.getMany([header.supplierId], executor);
-    const rows = await this.linesOf(executor, id);
-    const lines = await this.describeLines(executor, rows);
+    const rows = (await this.linesOf(executor, id)).map(withoutMissingAmount);
+    const lines = await this.describeLines(
+      executor,
+      rows,
+      header.origin === 'ORDER' && header.status === 'DRAFT',
+    );
     // A costed receipt shows its latest costing; a draft or a pending one its typed prices, its
     // discounts spread over the lines priced so far (none while one exceeds them).
     const latest = header.costingVersion > 0 ? await this.posting.costingOf(id, executor) : null;
@@ -3240,7 +3246,7 @@ export class ReceiptsService implements OnModuleInit {
       .orderBy(goodsReceiptLines.id);
     const discounts = await this.discountsOfMany(this.db, receiptIds);
     for (const receiptId of receiptIds) {
-      const lines = rows.filter((line) => line.receiptId === receiptId);
+      const lines = rows.filter((line) => line.receiptId === receiptId).map(withoutMissingAmount);
       const typed = lines.reduce((sum, line) => sum.plus(line.docAmount ?? 0), new Decimal(0));
       const shares = trySharesOf(lineAmounts(lines), discounts.get(receiptId) ?? []);
       const discount = shares
@@ -3469,6 +3475,7 @@ export class ReceiptsService implements OnModuleInit {
   private async describeLines(
     executor: Db | Tx,
     lines: readonly LineRow[],
+    orderDraft = false,
   ): Promise<ReceiptLine[]> {
     const products = new Map(
       (await this.catalog.getMany([...new Set(lines.map((line) => line.productId))], executor)).map(
@@ -3479,6 +3486,19 @@ export class ReceiptsService implements OnModuleInit {
       [...new Set(lines.map((line) => line.productUnitId))],
       executor,
     );
+    // A box can also contain kg. Resolve all eligible units together, without changing the order.
+    const pieceUnits = new Map<number, number>();
+    if (orderDraft) {
+      const boxes = [...units.values()].filter((unit) => unit.uomCode === 'BOX' && !unit.isBase);
+      const bases = await this.units.baseUnits(
+        boxes.map((unit) => unit.productId),
+        executor,
+      );
+      for (const box of boxes) {
+        const base = bases.get(box.productId);
+        if (base?.uomCode === 'PCS') pieceUnits.set(box.unitId, base.unitId);
+      }
+    }
     const barcodeOf = new Map<number, string>();
     for (const code of await this.barcodes.ofUnits(
       [...new Set(lines.map((line) => line.productUnitId))],
@@ -3509,6 +3529,9 @@ export class ReceiptsService implements OnModuleInit {
       productName: products.get(line.productId)?.name ?? '',
       productUnitId: line.productUnitId,
       unitName: units.get(line.productUnitId)?.uomName ?? '',
+      ...(line.expectedQty !== null && pieceUnits.has(line.productUnitId)
+        ? { pieceUnitId: pieceUnits.get(line.productUnitId)! }
+        : {}),
       barcode: barcodeOf.get(line.productUnitId) ?? null,
       enteredQty: line.enteredQty,
       factorSnapshot: line.factorSnapshot,
@@ -3664,6 +3687,14 @@ function assertDiscountValue(discount: ReceiptDiscountRequest, index: number): v
   if (amount !== null && (!amount.gt(0) || amount.decimalPlaces() > 2)) {
     throw invalid(`discounts[${index}].amount`, 'money', 'an amount above zero');
   }
+}
+
+/** A confirmed zero contributes nothing to discounts or payables. Keep the original amount in
+ * storage so correcting an accidental zero can recover it without granting the keeper cost rights. */
+function withoutMissingAmount(line: LineRow): LineRow {
+  return line.expectedQty !== null && line.checkedAt !== null && line.qtyBase.isZero()
+    ? { ...line, docAmount: null }
+    : line;
 }
 
 /** The lines' amounts as the allocation takes them: free goods and unpriced lines take none. */
@@ -3832,24 +3863,30 @@ function sameMoney(one: Decimal | null, two: Decimal | null): boolean {
 }
 
 /** Only a changed invoice field replaces the basis, never a full DTO echoed by a later edit. */
-function draftPrintedBasis(line: LineRow, patch: ReceiptLinePatch, qtyBase: Decimal): PrintedBasis {
+function draftPrintedBasis(
+  line: LineRow,
+  patch: ReceiptLinePatch,
+  qtyBase: Decimal,
+  factor: Decimal,
+): PrintedBasis {
   const prior = printedBasisOf(line);
+  const sameUnit = factor.eq(line.factorSnapshot);
   if (
     patch.printedUnitPrice !== undefined &&
-    !sameMoney(patch.printedUnitPrice, line.printedUnitPrice)
+    (!sameUnit || !sameMoney(patch.printedUnitPrice, line.printedUnitPrice))
   ) {
-    return referenceOf({ printedUnitPrice: patch.printedUnitPrice }, line.factorSnapshot, qtyBase);
+    return referenceOf({ printedUnitPrice: patch.printedUnitPrice }, factor, qtyBase);
   }
   // Unit price is the effective source when both draft monetary fields are supplied (priceOf).
   if (patch.docUnitPrice !== undefined && patch.docUnitPrice !== null) {
-    return sameMoney(patch.docUnitPrice, line.docUnitPrice)
+    return sameUnit && sameMoney(patch.docUnitPrice, line.docUnitPrice)
       ? prior
-      : referenceOf({ docUnitPrice: patch.docUnitPrice }, line.factorSnapshot, qtyBase);
+      : referenceOf({ docUnitPrice: patch.docUnitPrice }, factor, qtyBase);
   }
   if (patch.docAmount !== undefined && patch.docAmount !== null) {
     return sameMoney(patch.docAmount, line.docAmount)
       ? prior
-      : referenceOf({ docAmount: patch.docAmount }, line.factorSnapshot, qtyBase);
+      : referenceOf({ docAmount: patch.docAmount }, factor, qtyBase);
   }
   // Explicitly clearing a paid price clears its source; null free-goods fields are ordinary echoes.
   if (

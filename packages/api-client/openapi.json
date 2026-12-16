@@ -54692,6 +54692,25 @@
                 "type": "number"
               }
             }
+          },
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "productIds",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
           }
         ],
         "responses": {
@@ -78530,6 +78549,10 @@
           "unitName": {
             "type": "string",
             "example": "хайрцаг"
+          },
+          "pieceUnitId": {
+            "type": "number",
+            "description": "Piece unit for counting a boxed order line on a draft receipt"
           },
           "barcode": {
             "type": "string",
