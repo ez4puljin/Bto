@@ -532,7 +532,15 @@ export function usePosMutations() {
             body: { reason },
           }),
         ),
-      onSuccess: () => refresh(POS_KEYS.sales, POS_KEYS.shifts, ATTENTION_KEY),
+      // ADR-0370: a credit sale takes its invoice and the customer's debt with it.
+      onSuccess: () =>
+        refresh(
+          POS_KEYS.sales,
+          POS_KEYS.shifts,
+          ATTENTION_KEY,
+          ['finance'],
+          ['inventory', 'archive'],
+        ),
     }),
     savePaymentTypes: useMutation({
       mutationFn: async (body: PaymentTypesRequest) =>

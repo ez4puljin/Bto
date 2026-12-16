@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Client } from 'pg';
 import { connectAs, createHttpApp, sqlStateOf } from '../harness/apps';
+import { partnersApi } from '../harness/partners';
 import { posActors, posStore, saleDoc, saleEvent } from '../harness/pos';
 
 /**
@@ -14,6 +15,8 @@ describe('pos guards', () => {
   let migrator: Client;
   let saleId: number;
   let shiftId: number;
+  let creditSaleId: number;
+  let invoiceId: number;
 
   beforeAll(async () => {
     app = await createHttpApp();
@@ -37,6 +40,27 @@ describe('pos guards', () => {
     const [outcome] = await store.replay([saleEvent(doc)]);
     if (!outcome?.id) throw new Error('no sale');
     saleId = outcome.id;
+    const customer = await partnersApi(app, actors.admin).customer({ name: 'Зээлийн дэлгүүр PG' });
+    const [credit] = await store.replay([
+      saleEvent({
+        ...saleDoc(
+          [{ product: cola, qty: '1' }],
+          {
+            tillCode: store.till.code,
+            shiftClientId: clientId,
+            cashierUserId: store.cashierId,
+            number: store.nextNumber(),
+          },
+          store.retailPrice,
+        ),
+        tenders: [{ kind: 'CREDIT', amount: '1300.00', tendered: null }],
+        customerId: customer.id,
+      }),
+    ]);
+    if (!credit?.id) throw new Error('no credit sale');
+    creditSaleId = credit.id;
+    invoiceId = ((await store.pos.sale(creditSaleId)) as unknown as { invoiceId: number })
+      .invoiceId;
   });
   afterAll(async () => {
     await asApp.end();
@@ -150,6 +174,66 @@ describe('pos guards', () => {
         ),
       ),
     ).toBe('23514');
+  });
+
+  it('deletes a credit sale’s invoice only through its function, which refuses a touched one (ADR-0370)', async () => {
+    for (const table of ['invoices', 'invoice_lines', 'customer_notifications']) {
+      expect(await sqlStateOf(asApp.query(`DELETE FROM ${table}`))).toBe('42501');
+    }
+    // Nobody but app (and the owner) may call it.
+    const { rows: acl } = await migrator.query<{ app: boolean; public: boolean }>(
+      `SELECT has_function_privilege('app', p.oid, 'EXECUTE') AS app,
+              EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0) AS public
+         FROM pg_proc p WHERE p.proname = 'purge_pos_sale'`,
+    );
+    expect(acl).toEqual([{ app: true, public: false }]);
+
+    const PURGE_BOOKS = `SELECT fin.purge_documents(d.company_id, array_agg(d.id))
+      FROM fin.documents d WHERE d.source_doc_type = 'SALES_INVOICE' AND d.source_doc_id = $1::text
+     GROUP BY d.company_id`;
+    /** What the function answers after `change`, the books' part gone unless told; rolled back. */
+    const purge = async (change: string | null, books = true): Promise<string> => {
+      await migrator.query('BEGIN');
+      try {
+        if (books) await migrator.query(PURGE_BOOKS, [invoiceId]);
+        if (change) await migrator.query(change, [invoiceId]);
+        await migrator.query('SELECT purge_pos_sale($1::bigint)', [creditSaleId]);
+        const { rows } = await migrator.query<{ n: string }>(
+          `SELECT ((SELECT count(*) FROM invoices WHERE id = $1)
+                 + (SELECT count(*) FROM invoice_lines WHERE invoice_id = $1))::text AS n`,
+          [invoiceId],
+        );
+        return rows[0]?.n === '0' ? 'deleted' : 'left';
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      } finally {
+        await migrator.query('ROLLBACK');
+      }
+    };
+    expect(await purge(null)).toBe('deleted');
+    // The books still hold it.
+    expect(await purge(null, false)).toBe('POS_SALE_LINKED');
+    for (const change of [
+      'UPDATE invoices SET open_amount = open_amount - 1 WHERE id = $1',
+      `UPDATE invoices SET order_number = 'other' WHERE id = $1`,
+      `UPDATE invoices SET status = 'VOID', voided_at = now(), void_reason = 'x' WHERE id = $1`,
+      'UPDATE invoice_lines SET returned_base = 1 WHERE invoice_id = $1',
+      `INSERT INTO ebarimt_receipts (company_code, source_system, source_doc_type, source_doc_id,
+                                     doc_number, buyer_name, receipt_type, lines, payments,
+                                     total, vat_total, city_tax_total)
+       VALUES ('BO', 'BTO', 'SALES_INVOICE', $1::text, 'T', 'T', 'B2C', '[]', '[]', 1300, 118.18, 0)`,
+    ]) {
+      expect(await purge(change)).toBe('POS_SALE_LINKED');
+    }
+    // All of it was rolled back, and the switch is off again for the caller.
+    expect(
+      (
+        await asApp.query('SELECT 1 FROM invoices WHERE id = $1 AND status = $2', [
+          invoiceId,
+          'ISSUED',
+        ])
+      ).rowCount,
+    ).toBe(1);
   });
 
   it('has no column for a lottery or a QR', async () => {

@@ -375,6 +375,35 @@ describe('supermarket pages (ADR-0063 #8)', () => {
     );
   });
 
+  it('says whose debt falls by how much before a credit sale is deleted (ADR-0370)', async () => {
+    const user = userEvent.setup();
+    const credit = {
+      ...SALE,
+      creditAmount: '2600.00',
+      creditCustomerId: 9,
+      creditCustomerCode: 'C-000009',
+      creditCustomerName: 'Номин дэлгүүр',
+      creditDocNumber: 'Н-20261016-0001',
+      invoiceId: 77,
+    };
+    const hint = (customer: string, amount: string) =>
+      mn.pos.saleDelete.creditHint.replace('{{customer}}', customer).replace('{{amount}}', amount);
+    renderApp(
+      '/pos/sales?sale=51',
+      signedIn(undefined, { ...routes(), 'GET /api/v1/pos/sales/51': () => json(credit) }),
+    );
+    await user.click(await screen.findByRole('button', { name: mn.pos.saleDelete.action }));
+    expect(await screen.findByText(hint('Номин дэлгүүр', '2,600₮'))).toBeInTheDocument();
+  });
+
+  it('says nothing of a debt before an ordinary sale is deleted', async () => {
+    const user = userEvent.setup();
+    renderApp('/pos/sales?sale=51', signedIn(undefined, routes()));
+    await user.click(await screen.findByRole('button', { name: mn.pos.saleDelete.action }));
+    expect(await screen.findByLabelText(mn.pos.saleDelete.reason)).toBeInTheDocument();
+    expect(screen.queryByText(/харилцагчийн өр/)).toBeNull();
+  });
+
   it('filters by cashier and shows the totals of the filters in the banner', async () => {
     const fetchMock = signedIn(undefined, routes());
     renderApp('/pos/sales', fetchMock);
