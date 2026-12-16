@@ -127,7 +127,7 @@ describe('a posted receipt’s line moves to another warehouse', () => {
       }),
     ]);
     const layers = await sql.query<{ warehouse_id: number; q: string }>(
-      `SELECT warehouse_id, sum(qty_left)::text AS q FROM stock_cost_layers
+      `SELECT warehouse_id::int, sum(qty_left)::text AS q FROM stock_cost_layers
         WHERE product_id = $1 GROUP BY warehouse_id ORDER BY warehouse_id`,
       [item.id],
     );
