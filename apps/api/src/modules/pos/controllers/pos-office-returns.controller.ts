@@ -72,6 +72,8 @@ function rowDto(row: OfficeReturnRow): OfficeReturnDto {
     paymentId: row.paymentId,
     paymentNumber: row.paymentNumber,
     journalNumber: row.journalNumber,
+    creditNoteId: row.creditNoteId,
+    creditNoteNumber: row.creditNoteNumber,
     receiptState: row.receiptState,
     note: row.note,
     createdByName: row.createdByName,
@@ -102,6 +104,8 @@ function saleDto(sale: ReturnableSale & { others: string[] }): OfficeReturnableS
     windowDays: sale.windowDays,
     withinWindow: sale.withinWindow,
     block: sale.block,
+    creditOnly: sale.creditOnly,
+    creditCustomerName: sale.creditCustomerName,
     others: sale.others,
     lines: sale.lines.map((line) => ({
       saleLineId: line.saleLineId,

@@ -223,7 +223,8 @@ Tables: `pos_conversion_locations` (per STORE warehouse: the transfer pipeline, 
 
 - One transaction: sale and lines locked, `returned_base` raised, stock document `PR` (`RETURN_IN` to SALESFLOOR or DAMAGED of the hall that sold; `POS_SALE` out of it for goods given), journal entry `AUTO_POS_RETURN`, voucher on the cash box of the settings (`OTHER_OUT` paid to the customer, `OTHER_IN` taken; none when the exchange is equal).
 - CASH pays the returned total; EXCHANGE moves returned − given. Goods given are priced at the RETAIL price of today at the till of the sale.
-- Refused: outside the window (`POS_RETURN_WINDOW`), more than is left (`POS_RETURN_EXCEEDS`), credit / voucher / loyalty / expiry-offer sales (`POS_OFFICE_RETURN_BLOCKED`), money without a cash box (`POS_OFFICE_RETURN_NOT_SET`).
+- Refused: outside the window (`POS_RETURN_WINDOW`), more than is left (`POS_RETURN_EXCEEDS`), partly-credit / voucher / loyalty / expiry-offer sales (`POS_OFFICE_RETURN_BLOCKED`), money without a cash box (`POS_OFFICE_RETURN_NOT_SET`).
+- CREDIT (ADR-0364, migration `0222_credit_sale_return`): a sale sold wholly on credit (`creditOnly` on `GET sale`) is returned in this mode only. The goods come back as above; no voucher, no cash box, no `AUTO_POS_RETURN` entry. `PosCreditService.creditReturnInTx` writes a credit note on the sale's invoice (reason = the `PR` number) that lowers the customer's receivable; `pos_office_returns.credit_note_id` / `credit_note_number` keep it. A debt already paid leaves the rest as the customer's open credit. The customer ledger shows the row as «Буцаалт» and opens its goods (`GET /credit-notes/:id`).
 - `pos_sales`, shifts and hand-ins are not touched. `receipt_state` PENDING marks a cash return whose e-Barimt is still to be replaced (phase 2).
 - Tests: `test/integration/pos-office-returns.int-spec.ts`.
 

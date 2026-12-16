@@ -256,6 +256,87 @@ describe('finance pages (ADR-0060 #11)', () => {
     ).toBeInTheDocument();
   });
 
+  it('names a return «Буцаалт» on the ledger and opens the goods that came back (ADR-0364)', async () => {
+    const user = userEvent.setup();
+    const returned = {
+      id: 3,
+      entryDate: '2026-10-17',
+      kind: 'CREDIT_NOTE' as const,
+      docType: 'CREDIT_NOTE' as const,
+      docId: 31,
+      docNumber: 'К-20261017-0001',
+      debit: '0.00',
+      credit: '2600.00',
+      balanceAfter: '97400.00',
+      createdAt: '2026-10-17T03:00:00.000Z',
+    };
+    const line = {
+      id: 1,
+      lineNo: 1,
+      invoiceLineId: 111,
+      productId: 7,
+      productSku: '9701',
+      productName: 'Кола',
+      productUnitId: 70,
+      uomName: 'ш',
+      qty: '2',
+      factorSnapshot: '1',
+      qtyBase: '2',
+      unitPrice: '1300.00',
+      subtotal: '2600.00',
+      discountAmount: '0.00',
+      total: '2600.00',
+      vatAmount: '236.36',
+      cityTaxAmount: '0.00',
+    };
+    const fetchMock = signedIn(ACCOUNTANT_ME, {
+      ...routes(),
+      'GET /api/v1/customer-balances/9/ledger': () =>
+        json({ data: [returned, ...LEDGER], nextCursor: null, opening: '0.00' }),
+      'GET /api/v1/credit-notes/31': () =>
+        json({
+          id: 31,
+          number: 'К-20261017-0001',
+          invoiceId: 11,
+          invoiceNumber: 'Н-20261016-0001',
+          customerId: 9,
+          customerCode: '1001',
+          customerName: 'Номин дэлгүүр',
+          noteDate: '2026-10-17',
+          reason: 'PR-2026-000009',
+          warehouseId: null,
+          warehouseName: null,
+          binId: null,
+          binCode: null,
+          subtotal: '2600.00',
+          discountTotal: '0.00',
+          total: '2600.00',
+          vatTotal: '236.36',
+          cityTaxTotal: '0.00',
+          allocatedAmount: '2600.00',
+          journalEntryId: null,
+          journalNumber: null,
+          lineCount: 1,
+          createdAt: '2026-10-17T03:00:00.000Z',
+          createdByName: null,
+          lines: [line],
+        }),
+    });
+    renderApp('/finance/customers/9', fetchMock);
+    const row = within(await screen.findByRole('row', { name: /К-20261017-0001/ }));
+    expect(row.getByText('Буцаалт')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'К-20261017-0001' }));
+    const panel = within(
+      await screen.findByRole('dialog', {
+        name: mn.finance.creditNote.panelTitle.replace('{{number}}', 'К-20261017-0001'),
+      }),
+    );
+    expect(await panel.findByText('Кола')).toBeInTheDocument();
+    expect(panel.getByText('PR-2026-000009')).toBeInTheDocument();
+    expect(panel.getByText('1,300₮')).toBeInTheDocument();
+    expect(panel.getAllByText('2,600₮').length).toBeGreaterThan(0);
+  });
+
   it('shows the home tile of overdue receivables to the accountant', async () => {
     renderApp(
       '/',

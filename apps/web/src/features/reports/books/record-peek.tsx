@@ -10,6 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { CreditNotePanel } from '@/features/finance/credit-note-panel';
 import { InvoicePanel } from '@/features/finance/invoice-panel';
 import { JournalEntryPanel } from '@/features/finance/journal-page';
 import { PaymentPanel } from '@/features/finance/payments-page';
@@ -41,6 +42,7 @@ export function RecordPeekPanel(props: { peek: RecordPeek | null; onClose: () =>
       <PaymentPanel paymentId={idOf('payment')} onClose={props.onClose} />
       <JournalEntryPanel entryId={idOf('entry')} onClose={props.onClose} />
       <InvoicePanel invoiceId={idOf('invoice')} onClose={props.onClose} />
+      <CreditNotePanel creditNoteId={idOf('creditNote')} onClose={props.onClose} />
       <ShiftPanel shiftId={idOf('shift')} onClose={props.onClose} />
       <SalePanel saleId={idOf('sale')} onClose={props.onClose} />
       <OrderPanel

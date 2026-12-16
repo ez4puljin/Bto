@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { businessDate } from '@tugeel/shared/time';
+import { ArLedgerService } from '../../src/modules/finance';
 import { StockQueryService } from '../../src/modules/inventory';
 import { createHttpApp } from '../harness/apps';
 import type { ProductJson } from '../harness/catalog';
 import { financeApi } from '../harness/finance';
-import { login, seedUser } from '../harness/identity';
+import { bearer, login, seedUser } from '../harness/identity';
 import { expectReconciled, inventoryApi } from '../harness/inventory';
+import { type CustomerJson, partnersApi } from '../harness/partners';
 import { posActors, posApi, posStore, saleDoc, saleEvent } from '../harness/pos';
 
 interface ReturnableJson {
@@ -15,6 +18,8 @@ interface ReturnableJson {
   windowDays: number;
   withinWindow: boolean;
   block: string | null;
+  creditOnly: boolean;
+  creditCustomerName: string | null;
   lines: { saleLineId: number; lineNo: number; returnableQty: string; returnableAmount: string }[];
 }
 interface ReturnJson {
@@ -28,6 +33,8 @@ interface ReturnJson {
   paymentId: number | null;
   paymentNumber: string | null;
   journalNumber: string | null;
+  creditNoteId: number | null;
+  creditNoteNumber: string | null;
   receiptState: string;
   lines: { side: string; sku: string; qty: string; total: string; damaged: boolean }[];
 }
@@ -86,6 +93,33 @@ describe('pos office returns (ADR-0350)', () => {
     );
     const [outcome] = await store.replay([saleEvent(doc)]);
     if (outcome?.status !== 'APPLIED') throw new Error(`sale: ${JSON.stringify(outcome)}`);
+    return number;
+  };
+  /** Sells on a customer's credit: wholly, or with `cash` of it paid at the till. */
+  const sellOnCredit = async (
+    customer: CustomerJson,
+    lines: { product: ProductJson; qty: string }[],
+    cash: string | null = null,
+  ): Promise<string> => {
+    const number = store.nextNumber();
+    const doc = saleDoc(
+      lines,
+      { tillCode: store.till.code, shiftClientId, cashierUserId: store.cashierId, number },
+      store.retailPrice,
+    );
+    const total = Number.parseFloat(String(doc.total));
+    const paid = cash === null ? 0 : Number.parseFloat(cash);
+    const [outcome] = await store.replay([
+      saleEvent({
+        ...doc,
+        tenders: [
+          ...(paid > 0 ? [{ kind: 'CASH', amount: paid.toFixed(2), tendered: null }] : []),
+          { kind: 'CREDIT', amount: (total - paid).toFixed(2), tendered: null },
+        ],
+        customerId: customer.id,
+      }),
+    ]);
+    if (outcome?.status !== 'APPLIED') throw new Error(`credit sale: ${JSON.stringify(outcome)}`);
     return number;
   };
   const find = async (number: string): Promise<ReturnableJson> =>
@@ -354,5 +388,208 @@ describe('pos office returns (ADR-0350)', () => {
       mode: 'CASH',
       lines: [{ saleLineId: late.lines[0]?.saleLineId, qty: '1' }],
     }).expect(201);
+  });
+
+  it('takes a credit sale back off the customer debt: no money, the goods named (ADR-0364)', async () => {
+    const finance = financeApi(app, actors.admin);
+    const customer = await partnersApi(app, actors.admin).customer({ name: 'Зээлийн дэлгүүр OR' });
+    const number = await sellOnCredit(customer, [
+      { product: cola, qty: '3' },
+      { product: bread, qty: '1' },
+    ]);
+    expect((await finance.balance(customer.id)).balance).toBe('6500.00');
+    const sale = await find(number);
+    expect(sale).toMatchObject({
+      block: null,
+      creditOnly: true,
+      creditCustomerName: 'Зээлийн дэлгүүр OR',
+    });
+    const colaLine = sale.lines[0]?.saleLineId;
+    const [colaBefore, cashBefore] = [await onHand(cola), await cash()];
+    const count = async () => ({
+      payments: (await finance.payments({ limit: 1 })).total,
+      returns: (await finance.journalList({ source: 'AUTO_POS_RETURN', limit: 100 })).data.length,
+    });
+    const before = await count();
+
+    // A credit sale has one way: neither money nor other goods.
+    const lines = [{ saleLineId: colaLine, qty: '2' }];
+    await post({ saleId: sale.saleId, mode: 'CASH', lines }).expect(422);
+    await post({
+      saleId: sale.saleId,
+      mode: 'EXCHANGE',
+      lines,
+      given: [{ productUnitId: unitOf(gum), qty: '1' }],
+    }).expect(422);
+    await post({
+      saleId: sale.saleId,
+      mode: 'CREDIT',
+      lines,
+      given: [{ productUnitId: unitOf(gum), qty: '1' }],
+    }).expect(422);
+    expect(await onHand(cola)).toBe(colaBefore);
+
+    const created = (await post({ saleId: sale.saleId, mode: 'CREDIT', lines }).expect(201))
+      .body as ReturnJson;
+    expect(created).toMatchObject({
+      mode: 'CREDIT',
+      returnedTotal: '2600.00',
+      givenTotal: '0.00',
+      difference: '0.00',
+      paymentId: null,
+      paymentNumber: null,
+      journalNumber: null,
+      receiptState: 'NONE',
+    });
+    expect(created.creditNoteId).not.toBeNull();
+    expect(created.creditNoteNumber).not.toBeNull();
+    // The goods are back on the hall, the debt is lower by exactly their money, no money moved.
+    expect(await onHand(cola)).toBe(String(Number.parseInt(colaBefore, 10) + 2));
+    expect((await finance.balance(customer.id)).balance).toBe('3900.00');
+    expect(await cash()).toBe(cashBefore);
+    expect(await count()).toEqual(before);
+    const soldRow = (await store.pos.sales({ tillId: store.till.id })).data.find(
+      (row) => row.number === number,
+    );
+    const invoiceId = ((await store.pos.sale(soldRow?.id ?? 0)) as unknown as { invoiceId: number })
+      .invoiceId;
+    expect(await finance.invoice(invoiceId)).toMatchObject({
+      total: '6500.00',
+      openAmount: '3900.00',
+    });
+
+    // The statement names it, and the credit note opened from there lists the goods.
+    const ledger = await finance.ledger(customer.id);
+    const row = ledger.data.find((entry) => entry.docNumber === created.creditNoteNumber);
+    expect(row).toMatchObject({
+      kind: 'CREDIT_NOTE',
+      docType: 'CREDIT_NOTE',
+      debit: '0.00',
+      credit: '2600.00',
+      balanceAfter: '3900.00',
+    });
+    expect((row as unknown as { docId: number }).docId).toBe(created.creditNoteId);
+    const note = (
+      await organiser
+        .http()
+        .get(`/api/v1/credit-notes/${created.creditNoteId}`)
+        .set(bearer(actors.admin))
+        .expect(200)
+    ).body as {
+      number: string;
+      reason: string;
+      total: string;
+      allocatedAmount: string;
+      warehouseId: number | null;
+      lines: {
+        productName: string;
+        qty: string;
+        uomName: string;
+        unitPrice: string;
+        total: string;
+      }[];
+    };
+    expect(note).toMatchObject({
+      number: created.creditNoteNumber,
+      reason: created.number,
+      total: '2600.00',
+      allocatedAmount: '2600.00',
+      warehouseId: null,
+    });
+    expect(note.lines).toHaveLength(1);
+    expect(note.lines[0]).toMatchObject({
+      productName: 'Кола',
+      unitPrice: '1300.00',
+      total: '2600.00',
+    });
+    expect(Number.parseFloat(note.lines[0]?.qty ?? '0')).toBe(2);
+    const listed = (
+      await organiser.http().get('/api/v1/pos/office-returns').set(organiser.auth).expect(200)
+    ).body as { data: ReturnJson[] };
+    expect(listed.data.find((entry) => entry.id === created.id)).toMatchObject({
+      mode: 'CREDIT',
+      creditNoteNumber: created.creditNoteNumber,
+    });
+
+    // A second return takes no more than what is left: one cola.
+    expect((await find(number)).lines[0]).toMatchObject({
+      returnableQty: '1',
+      returnableAmount: '1300.00',
+    });
+    const tooMany = await post({
+      saleId: sale.saleId,
+      mode: 'CREDIT',
+      lines: [{ saleLineId: colaLine, qty: '2' }],
+    });
+    expect(tooMany.status).toBe(422);
+    expect((tooMany.body as { code: string }).code).toBe('POS_RETURN_EXCEEDS');
+    expect((await finance.balance(customer.id)).balance).toBe('3900.00');
+
+    // A cash sale has no debt to take it off; a sale partly on credit stays the till's.
+    const cashSale = await find(await sell([{ product: gum, qty: '1' }]));
+    expect(cashSale.creditOnly).toBe(false);
+    await post({
+      saleId: cashSale.saleId,
+      mode: 'CREDIT',
+      lines: [{ saleLineId: cashSale.lines[0]?.saleLineId, qty: '1' }],
+    }).expect(422);
+    const partly = await find(await sellOnCredit(customer, [{ product: cola, qty: '2' }], '1000'));
+    expect(partly).toMatchObject({ block: 'CREDIT', creditOnly: false });
+    const blocked = await post({
+      saleId: partly.saleId,
+      mode: 'CREDIT',
+      lines: [{ saleLineId: partly.lines[0]?.saleLineId, qty: '1' }],
+    });
+    expect((blocked.body as { code: string }).code).toBe('POS_OFFICE_RETURN_BLOCKED');
+    const run = await app.get(ArLedgerService).reconcile('MANUAL');
+    expect(run.status).toBe('OK');
+  });
+
+  it('a credit sale already paid: the returned money stays an open credit of the customer', async () => {
+    const finance = financeApi(app, actors.admin);
+    const customer = await partnersApi(app, actors.admin).customer({ name: 'Төлсөн дэлгүүр OR' });
+    const number = await sellOnCredit(customer, [{ product: bread, qty: '2' }]);
+    const sale = await find(number);
+    const soldRow = (await store.pos.sales({ tillId: store.till.id })).data.find(
+      (row) => row.number === number,
+    );
+    const invoiceId = ((await store.pos.sale(soldRow?.id ?? 0)) as unknown as { invoiceId: number })
+      .invoiceId;
+    // The customer pays 4,000 of the 5,200: 1,200 is still open.
+    await finance
+      .payment({
+        kind: 'CUSTOMER_PAYMENT',
+        moneyAccountId: cashBoxId,
+        customerId: customer.id,
+        amount: '4000',
+        paidOn: businessDate(),
+        allocations: [{ invoiceId, amount: '4000' }],
+      })
+      .expect(201);
+    expect((await finance.balance(customer.id)).balance).toBe('1200.00');
+    const cashBefore = await cash();
+
+    const created = (
+      await post({
+        saleId: sale.saleId,
+        mode: 'CREDIT',
+        lines: [{ saleLineId: sale.lines[0]?.saleLineId, qty: '1' }],
+      }).expect(201)
+    ).body as ReturnJson;
+    expect(created).toMatchObject({ returnedTotal: '2600.00', paymentId: null });
+    // 1,200 closes the invoice; the other 1,400 is the customer's open credit, not paid out.
+    expect(await finance.invoice(invoiceId)).toMatchObject({ openAmount: '0.00' });
+    expect((await finance.balance(customer.id)).balance).toBe('-1400.00');
+    expect(await cash()).toBe(cashBefore);
+    const note = (
+      await organiser
+        .http()
+        .get(`/api/v1/credit-notes/${created.creditNoteId}`)
+        .set(bearer(actors.admin))
+        .expect(200)
+    ).body as { total: string; allocatedAmount: string };
+    expect(note).toMatchObject({ total: '2600.00', allocatedAmount: '1200.00' });
+    const run = await app.get(ArLedgerService).reconcile('MANUAL');
+    expect(run.status).toBe('OK');
   });
 });

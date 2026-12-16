@@ -99,6 +99,11 @@ export class OfficeReturnableSaleDto {
   @ApiProperty() windowDays: number;
   @ApiProperty() withinWindow: boolean;
   @ApiProperty({ enum: OFFICE_RETURN_BLOCKS, nullable: true }) block: OfficeReturnBlock | null;
+  @ApiProperty({
+    description: 'Sold wholly on credit: returned in mode CREDIT only, off the customer debt',
+  })
+  creditOnly: boolean;
+  @ApiProperty({ type: String, nullable: true }) creditCustomerName: string | null;
   @ApiProperty({ type: [OfficeReturnableLineDto] }) lines: OfficeReturnableLineDto[];
   @ApiProperty({
     type: [String],
@@ -201,6 +206,9 @@ export class OfficeReturnDto {
   @ApiProperty({ type: Number, nullable: true }) paymentId: number | null;
   @ApiProperty({ type: String, nullable: true }) paymentNumber: string | null;
   @ApiProperty({ type: String, nullable: true }) journalNumber: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'The credit note of a CREDIT return' })
+  creditNoteId: number | null;
+  @ApiProperty({ type: String, nullable: true }) creditNoteNumber: string | null;
   @ApiProperty({ enum: OFFICE_RETURN_RECEIPT_STATES }) receiptState: OfficeReturnReceiptState;
   @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({ type: String, nullable: true }) createdByName: string | null;

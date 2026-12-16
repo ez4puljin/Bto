@@ -29,6 +29,7 @@ import {
   JournalService,
   MoneyAccountsService,
   PaymentsService,
+  PosCreditService,
 } from '../../finance';
 import {
   AuditService,
@@ -38,6 +39,7 @@ import {
   UserNamesService,
 } from '../../identity';
 import { BinsService, type Movement, StockPostingService } from '../../inventory';
+import { CustomersService } from '../../partners';
 import { PriceQuoteService } from '../../pricing';
 import {
   posOfficeReturnLines,
@@ -48,6 +50,7 @@ import {
   posSales,
   posTenders,
 } from '../schema';
+import { PosSettingsService } from './pos-settings.service';
 import { PosTillsService } from './pos-tills.service';
 
 const ZERO = new Decimal(0);
@@ -96,6 +99,12 @@ export interface ReturnableSale {
   withinWindow: boolean;
   /** Why the office cannot take it back (it goes to its till); null when it can. */
   block: OfficeReturnBlock | null;
+  /**
+   * Sold wholly on credit (ADR-0364): it is returned in mode CREDIT and in no other, off the debt
+   * of `creditCustomerName`.
+   */
+  creditOnly: boolean;
+  creditCustomerName: string | null;
   lines: ReturnableLine[];
 }
 
@@ -103,7 +112,7 @@ export interface OfficeReturnInput {
   saleId: number;
   mode: OfficeReturnMode;
   lines: readonly { saleLineId: number; qty: Decimal; damaged: boolean }[];
-  /** The goods handed over in an exchange, in their units; empty for a cash return. */
+  /** The goods handed over in an exchange, in their units; empty in every other mode. */
   given: readonly { productUnitId: number; qty: Decimal }[];
   note: string | null;
 }
@@ -152,10 +161,25 @@ export interface OfficeReturnRow {
   paymentId: number | null;
   paymentNumber: string | null;
   journalNumber: string | null;
+  /** The credit note of a CREDIT return (ADR-0364); null in the other modes. */
+  creditNoteId: number | null;
+  creditNoteNumber: string | null;
   receiptState: OfficeReturnReceiptState;
   note: string | null;
   createdByName: string | null;
   createdAt: Date;
+}
+
+/**
+ * A sale sold wholly on credit (ADR-0364): its return takes the goods' money off the customer's
+ * debt, the invoice the till's sale became.
+ */
+function soldOnCredit(sale: {
+  total: Decimal;
+  creditTotal: Decimal;
+  invoiceId: number | null;
+}): boolean {
+  return sale.total.gt(0) && sale.creditTotal.eq(sale.total) && sale.invoiceId !== null;
 }
 
 export interface OfficeReturnDetail extends OfficeReturnRow {
@@ -198,9 +222,11 @@ export function officeReturnJournalLines(input: {
  * «Супермаркет → Супермаркетын буцаалт» (ADR-0350): the floor organiser takes a till's sale back at
  * the office. The goods come back onto the hall the sale sold from (its DAMAGED bin when marked);
  * a cash return pays their money from the store's cash box at once (a voucher); an exchange hands
- * other goods over from the same hall at today's retail price and moves only the difference. One
- * transaction: the stock document PR, the entry and the voucher stand or fall together. The till's
- * shift and its drawer are not touched.
+ * other goods over from the same hall at today's retail price and moves only the difference. A sale
+ * sold wholly on credit (ADR-0364) has one way, CREDIT: the goods come back and a credit note takes
+ * their money off the customer's debt; no money moves and nothing is given. One transaction: the
+ * stock document PR, the entry and the voucher (or the credit note) stand or fall together. The
+ * till's shift and its drawer are not touched.
  */
 @Injectable()
 export class PosOfficeReturnsService {
@@ -220,6 +246,9 @@ export class PosOfficeReturnsService {
     private readonly journal: JournalService,
     private readonly payments: PaymentsService,
     private readonly tills: PosTillsService,
+    private readonly credit: PosCreditService,
+    private readonly posSettings: PosSettingsService,
+    private readonly customers: CustomersService,
   ) {}
 
   // ------------------------------------------------------------------------------ settings
@@ -343,6 +372,11 @@ export class PosOfficeReturnsService {
     const settings = await this.settings(executor);
     const till = await this.tills.get(sale.tillId, executor);
     const warehouses = new Map((await this.org.listWarehouses()).map((w) => [w.id, w.name]));
+    const creditOnly = soldOnCredit(sale);
+    const [charged] =
+      creditOnly && sale.customerId !== null
+        ? await this.customers.getMany([sale.customerId], executor)
+        : [];
     return {
       saleId: sale.id,
       number: sale.number,
@@ -356,6 +390,8 @@ export class PosOfficeReturnsService {
       windowDays: settings.windowDays,
       withinWindow: withinReturnWindow(sale.soldDay, businessDate(), settings.windowDays),
       block: await this.blockOf(executor, sale, lines),
+      creditOnly,
+      creditCustomerName: charged?.name ?? null,
       lines: lines.map((line) => {
         const remaining = line.qtyBase.minus(line.returnedBase);
         return {
@@ -448,7 +484,10 @@ export class PosOfficeReturnsService {
 
   // ------------------------------------------------------------------------------ posting
 
-  /** «Буцаалт хийх»: the goods, the entry and the cash voucher in one transaction. */
+  /**
+   * «Буцаалт хийх»: the goods, the entry and the cash voucher in one transaction; for a sale on
+   * credit the goods and its credit note (ADR-0364).
+   */
   async create(ctx: AuthContext, input: OfficeReturnInput): Promise<number> {
     return inTransaction(this.db, async (tx) => {
       const { sale, priced } = await this.price(tx, input, true);
@@ -457,8 +496,14 @@ export class PosOfficeReturnsService {
       const today = businessDate();
       const returnedVat = priced.returned.reduce((sum, line) => sum.plus(line.vatAmount), ZERO);
       const givenVat = priced.given.reduce((sum, line) => sum.plus(line.vatAmount), ZERO);
-      // CASH pays everything returned; an exchange only the difference, either way.
-      const paid = input.mode === 'CASH' ? priced.returnedTotal : priced.difference;
+      // CASH pays everything returned; an exchange only the difference, either way; a return of a
+      // credit sale moves no money (ADR-0364).
+      const paid =
+        input.mode === 'CASH'
+          ? priced.returnedTotal
+          : input.mode === 'CREDIT'
+            ? ZERO
+            : priced.difference;
       if (!paid.isZero() && settings.moneyAccountId === null) {
         throw new AppError('POS_OFFICE_RETURN_NOT_SET', 'the returns name no cash box', {});
       }
@@ -565,13 +610,20 @@ export class PosOfficeReturnsService {
       const text = `${number} · ${sale.number} - ${
         input.mode === 'CASH' ? mn.pos.officeReturns.cashText : mn.pos.officeReturns.exchangeText
       }`.slice(0, 300);
-      const journalLines = officeReturnJournalLines({
-        returnedTotal: priced.returnedTotal,
-        returnedVat,
-        givenTotal: priced.givenTotal,
-        givenVat,
-        paid,
-      });
+      // ADR-0364: the return of a credit sale is booked by its credit note alone (Dr sales returns
+      // and VAT, Cr the customer's receivable), as the till's return of such a sale is.
+      const creditNote =
+        input.mode === 'CREDIT' ? await this.creditNoteOf(tx, ctx, sale, number, priced) : null;
+      const journalLines =
+        input.mode === 'CREDIT'
+          ? []
+          : officeReturnJournalLines({
+              returnedTotal: priced.returnedTotal,
+              returnedVat,
+              givenTotal: priced.givenTotal,
+              givenVat,
+              paid,
+            });
       const entry =
         journalLines.length === 0
           ? null
@@ -613,6 +665,8 @@ export class PosOfficeReturnsService {
           paymentNumber: voucher?.number ?? null,
           journalEntryId: entry?.id ?? null,
           journalNumber: entry?.number ?? null,
+          creditNoteId: creditNote?.creditNoteId ?? null,
+          creditNoteNumber: creditNote?.number ?? null,
         })
         .where(eq(posOfficeReturns.id, header.id));
       await this.audit.record(tx, ctx, {
@@ -628,6 +682,7 @@ export class PosOfficeReturnsService {
           paid: paid.toFixed(MONEY_SCALE),
           voucher: voucher?.number ?? null,
           entry: entry?.number ?? null,
+          creditNote: creditNote?.number ?? null,
           lines: lines.length,
         },
       });
@@ -636,6 +691,43 @@ export class PosOfficeReturnsService {
   }
 
   // ------------------------------------------------------------------------------ helpers
+
+  /**
+   * ADR-0364: the credit note of a returned credit sale, on the invoice the sale became. The whole
+   * returned money is credited to the customer's receivable; it settles the invoice up to what is
+   * still open of it, and what is over (the debt was paid meanwhile) stays an open credit of the
+   * customer, as with the till's return (ADR-0109). No money is paid back here.
+   */
+  private async creditNoteOf(
+    tx: Tx,
+    ctx: AuthContext,
+    sale: typeof posSales.$inferSelect,
+    number: string,
+    priced: OfficeReturnQuote,
+  ): Promise<{ creditNoteId: number; number: string }> {
+    if (sale.invoiceId === null) throw new Error(`credit sale ${sale.number} has no invoice`);
+    const sold = new Map(
+      (
+        await tx
+          .select({ id: posSaleLines.id, lineNo: posSaleLines.lineNo })
+          .from(posSaleLines)
+          .where(eq(posSaleLines.saleId, sale.id))
+      ).map((line) => [line.id, line.lineNo]),
+    );
+    return this.credit.creditReturnInTx(tx, ctx, {
+      number,
+      invoiceId: sale.invoiceId,
+      lines: priced.returned.map((line) => {
+        const soldLineNo = line.saleLineId === null ? undefined : sold.get(line.saleLineId);
+        if (soldLineNo === undefined) throw new Error('a returned line names its sold line');
+        return { soldLineNo, qty: line.qty, total: line.total, vatAmount: line.vatAmount };
+      }),
+      credit: priced.returnedTotal,
+      cash: ZERO,
+      // ADR-0300: as the till's return passes it (no cash line here, so it names no party).
+      tillPartyCustomerId: (await this.posSettings.get(tx)).tillPartyCustomerId,
+    });
+  }
 
   /**
    * Checks an input against its sale and prices it. With `lock` the sale and its lines are held FOR
@@ -675,8 +767,18 @@ export class PosOfficeReturnsService {
     if (input.lines.length + input.given.length > OFFICE_RETURN_LIMITS.maxLines) {
       throw invalid('lines', 'max', `at most ${OFFICE_RETURN_LIMITS.maxLines} lines`);
     }
-    if (input.mode === 'CASH' && input.given.length > 0) {
-      throw invalid('given', 'mode', 'a cash return gives no goods');
+    // ADR-0364: a sale sold wholly on credit comes off the debt, and only such a sale does.
+    if (soldOnCredit(sale) !== (input.mode === 'CREDIT')) {
+      throw invalid(
+        'mode',
+        'credit',
+        soldOnCredit(sale)
+          ? 'a sale on credit is returned off the debt (CREDIT)'
+          : 'only a sale on credit is returned off a debt',
+      );
+    }
+    if (input.mode !== 'EXCHANGE' && input.given.length > 0) {
+      throw invalid('given', 'mode', 'only an exchange gives goods');
     }
     if (input.mode === 'EXCHANGE' && input.given.length === 0) {
       throw invalid('given', 'min', 'choose the goods given instead');
@@ -838,16 +940,17 @@ export class PosOfficeReturnsService {
   }
 
   /**
-   * What the office does not take back (ADR-0350 #8): a sale with a credit part, a partner
-   * voucher, bonus points earned or spent, or goods sold from an expiry offer. Their rules (the
-   * debt first, the voucher's part kept, the points taken back, the offer's budget) live at the till.
+   * What the office does not take back (ADR-0350 #8): a sale partly on credit, a partner voucher,
+   * bonus points earned or spent, or goods sold from an expiry offer. Their rules (the debt first,
+   * the voucher's part kept, the points taken back, the offer's budget) live at the till. A sale
+   * wholly on credit is taken back here, off the debt (ADR-0364).
    */
   private async blockOf(
     executor: Db | Tx,
     sale: typeof posSales.$inferSelect,
     lines: readonly (typeof posSaleLines.$inferSelect)[],
   ): Promise<OfficeReturnBlock | null> {
-    if (sale.creditTotal.gt(0)) return 'CREDIT';
+    if (sale.creditTotal.gt(0) && !soldOnCredit(sale)) return 'CREDIT';
     if (sale.voucherTotal.gt(0)) return 'VOUCHER';
     const [member] = await executor
       .select({ saleId: posSaleLoyalty.saleId })
@@ -898,12 +1001,16 @@ export class PosOfficeReturnsService {
       difference:
         row.mode === 'CASH'
           ? row.returnedTotal
-          : officeReturnDifference(row.returnedTotal, row.givenTotal),
+          : row.mode === 'CREDIT'
+            ? ZERO
+            : officeReturnDifference(row.returnedTotal, row.givenTotal),
       moneyAccountName:
         row.moneyAccountId === null ? null : (boxes.get(row.moneyAccountId) ?? null),
       paymentId: row.paymentId,
       paymentNumber: row.paymentNumber,
       journalNumber: row.journalNumber,
+      creditNoteId: row.creditNoteId,
+      creditNoteNumber: row.creditNoteNumber,
       receiptState: row.receiptState,
       note: row.note,
       createdByName: users.get(row.createdBy) ?? null,
