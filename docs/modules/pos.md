@@ -228,11 +228,12 @@ Tables: `pos_conversion_locations` (per STORE warehouse: the transfer pipeline, 
 - `pos_sales`, shifts and hand-ins are not touched. `receipt_state` PENDING marks a cash return whose e-Barimt is still to be replaced (phase 2).
 - Tests: `test/integration/pos-office-returns.int-spec.ts`.
 
-## 13. Deleting a till's sale (ADR-0367, migration `0220_till_sale_delete`)
+## 13. Deleting a till's sale (ADR-0367, migration `0220_till_sale_delete`; on credit ADR-0370, migration `0224_credit_sale_delete`)
 
-«Супермаркет → Кассын баримт» → the sale's panel → «Устгах» (`pos.sales.delete`, no role; the admin). `POST /pos/sales/:id/delete` `{ reason }`, service `PosSaleDeletionsService`, table `pos_sale_tombstones` (the edge's key of a deleted sale; `acceptSale` answers a replay as accepted, `recordReceiptStatus` cancels a receipt confirmed later).
+«Супермаркет → Посын борлуулалт» → the sale's panel → «Устгах» (`pos.sales.delete`, no role; the admin). `POST /pos/sales/:id/delete` `{ reason }`, service `PosSaleDeletionsService`, table `pos_sale_tombstones` (the edge's key of a deleted sale; `acceptSale` answers a replay as accepted, `recordReceiptStatus` cancels a receipt confirmed later).
 
 - Rows go, nothing is reversed: `purge_pos_sale(id)` (SECURITY DEFINER) deletes the sale, lines, tenders, points rows, shortfalls, camera check and its `stock_ledger` rows, puts the pieces and a cost layer back, fixes the member's points; `PosCreditService.saleDeletedInTx` purges `STOCK/POS:<id>:…` and, for a closed shift, `POS_SHIFT/<shift>`, which `PosShiftsService.rebookCloseInTx` books again.
 - A CONFIRMED receipt gets an `ebarimt_receipts` row with a PENDING cancellation for the store edge's relay (`EbarimtReceiptsService.cancelIssuedInTx`).
 - Copy in «Архив» (kind `POS_SALE`), audit `DELETE` on `pos_sales`.
-- Refused: return, credit, vouchers, returned goods, expiry line, adjusted shortfall, a close the books paired with another document, a closed month. A hand-over already made stays; the counted cash stays, so the variance moves (`POS_SALE_DELETE_*`, `POS_SALE_HANDIN_SETTLED`, `POS_SALE_PERIOD_CLOSED`).
+- On credit, wholly or partly (ADR-0370): `PosCreditService.assertInvoiceDeletableInTx` locks the customer and the invoice and decides; `SALES_INVOICE/<invoice>` is purged from the books with the rest, and `purge_pos_sale` deletes `invoices`, `invoice_lines` and the app's reminders of it. The customer's balance, limit and statement and the tills' customer feed follow from what stays. Refused when the debt was touched: `POS_SALE_DELETE_CREDIT_PAID` (names the payments to delete first), `POS_SALE_DELETE_RETURNED` (a credit note or a customer return), `POS_SALE_DELETE_CREDIT` (a voided invoice or payment, a VAT waiver: history that stays), `POS_SALE_DELETE_INVOICE_RECEIPT` (an e-Barimt of the invoice's own).
+- Refused: return, vouchers, returned goods, expiry line, adjusted shortfall, a close the books paired with another document, a closed month. A hand-over already made stays; the counted cash stays, so the variance moves (`POS_SALE_DELETE_*`, `POS_SALE_HANDIN_SETTLED`, `POS_SALE_PERIOD_CLOSED`).

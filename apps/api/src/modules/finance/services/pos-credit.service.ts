@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { ErrorCode } from '@tugeel/shared/errors';
 import { settlementDueDate } from '@tugeel/shared/finance';
 import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
@@ -10,11 +11,19 @@ import { FinPurge, finPurgeRefusal } from '../../../finance-core';
 import { type Actor, AuditService } from '../../identity';
 import { CustomersService } from '../../partners';
 import { BTO_SOURCE, FIN_DOC_TYPES, FinContexts, FinPartiesBridge } from '../../fin-bridge';
-import { creditNoteLines, creditNotes, invoiceLines, invoices } from '../schema';
+import {
+  creditNoteLines,
+  creditNotes,
+  customerReturns,
+  invoiceLines,
+  invoices,
+  vatWaivers,
+} from '../schema';
 import { FinBooks } from './fin-books';
 import { FinPosting } from './fin-posting';
 import { FinanceSettingsService } from './finance-settings.service';
 import { GlAccountsService } from './gl-accounts.service';
+import { InvoiceEbarimtService } from './invoice-ebarimt.service';
 import { controlTotal, intakeLines, type RoleLine } from './intake-lines';
 import { documentLabel, entryIdOf } from './invoicing.service';
 
@@ -94,6 +103,7 @@ export class PosCreditService {
     private readonly accounts: GlAccountsService,
     private readonly purge: FinPurge,
     private readonly contexts: FinContexts,
+    private readonly ebarimt: InvoiceEbarimtService,
   ) {}
 
   /** ADR-0367: the key a till's own receipt takes on the e-Barimt list when it is cancelled. */
@@ -109,19 +119,98 @@ export class PosCreditService {
   }
 
   /**
+   * ADR-0370: whether the invoice of a till's credit sale can leave with the sale, under the
+   * customer's lock (no payment can settle it meanwhile). Refused when goods of it came back
+   * (POS_SALE_DELETE_RETURNED), when the customer's payment or another settlement stands on it
+   * (POS_SALE_DELETE_CREDIT_PAID, naming the documents to delete first), when an e-Barimt of its
+   * own was not cancelled (POS_SALE_DELETE_INVOICE_RECEIPT), and when it keeps a history that
+   * cannot be deleted: voided, its VAT waived, or a payment of it voided (POS_SALE_DELETE_CREDIT).
+   * `purge_pos_sale` deletes the rows and checks the same again. Answers the number and the buyer.
+   */
+  async assertInvoiceDeletableInTx(
+    tx: Tx,
+    sale: { number: string; invoiceId: number; customerId: number },
+  ): Promise<{ invoiceNumber: string; customerName: string }> {
+    await this.customers.lockForUpdate(tx, sale.customerId);
+    const [invoice] = await tx
+      .select()
+      .from(invoices)
+      .where(eq(invoices.id, sale.invoiceId))
+      .for('update');
+    if (!invoice) throw notFound('invoice', sale.invoiceId);
+    const refuse = (code: ErrorCode, message: string, params: Record<string, string> = {}) =>
+      new AppError(code, `invoice ${invoice.number} of till sale ${sale.number}: ${message}`, {
+        number: sale.number,
+        ...params,
+      });
+    if (
+      invoice.orderId !== null ||
+      invoice.orderNumber !== sale.number ||
+      invoice.status !== 'ISSUED'
+    ) {
+      throw refuse('POS_SALE_DELETE_CREDIT', `it is ${invoice.status} or not the sale's own`);
+    }
+    const [note] = await tx
+      .select({ id: creditNotes.id })
+      .from(creditNotes)
+      .where(eq(creditNotes.invoiceId, invoice.id))
+      .limit(1);
+    const returns = await tx
+      .select({ status: customerReturns.status })
+      .from(customerReturns)
+      .where(eq(customerReturns.invoiceId, invoice.id));
+    if (note || returns.some((row) => row.status !== 'CANCELLED' && row.status !== 'NOT_ARRIVED')) {
+      throw refuse('POS_SALE_DELETE_RETURNED', 'goods of it were returned');
+    }
+    const [waiver] = await tx
+      .select({ id: vatWaivers.id })
+      .from(vatWaivers)
+      .where(eq(vatWaivers.invoiceId, invoice.id))
+      .limit(1);
+    const settled = await this.purge.settlementsOfInTx(
+      tx,
+      (await this.invoiceDocumentsInTx(tx, invoice.id)).map((document) => document.id),
+    );
+    if (waiver || returns.length > 0 || settled.some((document) => document.voided)) {
+      throw refuse('POS_SALE_DELETE_CREDIT', 'a cancelled settlement or return names it');
+    }
+    if (settled.length > 0) {
+      throw refuse('POS_SALE_DELETE_CREDIT_PAID', 'it is settled', {
+        documents: settled.map((document) => document.number).join(', '),
+      });
+    }
+    const receipt = await this.ebarimt.stateOf(invoice.id, tx);
+    if (receipt && receipt.status !== 'CANCELLED') {
+      throw refuse('POS_SALE_DELETE_INVOICE_RECEIPT', `its e-Barimt is ${receipt.status}`);
+    }
+    const [customer] = await this.customers.getMany([invoice.customerId], tx);
+    return { invoiceNumber: invoice.number, customerName: customer?.name ?? '' };
+  }
+
+  private invoiceDocumentsInTx(tx: Tx, invoiceId: number) {
+    return this.purge.documentsOfSourceInTx(tx, BTO_SOURCE, [
+      { docType: FIN_DOC_TYPES.SALES_INVOICE.docType, docId: String(invoiceId) },
+    ]);
+  }
+
+  /**
    * ADR-0367: the books of a till's sale deleted at the office, taken out with nothing reversed
-   * (ADR-0362): the stock value its posting booked (`STOCK/POS:<id>:…`) and, when its shift is
-   * already closed, the shift's close (`POS_SHIFT/<shift>`), which the caller books again without
+   * (ADR-0362): the stock value its posting booked (`STOCK/POS:<id>:…`), a credit sale's
+   * invoice (`SALES_INVOICE/<invoice>`, ADR-0370: `assertInvoiceDeletableInTx` first) and, when its
+   * shift is already closed, the shift's close (`POS_SHIFT/<shift>`), which the caller books again without
    * the sale. Answers the copy of what left, for the archive. Refused when a document is settled
    * against another one (a hand-in voucher took the close's cash: POS_SALE_HANDIN_SETTLED), or lies
    * in a month that is not open (POS_SALE_PERIOD_CLOSED).
    */
   async saleDeletedInTx(
     tx: Tx,
-    input: { saleId: number; shiftId: number | null },
+    input: { saleId: number; shiftId: number | null; invoiceId: number | null },
   ): Promise<{ documents: number; copies: unknown[]; shiftClose: boolean }> {
     const documents = await this.purge.documentsOfSourceInTx(tx, BTO_SOURCE, [
       { docType: FIN_DOC_TYPES.STOCK_VALUE.docType, docIdLike: `POS:${input.saleId}:%` },
+      ...(input.invoiceId === null
+        ? []
+        : [{ docType: FIN_DOC_TYPES.SALES_INVOICE.docType, docId: String(input.invoiceId) }]),
       ...(input.shiftId === null
         ? []
         : [{ docType: FIN_DOC_TYPES.POS_SHIFT.docType, docId: String(input.shiftId) }]),

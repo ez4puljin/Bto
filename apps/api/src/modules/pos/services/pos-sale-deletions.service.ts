@@ -29,7 +29,8 @@ type Tombstone = typeof posSaleTombstones.$inferSelect;
  * reason, under the rule of ADR-0362. In one transaction the sale leaves every table and ledger
  * with nothing reversed: its lines, tenders, points and camera check, its stock rows (the goods are
  * back on the shelf they left) and the stock value it booked; when its shift is already closed, the
- * shift's close leaves the books too and is booked again without it. A whole copy waits in «Архив»,
+ * shift's close leaves the books too and is booked again without it. A sale on credit takes the
+ * invoice it made and the customer's debt with it (ADR-0370). A whole copy waits in «Архив»,
  * its key in `pos_sale_tombstones` (the edge still holds the sale and must never bring it back), and
  * a receipt the tax office confirmed is cancelled there through the store edge. Refused for what
  * the deletion would leave pointing at nothing or what it cannot take back by itself (see the
@@ -69,11 +70,21 @@ export class PosSaleDeletionsService {
       const [sale] = await tx.select().from(posSales).where(eq(posSales.id, id)).for('update');
       if (!sale) throw notFound('pos_sale', id);
       await this.assertDeletable(tx, sale);
+      // ADR-0370: a credit sale's invoice goes with it, unless the debt was already touched.
+      const invoice =
+        sale.invoiceId === null || sale.customerId === null
+          ? null
+          : await this.books.assertInvoiceDeletableInTx(tx, {
+              number: sale.number,
+              invoiceId: sale.invoiceId,
+              customerId: sale.customerId,
+            });
 
       const closed = shift.status !== 'OPEN';
       const books = await this.books.saleDeletedInTx(tx, {
         saleId: sale.id,
         shiftId: closed ? shift.id : null,
+        invoiceId: sale.invoiceId,
       });
       if (closed && shift.journalEntryId !== null && !books.shiftClose) {
         // A close booked before ADR-0300 through the journal's façade cannot be taken out here.
@@ -108,7 +119,7 @@ export class PosSaleDeletionsService {
         docId: sale.id,
         number: sale.number,
         docDate: sale.soldDay,
-        party: sale.customerName ?? null,
+        party: invoice?.customerName || sale.customerName,
         amount: sale.total,
         reason: why,
         payload: { sale: copy, books: books.copies, shift: shift.number, receiptId },
@@ -125,6 +136,13 @@ export class PosSaleDeletionsService {
           cashierUserId: sale.cashierUserId,
           soldAt: sale.soldAt,
           total: sale.total.toFixed(2),
+          ...(invoice
+            ? {
+                credit: sale.creditTotal.toFixed(2),
+                customerId: sale.customerId,
+                invoiceNumber: invoice.invoiceNumber,
+              }
+            : {}),
           ebarimtStatus: sale.ebarimtStatus,
           ddtd: sale.ddtd,
           stockValue: copy?.stockValue == null ? null : String(copy.stockValue),
@@ -183,9 +201,6 @@ export class PosSaleDeletionsService {
       throw new AppError(code, `sale ${sale.number}: ${message}`, { number: sale.number });
     };
     if (sale.kind !== 'SALE') refuse('POS_SALE_DELETE_RETURN', 'a return is not deleted');
-    if (sale.invoiceId !== null || sale.creditTotal.gt(0)) {
-      refuse('POS_SALE_DELETE_CREDIT', 'it was sold on credit');
-    }
     if (sale.voucherTotal.gt(0)) refuse('POS_SALE_DELETE_VOUCHER', 'vouchers paid it');
     const [returned] = await tx
       .select({ id: posSales.id })

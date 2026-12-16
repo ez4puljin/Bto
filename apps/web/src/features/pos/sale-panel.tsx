@@ -81,7 +81,7 @@ function PanelActions({ sale, onDeleted }: { sale: SaleDetail; onDeleted: () => 
   const { t } = useTranslation();
   const [format, choose] = usePrintFormat();
   const canDelete = useHasPermission('pos.sales.delete');
-  // ADR-0367: a plain sale only; the api names why it refuses the rest (credit, voucher, ...).
+  // ADR-0367: a plain sale only; the api names why it refuses the rest (a paid debt, a voucher, ...).
   const deletable = canDelete && sale.kind === 'SALE' && sale.returns.length === 0;
   return (
     <>
@@ -99,7 +99,8 @@ function PanelActions({ sale, onDeleted }: { sale: SaleDetail; onDeleted: () => 
 
 /**
  * «Устгах» (ADR-0367): a reason is required; the receipt goes to «Архив», the stock reads it as
- * never sold, the VAT receipt is cancelled at the tax office, and card or QPay money stays paid.
+ * never sold, a credit sale's debt goes with it (ADR-0370), the VAT receipt is cancelled at the
+ * tax office, and card or QPay money stays paid.
  */
 function DeleteSale({ sale, onDeleted }: { sale: SaleDetail; onDeleted: () => void }) {
   const { t } = useTranslation();
@@ -149,6 +150,14 @@ function DeleteSale({ sale, onDeleted }: { sale: SaleDetail; onDeleted: () => vo
           {sale.ddtd ? (
             <p className="text-sm text-muted-foreground">
               {t('pos.saleDelete.ebarimtHint', { ddtd: sale.ddtd })}
+            </p>
+          ) : null}
+          {sale.creditCustomerId !== null ? (
+            <p className="text-sm font-medium">
+              {t('pos.saleDelete.creditHint', {
+                customer: sale.creditCustomerName ?? sale.creditCustomerCode ?? '',
+                amount: formatTugrik(sale.creditAmount),
+              })}
             </p>
           ) : null}
           {paidOutside ? (
