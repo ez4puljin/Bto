@@ -3562,6 +3562,7 @@
         "markup": "Нэмэгдэл",
         "weight": "{{kg}} кг",
         "weightColumn": "Жин (кг)",
+        "unitWeightColumn": "Нэгжийн жин (кг)",
         "weightTotalColumn": "Нийт жин (кг)",
         "previousPrice": "Өмнө {{price}} ({{diff}}₮)",
         "previousPriceTitle": "Өмнөх орлогын нэгж үнэ, хэдэн төгрөгөөр өөрчлөгдсөн",

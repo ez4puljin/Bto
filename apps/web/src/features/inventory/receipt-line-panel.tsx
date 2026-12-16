@@ -324,15 +324,11 @@ export function ReceiptLinePanel(props: {
   const unit = product?.units.find((candidate) => candidate.id === unitId) ?? null;
   const qtyValue = parseScanQty(qty);
   const amount = canCost && qtyValue ? entryAmount(entry, qtyValue) : null;
+  const unitWeight =
+    product?.weightKg && unit ? new Decimal(product.weightKg).times(unit.factorToBase) : null;
   const totalWeight =
-    product?.weightKg && qtyValue && unit
-      ? formatQty(
-          new Decimal(product.weightKg)
-            .times(qtyValue)
-            .times(unit.factorToBase)
-            .toDecimalPlaces(3)
-            .toString(),
-        )
+    unitWeight && qtyValue
+      ? formatQty(unitWeight.times(qtyValue).toDecimalPlaces(3).toString())
       : null;
 
   const chooseProduct = (next: PanelProduct, unitPick?: number) => {
@@ -1029,7 +1025,7 @@ export function ReceiptLinePanel(props: {
     1 +
     (shape.expected ? 1 : 0) +
     1 +
-    (shape.weight ? 1 : 0) +
+    (shape.weight ? 2 : 0) +
     (canCost ? 2 : 0) +
     closing;
   const cancelButton = editing ? (
@@ -1113,17 +1109,29 @@ export function ReceiptLinePanel(props: {
           {shape.expected ? <TableCell className={ENTRY_CELL} /> : null}
           <TableCell className={ENTRY_CELL}>{qtyControl}</TableCell>
           {shape.weight ? (
-            <TableCell className={ENTRY_CELL}>
-              <Input
-                id={`${ids}-weight`}
-                aria-label={t('inventory.receipt.panel.weightTotalLabel')}
-                readOnly
-                tabIndex={-1}
-                className={cn(PLAIN_FIELD, 'text-right font-mono')}
-                value={totalWeight ?? ''}
-                placeholder={product ? none : undefined}
-              />
-            </TableCell>
+            <>
+              <TableCell className={ENTRY_CELL}>
+                <Input
+                  aria-label={t('inventory.receipt.form.unitWeightColumn')}
+                  readOnly
+                  tabIndex={-1}
+                  className={cn(PLAIN_FIELD, 'text-right font-mono')}
+                  value={unitWeight ? formatQty(unitWeight.toFixed()) : ''}
+                  placeholder={product ? none : undefined}
+                />
+              </TableCell>
+              <TableCell className={ENTRY_CELL}>
+                <Input
+                  id={`${ids}-weight`}
+                  aria-label={t('inventory.receipt.panel.weightTotalLabel')}
+                  readOnly
+                  tabIndex={-1}
+                  className={cn(PLAIN_FIELD, 'text-right font-mono')}
+                  value={totalWeight ?? ''}
+                  placeholder={product ? none : undefined}
+                />
+              </TableCell>
+            </>
           ) : null}
           {canCost ? (
             <>

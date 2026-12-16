@@ -321,28 +321,30 @@ function LinesTable(props: {
       };
   // A draft's table: narrow enough for a 1366 window with the editor's fields in its columns; free
   // goods are listed apart, so it has no «Бонус» (ADR-0156). The last columns hold «Хадгалах».
-  // A laptop: 69rem with the prices (74.5 with the order's quantities), 56.5 without. A till PC
-  // (about 55.5 with a scrollbar): 54.5 and 55 with the prices, 47 and 52.5 without. A tablet
-  // upright (about 40.5): 38.25 with the prices, 34 and 39.5 without.
+  // Keep the two weights together, using the same order in the editor and the saved rows.
+  const weights: ColumnSpec[] = [
+    { key: 'unitWeight', kind: 'qty', width: 5.5, drop: 1 },
+    { key: 'weight', kind: 'qty', width: 5.5, drop: 1 },
+  ];
   const draftColumns: ColumnSpec[] = [
     ...(shape.lineNo ? [{ key: 'lineNo', kind: 'count', width: compact ? 3 : 3.5 } as const] : []),
     ...(shape.sku ? [{ key: 'sku', kind: 'code', width: 5 } as const] : []),
-    { key: 'product', kind: 'text', weight: 3, min: compact ? 12 : 13 },
+    { key: 'product', kind: 'text', weight: 3, min: compact ? 12 : 11 },
     ...(shape.warehouse
       ? [
           {
             key: 'warehouse',
             kind: 'text',
             weight: 1,
-            min: compact ? (props.prices ? 6.5 : 8) : 10,
+            min: compact ? (props.prices ? 6.5 : 8) : 7,
           } as const,
         ]
       : []),
     ...(BINS_SOON ? [] : [{ key: 'bin', kind: 'code', width: 8 } as const]),
-    { key: 'unit', kind: 'code', width: compact ? 4.5 : 5 },
+    { key: 'unit', kind: 'code', width: compact ? 4.5 : 4 },
     ...(shape.expected ? [{ key: 'expected', kind: 'qty', width: 5.5 } as const] : []),
     { key: 'qty', kind: 'qty', width: compact ? 4.5 : 5 },
-    ...(shape.weight ? [{ key: 'weight', kind: 'qty', width: 5 } as const] : []),
+    ...(shape.weight ? weights : []),
     ...(props.prices
       ? [
           { key: 'unitPrice', kind: 'money', width: 6 } as const,
@@ -358,11 +360,7 @@ function LinesTable(props: {
       width: tablet ? 5 : compact ? (props.prices ? 9.75 : 10) : 10.25,
     },
   ];
-  // One entry per cell, under the same conditions as the header cells (ADR-0119). A posted
-  // receipt's price check is 80rem (85.5 with the order's quantities): a 1366 window's card (about
-  // 73.5) lets the number, the weight and the order's quantity go (71), a till PC's (about 53.5)
-  // the warehouse and the markup too, then the code (53); what is left is the check itself, and a
-  // tablet scrolls it in its card. Without the prices it is 40rem, 31 on a tablet (ADR-0201).
+  // One entry per cell, under the same conditions as the header cells (ADR-0119).
   const columns: ColumnSpec[] = entry
     ? draftColumns
     : [
@@ -374,7 +372,7 @@ function LinesTable(props: {
         { key: 'unit', kind: 'text', weight: 1, min: 4 },
         ...(ordered ? [{ key: 'expected', kind: 'qty', width: 5.5, drop: 1 } as const] : []),
         { key: 'qty', kind: 'qty', width: 5 },
-        { key: 'weight', kind: 'qty', drop: 1 },
+        ...weights,
         ...(check
           ? [
               { key: 'previous', kind: 'qty', width: 6.5 } as const,
@@ -415,9 +413,14 @@ function LinesTable(props: {
           ) : null}
           <TableHead className="text-right">{t('inventory.qty')}</TableHead>
           {shape.weight ? (
-            <TableHead className="text-right">
-              {t('inventory.receipt.form.weightTotalColumn')}
-            </TableHead>
+            <>
+              <TableHead className="text-right leading-tight whitespace-normal">
+                {t('inventory.receipt.form.unitWeightColumn')}
+              </TableHead>
+              <TableHead className="text-right leading-tight whitespace-normal">
+                {t('inventory.receipt.form.weightTotalColumn')}
+              </TableHead>
+            </>
           ) : null}
           {check ? (
             <>
@@ -515,16 +518,23 @@ function LinesTable(props: {
               ) : null}
               <TableCell className="text-right font-mono">{formatQty(line.enteredQty)}</TableCell>
               {shape.weight ? (
-                <TableCell className="text-right font-mono">
-                  {line.weightKg
-                    ? formatQty(
-                        new Decimal(line.weightKg)
-                          .times(line.qtyBase)
-                          .toDecimalPlaces(2)
-                          .toString(),
-                      )
-                    : t('common.none')}
-                </TableCell>
+                <>
+                  <TableCell className="text-right font-mono">
+                    {line.weightKg
+                      ? formatQty(new Decimal(line.weightKg).times(line.factorSnapshot).toFixed())
+                      : t('common.none')}
+                  </TableCell>
+                  <TableCell className="text-right font-mono">
+                    {line.weightKg
+                      ? formatQty(
+                          new Decimal(line.weightKg)
+                            .times(line.qtyBase)
+                            .toDecimalPlaces(2)
+                            .toString(),
+                        )
+                      : t('common.none')}
+                  </TableCell>
+                </>
               ) : null}
               {props.prices && props.previous ? (
                 <PreviousCells line={line} previous={props.previous} />
