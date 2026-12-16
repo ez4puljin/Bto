@@ -64,6 +64,7 @@ function Heading(props: {
   const { t } = useTranslation();
   const companyName = useCompanyName();
   const { detail } = props;
+  const note = detail.note?.trim();
   const none = t('common.none');
   const rows: [string, string][] = [
     [t('inventory.receipt.print.number'), props.number],
@@ -90,6 +91,16 @@ function Heading(props: {
             <dd className="font-medium">{value}</dd>
           </div>
         ))}
+        {note ? (
+          <div className="col-span-full flex min-w-0 gap-2">
+            <dt className="shrink-0 text-muted-foreground print:text-foreground">
+              {t('inventory.receipt.form.note')}:
+            </dt>
+            <dd className="min-w-0 font-medium whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {note}
+            </dd>
+          </div>
+        ) : null}
       </dl>
     </header>
   );

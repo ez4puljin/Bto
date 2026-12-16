@@ -11,6 +11,7 @@ const print = mn.inventory.receipt.print;
 const form = mn.inventory.receipt.form;
 const discounts = mn.inventory.receipt.discounts;
 const WH2 = { id: 2, name: 'Хоёрдугаар агуулах' };
+const transactionNote = 'Захиалгын дагуу хүлээн авсан бараа';
 
 /**
  * A posted receipt of two warehouses: boxes of cola at 24,000, rice for 5,000 with 300 off and a
@@ -20,6 +21,7 @@ const RECEIPT: Detail = {
   ...DRAFT,
   status: 'POSTED',
   number: 'GR-2026-000005',
+  note: transactionNote,
   costingStatus: 'COSTED',
   effectiveDate: '2026-10-11',
   supplierDocDate: '2026-10-10',
@@ -86,6 +88,8 @@ describe('a goods receipt on paper (ADR-0099 #6)', () => {
     );
     expect(await screen.findByRole('heading', { name: print.documentTitle })).toBeInTheDocument();
     expect(screen.getByText('GR-2026-000005')).toBeInTheDocument();
+    expect(screen.getByText(`${form.note}:`)).toBeInTheDocument();
+    expect(screen.getByText(transactionNote)).toBeInTheDocument();
     expect(screen.getByText('2026-10-10')).toBeInTheDocument();
     expect(screen.getByText('МСМ ХХК · 010')).toBeInTheDocument();
     expect(screen.getByText(`${WH1.name}, ${WH2.name}`)).toBeInTheDocument();
@@ -130,11 +134,13 @@ describe('a goods receipt on paper (ADR-0099 #6)', () => {
       '/inventory/receipts/5/print/document',
       signedIn(WAREHOUSE_ME, {
         'GET /api/v1/warehouses': warehouses,
-        'GET /api/v1/receipts/5': () => json({ ...noTotals, status: 'DRAFT', number: null }),
+        'GET /api/v1/receipts/5': () =>
+          json({ ...noTotals, status: 'DRAFT', number: null, note: '   ' }),
       }),
     );
     expect(await screen.findByRole('heading', { name: print.documentTitle })).toBeInTheDocument();
     expect(screen.getByText(print.draft)).toBeInTheDocument();
+    expect(screen.queryByText(`${form.note}:`)).toBeNull();
     expect(screen.getByText(mn.inventory.draftNo.replace('{{id}}', '5'))).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: form.unitPrice })).toBeNull();
     expect(screen.queryByText('48,000')).toBeNull();
@@ -152,6 +158,9 @@ describe('a goods receipt on paper (ADR-0099 #6)', () => {
     );
     const sheets = await screen.findAllByRole('article');
     expect(sheets).toHaveLength(2);
+    for (const sheet of sheets) {
+      expect(within(sheet).getByText(transactionNote)).toBeInTheDocument();
+    }
     expect(screen.getAllByRole('heading', { name: print.warehouseTitle })).toHaveLength(2);
 
     const first = within(sheets[0]!);
