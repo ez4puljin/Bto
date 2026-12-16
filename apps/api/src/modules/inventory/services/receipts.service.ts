@@ -1553,7 +1553,11 @@ export class ReceiptsService implements OnModuleInit {
     options: { noteFollows?: boolean; previous?: ReceiptBookTotals | null } = {},
   ): Promise<ReceiptCosting> {
     const id = header.id;
-    if (header.costingVersion === 0) await this.supplierPrices?.lockInTx(tx);
+    await this.supplierPrices?.lockInTx(tx);
+    const costedBefore =
+      header.costingVersion > 0
+        ? await this.posting.costingOf(id, tx)
+        : new Map<number, Valuation>();
     // A line that did not arrive has no stock to cost.
     const lines = (await this.linesOf(tx, id)).filter((line) => !line.qtyBase.isZero());
     const given = new Map(input.lines.map((line) => [line.lineId, line]));
@@ -1711,8 +1715,77 @@ export class ReceiptsService implements OnModuleInit {
         }),
       });
     }
+    // A price changed at a later price check reaches the review as an edit's does (ADR-0368). An
+    // edit that costs its receipt again prices its products itself, once, after this.
+    if (version > 1 && !options.noteFollows && this.supplierPrices && header.postedAt) {
+      const changed = new Set(
+        lines
+          .filter((line) => {
+            const was = costedBefore.get(line.id);
+            return (
+              was === undefined ||
+              was.freeGoods !== free(line) ||
+              !sameMoney(was.docAmount ?? was.amount, typed.get(line.id) ?? null)
+            );
+          })
+          .map((line) => line.productId),
+      );
+      if (changed.size > 0) {
+        const recosted = await this.recostedBases(tx, id, lines);
+        await this.supplierPrices.applyInTx(tx, ctx, {
+          receiptId: id,
+          receiptNumber: header.number ?? '',
+          supplierId: header.supplierId,
+          postedAt: header.postedAt,
+          phase: 'REVISED',
+          recheck: true,
+          lines: lines
+            .filter((line) => changed.has(line.productId))
+            .map((line) => ({
+              receiptLineId: line.id,
+              productId: line.productId,
+              qtyBase: line.qtyBase,
+              ...ratioFacts(recosted.get(line.id) ?? printedBasisOf(line)),
+            })),
+        });
+      }
+    }
     if (version === 1) await this.progress?.receiptCostedInTx(tx, ctx, id);
     return this.costing(id, tx);
+  }
+
+  /**
+   * The supplier's price of each line whose price a later costing changed (ADR-0368): its printed
+   * reference froze at the first costing, so the price it stands at now is the reference instead.
+   * A line still at the price it was first costed at is absent.
+   */
+  private async recostedBases(
+    tx: Tx,
+    receiptId: number,
+    lines: readonly LineRow[],
+  ): Promise<Map<number, PrintedBasis>> {
+    const first = await this.posting.costingOf(receiptId, tx, undefined, 'first');
+    const latest = await this.posting.costingOf(receiptId, tx);
+    const bases = new Map<number, PrintedBasis>();
+    for (const line of lines) {
+      const was = first.get(line.id);
+      const now = latest.get(line.id);
+      if (!was || !now || now.freeGoods || now.docAmount === null || !line.enteredQty.gt(0))
+        continue;
+      if (!was.freeGoods && sameMoney(was.docAmount, now.docAmount)) continue;
+      const unit = now.docAmount.div(line.enteredQty).toDecimalPlaces(2);
+      bases.set(
+        line.id,
+        referenceOf(
+          lineAmountOf(unit, line.enteredQty).eq(now.docAmount)
+            ? { docUnitPrice: unit }
+            : { docAmount: now.docAmount },
+          line.factorSnapshot,
+          line.qtyBase,
+        ),
+      );
+    }
+    return bases;
   }
 
   /**
@@ -1913,6 +1986,7 @@ export class ReceiptsService implements OnModuleInit {
       }
       // The receipt's new lines: a changed line keeps its warehouse, shelf and references; a new
       // one goes where a line typed on the draft would.
+      const recosted = costed ? await this.recostedBases(tx, id, live) : null;
       const fresh = new Map<number, LineRow>();
       const amounts = new Map<number, Decimal | null>();
       const storeWarehouseId = header.origin === 'STORE' ? live[0]?.warehouseId : undefined;
@@ -1933,7 +2007,10 @@ export class ReceiptsService implements OnModuleInit {
               (price?.toFixed(2) ?? null) !== (unitPriceOf(source)?.toFixed(2) ?? null));
           const printed = repriced
             ? referenceOf({ docUnitPrice: price }, converted.factorSnapshot, converted.qtyBase)
-            : { amount: source.printedUnitPrice, qtyBase: source.printedPriceFactor };
+            : ((free ? undefined : recosted?.get(source.id)) ?? {
+                amount: source.printedUnitPrice,
+                qtyBase: source.printedPriceFactor,
+              });
           const [row] = await tx
             .insert(goodsReceiptLines)
             .values({
@@ -2178,6 +2255,9 @@ export class ReceiptsService implements OnModuleInit {
         const standing = current.filter(
           (line) => touched.has(line.productId) && line.qtyBase.gt(0),
         );
+        const bases = costed
+          ? await this.recostedBases(tx, id, standing)
+          : new Map<number, PrintedBasis>();
         await this.supplierPrices.applyInTx(tx, ctx, {
           receiptId: id,
           receiptNumber: header.number ?? '',
@@ -2191,7 +2271,7 @@ export class ReceiptsService implements OnModuleInit {
             receiptLineId: line.id,
             productId: line.productId,
             qtyBase: line.qtyBase,
-            ...ratioFacts(printedBasisOf(line)),
+            ...ratioFacts(bases.get(line.id) ?? printedBasisOf(line)),
           })),
         });
       }

@@ -19000,7 +19000,8 @@
               "type": "string",
               "enum": [
                 "PRICE_DECREASE",
-                "RULE_NOT_CONFIGURED"
+                "RULE_NOT_CONFIGURED",
+                "RECEIPT_REPRICED"
               ]
             }
           },
@@ -19088,6 +19089,55 @@
             "bearer": []
           }
         ],
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/api/v1/pricing/reviews/receipts/{receiptId}": {
+      "get": {
+        "operationId": "PriceReviews_ofReceipt",
+        "parameters": [
+          {
+            "name": "receiptId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptPriceReview"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who reviewed the prices of one receipt, per product (ADR-0368); read by the receipt's page.",
         "tags": [
           "pricing"
         ]
@@ -86011,7 +86061,8 @@
           "reason": {
             "enum": [
               "PRICE_DECREASE",
-              "RULE_NOT_CONFIGURED"
+              "RULE_NOT_CONFIGURED",
+              "RECEIPT_REPRICED"
             ],
             "type": "string"
           },
@@ -86098,12 +86149,63 @@
           },
           "noRule": {
             "type": "number"
+          },
+          "repriced": {
+            "type": "number",
+            "description": "Receipt prices changed after a person’s price or at a later price check"
           }
         },
         "required": [
           "total",
           "decreases",
-          "noRule"
+          "noRule",
+          "repriced"
+        ]
+      },
+      "ReceiptPriceReview": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "REVIEWED",
+              "WAITING",
+              "AUTO",
+              "REPLACED"
+            ],
+            "type": "string",
+            "description": "A person answered; it waits; the supplier’s rule applied it; a later price replaced it"
+          },
+          "reviewedBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who answered (REVIEWED)"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "previousBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who last answered an earlier price of this receipt, when this one has no answer"
+          },
+          "previousAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "productId",
+          "status",
+          "reviewedBy",
+          "reviewedAt",
+          "previousBy",
+          "previousAt"
         ]
       },
       "PriceReviewKeepDto": {

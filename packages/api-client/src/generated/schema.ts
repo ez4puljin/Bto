@@ -4966,6 +4966,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pricing/reviews/receipts/{receiptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who reviewed the prices of one receipt, per product (ADR-0368); read by the receipt's page. */
+        get: operations["PriceReviews_ofReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pricing/reviews/keep": {
         parameters: {
             query?: never;
@@ -22822,7 +22839,7 @@ export interface components {
             name: string;
             baseUomName: string;
             /** @enum {string} */
-            reason: "PRICE_DECREASE" | "RULE_NOT_CONFIGURED";
+            reason: "PRICE_DECREASE" | "RULE_NOT_CONFIGURED" | "RECEIPT_REPRICED";
             receiptId: number | null;
             receiptNumber: string | null;
             supplierId: number | null;
@@ -22844,6 +22861,24 @@ export interface components {
             total: number;
             decreases: number;
             noRule: number;
+            /** @description Receipt prices changed after a person’s price or at a later price check */
+            repriced: number;
+        };
+        ReceiptPriceReview: {
+            productId: number;
+            /**
+             * @description A person answered; it waits; the supplier’s rule applied it; a later price replaced it
+             * @enum {string}
+             */
+            status: "REVIEWED" | "WAITING" | "AUTO" | "REPLACED";
+            /** @description Who answered (REVIEWED) */
+            reviewedBy: string | null;
+            /** Format: date-time */
+            reviewedAt: string | null;
+            /** @description Who last answered an earlier price of this receipt, when this one has no answer */
+            previousBy: string | null;
+            /** Format: date-time */
+            previousAt: string | null;
         };
         PriceReviewKeepDto: {
             eventIds: number[];
@@ -50804,7 +50839,7 @@ export interface operations {
     PriceReviews_list: {
         parameters: {
             query?: {
-                reason?: "PRICE_DECREASE" | "RULE_NOT_CONFIGURED";
+                reason?: "PRICE_DECREASE" | "RULE_NOT_CONFIGURED" | "RECEIPT_REPRICED";
                 /** @description The last eventId of the page before */
                 cursor?: number;
                 limit?: number;
@@ -50849,6 +50884,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceReviewCount"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PriceReviews_ofReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receiptId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptPriceReview"][];
                 };
             };
             /** @description RFC 9457 problem details */

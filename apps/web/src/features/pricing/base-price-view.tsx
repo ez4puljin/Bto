@@ -42,6 +42,10 @@ const WARNING_REASONS = [
   'PRINTED_PRICE_ZERO',
   'PRINTED_PRICE_CONFLICT',
   'PRICE_OUT_OF_RANGE',
+  'PRICE_DECREASE',
+  'RECEIPT_REPRICED',
+  'LATER_RECEIPT',
+  'RECEIPT_LINE_REMOVED',
 ] as const;
 
 /** Public selling-price history; printed acquisition evidence is only present for cost holders. */

@@ -205,7 +205,8 @@ describe('a posted receipt’s edit prices its products again', () => {
       { phase: 'REVISED', reason: 'RULE_NOT_CONFIGURED' },
     ]);
 
-    // Once a person has set the price, a later edit of the receipt does not ask again.
+    // A person sets the price; a later change of the receipt's price asks again (ADR-0368) and
+    // leaves the person's price in force.
     await http()
       .post(`/api/v1/pricing/reviews/${right?.eventId}`)
       .set(bearer(admin))
@@ -219,7 +220,11 @@ describe('a posted receipt’s edit prices its products again', () => {
         unitPrice: '16600',
       },
     ]);
-    expect(await waiting(eggs)).toBeUndefined();
+    expect(await waiting(eggs)).toMatchObject({
+      reason: 'RULE_NOT_CONFIGURED',
+      currentPrice: '19000',
+      purchasePrice: '16600',
+    });
     expect(await price(eggs)).toBe('19000.00');
   });
 
@@ -333,8 +338,10 @@ describe('a posted receipt’s edit prices its products again', () => {
       },
     ]);
     expect((await waiting(sugar))?.eventId).toBe(review?.eventId);
+    // The change is only written down: the later receipt's price stands.
     expect(await phases(older.id, sugar)).toEqual([
       { phase: 'POST', reason: 'RULE_NOT_CONFIGURED' },
+      { phase: 'REVISED', reason: 'LATER_RECEIPT' },
     ]);
   });
 });

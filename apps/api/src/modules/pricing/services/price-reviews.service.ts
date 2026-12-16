@@ -4,6 +4,7 @@ import {
   PRICE_REVIEW_REASONS,
   type PriceReviewOutcome,
   type PriceReviewReason,
+  type ReceiptPriceStatus,
 } from '@tugeel/shared/pricing';
 import { businessDate } from '@tugeel/shared/time';
 import { and, desc, eq, inArray, isNull, lt, type SQL, sql } from 'drizzle-orm';
@@ -12,11 +13,11 @@ import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid } from '../../../common/errors/app-error';
 import { CatalogService, UnitConversionService } from '../../catalog';
-import { actorUserId, type AuthContext, AuditService } from '../../identity';
+import { actorUserId, type AuthContext, AuditService, UserNamesService } from '../../identity';
 import { SuppliersService } from '../../partners';
 import { basePriceEvents, basePriceStates, priceReviews } from '../schema';
 import { ProductPricesService } from './product-prices.service';
-import { SupplierPricingService } from './supplier-pricing.service';
+import { LATER_RECEIPT_REASON, SupplierPricingService } from './supplier-pricing.service';
 
 const COSTS = 'inventory.costs.manage';
 const MAX_PAGE = 200;
@@ -43,6 +44,17 @@ export interface PriceReviewItem {
   purchasePrice: string | null;
 }
 
+export interface ReceiptPriceReview {
+  productId: number;
+  status: ReceiptPriceStatus;
+  /** REVIEWED: who answered and when. */
+  reviewedBy: string | null;
+  reviewedAt: Date | null;
+  /** Another status: who last answered an earlier price of this receipt, and when. */
+  previousBy: string | null;
+  previousAt: Date | null;
+}
+
 export interface PriceReviewAnswer {
   action: PriceReviewOutcome;
   /** For SET: whole MNT per base unit. */
@@ -65,6 +77,7 @@ export class PriceReviewsService {
     private readonly prices: ProductPricesService,
     private readonly pricing: SupplierPricingService,
     private readonly audit: AuditService,
+    private readonly userNames: UserNamesService,
   ) {}
 
   private pendingWhere(reason?: PriceReviewReason): SQL | undefined {
@@ -75,11 +88,12 @@ export class PriceReviewsService {
     );
   }
 
-  async count(): Promise<{ total: number; decreases: number; noRule: number }> {
+  async count(): Promise<{ total: number; decreases: number; noRule: number; repriced: number }> {
     const [row] = await this.db
       .select({
         total: sql<number>`count(*)::int`,
         decreases: sql<number>`count(*) FILTER (WHERE ${basePriceEvents.reason} = 'PRICE_DECREASE')::int`,
+        repriced: sql<number>`count(*) FILTER (WHERE ${basePriceEvents.reason} = 'RECEIPT_REPRICED')::int`,
       })
       .from(basePriceEvents)
       .innerJoin(basePriceStates, eq(basePriceStates.lastEventId, basePriceEvents.id))
@@ -87,7 +101,70 @@ export class PriceReviewsService {
       .where(this.pendingWhere());
     const total = row?.total ?? 0;
     const decreases = row?.decreases ?? 0;
-    return { total, decreases, noRule: total - decreases };
+    const repriced = row?.repriced ?? 0;
+    return { total, decreases, noRule: total - decreases - repriced, repriced };
+  }
+
+  /**
+   * Where each product's price of one receipt stands (ADR-0368), for the receipt's own page: the
+   * receipt's latest event of the product and its answer. A price changed after an answer waits
+   * again, with the earlier answer beside it. Products whose price asks nothing of a person (none
+   * printed, taken off the receipt) are absent. Holds no price.
+   */
+  async ofReceipt(receiptId: number): Promise<ReceiptPriceReview[]> {
+    const rows = await this.db
+      .select({
+        id: basePriceEvents.id,
+        productId: basePriceEvents.productId,
+        kind: basePriceEvents.kind,
+        reason: basePriceEvents.reason,
+        lastEventId: basePriceStates.lastEventId,
+        reviewedBy: priceReviews.reviewedBy,
+        reviewedAt: priceReviews.reviewedAt,
+      })
+      .from(basePriceEvents)
+      .leftJoin(basePriceStates, eq(basePriceStates.productId, basePriceEvents.productId))
+      .leftJoin(priceReviews, eq(priceReviews.eventId, basePriceEvents.id))
+      .where(eq(basePriceEvents.receiptId, receiptId))
+      .orderBy(desc(basePriceEvents.id));
+    const names = await this.userNames.namesOf(
+      rows.flatMap((row) => (row.reviewedBy === null ? [] : [row.reviewedBy])),
+    );
+    const nameOf = (id: number | null) => (id === null ? null : (names.get(id) ?? null));
+    const byProduct = new Map<number, typeof rows>();
+    for (const row of rows) {
+      const list = byProduct.get(row.productId);
+      if (list) list.push(row);
+      else byProduct.set(row.productId, [row]);
+    }
+    const reviews: ReceiptPriceReview[] = [];
+    for (const [productId, events] of byProduct) {
+      const [latest, ...earlier] = events;
+      if (!latest) continue;
+      const asks = PRICE_REVIEW_REASONS.some((reason) => reason === latest.reason);
+      const status: ReceiptPriceStatus | null =
+        latest.reviewedAt !== null
+          ? 'REVIEWED'
+          : latest.kind === 'RECEIPT'
+            ? 'AUTO'
+            : asks && latest.lastEventId === latest.id
+              ? 'WAITING'
+              : asks || latest.reason === LATER_RECEIPT_REASON
+                ? 'REPLACED'
+                : null;
+      if (status === null) continue;
+      const before =
+        status === 'REVIEWED' ? undefined : earlier.find((row) => row.reviewedAt !== null);
+      reviews.push({
+        productId,
+        status,
+        reviewedBy: nameOf(latest.reviewedBy),
+        reviewedAt: latest.reviewedAt,
+        previousBy: nameOf(before?.reviewedBy ?? null),
+        previousAt: before?.reviewedAt ?? null,
+      });
+    }
+    return reviews.sort((a, b) => a.productId - b.productId);
   }
 
   async list(
