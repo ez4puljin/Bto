@@ -1136,17 +1136,60 @@ export class TransfersService {
     return converted.qtyBase;
   }
 
-  /** The shelf a product leaves from: its fixed shelf, else the store's sales floor. */
-  private async sourceBins(
+  /** The shelf a product leaves from (see `sourceBinsOf`). */
+  private sourceBins(
     executor: Db | Tx,
     warehouse: Warehouse,
     lines: readonly TransferLineRow[],
   ): Promise<Map<number, number>> {
-    const productIds = lines.map((line) => line.productId);
+    return this.sourceBinsOf(
+      executor,
+      warehouse,
+      lines.map((line) => line.productId),
+    );
+  }
+
+  /**
+   * The shelf each product leaves a warehouse from, so that nobody scans one (owner 2026-12-16:
+   * no shelf in a transfer at all): its fixed shelf; at a store the sales floor; else the sellable
+   * shelf holding the most of it; else the warehouse's RECEIVING (negative stock is allowed,
+   * ADR-0341).
+   */
+  async sourceBinsOf(
+    executor: Db | Tx,
+    warehouse: Warehouse,
+    productIds: readonly number[],
+  ): Promise<Map<number, number>> {
     const fixed = await this.locations.defaultBinOf(warehouse.id, productIds, executor);
-    if (warehouse.kind !== 'STORE') return fixed;
-    const floor = await this.bins.systemBin(warehouse.id, 'SALESFLOOR', executor);
-    return new Map(productIds.map((id) => [id, fixed.get(id) ?? floor.id]));
+    if (warehouse.kind === 'STORE') {
+      const floor = await this.bins.systemBin(warehouse.id, 'SALESFLOOR', executor);
+      return new Map(productIds.map((id) => [id, fixed.get(id) ?? floor.id]));
+    }
+    const missing = [...new Set(productIds.filter((id) => !fixed.has(id)))];
+    if (missing.length === 0) return fixed;
+    const held = await executor
+      .select({ binId: binStock.binId, productId: binStock.productId, onHand: binStock.onHand })
+      .from(binStock)
+      .innerJoin(bins, eq(bins.id, binStock.binId))
+      .where(
+        and(
+          eq(binStock.warehouseId, warehouse.id),
+          inArray(binStock.productId, missing),
+          isNull(binStock.lotId),
+          isNull(bins.archivedAt),
+          eq(bins.status, 'ACTIVE'),
+          inArray(bins.type, [...SELLABLE_BIN_TYPES]),
+        ),
+      );
+    const most = new Map<number, { binId: number; onHand: Decimal }>();
+    for (const row of held) {
+      const best = most.get(row.productId);
+      if (best === undefined || row.onHand.gt(best.onHand)) most.set(row.productId, row);
+    }
+    const receiving = await this.bins.systemBin(warehouse.id, 'RECEIVING', executor);
+    return new Map(
+      productIds.map((id) => [id, fixed.get(id) ?? most.get(id)?.binId ?? receiving.id]),
+    );
   }
 
   /** Where goods arrive: the store's sales floor, else the fixed shelf, else RECEIVING. */
