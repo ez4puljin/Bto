@@ -1471,6 +1471,13 @@
       "when": 1797392935753,
       "tag": "0223_stock_count_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1797394241000,
+      "tag": "0224_erkhet_stock_tieout",
+      "breakpoints": true
     }
   ]
 }

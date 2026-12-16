@@ -19,6 +19,8 @@ const MAX_LIST_BYTES = 30 * 1024 * 1024;
 /** A page of the journal holds 100 lines; one far larger is not that page. */
 const MAX_PAGE_BYTES = 8 * 1024 * 1024;
 /** The receivables report of every party of every account is under 1 MiB (2026-12-07). */
+/** Erkhet's stock report (`readStockReport`). */
+const STOCK_REPORT_PATH = 'inventory/report/generate/';
 const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 const MAX_REDIRECTS = 6;
 /** What Erkhet's own pages send with a background request; its JSON answers need it. */
@@ -209,14 +211,41 @@ export class ErkhetClient {
       begin_date: date,
       end_date: date,
     });
+    return this.report(ERKHET_REPORT_PATHS[kind], form, XHR);
+  }
+
+  /**
+   * The stock report «Бараа материалын тайлан /өртгөөр/» of one location and one day, by location
+   * and account, as its «Тайлан авах» button asks for it (`readStockReport`). A read-only report
+   * form; the store's location takes Erkhet minutes.
+   */
+  async stockReport(location: string, date: string): Promise<string> {
+    if (!this.signedIn) await this.signIn();
+    const form = new URLSearchParams({
+      csrfmiddlewaretoken: this.cookies.get('csrftoken') ?? '',
+      fraction: '2',
+      get_kind: 'location_account',
+      get_tr_kind: 'all',
+      begin_date: date,
+      end_date: date,
+      inv_location: location,
+    });
+    // Asked as the page's form asks it (no XHR header): that is how it was read on 2026-12-16.
+    return this.report(STOCK_REPORT_PATH, form);
+  }
+
+  /** Erkhet's address, for the links the screens show. */
+  get address(): string {
+    return this.origin;
+  }
+
+  private async report(
+    path: string,
+    form: URLSearchParams,
+    headers: Record<string, string> = {},
+  ): Promise<string> {
     const timeout = ERKHET_OPENING_LIMITS.reportTimeoutMs;
-    const answer = await this.request(
-      'POST',
-      this.companyUrl(ERKHET_REPORT_PATHS[kind]),
-      timeout,
-      form,
-      XHR,
-    );
+    const answer = await this.request('POST', this.companyUrl(path), timeout, form, headers);
     if (isLoginPage(answer.url)) {
       throw new ErkhetError('LOGIN_FAILED', 'the session ended before the report came');
     }
@@ -237,11 +266,6 @@ export class ErkhetClient {
       throw new ErkhetError('UNEXPECTED_ANSWER', 'the report is larger than a report of ours');
     }
     return body;
-  }
-
-  /** Erkhet's address, for the links the screens show. */
-  get address(): string {
-    return this.origin;
   }
 
   private async text(url: string, headers: Record<string, string> = {}): Promise<string> {

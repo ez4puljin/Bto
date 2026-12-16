@@ -28,3 +28,4 @@ export {
   readDebtReport,
   readTrialBalance,
 } from './erkhet.reports';
+export { type ErkhetStockBalance, readStockReport } from './erkhet.stock';

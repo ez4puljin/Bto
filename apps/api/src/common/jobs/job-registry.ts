@@ -56,6 +56,8 @@ declare module './job-catalog' {
     'erkhet.opening': { runId: number };
     /** Nights: the opening tie-out, after the check of 04:40 (ADR-0297). */
     'erkhet.openingNightly': ScheduledPayload;
+    /** One run of the stock tie-out with Erkhet's closing stock per location (ADR-0370). */
+    'erkhet.stock': { runId: number };
     /** One read of Erkhet's balances by location through erxes (ADR-0221). */
     'erxes.stockRead': { runId: number };
     /** Nights at 01:30: a month's purchase receipts from e-Barimt's API, when switched on (ADR-0228). */
@@ -135,6 +137,16 @@ const BTO_JOB_QUEUES = {
     deleteAfterSeconds: 7 * 86_400,
   },
   'erkhet.openingNightly': scheduledQueue(),
+  // ADR-0370: Erkhet writes the store's stock report for minutes; one run at a time, never retried
+  // («Шалгах» runs again from the start).
+  'erkhet.stock': {
+    policy: 'exclusive',
+    retryLimit: 0,
+    expireInSeconds: 3_600,
+    heartbeatSeconds: 60,
+    retentionSeconds: 7 * 86_400,
+    deleteAfterSeconds: 7 * 86_400,
+  },
   // One job per read (singletonKey = the run id). No retry: a refused call is counted on the run,
   // and a run stopped by a restart is closed INTERRUPTED by the next start (ADR-0221).
   'erxes.stockRead': {
