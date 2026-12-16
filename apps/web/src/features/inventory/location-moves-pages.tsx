@@ -129,7 +129,7 @@ export function LocationMovesPage() {
   const create = () =>
     void action.run(async () => {
       const created = await mutations.create.mutateAsync({ key });
-      void navigate(`/inventory/moves/${created.id}`);
+      void navigate(`/inventory/location-moves/${created.id}`);
     });
 
   return (
@@ -185,10 +185,10 @@ export function LocationMovesPage() {
           <TableBody>
             {moves.isPending ? <SkeletonRows columns={6} /> : null}
             {rows.map((row) => (
-              <LinkRow key={row.id} to={`/inventory/moves/${row.id}`}>
+              <LinkRow key={row.id} to={`/inventory/location-moves/${row.id}`}>
                 <TableCell className="font-mono">
                   <Link
-                    to={`/inventory/moves/${row.id}`}
+                    to={`/inventory/location-moves/${row.id}`}
                     className="font-medium underline-offset-4 hover:underline"
                   >
                     {row.number ?? t('inventory.draftNo', { id: row.id })}
@@ -244,7 +244,7 @@ function LocationMoveView({ detail }: { detail: LocationMoveDetail }) {
   const sent = detail.status === 'SENT';
   const mineToConfirm = sent ? detail.signoffs.filter((row) => row.mine) : [];
   return (
-    <div className="flex flex-col gap-4">
+    <div>
       <PageHeader
         title={detail.number ?? t('inventory.draftNo', { id: detail.id })}
         meta={
@@ -260,19 +260,21 @@ function LocationMoveView({ detail }: { detail: LocationMoveDetail }) {
           </div>
         }
       />
-      {detail.status !== 'DRAFT' && detail.signoffs.length > 0 ? (
-        <SignoffsCard detail={detail} />
-      ) : null}
-      {mineToConfirm.map((signoff) => (
-        <ConfirmCard
-          key={`${signoff.side}-${signoff.warehouseId}`}
-          detail={detail}
-          signoff={signoff}
-        />
-      ))}
-      {draft && canManage ? <AddLineCard detail={detail} /> : null}
-      <LinesCard detail={detail} editable={draft && canManage} />
-      {canManage && (draft || sent) ? <MoveActions detail={detail} /> : null}
+      <div className="flex flex-col gap-4">
+        {detail.status !== 'DRAFT' && detail.signoffs.length > 0 ? (
+          <SignoffsCard detail={detail} />
+        ) : null}
+        {mineToConfirm.map((signoff) => (
+          <ConfirmCard
+            key={`${signoff.side}-${signoff.warehouseId}`}
+            detail={detail}
+            signoff={signoff}
+          />
+        ))}
+        {draft && canManage ? <AddLineCard detail={detail} /> : null}
+        <LinesCard detail={detail} editable={draft && canManage} />
+        {canManage && (draft || sent) ? <MoveActions detail={detail} /> : null}
+      </div>
     </div>
   );
 }

@@ -1106,8 +1106,16 @@ export const routes: RouteObject[] = [
               </RequirePermission>
             ),
           },
-          { path: 'inventory/moves', handle: { width: 'wide' }, element: <LocationMovesPage /> },
-          { path: 'inventory/moves/:id', handle: { width: 'wide' }, element: <LocationMovePage /> },
+          {
+            path: 'inventory/location-moves',
+            handle: { width: 'wide' },
+            element: <LocationMovesPage />,
+          },
+          {
+            path: 'inventory/location-moves/:id',
+            handle: { width: 'wide' },
+            element: <LocationMovePage />,
+          },
           { path: 'inventory/transfers', handle: { width: 'wide' }, element: <TransfersPage /> },
           { path: 'inventory/transfers/:id', handle: { width: 'wide' }, element: <TransferPage /> },
           // «Хөдөлгөөний засвар» (ADR-0314).

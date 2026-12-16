@@ -267,8 +267,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: ['inventory.customer_returns.enter', 'inventory.customer_returns.confirm'],
       },
       {
-        // Goods already moved, confirmed by both sides before the stock moves (ADR-0368).
-        to: '/inventory/moves',
+        // Goods already moved, confirmed by both sides before the stock moves (ADR-0371).
+        to: '/inventory/location-moves',
         label: 'nav.locationMoves',
         icon: Shuffle,
         permission: 'inventory.transfers.manage',
