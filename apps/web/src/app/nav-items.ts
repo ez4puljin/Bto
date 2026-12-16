@@ -9,6 +9,7 @@ import {
   Activity,
   ArrowLeftRight,
   ArrowRightLeft,
+  Shuffle,
   BadgePercent,
   BellRing,
   BookOpenText,
@@ -264,6 +265,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'nav.customerReturns',
         icon: PackagePlus,
         permission: ['inventory.customer_returns.enter', 'inventory.customer_returns.confirm'],
+      },
+      {
+        // Goods already moved, confirmed by both sides before the stock moves (ADR-0368).
+        to: '/inventory/moves',
+        label: 'nav.locationMoves',
+        icon: Shuffle,
+        permission: 'inventory.transfers.manage',
       },
       {
         to: '/inventory/transfers',

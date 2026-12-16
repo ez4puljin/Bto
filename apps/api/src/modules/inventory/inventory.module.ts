@@ -23,6 +23,7 @@ import { StoreReceivingBatchesController } from './controllers/store-receiving-b
 import { StoreReceivingsController } from './controllers/store-receivings.controller';
 import { StockCountsController } from './controllers/stock-counts.controller';
 import { StocktakesController } from './controllers/stocktakes.controller';
+import { LocationMovesController } from './controllers/location-moves.controller';
 import { TransferRequestsController } from './controllers/transfer-requests.controller';
 import { TransferLinesController, TransfersController } from './controllers/transfers.controller';
 import { ReconcileJob } from './jobs/reconcile.job';
@@ -52,12 +53,14 @@ import { StocktakesService } from './services/stocktakes.service';
 import { StoreReceivingBatchesService } from './services/store-receiving-batches.service';
 import { StoreReceivingsService } from './services/store-receivings.service';
 import { SystemBinsService } from './services/system-bins.service';
+import { LocationMovesService } from './services/location-moves.service';
 import { TransferRequestsService } from './services/transfer-requests.service';
 import { TransfersService } from './services/transfers.service';
 
 const CORE_SERVICES = [
   ArchiveService,
   TransferRequestsService,
+  LocationMovesService,
   AdjustmentsService,
   GoodsIssuesService,
   IssueExpenseTypesService,
@@ -153,6 +156,7 @@ export class InventoryBootstrap implements OnApplicationBootstrap {
     StoreReceivingsController,
     StoreReceivingBatchesController,
     TransferRequestsController,
+    LocationMovesController,
     TransfersController,
     TransferLinesController,
     InventoryAttentionController,
