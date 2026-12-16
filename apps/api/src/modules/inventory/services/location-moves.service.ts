@@ -139,7 +139,7 @@ export interface LocationMoveConfirmInput {
 }
 
 /**
- * «Хөдөлгөөн» (ADR-0368): goods that already moved, written down line by line with each line's
+ * «Хөдөлгөөн» (ADR-0371): goods that already moved, written down line by line with each line's
  * own source and destination, and confirmed by both sides before the stock moves. Every write
  * locks the header first.
  */

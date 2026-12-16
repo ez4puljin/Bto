@@ -9,7 +9,7 @@ import { type components, idempotencyKey } from '@tugeel/api-client';
 import { useApiClient } from '@/app/api-client-context';
 import { unwrap } from '@/lib/problem';
 
-// «Хөдөлгөөн» (ADR-0368): goods already moved, each line with its own source and destination,
+// «Хөдөлгөөн» (ADR-0371): goods already moved, each line with its own source and destination,
 // confirmed by both sides before the stock moves. Every write answers the whole move.
 
 type Schemas = components['schemas'];

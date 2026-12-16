@@ -406,3 +406,50 @@ export const ERKHET_OPENING_LIMITS = {
   /** Lines of one correction document. */
   linesPerDocument: 499,
 } as const;
+
+/**
+ * Erkhet's stock locations the stock tie-out reads (ADR-0370), with the warehouse that holds each
+ * one's stock in Bto (owner 2026-12-07: «01 02 10 11 12 13 агуулах; 03 Үндсэн заал; 08 Заалны»;
+ * Kharkhorin's 04 and 05 are another company). `value` is the location's id in the report form;
+ * `warehouse` is a Bto warehouse code, null where Bto has no warehouse of it yet.
+ */
+export const ERKHET_STOCK_LOCATIONS = [
+  { code: '01', value: '1', warehouse: 'WH3' },
+  { code: '02', value: '2', warehouse: 'WH6' },
+  { code: '03', value: '5', warehouse: 'S1' },
+  { code: '08', value: '10', warehouse: 'S2' },
+  { code: '10', value: '14', warehouse: 'WH8' },
+  { code: '11', value: '11', warehouse: 'WH1' },
+  { code: '12', value: '12', warehouse: 'WH4' },
+  { code: '13', value: '13', warehouse: null },
+] as const satisfies readonly { code: string; value: string; warehouse: string | null }[];
+
+/**
+ * A stock row of the tie-out (one item at one location) and what it did with it.
+ * - `CORRECTED`: an opening adjustment brought Bto's opening to Erkhet's closing.
+ * - `FOUND`: differs; the run only looked.
+ * - `INEXACT`: differs by a fraction of a product counted in whole pieces; never posted.
+ * - `NO_PRODUCT`: Erkhet's code is no Bto product (by code, old code or unique name); never posted.
+ * - `NO_WAREHOUSE`: Erkhet's location has no Bto warehouse; never posted.
+ * - `BTO_ONLY`: Bto's opening holds a product Erkhet does not list there; listed, never posted.
+ * - `AGREED`: equal; listed so the page shows both sides.
+ */
+export const ERKHET_STOCK_DIFF_STATES = [
+  'CORRECTED',
+  'FOUND',
+  'INEXACT',
+  'NO_PRODUCT',
+  'NO_WAREHOUSE',
+  'BTO_ONLY',
+  'AGREED',
+] as const;
+export type ErkhetStockDiffState = (typeof ERKHET_STOCK_DIFF_STATES)[number];
+
+export const ERKHET_STOCK_LIMITS = {
+  /** Erkhet writes the store's location for about three minutes; all of them take some more. */
+  staleMinutes: 45,
+  /** Rows kept on a run for the page: every row of every location. */
+  maxListed: 20_000,
+  /** Lines of one adjustment. */
+  linesPerDocument: 5_000,
+} as const;

@@ -826,3 +826,58 @@ export {
   SIMILAR_MAX_CANDIDATES,
   type SimilarCandidate,
 } from './similar';
+
+// ---------------------------------------------------------------------------------------------
+// A count's difference split among employees by percent (ADR-0369)
+
+/** At most this many employees share one count's difference. */
+export const MAX_COUNT_SHARES = 50;
+
+/** A share's percent as typed: 0.01 … 100, at most two decimals. */
+export const COUNT_SHARE_PERCENT = /^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/;
+
+/** True when the typed percents are all valid, positive and add up to exactly 100. */
+export function countSharesComplete(percents: readonly string[]): boolean {
+  if (percents.length === 0) return false;
+  let total = new Decimal(0);
+  for (const percent of percents) {
+    if (!COUNT_SHARE_PERCENT.test(percent)) return false;
+    const value = new Decimal(percent);
+    if (value.lte(0)) return false;
+    total = total.plus(value);
+  }
+  return total.eq(100);
+}
+
+/**
+ * What the employees bear: the shortage less the surplus, both at the selling price, never below
+ * zero — a net surplus is paid to nobody (ADR-0369 #2).
+ */
+export function countShareNet(shortage: DecimalInput, surplus: DecimalInput): Decimal {
+  const net = new Decimal(shortage).minus(surplus);
+  return net.gt(0) ? net : new Decimal(0);
+}
+
+/**
+ * Splits a whole-tögrög amount by percents into whole tögrög that add up to it exactly: each takes
+ * the floor of its share and the tögrög left go one each to the largest remainders, the earlier
+ * person first on a tie (ADR-0369 #3).
+ */
+export function splitByPercent(total: DecimalInput, percents: readonly DecimalInput[]): Decimal[] {
+  const amount = new Decimal(total);
+  if (!amount.isInteger() || amount.lt(0)) {
+    throw new RangeError('the amount to split is whole tögrög, not below zero');
+  }
+  const exact = percents.map((percent) => amount.times(percent).div(100));
+  const parts = exact.map((value) => value.floor());
+  let left = amount.minus(parts.reduce((sum, part) => sum.plus(part), new Decimal(0)));
+  const order = exact
+    .map((value, index) => ({ index, rest: value.minus(value.floor()) }))
+    .sort((a, b) => b.rest.comparedTo(a.rest) || a.index - b.index);
+  for (const { index } of order) {
+    if (left.lte(0)) break;
+    parts[index] = parts[index]!.plus(1);
+    left = left.minus(1);
+  }
+  return parts;
+}

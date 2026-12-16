@@ -42,7 +42,7 @@ import {
 const TRANSFERS = 'inventory.transfers.manage';
 
 /**
- * «Хөдөлгөөн» (ADR-0368): goods already moved between locations, written down with each line's
+ * «Хөдөлгөөн» (ADR-0371): goods already moved between locations, written down with each line's
  * own source and destination, confirmed by both sides before the stock moves.
  */
 @ApiTags('inventory')

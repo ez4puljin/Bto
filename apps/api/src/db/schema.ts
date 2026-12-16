@@ -80,6 +80,7 @@ export {
   stockCountEntries,
   stockCountLines,
   stockCountSessions,
+  stockCountShares,
   stockReservations,
   stocktakeBins,
   stocktakeLines,
@@ -353,6 +354,7 @@ export {
   erkhetLedgerTrs,
   erkhetOpeningRuns,
   erkhetSettings,
+  erkhetStockRuns,
   erkhetSyncItems,
   erkhetSyncRuns,
 } from '../modules/erkhet/schema';

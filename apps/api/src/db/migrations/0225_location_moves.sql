@@ -69,7 +69,7 @@ ALTER TABLE "location_moves" ADD CONSTRAINT "location_moves_created_by_users_id_
 CREATE INDEX "location_move_lines_move_idx" ON "location_move_lines" USING btree ("move_id","id");--> statement-breakpoint
 CREATE INDEX "location_move_signoffs_open_idx" ON "location_move_signoffs" USING btree ("warehouse_id","move_id") WHERE "location_move_signoffs"."confirmed_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "location_moves_status_idx" ON "location_moves" USING btree ("status","id");--> statement-breakpoint
--- ADR-0368: a move is cancelled, never deleted; its draft lines are removed by its service only.
+-- ADR-0371: a move is cancelled, never deleted; its draft lines are removed by its service only.
 REVOKE DELETE, TRUNCATE ON "location_moves" FROM app;
 --> statement-breakpoint
 REVOKE TRUNCATE ON "location_move_lines", "location_move_signoffs" FROM app;

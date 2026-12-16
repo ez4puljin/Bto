@@ -183,3 +183,16 @@ Erkhet's last 2026 receipt price of each product, a reference for the receipt wi
 - **Where the two meet**: in the web (`features/inventory/api.ts`: `useErkhetLastReceiptPrices`, `newerLastPrice`), because inventory may not import erkhet (architecture §4) and erkhet → pricing / erxes → inventory would make a cycle. The panel asks both routes and shows the hint once both have answered. `ReceiptsService.lastPrices` and everything built on it (the price alerts, ADR-0272; supplier returns, ADR-0305; read Bto's receipts only; the purchase order window merges both itself (ADR-0365).
 - **The loader** `tools/erkhet-last-receipts` (its README): a CSV of the owner's reduced Erkhet export (150101, one row per product), checked row by row (product present, its `sku`, `ACTIVE`, price > 0, a real date, no product twice); a dry run by default, `--apply` upserts in one transaction (refused while a row is refused, unless `--skip-refused`), never deletes, and writes one audit row `cli:erkhet-last-receipt-prices`. `rules.test.mjs` proves the CSV reading and the checks.
 - **Tests**: `test/integration/erkhet-last-receipt-prices.int-spec.ts` (the rows answered and rounded; Bto's route and `ReceiptsService.lastPrices` without Erkhet's rows; the cost right; the table read-only to `app`, its price check and key).
+
+# The stock tie-out («Барааны үлдэгдлийн тулгалт», ADR-0370)
+
+Bto's opening stock held against Erkhet's closing stock of the opening tie-out's day, per Erkhet location and the Bto warehouse that holds it (`ERKHET_STOCK_LOCATIONS`).
+
+- **Table** `erkhet_stock_runs` (migration `0224_erkhet_stock_tieout`): one run, `correct` or only looking, its summary (counts by state, the adjustments' numbers, every row with both counts). One waits or runs at a time; no night run.
+- **Erkhet**: `ErkhetClient.stockReport(location, date)` posts the read-only report form one location at a time; `readStockReport` (`integrations/erkhet/erkhet.stock.ts`) sums an item's accounts per location.
+- **Bto**: `AdjustmentsService.openingTotals(warehouseIds)` (inventory): posted OPENING less OPENING_REVERSAL per warehouse and product, with the newest opening line's shelf.
+- **The rules**: `services/erkhet-stock-plan.ts` (pure); pairing by SKU, barcode, then a unique active name in `ErkhetStockFlowService`.
+- **Correcting**: only `FOUND` rows, per warehouse an OPENING (up, Erkhet's cost) and an OPENING_REVERSAL (down) through `postSystemInTx`, as the person who started the run, in the run's transaction.
+- **API**: `GET /erkhet/stock` (`erkhet.sync.read`: the run under way, the latest, a later failed one, without rows); `GET /erkhet/stock/rows?differs&location&state&q&offset&limit` (the latest run's rows); `POST /erkhet/stock/runs { correct }` (`erkhet.settings.manage`, 200 `{ started, refusal, run }`).
+- **Job** `erkhet.stock { runId }`: exclusive, never retried; a run past 45 minutes is closed `INTERRUPTED` by the next start.
+- **Tests**: `integrations/erkhet/erkhet.stock.spec.ts`, `services/erkhet-stock-plan.spec.ts`, `test/integration/erkhet-stock-tieout.int-spec.ts` (a look posts nothing; rights; a correction moves only the differing rows at Erkhet's cost; a repeat posts nothing; the ledger reconciles).

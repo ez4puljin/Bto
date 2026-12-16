@@ -35,7 +35,7 @@ interface MoveJson {
 }
 
 /**
- * «Хөдөлгөөн» (ADR-0368, owner 2026-12-16): lines with their own routes, confirmed by the keeper
+ * «Хөдөлгөөн» (ADR-0371, owner 2026-12-16): lines with their own routes, confirmed by the keeper
  * of each source and the sellers of each destination in any order; a differing number takes the
  * other side's confirmation back; the stock moves only when every location agrees.
  */

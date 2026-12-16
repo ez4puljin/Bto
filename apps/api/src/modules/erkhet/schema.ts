@@ -12,6 +12,7 @@ import {
   ERKHET_SYNC_ISSUES,
   ERKHET_SYNC_KINDS,
   type ErkhetOpeningDiffState,
+  type ErkhetStockDiffState,
   type ErkhetSyncIssue,
 } from '@tugeel/shared/erkhet';
 import type { SettlementGroup } from '@tugeel/shared/finance';
@@ -619,6 +620,80 @@ export const erkhetOpeningRuns = pgTable(
     uniqueIndex('erkhet_opening_runs_nightly_day')
       .on(t.businessDay)
       .where(sql`${t.trigger} = 'NIGHTLY'`),
+  ],
+);
+
+/** One stock row of a stock tie-out: an item at a location, Erkhet's closing against Bto's opening. */
+export interface ErkhetStockRow {
+  /** Erkhet's location code. */
+  location: string;
+  /** Bto's warehouse; null when the location has none. */
+  warehouseId: number | null;
+  /** Erkhet's item codes held as this row (one product may stand under its old and new code). */
+  itemCodes: string[];
+  itemName: string;
+  productId: number | null;
+  sku: string | null;
+  productName: string | null;
+  /** Base units, as Erkhet counts them (scale 2) and as Bto's opening holds them (scale 3). */
+  erkhet: string;
+  erkhetAmount: string;
+  bto: string;
+  /** Erkhet − Bto. */
+  diff: string;
+  state: ErkhetStockDiffState;
+}
+
+/** What one stock tie-out came to. */
+export interface ErkhetStockSummary {
+  date: string;
+  /** Rows by what the run did with them. */
+  states: Partial<Record<ErkhetStockDiffState, number>>;
+  /** The correcting adjustments' numbers. */
+  documents: string[];
+  /** Every row, the differences first; `truncated` when there were more than the page keeps. */
+  rows: ErkhetStockRow[];
+  truncated: boolean;
+}
+
+/**
+ * One run of the stock tie-out (ADR-0370): reads Erkhet's stock report of the opening day per
+ * location, holds Bto's opening stock against it and, when it corrects, posts what differs as opening
+ * adjustments. One waits or runs at a time.
+ */
+export const erkhetStockRuns = pgTable(
+  'erkhet_stock_runs',
+  {
+    id: id(),
+    status: text('status', { enum: ERKHET_RUN_STATUSES }).notNull().default('QUEUED'),
+    activeSlot: smallint('active_slot'),
+    /** The day held: the opening tie-out's day. */
+    openingDate: date('opening_date').notNull(),
+    /** Post the corrections; false: only look. */
+    correct: boolean('correct').notNull(),
+    startedBy: userRef('started_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    startedAt: at('started_at'),
+    finishedAt: at('finished_at'),
+    failure: text('failure', { enum: ERKHET_OPENING_FAILURES }),
+    failureDetail: jsonb('failure_detail').$type<Record<string, string>>(),
+    summary: jsonb('summary').$type<ErkhetStockSummary>(),
+  },
+  (t) => [
+    check('erkhet_stock_runs_status', sql`${t.status} IN (${inList(ERKHET_RUN_STATUSES)})`),
+    check(
+      'erkhet_stock_runs_failure',
+      sql`(${t.failure} IS NOT NULL) = (${t.status} = 'FAILED') AND (${t.failure} IS NULL OR ${t.failure} IN (${inList(ERKHET_OPENING_FAILURES)}))`,
+    ),
+    check(
+      'erkhet_stock_runs_slot',
+      sql`(${t.activeSlot} IS NOT NULL) = (${t.status} IN ('QUEUED', 'RUNNING')) AND coalesce(${t.activeSlot}, 1) = 1`,
+    ),
+    check(
+      'erkhet_stock_runs_done',
+      sql`${t.status} <> 'DONE' OR (${t.summary} IS NOT NULL AND ${t.finishedAt} IS NOT NULL)`,
+    ),
+    uniqueIndex('erkhet_stock_runs_one_active').on(t.activeSlot),
   ],
 );
 

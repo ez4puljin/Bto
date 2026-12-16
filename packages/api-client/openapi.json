@@ -14250,6 +14250,64 @@
         ]
       }
     },
+    "/api/v1/stock-counts/{id}/share-preview": {
+      "get": {
+        "operationId": "StockCounts_sharePreview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "uncounted",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ZERO",
+                "LEAVE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountSharePreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ADR-0369: what employees bearing the difference by percent would split, before approval.",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/stock-counts/{id}/lines": {
       "get": {
         "operationId": "StockCounts_lines",
@@ -62189,6 +62247,190 @@
         ]
       }
     },
+    "/api/v1/erkhet/stock": {
+      "get": {
+        "operationId": "ErkhetStock_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetStockOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
+    "/api/v1/erkhet/stock/rows": {
+      "get": {
+        "operationId": "ErkhetStock_rows",
+        "parameters": [
+          {
+            "name": "differs",
+            "required": false,
+            "in": "query",
+            "description": "true: only rows that differ",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "location",
+            "required": false,
+            "in": "query",
+            "description": "Erkhet's location code",
+            "schema": {
+              "pattern": "^\\d{1,4}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CORRECTED",
+                "FOUND",
+                "INEXACT",
+                "NO_PRODUCT",
+                "NO_WAREHOUSE",
+                "BTO_ONLY",
+                "AGREED"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "A code or a part of a name",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetStockRowsPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
+    "/api/v1/erkhet/stock/runs": {
+      "post": {
+        "operationId": "ErkhetStock_start",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErkhetStockStartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErkhetStockStart"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "erkhet"
+        ]
+      }
+    },
     "/api/v1/erxes/settings": {
       "get": {
         "operationId": "Erxes_viewSettings",
@@ -79015,6 +79257,11 @@
           "freeGoods": {
             "type": "boolean",
             "description": "Free goods (бонус); absent keeps the line’s"
+          },
+          "warehouseId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "The wholesale warehouse the line’s goods move to; absent keeps the line’s"
           }
         },
         "required": [
@@ -82222,6 +82469,66 @@
           "products"
         ]
       },
+      "StockCountShare": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "string",
+            "example": "40"
+          },
+          "amount": {
+            "type": "string",
+            "example": "12000",
+            "description": "Whole tögrög taken from the pay"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "percent",
+          "amount"
+        ]
+      },
+      "StockCountShares": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "shortage": {
+            "type": "string",
+            "description": "The shortage at the selling price"
+          },
+          "surplus": {
+            "type": "string",
+            "description": "The surplus at the selling price"
+          },
+          "net": {
+            "type": "string",
+            "description": "Shortage less surplus, never below zero: what was split"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountShare"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "shortage",
+          "surplus",
+          "net",
+          "people"
+        ]
+      },
       "StockCountDetail": {
         "type": "object",
         "properties": {
@@ -82344,6 +82651,16 @@
           "recountLeft": {
             "type": "number",
             "description": "Of those products, how many nobody has counted yet"
+          },
+          "shares": {
+            "nullable": true,
+            "description": "Approved with the difference split among employees (ADR-0369)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StockCountShares"
+              }
+            ]
           }
         },
         "required": [
@@ -82371,7 +82688,8 @@
           "uncountedLines",
           "sessions",
           "recountAt",
-          "recountLeft"
+          "recountLeft",
+          "shares"
         ]
       },
       "OpenStockCount": {
@@ -82640,6 +82958,51 @@
         "required": [
           "data",
           "nextCursor"
+        ]
+      },
+      "StockCountUnpricedProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name"
+        ]
+      },
+      "StockCountSharePreview": {
+        "type": "object",
+        "properties": {
+          "shortage": {
+            "type": "string"
+          },
+          "surplus": {
+            "type": "string"
+          },
+          "net": {
+            "type": "string"
+          },
+          "unpriced": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountUnpricedProduct"
+            }
+          }
+        },
+        "required": [
+          "shortage",
+          "surplus",
+          "net",
+          "unpriced"
         ]
       },
       "StockCountCounter": {
@@ -83456,6 +83819,24 @@
           "recount"
         ]
       },
+      "StockCountShareInput": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "percent": {
+            "type": "string",
+            "example": "40",
+            "description": "0.01 … 100, at most two decimals"
+          }
+        },
+        "required": [
+          "userId",
+          "percent"
+        ]
+      },
       "StockCountApproveRequest": {
         "type": "object",
         "properties": {
@@ -83473,6 +83854,14 @@
             "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
             "example": "2026-12",
             "description": "Month whose pay takes the employees' charged shortage (ADR-0359 #7); absent or null keeps it a receivable"
+          },
+          "shares": {
+            "nullable": true,
+            "description": "Employees bearing the difference by percent (ADR-0369); the percents add up to 100 and payrollMonth is required",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountShareInput"
+            }
           }
         },
         "required": [
@@ -137839,6 +138228,308 @@
           "partnerName",
           "locationName",
           "basePrice"
+        ]
+      },
+      "ErkhetStockSummary": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "states": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "states",
+          "documents",
+          "truncated"
+        ]
+      },
+      "ErkhetStockRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "DONE",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "openingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "correct": {
+            "type": "boolean"
+          },
+          "startedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "failure": {
+            "nullable": true,
+            "enum": [
+              "NOT_CONFIGURED",
+              "KEY_UNREADABLE",
+              "LOGIN_FAILED",
+              "COMPANY_UNREACHABLE",
+              "UNREACHABLE",
+              "TIMEOUT",
+              "UNEXPECTED_ANSWER",
+              "UNEXPECTED_FILE",
+              "INTERRUPTED",
+              "INTERNAL",
+              "UNEXPECTED_REPORT",
+              "NO_POSTER",
+              "POSTING_REFUSED"
+            ],
+            "type": "string"
+          },
+          "failureDetail": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "summary": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetStockSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "openingDate",
+          "correct",
+          "startedBy",
+          "createdAt",
+          "finishedAt",
+          "failure",
+          "failureDetail",
+          "summary"
+        ]
+      },
+      "ErkhetStockOverview": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "openingDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "active": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetStockRun"
+              }
+            ]
+          },
+          "latest": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetStockRun"
+              }
+            ]
+          },
+          "failed": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetStockRun"
+              }
+            ]
+          }
+        },
+        "required": [
+          "configured",
+          "openingDate",
+          "active",
+          "latest",
+          "failed"
+        ]
+      },
+      "ErkhetStockRow": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string",
+            "description": "Erkhet's location code"
+          },
+          "warehouseId": {
+            "type": "number",
+            "nullable": true
+          },
+          "itemCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "number",
+            "nullable": true
+          },
+          "sku": {
+            "type": "string",
+            "nullable": true
+          },
+          "productName": {
+            "type": "string",
+            "nullable": true
+          },
+          "erkhet": {
+            "type": "string",
+            "description": "Erkhet's closing count, base units"
+          },
+          "erkhetAmount": {
+            "type": "string",
+            "description": "Erkhet's closing amount"
+          },
+          "bto": {
+            "type": "string",
+            "description": "Bto's opening count, base units"
+          },
+          "diff": {
+            "type": "string",
+            "description": "Erkhet − Bto"
+          },
+          "state": {
+            "enum": [
+              "CORRECTED",
+              "FOUND",
+              "INEXACT",
+              "NO_PRODUCT",
+              "NO_WAREHOUSE",
+              "BTO_ONLY",
+              "AGREED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "warehouseId",
+          "itemCodes",
+          "itemName",
+          "productId",
+          "sku",
+          "productName",
+          "erkhet",
+          "erkhetAmount",
+          "bto",
+          "diff",
+          "state"
+        ]
+      },
+      "ErkhetStockRowsPage": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The run the rows come from"
+          },
+          "total": {
+            "type": "number"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErkhetStockRow"
+            }
+          }
+        },
+        "required": [
+          "runId",
+          "total",
+          "data"
+        ]
+      },
+      "ErkhetStockStartRequest": {
+        "type": "object",
+        "properties": {
+          "correct": {
+            "type": "boolean",
+            "description": "Correct the differing rows; false: only look"
+          }
+        },
+        "required": [
+          "correct"
+        ]
+      },
+      "ErkhetStockStart": {
+        "type": "object",
+        "properties": {
+          "started": {
+            "type": "boolean"
+          },
+          "refusal": {
+            "nullable": true,
+            "enum": [
+              "NOT_CONFIGURED",
+              "RUNNING"
+            ],
+            "type": "string"
+          },
+          "run": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErkhetStockRun"
+              }
+            ]
+          }
+        },
+        "required": [
+          "started",
+          "refusal",
+          "run"
         ]
       },
       "ErxesSettings": {

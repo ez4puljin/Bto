@@ -24,7 +24,7 @@ import { QTY, queryBoolean, trimmed } from './bins.dto';
 
 const STAGES = ['DRAFT', 'SENT', 'SOURCES', 'DESTS', 'POSTED', 'CANCELLED'] as const;
 
-// «Хөдөлгөөн» (ADR-0368): quantities are strings in the product's base unit.
+// «Хөдөлгөөн» (ADR-0371): quantities are strings in the product's base unit.
 
 export class LocationMoveLineInputDto {
   @ApiProperty() @IsInt() @Min(1) productId: number;

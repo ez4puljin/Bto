@@ -3705,6 +3705,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-counts/{id}/share-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ADR-0369: what employees bearing the difference by percent would split, before approval. */
+        get: operations["StockCounts_sharePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-counts/{id}/lines": {
         parameters: {
             query?: never;
@@ -15766,6 +15783,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/erkhet/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ErkhetStock_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erkhet/stock/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ErkhetStock_rows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/erkhet/stock/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ErkhetStock_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/erxes/settings": {
         parameters: {
             query?: never;
@@ -20674,6 +20739,8 @@ export interface components {
             unitPrice?: string | null;
             /** @description Free goods (бонус); absent keeps the line’s */
             freeGoods?: boolean;
+            /** @description The wholesale warehouse the line’s goods move to; absent keeps the line’s */
+            warehouseId?: number;
         };
         ReceiptReviseRequest: {
             lines: components["schemas"]["ReceiptReviseLine"][];
@@ -21650,6 +21717,28 @@ export interface components {
             entries: number;
             products: number;
         };
+        StockCountShare: {
+            userId: number;
+            name: string;
+            /** @example 40 */
+            percent: string;
+            /**
+             * @description Whole tögrög taken from the pay
+             * @example 12000
+             */
+            amount: string;
+        };
+        StockCountShares: {
+            /** @example 2026-12 */
+            month: string;
+            /** @description The shortage at the selling price */
+            shortage: string;
+            /** @description The surplus at the selling price */
+            surplus: string;
+            /** @description Shortage less surplus, never below zero: what was split */
+            net: string;
+            people: components["schemas"]["StockCountShare"][];
+        };
         StockCountDetail: {
             id: number;
             warehouseId: number;
@@ -21693,6 +21782,8 @@ export interface components {
             recountAt: string | null;
             /** @description Of those products, how many nobody has counted yet */
             recountLeft: number;
+            /** @description Approved with the difference split among employees (ADR-0369) */
+            shares: components["schemas"]["StockCountShares"] | null;
         };
         OpenStockCount: {
             id: number;
@@ -21767,6 +21858,17 @@ export interface components {
         StockCountVariancePage: {
             data: components["schemas"]["StockCountVarianceRow"][];
             nextCursor: string | null;
+        };
+        StockCountUnpricedProduct: {
+            productId: number;
+            sku: string;
+            name: string;
+        };
+        StockCountSharePreview: {
+            shortage: string;
+            surplus: string;
+            net: string;
+            unpriced: components["schemas"]["StockCountUnpricedProduct"][];
         };
         StockCountCounter: {
             userId: number;
@@ -22024,6 +22126,14 @@ export interface components {
             /** @description In the recount list: scanned only, everyone's quantity shown */
             recount: boolean;
         };
+        StockCountShareInput: {
+            userId: number;
+            /**
+             * @description 0.01 … 100, at most two decimals
+             * @example 40
+             */
+            percent: string;
+        };
         StockCountApproveRequest: {
             /**
              * @description Listed products nobody counted: ZERO takes their stock out, LEAVE keeps it
@@ -22035,6 +22145,8 @@ export interface components {
              * @example 2026-12
              */
             payrollMonth?: string | null;
+            /** @description Employees bearing the difference by percent (ADR-0369); the percents add up to 100 and payrollMonth is required */
+            shares?: components["schemas"]["StockCountShareInput"][] | null;
         };
         StoreReceivingWarehouse: {
             id: number;
@@ -37454,6 +37566,78 @@ export interface components {
             /** @description Per base unit, two decimals */
             basePrice: string;
         };
+        ErkhetStockSummary: {
+            /** Format: date */
+            date: string;
+            states: {
+                [key: string]: number;
+            };
+            documents: string[];
+            truncated: boolean;
+        };
+        ErkhetStockRun: {
+            id: number;
+            /** @enum {string} */
+            status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+            /** Format: date */
+            openingDate: string;
+            correct: boolean;
+            startedBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @enum {string|null} */
+            failure: "NOT_CONFIGURED" | "KEY_UNREADABLE" | "LOGIN_FAILED" | "COMPANY_UNREACHABLE" | "UNREACHABLE" | "TIMEOUT" | "UNEXPECTED_ANSWER" | "UNEXPECTED_FILE" | "INTERRUPTED" | "INTERNAL" | "UNEXPECTED_REPORT" | "NO_POSTER" | "POSTING_REFUSED" | null;
+            failureDetail: {
+                [key: string]: string;
+            } | null;
+            summary: components["schemas"]["ErkhetStockSummary"] | null;
+        };
+        ErkhetStockOverview: {
+            configured: boolean;
+            /** Format: date */
+            openingDate: string;
+            active: components["schemas"]["ErkhetStockRun"] | null;
+            latest: components["schemas"]["ErkhetStockRun"] | null;
+            failed: components["schemas"]["ErkhetStockRun"] | null;
+        };
+        ErkhetStockRow: {
+            /** @description Erkhet's location code */
+            location: string;
+            warehouseId: number | null;
+            itemCodes: string[];
+            itemName: string;
+            productId: number | null;
+            sku: string | null;
+            productName: string | null;
+            /** @description Erkhet's closing count, base units */
+            erkhet: string;
+            /** @description Erkhet's closing amount */
+            erkhetAmount: string;
+            /** @description Bto's opening count, base units */
+            bto: string;
+            /** @description Erkhet − Bto */
+            diff: string;
+            /** @enum {string} */
+            state: "CORRECTED" | "FOUND" | "INEXACT" | "NO_PRODUCT" | "NO_WAREHOUSE" | "BTO_ONLY" | "AGREED";
+        };
+        ErkhetStockRowsPage: {
+            /** @description The run the rows come from */
+            runId: number | null;
+            total: number;
+            data: components["schemas"]["ErkhetStockRow"][];
+        };
+        ErkhetStockStartRequest: {
+            /** @description Correct the differing rows; false: only look */
+            correct: boolean;
+        };
+        ErkhetStockStart: {
+            started: boolean;
+            /** @enum {string|null} */
+            refusal: "NOT_CONFIGURED" | "RUNNING" | null;
+            run: components["schemas"]["ErkhetStockRun"] | null;
+        };
         ErxesSettings: {
             baseUrl: string;
             email: string | null;
@@ -48347,6 +48531,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockCountDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCounts_sharePreview: {
+        parameters: {
+            query: {
+                uncounted: "ZERO" | "LEAVE";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountSharePreview"];
                 };
             };
             /** @description RFC 9457 problem details */
@@ -76070,6 +76286,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErkhetLastReceiptPrice"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetStock_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetStockOverview"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetStock_rows: {
+        parameters: {
+            query?: {
+                /** @description true: only rows that differ */
+                differs?: boolean;
+                /** @description Erkhet's location code */
+                location?: string;
+                state?: "CORRECTED" | "FOUND" | "INEXACT" | "NO_PRODUCT" | "NO_WAREHOUSE" | "BTO_ONLY" | "AGREED";
+                /** @description A code or a part of a name */
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetStockRowsPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ErkhetStock_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErkhetStockStartRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErkhetStockStart"];
                 };
             };
             /** @description RFC 9457 problem details */

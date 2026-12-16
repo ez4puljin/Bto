@@ -335,6 +335,11 @@ export interface ReceiptRevisionLineInput {
   unitPrice?: Decimal | null;
   /** Free goods (бонус); undefined keeps the line's. */
   freeGoods?: boolean;
+  /**
+   * The wholesale warehouse the line's goods lie in; undefined keeps the line's (owner 2026-12-16:
+   * a product found to belong to another warehouse after its receipt moves there with the receipt).
+   */
+  warehouseId?: number;
 }
 
 export interface ReceiptSummary {
@@ -1862,8 +1867,14 @@ export class ReceiptsService implements OnModuleInit {
       };
       const freeGoodsOf = (entry: (typeof wanted)[number]) =>
         entry.input.freeGoods ?? (entry.source ? freeOf(entry.source) : false);
+      /** Where a kept line's goods are to lie: the warehouse asked for, else its own. */
+      const warehouseOf = (entry: (typeof wanted)[number]) =>
+        entry.input.warehouseId ?? entry.source?.warehouseId;
+      const moved = (entry: (typeof wanted)[number]) =>
+        entry.source !== null && warehouseOf(entry) !== entry.source.warehouseId;
       const same = (entry: (typeof wanted)[number]) =>
         entry.source !== null &&
+        !moved(entry) &&
         entry.source.productUnitId === entry.input.productUnitId &&
         entry.source.enteredQty.equals(entry.input.enteredQty) &&
         freeGoodsOf(entry) === freeOf(entry.source) &&
@@ -1940,6 +1951,23 @@ export class ReceiptsService implements OnModuleInit {
         if (converted.productId !== entry.source.productId) {
           throw invalid('productUnitId', 'product', 'a line keeps its product');
         }
+        if (moved(entry)) {
+          // A store receiving's lines stay in its store (ADR-0272); a wholesale line moves only
+          // to another active wholesale warehouse.
+          if (header.origin === 'STORE') {
+            throw invalid('warehouseId', 'store', "a store receiving's lines stay in its store");
+          }
+          const target = await this.org.getWarehouse(warehouseOf(entry) ?? 0, tx);
+          if (target.kind !== 'WHOLESALE' || target.status !== 'ACTIVE') {
+            throw new AppError(
+              'WAREHOUSE_KIND_NOT_ALLOWED',
+              'goods are received into a warehouse',
+              {
+                kind: target.kind,
+              },
+            );
+          }
+        }
       }
       // A costed receipt is costed again with the edit: a new line needs its price.
       if (costed) {
@@ -1984,10 +2012,12 @@ export class ReceiptsService implements OnModuleInit {
             ),
           );
       }
-      // The receipt's new lines: a changed line keeps its warehouse, shelf and references; a new
-      // one goes where a line typed on the draft would.
+      // The receipt's new lines: a changed line keeps its warehouse (unless moved), shelf and
+      // references; a new one goes where a line typed on the draft would.
       const recosted = costed ? await this.recostedBases(tx, id, live) : null;
       const fresh = new Map<number, LineRow>();
+      /** Each replaced line's successor, for the discounts that named it. */
+      const successor = new Map<number, number>();
       const amounts = new Map<number, Decimal | null>();
       const storeWarehouseId = header.origin === 'STORE' ? live[0]?.warehouseId : undefined;
       for (const entry of wanted) {
@@ -2011,6 +2041,12 @@ export class ReceiptsService implements OnModuleInit {
                 amount: source.printedUnitPrice,
                 qtyBase: source.printedPriceFactor,
               });
+          const warehouseId = warehouseOf(entry) ?? source.warehouseId;
+          // A moved line waits on the new warehouse's receiving shelf; its own shelf is found below.
+          const binId =
+            warehouseId === source.warehouseId
+              ? source.binId
+              : (await this.bins.systemBin(warehouseId, 'RECEIVING', tx)).id;
           const [row] = await tx
             .insert(goodsReceiptLines)
             .values({
@@ -2021,8 +2057,8 @@ export class ReceiptsService implements OnModuleInit {
               factorSnapshot: converted.factorSnapshot,
               qtyBase: converted.qtyBase,
               lotId: source.lotId,
-              warehouseId: source.warehouseId,
-              binId: source.binId,
+              warehouseId,
+              binId,
               docUnitPrice: free || price === null ? null : price,
               docAmount: free || price === null ? null : lineAmountOf(price, qty),
               freeGoods: free,
@@ -2036,6 +2072,7 @@ export class ReceiptsService implements OnModuleInit {
             .returning({ id: goodsReceiptLines.id });
           if (!row) throw new Error('receipt line insert returned no row');
           lineId = row.id;
+          successor.set(source.id, lineId);
         } else {
           lineId = await this.insertLine(
             tx,
@@ -2070,7 +2107,8 @@ export class ReceiptsService implements OnModuleInit {
           productName: view.productName,
           unitName: view.unitName,
           warehouseName: view.warehouseName,
-          warehouseNameBefore: null,
+          warehouseNameBefore:
+            was && was.warehouseName !== view.warehouseName ? was.warehouseName : null,
           qtyBefore: was ? at(was) : null,
           qtyAfter: at(view),
           priceBefore: entry.source ? (unitPriceOf(entry.source)?.toFixed(2) ?? null) : null,
@@ -2177,7 +2215,7 @@ export class ReceiptsService implements OnModuleInit {
         date: header.supplierDocDate ?? header.effectiveDate ?? businessDate(),
         revision,
         gap: gap.toDecimalPlaces(2),
-        warehouseIds: [...new Set(replaced.map((line) => line.warehouseId))],
+        warehouseIds: [...new Set([...replaced, ...added].map((line) => line.warehouseId))],
       });
       if (arrived.length > 0) await this.linkSupplierInTx(tx, ctx, header.supplierId, arrived);
       await this.audit.record(tx, ctx, {
@@ -2190,18 +2228,6 @@ export class ReceiptsService implements OnModuleInit {
 
       if (costed) {
         // The discounts follow the lines that replaced theirs; a line removed leaves them.
-        const successor = new Map<number, number>();
-        for (const entry of changed) {
-          if (!entry.source) continue;
-          const next = added.find(
-            (line) =>
-              line.productId === entry.source?.productId &&
-              line.warehouseId === entry.source.warehouseId &&
-              !successor.has(entry.source.id) &&
-              ![...successor.values()].includes(line.id),
-          );
-          if (next) successor.set(entry.source.id, next.id);
-        }
         const stored = await this.discountsOf(tx, id);
         const discounts = stored.flatMap((discount) => {
           if (discount.kind !== 'LINES') return [discount];

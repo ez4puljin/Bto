@@ -53,7 +53,7 @@ import {
 } from './location-moves-api';
 import { ProductSearch } from './shared';
 
-// «Хөдөлгөөн» (ADR-0368, owner 2026-12-16): goods already moved between locations, written down
+// «Хөдөлгөөн» (ADR-0371, owner 2026-12-16): goods already moved between locations, written down
 // line by line with each line's own source and destination; the keepers of the locations goods
 // left and the sellers of the locations they reached confirm their quantities, in any order, and
 // the stock moves once both sides agree on every line. No shelf anywhere.

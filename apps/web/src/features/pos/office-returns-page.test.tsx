@@ -111,6 +111,10 @@ describe('«Супермаркетын буцаалт» (ADR-0350, ADR-0364)', (
         t.creditHint.replace('{{number}}', SALE.number).replace('{{customer}}', 'Номин дэлгүүр'),
       ),
     ).toBeInTheDocument();
+    // The goods go back onto the hall that sold them.
+    expect(
+      dialog.getByText(t.stockBackHint.replace('{{warehouse}}', 'Супермаркет')),
+    ).toBeInTheDocument();
     expect(dialog.getByText(t.sums.offDebt)).toBeInTheDocument();
     expect(dialog.queryByText(t.sums.cashBox)).toBeNull();
     expect(dialog.queryByText(t.sums.payOut)).toBeNull();

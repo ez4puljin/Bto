@@ -1,7 +1,9 @@
+import { countSharesComplete, splitByPercent } from '@tugeel/shared/inventory';
 import { Decimal } from '@tugeel/shared/money';
 import { formatMnt, formatQty } from '@/lib/money';
 import {
   type StockCountPartyKind,
+  type StockCountShareInput,
   type StockCountSettlement,
   type StockCountSettlementInput,
 } from './counts-api';
@@ -204,4 +206,49 @@ export function sheetSearch(query: {
   if (query.categoryId) params.set('categoryId', String(query.categoryId));
   if (query.segmentId) params.set('segmentId', String(query.segmentId));
   return params.toString();
+}
+
+// ADR-0369: the rows of employees bearing a count's difference by percent.
+
+export interface ShareRow {
+  key: number;
+  userId: number | null;
+  name: string;
+  percent: string;
+}
+
+let nextKey = 1;
+export const newShareRow = (percent = ''): ShareRow => ({
+  key: nextKey++,
+  userId: null,
+  name: '',
+  percent,
+});
+
+/** Every row names a distinct employee and the percents make exactly 100. */
+export function sharesValid(rows: readonly ShareRow[]): boolean {
+  const ids = rows.map((row) => row.userId);
+  if (ids.some((id) => id === null)) return false;
+  if (new Set(ids).size !== ids.length) return false;
+  return countSharesComplete(rows.map((row) => row.percent.trim()));
+}
+
+export function sharesInput(rows: readonly ShareRow[]): StockCountShareInput[] {
+  return rows.flatMap((row) =>
+    row.userId === null ? [] : [{ userId: row.userId, percent: row.percent.trim() }],
+  );
+}
+
+/** Equal parts with two decimals; the first rows take the leftover hundredths. */
+export function equalPercents(count: number): string[] {
+  const parts = splitByPercent(
+    10_000,
+    Array.from({ length: count }, () => new Decimal(100).div(count)),
+  );
+  return parts.map((part) =>
+    part
+      .div(100)
+      .toFixed(2)
+      .replace(/\.?0+$/, ''),
+  );
 }
