@@ -31,6 +31,8 @@ export type StockCountStatus = StockCountSummary['status'];
 export type StockCountUncounted = Schemas['StockCountApproveRequest']['uncounted'];
 export type StockCountAccountChoice = Schemas['StockCountAccountChoice'];
 export type StockCountSheet = Schemas['StockCountSheet'];
+export type StockCountShares = Schemas['StockCountShares'];
+export type StockCountShareInput = Schemas['StockCountShareInput'];
 export type StockCountSheetRow = Schemas['StockCountSheetRow'];
 export type StockCountSheetTotals = Schemas['StockCountSheetTotals'];
 
@@ -150,6 +152,27 @@ export function useStockCountAccountChoices(enabled: boolean) {
   });
 }
 
+/** ADR-0369: what employees bearing the difference would split, at today's selling price. */
+export function useStockCountSharePreview(
+  id: number,
+  uncounted: StockCountUncounted,
+  enabled: boolean,
+) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...COUNTS, id, 'share-preview', uncounted],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/stock-counts/{id}/share-preview', {
+          params: { path: { id }, query: { uncounted } },
+          signal,
+        }),
+      ),
+  });
+}
+
 export interface StockCountVarianceFilter {
   from: string;
   to: string;
@@ -217,16 +240,19 @@ export function useStockCountMutations() {
         id,
         uncounted,
         payrollMonth = null,
+        shares = null,
       }: {
         id: number;
         uncounted: StockCountUncounted;
         /** ADR-0359 #7: the month whose pay takes employees' charged shortage; null keeps receivables. */
         payrollMonth?: string | null;
+        /** ADR-0369: employees bearing the difference by percent; needs payrollMonth. */
+        shares?: StockCountShareInput[] | null;
       }) =>
         unwrap(
           await api.POST('/api/v1/stock-counts/{id}/approve', {
             params: { path: { id } },
-            body: { uncounted, payrollMonth },
+            body: { uncounted, payrollMonth, shares },
           }),
         ),
       // The warehouse's stock becomes the counted quantity.

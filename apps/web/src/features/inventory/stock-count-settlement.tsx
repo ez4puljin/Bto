@@ -111,7 +111,7 @@ export function SettlementFields(props: {
 }
 
 /** A staff member, a customer or a supplier, found by typing. */
-function PartySearch(props: {
+export function PartySearch(props: {
   id: string;
   kind: Exclude<StockCountPartyKind, 'OTHER'>;
   partyId: number | null;

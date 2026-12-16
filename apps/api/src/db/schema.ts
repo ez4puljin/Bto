@@ -77,6 +77,7 @@ export {
   stockCountEntries,
   stockCountLines,
   stockCountSessions,
+  stockCountShares,
   stockReservations,
   stocktakeBins,
   stocktakeLines,

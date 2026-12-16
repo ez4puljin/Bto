@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { formatUbMinute } from '@/lib/dayjs';
+import { formatTugrik } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
@@ -37,14 +38,27 @@ import {
 } from './counts-api';
 import { useCanWrite } from './helpers';
 import { DocStatusBadge } from './shared';
-import { type SettlementDraft, draftOf, draftValid, inputOf } from './stock-count-helpers';
+import {
+  type SettlementDraft,
+  draftOf,
+  draftValid,
+  inputOf,
+  newShareRow,
+  type ShareRow,
+  sharesInput,
+  sharesValid,
+} from './stock-count-helpers';
 import { SettlementFields } from './stock-count-settlement';
+import { ShareFields, SharesTable } from './stock-count-shares';
 import { CountSheet } from './stock-count-sheet';
 
 // The count window (ADR-0176, its sheet ADR-0177): who counts, the products against the stock with
 // their reasons, and «Гүйлгээ хийх», where the differences' account and party are chosen.
 
 const UNCOUNTED: readonly StockCountUncounted[] = ['ZERO', 'LEAVE'];
+/** Who bears the difference (ADR-0369): employees by percent, or an account and a party chosen. */
+const BEARERS = ['STAFF', 'MANUAL'] as const;
+type Bearer = (typeof BEARERS)[number];
 
 export function StockCountPage() {
   const { t } = useTranslation();
@@ -58,6 +72,7 @@ export function StockCountPage() {
   const action = useAction();
   const [confirm, setConfirm] = useState<'close' | 'reopen' | 'cancel' | 'approve' | null>(null);
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [sharesOpen, setSharesOpen] = useState(false);
 
   const loadProblem = problemFromError(count.error);
   if (loadProblem) return <ProblemAlert problem={loadProblem} />;
@@ -115,12 +130,22 @@ export function StockCountPage() {
         crumbs={[{ label: t('inventory.counts.title'), to: '/inventory/counts' }]}
         actions={
           counting ? null : (
-            <Button variant="outline" size="sm" onClick={() => setSessionsOpen(true)}>
-              {t('inventory.counts.sessions.title')}
-              <Badge variant="secondary" className="tabular-nums">
-                {detail.sessions.length}
-              </Badge>
-            </Button>
+            <>
+              {detail.shares ? (
+                <Button variant="outline" size="sm" onClick={() => setSharesOpen(true)}>
+                  {t('inventory.counts.shares.title')}
+                  <Badge variant="secondary" className="tabular-nums">
+                    {formatTugrik(detail.shares.net)}
+                  </Badge>
+                </Button>
+              ) : null}
+              <Button variant="outline" size="sm" onClick={() => setSessionsOpen(true)}>
+                {t('inventory.counts.sessions.title')}
+                <Badge variant="secondary" className="tabular-nums">
+                  {detail.sessions.length}
+                </Badge>
+              </Button>
+            </>
           )
         }
         meta={
@@ -156,6 +181,19 @@ export function StockCountPage() {
         */}
         {counting ? <SessionsCard detail={detail} mayForce={manages} /> : null}
         <CountSheet detail={detail} mayEdit={(counting || review) && approves} />
+        <Dialog open={sharesOpen} onOpenChange={setSharesOpen}>
+          {sharesOpen && detail.shares ? (
+            <DialogContent closeLabel={t('common.close')} size="md">
+              <DialogHeader>
+                <DialogTitle>{t('inventory.counts.shares.title')}</DialogTitle>
+              </DialogHeader>
+              <SharesTable shares={detail.shares} />
+              <DialogFooter>
+                <Button onClick={() => setSharesOpen(false)}>{t('common.close')}</Button>
+              </DialogFooter>
+            </DialogContent>
+          ) : null}
+        </Dialog>
         <Dialog open={sessionsOpen} onOpenChange={setSessionsOpen}>
           {sessionsOpen ? (
             <DialogContent closeLabel={t('common.close')} size="lg">
@@ -397,25 +435,33 @@ function ApproveDialog({ detail, onDone }: { detail: StockCountDetail; onDone: (
   const [surplus, setSurplus] = useState<SettlementDraft>(() => draftOf(detail.surplus));
   const [shortage, setShortage] = useState<SettlementDraft>(() => draftOf(detail.shortage));
   const [uncounted, setUncounted] = useState<StockCountUncounted>('LEAVE');
+  // ADR-0369: by default the employees bear the difference by percent; the accounts are automatic.
+  const [bearer, setBearer] = useState<Bearer>('STAFF');
+  const [shares, setShares] = useState<ShareRow[]>(() => [newShareRow('100')]);
   // ADR-0359 #7: an employee's charged shortage comes off that month's pay by default.
   const [fromPay, setFromPay] = useState(true);
   const [payrollMonth, setPayrollMonth] = useState(() => businessDate().slice(0, 7));
   const choices: readonly StockCountAccountChoice[] = accounts.data ?? [];
   const pending = mutations.defaults.isPending || mutations.approve.isPending;
-  const monthValid = !fromPay || /^\d{4}-(0[1-9]|1[0-2])$/.test(payrollMonth);
-  const valid = draftValid(surplus) && draftValid(shortage) && monthValid;
+  const staff = bearer === 'STAFF';
+  const monthValid = (!staff && !fromPay) || /^\d{4}-(0[1-9]|1[0-2])$/.test(payrollMonth);
+  const valid =
+    monthValid && (staff ? sharesValid(shares) : draftValid(surplus) && draftValid(shortage));
 
   const approve = () =>
     void action.run(async () => {
-      await mutations.defaults.mutateAsync({
-        id: detail.id,
-        surplus: inputOf(surplus),
-        shortage: inputOf(shortage),
-      });
+      if (!staff) {
+        await mutations.defaults.mutateAsync({
+          id: detail.id,
+          surplus: inputOf(surplus),
+          shortage: inputOf(shortage),
+        });
+      }
       const approved = await mutations.approve.mutateAsync({
         id: detail.id,
         uncounted,
-        payrollMonth: fromPay ? payrollMonth : null,
+        payrollMonth: staff || fromPay ? payrollMonth : null,
+        shares: staff ? sharesInput(shares) : null,
       });
       toast.success(t('inventory.stocktake.approved', { number: approved.number ?? '' }));
       onDone();
@@ -437,48 +483,74 @@ function ApproveDialog({ detail, onDone }: { detail: StockCountDetail; onDone: (
           </DialogDescription>
         </DialogHeader>
         <ProblemAlert problem={action.problem ?? problemFromError(accounts.error)} />
-        <div className="grid gap-4 md:grid-cols-2">
-          <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">
-            <legend className="px-1 text-sm font-medium">
-              {t('inventory.counts.defaults.surplus')}
-            </legend>
-            <SettlementFields
-              value={surplus}
-              onChange={setSurplus}
-              accounts={choices}
-              mayCharge={false}
-            />
-          </fieldset>
-          <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">
-            <legend className="px-1 text-sm font-medium">
-              {t('inventory.counts.defaults.shortage')}
-            </legend>
-            <SettlementFields
-              value={shortage}
-              onChange={setShortage}
-              accounts={choices}
-              mayCharge
-            />
-          </fieldset>
-        </div>
         <div className="flex flex-col gap-2 text-sm">
-          <label className="flex items-center gap-2 font-medium">
-            <Checkbox checked={fromPay} onCheckedChange={(value) => setFromPay(value === true)} />
-            {t('inventory.counts.fromPay')}
-          </label>
-          {fromPay ? (
-            <Input
-              type="month"
-              aria-label={t('inventory.counts.payrollMonth')}
-              className="w-44"
-              value={payrollMonth}
-              onChange={(event) => setPayrollMonth(event.target.value)}
-            />
-          ) : null}
-          <span className="text-[0.8125rem] text-muted-foreground">
-            {t(fromPay ? 'inventory.counts.fromPayHint' : 'inventory.counts.receivableHint')}
-          </span>
+          <span className="font-medium">{t('inventory.counts.shares.who')}</span>
+          <SegmentedControl
+            name={t('inventory.counts.shares.who')}
+            options={BEARERS}
+            value={bearer}
+            label={(value) => t(`inventory.counts.shares.bearers.${value}`)}
+            onChange={setBearer}
+          />
         </div>
+        {staff ? (
+          <ShareFields
+            countId={detail.id}
+            uncounted={uncounted}
+            rows={shares}
+            onChange={setShares}
+            month={payrollMonth}
+            onMonth={setPayrollMonth}
+          />
+        ) : (
+          <>
+            <div className="grid gap-4 md:grid-cols-2">
+              <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                <legend className="px-1 text-sm font-medium">
+                  {t('inventory.counts.defaults.surplus')}
+                </legend>
+                <SettlementFields
+                  value={surplus}
+                  onChange={setSurplus}
+                  accounts={choices}
+                  mayCharge={false}
+                />
+              </fieldset>
+              <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                <legend className="px-1 text-sm font-medium">
+                  {t('inventory.counts.defaults.shortage')}
+                </legend>
+                <SettlementFields
+                  value={shortage}
+                  onChange={setShortage}
+                  accounts={choices}
+                  mayCharge
+                />
+              </fieldset>
+            </div>
+            <div className="flex flex-col gap-2 text-sm">
+              <label className="flex items-center gap-2 font-medium">
+                <Checkbox
+                  checked={fromPay}
+                  onCheckedChange={(value) => setFromPay(value === true)}
+                />
+                {t('inventory.counts.fromPay')}
+              </label>
+              {fromPay ? (
+                <Input
+                  type="month"
+                  aria-label={t('inventory.counts.payrollMonth')}
+                  className="w-44"
+                  value={payrollMonth}
+                  onChange={(event) => setPayrollMonth(event.target.value)}
+                />
+              ) : null}
+              <span className="text-[0.8125rem] text-muted-foreground">
+                {t(fromPay ? 'inventory.counts.fromPayHint' : 'inventory.counts.receivableHint')}
+              </span>
+            </div>
+          </>
+        )}
         {detail.uncountedLines > 0 ? (
           <div className="flex flex-col gap-2 text-sm">
             <span className="font-medium">

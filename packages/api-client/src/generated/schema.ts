@@ -3705,6 +3705,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-counts/{id}/share-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ADR-0369: what employees bearing the difference by percent would split, before approval. */
+        get: operations["StockCounts_sharePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-counts/{id}/lines": {
         parameters: {
             query?: never;
@@ -21490,6 +21507,28 @@ export interface components {
             entries: number;
             products: number;
         };
+        StockCountShare: {
+            userId: number;
+            name: string;
+            /** @example 40 */
+            percent: string;
+            /**
+             * @description Whole tögrög taken from the pay
+             * @example 12000
+             */
+            amount: string;
+        };
+        StockCountShares: {
+            /** @example 2026-12 */
+            month: string;
+            /** @description The shortage at the selling price */
+            shortage: string;
+            /** @description The surplus at the selling price */
+            surplus: string;
+            /** @description Shortage less surplus, never below zero: what was split */
+            net: string;
+            people: components["schemas"]["StockCountShare"][];
+        };
         StockCountDetail: {
             id: number;
             warehouseId: number;
@@ -21533,6 +21572,8 @@ export interface components {
             recountAt: string | null;
             /** @description Of those products, how many nobody has counted yet */
             recountLeft: number;
+            /** @description Approved with the difference split among employees (ADR-0369) */
+            shares: components["schemas"]["StockCountShares"] | null;
         };
         OpenStockCount: {
             id: number;
@@ -21607,6 +21648,17 @@ export interface components {
         StockCountVariancePage: {
             data: components["schemas"]["StockCountVarianceRow"][];
             nextCursor: string | null;
+        };
+        StockCountUnpricedProduct: {
+            productId: number;
+            sku: string;
+            name: string;
+        };
+        StockCountSharePreview: {
+            shortage: string;
+            surplus: string;
+            net: string;
+            unpriced: components["schemas"]["StockCountUnpricedProduct"][];
         };
         StockCountCounter: {
             userId: number;
@@ -21864,6 +21916,14 @@ export interface components {
             /** @description In the recount list: scanned only, everyone's quantity shown */
             recount: boolean;
         };
+        StockCountShareInput: {
+            userId: number;
+            /**
+             * @description 0.01 … 100, at most two decimals
+             * @example 40
+             */
+            percent: string;
+        };
         StockCountApproveRequest: {
             /**
              * @description Listed products nobody counted: ZERO takes their stock out, LEAVE keeps it
@@ -21875,6 +21935,8 @@ export interface components {
              * @example 2026-12
              */
             payrollMonth?: string | null;
+            /** @description Employees bearing the difference by percent (ADR-0369); the percents add up to 100 and payrollMonth is required */
+            shares?: components["schemas"]["StockCountShareInput"][] | null;
         };
         StoreReceivingWarehouse: {
             id: number;
@@ -48056,6 +48118,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockCountDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCounts_sharePreview: {
+        parameters: {
+            query: {
+                uncounted: "ZERO" | "LEAVE";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountSharePreview"];
                 };
             };
             /** @description RFC 9457 problem details */
