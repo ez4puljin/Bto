@@ -384,12 +384,17 @@ function ReturnDialog(props: {
         <DialogHeader>
           <DialogTitle>{t('pos.officeReturns.start')}</DialogTitle>
           <DialogDescription>
-            {onCredit
-              ? t('pos.officeReturns.creditHint', {
-                  number: props.sale.number,
-                  customer: props.sale.creditCustomerName ?? '',
-                })
-              : t('pos.officeReturns.startHint', { number: props.sale.number })}
+            <span className="block">
+              {onCredit
+                ? t('pos.officeReturns.creditHint', {
+                    number: props.sale.number,
+                    customer: props.sale.creditCustomerName ?? '',
+                  })
+                : t('pos.officeReturns.startHint', { number: props.sale.number })}
+            </span>
+            <span className="mt-1 block">
+              {t('pos.officeReturns.stockBackHint', { warehouse: props.sale.warehouseName ?? '' })}
+            </span>
           </DialogDescription>
         </DialogHeader>
         <ProblemAlert
