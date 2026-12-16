@@ -60,6 +60,24 @@ export function idParamOf(search: URLSearchParams, key: string): number | undefi
   return idsParam(search, key)[0];
 }
 
+/** A product picked in a prompt: its id and «код - нэр». */
+export interface PickedProduct {
+  id: number;
+  label: string;
+}
+
+/** The products of the address: `pr` once per product, its `prn` (the label) in the same place. */
+export function pickedProductsOf(search: URLSearchParams): PickedProduct[] {
+  const ids = idsParam(search, 'pr');
+  const labels = search.getAll('pr').length === ids.length ? search.getAll('prn') : [];
+  const seen = new Set<number>();
+  return ids.flatMap((id, at) => {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    return [{ id, label: labels[at] || String(id) }];
+  });
+}
+
 /** The prompt's dates as typed, the current month to today by default. */
 export function usePromptDates(from: string, to: string) {
   const [start, setStart] = useState(from || monthStart());
@@ -74,9 +92,12 @@ export const DETAIL_ROWS = 100;
 /** The prompt's «Дэлгэрэнгүй харах» in the address (`?dt=1`): every row shows its detail. */
 export const DETAIL_PARAM = 'dt';
 
-/** The address parameters of «Дэлгэрэнгүй харах» for a prompt's `apply`. */
+/**
+ * The address parameters of «Дэлгэрэнгүй харах» for a prompt's `apply`: `0` keeps an unticked box
+ * unticked the next time the prompt opens (it is ticked by default, 2026-12-16).
+ */
 export function detailParam(detail: boolean): Record<string, string | null> {
-  return { [DETAIL_PARAM]: detail ? '1' : null };
+  return { [DETAIL_PARAM]: detail ? '1' : '0' };
 }
 
 /**

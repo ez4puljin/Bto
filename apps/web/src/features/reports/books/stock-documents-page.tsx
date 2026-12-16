@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ProductSearch } from '@/features/inventory/shared';
 import { CustomerPicker, type PickedCustomer } from '@/features/partners/customer-picker';
 import { SupplierPicker, type PickedSupplier } from '@/features/partners/supplier-picker';
 import { saveBlob } from '@/lib/download';
@@ -51,6 +50,7 @@ import {
   MultiPick,
   NoteRow,
   PickedField,
+  ProductMultiPick,
   PrecisionField,
   PromptDialog,
   SelectField,
@@ -66,6 +66,8 @@ import {
   useBookParams,
   useDrill,
   usePromptDates,
+  type PickedProduct,
+  pickedProductsOf,
 } from './book-state';
 import { ReceiptBonusRow } from './receipt-bonus-row';
 
@@ -80,8 +82,10 @@ function useStockDocumentsQuery() {
       .getAll('t')
       .flatMap((value) => DOC_TYPES.filter((type) => type === value));
     const warehouseIds = idsParam(search, 'w');
+    // One product as before (a product page's link); several from the prompt (2026-12-16).
+    const productIds = [...new Set(idsParam(search, 'pr'))];
+    const [productId] = productIds;
     const ids = {
-      productId: idParamOf(search, 'pr'),
       customerId: idParamOf(search, 'c'),
       supplierId: idParamOf(search, 's'),
       userId: idParamOf(search, 'u'),
@@ -91,6 +95,7 @@ function useStockDocumentsQuery() {
       to: params.to,
       ...(docTypes.length ? { docTypes } : {}),
       ...(warehouseIds.length ? { warehouseIds } : {}),
+      ...(productIds.length > 1 ? { productIds } : productId ? { productId } : {}),
       ...Object.fromEntries(Object.entries(ids).filter(([, value]) => value !== undefined)),
     };
   }, [params.ready, params.from, params.to, search]);
@@ -116,7 +121,8 @@ export function StockDocumentsPage() {
     ...(idParamOf(search, 'u')
       ? [options.data?.users.find((u) => u.id === idParamOf(search, 'u'))?.name ?? '']
       : []),
-    ...['prn', 'cn', 'sn'].flatMap((key) => (search.get(key) ? [search.get(key) ?? ''] : [])),
+    ...search.getAll('prn'),
+    ...['cn', 'sn'].flatMap((key) => (search.get(key) ? [search.get(key) ?? ''] : [])),
   ].filter(Boolean);
   const openPrompt = () => setPrompting(true);
   return (
@@ -207,7 +213,7 @@ function StockDocumentsPrompt(props: {
   const dates = usePromptDates(props.state.from, props.state.to);
   const [types, setTypes] = useState<string[]>(search.getAll('t'));
   const [warehouses, setWarehouses] = useState<string[]>(search.getAll('w'));
-  const [product, setProduct] = useState<{ id: number; label: string } | null>(null);
+  const [products, setProducts] = useState<PickedProduct[]>([]);
   const [customer, setCustomer] = useState<PickedCustomer | null>(null);
   const [customerLabel, setCustomerLabel] = useState(search.get('cn'));
   const [supplier, setSupplier] = useState<PickedSupplier | null>(null);
@@ -218,8 +224,7 @@ function StockDocumentsPrompt(props: {
     if (!props.open) return;
     setTypes(search.getAll('t'));
     setWarehouses(search.getAll('w'));
-    const id = idParamOf(search, 'pr');
-    setProduct(id ? { id, label: search.get('prn') ?? String(id) } : null);
+    setProducts(pickedProductsOf(search));
     setCustomer(null);
     setCustomerLabel(search.get('cn'));
     setSupplier(null);
@@ -236,8 +241,8 @@ function StockDocumentsPrompt(props: {
       p: precision === '2' ? null : precision,
       t: types,
       w: warehouses,
-      pr: product?.id,
-      prn: product?.label,
+      pr: products.map((product) => String(product.id)),
+      prn: products.map((product) => product.label),
       c: customerId,
       cn: customerId ? (customer ? `${customer.name} · ${customer.code}` : customerLabel) : null,
       s: supplierId,
@@ -275,21 +280,11 @@ function StockDocumentsPrompt(props: {
             values={warehouses}
             onChange={setWarehouses}
           />
-          <PickedField
+          <ProductMultiPick
             label={t('reports.books.prompt.product')}
-            htmlFor="book-product"
-            picked={product?.label ?? null}
-            onClear={() => setProduct(null)}
-          >
-            <ProductSearch
-              id="book-product"
-              className="max-w-none"
-              pickLabel={t('reports.prompt.choose')}
-              onPick={(picked) =>
-                setProduct({ id: picked.id, label: `${picked.sku} - ${picked.name}` })
-              }
-            />
-          </PickedField>
+            values={products}
+            onChange={setProducts}
+          />
           <SelectField
             id="book-author"
             label={t('reports.books.prompt.author')}

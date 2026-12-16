@@ -37,6 +37,7 @@ import { Label } from '@/components/ui/label';
 import { TableBody, TableCell } from '@/components/ui/table';
 import { useAuthState } from '@/app/auth-context';
 import { useCompanyName } from '@/features/company/api';
+import { ProductSearch } from '@/features/inventory/shared';
 import { cn } from '@/lib/utils';
 import { DATE } from '../report-helpers';
 import type { RecordPeek } from './book-links';
@@ -55,7 +56,7 @@ import {
   presetRange,
   tableMinRem,
 } from './book-format';
-import { DETAIL_PARAM, DETAIL_ROWS, type usePromptDates } from './book-state';
+import { DETAIL_PARAM, DETAIL_ROWS, type PickedProduct, type usePromptDates } from './book-state';
 import { DateInput } from '@/components/date-input';
 
 /**
@@ -69,7 +70,11 @@ export function PromptDialog(props: {
   open: boolean;
   title: string;
   onOpenChange: (open: boolean) => void;
-  /** `detail`: «Дэлгэрэнгүй харах» is ticked; the prompt puts `detailParam(detail)` in the address. */
+  /**
+   * `detail`: «Дэлгэрэнгүй харах» is ticked (by default, owner 2026-12-16 «Бүх тайлан дээр
+   * дэлгэрэнгүй нь check хийгдсэн байна»; unticked it stays so, `?dt=0`); the prompt puts
+   * `detailParam(detail)` in the address.
+   */
   onSubmit: (detail: boolean) => void;
   valid: boolean;
   dates: ReturnType<typeof usePromptDates>;
@@ -78,10 +83,10 @@ export function PromptDialog(props: {
 }) {
   const { t } = useTranslation();
   const [search] = useSearchParams();
-  const [detail, setDetail] = useState(search.get(DETAIL_PARAM) === '1');
-  // Opening the prompt again starts from what the report shows.
+  const [detail, setDetail] = useState(search.get(DETAIL_PARAM) !== '0');
+  // Opening the prompt again starts from what the report shows (ticked unless it was unticked).
   useEffect(() => {
-    if (props.open) setDetail(search.get(DETAIL_PARAM) === '1');
+    if (props.open) setDetail(search.get(DETAIL_PARAM) !== '0');
   }, [props.open, search]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -354,6 +359,59 @@ export function MultiPick(props: {
         className="h-9 w-full max-w-none justify-between rounded-lg border-input px-3 text-[0.8125rem] font-normal"
       />
     </div>
+  );
+}
+
+/**
+ * «Хамаарах бараа» as a pick-many (owner 2026-12-16 «олон бараа сонгодог болго»): the chosen
+ * products as chips with × (their whole name), then the search to add one more.
+ */
+export function ProductMultiPick(props: {
+  label: string;
+  values: readonly PickedProduct[];
+  onChange: (values: PickedProduct[]) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <FormField label={props.label} htmlFor={id}>
+      <div className="flex flex-col gap-1.5">
+        {props.values.length > 0 ? (
+          <ul className="flex flex-wrap gap-1.5">
+            {props.values.map((product) => (
+              <li
+                key={product.id}
+                className="inline-flex max-w-full items-start gap-1 rounded-md bg-muted py-0.5 pr-0.5 pl-2 text-[0.8125rem]"
+              >
+                <span className="min-w-0 break-words">{product.label}</span>
+                <button
+                  type="button"
+                  className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground touch:relative touch:after:absolute touch:after:-inset-3"
+                  aria-label={t('reports.prompt.remove', { name: product.label })}
+                  onClick={() =>
+                    props.onChange(props.values.filter((entry) => entry.id !== product.id))
+                  }
+                >
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <ProductSearch
+          id={id}
+          className="max-w-none"
+          pickLabel={t('reports.prompt.choose')}
+          onPick={(picked) => {
+            if (props.values.some((entry) => entry.id === picked.id)) return;
+            props.onChange([
+              ...props.values,
+              { id: picked.id, label: `${picked.sku} - ${picked.name}` },
+            ]);
+          }}
+        />
+      </div>
+    </FormField>
   );
 }
 

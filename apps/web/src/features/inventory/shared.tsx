@@ -234,7 +234,9 @@ export function ProductSearch({
             }
           }}
           onEscapeKeyDown={() => setSearch('')}
-          className="z-50 w-(--radix-popover-trigger-width) max-w-[min(36rem,var(--radix-popover-content-available-width))] min-w-72 overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-popover"
+          // As wide as the names need (up to 36rem), never narrower than the box; a longer name
+          // takes a second line rather than «…» (owner 2026-12-16 «барааны нэр бүтэн харагдах»).
+          className="z-50 w-max max-w-[min(36rem,var(--radix-popover-content-available-width))] min-w-[max(18rem,var(--radix-popover-trigger-width))] overflow-hidden rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-popover"
         >
           {rows.length === 0 ? (
             <p className="px-3 py-2 text-sm text-muted-foreground">{t('inventory.noProducts')}</p>
@@ -247,14 +249,14 @@ export function ProductSearch({
                     id={optionId(position)}
                     data-active={position === index ? 'true' : undefined}
                     aria-label={`${label}: ${product.name}`}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent data-[active=true]:bg-accent"
+                    className="flex w-full items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent data-[active=true]:bg-accent"
                     onMouseEnter={() => setHighlight({ q, index: position })}
                     onClick={() => pick(product)}
                   >
                     <span className="shrink-0 font-mono text-[0.8125rem] text-muted-foreground">
                       {product.sku}
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{product.name}</span>
+                    <span className="min-w-0 flex-1 break-words">{product.name}</span>
                     {product.status === 'INACTIVE' ? (
                       <Badge variant="secondary" className="shrink-0">
                         {t('catalog.products.status.INACTIVE')}

@@ -52969,6 +52969,18 @@
             }
           },
           {
+            "name": "productIds",
+            "required": false,
+            "in": "query",
+            "description": "Several products at once (2026-12-16), together with `productId`.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
             "name": "categoryId",
             "required": false,
             "in": "query",
@@ -52985,9 +52997,22 @@
             }
           },
           {
+            "name": "warehouseIds",
+            "required": false,
+            "in": "query",
+            "description": "Several locations at once (2026-12-16), together with `warehouseId`.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
             "name": "brandIds",
             "required": false,
             "in": "query",
+            "description": "Products whose main supplier is one of these («Нийлүүлэгч»).",
             "schema": {
               "type": "array",
               "items": {
@@ -53158,6 +53183,18 @@
             }
           },
           {
+            "name": "productIds",
+            "required": false,
+            "in": "query",
+            "description": "Several products at once (2026-12-16), together with `productId`.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
             "name": "categoryId",
             "required": false,
             "in": "query",
@@ -53174,9 +53211,22 @@
             }
           },
           {
+            "name": "warehouseIds",
+            "required": false,
+            "in": "query",
+            "description": "Several locations at once (2026-12-16), together with `warehouseId`.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
             "name": "brandIds",
             "required": false,
             "in": "query",
+            "description": "Products whose main supplier is one of these («Нийлүүлэгч»).",
             "schema": {
               "type": "array",
               "items": {
@@ -53404,6 +53454,18 @@
             }
           },
           {
+            "name": "productIds",
+            "required": false,
+            "in": "query",
+            "description": "Several products at once (2026-12-16), together with `productId`.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
             "name": "categoryId",
             "required": false,
             "in": "query",
@@ -53420,9 +53482,22 @@
             }
           },
           {
+            "name": "warehouseIds",
+            "required": false,
+            "in": "query",
+            "description": "Several locations at once (2026-12-16), together with `warehouseId`.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
             "name": "brandIds",
             "required": false,
             "in": "query",
+            "description": "Products whose main supplier is one of these («Нийлүүлэгч»).",
             "schema": {
               "type": "array",
               "items": {
@@ -53576,6 +53651,18 @@
             }
           },
           {
+            "name": "productIds",
+            "required": false,
+            "in": "query",
+            "description": "Several products at once (2026-12-16), together with `productId`.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
             "name": "customerId",
             "required": false,
             "in": "query",
@@ -53694,6 +53781,18 @@
             "in": "query",
             "schema": {
               "type": "number"
+            }
+          },
+          {
+            "name": "productIds",
+            "required": false,
+            "in": "query",
+            "description": "Several products at once (2026-12-16), together with `productId`.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
             }
           },
           {
