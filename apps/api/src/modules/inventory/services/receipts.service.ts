@@ -343,6 +343,8 @@ export interface ReceiptSummary {
   supplierId: number;
   supplierName: string;
   supplierDocNo: string | null;
+  /** «Гүйлгээний утга»: the receipt's note, shown in the list (owner 2026-12-16). */
+  note: string | null;
   supplierDocDate: string | null;
   status: ReceiptStatus;
   costingStatus: 'PENDING' | 'COSTED' | null;
@@ -2690,6 +2692,7 @@ export class ReceiptsService implements OnModuleInit {
       const match = or(
         ilike(goodsReceipts.number, pattern),
         ilike(goodsReceipts.supplierDocNo, pattern),
+        ilike(goodsReceipts.note, pattern),
       );
       if (match) filters.push(match);
     }
@@ -2701,6 +2704,7 @@ export class ReceiptsService implements OnModuleInit {
         number: goodsReceipts.number,
         supplierId: goodsReceipts.supplierId,
         supplierDocNo: goodsReceipts.supplierDocNo,
+        note: goodsReceipts.note,
         supplierDocDate: goodsReceipts.supplierDocDate,
         status: goodsReceipts.status,
         costingStatus: goodsReceipts.costingStatus,
