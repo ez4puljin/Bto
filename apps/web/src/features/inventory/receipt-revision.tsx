@@ -26,8 +26,10 @@ import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import { type ReceiptDetail, type ReceiptRevise, useInventoryMutations } from './api';
-import { isQty } from './helpers';
-import { ProductSearch } from './shared';
+import { isQty, useWarehouseOptions } from './helpers';
+import { ProductSearch, WarehouseSelect } from './shared';
+
+const RECEIPT_WAREHOUSES = ['WHOLESALE'] as const;
 
 const PRICE = /^\d{1,12}(\.\d{1,2})?$/;
 
@@ -44,6 +46,9 @@ interface Row {
   /** The price as the line had it, to send only what changed. */
   initialPrice: string;
   free: boolean;
+  /** Where the line's goods lie; undefined on a new line (it goes to its product's home). */
+  warehouseId?: number;
+  initialWarehouseId?: number;
 }
 
 /** A line's price per entered unit as the receipt shows it (cost holders only). */
@@ -88,6 +93,10 @@ function ReceiptRevisionDialog({
   const navigate = useNavigate();
   const action = useAction();
   const [key] = useState(randomUuid);
+  // A wholesale receipt's line can move to another warehouse (owner 2026-12-16); a store
+  // receiving's lines stay in its store.
+  const movable = detail.origin !== 'STORE';
+  const warehouses = useWarehouseOptions(RECEIPT_WAREHOUSES).options;
   const empty = detail.lines.filter((line) => Number.parseFloat(line.enteredQty) === 0);
   const [rows, setRows] = useState<Row[]>(() =>
     detail.lines
@@ -105,6 +114,8 @@ function ReceiptRevisionDialog({
           price,
           initialPrice: price,
           free: line.freeGoods ?? false,
+          warehouseId: line.warehouseId,
+          initialWarehouseId: line.warehouseId,
         };
       }),
   );
@@ -147,6 +158,11 @@ function ReceiptRevisionDialog({
                 ...(withPrice && !row.free && price !== '' && price !== clean(row.initialPrice)
                   ? { unitPrice: price }
                   : {}),
+                ...(movable &&
+                row.warehouseId !== undefined &&
+                row.warehouseId !== row.initialWarehouseId
+                  ? { warehouseId: row.warehouseId }
+                  : {}),
               };
             }),
             // A line that did not arrive is kept as it is.
@@ -184,6 +200,7 @@ function ReceiptRevisionDialog({
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('inventory.product')}</TableHead>
+                  {movable ? <TableHead>{t('inventory.warehouse')}</TableHead> : null}
                   <TableHead className="text-right">{t('inventory.qty')}</TableHead>
                   {withPrice ? (
                     <TableHead className="text-right">
@@ -202,6 +219,24 @@ function ReceiptRevisionDialog({
                         {row.productSku}
                       </div>
                     </TableCell>
+                    {movable ? (
+                      <TableCell>
+                        {row.warehouseId === undefined ? null : (
+                          <WarehouseSelect
+                            className="w-44"
+                            options={warehouses}
+                            value={row.warehouseId}
+                            emptyLabel={t('inventory.warehouse')}
+                            label={t('inventory.revision.warehouseOf', {
+                              product: row.productName,
+                            })}
+                            onChange={(id) =>
+                              id ? change(row.key, { warehouseId: id }) : undefined
+                            }
+                          />
+                        )}
+                      </TableCell>
+                    ) : null}
                     <TableCell>
                       <span className="flex items-center justify-end gap-1.5">
                         <Input
