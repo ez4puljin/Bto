@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0226",
+  "who": "claude-cloud",
+  "slug": "count-refresh",
+  "at": "2026-12-17T02:43:17.119Z"
+}
