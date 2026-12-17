@@ -20546,6 +20546,15 @@ export interface components {
             id: number;
             name: string;
         };
+        ReceiptLineBox: {
+            /**
+             * @description Base units in one box
+             * @example 24
+             */
+            factor: string;
+            /** @example ш */
+            baseUnitName: string;
+        };
         ReceiptLine: {
             id: number;
             productId: number;
@@ -20558,6 +20567,8 @@ export interface components {
             pieceUnitId?: number;
             /** @description The unit’s primary barcode, else its oldest */
             barcode?: string | null;
+            /** @description The product’s current box unit, to show the line in boxes; null when it has none */
+            box?: components["schemas"]["ReceiptLineBox"] | null;
             /** @example 2 */
             enteredQty: string;
             /** @example 24 */

@@ -77,7 +77,8 @@ import {
   useReceiptCounterAccounts,
 } from './api';
 import { RevisionHistory } from './issue-revision';
-import { ReceiptRevisionButton } from './receipt-revision';
+import { BoxCount } from './receipt-boxes';
+import { ReceiptRevisionButton, ReceiptRevisionEditor } from './receipt-revision';
 import { BELOW_LAPTOP, BELOW_TILL_PC, type CostEntry, modalOpen, parseMoney } from './helpers';
 import { PriceCells, ReceiptTotals } from './receipt-costing';
 import { ReceiptDiscountsCard } from './receipt-discounts';
@@ -497,7 +498,18 @@ function LinesTable(props: {
                     : undefined
                 }
               >
-                {line.productName}
+                {entry ? (
+                  line.productName
+                ) : (
+                  // A posted receipt's product opens its page (owner 2026-12-17).
+                  <Link
+                    to={`/catalog/products/${line.productId}`}
+                    className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+                    title={t('inventory.receipt.boxes.openProduct', { product: line.productName })}
+                  >
+                    {line.productName}
+                  </Link>
+                )}
                 {entry && notArrived(line) ? (
                   <Badge variant="secondary" className="ml-2">
                     {t('inventory.receipt.receive.notArrived')}
@@ -509,6 +521,7 @@ function LinesTable(props: {
                     {` (${line.barcode})`}
                   </span>
                 ) : null}
+                {entry ? null : <BoxCount box={line.box} qtyBase={line.qtyBase} />}
                 {props.priceReview?.(line)}
               </TableCell>
               {shape.warehouse ? (
@@ -779,6 +792,8 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
   const costs = usePostedCosts(detail, changeable);
   const table = useRef<HTMLTableElement>(null);
   const checking = changeable && detail.costingStatus === 'PENDING';
+  // «Засах» turns the lines card itself into the editor (owner 2026-12-17: no extra window).
+  const [editing, setEditing] = useState(false);
   const costing = useReceiptCosting(detail.id, canCost && detail.status === 'POSTED');
   const previousOf = new Map((costing.data?.lines ?? []).map((line) => [line.lineId, line]));
   const reviews = useReceiptPriceReviews(detail);
@@ -804,7 +819,8 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
     <div className="space-y-3">
       {head()}
       <ReadOnlyHeader detail={detail} reviews={reviewProgress(reviews.data)} />
-      <Card role="region" aria-labelledby="receipt-lines-title">
+      {editing ? <ReceiptRevisionEditor detail={detail} onClose={() => setEditing(false)} /> : null}
+      <Card role="region" aria-labelledby="receipt-lines-title" hidden={editing}>
         <CardHeader>
           <CardTitle id="receipt-lines-title">{t('inventory.receipt.form.linesTitle')}</CardTitle>
         </CardHeader>
@@ -869,7 +885,7 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
           {canCost ? <PayableLine detail={detail} costs={costs} editable={changeable} /> : null}
         </CardContent>
       </Card>
-      {canCost ? (
+      {canCost && !editing ? (
         <ReceiptDiscountsCard
           lines={arrived}
           discounts={changeable ? costs.discounts : discountsOf(detail)}
@@ -886,33 +902,35 @@ function ReceiptView({ detail, head }: { detail: ReceiptDetail; head: ReceiptHea
         />
       ) : null}
       <RevisionHistory revisions={detail.revisions} />
-      <StickyActions
-        summary={
-          <LinesSummary
-            detail={detail}
-            count={detail.lines.filter((line) => !line.freeGoods).length}
-          />
-        }
-      >
-        <PrintLinks id={detail.id} />
-        <ReceiptRevisionButton detail={detail} />
-        {changeable ? (
-          <>
-            <Button
-              variant="outline"
-              disabled={!costs.complete || costs.pending}
-              onClick={() => costs.save(false)}
-            >
-              {checking
-                ? t('inventory.receipt.check.confirm')
-                : t('inventory.receipt.form.saveCosts')}
-            </Button>
-            <Button disabled={!costs.complete || costs.pending} onClick={() => costs.save(true)}>
-              {t('inventory.costing.saveAndNext')}
-            </Button>
-          </>
-        ) : null}
-      </StickyActions>
+      {editing ? null : (
+        <StickyActions
+          summary={
+            <LinesSummary
+              detail={detail}
+              count={detail.lines.filter((line) => !line.freeGoods).length}
+            />
+          }
+        >
+          <PrintLinks id={detail.id} />
+          <ReceiptRevisionButton detail={detail} onEdit={() => setEditing(true)} />
+          {changeable ? (
+            <>
+              <Button
+                variant="outline"
+                disabled={!costs.complete || costs.pending}
+                onClick={() => costs.save(false)}
+              >
+                {checking
+                  ? t('inventory.receipt.check.confirm')
+                  : t('inventory.receipt.form.saveCosts')}
+              </Button>
+              <Button disabled={!costs.complete || costs.pending} onClick={() => costs.save(true)}>
+                {t('inventory.costing.saveAndNext')}
+              </Button>
+            </>
+          ) : null}
+        </StickyActions>
+      )}
       <LeaveGuard
         when={changeable && costs.dirty && !costs.saved}
         title={t('inventory.costing.unsavedTitle')}

@@ -39,6 +39,12 @@ export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
 type CostingStatus = (typeof COSTING_STATUSES)[number];
 
+@ApiSchema({ name: 'ReceiptLineBox' })
+export class ReceiptLineBoxDto {
+  @ApiProperty({ example: '24', description: 'Base units in one box' }) factor: string;
+  @ApiProperty({ example: 'ш' }) baseUnitName: string;
+}
+
 @ApiSchema({ name: 'ReceiptLine' })
 export class ReceiptLineDto {
   @ApiProperty() id: number;
@@ -58,6 +64,13 @@ export class ReceiptLineDto {
     description: 'The unit’s primary barcode, else its oldest',
   })
   barcode?: string | null;
+  @ApiProperty({
+    type: () => ReceiptLineBoxDto,
+    nullable: true,
+    required: false,
+    description: 'The product’s current box unit, to show the line in boxes; null when it has none',
+  })
+  box?: ReceiptLineBoxDto | null;
   @ApiProperty({ example: '2' }) enteredQty: string;
   @ApiProperty({ example: '24' }) factorSnapshot: string;
   @ApiProperty({ example: '48', description: 'Base units' }) qtyBase: string;

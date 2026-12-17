@@ -78866,6 +78866,24 @@
           "name"
         ]
       },
+      "ReceiptLineBox": {
+        "type": "object",
+        "properties": {
+          "factor": {
+            "type": "string",
+            "example": "24",
+            "description": "Base units in one box"
+          },
+          "baseUnitName": {
+            "type": "string",
+            "example": "ш"
+          }
+        },
+        "required": [
+          "factor",
+          "baseUnitName"
+        ]
+      },
       "ReceiptLine": {
         "type": "object",
         "properties": {
@@ -78896,6 +78914,16 @@
             "type": "string",
             "nullable": true,
             "description": "The unit’s primary barcode, else its oldest"
+          },
+          "box": {
+            "nullable": true,
+            "description": "The product’s current box unit, to show the line in boxes; null when it has none",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptLineBox"
+              }
+            ]
           },
           "enteredQty": {
             "type": "string",

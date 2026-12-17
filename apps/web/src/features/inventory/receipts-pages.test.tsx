@@ -1273,14 +1273,16 @@ describe('the delivery note header', () => {
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: revision.edit }));
-    const dialog = within(await screen.findByRole('dialog', { name: revision.title }));
+    const dialog = within(await screen.findByRole('region', { name: revision.title }));
+    // The lines card itself is edited (owner 2026-12-17): no extra window.
+    expect(screen.queryByRole('dialog')).toBeNull();
     // A keeper sees no prices.
     expect(dialog.queryByLabelText(revision.priceOf.replace('{{product}}', COLA.name))).toBeNull();
     const qty = dialog.getByLabelText(revision.qtyOf.replace('{{product}}', COLA.name));
     await user.clear(qty);
     await user.type(qty, '1');
     await user.type(dialog.getByLabelText(revision.reason), 'Тоо буруу');
-    await user.click(dialog.getByRole('button', { name: revision.save }));
+    await user.click(screen.getByRole('button', { name: revision.save }));
     await waitFor(() => expect(seen).toHaveLength(1));
     expect(await seen[0]?.json()).toEqual({
       reason: 'Тоо буруу',
@@ -1306,7 +1308,9 @@ describe('the delivery note header', () => {
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: revision.edit }));
-    const dialog = within(await screen.findByRole('dialog', { name: revision.title }));
+    const dialog = within(await screen.findByRole('region', { name: revision.title }));
+    // The lines card itself is edited (owner 2026-12-17): no extra window.
+    expect(screen.queryByRole('dialog')).toBeNull();
     for (const line of POSTED.lines) {
       await user.click(
         dialog.getByRole('button', {
@@ -1316,7 +1320,7 @@ describe('the delivery note header', () => {
     }
     expect(dialog.getByText(revision.cancelHint)).toBeInTheDocument();
     // No reason, no deleting.
-    const cancel = dialog.getByRole('button', { name: revision.cancelSave });
+    const cancel = screen.getByRole('button', { name: revision.cancelSave });
     expect(cancel).toBeDisabled();
     await user.type(dialog.getByLabelText(revision.reason), 'Давхар орсон');
     await user.click(cancel);

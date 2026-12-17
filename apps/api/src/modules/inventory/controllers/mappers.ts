@@ -121,6 +121,9 @@ export function toReceiptLineDto(line: ReceiptLine, withCosts = false): ReceiptL
     unitName: line.unitName,
     ...(line.pieceUnitId === undefined ? {} : { pieceUnitId: line.pieceUnitId }),
     barcode: line.barcode,
+    box: line.box
+      ? { factor: line.box.factor.toFixed(), baseUnitName: line.box.baseUnitName }
+      : null,
     enteredQty: line.enteredQty.toFixed(),
     factorSnapshot: line.factorSnapshot.toFixed(),
     qtyBase: line.qtyBase.toFixed(),
