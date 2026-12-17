@@ -44,6 +44,7 @@ const HR: Me = {
 };
 const routes = {
   'GET /api/v1/hr/positions': () => json([POSITION]),
+  'GET /api/v1/hr/staff': () => json([]),
   'GET /api/v1/roles': () => json({ data: [ROLE], nextCursor: null }),
   'GET /api/v1/permissions': () =>
     json({
@@ -54,16 +55,29 @@ const routes = {
       ],
     }),
 };
+const HOLDER = {
+  userId: 7,
+  fullName: 'Holder Person',
+  status: 'ACTIVE',
+  positionId: 1,
+  position: POSITION.name,
+} as unknown as Schemas['HrStaff'];
 const receipts = mn.permissions.inventory.receipts.manage;
 const moves = mn.permissions.inventory.moves.manage;
 
 describe('position salary and access catalog', () => {
-  it('creates a position with ticked rights and archives it (ADR-0275)', async () => {
+  it("creates a position from another one's rights and archives it (ADR-0275)", async () => {
+    const created = { ...POSITION, id: 3, name: 'New warehouse', employeeCount: 0 };
+    let list: Schemas['HrPosition'][] = [POSITION];
     const fetchMock = signedIn(ADMIN_ME, {
       ...routes,
-      'POST /api/v1/hr/positions': () => json(POSITION, 201),
-      'PUT /api/v1/hr/positions/1/archived': () =>
-        json({ ...POSITION, archivedAt: '2026-11-22T00:00:00.000Z' }),
+      'GET /api/v1/hr/positions': () => json(list),
+      'POST /api/v1/hr/positions': () => {
+        list = [POSITION, created];
+        return json(created, 201);
+      },
+      'PUT /api/v1/hr/positions/3/archived': () =>
+        json({ ...created, archivedAt: '2026-11-22T00:00:00.000Z' }),
     });
     renderApp('/hr/positions?new=1', fetchMock);
     const user = userEvent.setup();
@@ -72,11 +86,7 @@ describe('position salary and access catalog', () => {
     // ADR-0359: a position carries no salary; the dialog says where salaries are set.
     expect(dialog.queryByLabelText(mn.hr.positions.salary)).toBeNull();
     expect(dialog.getByText(mn.hr.positions.salaryInPayroll)).toBeInTheDocument();
-    // Only the rights an admin may give are offered; the admin-only ones come with «Админ».
-    expect(
-      dialog.queryByRole('checkbox', { name: mn.permissions.identity.roles.manage }),
-    ).toBeNull();
-    await user.click(await dialog.findByRole('checkbox', { name: receipts }));
+    await user.selectOptions(dialog.getByLabelText(mn.hr.positions.copyFrom), '1');
     await user.click(dialog.getByRole('button', { name: mn.common.create }));
     await waitFor(() => expect(calls(fetchMock, 'POST', '/api/v1/hr/positions')).toHaveLength(1));
     expect(await bodyOf(calls(fetchMock, 'POST', '/api/v1/hr/positions')[0])).toEqual({
@@ -85,39 +95,50 @@ describe('position salary and access catalog', () => {
       grantsAdmin: false,
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The new position is the one shown.
+    expect(await screen.findByRole('heading', { name: 'New warehouse' })).toBeInTheDocument();
     await user.click(
       screen.getByRole('button', {
-        name: mn.hr.positions.archiveFor.replace('{{name}}', POSITION.name),
+        name: mn.hr.positions.archiveFor.replace('{{name}}', 'New warehouse'),
       }),
     );
+    const confirm = within(await screen.findByRole('dialog'));
+    await user.click(confirm.getByRole('button', { name: mn.hr.positions.archive }));
     await waitFor(() =>
-      expect(calls(fetchMock, 'PUT', '/api/v1/hr/positions/1/archived')).toHaveLength(1),
+      expect(calls(fetchMock, 'PUT', '/api/v1/hr/positions/3/archived')).toHaveLength(1),
     );
-    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/hr/positions/1/archived')[0])).toEqual({
+    expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/hr/positions/3/archived')[0])).toEqual({
       archived: true,
     });
   });
 
-  it('edits the rights in place and shows no salary on the list (ADR-0359)', async () => {
+  it('ticks rights in place, finds one by search and saves from the bar (ADR-0359)', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       ...routes,
+      'GET /api/v1/hr/staff': () => json([HOLDER]),
       'PUT /api/v1/hr/positions/1': () => json(POSITION),
     });
     renderApp('/hr/positions', fetchMock);
     const user = userEvent.setup();
-    expect(await screen.findByText(POSITION.name)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: POSITION.name })).toBeInTheDocument();
     expect(screen.queryByText('1,000,000')).toBeNull();
-    await user.click(
-      screen.getByRole('button', {
-        name: mn.hr.positions.editFor.replace('{{name}}', POSITION.name),
-      }),
+    // Who holds the position, linked to their card.
+    expect(await screen.findByRole('link', { name: HOLDER.fullName })).toHaveAttribute(
+      'href',
+      '/hr/staff/7',
     );
-    const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.queryByLabelText(mn.hr.positions.nextSalary)).toBeNull();
-    expect(await dialog.findByRole('checkbox', { name: receipts })).toBeChecked();
-    await user.click(dialog.getByRole('checkbox', { name: moves }));
-    await user.click(dialog.getByRole('checkbox', { name: mn.hr.positions.grantsAdmin }));
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    // Only the rights an admin may give are offered; the admin-only ones come with «Админ».
+    expect(await screen.findByRole('checkbox', { name: receipts })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: moves })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: /^Бүх эрх/ }));
+    expect(
+      screen.queryByRole('checkbox', { name: mn.permissions.identity.roles.manage }),
+    ).toBeNull();
+    await user.type(screen.getByRole('searchbox', { name: mn.hr.positions.searchRights }), moves);
+    expect(screen.queryByRole('checkbox', { name: receipts })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: moves }));
+    await user.click(screen.getByRole('checkbox', { name: mn.hr.positions.grantsAdmin }));
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
     await waitFor(() => expect(calls(fetchMock, 'PUT', '/api/v1/hr/positions/1')).toHaveLength(1));
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/hr/positions/1')[0])).toEqual({
       name: POSITION.name,
@@ -149,18 +170,12 @@ describe('position salary and access catalog', () => {
     });
     renderApp('/hr/positions', fetchMock);
     const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole('button', {
-        name: mn.hr.positions.editFor.replace('{{name}}', POSITION.name),
-      }),
-    );
-    const dialog = within(await screen.findByRole('dialog'));
-    await user.click(await dialog.findByRole('checkbox', { name: receipts }));
-    await user.click(dialog.getByRole('button', { name: mn.common.save }));
+    await user.click(await screen.findByRole('checkbox', { name: receipts }));
+    await user.click(screen.getByRole('button', { name: mn.common.save }));
     expect(
-      await dialog.findByText(mn.errors.fields.permissions.ownPositionRoles),
+      await screen.findByText(mn.errors.fields.permissions.ownPositionRoles),
     ).toBeInTheDocument();
-    expect(dialog.queryByText(/permissions:/)).toBeNull();
+    expect(screen.queryByText(/permissions:/)).toBeNull();
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/hr/positions/1')[0])).toMatchObject({
       permissions: [],
     });
@@ -183,10 +198,16 @@ describe('position salary and access catalog', () => {
           ]),
       }),
     );
-    expect(await screen.findByText(POSITION.name)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: POSITION.name })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: mn.hr.positions.create })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText('1,000,000')).toBeNull();
+    expect(await screen.findByRole('checkbox', { name: receipts })).toBeDisabled();
+    expect(
+      screen.queryByRole('button', {
+        name: mn.hr.positions.editFor.replace('{{name}}', POSITION.name),
+      }),
+    ).toBeNull();
   });
 
   it('does not expose staff registration to HR even through the create URL', async () => {
