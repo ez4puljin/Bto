@@ -209,6 +209,8 @@ export interface StockCountShare {
   percent: Decimal;
   /** Whole tögrög taken from the month's pay. */
   amount: Decimal;
+  /** What payroll took when a refresh lowered the share since (ADR-0372); null = `amount`. */
+  deducted: Decimal | null;
 }
 
 /** What the employees bore (ADR-0369): both sides at the selling price, and who took what. */
@@ -830,6 +832,7 @@ export class StockCountsService implements OnModuleInit {
           name: row.userName,
           percent: row.percent,
           amount: row.amount,
+          deducted: row.deducted,
         })),
       };
     }

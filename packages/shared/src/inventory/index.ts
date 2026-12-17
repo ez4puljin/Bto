@@ -881,3 +881,34 @@ export function splitByPercent(total: DecimalInput, percents: readonly DecimalIn
   }
   return parts;
 }
+
+/**
+ * «Үлдэгдэл шинэчлэх» on a product count (ADR-0372): the documents of the selling flow — wholesale
+ * sales and picking, returns, the tills, their returns and the halls' conversions — are what goes
+ * on while a count is counted, so a refresh never offers them as already taken.
+ */
+export const COUNT_REFRESH_FLOW_DOCS: readonly string[] = ['SO', 'PK', 'CN', 'POS', 'PR', 'CV'];
+
+/**
+ * Whether a refresh takes a document by default: not the selling flow, and a receipt only when its
+ * delivery note is dated on or before the day the count was created (a delivery that came later is
+ * not in the count). Business dates `YYYY-MM-DD` compare as text.
+ */
+export function countRefreshTakesByDefault(
+  docType: string,
+  docDate: string | null,
+  countCreatedOn: string,
+): boolean {
+  if (COUNT_REFRESH_FLOW_DOCS.includes(docType)) return false;
+  if (docType === 'GR') return docDate !== null && docDate <= countCreatedOn;
+  return true;
+}
+
+/**
+ * A counted product's expected quantity once the taken movements are in it, never below zero as
+ * at the first count (ADR-0372).
+ */
+export function countRefreshExpected(expected: DecimalInput, taken: DecimalInput): Decimal {
+  const next = new Decimal(expected).plus(taken);
+  return next.lt(0) ? new Decimal(0) : next;
+}

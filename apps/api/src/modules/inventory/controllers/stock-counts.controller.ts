@@ -45,7 +45,12 @@ import {
   StockCountSharePreviewQueryDto,
   StockCountVariancePageDto,
   StockCountVarianceQueryDto,
+  StockCountHistoryDto,
+  StockCountRefreshDto,
+  StockCountRefreshPreviewDto,
+  StockCountRefreshResultDto,
 } from '../dto/stock-counts.dto';
+import { StockCountRefreshService } from '../services/stock-count-refresh.service';
 import { StockCountsService } from '../services/stock-counts.service';
 import {
   toMyStockCountDto,
@@ -82,7 +87,10 @@ function assertWindow(ctx: AuthContext): void {
 @ApiTags('inventory')
 @Controller('stock-counts')
 export class StockCountsController {
-  constructor(private readonly counts: StockCountsService) {}
+  constructor(
+    private readonly counts: StockCountsService,
+    private readonly refreshes: StockCountRefreshService,
+  ) {}
 
   @Get()
   @Authenticated()
@@ -462,6 +470,105 @@ export class StockCountsController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<StockCountDetailDto> {
     return toStockCountDetailDto(await this.counts.cancel(ctx, id));
+  }
+
+  /** Everything recorded on the count, with each «Үлдэгдэл шинэчлэх» in full (ADR-0372). */
+  @Get(':id/history')
+  @Authenticated()
+  @ApiOkResponse({ type: StockCountHistoryDto })
+  async history(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<StockCountHistoryDto> {
+    assertWindow(ctx);
+    const history = await this.refreshes.history(id);
+    const qty = (value: Decimal | null) => (value === null ? null : value.toFixed());
+    return {
+      events: history.events.map((event) => ({
+        ...event,
+        occurredAt: event.occurredAt.toISOString(),
+      })),
+      refreshes: history.refreshes.map((row) => ({
+        id: row.id,
+        afterApproval: row.afterApproval,
+        createdAt: row.createdAt.toISOString(),
+        createdByName: row.createdByName,
+        sharesBefore: row.sharesBefore?.toFixed(2) ?? null,
+        sharesAfter: row.sharesAfter?.toFixed(2) ?? null,
+        lines: row.lines.map((line) => ({
+          productId: line.productId,
+          sku: line.sku,
+          name: line.name,
+          unitName: line.unitName,
+          countedQty: qty(line.countedQty),
+          expectedBefore: line.expectedBefore.toFixed(),
+          expectedAfter: line.expectedAfter.toFixed(),
+          differenceBefore: qty(line.differenceBefore),
+          differenceAfter: qty(line.differenceAfter),
+        })),
+        docs: row.docs.map((doc) => ({
+          docType: doc.docType,
+          docId: doc.docId,
+          number: doc.number,
+          qty: doc.qty.toFixed(),
+        })),
+      })),
+    };
+  }
+
+  /** The documents «Үлдэгдэл шинэчлэх» may take into the expected quantities (ADR-0372). */
+  @Get(':id/refresh')
+  @RequirePermission(APPROVE)
+  @ApiOkResponse({ type: StockCountRefreshPreviewDto })
+  async refreshPreview(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<StockCountRefreshPreviewDto> {
+    const preview = await this.refreshes.preview(id);
+    return {
+      approved: preview.approved,
+      createdOn: preview.createdOn,
+      docs: preview.docs.map((doc) => ({
+        docType: doc.docType,
+        docId: doc.docId,
+        number: doc.number,
+        postedAt: doc.postedAt.toISOString(),
+        effectiveDate: doc.effectiveDate,
+        docDate: doc.docDate,
+        throughLedgerId: doc.throughLedgerId,
+        qty: doc.qty.toFixed(),
+        takenByDefault: doc.takenByDefault,
+        products: doc.products.map((item) => ({
+          productId: item.productId,
+          qty: item.qty.toFixed(),
+        })),
+      })),
+      products: preview.products.map((product) => ({
+        productId: product.productId,
+        sku: product.sku,
+        name: product.name,
+        unitName: product.unitName,
+        expectedQty: product.expectedQty.toFixed(),
+        countedQty: product.countedQty?.toFixed() ?? null,
+        differenceQty: product.differenceQty?.toFixed() ?? null,
+      })),
+    };
+  }
+
+  /**
+   * Takes the chosen documents into the expected quantities; on an approved count, posts each
+   * changed product's correction for the change alone (ADR-0372).
+   */
+  @Post(':id/refresh')
+  @RequirePermission(APPROVE)
+  @Idempotent()
+  @HttpCode(200)
+  @ApiOkResponse({ type: StockCountRefreshResultDto })
+  async refresh(
+    @CurrentUser() ctx: AuthContext,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: StockCountRefreshDto,
+  ): Promise<StockCountRefreshResultDto> {
+    return this.refreshes.refresh(ctx, id, { docs: dto.docs });
   }
 
   /** Books the differences and makes the warehouse's stock the counted quantity. */

@@ -4004,6 +4004,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock-counts/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything recorded on the count, with each «Үлдэгдэл шинэчлэх» in full (ADR-0372). */
+        get: operations["StockCounts_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock-counts/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The documents «Үлдэгдэл шинэчлэх» may take into the expected quantities (ADR-0372). */
+        get: operations["StockCounts_refreshPreview"];
+        put?: never;
+        /**
+         * Takes the chosen documents into the expected quantities; on an approved count, posts each
+         *     changed product's correction for the change alone (ADR-0372).
+         */
+        post: operations["StockCounts_refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock-counts/{id}/approve": {
         parameters: {
             query?: never;
@@ -21745,6 +21783,8 @@ export interface components {
              * @example 12000
              */
             amount: string;
+            /** @description What payroll took when a later refresh lowered the share (ADR-0372) */
+            deducted: string | null;
         };
         StockCountShares: {
             /** @example 2026-12 */
@@ -22143,6 +22183,113 @@ export interface components {
             entryId: number | null;
             /** @description In the recount list: scanned only, everyone's quantity shown */
             recount: boolean;
+        };
+        StockCountHistoryEvent: {
+            id: number;
+            /** Format: date-time */
+            occurredAt: string;
+            actorName: string | null;
+            /** @enum {string} */
+            kind: "CREATED" | "STATUS" | "COUNTED" | "REASON" | "LINE_SETTLEMENT" | "DEFAULTS" | "SENT_FOR" | "RECOUNT" | "APPROVED" | "CANCELLED" | "REFRESHED" | "OTHER";
+            productId: number | null;
+            productName: string | null;
+            from: string | null;
+            to: string | null;
+            ref: string | null;
+        };
+        StockCountRefreshLine: {
+            productId: number;
+            sku: string;
+            name: string;
+            unitName: string;
+            countedQty: string | null;
+            expectedBefore: string;
+            expectedAfter: string;
+            differenceBefore: string | null;
+            differenceAfter: string | null;
+        };
+        StockCountRefreshTakenDoc: {
+            docType: string;
+            docId: number;
+            number: string | null;
+            qty: string;
+        };
+        StockCountRefreshRecord: {
+            id: number;
+            afterApproval: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string | null;
+            sharesBefore: string | null;
+            sharesAfter: string | null;
+            lines: components["schemas"]["StockCountRefreshLine"][];
+            docs: components["schemas"]["StockCountRefreshTakenDoc"][];
+        };
+        StockCountHistory: {
+            events: components["schemas"]["StockCountHistoryEvent"][];
+            refreshes: components["schemas"]["StockCountRefreshRecord"][];
+        };
+        StockCountRefreshDocProduct: {
+            productId: number;
+            /**
+             * @description Net base units in the count warehouse
+             * @example -4
+             */
+            qty: string;
+        };
+        StockCountRefreshDoc: {
+            /** @example GR */
+            docType: string;
+            docId: number;
+            number: string | null;
+            /** Format: date-time */
+            postedAt: string;
+            /** Format: date */
+            effectiveDate: string;
+            /**
+             * Format: date
+             * @description A receipt note date
+             */
+            docDate: string | null;
+            /** @description The newest ledger row shown: the refresh takes up to it */
+            throughLedgerId: number;
+            /** @example 4 */
+            qty: string;
+            takenByDefault: boolean;
+            products: components["schemas"]["StockCountRefreshDocProduct"][];
+        };
+        StockCountRefreshProduct: {
+            productId: number;
+            sku: string;
+            name: string;
+            unitName: string;
+            /** @example 10 */
+            expectedQty: string;
+            countedQty: string | null;
+            differenceQty: string | null;
+        };
+        StockCountRefreshPreview: {
+            approved: boolean;
+            /** Format: date */
+            createdOn: string;
+            docs: components["schemas"]["StockCountRefreshDoc"][];
+            products: components["schemas"]["StockCountRefreshProduct"][];
+        };
+        StockCountRefreshDocInputDto: {
+            /** @example GR */
+            docType: string;
+            docId: number;
+            throughLedgerId: number;
+        };
+        StockCountRefreshRequest: {
+            docs: components["schemas"]["StockCountRefreshDocInputDto"][];
+        };
+        StockCountRefreshResult: {
+            refreshId: number | null;
+            /** @description Products whose expected quantity moved */
+            products: number;
+            /** @description Of them, products whose posted correction changed */
+            posted: number;
         };
         StockCountShareInput: {
             userId: number;
@@ -49227,6 +49374,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockCountDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCounts_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountHistory"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCounts_refreshPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountRefreshPreview"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StockCounts_refresh: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockCountRefreshRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountRefreshResult"];
                 };
             };
             /** @description RFC 9457 problem details */

@@ -42,6 +42,8 @@ SELECT to_regclass(t) FROM unnest(ARRAY[
   'public.goods_issue_revisions',
   'public.stocktakes', 'public.stocktake_bins', 'public.stocktake_lines',
   'public.stock_count_sessions', 'public.stock_count_entries', 'public.stock_count_lines',
+  'public.stock_count_refreshes', 'public.stock_count_refresh_lines',
+  'public.stock_count_refresh_docs',
   'public.stock_problem_sheets', 'public.stock_problem_sheet_lines',
   'public.stock_problem_resolutions', 'public.import_jobs', 'public.import_rows',
   'public.import_documents',

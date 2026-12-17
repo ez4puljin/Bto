@@ -48,6 +48,7 @@ import { IssueExpenseTypesService } from './services/issue-expense-types.service
 import { ReceiptPriceQueryService } from './services/receipt-price-query.service';
 import { ReceiptPrintedRepairService } from './services/receipt-printed-repair.service';
 import { StockQueryService } from './services/stock-query.service';
+import { StockCountRefreshService } from './services/stock-count-refresh.service';
 import { StockCountsService } from './services/stock-counts.service';
 import { StocktakesService } from './services/stocktakes.service';
 import { StoreReceivingBatchesService } from './services/store-receiving-batches.service';
@@ -78,6 +79,7 @@ const CORE_SERVICES = [
   StockPostingService,
   StockQueryService,
   StocktakesService,
+  StockCountRefreshService,
   StockCountsService,
   StoreReceivingsService,
   StoreReceivingBatchesService,

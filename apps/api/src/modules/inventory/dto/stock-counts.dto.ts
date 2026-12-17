@@ -113,6 +113,12 @@ export class StockCountShareDto {
   @ApiProperty() name: string;
   @ApiProperty({ example: '40' }) percent: string;
   @ApiProperty({ example: '12000', description: 'Whole tögrög taken from the pay' }) amount: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What payroll took when a later refresh lowered the share (ADR-0372)',
+  })
+  deducted: string | null;
 }
 
 @ApiSchema({ name: 'StockCountShares' })
@@ -699,4 +705,139 @@ export class ApproveStockCountDto {
   @ValidateNested({ each: true })
   @Type(() => StockCountShareInputDto)
   shares?: StockCountShareInputDto[] | null;
+}
+
+// ───────────────────────────── «Үлдэгдэл шинэчлэх» and the history (ADR-0372) ─────────────────────────────
+
+@ApiSchema({ name: 'StockCountRefreshDocProduct' })
+export class StockCountRefreshDocProductDto {
+  @ApiProperty() productId: number;
+  @ApiProperty({ example: '-4', description: 'Net base units in the count warehouse' }) qty: string;
+}
+
+@ApiSchema({ name: 'StockCountRefreshDoc' })
+export class StockCountRefreshDocDto {
+  @ApiProperty({ example: 'GR' }) docType: string;
+  @ApiProperty() docId: number;
+  @ApiProperty({ type: String, nullable: true }) number: string | null;
+  @ApiProperty({ type: String, format: 'date-time' }) postedAt: string;
+  @ApiProperty({ type: String, format: 'date' }) effectiveDate: string;
+  @ApiProperty({ type: String, format: 'date', nullable: true, description: 'A receipt note date' })
+  docDate: string | null;
+  @ApiProperty({ description: 'The newest ledger row shown: the refresh takes up to it' })
+  throughLedgerId: number;
+  @ApiProperty({ example: '4' }) qty: string;
+  @ApiProperty() takenByDefault: boolean;
+  @ApiProperty({ type: [StockCountRefreshDocProductDto] })
+  products: StockCountRefreshDocProductDto[];
+}
+
+@ApiSchema({ name: 'StockCountRefreshProduct' })
+export class StockCountRefreshProductDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty() unitName: string;
+  @ApiProperty({ example: '10' }) expectedQty: string;
+  @ApiProperty({ type: String, nullable: true }) countedQty: string | null;
+  @ApiProperty({ type: String, nullable: true }) differenceQty: string | null;
+}
+
+@ApiSchema({ name: 'StockCountRefreshPreview' })
+export class StockCountRefreshPreviewDto {
+  @ApiProperty() approved: boolean;
+  @ApiProperty({ type: String, format: 'date' }) createdOn: string;
+  @ApiProperty({ type: [StockCountRefreshDocDto] }) docs: StockCountRefreshDocDto[];
+  @ApiProperty({ type: [StockCountRefreshProductDto] }) products: StockCountRefreshProductDto[];
+}
+
+export class StockCountRefreshDocInputDto {
+  @ApiProperty({ example: 'GR' }) @IsString() @MaxLength(8) docType: string;
+  @ApiProperty() @Type(() => Number) @IsInt() @Min(1) docId: number;
+  @ApiProperty() @Type(() => Number) @IsInt() @Min(1) throughLedgerId: number;
+}
+
+@ApiSchema({ name: 'StockCountRefreshRequest' })
+export class StockCountRefreshDto {
+  @ApiProperty({ type: [StockCountRefreshDocInputDto] })
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @ValidateNested({ each: true })
+  @Type(() => StockCountRefreshDocInputDto)
+  docs: StockCountRefreshDocInputDto[];
+}
+
+@ApiSchema({ name: 'StockCountRefreshResult' })
+export class StockCountRefreshResultDto {
+  @ApiProperty({ type: Number, nullable: true }) refreshId: number | null;
+  @ApiProperty({ description: 'Products whose expected quantity moved' }) products: number;
+  @ApiProperty({ description: 'Of them, products whose posted correction changed' })
+  posted: number;
+}
+
+@ApiSchema({ name: 'StockCountRefreshLine' })
+export class StockCountRefreshLineDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty() unitName: string;
+  @ApiProperty({ type: String, nullable: true }) countedQty: string | null;
+  @ApiProperty() expectedBefore: string;
+  @ApiProperty() expectedAfter: string;
+  @ApiProperty({ type: String, nullable: true }) differenceBefore: string | null;
+  @ApiProperty({ type: String, nullable: true }) differenceAfter: string | null;
+}
+
+@ApiSchema({ name: 'StockCountRefreshTakenDoc' })
+export class StockCountRefreshTakenDocDto {
+  @ApiProperty() docType: string;
+  @ApiProperty() docId: number;
+  @ApiProperty({ type: String, nullable: true }) number: string | null;
+  @ApiProperty() qty: string;
+}
+
+@ApiSchema({ name: 'StockCountRefreshRecord' })
+export class StockCountRefreshRecordDto {
+  @ApiProperty() id: number;
+  @ApiProperty() afterApproval: boolean;
+  @ApiProperty({ type: String, format: 'date-time' }) createdAt: string;
+  @ApiProperty({ type: String, nullable: true }) createdByName: string | null;
+  @ApiProperty({ type: String, nullable: true }) sharesBefore: string | null;
+  @ApiProperty({ type: String, nullable: true }) sharesAfter: string | null;
+  @ApiProperty({ type: [StockCountRefreshLineDto] }) lines: StockCountRefreshLineDto[];
+  @ApiProperty({ type: [StockCountRefreshTakenDocDto] }) docs: StockCountRefreshTakenDocDto[];
+}
+
+const HISTORY_KINDS = [
+  'CREATED',
+  'STATUS',
+  'COUNTED',
+  'REASON',
+  'LINE_SETTLEMENT',
+  'DEFAULTS',
+  'SENT_FOR',
+  'RECOUNT',
+  'APPROVED',
+  'CANCELLED',
+  'REFRESHED',
+  'OTHER',
+] as const;
+
+@ApiSchema({ name: 'StockCountHistoryEvent' })
+export class StockCountHistoryEventDto {
+  @ApiProperty() id: number;
+  @ApiProperty({ type: String, format: 'date-time' }) occurredAt: string;
+  @ApiProperty({ type: String, nullable: true }) actorName: string | null;
+  @ApiProperty({ enum: HISTORY_KINDS }) kind: (typeof HISTORY_KINDS)[number];
+  @ApiProperty({ type: Number, nullable: true }) productId: number | null;
+  @ApiProperty({ type: String, nullable: true }) productName: string | null;
+  @ApiProperty({ type: String, nullable: true }) from: string | null;
+  @ApiProperty({ type: String, nullable: true }) to: string | null;
+  @ApiProperty({ type: String, nullable: true }) ref: string | null;
+}
+
+@ApiSchema({ name: 'StockCountHistory' })
+export class StockCountHistoryDto {
+  @ApiProperty({ type: [StockCountHistoryEventDto] }) events: StockCountHistoryEventDto[];
+  @ApiProperty({ type: [StockCountRefreshRecordDto] }) refreshes: StockCountRefreshRecordDto[];
 }
