@@ -129,6 +129,7 @@ export class LedgerReportsController {
       data: found.map((row) => ({
         kind: row.kind,
         pct: row.pct?.toFixed() ?? null,
+        onGross: row.onGross,
         amount: money(row.amount),
       })),
     };

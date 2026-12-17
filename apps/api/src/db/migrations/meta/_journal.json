@@ -1496,7 +1496,14 @@
     {
       "idx": 223,
       "version": "7",
-      "when": 1797479148466,
+      "when": 1797497582518,
+      "tag": "0227_receipt_note_gross",
+      "breakpoints": true
+    },
+    {
+      "idx": 224,
+      "version": "7",
+      "when": 1797497642518,
       "tag": "0228_transfer_checks",
       "breakpoints": true
     }

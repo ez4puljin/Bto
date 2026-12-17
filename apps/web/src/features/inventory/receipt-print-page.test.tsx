@@ -29,8 +29,8 @@ const RECEIPT: Detail = {
   weightKg: '12.5',
   weightMissing: 1,
   discounts: [
-    { id: 1, kind: 'LINES', pct: null, amount: '300', lineIds: [2], total: '300' },
-    { id: 2, kind: 'NOTE', pct: '10', amount: null, lineIds: [], total: '5270' },
+    { id: 1, kind: 'LINES', pct: null, amount: '300', lineIds: [2], onGross: false, total: '300' },
+    { id: 2, kind: 'NOTE', pct: '10', amount: null, lineIds: [], onGross: false, total: '5270' },
   ],
   totals: {
     docTotal: '53000',

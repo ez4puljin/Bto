@@ -1,6 +1,6 @@
 {
   "id": "37713ae3-661e-4f04-88c2-21f9edd60bf5",
-  "prevId": "d18daf04-c917-4e94-9895-f65e4ad48b32",
+  "prevId": "dff9abfc-acc7-49a5-84f7-0a43a5fbc638",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -23147,6 +23147,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "on_gross": {
+          "name": "on_gross",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -23220,6 +23227,10 @@
         "goods_receipt_discounts_value": {
           "name": "goods_receipt_discounts_value",
           "value": "(\"goods_receipt_discounts\".\"pct\" IS NULL) <> (\"goods_receipt_discounts\".\"amount\" IS NULL)\n        AND (\"goods_receipt_discounts\".\"pct\" IS NULL OR (\"goods_receipt_discounts\".\"pct\" > 0 AND \"goods_receipt_discounts\".\"pct\" <= 100))\n        AND (\"goods_receipt_discounts\".\"amount\" IS NULL OR \"goods_receipt_discounts\".\"amount\" > 0)"
+        },
+        "goods_receipt_discounts_on_gross": {
+          "name": "goods_receipt_discounts_on_gross",
+          "value": "\"goods_receipt_discounts\".\"kind\" = 'NOTE' OR NOT \"goods_receipt_discounts\".\"on_gross\""
         }
       },
       "isRLSEnabled": false
@@ -51506,355 +51517,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.sales_transfer_check_lines": {
-      "name": "sales_transfer_check_lines",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "sales_transfer_check_lines_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "check_id": {
-          "name": "check_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sent_qty": {
-          "name": "sent_qty",
-          "type": "numeric(14, 3)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "arrived_qty": {
-          "name": "arrived_qty",
-          "type": "numeric(14, 3)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counted_by": {
-          "name": "counted_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counted_at": {
-          "name": "counted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "sales_transfer_check_lines_check_id_sales_transfer_checks_id_fk": {
-          "name": "sales_transfer_check_lines_check_id_sales_transfer_checks_id_fk",
-          "tableFrom": "sales_transfer_check_lines",
-          "tableTo": "sales_transfer_checks",
-          "columnsFrom": [
-            "check_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sales_transfer_check_lines_product_id_products_id_fk": {
-          "name": "sales_transfer_check_lines_product_id_products_id_fk",
-          "tableFrom": "sales_transfer_check_lines",
-          "tableTo": "products",
-          "columnsFrom": [
-            "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sales_transfer_check_lines_counted_by_users_id_fk": {
-          "name": "sales_transfer_check_lines_counted_by_users_id_fk",
-          "tableFrom": "sales_transfer_check_lines",
-          "tableTo": "users",
-          "columnsFrom": [
-            "counted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "sales_transfer_check_lines_key": {
-          "name": "sales_transfer_check_lines_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "check_id",
-            "product_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "sales_transfer_check_lines_qty": {
-          "name": "sales_transfer_check_lines_qty",
-          "value": "\"sales_transfer_check_lines\".\"sent_qty\" >= 0 AND (\"sales_transfer_check_lines\".\"arrived_qty\" IS NULL OR \"sales_transfer_check_lines\".\"arrived_qty\" >= 0)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.sales_transfer_checks": {
-      "name": "sales_transfer_checks",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "sales_transfer_checks_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "warehouse_id": {
-          "name": "warehouse_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "counted_by": {
-          "name": "counted_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counted_at": {
-          "name": "counted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confirmed_by": {
-          "name": "confirmed_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confirmed_at": {
-          "name": "confirmed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "return_reason": {
-          "name": "return_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "returned_by": {
-          "name": "returned_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "returned_at": {
-          "name": "returned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "correction_ids": {
-          "name": "correction_ids",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "sales_transfer_checks_status_idx": {
-          "name": "sales_transfer_checks_status_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "sales_transfer_checks_order_id_sales_orders_id_fk": {
-          "name": "sales_transfer_checks_order_id_sales_orders_id_fk",
-          "tableFrom": "sales_transfer_checks",
-          "tableTo": "sales_orders",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sales_transfer_checks_warehouse_id_warehouses_id_fk": {
-          "name": "sales_transfer_checks_warehouse_id_warehouses_id_fk",
-          "tableFrom": "sales_transfer_checks",
-          "tableTo": "warehouses",
-          "columnsFrom": [
-            "warehouse_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sales_transfer_checks_counted_by_users_id_fk": {
-          "name": "sales_transfer_checks_counted_by_users_id_fk",
-          "tableFrom": "sales_transfer_checks",
-          "tableTo": "users",
-          "columnsFrom": [
-            "counted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sales_transfer_checks_confirmed_by_users_id_fk": {
-          "name": "sales_transfer_checks_confirmed_by_users_id_fk",
-          "tableFrom": "sales_transfer_checks",
-          "tableTo": "users",
-          "columnsFrom": [
-            "confirmed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sales_transfer_checks_returned_by_users_id_fk": {
-          "name": "sales_transfer_checks_returned_by_users_id_fk",
-          "tableFrom": "sales_transfer_checks",
-          "tableTo": "users",
-          "columnsFrom": [
-            "returned_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "sales_transfer_checks_created_by_users_id_fk": {
-          "name": "sales_transfer_checks_created_by_users_id_fk",
-          "tableFrom": "sales_transfer_checks",
-          "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "sales_transfer_checks_key": {
-          "name": "sales_transfer_checks_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "order_id",
-            "warehouse_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "sales_transfer_checks_status": {
-          "name": "sales_transfer_checks_status",
-          "value": "\"sales_transfer_checks\".\"status\" IN ('COUNTING', 'COUNTED', 'RETURNED', 'DONE')"
-        },
-        "sales_transfer_checks_reason": {
-          "name": "sales_transfer_checks_reason",
-          "value": "\"sales_transfer_checks\".\"return_reason\" IS NULL OR char_length(\"sales_transfer_checks\".\"return_reason\") BETWEEN 1 AND 300"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.sales_transfer_correction_lines": {
       "name": "sales_transfer_correction_lines",
       "schema": "",
@@ -61076,6 +60738,355 @@
         "warehouses_status": {
           "name": "warehouses_status",
           "value": "\"warehouses\".\"status\" IN ('ACTIVE', 'INACTIVE')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sales_transfer_checks": {
+      "name": "sales_transfer_checks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "sales_transfer_checks_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "warehouse_id": {
+          "name": "warehouse_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "counted_by": {
+          "name": "counted_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counted_at": {
+          "name": "counted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_by": {
+          "name": "confirmed_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "return_reason": {
+          "name": "return_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "returned_by": {
+          "name": "returned_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "returned_at": {
+          "name": "returned_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "correction_ids": {
+          "name": "correction_ids",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "sales_transfer_checks_status_idx": {
+          "name": "sales_transfer_checks_status_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "sales_transfer_checks_order_id_sales_orders_id_fk": {
+          "name": "sales_transfer_checks_order_id_sales_orders_id_fk",
+          "tableFrom": "sales_transfer_checks",
+          "tableTo": "sales_orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_checks_warehouse_id_warehouses_id_fk": {
+          "name": "sales_transfer_checks_warehouse_id_warehouses_id_fk",
+          "tableFrom": "sales_transfer_checks",
+          "tableTo": "warehouses",
+          "columnsFrom": [
+            "warehouse_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_checks_counted_by_users_id_fk": {
+          "name": "sales_transfer_checks_counted_by_users_id_fk",
+          "tableFrom": "sales_transfer_checks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "counted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_checks_confirmed_by_users_id_fk": {
+          "name": "sales_transfer_checks_confirmed_by_users_id_fk",
+          "tableFrom": "sales_transfer_checks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "confirmed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_checks_returned_by_users_id_fk": {
+          "name": "sales_transfer_checks_returned_by_users_id_fk",
+          "tableFrom": "sales_transfer_checks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "returned_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_checks_created_by_users_id_fk": {
+          "name": "sales_transfer_checks_created_by_users_id_fk",
+          "tableFrom": "sales_transfer_checks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sales_transfer_checks_key": {
+          "name": "sales_transfer_checks_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "order_id",
+            "warehouse_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sales_transfer_checks_status": {
+          "name": "sales_transfer_checks_status",
+          "value": "\"sales_transfer_checks\".\"status\" IN ('COUNTING', 'COUNTED', 'RETURNED', 'DONE')"
+        },
+        "sales_transfer_checks_reason": {
+          "name": "sales_transfer_checks_reason",
+          "value": "\"sales_transfer_checks\".\"return_reason\" IS NULL OR char_length(\"sales_transfer_checks\".\"return_reason\") BETWEEN 1 AND 300"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sales_transfer_check_lines": {
+      "name": "sales_transfer_check_lines",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "sales_transfer_check_lines_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "check_id": {
+          "name": "check_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sent_qty": {
+          "name": "sent_qty",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "arrived_qty": {
+          "name": "arrived_qty",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counted_by": {
+          "name": "counted_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counted_at": {
+          "name": "counted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sales_transfer_check_lines_check_id_sales_transfer_checks_id_fk": {
+          "name": "sales_transfer_check_lines_check_id_sales_transfer_checks_id_fk",
+          "tableFrom": "sales_transfer_check_lines",
+          "tableTo": "sales_transfer_checks",
+          "columnsFrom": [
+            "check_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_check_lines_product_id_products_id_fk": {
+          "name": "sales_transfer_check_lines_product_id_products_id_fk",
+          "tableFrom": "sales_transfer_check_lines",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_transfer_check_lines_counted_by_users_id_fk": {
+          "name": "sales_transfer_check_lines_counted_by_users_id_fk",
+          "tableFrom": "sales_transfer_check_lines",
+          "tableTo": "users",
+          "columnsFrom": [
+            "counted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sales_transfer_check_lines_key": {
+          "name": "sales_transfer_check_lines_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "check_id",
+            "product_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sales_transfer_check_lines_qty": {
+          "name": "sales_transfer_check_lines_qty",
+          "value": "\"sales_transfer_check_lines\".\"sent_qty\" >= 0 AND (\"sales_transfer_check_lines\".\"arrived_qty\" IS NULL OR \"sales_transfer_check_lines\".\"arrived_qty\" >= 0)"
         }
       },
       "isRLSEnabled": false

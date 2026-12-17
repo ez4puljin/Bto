@@ -511,6 +511,8 @@ export const goodsReceiptDiscounts = pgTable(
     kind: text('kind', { enum: RECEIPT_DISCOUNT_KINDS }).notNull(),
     pct: percent('pct'),
     amount: money('amount'),
+    /** A NOTE discount on the lines before their own discounts (ADR-0374); never on LINES. */
+    onGross: boolean('on_gross').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -525,6 +527,7 @@ export const goodsReceiptDiscounts = pgTable(
         AND (${t.pct} IS NULL OR (${t.pct} > 0 AND ${t.pct} <= 100))
         AND (${t.amount} IS NULL OR ${t.amount} > 0)`,
     ),
+    check('goods_receipt_discounts_on_gross', sql`${t.kind} = 'NOTE' OR NOT ${t.onGross}`),
   ],
 );
 

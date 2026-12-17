@@ -30,6 +30,7 @@ interface DiscountJson {
   pct: string | null;
   amount: string | null;
   lineIds: number[];
+  onGross: boolean;
   total: string | null;
 }
 interface ReceiptJson {
@@ -351,6 +352,41 @@ describe('receipt discounts and supplier products', () => {
     });
   });
 
+  it('reckons the note discount on the lines before their own discounts when asked (ADR-0374)', async () => {
+    const receipt = await draft(vatSupplier, [
+      line(juice, '10', { docAmount: '5500' }),
+      line(tea, '5', { docAmount: '2200' }),
+    ]);
+    const [l1] = receipt.lines.map((row) => row.id);
+    // 10 % off the juice (550); the note's 10 % on 7,700 (770), not on 7,150 (715).
+    const typed = (
+      await setDiscounts(receipt.id, [
+        { kind: 'NOTE', pct: '10', onGross: true },
+        { kind: 'LINES', pct: '10', lineIds: [l1] },
+      ]).expect(200)
+    ).body as ReceiptJson;
+    expect(typed.discounts).toEqual([
+      expect.objectContaining({ kind: 'NOTE', pct: '10', onGross: true, total: '770.00' }),
+      expect.objectContaining({ kind: 'LINES', onGross: false, lineIds: [l1], total: '550.00' }),
+    ]);
+    expect(typed.lines.map((row) => [row.discountAmount, row.netAmount])).toEqual([
+      ['1100.00', '4400.00'],
+      ['220.00', '1980.00'],
+    ]);
+    expect(typed.totals).toMatchObject({ discountTotal: '1320.00', netTotal: '6380.00' });
+
+    // The flag stays through the posting and the price check, and books the same payable.
+    await post(receipt.id);
+    await costReceiptAsTyped(app, admin, receipt.id);
+    const done = await get(receipt.id);
+    expect(done).toMatchObject({ costingStatus: 'COSTED' });
+    expect(done.discounts?.map((row) => [row.kind, row.onGross, row.total])).toEqual([
+      ['NOTE', true, '770.00'],
+      ['LINES', false, '550.00'],
+    ]);
+    expect(done.totals).toMatchObject({ netTotal: '6380.00' });
+  });
+
   it('flags a discount larger than its lines on the draft and refuses it at the price check', async () => {
     const receipt = await draft(plainSupplier, [line(juice, '1', { docAmount: '100' })]);
     const [only] = receipt.lines.map((row) => row.id);
@@ -433,6 +469,8 @@ describe('receipt discounts and supplier products', () => {
       [{ kind: 'NOTE', pct: '5', amount: '10' }],
       [{ kind: 'NOTE' }],
       [{ kind: 'ITEM', pct: '5' }],
+      // Only the note's discount may be reckoned before the line discounts (ADR-0374).
+      [{ kind: 'LINES', pct: '5', lineIds: [priced], onGross: true }],
     ];
     for (const discounts of refused) {
       const res = await setDiscounts(receipt.id, discounts);

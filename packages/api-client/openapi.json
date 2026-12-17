@@ -79531,6 +79531,10 @@
               "type": "number"
             }
           },
+          "onGross": {
+            "type": "boolean",
+            "description": "NOTE: reckoned on the lines before the chosen products’ discounts (ADR-0374)"
+          },
           "total": {
             "type": "string",
             "nullable": true,
@@ -79543,6 +79547,7 @@
           "pct",
           "amount",
           "lineIds",
+          "onGross",
           "total"
         ]
       },
@@ -80033,6 +80038,10 @@
               "type": "number",
               "minimum": 1
             }
+          },
+          "onGross": {
+            "type": "boolean",
+            "description": "NOTE only: on the lines before the chosen products’ discounts (ADR-0374)"
           }
         },
         "required": [
@@ -110389,6 +110398,10 @@
             "nullable": true,
             "example": "10"
           },
+          "onGross": {
+            "type": "boolean",
+            "description": "NOTE: before the chosen products’ discounts (ADR-0374)"
+          },
           "amount": {
             "type": "string",
             "example": "497640.00"
@@ -110397,6 +110410,7 @@
         "required": [
           "kind",
           "pct",
+          "onGross",
           "amount"
         ]
       },

@@ -284,6 +284,8 @@ export class LedgerReceiptDiscountQueryDto {
 export class LedgerReceiptDiscountDto {
   @ApiProperty({ enum: ['NOTE', 'LINES'] }) kind: 'NOTE' | 'LINES';
   @ApiProperty({ type: String, nullable: true, example: '10' }) pct: string | null;
+  @ApiProperty({ description: 'NOTE: before the chosen products’ discounts (ADR-0374)' })
+  onGross: boolean;
   @ApiProperty({ example: '497640.00' }) amount: string;
 }
 

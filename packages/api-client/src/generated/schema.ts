@@ -20748,6 +20748,8 @@ export interface components {
             amount: string | null;
             /** @description LINES: the lines it applies to */
             lineIds: number[];
+            /** @description NOTE: reckoned on the lines before the chosen products’ discounts (ADR-0374) */
+            onGross: boolean;
             /** @description In tugriks on the lines priced so far; null while it exceeds them */
             total: string | null;
         };
@@ -20909,6 +20911,8 @@ export interface components {
             amount?: string | null;
             /** @description LINES only */
             lineIds?: number[];
+            /** @description NOTE only: on the lines before the chosen products’ discounts (ADR-0374) */
+            onGross?: boolean;
         };
         ReceiptDiscountsRequest: {
             /** @description Replaces the receipt’s list */
@@ -29714,6 +29718,8 @@ export interface components {
             kind: "NOTE" | "LINES";
             /** @example 10 */
             pct: string | null;
+            /** @description NOTE: before the chosen products’ discounts (ADR-0374) */
+            onGross: boolean;
             /** @example 497640.00 */
             amount: string;
         };
