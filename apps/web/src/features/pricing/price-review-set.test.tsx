@@ -44,7 +44,7 @@ const row: Schemas['PriceReviewItem'] = {
   sku: '108409',
   name: 'Ундаа',
   baseUomName: 'ш',
-  reason: 'NO_RULE',
+  reason: 'RULE_NOT_CONFIGURED',
   receiptId: 1,
   receiptNumber: 'R-1',
   supplierId: null,
