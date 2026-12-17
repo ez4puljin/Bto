@@ -23296,6 +23296,8 @@ export interface components {
             action: "ACCEPTED" | "KEPT" | "SET";
             /** @description For SET: whole MNT per base unit */
             price?: string;
+            /** @description For SET: the price profile the product takes with the price; without it the supplier rule’s or today’s profile stays */
+            profileId?: number;
         };
         SupplierMarkupSummary: {
             supplierId: number;
