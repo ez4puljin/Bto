@@ -38778,6 +38778,54 @@
         ]
       }
     },
+    "/api/v1/finance/reports/ledger/receipt-discounts": {
+      "get": {
+        "operationId": "LedgerReports_receiptDiscounts",
+        "parameters": [
+          {
+            "name": "receiptId",
+            "required": true,
+            "in": "query",
+            "description": "The goods receipt whose padaan discount is broken down",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerReceiptDiscounts"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A receipt's padaan discount by kind, for its «Падааны хөнгөлөлт» row (owner 2026-12-17).",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
     "/api/v1/finance/reports/ledger/xlsx": {
       "get": {
         "operationId": "LedgerReports_xlsx",
@@ -56519,7 +56567,7 @@
             "bearer": []
           }
         ],
-        "summary": "Takes a finished order out of the list (ADR-0118 #7); a repeated click changes nothing.",
+        "summary": "Takes an order out of the list, any status (ADR-0118 #7); a repeated click changes nothing.",
         "tags": [
           "procurement"
         ]
@@ -109561,6 +109609,46 @@
           "debit",
           "credit",
           "truncated"
+        ]
+      },
+      "LedgerReceiptDiscount": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "NOTE",
+              "LINES"
+            ],
+            "type": "string"
+          },
+          "pct": {
+            "type": "string",
+            "nullable": true,
+            "example": "10"
+          },
+          "amount": {
+            "type": "string",
+            "example": "497640.00"
+          }
+        },
+        "required": [
+          "kind",
+          "pct",
+          "amount"
+        ]
+      },
+      "LedgerReceiptDiscounts": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerReceiptDiscount"
+            }
+          }
+        },
+        "required": [
+          "data"
         ]
       },
       "Aging": {

@@ -270,3 +270,25 @@ export class LedgerCreatorLinesDto {
   @ApiProperty() credit: string;
   @ApiProperty({ description: 'An account had more lines than read' }) truncated: boolean;
 }
+
+@ApiSchema({ name: 'LedgerReceiptDiscountQuery' })
+export class LedgerReceiptDiscountQueryDto {
+  @ApiProperty({ description: 'The goods receipt whose padaan discount is broken down' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  receiptId: number;
+}
+
+@ApiSchema({ name: 'LedgerReceiptDiscount' })
+export class LedgerReceiptDiscountDto {
+  @ApiProperty({ enum: ['NOTE', 'LINES'] }) kind: 'NOTE' | 'LINES';
+  @ApiProperty({ type: String, nullable: true, example: '10' }) pct: string | null;
+  @ApiProperty({ example: '497640.00' }) amount: string;
+}
+
+/** A receipt's padaan discount by kind (owner 2026-12-17). */
+@ApiSchema({ name: 'LedgerReceiptDiscounts' })
+export class LedgerReceiptDiscountsDto {
+  @ApiProperty({ type: [LedgerReceiptDiscountDto] }) data: LedgerReceiptDiscountDto[];
+}

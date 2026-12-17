@@ -26,6 +26,7 @@ import {
   useLedgerAccounts,
   useLedgerCreators,
   useLedgerLines,
+  useLedgerReceiptDiscounts,
   useLedgerReport,
   usePrefetchLedgerLines,
 } from './book-api';
@@ -955,12 +956,17 @@ function LedgerDetail(props: {
             creator={props.creators ? (line.creator?.label ?? '') : null}
           >
             {renderLine(line, t('reports.ledger.table.receiptGross'))}
-            {renderLine(
-              discount,
-              discount.sourceDocType === 'RECEIPT_RECOST' && discount.sourceDocNo
-                ? detailText(null, [discountLabel, discount.sourceDocNo])
-                : discountLabel,
-            )}
+            <DiscountRow
+              line={discount}
+              label={
+                discount.sourceDocType === 'RECEIPT_RECOST' && discount.sourceDocNo
+                  ? detailText(null, [discountLabel, discount.sourceDocNo])
+                  : discountLabel
+              }
+              counters={counters(discount)}
+              precision={props.precision}
+              creator={props.creators ? (discount.creator?.label ?? '') : null}
+            />
           </ReceiptGroup>
         );
       })}
@@ -1039,6 +1045,85 @@ function isReceiptPair(gross: LedgerLine | undefined, discount: LedgerLine, labe
     isZero(discount.credit) &&
     new Decimal(gross.credit).gt(0) &&
     new Decimal(discount.debit).gt(0)
+  );
+}
+
+/**
+ * A receipt's «Падааны хөнгөлөлт» row, which opens to its discounts by kind (owner 2026-12-17):
+ * «Нийт дүнгийн хөнгөлөлт (10%)» and «Сонгосон барааны нийт хөнгөлөлт», each with its total.
+ */
+function DiscountRow(props: {
+  line: LedgerLine;
+  label: string;
+  counters: string;
+  precision: Precision;
+  /** «Үүсгэсэн» when the report shows it, null otherwise. */
+  creator: string | null;
+}) {
+  const { t } = useTranslation();
+  const { line, precision } = props;
+  const [expanded, setExpanded] = useState(false);
+  const toggle = () => setExpanded((value) => !value);
+  const match = /^(\d+)/.exec(line.sourceDocId ?? '');
+  const receiptId = match?.[1] ? Number.parseInt(match[1], 10) : null;
+  const parts = useLedgerReceiptDiscounts(expanded ? receiptId : null);
+  const span = 8 + (props.creator === null ? 0 : 1);
+  const sum = (parts.data?.data ?? []).reduce(
+    (total, part) => total.plus(part.amount),
+    new Decimal(0),
+  );
+  return (
+    <>
+      <DrillRow
+        expanded={expanded}
+        onToggle={toggle}
+        drillable={receiptId !== null}
+        className="text-xs"
+      >
+        <TableCell colSpan={2} className="pl-10! whitespace-normal">
+          <span className="flex min-w-0 items-center">
+            {receiptId === null ? null : (
+              <DrillMark expanded={expanded} onToggle={toggle} name={props.label} />
+            )}
+            <span className="wrap-anywhere">{props.label}</span>
+          </span>
+        </TableCell>
+        <TextCell text={props.counters} colSpan={2} className={cn('text-right', GROUP_END)} />
+        <TableCell className={NUM}>{amount(line.debit, precision)}</TableCell>
+        <TableCell className={cn(NUM, GROUP_END)}>{amount(line.credit, precision)}</TableCell>
+        <BalanceCells balance={line.balanceAfter} precision={precision} />
+        {props.creator === null ? null : <TextCell text={props.creator} />}
+      </DrillRow>
+      {!expanded ? null : parts.isPending ? (
+        <DetailSkeleton colSpan={span} />
+      ) : parts.error ? (
+        <NoteRow colSpan={span}>
+          <ProblemAlert problem={problemFromError(parts.error)} />
+        </NoteRow>
+      ) : parts.data.data.length === 0 ? (
+        <NoteRow colSpan={span}>{t('reports.ledger.table.discountNone')}</NoteRow>
+      ) : (
+        <>
+          {parts.data.data.map((part) => (
+            <TableRow key={part.kind} className="bg-card text-xs">
+              <TableCell colSpan={4} className={cn('pl-20! whitespace-normal', GROUP_END)}>
+                {part.kind === 'NOTE'
+                  ? part.pct
+                    ? t('reports.ledger.table.discountNotePct', { pct: part.pct })
+                    : t('reports.ledger.table.discountNote')
+                  : t('reports.ledger.table.discountLines')}
+              </TableCell>
+              <TableCell className={NUM}>{amount(part.amount, precision)}</TableCell>
+              <TableCell className={GROUP_END} />
+              <TableCell colSpan={2 + (props.creator === null ? 0 : 1)} />
+            </TableRow>
+          ))}
+          {sum.equals(new Decimal(line.debit)) ? null : (
+            <NoteRow colSpan={span}>{t('reports.ledger.table.discountChanged')}</NoteRow>
+          )}
+        </>
+      )}
+    </>
   );
 }
 

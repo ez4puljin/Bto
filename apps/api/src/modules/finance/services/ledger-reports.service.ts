@@ -94,6 +94,18 @@ export interface LedgerCreator {
   label: string;
 }
 
+/**
+ * A receipt's padaan discount by kind (owner 2026-12-17): the note's discount («Нийт дүнгийн
+ * хөнгөлөлт», with its percentage) and the chosen products' discounts summed («Сонгосон барааны
+ * хөнгөлөлт»), as the receipt has them now.
+ */
+export interface LedgerReceiptDiscount {
+  kind: 'NOTE' | 'LINES';
+  /** The note discount's percentage; null for an amount or for the chosen products. */
+  pct: Decimal | null;
+  amount: Decimal;
+}
+
 /** «Үүсгэсэн хэрэглэгч»'s view: every line of the report one creator made (owner 2026-12-17). */
 export interface LedgerCreatorLines {
   /** Everyone who made a line of the report, with their line counts, by name. */
@@ -268,6 +280,23 @@ export class LedgerReportsService implements OnModuleInit {
    * under its conditions, who made each, and the chosen creator's lines with their sums; no
    * opening (a creator has no balance of their own).
    */
+  /** A receipt's discounts summed by kind, the note's first; none when it has none. */
+  async receiptDiscounts(receiptId: number): Promise<LedgerReceiptDiscount[]> {
+    const receipt = await this.receipts.get(receiptId);
+    const out: LedgerReceiptDiscount[] = [];
+    for (const kind of ['NOTE', 'LINES'] as const) {
+      const ofKind = receipt.discounts.filter((discount) => discount.kind === kind);
+      if (ofKind.length === 0) continue;
+      const amount = ofKind.reduce(
+        (sum, discount) => sum.plus(discount.total ?? 0),
+        new Decimal(0),
+      );
+      const pct = kind === 'NOTE' && ofKind.length === 1 ? (ofKind[0]?.pct ?? null) : null;
+      out.push({ kind, pct, amount });
+    }
+    return out;
+  }
+
   async byCreator(
     ctx: AuthContext,
     query: LedgerReportQuery & { creator?: string },

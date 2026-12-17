@@ -9799,6 +9799,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/reports/ledger/receipt-discounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A receipt's padaan discount by kind, for its «Падааны хөнгөлөлт» row (owner 2026-12-17). */
+        get: operations["LedgerReports_receiptDiscounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/reports/ledger/xlsx": {
         parameters: {
             query?: never;
@@ -14177,7 +14194,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Takes a finished order out of the list (ADR-0118 #7); a repeated click changes nothing. */
+        /** Takes an order out of the list, any status (ADR-0118 #7); a repeated click changes nothing. */
         post: operations["PurchaseOrders_archive"];
         delete?: never;
         options?: never;
@@ -29487,6 +29504,17 @@ export interface components {
             credit: string;
             /** @description An account had more lines than read */
             truncated: boolean;
+        };
+        LedgerReceiptDiscount: {
+            /** @enum {string} */
+            kind: "NOTE" | "LINES";
+            /** @example 10 */
+            pct: string | null;
+            /** @example 497640.00 */
+            amount: string;
+        };
+        LedgerReceiptDiscounts: {
+            data: components["schemas"]["LedgerReceiptDiscount"][];
         };
         Aging: {
             /** @example 150000.00 */
@@ -63252,6 +63280,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerCreatorLines"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    LedgerReports_receiptDiscounts: {
+        parameters: {
+            query: {
+                /** @description The goods receipt whose padaan discount is broken down */
+                receiptId: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerReceiptDiscounts"];
                 };
             };
             /** @description RFC 9457 problem details */
