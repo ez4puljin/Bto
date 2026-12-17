@@ -45,3 +45,30 @@ export interface VoucherMemoLabels {
 }
 
 export const VOUCHER_MEMO_LABELS = Symbol('VOUCHER_MEMO_LABELS');
+
+/** A supermarket till as the ledger reports name who made a line (owner 2026-12-17). */
+export interface LedgerTill {
+  tillId: number;
+  /** «<hall> - <till>», as a till's hand-in names its place. */
+  label: string;
+}
+
+/**
+ * The till behind a till sale's invoice, a till return's credit note or a till shift's close
+ * (owner 2026-12-17, «Супермаркет борлуулалт байвал ямар касс борлуулалт»): pos binds it; the
+ * ledger reports resolve it through ModuleRef (`strict: false`) and name such a line by whoever
+ * posted it when nothing is bound.
+ */
+export interface LedgerTills {
+  tillsOf(ids: {
+    invoiceIds: readonly number[];
+    creditNoteIds: readonly number[];
+    shiftIds: readonly number[];
+  }): Promise<{
+    invoices: Map<number, LedgerTill>;
+    creditNotes: Map<number, LedgerTill>;
+    shifts: Map<number, LedgerTill>;
+  }>;
+}
+
+export const LEDGER_TILLS = Symbol('LEDGER_TILLS');

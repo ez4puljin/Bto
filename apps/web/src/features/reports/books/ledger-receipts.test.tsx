@@ -33,6 +33,7 @@ const gross: LedgerLine = {
   balanceAfter: '-125058070.00',
   counters: ['D:150101'],
   party,
+  creator: null,
 };
 const discount: LedgerLine = {
   ...gross,

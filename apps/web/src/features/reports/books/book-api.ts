@@ -22,6 +22,8 @@ export type LedgerRow = LedgerReport['data'][number];
 export type LedgerParty = NonNullable<LedgerRow['party']>;
 export type LedgerLines = Body<'/api/v1/finance/reports/ledger/lines'>;
 export type LedgerLine = LedgerLines['data'][number];
+export type LedgerCreatorLines = Body<'/api/v1/finance/reports/ledger/creators'>;
+export type LedgerCreatorLine = LedgerCreatorLines['data'][number];
 export type LedgerAccount = Body<'/api/v1/finance/reports/ledger/accounts'>['data'][number];
 export type LedgerQuery = Query<'/api/v1/finance/reports/ledger'>;
 export type LedgerKind = LedgerQuery['kind'];
@@ -92,6 +94,7 @@ const KEYS = {
   ledgerAccounts: ['books', 'ledger-accounts'] as const,
   ledger: ['books', 'ledger'] as const,
   ledgerLines: ['books', 'ledger-lines'] as const,
+  ledgerCreators: ['books', 'ledger-creators'] as const,
   options: ['books', 'options'] as const,
   stockBalance: ['books', 'stock-balance'] as const,
   stockBalanceLines: ['books', 'stock-balance-lines'] as const,
@@ -138,7 +141,7 @@ export function useLedgerReport(query: LedgerQuery | null) {
   });
 }
 
-type LedgerLineRow = { accountId: number; partyId?: string };
+type LedgerLineRow = { accountId: number; partyId?: string; withCreators?: boolean };
 
 function ledgerLinesOptions(
   api: ReturnType<typeof useApiClient>,
@@ -167,6 +170,28 @@ function ledgerLinesOptions(
 export function useLedgerLines(query: LedgerQuery | null, row: LedgerLineRow | null) {
   const api = useApiClient();
   return useQuery(ledgerLinesOptions(api, query, row));
+}
+
+/**
+ * «Үүсгэсэн хэрэглэгч» (owner 2026-12-17): who made the report's lines, and with `creator` that
+ * one's lines and their sums.
+ */
+export function useLedgerCreators(query: LedgerQuery | null, creator: string | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...KEYS.ledgerCreators, query, creator],
+    enabled: query !== null,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/finance/reports/ledger/creators', {
+          params: {
+            query: { ...(query ?? ({} as LedgerQuery)), ...(creator ? { creator } : {}) },
+          },
+          signal,
+        }),
+      ),
+  });
 }
 
 /** Starts loading a row's lines before it is opened (the pointer is on the row). */

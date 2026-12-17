@@ -399,6 +399,35 @@ export class SalesOrderQueryService {
     return new Map(rows.map((row) => [row.customerId, new Decimal(row.total)]));
   }
 
+  /**
+   * Who made each order, by id (the ledger reports' «Үүсгэсэн», owner 2026-12-17): the staff
+   * member who created it, the customer app, or the system (ADR-0330's minimums); no rights asked.
+   */
+  async creatorsOf(
+    ids: readonly number[],
+  ): Promise<Map<number, { createdBy: number | null; app: boolean; auto: boolean }>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        id: salesOrders.id,
+        createdBy: salesOrders.createdBy,
+        channel: salesOrders.channel,
+        autoReason: salesOrders.autoReason,
+      })
+      .from(salesOrders)
+      .where(inArray(salesOrders.id, [...new Set(ids)]));
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        {
+          createdBy: row.createdBy,
+          app: row.channel === 'CUSTOMER_APP',
+          auto: row.autoReason !== null,
+        },
+      ]),
+    );
+  }
+
   /** One order the caller sees; 404 otherwise. */
   async get(ctx: Actor | AuthContext, id: number): Promise<OrderDetail> {
     const access = await this.access.load(ctx);

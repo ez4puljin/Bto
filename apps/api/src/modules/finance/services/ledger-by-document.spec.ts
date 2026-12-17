@@ -23,6 +23,7 @@ const line = (over: Partial<Line> & { lineId: number }): Line => ({
   credit: new Decimal(0),
   counters: [],
   balanceAfter: new Decimal(0),
+  actor: { kind: 'STAFF', ref: 'user:1', label: 'Нягтлан' },
   ...over,
 });
 

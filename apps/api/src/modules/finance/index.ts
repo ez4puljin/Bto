@@ -2,6 +2,9 @@
 // this file; named exports only (ESLint G2 rejects `export *`).
 export { FinanceHttpModule, FinanceModule, FinanceWorkerModule } from './finance.module';
 export {
+  LEDGER_TILLS,
+  type LedgerTill,
+  type LedgerTills,
   PAYMENT_LISTENER,
   type PaymentListener,
   type PaymentRecordedNotice,

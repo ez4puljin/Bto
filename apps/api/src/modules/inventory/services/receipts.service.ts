@@ -3011,6 +3011,18 @@ export class ReceiptsService implements OnModuleInit {
     return this.purchases.lineRates(executor, lines, receiptRate);
   }
 
+  /** Who created each document, by id (the ledger reports' «Үүсгэсэн», owner 2026-12-17). */
+  async creatorsOf(ids: readonly number[]): Promise<Map<number, number>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: goodsReceipts.id, createdBy: goodsReceipts.createdBy })
+      .from(goodsReceipts)
+      .where(inArray(goodsReceipts.id, [...new Set(ids)]));
+    return new Map(
+      rows.flatMap((row) => (row.createdBy === null ? [] : [[row.id, row.createdBy] as const])),
+    );
+  }
+
   /** Each receipt's «Гүйлгээний утга» (its note), by id; absent when it has none. */
   async notesOf(ids: readonly number[]): Promise<Map<number, string>> {
     if (ids.length === 0) return new Map();
