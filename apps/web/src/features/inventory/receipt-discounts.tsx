@@ -43,6 +43,9 @@ type DiscountTextKey =
   | 'valueKind'
   | 'total'
   | 'wholeNote'
+  | 'wholeNoteGross'
+  | 'onGross'
+  | 'onGrossHint'
   | 'chooseLines'
   | 'valueInvalid'
   | 'empty'
@@ -63,7 +66,7 @@ function parsePct(text: string): string | null {
  * «Хөнгөлөлт, урамшуулал» under the lines (ADR-0103, owner 2026-10-23), for cost holders: free goods
  * (a product and a quantity, costed at zero) in their own list, discounts on chosen lines (a
  * percentage or an amount spread over them) and at most one on the whole note, taken after the
- * line discounts. «Нэмэх» opens the form of each; the list is saved as a whole (`onChange`).
+ * line discounts, or on the lines before them when the supplier reckons it so (ADR-0374). «Нэмэх» opens the form of each; the list is saved as a whole (`onChange`).
  */
 export function ReceiptDiscountsCard(props: {
   lines: readonly ReceiptLine[];
@@ -95,6 +98,7 @@ export function ReceiptDiscountsCard(props: {
   const [kind, setKind] = useState<'pct' | 'amount'>('pct');
   const [value, setValue] = useState('');
   const [chosen, setChosen] = useState<number[]>([]);
+  const [onGross, setOnGross] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const text = (key: DiscountTextKey) => t(`inventory.receipt.discounts.${key}`);
 
@@ -111,6 +115,7 @@ export function ReceiptDiscountsCard(props: {
     setKind('pct');
     setValue('');
     setChosen([]);
+    setOnGross(false);
     setProblem(null);
   };
 
@@ -126,12 +131,23 @@ export function ReceiptDiscountsCard(props: {
       return;
     }
     if (adding !== 'LINES' && adding !== 'NOTE') return;
-    props.onChange?.([...props.discounts, { kind: adding, pct, amount, lineIds: chosen }]);
+    props.onChange?.([
+      ...props.discounts,
+      { kind: adding, pct, amount, lineIds: chosen, onGross: adding === 'NOTE' && onGross },
+    ]);
     setAdding(null);
   };
 
   const remove = (index: number) =>
     props.onChange?.(props.discounts.filter((_, at) => at !== index));
+
+  /** The note discount on the lines before the chosen products' discounts, or after (ADR-0374). */
+  const setGross = (index: number, value: boolean) =>
+    props.onChange?.(
+      props.discounts.map((discount, at) =>
+        at === index ? { ...discount, onGross: value } : discount,
+      ),
+    );
 
   const valueOf = (discount: DiscountDraft) =>
     discount.pct
@@ -232,6 +248,22 @@ export function ReceiptDiscountsCard(props: {
                 <Button onClick={save}>{t('common.save')}</Button>
               </div>
             </div>
+            {adding === 'NOTE' ? (
+              <div className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  id={`${ids}-gross`}
+                  checked={onGross}
+                  onCheckedChange={(checked) => setOnGross(checked === true)}
+                />
+                <Label
+                  htmlFor={`${ids}-gross`}
+                  className="flex-col items-start gap-0.5 font-normal"
+                >
+                  <span>{text('onGross')}</span>
+                  <span className="text-xs text-muted-foreground">{text('onGrossHint')}</span>
+                </Label>
+              </div>
+            ) : null}
             {adding === 'LINES' ? (
               <fieldset className="flex flex-col gap-1.5">
                 <legend className="mb-1 text-[0.8125rem] text-muted-foreground">
@@ -364,9 +396,29 @@ export function ReceiptDiscountsCard(props: {
                   <TableRow key={discount.id ?? `new-${index}`}>
                     <TableCell>{text(`kinds.${discount.kind}`)}</TableCell>
                     <TableCell className="whitespace-normal">
-                      {discount.kind === 'NOTE'
-                        ? text('wholeNote')
-                        : (discount.lineIds ?? []).map(nameOf).join(', ')}
+                      {discount.kind === 'NOTE' ? (
+                        <>
+                          {discount.onGross ? text('wholeNoteGross') : text('wholeNote')}
+                          {props.editable ? (
+                            <span className="mt-1 flex items-center gap-2">
+                              <Checkbox
+                                id={`${ids}-gross-${index}`}
+                                checked={discount.onGross === true}
+                                disabled={props.pending}
+                                onCheckedChange={(checked) => setGross(index, checked === true)}
+                              />
+                              <Label
+                                htmlFor={`${ids}-gross-${index}`}
+                                className="text-xs font-normal text-muted-foreground"
+                              >
+                                {text('onGross')}
+                              </Label>
+                            </span>
+                          ) : null}
+                        </>
+                      ) : (
+                        (discount.lineIds ?? []).map(nameOf).join(', ')
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-mono">{valueOf(discount)}</TableCell>
                     <TableCell className="text-right font-mono">

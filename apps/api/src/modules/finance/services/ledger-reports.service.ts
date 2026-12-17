@@ -103,6 +103,8 @@ export interface LedgerReceiptDiscount {
   kind: 'NOTE' | 'LINES';
   /** The note discount's percentage; null for an amount or for the chosen products. */
   pct: Decimal | null;
+  /** The note's discount reckoned before the chosen products' discounts (ADR-0374). */
+  onGross: boolean;
   amount: Decimal;
 }
 
@@ -292,7 +294,8 @@ export class LedgerReportsService implements OnModuleInit {
         new Decimal(0),
       );
       const pct = kind === 'NOTE' && ofKind.length === 1 ? (ofKind[0]?.pct ?? null) : null;
-      out.push({ kind, pct, amount });
+      const onGross = kind === 'NOTE' && ofKind.some((discount) => discount.onGross);
+      out.push({ kind, pct, onGross, amount });
     }
     return out;
   }

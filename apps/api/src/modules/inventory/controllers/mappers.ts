@@ -256,6 +256,7 @@ export function toReceiptDiscountDto(discount: ReceiptDiscountView): ReceiptDisc
     pct: discount.pct?.toFixed() ?? null,
     amount: discount.amount?.toFixed(2) ?? null,
     lineIds: [...discount.lineIds],
+    onGross: discount.onGross,
     total: discount.total?.toFixed(2) ?? null,
   };
 }
