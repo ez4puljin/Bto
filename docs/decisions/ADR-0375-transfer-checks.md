@@ -20,6 +20,6 @@ Each department's seller sends transfer orders; the warehouses pick them in load
 5. Nothing is blocked by an unchecked part (owner): the web list «Агуулах → Хөдөлгөөний тулгалт» shows every open part, a part older than its day in red, and the floor organiser (FLOOR_ORGANIZER holds the right) follows it there.
 6. `sales.transfers.check` goes to SELLER, WAREHOUSE, POS_CASHIER, POS_SUPERVISOR and FLOOR_ORGANIZER; positions not built on those roles get it ticked by the admin.
 
-## Open
+## Later
 
-- The owner pointed out that one warehouse's load cannot go to the hall while the others of the same order are still picking (the TRANSFER stage needs the whole order PACKED). Whether each warehouse's part moves by itself is asked on a card; it is a separate change to the TRANSFER stage.
+- ADR-0376: each warehouse's part goes into the hall as soon as it is done, so it is checked without waiting for the other warehouses.

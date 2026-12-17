@@ -804,6 +804,12 @@ export const salesOrderPicks = pgTable(
     pickerId: userRef('picker_id'),
     startedAt: timestamp('started_at', { withTimezone: true }),
     doneAt: timestamp('done_at', { withTimezone: true }),
+    /**
+     * ADR-0376: a transfer order's part pushed into the hall on its own when it was done; the
+     * order's TRANSFER stage pushes only the parts without one.
+     */
+    transferId: ref('transfer_id').references(() => transfers.id),
+    transferredAt: timestamp('transferred_at', { withTimezone: true }),
     updatedAt: updatedAt(),
   },
   (t) => [
@@ -812,6 +818,10 @@ export const salesOrderPicks = pgTable(
     check('sales_order_picks_status', inList(t.status, PICK_STATUSES)),
     check('sales_order_picks_picker', sql`(${t.status} = 'OPEN') = (${t.pickerId} IS NULL)`),
     check('sales_order_picks_done', sql`(${t.status} = 'DONE') = (${t.doneAt} IS NOT NULL)`),
+    check(
+      'sales_order_picks_transferred',
+      sql`(${t.transferId} IS NULL) = (${t.transferredAt} IS NULL) AND (${t.transferId} IS NULL OR ${t.status} = 'DONE')`,
+    ),
   ],
 );
 

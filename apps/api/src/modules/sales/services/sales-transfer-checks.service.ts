@@ -18,6 +18,7 @@ import { TransfersService } from '../../inventory';
 import { CustomersService } from '../../partners';
 import {
   salesOrderLines,
+  salesOrderPicks,
   salesOrders,
   salesPipelines,
   salesTransferCheckLines,
@@ -159,10 +160,10 @@ export class SalesTransferChecksService {
       if (!isIsoDate(query.day)) throw invalid('day', 'date', 'a day as YYYY-MM-DD');
       const start = businessInstant(`${query.day} 00:00:00`);
       const end = businessInstant(`${addDays(query.day, 1)} 00:00:00`);
-      when = sql`o.delivered_at >= ${start} AND o.delivered_at < ${end}`;
+      when = sql`a.arrived_at >= ${start} AND a.arrived_at < ${end}`;
     } else {
       const start = businessInstant(`${today} 00:00:00`);
-      when = sql`(o.delivered_at >= ${start} OR c.status IS DISTINCT FROM 'DONE')`;
+      when = sql`(a.arrived_at >= ${start} OR c.status IS DISTINCT FROM 'DONE')`;
     }
     const scope = ctx.writableWarehouseIds;
     const scoped =
@@ -174,7 +175,7 @@ export class SalesTransferChecksService {
                  OR parts.warehouse_id = ANY(${sql.param([...scope])}::bigint[]))`;
     const rows = await this.partRows(
       this.db,
-      sql`o.delivered_at >= ${from} AND ${when} AND ${scoped}`,
+      sql`a.arrived_at >= ${from} AND ${when} AND ${scoped}`,
     );
     const list = await this.summaries(ctx, rows, today);
     const mine = query.mine === true ? list.filter((row) => this.hasWork(row)) : list;
@@ -511,13 +512,21 @@ export class SalesTransferChecksService {
       order.pipelineId === null
         ? undefined
         : (await this.access.load(ctx, executor)).pipeline(order.pipelineId);
+    // A part reaches the hall with its own push (ADR-0376) or with the whole order.
+    const [pick] = await executor
+      .select({ transferredAt: salesOrderPicks.transferredAt })
+      .from(salesOrderPicks)
+      .where(
+        and(eq(salesOrderPicks.orderId, order.id), eq(salesOrderPicks.warehouseId, warehouseId)),
+      );
+    const arrivedAt =
+      pick?.transferredAt ?? (order.status === 'DELIVERED' ? order.deliveredAt : null);
     if (
-      order.status !== 'DELIVERED' ||
       !pipeline ||
       pipeline.kind !== 'TRANSFER' ||
       pipeline.transferWarehouseId === null ||
-      order.deliveredAt === null ||
-      order.deliveredAt < from
+      arrivedAt === null ||
+      arrivedAt < from
     ) {
       throw new AppError('TRANSFER_CHECK_NOT_FOUND', 'no transfer order to check', {
         orderId: order.id,
@@ -698,11 +707,15 @@ export class SalesTransferChecksService {
     return { ...summary, lines, transferNumbers: numbers };
   }
 
-  /** One row per order and source warehouse, with its check's figures (`where` over o, p, parts, c). */
+  /**
+   * One row per order and source warehouse that reached the hall, with its check's figures (`where`
+   * over o, p, parts, a, c): a part arrives with its own push (ADR-0376) or with the order's
+   * TRANSFER stage; `a.arrived_at` is when.
+   */
   private async partRows(executor: Db | Tx, where: SQL): Promise<PartRow[]> {
     const { rows } = await executor.execute<PartRow>(sql`
       SELECT o.id AS order_id, parts.warehouse_id, o.number, o.batch_id, o.customer_id,
-             o.created_by, o.delivered_at, p.name AS pipeline_name,
+             o.created_by, a.arrived_at AS delivered_at, p.name AS pipeline_name,
              p.transfer_warehouse_id AS hall_id, c.id AS check_id, c.status, c.counted_by,
              c.counted_at, c.confirmed_by, c.confirmed_at, c.return_reason,
              coalesce(f.line_count, parts.line_count) AS line_count,
@@ -724,6 +737,11 @@ export class SalesTransferChecksService {
                                   WHERE l2.order_id = o.id AND l2.warehouse_id = x.warehouse_id
                                     AND l2.qty_delivered > 0)
              ) parts ON TRUE
+        LEFT JOIN ${salesOrderPicks} pk ON pk.order_id = o.id AND pk.warehouse_id = parts.warehouse_id
+        CROSS JOIN LATERAL (
+              SELECT CASE WHEN pk.transferred_at IS NOT NULL THEN pk.transferred_at
+                          WHEN o.status = 'DELIVERED' THEN o.delivered_at END AS arrived_at
+             ) a
         LEFT JOIN ${salesTransferChecks} c ON c.order_id = o.id AND c.warehouse_id = parts.warehouse_id
         LEFT JOIN LATERAL (
               SELECT count(*) AS line_count,
@@ -732,8 +750,8 @@ export class SalesTransferChecksService {
                      count(*) FILTER (WHERE cl.arrived_qty > cl.sent_qty) AS over_lines
                 FROM ${salesTransferCheckLines} cl WHERE cl.check_id = c.id
              ) f ON c.id IS NOT NULL
-       WHERE o.status = 'DELIVERED' AND o.delivered_at IS NOT NULL AND ${where}
-       ORDER BY o.delivered_at DESC, o.id DESC, parts.warehouse_id
+       WHERE a.arrived_at IS NOT NULL AND ${where}
+       ORDER BY a.arrived_at DESC, o.id DESC, parts.warehouse_id
        LIMIT 1000
     `);
     return rows;

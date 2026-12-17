@@ -1,0 +1,4 @@
+ALTER TABLE "sales_order_picks" ADD COLUMN "transfer_id" bigint;--> statement-breakpoint
+ALTER TABLE "sales_order_picks" ADD COLUMN "transferred_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "sales_order_picks" ADD CONSTRAINT "sales_order_picks_transfer_id_transfers_id_fk" FOREIGN KEY ("transfer_id") REFERENCES "public"."transfers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "sales_order_picks" ADD CONSTRAINT "sales_order_picks_transferred" CHECK (("sales_order_picks"."transfer_id" IS NULL) = ("sales_order_picks"."transferred_at" IS NULL) AND ("sales_order_picks"."transfer_id" IS NULL OR "sales_order_picks"."status" = 'DONE'));

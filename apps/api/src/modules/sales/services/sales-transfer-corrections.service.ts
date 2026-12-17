@@ -1,7 +1,7 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { Decimal } from '@tugeel/shared/money';
-import { TRANSFER_CORRECTION_LIMITS } from '@tugeel/shared/sales';
+import { type OrderStatus, TRANSFER_CORRECTION_LIMITS } from '@tugeel/shared/sales';
 import { asc, desc, eq, inArray, or } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -119,6 +119,9 @@ interface Change {
  * of TRANSFER pipelines are found. Lock order: the order row FOR UPDATE, then the stock rows as
  * the picking takes them.
  */
+
+/** A transfer order's goods reach the hall when it is DELIVERED, or a part at a time (ADR-0376). */
+const PUSHED_STATUSES: readonly OrderStatus[] = ['PICKING', 'PACKED', 'DELIVERED'];
 @Injectable()
 export class SalesTransferCorrectionsService implements OnModuleInit {
   private goodsUse: DeliveredGoodsUse | null = null;
@@ -434,13 +437,20 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
     }
   }
 
-  /** The order's transfers with what they hold now; null unless a TRANSFER pipeline delivered it. */
+  /**
+   * The order's transfers with what they hold now; null unless a TRANSFER pipeline delivered it or
+   * (ADR-0376) pushed a warehouse's part into the hall ahead of the rest.
+   */
   private async detailOf(
     ctx: AuthContext,
     executor: Db | Tx,
     order: OrderRow,
   ): Promise<TransferCorrectionDetail | null> {
-    if (order.status !== 'DELIVERED' || order.pipelineId === null || order.number === null) {
+    if (
+      !PUSHED_STATUSES.includes(order.status) ||
+      order.pipelineId === null ||
+      order.number === null
+    ) {
       return null;
     }
     const pipeline = (await this.access.load(ctx, executor)).pipeline(order.pipelineId);

@@ -52,6 +52,8 @@ describe('sales transfer checks', () => {
   let keeper: string;
   let otherSeller: string;
   let wh: WarehouseJson;
+  let wh2: WarehouseJson;
+  let shelf2: number;
   let store: WarehouseJson;
   let shelf: number;
   let bag: ProductJson;
@@ -111,6 +113,7 @@ describe('sales transfer checks', () => {
     admin = (await login(app, await seedUser(app, { roles: ['ADMIN'] }))).accessToken;
     const inventory = inventoryApi(app, admin);
     wh = await inventory.warehouse('TKW1');
+    wh2 = await inventory.warehouse('TKW2');
     store = await inventory.warehouse('TKS1', 'STORE');
     const otherStore = await inventory.warehouse('TKS2', 'STORE');
     seller = (
@@ -123,6 +126,7 @@ describe('sales transfer checks', () => {
       await login(app, await seedUser(app, { roles: ['SELLER'], warehouseIds: [otherStore.id] }))
     ).accessToken;
     shelf = (await inventory.bin(wh.id, 'A-01-01')).id;
+    shelf2 = (await inventory.bin(wh2.id, 'A-01-01')).id;
     const catalog = catalogApi(app, admin);
     const category = await catalog.category('Тулгалтын бараа');
     const base = await catalog.uomId('PCS');
@@ -145,28 +149,31 @@ describe('sales transfer checks', () => {
       baseUomId: base,
     });
     for (const product of [bag, juice]) await inventory.setHome(product.id, wh.id);
+    await inventory.setHome(gift.id, wh2.id);
     const pricing = pricingApi(app, admin);
     const profile = await pricing.profile('Тулгалт');
     await pricing.terms(bag.id, '300', profile, null);
     await pricing.terms(juice.id, '1000', profile, null);
+    await pricing.terms(gift.id, '500', profile, null);
     await http()
       .post('/api/v1/pricing/sale-ready')
       .set(bearer(admin))
       .set(idempotency())
-      .send({ productIds: [bag.id, juice.id] })
+      .send({ productIds: [bag.id, juice.id, gift.id] })
       .expect(200);
-    for (const [product, cost] of [
-      [bag, '200'],
-      [juice, '700'],
+    for (const [product, cost, warehouseId, binId] of [
+      [bag, '200', wh.id, shelf],
+      [juice, '700', wh.id, shelf],
+      [gift, '400', wh2.id, shelf2],
     ] as const) {
       const created = await http()
         .post('/api/v1/adjustments')
         .set(bearer(admin))
         .set(idempotency())
         .send({
-          warehouseId: wh.id,
+          warehouseId,
           reason: 'SURPLUS',
-          lines: [{ productUnitId: pcs(product), enteredQty: '40', binId: shelf, unitCost: cost }],
+          lines: [{ productUnitId: pcs(product), enteredQty: '40', binId, unitCost: cost }],
         })
         .expect(201);
       const id = (created.body as { id: number }).id;
@@ -355,5 +362,75 @@ describe('sales transfer checks', () => {
     await count(order.id, [{ productId: bag.id, qty: '3' }]).expect(200);
     const done = (await submit(order.id).expect(200)).body as CheckJson;
     expect(done.state).toBe('DONE');
+  });
+
+  it('moves a warehouse part into the hall as soon as it is done (ADR-0376)', async () => {
+    const orders = salesApi(app, admin);
+    const draft = await orders.draft(
+      orderBody(
+        hallId,
+        [
+          { productUnitId: pcs(bag), qty: '2' },
+          { productUnitId: pcs(gift), qty: '3' },
+        ],
+        { pipelineId: transferPipeline.id },
+      ),
+    );
+    await move(draft.id, stage(transferPipeline, 'Захиалга').id).expect(200);
+    await move(draft.id, stage(transferPipeline, 'Бэлдэх').id).expect(200);
+    const lines = (await orders.get(draft.id)).lines;
+    const pickPart = async (warehouseId: number, binId: number) => {
+      await http()
+        .post(`/api/v1/sales-orders/${draft.id}/picks/${warehouseId}/take`)
+        .set(bearer(admin))
+        .send({})
+        .expect(200);
+      return http()
+        .post(`/api/v1/sales-orders/${draft.id}/picks/${warehouseId}/pick`)
+        .set(bearer(admin))
+        .set(idempotency())
+        .send({
+          lines: lines
+            .filter((line) => line.warehouseId === warehouseId)
+            .map((line) => ({ lineId: line.id, qty: line.qtyBase, binId })),
+        });
+    };
+    const storeBag = await inWarehouse(bag.id, store.id);
+    const storeGift = await inWarehouse(gift.id, store.id);
+
+    // The first warehouse's part reaches the hall while the second still picks.
+    await pickPart(wh.id, shelf).then((response) => expect(response.status).toBe(200));
+    expect(await inWarehouse(bag.id, store.id)).toBe(String(Number(storeBag) + 2));
+    expect((await orders.get(draft.id)).status).toBe('PICKING');
+    const list = (await http().get('/api/v1/sales-transfer-checks').set(bearer(seller)).expect(200))
+      .body as CheckJson[];
+    expect(list.find((row) => row.orderId === draft.id && row.warehouseId === wh.id)).toMatchObject(
+      { state: 'NOT_CHECKED', mayCount: true },
+    );
+    expect(list.some((row) => row.orderId === draft.id && row.warehouseId === wh2.id)).toBe(false);
+    // A part in the hall is not opened again.
+    const reopen = await http()
+      .post(`/api/v1/sales-orders/${draft.id}/picks/${wh.id}/reopen`)
+      .set(bearer(admin))
+      .send({});
+    expect(reopen.status).toBe(409);
+    expect((reopen.body as { code: string }).code).toBe('PICK_PART_TRANSFERRED');
+    // The hall can check it at once.
+    await count(draft.id, [{ productId: bag.id, qty: '2' }]).expect(200);
+    expect(((await submit(draft.id).expect(200)).body as CheckJson).state).toBe('DONE');
+
+    await pickPart(wh2.id, shelf2).then((response) => expect(response.status).toBe(200));
+    expect(await inWarehouse(gift.id, store.id)).toBe(String(Number(storeGift) + 3));
+    expect((await orders.get(draft.id)).status).toBe('PACKED');
+    // The TRANSFER stage pushes nothing more and closes the order.
+    await move(draft.id, stage(transferPipeline, 'Зааланд орсон').id).expect(200);
+    expect((await orders.get(draft.id)).status).toBe('DELIVERED');
+    expect(await inWarehouse(bag.id, store.id)).toBe(String(Number(storeBag) + 2));
+    expect(await inWarehouse(gift.id, store.id)).toBe(String(Number(storeGift) + 3));
+    const pushes = await sql.query<{ n: string }>(
+      'SELECT count(*)::text AS n FROM transfers WHERE note = $1',
+      [draft.number],
+    );
+    expect(pushes.rows[0]?.n).toBe('2');
   });
 });

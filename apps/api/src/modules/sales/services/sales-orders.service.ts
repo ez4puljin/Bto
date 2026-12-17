@@ -23,7 +23,7 @@ import {
 } from '@tugeel/shared/sales';
 import { NOTIFIED_BACKORDER_LINES } from '@tugeel/shared/notifications';
 import { businessDate, isIsoDate } from '@tugeel/shared/time';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import { idIn } from '../../../common/db/days';
 import type { Db, Tx } from '../../../common/db/db.types';
@@ -2240,10 +2240,12 @@ export class SalesOrdersService implements OnModuleInit {
         )
       ).map((p) => [p.id, p]),
     );
+    // ADR-0376: the parts already pushed into the hall when they were done are not pushed again.
+    const moved = await this.picks.transferredWarehousesInTx(tx, id);
     const byWarehouse = new Map<number, Map<number, Decimal>>();
     for (const line of lines) {
       const picked = line.qtyPicked ?? new Decimal(0);
-      if (picked.isZero()) continue;
+      if (picked.isZero() || moved.has(line.warehouseId)) continue;
       const perProduct = byWarehouse.get(line.warehouseId) ?? new Map<number, Decimal>();
       perProduct.set(
         line.productId,
@@ -2266,10 +2268,18 @@ export class SalesOrdersService implements OnModuleInit {
       });
       if (transfer.number) numbers.push(transfer.number);
     }
+    // A pushed part's lines keep what its push (and any correction since) made of them.
     await tx
       .update(salesOrderLines)
       .set({ qtyDelivered: sql`coalesce(qty_picked, 0)` })
-      .where(eq(salesOrderLines.orderId, id));
+      .where(
+        moved.size === 0
+          ? eq(salesOrderLines.orderId, id)
+          : and(
+              eq(salesOrderLines.orderId, id),
+              notInArray(salesOrderLines.warehouseId, [...moved]),
+            ),
+      );
     await tx
       .update(salesOrders)
       .set({
