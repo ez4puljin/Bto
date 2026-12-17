@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { classifyBarcode, cleanBarcode } from '@tugeel/shared/gtin';
-import { Decimal } from '@tugeel/shared/money';
+import { Decimal, roundHalfUp } from '@tugeel/shared/money';
 import {
   type EdgeBarcodeHit,
   type EdgeBulkOffer,
@@ -1107,7 +1107,34 @@ export class CheckoutService {
     const retail = perBasePrices(terms.warehousePrice, terms.profile).retail;
     const retailPrice = unitPriceOf(retail, new Decimal(factor));
     if (!retailPrice.gt(part.listPrice)) return null;
+    // A product program that prices one piece as low (a PRICE «Үргэлж», owner 2026-12-17) leaves
+    // the bulk tier nothing to give: the line is not shown as on the bulk price.
+    const one = this.baseUnitPriceAt(loaded, input.unitId, new Decimal(1), tillCode);
+    if (one === null || !part.unitPrice.lt(roundHalfUp(one.times(factor), 0))) return null;
     return { retailPrice: retailPrice.toFixed(2), bulkPrice: part.listPrice.toFixed(2) };
+  }
+
+  /**
+   * What the till charges one base unit of a unit's product bought alone in this quantity (base
+   * units), after the product's own programs and before N+M and coupons; null when unpriced.
+   */
+  private baseUnitPriceAt(
+    loaded: LoadedSnapshot,
+    unitId: number,
+    qtyBase: Decimal,
+    tillCode?: string,
+  ): Decimal | null {
+    const base = loaded.units.get(unitId)?.product.units.find((unit) => unit.isBase);
+    if (!base || !qtyBase.gt(0) || qtyBase.decimalPlaces() > 3) return null;
+    const { result } = this.price(
+      loaded,
+      [{ productUnitId: base.unitId, qty: qtyBase.toString() }],
+      [],
+      tillCode,
+    );
+    const line = result.lines[0];
+    const part = line?.priced ? line.parts[0] : undefined;
+    return part ? part.unitPrice : null;
   }
 
   /**
@@ -1130,13 +1157,19 @@ export class CheckoutService {
     const base = found?.product.units.find((unit) => unit.isBase);
     if (!found || !terms || !base) return null;
     const offer = retailBulkOffer(terms, new Decimal(found.unit.factor));
-    return offer
-      ? {
-          fromQtyBase: offer.fromQtyBase.toString(),
-          baseUom: base.uomName,
-          bulkPrice: offer.bulkPrice.toFixed(2),
-        }
-      : null;
+    if (!offer) return null;
+    // The offer is what the till really charges from that quantity on (owner 2026-12-17): none
+    // when the product's own programs already price one piece as low (a PRICE «Үргэлж»), and
+    // the price after those programs otherwise, as the office's labels count it.
+    const one = this.baseUnitPriceAt(loaded, unitId, new Decimal(1), tillCode);
+    const atBulk = this.baseUnitPriceAt(loaded, unitId, offer.fromQtyBase, tillCode);
+    if (one === null || atBulk === null || !atBulk.lt(one)) return null;
+    const bulkPrice = roundHalfUp(atBulk.times(found.unit.factor), 0);
+    return {
+      fromQtyBase: offer.fromQtyBase.toString(),
+      baseUom: base.uomName,
+      bulkPrice: bulkPrice.toFixed(2),
+    };
   }
 
   private hit(loaded: LoadedSnapshot, product: SnapshotProduct, tillCode?: string): EdgeProductHit {
