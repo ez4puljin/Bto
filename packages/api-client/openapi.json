@@ -34083,6 +34083,391 @@
         ]
       }
     },
+    "/api/v1/sales-transfer-checks": {
+      "get": {
+        "operationId": "SalesTransferChecks_list",
+        "parameters": [
+          {
+            "name": "day",
+            "required": false,
+            "in": "query",
+            "description": "An Ulaanbaatar day; without it today and every open part",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "Only the parts the caller has something to do on",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SalesTransferCheckSummary"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The parts of the caller's halls and warehouses: a day's, or today's with every open one.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-checks/{orderId}/{warehouseId}": {
+      "get": {
+        "operationId": "SalesTransferChecks_get",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTransferCheckDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-checks/{orderId}/{warehouseId}/counts": {
+      "put": {
+        "operationId": "SalesTransferChecks_counts",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesTransferCheckCounts"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTransferCheckDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The seller's counts as they scan; a null quantity takes a count back.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-checks/{orderId}/{warehouseId}/submit": {
+      "post": {
+        "operationId": "SalesTransferChecks_submit",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTransferCheckDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Батлах» of the hall: what was not scanned did not arrive.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-checks/{orderId}/{warehouseId}/confirm": {
+      "post": {
+        "operationId": "SalesTransferChecks_confirm",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesTransferCheckConfirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTransferCheckDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The keeper's confirm: the counted quantities become what moved.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-transfer-checks/{orderId}/{warehouseId}/return": {
+      "post": {
+        "operationId": "SalesTransferChecks_returnCount",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "warehouseId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesTransferCheckReturn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTransferCheckDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The keeper sends the count back to the hall with a reason.",
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/sales-batches/work": {
       "get": {
         "operationId": "SalesBatches_work",
@@ -70720,6 +71105,7 @@
           "sales.orders.pick",
           "sales.orders.pickLead",
           "sales.transfers.correct",
+          "sales.transfers.check",
           "sales.orders.moveAny",
           "sales.orders.party",
           "sales.orders.rep",
@@ -103824,6 +104210,383 @@
         "required": [
           "note",
           "lines"
+        ]
+      },
+      "SalesTransferCheckSummary": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "batchId": {
+            "type": "number",
+            "nullable": true
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "hallId": {
+            "type": "number"
+          },
+          "hallName": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number",
+            "description": "The source warehouse"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string",
+            "description": "The section that ordered"
+          },
+          "orderedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "enum": [
+              "NOT_CHECKED",
+              "COUNTING",
+              "COUNTED",
+              "RETURNED",
+              "DONE"
+            ],
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "countedLines": {
+            "type": "number"
+          },
+          "shortLines": {
+            "type": "number"
+          },
+          "overLines": {
+            "type": "number"
+          },
+          "countedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "countedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "confirmedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "confirmedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "returnReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Delivered before today and not closed"
+          },
+          "mayCount": {
+            "type": "boolean",
+            "description": "The caller may count (the hall’s side)"
+          },
+          "mayConfirm": {
+            "type": "boolean",
+            "description": "The caller may confirm (the warehouse’s side)"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "batchId",
+          "pipelineName",
+          "hallId",
+          "hallName",
+          "warehouseId",
+          "warehouseName",
+          "customerName",
+          "orderedByName",
+          "deliveredAt",
+          "state",
+          "lineCount",
+          "countedLines",
+          "shortLines",
+          "overLines",
+          "countedByName",
+          "countedAt",
+          "confirmedByName",
+          "confirmedAt",
+          "returnReason",
+          "late",
+          "mayCount",
+          "mayConfirm"
+        ]
+      },
+      "SalesTransferCheckLine": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "orderedQty": {
+            "type": "string",
+            "description": "Ordered of this warehouse, base units"
+          },
+          "sentQty": {
+            "type": "string",
+            "description": "Sent by the warehouse, base units"
+          },
+          "arrivedQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Counted by the hall; null: not yet"
+          },
+          "countedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "countedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "orderedQty",
+          "sentQty",
+          "arrivedQty",
+          "countedByName",
+          "countedAt"
+        ]
+      },
+      "SalesTransferCheckDetail": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "batchId": {
+            "type": "number",
+            "nullable": true
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "hallId": {
+            "type": "number"
+          },
+          "hallName": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "number",
+            "description": "The source warehouse"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string",
+            "description": "The section that ordered"
+          },
+          "orderedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "enum": [
+              "NOT_CHECKED",
+              "COUNTING",
+              "COUNTED",
+              "RETURNED",
+              "DONE"
+            ],
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "countedLines": {
+            "type": "number"
+          },
+          "shortLines": {
+            "type": "number"
+          },
+          "overLines": {
+            "type": "number"
+          },
+          "countedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "countedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "confirmedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "confirmedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "returnReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Delivered before today and not closed"
+          },
+          "mayCount": {
+            "type": "boolean",
+            "description": "The caller may count (the hall’s side)"
+          },
+          "mayConfirm": {
+            "type": "boolean",
+            "description": "The caller may confirm (the warehouse’s side)"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCheckLine"
+            }
+          },
+          "transferNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "batchId",
+          "pipelineName",
+          "hallId",
+          "hallName",
+          "warehouseId",
+          "warehouseName",
+          "customerName",
+          "orderedByName",
+          "deliveredAt",
+          "state",
+          "lineCount",
+          "countedLines",
+          "shortLines",
+          "overLines",
+          "countedByName",
+          "countedAt",
+          "confirmedByName",
+          "confirmedAt",
+          "returnReason",
+          "late",
+          "mayCount",
+          "mayConfirm",
+          "lines",
+          "transferNumbers"
+        ]
+      },
+      "SalesTransferCheckCount": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "qty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base units; null takes it back"
+          }
+        },
+        "required": [
+          "productId",
+          "qty"
+        ]
+      },
+      "SalesTransferCheckCounts": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesTransferCheckCount"
+            }
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "SalesTransferCheckConfirm": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "The correction’s note"
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "SalesTransferCheckReturn": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Why the count goes back to the hall"
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "SalesBatchWork": {
@@ -147069,6 +147832,9 @@
           "CONVERSION_STATE_INVALID",
           "CONVERSION_GOODS_NOT_ARRIVED",
           "TRANSFER_CORRECTION_STALE",
+          "TRANSFER_CHECK_STATE",
+          "TRANSFER_CHECK_NOT_FOUND",
+          "TRANSFER_CHECK_NOT_ON_ORDER",
           "TRANSFER_CORRECTION_CONVERTED",
           "POS_TOTALS_MISMATCH",
           "POS_TAX_MISMATCH",

@@ -323,6 +323,20 @@ export function renderOrderNumber(
 /** «Хөдөлгөөний засвар» (ADR-0314): the note that says why a transfer is corrected. */
 export const TRANSFER_CORRECTION_LIMITS = { maxNote: 300, maxLines: 500 } as const;
 
+/**
+ * «Хөдөлгөөн тулгах» (ADR-0375): a transfer order's part from one warehouse, checked by the hall.
+ * COUNTING: the seller is scanning; COUNTED: the seller confirmed a difference and the keeper has
+ * still to confirm it; RETURNED: the keeper sent it back to be counted again; DONE: closed. A part
+ * nobody has touched yet has no row and reads as NOT_CHECKED.
+ */
+export const TRANSFER_CHECK_STATUSES = ['COUNTING', 'COUNTED', 'RETURNED', 'DONE'] as const;
+export type TransferCheckStatus = (typeof TRANSFER_CHECK_STATUSES)[number];
+export const TRANSFER_CHECK_STATES = ['NOT_CHECKED', ...TRANSFER_CHECK_STATUSES] as const;
+export type TransferCheckState = (typeof TRANSFER_CHECK_STATES)[number];
+/** Transfer orders delivered on this Ulaanbaatar day or later are checked (the feature's start). */
+export const TRANSFER_CHECKS_FROM = '2026-12-17';
+export const TRANSFER_CHECK_LIMITS = { maxReason: 300, maxLines: 500 } as const;
+
 export const ORDER_LIMITS = {
   maxLines: 200,
   maxNote: 500,

@@ -300,6 +300,9 @@ export const ErrorCode = {
   // transfer corrections (ADR-0314): the quantities changed since the window read them; a good
   // a posted conversion already turned into other products cannot be lowered
   TRANSFER_CORRECTION_STALE: 'TRANSFER_CORRECTION_STALE',
+  TRANSFER_CHECK_STATE: 'TRANSFER_CHECK_STATE',
+  TRANSFER_CHECK_NOT_FOUND: 'TRANSFER_CHECK_NOT_FOUND',
+  TRANSFER_CHECK_NOT_ON_ORDER: 'TRANSFER_CHECK_NOT_ON_ORDER',
   TRANSFER_CORRECTION_CONVERTED: 'TRANSFER_CORRECTION_CONVERTED',
   POS_TOTALS_MISMATCH: 'POS_TOTALS_MISMATCH',
   POS_TAX_MISMATCH: 'POS_TAX_MISMATCH',

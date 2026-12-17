@@ -80,6 +80,7 @@ import { SalesWorkPage } from '@/features/sales/work-page';
 import { SegmentEditorPage, SegmentPage, SegmentsPage } from '@/features/segments/segment-pages';
 import { LocationMovePage, LocationMovesPage } from '@/features/inventory/location-moves-pages';
 import { TransferCorrectionsPage } from '@/features/inventory/transfer-corrections-page';
+import { TransferCheckPage, TransferChecksPage } from '@/features/inventory/transfer-checks-pages';
 import { TransferPage, TransfersPage } from '@/features/inventory/transfers-pages';
 import { CustomerCreatePage } from '@/features/partners/customer-create-page';
 import { CustomerPage } from '@/features/partners/customer-page';
@@ -1118,6 +1119,17 @@ export const routes: RouteObject[] = [
           },
           { path: 'inventory/transfers', handle: { width: 'wide' }, element: <TransfersPage /> },
           { path: 'inventory/transfers/:id', handle: { width: 'wide' }, element: <TransferPage /> },
+          // «Хөдөлгөөний тулгалт» (ADR-0375).
+          {
+            path: 'inventory/transfer-checks',
+            handle: { width: 'wide' },
+            element: <TransferChecksPage />,
+          },
+          {
+            path: 'inventory/transfer-checks/:orderId/:warehouseId',
+            handle: { width: 'wide' },
+            element: <TransferCheckPage />,
+          },
           // «Хөдөлгөөний засвар» (ADR-0314).
           {
             path: 'inventory/transfer-corrections',

@@ -21,6 +21,7 @@ import {
   STAGE_ACTIONS,
   STAGE_RIGHTS,
   STOCK_APPS,
+  TRANSFER_CHECK_STATUSES,
   VISIT_RESULTS,
 } from '@tugeel/shared/sales';
 import { type SQL, sql } from 'drizzle-orm';
@@ -988,6 +989,77 @@ export const salesTransferCorrectionLines = pgTable(
     check(
       'sales_transfer_correction_lines_qty',
       sql`${t.qtyBefore} >= 0 AND ${t.qtyAfter} >= 0 AND ${t.qtyBefore} <> ${t.qtyAfter}`,
+    ),
+  ],
+);
+
+/**
+ * «Хөдөлгөөн тулгах» (ADR-0375): a transfer order's part from one source warehouse, checked by
+ * the hall after the TRANSFER stage moved it. One row per order and warehouse, made by the first
+ * count; a part without a row has not been touched. Never deleted.
+ */
+export const salesTransferChecks = pgTable(
+  'sales_transfer_checks',
+  {
+    id: id(),
+    orderId: ref('order_id')
+      .notNull()
+      .references(() => salesOrders.id),
+    /** The source warehouse: whose keeper confirms a difference. */
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    status: text('status', { enum: TRANSFER_CHECK_STATUSES }).notNull(),
+    countedBy: userRef('counted_by'),
+    countedAt: timestamp('counted_at', { withTimezone: true }),
+    confirmedBy: userRef('confirmed_by'),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    /** The keeper's reason when the count was sent back; cleared by the next count's confirm. */
+    returnReason: text('return_reason'),
+    returnedBy: userRef('returned_by'),
+    returnedAt: timestamp('returned_at', { withTimezone: true }),
+    /** The ADR-0314 corrections the keeper's confirm posted. */
+    correctionIds: jsonValue('correction_ids').$type<number[]>(),
+    createdBy: userRef('created_by').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('sales_transfer_checks_key').on(t.orderId, t.warehouseId),
+    index('sales_transfer_checks_status_idx').on(t.status),
+    check('sales_transfer_checks_status', inList(t.status, TRANSFER_CHECK_STATUSES)),
+    check(
+      'sales_transfer_checks_reason',
+      sql`${t.returnReason} IS NULL OR char_length(${t.returnReason}) BETWEEN 1 AND 300`,
+    ),
+  ],
+);
+
+/**
+ * A product of a check: what the warehouse sent (the order's push for that warehouse as it holds
+ * now; 0 for a product the order asked for that was not sent, or one not on the order at all) and
+ * what the hall counted (null: not scanned yet; the seller's confirm turns it into 0, «ирээгүй»).
+ */
+export const salesTransferCheckLines = pgTable(
+  'sales_transfer_check_lines',
+  {
+    id: id(),
+    checkId: ref('check_id')
+      .notNull()
+      .references(() => salesTransferChecks.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    sentQty: qty('sent_qty').notNull(),
+    arrivedQty: qty('arrived_qty'),
+    countedBy: userRef('counted_by'),
+    countedAt: timestamp('counted_at', { withTimezone: true }),
+  },
+  (t) => [
+    unique('sales_transfer_check_lines_key').on(t.checkId, t.productId),
+    check(
+      'sales_transfer_check_lines_qty',
+      sql`${t.sentQty} >= 0 AND (${t.arrivedQty} IS NULL OR ${t.arrivedQty} >= 0)`,
     ),
   ],
 );

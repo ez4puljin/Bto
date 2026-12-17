@@ -72,6 +72,11 @@ export function mayRequestTransfers(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes(TRANSFER_RIGHT);
 }
 
+/** «Хөдөлгөөн тулгах» (ADR-0375): the hall's check of a transfer order, or the keeper's confirm. */
+export function mayCheckTransfers(me: Pick<Me, 'permissions'>): boolean {
+  return me.permissions.includes('sales.transfers.check');
+}
+
 /** Price labels at every till's prices (owner 2026-12-12: every seller prints them). */
 export function mayPrintLabels(me: Pick<Me, 'permissions'>): boolean {
   return me.permissions.includes('pricing.labels.print');
