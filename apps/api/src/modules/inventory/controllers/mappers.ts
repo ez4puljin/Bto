@@ -713,6 +713,7 @@ export function toStockCountDetailDto(count: StockCountDetail): StockCountDetail
             name: person.name,
             percent: person.percent.toFixed(),
             amount: person.amount.toFixed(2),
+            deducted: person.deducted?.toFixed(2) ?? null,
           })),
         }
       : null,

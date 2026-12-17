@@ -127,13 +127,19 @@ describe('stock counts', () => {
         )
       ).rows.map((row) => [row.code, row.amount]),
     );
-  const receive = async (product: ProductJson, qty: string, amount: string) => {
+  const receive = async (
+    product: ProductJson,
+    qty: string,
+    amount: string,
+    supplierDocDate?: string,
+  ) => {
     const receipt = await http()
       .post('/api/v1/receipts')
       .set(bearer(admin))
       .set(idempotency())
       .send({
         supplierId,
+        ...(supplierDocDate ? { supplierDocDate } : {}),
         lines: [{ productUnitId: unitOf(product, 'PCS').id, enteredQty: qty, docAmount: amount }],
       })
       .expect(201);
@@ -859,8 +865,20 @@ describe('stock counts', () => {
       surplus: '300.00',
       net: '2900.00',
       people: [
-        { userId: staffId, name: expect.any(String), percent: '33.33', amount: '967.00' },
-        { userId: counter1Id, name: expect.any(String), percent: '66.67', amount: '1933.00' },
+        {
+          userId: staffId,
+          name: expect.any(String),
+          percent: '33.33',
+          amount: '967.00',
+          deducted: null,
+        },
+        {
+          userId: counter1Id,
+          name: expect.any(String),
+          percent: '66.67',
+          amount: '1933.00',
+          deducted: null,
+        },
       ],
     });
     const rows = await sql.query<{ user_id: string; amount: string; requested_month: string }>(
@@ -880,5 +898,168 @@ describe('stock counts', () => {
       settleOwn: false,
       settlement: { accountCode: null, party: null, charged: false },
     });
+  });
+
+  interface RefreshDocJson {
+    docType: string;
+    docId: number;
+    throughLedgerId: number;
+    qty: string;
+    takenByDefault: boolean;
+    products: { productId: number; qty: string }[];
+  }
+  const preview = async (id: number) =>
+    (await http().get(`${base}/${id}/refresh`).set(bearer(admin)).expect(200)).body as {
+      approved: boolean;
+      docs: RefreshDocJson[];
+      products: { productId: number; expectedQty: string; differenceQty: string | null }[];
+    };
+  const refresh = (id: number, docs: RefreshDocJson[]) =>
+    http()
+      .post(`${base}/${id}/refresh`)
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({
+        docs: docs.map((doc) => ({
+          docType: doc.docType,
+          docId: doc.docId,
+          throughLedgerId: doc.throughLedgerId,
+        })),
+      });
+  const corrections = async (id: number, productId: number) =>
+    (
+      await sql.query<{ n: string; qty: string }>(
+        `SELECT count(*)::text AS n, coalesce(sum(qty_base), 0)::text AS qty FROM stock_ledger
+          WHERE doc_type = 'ST' AND doc_id = $1 AND product_id = $2`,
+        [id, productId],
+      )
+    ).rows[0];
+
+  it('takes a late receipt into the expected quantity before approval (ADR-0372)', async () => {
+    const colaNow = new Decimal((await onHand(cola.id)) ?? 0);
+    const counted = await create({ scopeMode: 'SCANNED' });
+    await start(counter1, counted.id).expect(200);
+    await count(counter1, counted.id, cola, 'PCS', colaNow.minus(4).toFixed()).expect(201);
+    await send(counter1, counted.id).expect(200);
+    expect(await lineOf(counted.id, cola)).toMatchObject({ differenceQty: '-4' });
+
+    // Three colas that were on the shelf all along, entered after the count with an earlier note.
+    const late = await receive(cola, '3', '3000', businessDate());
+    // A delivery dated after the count's day is offered but not taken by default.
+    const view = await preview(counted.id);
+    expect(view.approved).toBe(false);
+    expect(view.docs).toMatchObject([
+      { docType: 'GR', docId: late, qty: '3', takenByDefault: true },
+    ]);
+    await act(keeper, counted.id, 'refresh').expect(403);
+    expect((await refresh(counted.id, view.docs).expect(200)).body).toMatchObject({
+      products: 1,
+      posted: 0,
+    });
+    // The system now held 3 more when counted: the shortage is 7, and nothing was posted.
+    expect(await lineOf(counted.id, cola)).toMatchObject({
+      expectedQty: colaNow.plus(3).toFixed(),
+      differenceQty: '-7',
+      movedDuring: '0',
+    });
+    expect((await corrections(counted.id, cola.id))?.n).toBe('0');
+    // Taken once: the same receipt is never offered again.
+    expect((await preview(counted.id)).docs).toEqual([]);
+    expect((await refresh(counted.id, view.docs).expect(200)).body).toMatchObject({
+      refreshId: null,
+    });
+
+    await act(keeper, counted.id, 'close').expect(200);
+    await act(admin, counted.id, 'approve', { uncounted: 'LEAVE' }).expect(200);
+    expect(await onHand(cola.id)).toBe(colaNow.minus(4).toFixed(3));
+
+    const history = (
+      await http().get(`${base}/${counted.id}/history`).set(bearer(keeper)).expect(200)
+    ).body as {
+      events: { kind: string; ref: string | null }[];
+      refreshes: {
+        afterApproval: boolean;
+        lines: { productId: number; expectedBefore: string; expectedAfter: string }[];
+        docs: { docType: string; docId: number }[];
+      }[];
+    };
+    expect(history.events.map((event) => event.kind)).toEqual(
+      expect.arrayContaining(['CREATED', 'REFRESHED', 'STATUS', 'APPROVED']),
+    );
+    expect(history.refreshes).toMatchObject([
+      {
+        afterApproval: false,
+        lines: [
+          {
+            productId: cola.id,
+            expectedBefore: colaNow.toFixed(),
+            expectedAfter: colaNow.plus(3).toFixed(),
+          },
+        ],
+        docs: [{ docType: 'GR', docId: late }],
+      },
+    ]);
+  });
+
+  it('corrects only the changed product of an approved count, and its shares (ADR-0372)', async () => {
+    const riceNow = new Decimal((await onHand(rice.id)) ?? 0);
+    const waterNow = new Decimal((await onHand(water.id)) ?? 0);
+    const counted = await create({ scopeMode: 'SCANNED' });
+    await start(counter1, counted.id).expect(200);
+    // Five rice short and one water short.
+    await count(counter1, counted.id, rice, 'PCS', riceNow.minus(5).toFixed()).expect(201);
+    await count(counter1, counted.id, water, 'PCS', waterNow.minus(1).toFixed()).expect(201);
+    await send(counter1, counted.id).expect(200);
+    await act(keeper, counted.id, 'close').expect(200);
+    await act(admin, counted.id, 'approve', {
+      uncounted: 'LEAVE',
+      payrollMonth: '2025-09',
+      shares: [{ userId: staffId, percent: '100' }],
+    }).expect(200);
+    expect(await onHand(rice.id)).toBe(riceNow.minus(5).toFixed(3));
+    const waterBefore = await corrections(counted.id, water.id);
+    const before = (await detail(counted.id, admin)) as DetailJson & {
+      shares: { net: string; people: { amount: string }[] };
+    };
+
+    // Two rice that were counted were never received: the receipt comes now, with an old note.
+    const late = await receive(rice, '2', '1000', businessDate());
+    expect(await onHand(rice.id)).toBe(riceNow.minus(3).toFixed(3));
+    const view = await preview(counted.id);
+    expect(view.approved).toBe(true);
+    expect(view.docs).toMatchObject([{ docType: 'GR', docId: late, takenByDefault: true }]);
+    expect((await refresh(counted.id, view.docs).expect(200)).body).toMatchObject({
+      products: 1,
+      posted: 1,
+    });
+    // The rice is back to what was counted; its difference is now seven, posted as one more row.
+    expect(await onHand(rice.id)).toBe(riceNow.minus(5).toFixed(3));
+    expect(await lineOf(counted.id, rice, admin)).toMatchObject({
+      expectedQty: riceNow.plus(2).toFixed(),
+      differenceQty: '-7',
+    });
+    expect((await corrections(counted.id, rice.id))?.qty).toBe('-7.000');
+    // The water did not change: its correction is the approval's own, untouched.
+    expect(await corrections(counted.id, water.id)).toEqual(waterBefore);
+    const after = (await detail(counted.id, admin)) as DetailJson & {
+      number: string | null;
+      shares: { net: string; people: { amount: string; deducted: string | null }[] };
+    };
+    expect(after.number).toBe(before.number);
+    expect(after.status).toBe('APPROVED');
+    // The share grew by two rice at the selling price, deducted from the same month.
+    expect(new Decimal(after.shares.net).gt(before.shares.net)).toBe(true);
+    expect(after.shares.people[0]).toMatchObject({ amount: after.shares.net, deducted: null });
+    const rise = await sql.query<{ amount: string; requested_month: string }>(
+      `SELECT amount::text, requested_month FROM payroll_source_deductions
+        WHERE source_kind = 'STOCK_COUNT' AND source_key LIKE $1`,
+      [`count:${counted.id}:shares:refresh:%`],
+    );
+    expect(rise.rows).toEqual([
+      {
+        amount: new Decimal(after.shares.net).minus(before.shares.net).toFixed(2),
+        requested_month: '2025-09',
+      },
+    ]);
   });
 });

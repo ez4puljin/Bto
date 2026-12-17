@@ -48,6 +48,7 @@ import {
   sharesInput,
   sharesValid,
 } from './stock-count-helpers';
+import { HistoryDialog, RefreshDialog } from './stock-count-refresh';
 import { SettlementFields } from './stock-count-settlement';
 import { ShareFields, SharesTable } from './stock-count-shares';
 import { CountSheet } from './stock-count-sheet';
@@ -73,6 +74,8 @@ export function StockCountPage() {
   const [confirm, setConfirm] = useState<'close' | 'reopen' | 'cancel' | 'approve' | null>(null);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [sharesOpen, setSharesOpen] = useState(false);
+  const [refreshOpen, setRefreshOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const loadProblem = problemFromError(count.error);
   if (loadProblem) return <ProblemAlert problem={loadProblem} />;
@@ -129,24 +132,35 @@ export function StockCountPage() {
         title={detail.number ?? t('inventory.counts.noNumber', { id: detail.id })}
         crumbs={[{ label: t('inventory.counts.title'), to: '/inventory/counts' }]}
         actions={
-          counting ? null : (
-            <>
-              {detail.shares ? (
-                <Button variant="outline" size="sm" onClick={() => setSharesOpen(true)}>
-                  {t('inventory.counts.shares.title')}
+          <>
+            {/* ADR-0372: late documents into the system's stock, before or after approval. */}
+            {approves && (counting || review || detail.status === 'APPROVED') ? (
+              <Button variant="outline" size="sm" onClick={() => setRefreshOpen(true)}>
+                {t('inventory.counts.refresh.open')}
+              </Button>
+            ) : null}
+            <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
+              {t('inventory.counts.history.open')}
+            </Button>
+            {counting ? null : (
+              <>
+                {detail.shares ? (
+                  <Button variant="outline" size="sm" onClick={() => setSharesOpen(true)}>
+                    {t('inventory.counts.shares.title')}
+                    <Badge variant="secondary" className="tabular-nums">
+                      {formatTugrik(detail.shares.net)}
+                    </Badge>
+                  </Button>
+                ) : null}
+                <Button variant="outline" size="sm" onClick={() => setSessionsOpen(true)}>
+                  {t('inventory.counts.sessions.title')}
                   <Badge variant="secondary" className="tabular-nums">
-                    {formatTugrik(detail.shares.net)}
+                    {detail.sessions.length}
                   </Badge>
                 </Button>
-              ) : null}
-              <Button variant="outline" size="sm" onClick={() => setSessionsOpen(true)}>
-                {t('inventory.counts.sessions.title')}
-                <Badge variant="secondary" className="tabular-nums">
-                  {detail.sessions.length}
-                </Badge>
-              </Button>
-            </>
-          )
+              </>
+            )}
+          </>
         }
         meta={
           <>
@@ -192,6 +206,16 @@ export function StockCountPage() {
                 <Button onClick={() => setSharesOpen(false)}>{t('common.close')}</Button>
               </DialogFooter>
             </DialogContent>
+          ) : null}
+        </Dialog>
+        <Dialog open={refreshOpen} onOpenChange={setRefreshOpen}>
+          {refreshOpen ? (
+            <RefreshDialog detail={detail} onDone={() => setRefreshOpen(false)} />
+          ) : null}
+        </Dialog>
+        <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+          {historyOpen ? (
+            <HistoryDialog detail={detail} onDone={() => setHistoryOpen(false)} />
           ) : null}
         </Dialog>
         <Dialog open={sessionsOpen} onOpenChange={setSessionsOpen}>

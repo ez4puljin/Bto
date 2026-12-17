@@ -159,6 +159,9 @@ export const STORE_SEED_TABLES: Record<string, SeedRule> = {
   'public.stock_count_sessions': empty(DOCUMENT),
   'public.stock_count_entries': empty(DOCUMENT),
   'public.stock_count_lines': empty(DOCUMENT),
+  'public.stock_count_refreshes': empty(DOCUMENT),
+  'public.stock_count_refresh_lines': empty(DOCUMENT),
+  'public.stock_count_refresh_docs': empty(DOCUMENT),
 
   // --- procurement
   'public.purchase_orders': empty(DOCUMENT),

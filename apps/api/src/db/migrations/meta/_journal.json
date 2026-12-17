@@ -1485,6 +1485,13 @@
       "when": 1797399332259,
       "tag": "0225_location_moves",
       "breakpoints": true
+    },
+    {
+      "idx": 222,
+      "version": "7",
+      "when": 1797475548466,
+      "tag": "0226_stock_count_refresh",
+      "breakpoints": true
     }
   ]
 }

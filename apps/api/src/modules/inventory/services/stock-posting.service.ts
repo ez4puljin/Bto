@@ -193,6 +193,22 @@ export interface CountMovedDocument {
   afterApproval: boolean;
 }
 
+/** A document's not yet taken movement of one counted product (ADR-0372). */
+export interface CountRefreshCandidate {
+  docType: string;
+  docId: number;
+  productId: number;
+  /** Net base quantity in the count's warehouse. */
+  qty: Decimal;
+  /** The newest ledger row of the document for the product. */
+  throughId: number;
+  postedAt: Date;
+  effectiveDate: string;
+  /** A receipt's delivery-note date; null for other documents. */
+  docDate: string | null;
+  number: string | null;
+}
+
 export interface CostedLine {
   docLineId: number;
   warehouseId: number;
@@ -326,6 +342,30 @@ const DOC_ORDER: Record<PostedDocType | ExternalDocType, number> = {
   PR: 11,
 };
 const MAX_DIFFS = 100;
+
+/**
+ * A ledger row `g` of count `s` (aliases of the count queries) that no refresh of the count took
+ * (ADR-0372): taken rows are inside the expected quantity, never a «later change» again.
+ */
+const notTakenByRefresh = sql`NOT EXISTS (
+  SELECT 1 FROM stock_count_refresh_docs rd
+   WHERE rd.stocktake_id = s.id AND rd.doc_type = g.doc_type AND rd.doc_id = g.doc_id
+     AND g.id <= rd.through_ledger_id)`;
+
+/** The number of the document of a ledger row `g`, as `number`. */
+const docNumberSql = sql`CASE g.doc_type
+    WHEN 'GR' THEN (SELECT d.number FROM goods_receipts d WHERE d.id = g.doc_id)
+    WHEN 'BM' THEN (SELECT d.number FROM bin_moves d WHERE d.id = g.doc_id)
+    WHEN 'ADJ' THEN (SELECT d.number FROM adjustments d WHERE d.id = g.doc_id)
+    WHEN 'ST' THEN (SELECT d.number FROM stocktakes d WHERE d.id = g.doc_id)
+    WHEN 'TR' THEN (SELECT d.number FROM transfers d WHERE d.id = g.doc_id)
+    WHEN 'SO' THEN (SELECT d.number FROM sales_orders d WHERE d.id = g.doc_id)
+    WHEN 'CN' THEN (SELECT d.number FROM credit_notes d WHERE d.id = g.doc_id)
+    WHEN 'POS' THEN (SELECT d.number FROM pos_sales d WHERE d.id = g.doc_id)
+    WHEN 'GI' THEN (SELECT d.number FROM goods_issues d WHERE d.id = g.doc_id)
+    WHEN 'CV' THEN (SELECT d.number FROM pos_conversions d WHERE d.id = g.doc_id)
+    WHEN 'PR' THEN (SELECT d.number FROM pos_office_returns d WHERE d.id = g.doc_id)
+  END AS number`;
 /** Rows per multi-row statement: far below the 65,535 bind parameters of one statement. */
 const CHUNK = 1_000;
 
@@ -958,6 +998,7 @@ export class StockPostingService implements OnModuleInit {
         AND g.warehouse_id = s.warehouse_id AND g.id > l.ledger_mark
       WHERE l.stocktake_id = ${stocktakeId} AND l.ledger_mark IS NOT NULL
         AND NOT (g.doc_type = 'ST' AND g.doc_id = s.id)
+        AND ${notTakenByRefresh}
       GROUP BY l.product_id`);
     const moved = new Map<number, { during: Decimal; after: Decimal }>();
     for (const row of result.rows) {
@@ -1007,6 +1048,7 @@ export class StockPostingService implements OnModuleInit {
       WHERE l.stocktake_id = ${stocktakeId} AND l.product_id = ${productId}
         AND l.ledger_mark IS NOT NULL
         AND NOT (g.doc_type = 'ST' AND g.doc_id = s.id)
+        AND ${notTakenByRefresh}
       GROUP BY g.doc_type, g.doc_id
       HAVING sum(g.qty_base) <> 0
       ORDER BY max(g.id) DESC
@@ -1019,6 +1061,72 @@ export class StockPostingService implements OnModuleInit {
       postedAt: new Date(row.posted_at),
       effectiveDate: row.effective_date,
       afterApproval: row.after_approval,
+    }));
+  }
+
+  /**
+   * «Үлдэгдэл шинэчлэх» (ADR-0372): the ledger rows that moved a product count's counted products
+   * after each was first counted and that no refresh took yet, other than the count's own
+   * corrections, by document and product. `throughId` is the newest of them: a refresh takes a
+   * document up to it.
+   */
+  async countRefreshCandidates(
+    stocktakeId: number,
+    executor: Db | Tx = this.db,
+    upTo?: ReadonlyMap<string, number>,
+  ): Promise<CountRefreshCandidate[]> {
+    // Only these documents, each up to the row the window showed: what came later is not taken.
+    const chosen =
+      upTo === undefined
+        ? sql`TRUE`
+        : upTo.size === 0
+          ? sql`FALSE`
+          : sql`EXISTS (SELECT 1 FROM (VALUES ${sql.join(
+              [...upTo].map(([key, through]) => {
+                const [docType = '', docId = '0'] = key.split(':');
+                return sql`(${docType}::text, ${docId}::bigint, ${through}::bigint)`;
+              }),
+              sql`, `,
+            )}) AS w (doc_type, doc_id, through)
+            WHERE w.doc_type = g.doc_type AND w.doc_id = g.doc_id AND g.id <= w.through)`;
+    const result = await executor.execute<{
+      doc_type: string;
+      doc_id: string;
+      product_id: string;
+      qty: string;
+      through_id: string;
+      posted_at: Date | string;
+      effective_date: string;
+      doc_date: string | null;
+      number: string | null;
+    }>(sql`
+      SELECT g.doc_type, g.doc_id::text AS doc_id, g.product_id::text AS product_id,
+        sum(g.qty_base)::text AS qty, max(g.id)::text AS through_id,
+        max(g.posted_at) AS posted_at, max(g.effective_date)::text AS effective_date,
+        CASE g.doc_type
+          WHEN 'GR' THEN (SELECT d.supplier_doc_date::text FROM goods_receipts d WHERE d.id = g.doc_id)
+        END AS doc_date,
+        ${docNumberSql}
+      FROM stock_count_lines l
+      JOIN stocktakes s ON s.id = l.stocktake_id
+      JOIN stock_ledger g ON g.product_id = l.product_id
+        AND g.warehouse_id = s.warehouse_id AND g.id > l.ledger_mark
+      WHERE l.stocktake_id = ${stocktakeId} AND l.ledger_mark IS NOT NULL
+        AND NOT (g.doc_type = 'ST' AND g.doc_id = s.id)
+        AND ${notTakenByRefresh}
+        AND ${chosen}
+      GROUP BY g.doc_type, g.doc_id, g.product_id
+      ORDER BY max(g.id), g.product_id`);
+    return result.rows.map((row) => ({
+      docType: row.doc_type,
+      docId: Number.parseInt(row.doc_id, 10),
+      productId: Number.parseInt(row.product_id, 10),
+      qty: new Decimal(row.qty),
+      throughId: Number.parseInt(row.through_id, 10),
+      postedAt: new Date(row.posted_at),
+      effectiveDate: row.effective_date,
+      docDate: row.doc_date,
+      number: row.number,
     }));
   }
 
@@ -2262,6 +2370,14 @@ export class StockPostingService implements OnModuleInit {
         .where(eq(goodsReceipts.id, doc.docId));
       return row?.number ?? null;
     }
+    if (doc.docType === 'ST') {
+      // A product count's later correction (ADR-0372) keeps the approval's number.
+      const [row] = await tx
+        .select({ number: stocktakes.number })
+        .from(stocktakes)
+        .where(eq(stocktakes.id, doc.docId));
+      return row?.number ?? null;
+    }
     if (doc.docType !== 'GI') {
       throw new Error(`${doc.docType} ${doc.docId}: only a goods issue posts in parts`);
     }
@@ -2283,6 +2399,14 @@ export class StockPostingService implements OnModuleInit {
         .update(goodsReceipts)
         .set({ updatedAt: values.postedAt })
         .where(eq(goodsReceipts.id, doc.docId));
+      return;
+    }
+    if (doc.partial && doc.docType === 'ST') {
+      // A refresh of an approved product count (ADR-0372): its number, dates and status stay.
+      await tx
+        .update(stocktakes)
+        .set({ updatedAt: values.postedAt })
+        .where(eq(stocktakes.id, doc.docId));
       return;
     }
     if (doc.partial && doc.docType === 'GI') {

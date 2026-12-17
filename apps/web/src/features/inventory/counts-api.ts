@@ -35,6 +35,11 @@ export type StockCountShares = Schemas['StockCountShares'];
 export type StockCountShareInput = Schemas['StockCountShareInput'];
 export type StockCountSheetRow = Schemas['StockCountSheetRow'];
 export type StockCountSheetTotals = Schemas['StockCountSheetTotals'];
+export type StockCountRefreshPreview = Schemas['StockCountRefreshPreview'];
+export type StockCountRefreshDoc = Schemas['StockCountRefreshDoc'];
+export type StockCountHistory = Schemas['StockCountHistory'];
+export type StockCountHistoryEvent = Schemas['StockCountHistoryEvent'];
+export type StockCountRefreshRecord = Schemas['StockCountRefreshRecord'];
 
 /** The count sheet's views (ADR-0177), the differences first as on the old sheet. */
 export const SHEET_FILTERS = [
@@ -140,6 +145,33 @@ export function useStockCountLineMoved(id: number, lineId: number | undefined) {
   });
 }
 
+/** ADR-0372: the documents «Үлдэгдэл шинэчлэх» may take, read fresh each time it opens. */
+export function useStockCountRefreshPreview(id: number, enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...COUNTS, id, 'refresh'],
+    enabled,
+    gcTime: 0,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/stock-counts/{id}/refresh', { params: { path: { id } }, signal }),
+      ),
+  });
+}
+
+/** ADR-0372: everything recorded on the count, each refresh in full. */
+export function useStockCountHistory(id: number, enabled: boolean) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...COUNTS, id, 'history'],
+    enabled,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/stock-counts/{id}/history', { params: { path: { id } }, signal }),
+      ),
+  });
+}
+
 /** The accounts a count's difference may go to (kept in the finance settings). */
 export function useStockCountAccountChoices(enabled: boolean) {
   const api = useApiClient();
@@ -234,6 +266,25 @@ export function useStockCountMutations() {
       mutationFn: async (id: number) =>
         unwrap(await api.POST('/api/v1/stock-counts/{id}/cancel', { params: { path: { id } } })),
       onSuccess: changed,
+    }),
+    refresh: useMutation({
+      mutationFn: async ({
+        id,
+        key,
+        docs,
+      }: {
+        id: number;
+        key: string;
+        docs: { docType: string; docId: number; throughLedgerId: number }[];
+      }) =>
+        unwrap(
+          await api.POST('/api/v1/stock-counts/{id}/refresh', {
+            params: { path: { id }, header: idempotencyKey(key) },
+            body: { docs },
+          }),
+        ),
+      // After approval a refresh moves the warehouse's stock too.
+      onSuccess: () => invalidate(COUNTS, KEYS.stock),
     }),
     approve: useMutation({
       mutationFn: async ({

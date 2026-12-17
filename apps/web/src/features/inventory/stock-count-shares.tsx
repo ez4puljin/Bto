@@ -236,6 +236,17 @@ export function SharesTable({ shares }: { shares: StockCountShares }) {
               <TableCell className="text-right tabular-nums">{`${person.percent}%`}</TableCell>
               <TableCell className="text-right tabular-nums">
                 {formatTugrik(person.amount)}
+                {person.deducted ? (
+                  // ADR-0372: a refresh lowered the share after the pay had taken it.
+                  <div className="text-xs font-normal text-warning">
+                    {t('inventory.counts.shares.deducted', {
+                      amount: formatTugrik(person.deducted),
+                      over: formatTugrik(
+                        new Decimal(person.deducted).minus(person.amount).toFixed(2),
+                      ),
+                    })}
+                  </div>
+                ) : null}
               </TableCell>
             </TableRow>
           ))}

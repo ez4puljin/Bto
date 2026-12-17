@@ -15344,6 +15344,161 @@
         ]
       }
     },
+    "/api/v1/stock-counts/{id}/history": {
+      "get": {
+        "operationId": "StockCounts_history",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Everything recorded on the count, with each «Үлдэгдэл шинэчлэх» in full (ADR-0372).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/stock-counts/{id}/refresh": {
+      "get": {
+        "operationId": "StockCounts_refreshPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountRefreshPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The documents «Үлдэгдэл шинэчлэх» may take into the expected quantities (ADR-0372).",
+        "tags": [
+          "inventory"
+        ]
+      },
+      "post": {
+        "operationId": "StockCounts_refresh",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockCountRefreshRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountRefreshResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Takes the chosen documents into the expected quantities; on an approved count, posts each\nchanged product's correction for the change alone (ADR-0372).",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
     "/api/v1/stock-counts/{id}/approve": {
       "post": {
         "operationId": "StockCounts_approve",
@@ -82509,13 +82664,19 @@
             "type": "string",
             "example": "12000",
             "description": "Whole tögrög taken from the pay"
+          },
+          "deducted": {
+            "type": "string",
+            "nullable": true,
+            "description": "What payroll took when a later refresh lowered the share (ADR-0372)"
           }
         },
         "required": [
           "userId",
           "name",
           "percent",
-          "amount"
+          "amount",
+          "deducted"
         ]
       },
       "StockCountShares": {
@@ -83840,6 +84001,414 @@
           "countedQty",
           "entryId",
           "recount"
+        ]
+      },
+      "StockCountHistoryEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "enum": [
+              "CREATED",
+              "STATUS",
+              "COUNTED",
+              "REASON",
+              "LINE_SETTLEMENT",
+              "DEFAULTS",
+              "SENT_FOR",
+              "RECOUNT",
+              "APPROVED",
+              "CANCELLED",
+              "REFRESHED",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "productId": {
+            "type": "number",
+            "nullable": true
+          },
+          "productName": {
+            "type": "string",
+            "nullable": true
+          },
+          "from": {
+            "type": "string",
+            "nullable": true
+          },
+          "to": {
+            "type": "string",
+            "nullable": true
+          },
+          "ref": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "occurredAt",
+          "actorName",
+          "kind",
+          "productId",
+          "productName",
+          "from",
+          "to",
+          "ref"
+        ]
+      },
+      "StockCountRefreshLine": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "countedQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "expectedBefore": {
+            "type": "string"
+          },
+          "expectedAfter": {
+            "type": "string"
+          },
+          "differenceBefore": {
+            "type": "string",
+            "nullable": true
+          },
+          "differenceAfter": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "countedQty",
+          "expectedBefore",
+          "expectedAfter",
+          "differenceBefore",
+          "differenceAfter"
+        ]
+      },
+      "StockCountRefreshTakenDoc": {
+        "type": "object",
+        "properties": {
+          "docType": {
+            "type": "string"
+          },
+          "docId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "qty": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "docType",
+          "docId",
+          "number",
+          "qty"
+        ]
+      },
+      "StockCountRefreshRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "afterApproval": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "sharesBefore": {
+            "type": "string",
+            "nullable": true
+          },
+          "sharesAfter": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountRefreshLine"
+            }
+          },
+          "docs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountRefreshTakenDoc"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "afterApproval",
+          "createdAt",
+          "createdByName",
+          "sharesBefore",
+          "sharesAfter",
+          "lines",
+          "docs"
+        ]
+      },
+      "StockCountHistory": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountHistoryEvent"
+            }
+          },
+          "refreshes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountRefreshRecord"
+            }
+          }
+        },
+        "required": [
+          "events",
+          "refreshes"
+        ]
+      },
+      "StockCountRefreshDocProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "qty": {
+            "type": "string",
+            "example": "-4",
+            "description": "Net base units in the count warehouse"
+          }
+        },
+        "required": [
+          "productId",
+          "qty"
+        ]
+      },
+      "StockCountRefreshDoc": {
+        "type": "object",
+        "properties": {
+          "docType": {
+            "type": "string",
+            "example": "GR"
+          },
+          "docId": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "postedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effectiveDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "docDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "A receipt note date"
+          },
+          "throughLedgerId": {
+            "type": "number",
+            "description": "The newest ledger row shown: the refresh takes up to it"
+          },
+          "qty": {
+            "type": "string",
+            "example": "4"
+          },
+          "takenByDefault": {
+            "type": "boolean"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountRefreshDocProduct"
+            }
+          }
+        },
+        "required": [
+          "docType",
+          "docId",
+          "number",
+          "postedAt",
+          "effectiveDate",
+          "docDate",
+          "throughLedgerId",
+          "qty",
+          "takenByDefault",
+          "products"
+        ]
+      },
+      "StockCountRefreshProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "expectedQty": {
+            "type": "string",
+            "example": "10"
+          },
+          "countedQty": {
+            "type": "string",
+            "nullable": true
+          },
+          "differenceQty": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unitName",
+          "expectedQty",
+          "countedQty",
+          "differenceQty"
+        ]
+      },
+      "StockCountRefreshPreview": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "createdOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "docs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountRefreshDoc"
+            }
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountRefreshProduct"
+            }
+          }
+        },
+        "required": [
+          "approved",
+          "createdOn",
+          "docs",
+          "products"
+        ]
+      },
+      "StockCountRefreshDocInputDto": {
+        "type": "object",
+        "properties": {
+          "docType": {
+            "type": "string",
+            "maxLength": 8,
+            "example": "GR"
+          },
+          "docId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "throughLedgerId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "docType",
+          "docId",
+          "throughLedgerId"
+        ]
+      },
+      "StockCountRefreshRequest": {
+        "type": "object",
+        "properties": {
+          "docs": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockCountRefreshDocInputDto"
+            }
+          }
+        },
+        "required": [
+          "docs"
+        ]
+      },
+      "StockCountRefreshResult": {
+        "type": "object",
+        "properties": {
+          "refreshId": {
+            "type": "number",
+            "nullable": true
+          },
+          "products": {
+            "type": "number",
+            "description": "Products whose expected quantity moved"
+          },
+          "posted": {
+            "type": "number",
+            "description": "Of them, products whose posted correction changed"
+          }
+        },
+        "required": [
+          "refreshId",
+          "products",
+          "posted"
         ]
       },
       "StockCountShareInput": {

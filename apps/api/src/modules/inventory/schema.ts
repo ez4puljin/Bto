@@ -1620,12 +1620,17 @@ export const stocktakeLines = pgTable(
     countedAt: timestamp('counted_at', { withTimezone: true }),
     /** Cost per base unit of a surplus; NULL = the average at approval. */
     unitCost: cost('unit_cost'),
+    /**
+     * A product count's later correction (ADR-0372): the refresh whose difference these rows post;
+     * NULL on the approval's own rows and on every shelf count.
+     */
+    refreshId: ref('refresh_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     unique('stocktake_lines_key')
-      .on(t.stocktakeId, t.binId, t.productId, t.lotId)
+      .on(t.stocktakeId, t.binId, t.productId, t.lotId, t.refreshId)
       .nullsNotDistinct(),
     check(
       'stocktake_lines_qty',
@@ -1710,7 +1715,14 @@ export const stockCountShares = pgTable(
     userId: userRef('user_id').notNull(),
     userName: text('user_name').notNull(),
     percent: percent('percent').notNull(),
+    /** What the employee bears now; a refresh after approval (ADR-0372) recomputes it. */
     amount: money('amount').notNull(),
+    /**
+     * What was sent to payroll so far when it differs from `amount` (ADR-0372): a refresh that
+     * raised the share deducts the rise; one that lowered it leaves the excess for the accountant.
+     * NULL = the same as `amount`.
+     */
+    deducted: money('deducted'),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1720,6 +1732,94 @@ export const stockCountShares = pgTable(
       sql`${t.percent} > 0 AND ${t.percent} <= 100 AND ${t.amount} >= 0
         AND ${t.amount} = round(${t.amount}) AND length(${t.userName}) BETWEEN 1 AND 200`,
     ),
+  ],
+);
+
+/**
+ * «Үлдэгдэл шинэчлэх» on a product count (ADR-0372): documents posted after a product was first
+ * counted that belong before the count (a late receipt, a missed transfer) are taken into its
+ * expected quantity. Before approval only the expected quantity moves; after it, each changed
+ * product's correction is posted under the count's own number for the change alone.
+ */
+export const stockCountRefreshes = pgTable(
+  'stock_count_refreshes',
+  {
+    id: id(),
+    stocktakeId: ref('stocktake_id')
+      .notNull()
+      .references(() => stocktakes.id),
+    /** The count was already approved: the change was posted. */
+    afterApproval: boolean('after_approval').notNull(),
+    products: integer('products').notNull(),
+    /** The employees' share total before and after, when the count was split (ADR-0369). */
+    sharesBefore: money('shares_before'),
+    sharesAfter: money('shares_after'),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('stock_count_refreshes_stocktake_idx').on(t.stocktakeId, t.id),
+    check(
+      'stock_count_refreshes_values',
+      sql`${t.products} >= 0 AND (${t.sharesBefore} IS NULL) = (${t.sharesAfter} IS NULL)`,
+    ),
+  ],
+);
+
+/** One product a refresh changed: its expected quantity and its posted difference, before and after. */
+export const stockCountRefreshLines = pgTable(
+  'stock_count_refresh_lines',
+  {
+    id: id(),
+    refreshId: ref('refresh_id')
+      .notNull()
+      .references(() => stockCountRefreshes.id),
+    stocktakeId: ref('stocktake_id')
+      .notNull()
+      .references(() => stocktakes.id),
+    productId: ref('product_id')
+      .notNull()
+      .references(() => products.id),
+    countedQty: qty('counted_qty'),
+    expectedBefore: qty('expected_before').notNull(),
+    expectedAfter: qty('expected_after').notNull(),
+    /** Only after approval: what the count had posted for the product, and what it posts now. */
+    differenceBefore: qty('difference_before'),
+    differenceAfter: qty('difference_after'),
+  },
+  (t) => [
+    unique('stock_count_refresh_lines_key').on(t.refreshId, t.productId),
+    index('stock_count_refresh_lines_stocktake_idx').on(t.stocktakeId, t.productId),
+    check(
+      'stock_count_refresh_lines_diff',
+      sql`(${t.differenceBefore} IS NULL) = (${t.differenceAfter} IS NULL)`,
+    ),
+  ],
+);
+
+/**
+ * A document a refresh took in, up to a ledger row: its rows up to `through_ledger_id` are inside
+ * the expected quantity from then on and are never taken twice (ADR-0372).
+ */
+export const stockCountRefreshDocs = pgTable(
+  'stock_count_refresh_docs',
+  {
+    id: id(),
+    refreshId: ref('refresh_id')
+      .notNull()
+      .references(() => stockCountRefreshes.id),
+    stocktakeId: ref('stocktake_id')
+      .notNull()
+      .references(() => stocktakes.id),
+    docType: text('doc_type').notNull(),
+    docId: ref('doc_id').notNull(),
+    number: text('number'),
+    throughLedgerId: ref('through_ledger_id').notNull(),
+    qty: qty('qty').notNull(),
+  },
+  (t) => [
+    unique('stock_count_refresh_docs_key').on(t.refreshId, t.docType, t.docId),
+    index('stock_count_refresh_docs_stocktake_idx').on(t.stocktakeId, t.docType, t.docId),
   ],
 );
 

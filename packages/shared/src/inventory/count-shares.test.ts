@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { countShareNet, countSharesComplete, splitByPercent } from './index';
+import {
+  countRefreshExpected,
+  countRefreshTakesByDefault,
+  countShareNet,
+  countSharesComplete,
+  splitByPercent,
+} from './index';
 
 describe('count shares (ADR-0369)', () => {
   it('splits whole tögrög that add up to the total', () => {
@@ -30,5 +36,26 @@ describe('count shares (ADR-0369)', () => {
 
   it('refuses a fractional amount', () => {
     expect(() => splitByPercent('10.5', ['100'])).toThrow(RangeError);
+  });
+});
+
+describe('count refresh (ADR-0372)', () => {
+  it('takes fixes by default, never the selling flow', () => {
+    expect(countRefreshTakesByDefault('TR', null, '2026-12-10')).toBe(true);
+    expect(countRefreshTakesByDefault('ADJ', null, '2026-12-10')).toBe(true);
+    expect(countRefreshTakesByDefault('POS', null, '2026-12-10')).toBe(false);
+    expect(countRefreshTakesByDefault('SO', null, '2026-12-10')).toBe(false);
+  });
+
+  it('takes a receipt only when its delivery note is not after the count day', () => {
+    expect(countRefreshTakesByDefault('GR', '2026-12-09', '2026-12-10')).toBe(true);
+    expect(countRefreshTakesByDefault('GR', '2026-12-10', '2026-12-10')).toBe(true);
+    expect(countRefreshTakesByDefault('GR', '2026-12-11', '2026-12-10')).toBe(false);
+    expect(countRefreshTakesByDefault('GR', null, '2026-12-10')).toBe(false);
+  });
+
+  it('moves the expected quantity, never below zero', () => {
+    expect(countRefreshExpected('10', '-4').toFixed()).toBe('6');
+    expect(countRefreshExpected('3', '-5').toFixed()).toBe('0');
   });
 });
