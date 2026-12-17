@@ -87854,6 +87854,11 @@
             "type": "string",
             "pattern": "^[1-9]\\d{0,11}$",
             "description": "For SET: whole MNT per base unit"
+          },
+          "profileId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "For SET: the price profile the product takes with the price; without it the supplier rule’s or today’s profile stays"
           }
         },
         "required": [

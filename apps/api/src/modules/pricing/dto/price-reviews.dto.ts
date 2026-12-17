@@ -114,6 +114,14 @@ export class PriceReviewAnswerDto {
   @IsString()
   @Matches(/^[1-9]\d{0,11}$/)
   price?: string;
+  @ApiPropertyOptional({
+    description:
+      'For SET: the price profile the product takes with the price; without it the supplier rule’s or today’s profile stays',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  profileId?: number;
 }
 
 export class PriceReviewKeepDto {

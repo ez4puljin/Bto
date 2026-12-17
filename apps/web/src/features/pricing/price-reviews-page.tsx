@@ -1,5 +1,10 @@
 import { type components } from '@tugeel/api-client';
-import { PRICE_REVIEW_REASONS, type PriceReviewReason } from '@tugeel/shared/pricing';
+import { Decimal } from '@tugeel/shared/money';
+import {
+  defaultWholeUomId,
+  PRICE_REVIEW_REASONS,
+  type PriceReviewReason,
+} from '@tugeel/shared/pricing';
 import { matchesQuery, queryTerms, searchKeys } from '@tugeel/shared/text';
 import {
   keepPreviousData,
@@ -38,6 +43,13 @@ import { useSetParam } from '@/lib/search-params';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
+import {
+  type PriceProfile,
+  type ProductPriceView,
+  usePriceProfileChoices,
+  useProductPrices,
+} from './api';
+import { previewTable, useProfileSummary, useUnitLabel } from './price-views';
 
 type ReviewItem = components['schemas']['PriceReviewItem'];
 const KEY = ['price-reviews'] as const;
@@ -457,118 +469,285 @@ function MarkupPercent(props: { cost: string | null; price: string | null }) {
   );
 }
 
+/** A neutral «BASE» profile is made by a receipt for a product nobody priced: not a real choice. */
+const NEUTRAL_PROFILE = /^BASE( \d+)?$/;
+
 /**
  * «Өөр үнэ»: the clerk types the warehouse price by hand (owner 2026-12-10, it is never filled
- * in for them). Beside it, with the cost right: the receipt's price and today's price, a percent
- * calculator (receipt price + N % = what it comes to, next to today's price), and the percent the
- * typed price stands above the receipt's price.
+ * in for them) and chooses the price profile in the same step (owner 2026-12-17): a product
+ * without one (no terms, or only the neutral profile a receipt made) cannot be saved until one is
+ * chosen. Beside it, with the cost right: the receipt's price and today's price, a percent
+ * calculator, and the percent the typed price stands above the receipt's price; on the right,
+ * every unit's warehouse and supermarket prices today and with the typed price and profile.
  */
 function SetPriceDialog(props: { row: ReviewItem; onClose: () => void }) {
   const { t } = useTranslation();
+  const prices = useProductPrices(props.row.productId);
+  const profiles = usePriceProfileChoices();
+  const loadProblem = problemFromError(prices.error) ?? problemFromError(profiles.error);
+  return (
+    <DialogContent size="lg" closeLabel={t('common.close')}>
+      <DialogHeader>
+        <DialogTitle>{t('pricing.reviews.setTitle', { product: props.row.name })}</DialogTitle>
+      </DialogHeader>
+      <ProblemAlert problem={loadProblem} />
+      {prices.data && profiles.data ? (
+        <SetPriceForm
+          row={props.row}
+          view={prices.data}
+          profiles={profiles.data.filter(
+            (profile) =>
+              profile.status !== 'ARCHIVED' &&
+              profile.current !== null &&
+              !NEUTRAL_PROFILE.test(profile.name),
+          )}
+          onClose={props.onClose}
+        />
+      ) : loadProblem ? null : (
+        <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+      )}
+    </DialogContent>
+  );
+}
+
+export function SetPriceForm(props: {
+  row: ReviewItem;
+  view: ProductPriceView;
+  profiles: readonly PriceProfile[];
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
   const mutations = useReviewMutations();
   const action = useAction();
-  const { row } = props;
+  const { row, view, profiles } = props;
+  const unitLabel = useUnitLabel(view.units);
+  const summary = useProfileSummary();
+  const current = view.current;
+  const hasProfile = current !== null && profiles.some((p) => p.id === current.profileId);
   const [price, setPrice] = useState('');
   const [percent, setPercent] = useState('');
+  const [profileId, setProfileId] = useState<number | undefined>(
+    hasProfile ? current.profileId : undefined,
+  );
+  const chosen = profiles.find((profile) => profile.id === profileId);
   const perUnit = t('pricing.reviews.perUnit', { unit: row.baseUomName });
   const cost = row.purchasePrice;
   const fromPercent = priceFromMarkup(cost, percent);
   const typedValid = /^[1-9]\d*$/.test(price);
+  // The pack counted as whole, as the server keeps or picks it when it writes the price.
+  const whole =
+    current?.wholeUomId ??
+    defaultWholeUomId(view.units) ??
+    view.units.find((unit) => !unit.isBase)?.uomId ??
+    null;
+  const after = previewTable(view.units, price, chosen?.current ?? null, whole);
+  const before = new Map(view.table.map((entry) => [entry.productUnitId, entry]));
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (!typedValid || profileId === undefined) return;
     void action.run(async () => {
       await mutations.answer.mutateAsync({
         eventId: row.eventId,
-        body: { action: 'SET', price: price.trim() },
+        body: { action: 'SET', price: price.trim(), profileId },
       });
       toast.success(t('pricing.reviews.setDone', { product: row.name }));
       props.onClose();
     });
   };
   return (
-    <DialogContent size="sm" closeLabel={t('common.close')}>
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <DialogHeader>
-          <DialogTitle>{t('pricing.reviews.setTitle', { product: row.name })}</DialogTitle>
-        </DialogHeader>
-        <p className="text-sm text-muted-foreground">{t('pricing.reviews.setHint')}</p>
-        <ProblemAlert problem={action.problem} />
-        <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
-          {cost !== null ? (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">{t('pricing.reviews.setHint')}</p>
+      <ProblemAlert problem={action.problem} />
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_18rem] md:items-start">
+        <div className="flex min-w-0 flex-col gap-4">
+          <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+            {cost !== null ? (
+              <div>
+                <dt className="text-xs text-muted-foreground">
+                  {t('pricing.reviews.fields.purchase')}
+                </dt>
+                <dd className="font-mono font-medium">
+                  {formatTugrik(cost)}
+                  <span className="text-xs text-muted-foreground">{perUnit}</span>
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-xs text-muted-foreground">
-                {t('pricing.reviews.fields.purchase')}
+                {t('pricing.reviews.fields.current')}
               </dt>
               <dd className="font-mono font-medium">
-                {formatTugrik(cost)}
-                <span className="text-xs text-muted-foreground">{perUnit}</span>
+                {row.currentPrice === null ? '' : formatTugrik(row.currentPrice)}{' '}
+                <span className="text-xs">
+                  <MarkupPercent cost={cost} price={row.currentPrice} />
+                </span>
               </dd>
             </div>
-          ) : null}
-          <div>
-            <dt className="text-xs text-muted-foreground">{t('pricing.reviews.fields.current')}</dt>
-            <dd className="font-mono font-medium">
-              {row.currentPrice === null ? '' : formatTugrik(row.currentPrice)}{' '}
-              <span className="text-xs">
-                <MarkupPercent cost={cost} price={row.currentPrice} />
-              </span>
-            </dd>
-          </div>
-        </dl>
-        {cost !== null ? (
-          <div className="grid grid-cols-2 items-end gap-3">
-            <FormField label={t('pricing.reviews.calc.percent')} htmlFor="review-percent">
-              <Input
-                id="review-percent"
-                inputMode="decimal"
-                value={percent}
-                placeholder="0"
-                onChange={(event) => setPercent(event.target.value.replace(/[^\d.]/g, ''))}
-              />
-            </FormField>
-            <div className="pb-2 text-sm">
-              <span className="block text-xs text-muted-foreground">
-                {t('pricing.reviews.calc.result')}
-              </span>
-              <span className="font-mono font-semibold">
-                {fromPercent === null ? '—' : formatTugrik(fromPercent)}
-              </span>
-              {fromPercent !== null && row.currentPrice !== null ? (
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {t('pricing.reviews.calc.versusCurrent', {
-                    price: formatTugrik(row.currentPrice),
-                  })}
+          </dl>
+          {cost !== null ? (
+            <div className="grid grid-cols-2 items-end gap-3">
+              <FormField label={t('pricing.reviews.calc.percent')} htmlFor="review-percent">
+                <Input
+                  id="review-percent"
+                  inputMode="decimal"
+                  value={percent}
+                  placeholder="0"
+                  onChange={(event) => setPercent(event.target.value.replace(/[^\d.]/g, ''))}
+                />
+              </FormField>
+              <div className="pb-2 text-sm">
+                <span className="block text-xs text-muted-foreground">
+                  {t('pricing.reviews.calc.result')}
                 </span>
-              ) : null}
+                <span className="font-mono font-semibold">
+                  {fromPercent === null ? '—' : formatTugrik(fromPercent)}
+                </span>
+                {fromPercent !== null && row.currentPrice !== null ? (
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {t('pricing.reviews.calc.versusCurrent', {
+                      price: formatTugrik(row.currentPrice),
+                    })}
+                  </span>
+                ) : null}
+              </div>
             </div>
-          </div>
-        ) : null}
-        <FormField
-          label={`${t('pricing.reviews.price')}${perUnit}`}
-          htmlFor="review-price"
-          hint={
-            cost !== null && typedValid ? (
-              <span>
-                {t('pricing.reviews.calc.typedMarkup')} <MarkupPercent cost={cost} price={price} />
-              </span>
-            ) : undefined
-          }
+          ) : null}
+          <FormField
+            label={`${t('pricing.reviews.price')}${perUnit}`}
+            htmlFor="review-price"
+            hint={
+              cost !== null && typedValid ? (
+                <span>
+                  {t('pricing.reviews.calc.typedMarkup')}{' '}
+                  <MarkupPercent cost={cost} price={price} />
+                </span>
+              ) : undefined
+            }
+          >
+            <Input
+              id="review-price"
+              inputMode="numeric"
+              value={price}
+              autoFocus
+              onChange={(event) => setPrice(event.target.value.replace(/\D/g, ''))}
+            />
+          </FormField>
+          <FormField
+            label={t('pricing.reviews.profile.label')}
+            htmlFor="review-profile"
+            hint={chosen?.current ? summary(chosen.current) : undefined}
+          >
+            {profiles.length === 0 ? (
+              <p className="text-sm text-warning">{t('pricing.reviews.profile.none')}</p>
+            ) : (
+              <NativeSelect
+                id="review-profile"
+                value={profileId === undefined ? '' : String(profileId)}
+                aria-invalid={profileId === undefined}
+                onChange={(event) => {
+                  const id = Number.parseInt(event.target.value, 10);
+                  setProfileId(Number.isSafeInteger(id) ? id : undefined);
+                }}
+              >
+                <option value="">{t('pricing.reviews.profile.pick')}</option>
+                {profiles.map((profile) => (
+                  <option key={profile.id} value={String(profile.id)}>
+                    {profile.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </FormField>
+          {!hasProfile ? (
+            <p role="alert" className="text-sm text-warning">
+              {t('pricing.reviews.profile.missing')}
+            </p>
+          ) : null}
+        </div>
+        <section
+          aria-label={t('pricing.reviews.change.title')}
+          className="flex flex-col gap-2 rounded-xl bg-muted/70 p-3"
         >
-          <Input
-            id="review-price"
-            inputMode="numeric"
-            value={price}
-            autoFocus
-            onChange={(event) => setPrice(event.target.value.replace(/\D/g, ''))}
-          />
-        </FormField>
-        <DialogFormFooter
-          pending={mutations.answer.isPending}
-          disabled={!typedValid}
-          submitLabel={t('common.save')}
-          onCancel={props.onClose}
-        />
-      </form>
-    </DialogContent>
+          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            {t('pricing.reviews.change.title')}
+          </h3>
+          {current ? (
+            <p className="text-xs text-muted-foreground">
+              {t('pricing.reviews.profile.now', { name: current.profileName })}
+            </p>
+          ) : null}
+          {after ? (
+            <ul className="flex flex-col gap-2">
+              {after.map((entry) => {
+                const unit = view.units.find((u) => u.productUnitId === entry.unitId);
+                const old = before.get(entry.unitId);
+                return (
+                  <li
+                    key={entry.unitId}
+                    className="rounded-lg bg-background px-3 py-2 shadow-control ring-1 ring-black/[0.04]"
+                  >
+                    <div className="text-[0.8125rem] font-medium">
+                      {unit ? unitLabel(unit) : null}
+                    </div>
+                    <dl className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-[0.8125rem]">
+                      <ChangeRow
+                        label={t('pricing.reviews.change.warehouse')}
+                        from={old?.wholesale ?? null}
+                        to={entry.wholesale.toFixed(0)}
+                      />
+                      <ChangeRow
+                        label={t('pricing.reviews.change.retail')}
+                        from={old?.retail ?? null}
+                        to={entry.retail.toFixed(0)}
+                      />
+                      {entry.retailBulk || old?.retailBulk ? (
+                        <ChangeRow
+                          label={t('pricing.reviews.change.retailBulk')}
+                          from={old?.retailBulk ?? null}
+                          to={entry.retailBulk?.toFixed(0) ?? null}
+                        />
+                      ) : null}
+                    </dl>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-[0.8125rem] text-muted-foreground">
+              {t('pricing.reviews.change.empty')}
+            </p>
+          )}
+        </section>
+      </div>
+      {typedValid && profileId === undefined && profiles.length > 0 ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t('pricing.reviews.profile.required')}
+        </p>
+      ) : null}
+      <DialogFormFooter
+        pending={mutations.answer.isPending}
+        disabled={!typedValid || profileId === undefined}
+        submitLabel={t('common.save')}
+        onCancel={props.onClose}
+      />
+    </form>
+  );
+}
+
+/** One price today → with the typed price; a rise or a fall is marked. */
+function ChangeRow(props: { label: string; from: string | null; to: string | null }) {
+  const from = props.from === null ? null : new Decimal(props.from);
+  const to = props.to === null ? null : new Decimal(props.to);
+  const tone = from && to ? (to.gt(from) ? 'text-success' : to.lt(from) ? 'text-warning' : '') : '';
+  return (
+    <>
+      <dt className="text-muted-foreground">{props.label}</dt>
+      <dd className="text-right font-mono whitespace-nowrap">
+        {from ? (
+          <span className="text-muted-foreground">{formatTugrik(from.toFixed(0))} → </span>
+        ) : null}
+        <span className={cn('font-semibold', tone)}>{to ? formatTugrik(to.toFixed(0)) : '—'}</span>
+      </dd>
+    </>
   );
 }

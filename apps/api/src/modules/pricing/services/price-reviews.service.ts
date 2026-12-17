@@ -59,6 +59,8 @@ export interface PriceReviewAnswer {
   action: PriceReviewOutcome;
   /** For SET: whole MNT per base unit. */
   price?: string;
+  /** For SET: the price profile the person chose with the price (owner 2026-12-17). */
+  profileId?: number;
 }
 
 /**
@@ -268,6 +270,7 @@ export class PriceReviewsService {
           event.productId,
           put,
           await this.supplierOfEvent(event),
+          input.action === 'SET' ? (input.profileId ?? null) : null,
         );
       }
       await tx.insert(priceReviews).values({
@@ -281,7 +284,12 @@ export class PriceReviewsService {
         action: 'REVIEW',
         entity: 'base_price_events',
         entityId: event.productId,
-        after: { eventId, outcome: input.action, price: put?.toFixed(0) ?? null },
+        after: {
+          eventId,
+          outcome: input.action,
+          price: put?.toFixed(0) ?? null,
+          ...(input.action === 'SET' ? { profileId: input.profileId } : {}),
+        },
       });
     });
   }

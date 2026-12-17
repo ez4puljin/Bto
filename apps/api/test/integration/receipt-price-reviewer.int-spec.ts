@@ -11,6 +11,7 @@ import {
   postReceipt,
 } from '../harness/inventory';
 import { partnersApi } from '../harness/partners';
+import { PROFILE_BODY } from '../harness/pricing';
 
 interface ReceiptJson {
   id: number;
@@ -316,5 +317,31 @@ describe('who reviewed a receipt’s prices', () => {
     });
     expect(await waiting(soap)).toMatchObject({ receiptId: newer.id, purchasePrice: '120' });
     expect(await statusOf(newer.id, soap)).toMatchObject({ status: 'WAITING' });
+  });
+
+  it('takes the price profile chosen with «Өөр үнэ»', async () => {
+    const today = (
+      await sql.query<{ d: string }>(
+        `SELECT to_char((now() AT TIME ZONE 'Asia/Ulaanbaatar')::date, 'YYYY-MM-DD') AS d`,
+      )
+    ).rows[0]?.d;
+    const made = await http()
+      .post('/api/v1/price-profiles')
+      .set(bearer(admin))
+      .set(idempotency())
+      .send({ name: 'RPW загвар', validFrom: today, ...PROFILE_BODY })
+      .expect(201);
+    const profileId = (made.body as { id: number }).id;
+    const rice = await product('RPW будаа');
+    await receive(plain, rice, '10', '1000');
+    await answer(rice, { action: 'SET', price: '1400', profileId });
+    expect(await price(rice)).toBe('1400.00');
+    const row = (
+      await sql.query<{ profile_id: number }>(
+        `SELECT profile_id FROM product_prices WHERE product_id = $1 AND valid_to IS NULL`,
+        [rice.id],
+      )
+    ).rows[0];
+    expect(row?.profile_id).toBe(profileId);
   });
 });

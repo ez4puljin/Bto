@@ -985,13 +985,15 @@ export class SupplierPricingService
     productId: number,
     price: Decimal,
     supplierId: number | null,
+    /** «Өөр үнэ» with a chosen price profile (owner 2026-12-17): wins over the supplier's rule. */
+    chosenProfileId: number | null = null,
   ): Promise<void> {
     checkPrice(price);
     const before =
       (await this.prices.inForce([productId], businessDate(), tx)).get(productId)?.warehousePrice ??
       null;
-    let profileId: number | null = null;
-    if (supplierId !== null) {
+    let profileId: number | null = chosenProfileId;
+    if (profileId === null && supplierId !== null) {
       const [header] = await tx
         .select({ enabled: supplierPriceRules.enabled })
         .from(supplierPriceRules)
