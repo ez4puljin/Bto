@@ -242,13 +242,18 @@ describe('sales transfer checks', () => {
       .set(bearer(token))
       .set(idempotency())
       .send({});
+  /** On hand as a plain number string ("28", not "28.000"), to compare with sums. */
   const inWarehouse = async (productId: number, warehouseId: number) =>
-    (
-      await sql.query<{ on_hand: string }>(
-        `SELECT coalesce(sum(on_hand), 0)::text AS on_hand FROM bin_stock WHERE product_id = $1 AND warehouse_id = $2`,
-        [productId, warehouseId],
-      )
-    ).rows[0]?.on_hand ?? '0';
+    String(
+      Number(
+        (
+          await sql.query<{ on_hand: string }>(
+            `SELECT coalesce(sum(on_hand), 0)::text AS on_hand FROM bin_stock WHERE product_id = $1 AND warehouse_id = $2`,
+            [productId, warehouseId],
+          )
+        ).rows[0]?.on_hand ?? '0',
+      ),
+    );
 
   it('lists the part as not checked and closes an equal count without moving stock', async () => {
     const order = await transferred('5', '2');

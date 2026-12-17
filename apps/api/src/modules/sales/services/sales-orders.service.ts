@@ -2268,6 +2268,14 @@ export class SalesOrdersService implements OnModuleInit {
       });
       if (transfer.number) numbers.push(transfer.number);
     }
+    // ADR-0376: the parts pushed when they were done count among the order's transfers too.
+    if (moved.size > 0 && order.number !== null) {
+      const earlier = (await this.transfers.pushesNoted(order.number, tx))
+        .filter((transfer) => moved.has(transfer.sourceWarehouseId))
+        .map((transfer) => transfer.number ?? '')
+        .filter((number) => number !== '' && !numbers.includes(number));
+      numbers.unshift(...earlier);
+    }
     // A pushed part's lines keep what its push (and any correction since) made of them.
     await tx
       .update(salesOrderLines)
