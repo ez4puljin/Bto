@@ -329,12 +329,39 @@ export class StockCountRefreshService implements OnModuleInit {
         changes.push({ line, before: line.expectedQty, after });
       }
 
+      // Worked out first: the refresh row is written once, whole, as the app may not update it.
+      const corrections: Correction[] = [];
+      const charged: number[] = [];
+      const moves = changes.map((change) => {
+        const { line } = change;
+        const before = approved ? (line.differenceQty ?? ZERO) : null;
+        const after =
+          approved && line.countedQty !== null ? line.countedQty.minus(change.after) : before;
+        if (before !== null && after !== null && !after.eq(before)) {
+          corrections.push({ line, delta: after.minus(before), parts: [] });
+          if (line.charged) charged.push(line.productId);
+        }
+        return { change, before, after };
+      });
+      // The refresh's place among this count's refreshes names its payroll source; the header
+      // is locked, so two refreshes of one count never take the same place.
+      const [{ n: earlier } = { n: 0 }] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(stockCountRefreshes)
+        .where(eq(stockCountRefreshes.stocktakeId, id));
+      const shares =
+        approved && header.shareMonth !== null && corrections.length > 0
+          ? await this.followShares(tx, ctx, header, earlier + 1, corrections, header.number)
+          : null;
+
       const [refresh] = await tx
         .insert(stockCountRefreshes)
         .values({
           stocktakeId: id,
           afterApproval: approved,
           products: changes.length,
+          sharesBefore: shares?.before ?? null,
+          sharesAfter: shares?.after ?? null,
           createdBy: actorUserId(ctx),
         })
         .returning({ id: stockCountRefreshes.id });
@@ -355,13 +382,8 @@ export class StockCountRefreshService implements OnModuleInit {
         );
       }
 
-      const corrections: Correction[] = [];
-      const charged: number[] = [];
-      for (const change of changes) {
+      for (const { change, before, after } of moves) {
         const { line } = change;
-        const counted = line.countedQty;
-        const before = approved ? (line.differenceQty ?? ZERO) : null;
-        const after = approved && counted !== null ? counted.minus(change.after) : before;
         await tx
           .update(stockCountLines)
           .set({
@@ -374,31 +396,16 @@ export class StockCountRefreshService implements OnModuleInit {
           refreshId: refresh.id,
           stocktakeId: id,
           productId: line.productId,
-          countedQty: counted,
+          countedQty: line.countedQty,
           expectedBefore: change.before,
           expectedAfter: change.after,
           differenceBefore: before,
           differenceAfter: after,
         });
-        if (before !== null && after !== null && !after.eq(before)) {
-          corrections.push({ line, delta: after.minus(before), parts: [] });
-          if (line.charged) charged.push(line.productId);
-        }
       }
 
-      let number: string | null = header.number;
       if (corrections.length > 0) {
-        number = await this.postCorrections(tx, ctx, header, refresh.id, corrections);
-      }
-      const shares =
-        approved && header.shareMonth !== null && corrections.length > 0
-          ? await this.followShares(tx, ctx, header, refresh.id, corrections, number)
-          : null;
-      if (shares) {
-        await tx
-          .update(stockCountRefreshes)
-          .set({ sharesBefore: shares.before, sharesAfter: shares.after })
-          .where(eq(stockCountRefreshes.id, refresh.id));
+        await this.postCorrections(tx, ctx, header, refresh.id, corrections);
       }
       await this.audit.record(tx, ctx, {
         action: 'REFRESH',
@@ -563,7 +570,7 @@ export class StockCountRefreshService implements OnModuleInit {
     tx: Tx,
     ctx: AuthContext,
     header: HeaderRow,
-    refreshId: number,
+    place: number,
     corrections: readonly Correction[],
     number: string | null,
   ): Promise<{ before: Decimal; after: Decimal } | null> {
@@ -638,7 +645,7 @@ export class StockCountRefreshService implements OnModuleInit {
     if (rises.length > 0) {
       if (!this.payroll) throw new Error('no payroll deduction sink is bound');
       await this.payroll.recordInTx(tx, ctx, {
-        sourceKey: `count:${header.id}:shares:refresh:${refreshId}`,
+        sourceKey: `count:${header.id}:shares:refresh:${place}`,
         sourceReference: number || `count:${header.id}`,
         month,
         allocations: rises,
