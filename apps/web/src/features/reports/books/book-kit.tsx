@@ -1,4 +1,12 @@
-import { ChevronRight, Download, Info, Printer, SlidersHorizontal, X } from 'lucide-react';
+import {
+  ChevronRight,
+  Download,
+  ExternalLink,
+  Info,
+  Printer,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import type { ReportViewPage } from '@tugeel/shared/reports';
 import { businessDate, businessDateTime } from '@tugeel/shared/time';
 import { Popover } from 'radix-ui';
@@ -56,7 +64,13 @@ import {
   presetRange,
   tableMinRem,
 } from './book-format';
-import { DETAIL_PARAM, DETAIL_ROWS, type PickedProduct, type usePromptDates } from './book-state';
+import {
+  applyNextInNewTab,
+  DETAIL_PARAM,
+  DETAIL_ROWS,
+  type PickedProduct,
+  type usePromptDates,
+} from './book-state';
 import { DateInput } from '@/components/date-input';
 
 /**
@@ -143,6 +157,21 @@ export function PromptDialog(props: {
             disabled={!props.valid}
             onCancel={() => props.onOpenChange(false)}
             submitLabel={t('reports.prompt.submit')}
+            beforeSubmit={
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!props.valid}
+                onClick={() => {
+                  if (!props.valid) return;
+                  applyNextInNewTab();
+                  props.onSubmit(detail);
+                }}
+              >
+                <ExternalLink />
+                {t('reports.prompt.newTab')}
+              </Button>
+            }
           />
         </form>
       </DialogContent>
@@ -526,6 +555,19 @@ export function BookPage({
   columns: readonly BookColumn[] | null;
   children: ReactNode;
 }) {
+  // A report opened for one customer or supplier (often in a tab of its own, «Шинэ tab-д») is
+  // named by them in the browser's tab (owner 2026-12-17). After the page header's own title.
+  const { t } = useTranslation();
+  const [search] = useSearchParams();
+  const partyName = (search.get('cn') ?? search.get('sn') ?? '').split(' · ')[0]?.trim() ?? '';
+  useEffect(() => {
+    if (!partyName) return;
+    const before = document.title;
+    document.title = `${partyName} · ${t('app.name')}`;
+    return () => {
+      document.title = before;
+    };
+  }, [partyName, t]);
   // A detail line's record opens over the report, which stays as it was (2026-11-16, the owner).
   const [peek, setPeek] = useState<RecordPeek | null>(null);
   const style =
