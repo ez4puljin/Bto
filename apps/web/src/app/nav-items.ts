@@ -280,6 +280,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         permission: 'inventory.transfers.manage',
       },
       {
+        // The hall checks a transfer order's goods by scan, the keeper confirms a difference (ADR-0375).
+        to: '/inventory/transfer-checks',
+        label: 'nav.transferChecks',
+        icon: ScanBarcode,
+        permission: ['sales.transfers.check', 'sales.orders.pick'],
+      },
+      {
         // A transfer order's moved quantities, corrected after the goods reached the hall (ADR-0314).
         to: '/inventory/transfer-corrections',
         label: 'nav.transferCorrections',

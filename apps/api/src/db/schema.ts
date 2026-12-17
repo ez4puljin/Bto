@@ -167,6 +167,8 @@ export {
   repVisits,
   salesTransferCorrectionLines,
   salesTransferCorrections,
+  salesTransferCheckLines,
+  salesTransferChecks,
   salesStageMoves,
   salesStageRoles,
   salesStages,

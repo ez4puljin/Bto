@@ -114,6 +114,9 @@ export const PERMISSIONS = [
   // «Хөдөлгөөний засвар» (ADR-0314): correcting the moved quantities of a transfer order after its
   // goods reached the store; the difference moves as a transfer of its own.
   'sales.transfers.correct',
+  // «Хөдөлгөөн тулгах» (ADR-0375): the hall's seller checks a transfer order's goods by scan, the
+  // source warehouse's keeper confirms a difference; the write scope says which side one is.
+  'sales.transfers.check',
   // ADR-0129: moves a card over stages and into another pipeline's stage (the admin always).
   'sales.orders.moveAny',
   // ADR-0180: the accountant changes an order's customer and payment method before it leaves.
@@ -330,6 +333,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   ],
   // Warehouse staff count goods in and out but never see costs; an admin approves adjustments.
   WAREHOUSE: [
+    // The keeper confirms a hall's check of their warehouse's goods (ADR-0375).
+    'sales.transfers.check',
     'inventory.locations.manage',
     'inventory.receipts.manage',
     'inventory.moves.manage',
@@ -429,6 +434,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   // Store staff request and receive transfers within the supermarket's write scope (ADR-0035),
   // and enter the suppliers' deliveries at the store (ADR-0272).
   POS_CASHIER: [
+    'sales.transfers.check',
     'inventory.transfers.manage',
     'inventory.store_receivings.manage',
     'inventory.supplier_returns.enter',
@@ -438,6 +444,7 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   ],
   // The senior cashier approves returns and drawer opens at the till (owner 2026-10-16).
   POS_SUPERVISOR: [
+    'sales.transfers.check',
     'inventory.transfers.manage',
     'inventory.store_receivings.manage',
     'inventory.supplier_returns.enter',
@@ -456,6 +463,8 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   // app; what happens to goods near their date on the shelves (ADR-0172 #4); the facility's day
   // sheet (ADR-0271); the supermarket's delivery notes reviewed and approved into a receipt (ADR-0272).
   FLOOR_ORGANIZER: [
+    // Every transfer order's check of the hall, checked or not (ADR-0375).
+    'sales.transfers.check',
     'pos.approval.codes',
     'pos.conversions.manage',
     'expiry.items.manage',
@@ -493,7 +502,13 @@ export const SYSTEM_ROLE_PERMISSIONS: Readonly<Record<SystemRole, readonly Permi
   // «Худалдагч» (ADR-0273): the evening shelf photos and their own handover reviews.
   // A supplier return's lines from the seller's own location (ADR-0328).
   // Price labels at the till's prices (owner 2026-12-12: «Бүх худалдагч нарт үнийн шошго хэвлэх эрх»).
-  SELLER: ['facility.shelf.photos', 'inventory.supplier_returns.enter', 'pricing.labels.print'],
+  SELLER: [
+    'facility.shelf.photos',
+    'inventory.supplier_returns.enter',
+    'pricing.labels.print',
+    // «Хөдөлгөөн тулгах» (ADR-0375): the goods of the hall's transfer orders checked by scan.
+    'sales.transfers.check',
+  ],
 };
 
 /** One admin's tick on a system role, kept as a difference from the code (ADR-0165 #2). */

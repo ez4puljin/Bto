@@ -202,6 +202,31 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
     input: CorrectionInput,
   ): Promise<TransferCorrectionDetail> {
     return inTransaction(this.db, async (tx) => {
+      const { postedIds: _ids, ...detail } = await this.postInTx(tx, ctx, orderId, input);
+      return detail;
+    });
+  }
+
+  /** The order's transfers as they hold now, inside a transaction (ADR-0375's check reads them). */
+  async detailInTx(
+    executor: Db | Tx,
+    ctx: AuthContext,
+    order: OrderRow,
+  ): Promise<TransferCorrectionDetail | null> {
+    return this.detailOf(ctx, executor, order);
+  }
+
+  /**
+   * The correction inside the caller's transaction (ADR-0375: the keeper's confirm of a hall's
+   * check posts its differences this way). Returns the corrections it wrote with the detail after.
+   */
+  async postInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    orderId: number,
+    input: CorrectionInput,
+  ): Promise<TransferCorrectionDetail & { postedIds: number[] }> {
+    {
       const [order] = await tx
         .select()
         .from(salesOrders)
@@ -264,6 +289,7 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
         .orderBy(asc(salesOrderLines.id));
       const floor = await this.bins.systemBin(detail.destWarehouseId, 'SALESFLOOR', tx);
       const posted: Record<string, unknown>[] = [];
+      const postedIds: number[] = [];
 
       for (const transferId of [...changes.keys()].sort((a, b) => a - b)) {
         const original = detail.transfers.find((entry) => entry.transferId === transferId);
@@ -376,6 +402,7 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
             throw new Error(`order ${order.id} holds no line for product ${change.productId}`);
           }
         }
+        postedIds.push(correction.id);
         posted.push({
           correctionId: correction.id,
           transfer: original.number,
@@ -400,8 +427,11 @@ export class SalesTransferCorrectionsService implements OnModuleInit {
       });
       const after = await this.detailOf(ctx, tx, order);
       if (!after) throw new Error(`order ${order.id} lost its transfers`);
-      return after;
-    });
+      return {
+        ...after,
+        postedIds,
+      };
+    }
   }
 
   /** The order's transfers with what they hold now; null unless a TRANSFER pipeline delivered it. */

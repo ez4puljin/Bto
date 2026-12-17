@@ -11,6 +11,7 @@ import {
   mayPrintLabels,
   mayRegisterProducts,
   mayRequestTransfers,
+  mayCheckTransfers,
   mayStoreReceive,
   mayCustomerReturn,
   maySupplierReturn,
@@ -30,6 +31,7 @@ export type MenuKey =
   | 'board'
   | 'transfers'
   | 'moves'
+  | 'transferChecks'
   | 'receivings'
   | 'supplierReturns'
   | 'customerReturns'
@@ -93,6 +95,10 @@ export function menuOf(me: Rights): MenuGroup[] {
         ...(mayRequestTransfers(me) ? [{ key: 'transfers' as const, href: '/transfers' }] : []),
         // «Хөдөлгөөн батлах» (ADR-0371): a move's quantities confirmed by each side's location.
         ...(mayRequestTransfers(me) ? [{ key: 'moves' as const, href: '/moves' }] : []),
+        // «Хөдөлгөөн тулгах» (ADR-0375): the hall checks a transfer order's goods by scan.
+        ...(mayCheckTransfers(me)
+          ? [{ key: 'transferChecks' as const, href: '/transfer-checks' }]
+          : []),
         // «Бараа хүлээн авалт» (ADR-0272): the supermarket's delivery notes and their review.
         ...(mayStoreReceive(me) ? [{ key: 'receivings' as const, href: '/receivings' }] : []),
         // «Нийлүүлэгчийн буцаалт» (ADR-0328): goods back to a supplier from one's own location.
@@ -186,6 +192,7 @@ const FIRST_FAVOURITES: readonly MenuKey[] = [
   'loading',
   'transfers',
   'moves',
+  'transferChecks',
   'receivings',
   'community',
 ];

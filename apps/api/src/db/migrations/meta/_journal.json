@@ -1492,6 +1492,13 @@
       "when": 1797475548466,
       "tag": "0226_stock_count_refresh",
       "breakpoints": true
+    },
+    {
+      "idx": 223,
+      "version": "7",
+      "when": 1797479148466,
+      "tag": "0228_transfer_checks",
+      "breakpoints": true
     }
   ]
 }

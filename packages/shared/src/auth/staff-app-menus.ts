@@ -12,6 +12,7 @@ export type StaffAppMenuKey =
   | 'picking'
   | 'loading'
   | 'transfers'
+  | 'transferChecks'
   | 'receivings'
   | 'expiry'
   | 'counts'
@@ -52,6 +53,8 @@ export const STAFF_APP_MENU_RIGHTS: readonly StaffAppMenuRight[] = [
   { permission: 'sales.orders.pick', menus: ['picking'] },
   { permission: 'sales.orders.load', menus: ['loading'] },
   { permission: 'inventory.transfers.manage', menus: ['transfers', 'labels'] },
+  // «Хөдөлгөөн тулгах» (ADR-0375).
+  { permission: 'sales.transfers.check', menus: ['transferChecks'] },
   { permission: 'inventory.store_receivings.manage', menus: ['receivings'] },
   { permission: 'inventory.store_receivings.approve', menus: ['receivings'] },
   { permission: 'problems.count', menus: ['stockProblems'] },

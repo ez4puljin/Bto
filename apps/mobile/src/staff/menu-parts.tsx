@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import {
   ArrowLeftRight,
   Shuffle,
+  ScanBarcode,
   Boxes,
   Bell,
   CalendarCheck,
@@ -73,6 +74,7 @@ export const MENU_LOOK: Record<MenuKey, { Icon: LucideIcon; color: string }> = {
   visits: { Icon: MapPinned, color: colors.tint.green },
   transfers: { Icon: ArrowLeftRight, color: colors.tint.teal },
   moves: { Icon: Shuffle, color: colors.tint.orange },
+  transferChecks: { Icon: ScanBarcode, color: colors.tint.green },
   receivings: { Icon: PackageSearch, color: colors.tint.green },
   supplierReturns: { Icon: Undo2, color: colors.tint.orange },
   customerReturns: { Icon: PackagePlus, color: colors.tint.teal },
