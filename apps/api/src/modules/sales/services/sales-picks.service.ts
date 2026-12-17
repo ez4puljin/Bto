@@ -27,6 +27,7 @@ import {
   ReservationService,
   StockPostingService,
   StockQueryService,
+  TransfersService,
 } from '../../inventory';
 import { CustomersService } from '../../partners';
 import {
@@ -36,6 +37,7 @@ import {
   salesOrderLines,
   salesOrderPicks,
   salesOrders,
+  salesPipelines,
 } from '../schema';
 import { type Access, isContext, SalesAccessService } from './sales-access.service';
 
@@ -105,6 +107,7 @@ export class SalesPicksService {
     private readonly names: UserNamesService,
     private readonly adjustments: AdjustmentsService,
     private readonly locations: ProductLocationsService,
+    private readonly transfers: TransfersService,
   ) {}
 
   /**
@@ -637,6 +640,7 @@ export class SalesPicksService {
         short: input.filter((entry) => entry.qty.lt(byLine.get(entry.lineId)?.qtyBase ?? 0)).length,
       },
     });
+    await this.pushPartInTx(tx, ctx, order, warehouseId);
     await this.touchOrder(tx, order.id);
     const packed = (await this.missingInTx(tx, order.id)).length === 0;
     const status: OrderStatus = packed ? 'PACKED' : 'PICKING';
@@ -710,6 +714,21 @@ export class SalesPicksService {
   ): Promise<void> {
     if (warehouseIds.length === 0) return;
     const wanted = new Set(warehouseIds);
+    // ADR-0376: a part already in the hall is not taken back here; the hall's check or
+    // «Хөдөлгөөний засвар» corrects it.
+    const moved = (await this.partsOf(tx, order.id)).filter(
+      (part) => wanted.has(part.warehouseId) && part.transferId !== null,
+    );
+    if (moved.length > 0) {
+      const names = await this.org.warehouseNames(
+        moved.map((part) => part.warehouseId),
+        tx,
+      );
+      throw new AppError('PICK_PART_TRANSFERRED', 'the part is already in the hall', {
+        number: order.number ?? String(order.id),
+        warehouses: moved.map((part) => names.get(part.warehouseId) ?? '').join(', '),
+      });
+    }
     const lines = (await this.linesOf(tx, order.id)).filter((line) => wanted.has(line.warehouseId));
     const products = new Map(
       (
@@ -786,6 +805,79 @@ export class SalesPicksService {
       await this.event(tx, actor, order.id, 'PACKED', 'PICKING');
       order.status = 'PICKING';
     }
+  }
+
+  /** ADR-0376: the warehouses whose part of the order is already in the hall. */
+  async transferredWarehousesInTx(tx: Tx, orderId: number): Promise<Set<number>> {
+    return new Set(
+      (await this.partsOf(tx, orderId))
+        .filter((part) => part.transferId !== null)
+        .map((part) => part.warehouseId),
+    );
+  }
+
+  /**
+   * ADR-0376 (owner 2026-12-17): a transfer order's warehouse part goes into the hall as soon as it
+   * is done, without waiting for the other warehouses: its picked goods leave the warehouse's
+   * STAGING in one received push noted with the order's number (as the TRANSFER stage does), its
+   * lines count as delivered, and the part remembers the push. A part that sent nothing moves no
+   * goods and stays without a push.
+   */
+  private async pushPartInTx(
+    tx: Tx,
+    ctx: AuthContext,
+    order: OrderRow,
+    warehouseId: number,
+  ): Promise<void> {
+    if (order.pipelineId === null) return;
+    const [pipeline] = await tx
+      .select({ kind: salesPipelines.kind, hallId: salesPipelines.transferWarehouseId })
+      .from(salesPipelines)
+      .where(eq(salesPipelines.id, order.pipelineId));
+    if (!pipeline || pipeline.kind !== 'TRANSFER' || pipeline.hallId === null) return;
+    const lines = (await this.linesOf(tx, order.id)).filter(
+      (line) => line.warehouseId === warehouseId && (line.qtyPicked?.gt(0) ?? false),
+    );
+    if (lines.length === 0) return;
+    const perProduct = new Map<number, Decimal>();
+    for (const line of lines) {
+      perProduct.set(
+        line.productId,
+        (perProduct.get(line.productId) ?? new Decimal(0)).plus(line.qtyPicked ?? 0),
+      );
+    }
+    const products = new Map(
+      (await this.catalog.getMany([...perProduct.keys()], tx)).map((p) => [p.id, p]),
+    );
+    const staging = await this.bins.systemBin(warehouseId, 'STAGING', tx);
+    const transfer = await this.transfers.pushInTx(tx, ctx, {
+      sourceWarehouseId: warehouseId,
+      destWarehouseId: pipeline.hallId,
+      note: order.number,
+      lines: [...perProduct].map(([productId, qty]) => {
+        const base = products.get(productId)?.baseUnit;
+        if (!base) throw new Error(`product ${productId} has no base unit`);
+        return { productUnitId: base.id, qty, binId: staging.id };
+      }),
+    });
+    await tx
+      .update(salesOrderLines)
+      .set({ qtyDelivered: sql`coalesce(qty_picked, 0)` })
+      .where(
+        and(eq(salesOrderLines.orderId, order.id), eq(salesOrderLines.warehouseId, warehouseId)),
+      );
+    await tx
+      .update(salesOrderPicks)
+      .set({ transferId: transfer.id, transferredAt: sql`now()`, updatedAt: sql`now()` })
+      .where(
+        and(eq(salesOrderPicks.orderId, order.id), eq(salesOrderPicks.warehouseId, warehouseId)),
+      );
+    await this.audit.record(tx, ctx, {
+      action: 'TRANSFER_PART',
+      entity: 'sales_orders',
+      entityId: order.id,
+      after: { number: order.number, warehouseId, transfer: transfer.number },
+    });
   }
 
   /**
