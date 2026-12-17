@@ -208,6 +208,8 @@ export function DialogFormFooter(props: {
    * takes the footer's free start, so it adds nothing to the dialog's height (ADR-0201).
    */
   start?: ReactNode;
+  /** Another way to submit, just before the submit button (a report's «Шинэ tab-д»). */
+  beforeSubmit?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -228,6 +230,7 @@ export function DialogFormFooter(props: {
           {t('common.saveAndNew')}
         </Button>
       ) : null}
+      {props.beforeSubmit}
       <Button type="submit" pending={props.pending} disabled={props.disabled}>
         {props.submitLabel ?? t('common.save')}
       </Button>

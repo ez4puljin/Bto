@@ -8,6 +8,15 @@ import type { Precision } from './book-format';
  * A report's prompt kept in the address (`?from&to&…`), so a reload, a link or the back button
  * shows the same report. `ready` once both dates are valid; `apply` replaces every parameter.
  */
+/**
+ * «Шинэ tab-д» (owner 2026-12-17): the prompt asks that its next `apply` open the report in a new
+ * browser tab, the current one staying as it was. One shot: the flag is cleared by that apply.
+ */
+let nextApplyInNewTab = false;
+export function applyNextInNewTab(): void {
+  nextApplyInNewTab = true;
+}
+
 export function useBookParams() {
   const [search, setSearch] = useSearchParams();
   const from = search.get('from') ?? '';
@@ -21,6 +30,11 @@ export function useBookParams() {
         if (value === null || value === undefined || value === '' || value === false) continue;
         if (Array.isArray(value)) for (const item of value) next.append(key, String(item));
         else next.set(key, String(value));
+      }
+      if (nextApplyInNewTab) {
+        nextApplyInNewTab = false;
+        window.open(`${window.location.pathname}?${next.toString()}`, '_blank', 'noopener');
+        return;
       }
       setSearch(next);
     },

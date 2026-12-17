@@ -15705,6 +15705,7 @@
     "prompt": {
       "description": "Тайлангийн нөхцөл",
       "submit": "Тайлан авах",
+      "newTab": "Шинэ tab-д авах",
       "cancel": "Болих",
       "conditions": "Нөхцөл",
       "conditionsOf": "Нөхцөл: {{period}}",
