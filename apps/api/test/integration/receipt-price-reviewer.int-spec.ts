@@ -337,11 +337,12 @@ describe('who reviewed a receipt’s prices', () => {
     await answer(rice, { action: 'SET', price: '1400', profileId });
     expect(await price(rice)).toBe('1400.00');
     const row = (
-      await sql.query<{ profile_id: number }>(
+      await sql.query<{ profile_id: string }>(
         `SELECT profile_id FROM product_prices WHERE product_id = $1 AND valid_to IS NULL`,
         [rice.id],
       )
     ).rows[0];
-    expect(row?.profile_id).toBe(profileId);
+    // A bigint column comes back from pg as text.
+    expect(row?.profile_id).toBe(String(profileId));
   });
 });
