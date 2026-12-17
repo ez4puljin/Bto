@@ -38561,6 +38561,15 @@
               "pattern": "^([1-9]\\d{0,17}|none)$",
               "type": "string"
             }
+          },
+          {
+            "name": "withCreators",
+            "required": false,
+            "in": "query",
+            "description": "Also who made each line (`creator`, owner 2026-12-17)",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -38570,6 +38579,180 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LedgerLines"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/finance/reports/ledger/creators": {
+      "get": {
+        "operationId": "LedgerReports_creators",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PARTY",
+                "MONEY"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "accountIds",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
+            "name": "groupCodes",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxItems": 50,
+              "maxLength": 32,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "customerIds",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
+            "name": "supplierIds",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
+            "name": "customerCategoryId",
+            "required": false,
+            "in": "query",
+            "description": "Customers of this group",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "description",
+            "required": false,
+            "in": "query",
+            "description": "Lines whose description holds this text",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "counterAccount",
+            "required": false,
+            "in": "query",
+            "description": "Lines with this account (prefix) on the other side",
+            "schema": {
+              "pattern": "^[0-9A-Za-z.-]{1,32}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "withEmpty",
+            "required": false,
+            "in": "query",
+            "description": "Also rows without an opening or a turnover",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "withCancelled",
+            "required": false,
+            "in": "query",
+            "description": "Also an entry taken back on its own day and that reversal (ADR-0326)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "creator",
+            "required": false,
+            "in": "query",
+            "description": "Only this creator's lines: `user:<id>`, `till:<id>`, `bank`, `app`, `erkhet`…",
+            "schema": {
+              "pattern": "^[a-z]+(:\\d{1,18})?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerCreatorLines"
                 }
               }
             }
@@ -108989,6 +109172,22 @@
           "closing"
         ]
       },
+      "LedgerCreator": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "user:12"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ]
+      },
       "LedgerLine": {
         "type": "object",
         "properties": {
@@ -109073,6 +109272,16 @@
           },
           "balanceAfter": {
             "type": "string"
+          },
+          "creator": {
+            "nullable": true,
+            "description": "Who made the line, when asked (`withCreators`)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerCreator"
+              }
+            ]
           }
         },
         "required": [
@@ -109094,7 +109303,8 @@
           "debit",
           "credit",
           "counters",
-          "balanceAfter"
+          "balanceAfter",
+          "creator"
         ]
       },
       "LedgerLines": {
@@ -109117,6 +109327,211 @@
         "required": [
           "opening",
           "data",
+          "truncated"
+        ]
+      },
+      "LedgerCreatorOption": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "user:12"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "number",
+            "description": "The report's lines this creator made"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "lines"
+        ]
+      },
+      "LedgerCreatorAccount": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountId",
+          "code",
+          "name"
+        ]
+      },
+      "LedgerCreatorLine": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "number"
+          },
+          "entryId": {
+            "type": "number"
+          },
+          "entryNumber": {
+            "type": "string"
+          },
+          "entryDate": {
+            "type": "string"
+          },
+          "entryDescription": {
+            "type": "string"
+          },
+          "lineDescription": {
+            "type": "string",
+            "nullable": true
+          },
+          "memo": {
+            "type": "string",
+            "nullable": true,
+            "description": "The voucher's own text (гүйлгээний утга) when the entry is a voucher's"
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "The sales order's number (the board's card) when the line is a sales invoice's"
+          },
+          "system": {
+            "type": "string",
+            "example": "BTO"
+          },
+          "sourceDocType": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceDocId": {
+            "type": "string",
+            "nullable": true
+          },
+          "documentId": {
+            "type": "number",
+            "nullable": true
+          },
+          "documentNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "sourceDocNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "The source document's own number (a receipt's, a return's)"
+          },
+          "party": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerParty"
+              }
+            ]
+          },
+          "debit": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "counters": {
+            "example": [
+              "C:510101"
+            ],
+            "description": "D:<code> or C:<code>",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "balanceAfter": {
+            "type": "string"
+          },
+          "creator": {
+            "nullable": true,
+            "description": "Who made the line, when asked (`withCreators`)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerCreator"
+              }
+            ]
+          },
+          "accountId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineId",
+          "entryId",
+          "entryNumber",
+          "entryDate",
+          "entryDescription",
+          "lineDescription",
+          "memo",
+          "orderNumber",
+          "system",
+          "sourceDocType",
+          "sourceDocId",
+          "documentId",
+          "documentNumber",
+          "sourceDocNo",
+          "party",
+          "debit",
+          "credit",
+          "counters",
+          "balanceAfter",
+          "creator",
+          "accountId"
+        ]
+      },
+      "LedgerCreatorLines": {
+        "type": "object",
+        "properties": {
+          "creators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerCreatorOption"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerCreatorAccount"
+            }
+          },
+          "data": {
+            "description": "The chosen creator's lines",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerCreatorLine"
+            }
+          },
+          "debit": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "An account had more lines than read"
+          }
+        },
+        "required": [
+          "creators",
+          "accounts",
+          "data",
+          "debit",
+          "credit",
           "truncated"
         ]
       },

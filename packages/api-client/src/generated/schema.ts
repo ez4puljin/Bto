@@ -9783,6 +9783,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/reports/ledger/creators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerReports_creators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/finance/reports/ledger/xlsx": {
         parameters: {
             query?: never;
@@ -29361,6 +29377,11 @@ export interface components {
             credit: string;
             closing: string;
         };
+        LedgerCreator: {
+            /** @example user:12 */
+            key: string;
+            label: string;
+        };
         LedgerLine: {
             lineId: number;
             entryId: number;
@@ -29391,11 +29412,69 @@ export interface components {
              */
             counters: string[];
             balanceAfter: string;
+            /** @description Who made the line, when asked (`withCreators`) */
+            creator: components["schemas"]["LedgerCreator"] | null;
         };
         LedgerLines: {
             opening: string;
             data: components["schemas"]["LedgerLine"][];
             /** @description More lines than listed (the oldest are shown) */
+            truncated: boolean;
+        };
+        LedgerCreatorOption: {
+            /** @example user:12 */
+            key: string;
+            label: string;
+            /** @description The report's lines this creator made */
+            lines: number;
+        };
+        LedgerCreatorAccount: {
+            accountId: number;
+            code: string;
+            name: string;
+        };
+        LedgerCreatorLine: {
+            lineId: number;
+            entryId: number;
+            entryNumber: string;
+            entryDate: string;
+            entryDescription: string;
+            lineDescription: string | null;
+            /** @description The voucher's own text (гүйлгээний утга) when the entry is a voucher's */
+            memo: string | null;
+            /** @description The sales order's number (the board's card) when the line is a sales invoice's */
+            orderNumber: string | null;
+            /** @example BTO */
+            system: string;
+            sourceDocType: string | null;
+            sourceDocId: string | null;
+            documentId: number | null;
+            documentNumber: string | null;
+            /** @description The source document's own number (a receipt's, a return's) */
+            sourceDocNo: string | null;
+            party: components["schemas"]["LedgerParty"] | null;
+            debit: string;
+            credit: string;
+            /**
+             * @description D:<code> or C:<code>
+             * @example [
+             *       "C:510101"
+             *     ]
+             */
+            counters: string[];
+            balanceAfter: string;
+            /** @description Who made the line, when asked (`withCreators`) */
+            creator: components["schemas"]["LedgerCreator"] | null;
+            accountId: number;
+        };
+        LedgerCreatorLines: {
+            creators: components["schemas"]["LedgerCreatorOption"][];
+            accounts: components["schemas"]["LedgerCreatorAccount"][];
+            /** @description The chosen creator's lines */
+            data: components["schemas"]["LedgerCreatorLine"][];
+            debit: string;
+            credit: string;
+            /** @description An account had more lines than read */
             truncated: boolean;
         };
         Aging: {
@@ -63099,6 +63178,8 @@ export interface operations {
                 accountId: number;
                 /** @description The core's party id, or `none` for lines without one */
                 partyId?: string;
+                /** @description Also who made each line (`creator`, owner 2026-12-17) */
+                withCreators?: boolean;
             };
             header?: never;
             path?: never;
@@ -63112,6 +63193,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerLines"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    LedgerReports_creators: {
+        parameters: {
+            query: {
+                kind: "PARTY" | "MONEY";
+                from: string;
+                to: string;
+                accountIds?: number[];
+                groupCodes?: string[];
+                customerIds?: number[];
+                supplierIds?: number[];
+                /** @description Customers of this group */
+                customerCategoryId?: number;
+                /** @description Lines whose description holds this text */
+                description?: string;
+                /** @description Lines with this account (prefix) on the other side */
+                counterAccount?: string;
+                /** @description Also rows without an opening or a turnover */
+                withEmpty?: boolean;
+                /** @description Also an entry taken back on its own day and that reversal (ADR-0326) */
+                withCancelled?: boolean;
+                /** @description Only this creator's lines: `user:<id>`, `till:<id>`, `bank`, `app`, `erkhet`… */
+                creator?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerCreatorLines"];
                 };
             };
             /** @description RFC 9457 problem details */

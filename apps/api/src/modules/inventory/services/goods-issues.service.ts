@@ -330,6 +330,18 @@ export class GoodsIssuesService implements OnModuleInit {
     return this.accounts ? this.accounts.active() : [];
   }
 
+  /** Who created each document, by id (the ledger reports' «Үүсгэсэн», owner 2026-12-17). */
+  async creatorsOf(ids: readonly number[]): Promise<Map<number, number>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: goodsIssues.id, createdBy: goodsIssues.createdBy })
+      .from(goodsIssues)
+      .where(inArray(goodsIssues.id, [...new Set(ids)]));
+    return new Map(
+      rows.flatMap((row) => (row.createdBy === null ? [] : [[row.id, row.createdBy] as const])),
+    );
+  }
+
   /** The issues' «Гүйлгээний утга» (their note), by id; an issue without one is absent. */
   async notesOf(ids: readonly number[]): Promise<Map<number, string>> {
     if (ids.length === 0) return new Map();

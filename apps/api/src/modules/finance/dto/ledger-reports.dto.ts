@@ -112,6 +112,23 @@ export class LedgerLinesQueryDto extends LedgerReportQueryDto {
   @IsOptional()
   @Matches(/^([1-9]\d{0,17}|none)$/)
   partyId?: string;
+
+  @ApiPropertyOptional({ description: 'Also who made each line (`creator`, owner 2026-12-17)' })
+  @IsOptional()
+  @Transform(queryBoolean)
+  @IsBoolean()
+  withCreators?: boolean;
+}
+
+@ApiSchema({ name: 'LedgerCreatorQuery' })
+export class LedgerCreatorQueryDto extends LedgerReportQueryDto {
+  @ApiPropertyOptional({
+    description: "Only this creator's lines: `user:<id>`, `till:<id>`, `bank`, `app`, `erkhet`…",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z]+(:\d{1,18})?$/)
+  creator?: string;
 }
 
 @ApiSchema({ name: 'LedgerAccountOption' })
@@ -167,6 +184,12 @@ export class LedgerReportDto {
   @ApiProperty() closing: string;
 }
 
+@ApiSchema({ name: 'LedgerCreator' })
+export class LedgerCreatorDto {
+  @ApiProperty({ example: 'user:12' }) key: string;
+  @ApiProperty() label: string;
+}
+
 @ApiSchema({ name: 'LedgerLine' })
 export class LedgerLineDto {
   @ApiProperty() lineId: number;
@@ -204,6 +227,12 @@ export class LedgerLineDto {
   @ApiProperty({ type: [String], example: ['C:510101'], description: 'D:<code> or C:<code>' })
   counters: string[];
   @ApiProperty() balanceAfter: string;
+  @ApiProperty({
+    type: LedgerCreatorDto,
+    nullable: true,
+    description: 'Who made the line, when asked (`withCreators`)',
+  })
+  creator: LedgerCreatorDto | null;
 }
 
 @ApiSchema({ name: 'LedgerLines' })
@@ -211,4 +240,33 @@ export class LedgerLinesDto {
   @ApiProperty() opening: string;
   @ApiProperty({ type: [LedgerLineDto] }) data: LedgerLineDto[];
   @ApiProperty({ description: 'More lines than listed (the oldest are shown)' }) truncated: boolean;
+}
+
+@ApiSchema({ name: 'LedgerCreatorOption' })
+export class LedgerCreatorOptionDto extends LedgerCreatorDto {
+  @ApiProperty({ description: "The report's lines this creator made" }) lines: number;
+}
+
+@ApiSchema({ name: 'LedgerCreatorLine' })
+export class LedgerCreatorLineDto extends LedgerLineDto {
+  @ApiProperty() accountId: number;
+}
+
+@ApiSchema({ name: 'LedgerCreatorAccount' })
+export class LedgerCreatorAccountDto {
+  @ApiProperty() accountId: number;
+  @ApiProperty() code: string;
+  @ApiProperty() name: string;
+}
+
+/** «Үүсгэсэн хэрэглэгч» (owner 2026-12-17): the report's creators and one creator's lines. */
+@ApiSchema({ name: 'LedgerCreatorLines' })
+export class LedgerCreatorLinesDto {
+  @ApiProperty({ type: [LedgerCreatorOptionDto] }) creators: LedgerCreatorOptionDto[];
+  @ApiProperty({ type: [LedgerCreatorAccountDto] }) accounts: LedgerCreatorAccountDto[];
+  @ApiProperty({ type: [LedgerCreatorLineDto], description: "The chosen creator's lines" })
+  data: LedgerCreatorLineDto[];
+  @ApiProperty() debit: string;
+  @ApiProperty() credit: string;
+  @ApiProperty({ description: 'An account had more lines than read' }) truncated: boolean;
 }
