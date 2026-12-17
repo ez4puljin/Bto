@@ -84,6 +84,7 @@ export const toDiscountRequest = (discount: DiscountDraft): ReceiptDiscountReque
   pct: discount.pct ?? null,
   amount: discount.amount ?? null,
   lineIds: discount.kind === 'LINES' ? (discount.lineIds ?? []) : [],
+  onGross: discount.kind === 'NOTE' && discount.onGross === true,
 });
 
 /** A receipt's discounts as the card holds them (ADR-0103). */
@@ -109,6 +110,7 @@ export function discountTotalsOn(
           pct: request.pct ?? null,
           amount: request.amount ?? null,
           lineIds: request.lineIds ?? [],
+          onGross: request.onGross === true,
         };
       }),
     ).totals;

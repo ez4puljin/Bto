@@ -172,6 +172,10 @@ export class ReceiptDiscountDto {
   @ApiProperty({ type: String, nullable: true }) amount: string | null;
   @ApiProperty({ type: [Number], description: 'LINES: the lines it applies to' }) lineIds: number[];
   @ApiProperty({
+    description: 'NOTE: reckoned on the lines before the chosen products’ discounts (ADR-0374)',
+  })
+  onGross: boolean;
+  @ApiProperty({
     type: String,
     nullable: true,
     description: 'In tugriks on the lines priced so far; null while it exceeds them',
@@ -199,6 +203,12 @@ export class ReceiptDiscountRequestDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   lineIds?: number[];
+  @ApiPropertyOptional({
+    description: 'NOTE only: on the lines before the chosen products’ discounts (ADR-0374)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  onGross?: boolean;
 }
 
 @ApiSchema({ name: 'ReceiptDiscountsRequest' })

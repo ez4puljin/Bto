@@ -193,6 +193,8 @@ export interface ReceiptDiscountRequest {
   amount: Decimal | null;
   /** The lines of a LINES discount (priced, not free goods); none for NOTE. */
   lineIds: readonly number[];
+  /** A NOTE discount on the lines before the chosen products' discounts (ADR-0374). */
+  onGross: boolean;
 }
 
 export interface ReceiptDiscountView extends ReceiptDiscountRequest {
@@ -2257,6 +2259,7 @@ export class ReceiptsService implements OnModuleInit {
               pct: discount.pct,
               amount: discount.amount,
               lineIds: discount.lineIds,
+              onGross: discount.onGross,
             })),
             lines: pricedLines.map((line) => {
               const own = amounts.get(line.id);
@@ -3163,6 +3166,7 @@ export class ReceiptsService implements OnModuleInit {
         pct: row.pct,
         amount: row.amount,
         lineIds: links.filter((link) => link.discountId === row.id).map((link) => link.lineId),
+        onGross: row.onGross,
       });
       byReceipt.set(row.receiptId, list);
     }
@@ -3182,6 +3186,9 @@ export class ReceiptsService implements OnModuleInit {
     }
     discounts.forEach((discount, index) => {
       assertDiscountValue(discount, index);
+      if (discount.kind === 'LINES' && discount.onGross) {
+        throw invalid(`discounts[${index}].onGross`, 'note', 'only a discount on the whole note');
+      }
       if (discount.kind === 'LINES') {
         if (discount.lineIds.length === 0) {
           throw invalid(`discounts[${index}].lineIds`, 'required', 'choose the lines');
@@ -3195,7 +3202,13 @@ export class ReceiptsService implements OnModuleInit {
     for (const discount of discounts) {
       const [row] = await tx
         .insert(goodsReceiptDiscounts)
-        .values({ receiptId, kind: discount.kind, pct: discount.pct, amount: discount.amount })
+        .values({
+          receiptId,
+          kind: discount.kind,
+          pct: discount.pct,
+          amount: discount.amount,
+          onGross: discount.kind === 'NOTE' && discount.onGross,
+        })
         .returning({ id: goodsReceiptDiscounts.id });
       if (!row) throw new Error('discount insert returned no row');
       const lineIds = discount.kind === 'LINES' ? [...new Set(discount.lineIds)] : [];

@@ -1109,7 +1109,12 @@ function DiscountRow(props: {
               <TableCell colSpan={4} className={cn('pl-20! whitespace-normal', GROUP_END)}>
                 {part.kind === 'NOTE'
                   ? part.pct
-                    ? t('reports.ledger.table.discountNotePct', { pct: part.pct })
+                    ? t(
+                        part.onGross
+                          ? 'reports.ledger.table.discountNoteGrossPct'
+                          : 'reports.ledger.table.discountNotePct',
+                        { pct: part.pct },
+                      )
                     : t('reports.ledger.table.discountNote')
                   : t('reports.ledger.table.discountLines')}
               </TableCell>

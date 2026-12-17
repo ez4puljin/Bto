@@ -333,6 +333,40 @@ describe('receipt discounts on lines and the note (ADR-0103)', () => {
     expect(result.totals.map(text)).toEqual(['300', '570']);
   });
 
+  it('reckons a note discount on the lines before their own discounts when asked (ADR-0374)', () => {
+    // The supplier's note of 2026-12-07: 5,478,000 of products, 501,600 off chosen products and
+    // «Нийт урамшуулал 10%» of 547,800 on the 5,478,000, payable 4,428,600.
+    const note = [
+      { id: 1, amount: '870000' },
+      { id: 2, amount: '1152000' },
+      { id: 3, amount: '576000' },
+      { id: 4, amount: '1152000' },
+      { id: 5, amount: '1152000' },
+      { id: 6, amount: '576000' },
+    ];
+    const result = allocateReceiptDiscounts(note, [
+      { kind: 'NOTE', pct: '10', amount: null, lineIds: [], onGross: true },
+      { kind: 'LINES', pct: '8', amount: null, lineIds: [1] },
+      { kind: 'LINES', pct: '10', amount: null, lineIds: [2, 3, 4, 5] },
+      { kind: 'LINES', pct: '5', amount: null, lineIds: [6] },
+    ]);
+    expect(result.totals.map(text)).toEqual(['547800', '69600', '403200', '28800']);
+    expect(text(result.shares.get(1) ?? new Decimal(0))).toBe('156600');
+    const taken = [...result.shares.values()].reduce(
+      (sum, share) => sum.plus(share),
+      new Decimal(0),
+    );
+    expect(text(taken)).toBe('1049400');
+    // Without the flag the same 10% falls on what remains: 497,640.
+    const after = allocateReceiptDiscounts(note, [
+      { kind: 'NOTE', pct: '10', amount: null, lineIds: [] },
+      { kind: 'LINES', pct: '8', amount: null, lineIds: [1] },
+      { kind: 'LINES', pct: '10', amount: null, lineIds: [2, 3, 4, 5] },
+      { kind: 'LINES', pct: '5', amount: null, lineIds: [6] },
+    ]);
+    expect(text(after.totals[0] ?? new Decimal(0))).toBe('497640');
+  });
+
   it('adds several line discounts on one line and ignores lines of other receipts', () => {
     const result = allocateReceiptDiscounts(lines, [
       { kind: 'LINES', pct: null, amount: '300', lineIds: [3] },

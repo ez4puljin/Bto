@@ -691,6 +691,13 @@ export interface ReceiptDiscountInput extends ReceiptDiscount {
   kind: ReceiptDiscountKind;
   /** The chosen lines of a LINES discount; ignored for NOTE. */
   lineIds: readonly number[];
+  /**
+   * A NOTE discount reckoned on the lines' amounts before the chosen products' discounts (owner
+   * 2026-12-17, ADR-0374: a supplier's «Нийт урамшуулал 10%» on 5,478,000 while its product
+   * discounts are taken off too); false or absent: on what the lines keep after them. Ignored for
+   * LINES.
+   */
+  onGross?: boolean;
 }
 
 /** A discount above the lines it applies to: `index` names it in the list given. */
@@ -711,7 +718,8 @@ export class ReceiptDiscountError extends RangeError {
  * Each line's share of a receipt's discounts (ADR-0103, owner 2026-10-23): every LINES discount
  * first, on the sum of its chosen priced lines (a percentage of it, or an amount) spread over them
  * by amount; then the NOTE discount on what the priced lines keep after those, spread by that
- * remainder. Returns each line's share and each discount in tugriks. Shares are two decimals; a line without an amount (free goods, not priced yet) takes
+ * remainder, or, `onGross` (ADR-0374), on the priced lines' own amounts, spread by them; a line
+ * may still not fall below zero. Returns each line's share and each discount in tugriks. Shares are two decimals; a line without an amount (free goods, not priced yet) takes
  * nothing. ReceiptDiscountError when a discount exceeds its base.
  */
 export function allocateReceiptDiscounts(
@@ -760,7 +768,8 @@ export function allocateReceiptDiscounts(
       ids,
       ids.map((id) => {
         const amount = amountOf.get(id) ?? null;
-        return amount === null ? null : amount.minus(shares.get(id) ?? 0);
+        if (amount === null || discount.onGross === true) return amount;
+        return amount.minus(shares.get(id) ?? 0);
       }),
       discount,
     );

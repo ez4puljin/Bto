@@ -79,6 +79,7 @@ const discountsInput = (discounts: readonly ReceiptDiscountRequestDto[]) =>
     pct: money(discount.pct) ?? null,
     amount: money(discount.amount) ?? null,
     lineIds: discount.lineIds ?? [],
+    onGross: discount.onGross ?? false,
   }));
 
 /** Prices and totals only for cost holders (ADR-0033 #8, ADR-0078 #2). */

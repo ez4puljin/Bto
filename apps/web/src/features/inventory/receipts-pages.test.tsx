@@ -251,6 +251,7 @@ const NOTE_5: Schemas['ReceiptDiscount'] = {
   pct: '5',
   amount: null,
   lineIds: [],
+  onGross: false,
   total: '2650',
 };
 
@@ -1419,6 +1420,7 @@ describe('discounts and free goods of a draft (ADR-0103)', () => {
             pct: discount.pct ?? null,
             amount: discount.amount ?? null,
             lineIds: discount.lineIds ?? [],
+            onGross: discount.onGross ?? false,
             total: discount.kind === 'NOTE' ? '2650' : '1000',
           })),
         };
@@ -1441,7 +1443,7 @@ describe('discounts and free goods of a draft (ADR-0103)', () => {
     await user.type(value, '5{Enter}');
     await waitFor(() => expect(puts()).toHaveLength(1));
     expect(await bodyOf(puts()[0])).toEqual({
-      discounts: [{ kind: 'NOTE', pct: '5', amount: null, lineIds: [] }],
+      discounts: [{ kind: 'NOTE', pct: '5', amount: null, lineIds: [], onGross: false }],
     });
     const note = within(
       await card.findByRole('row', { name: new RegExp(discountsText.kinds.NOTE) }),
@@ -1469,8 +1471,8 @@ describe('discounts and free goods of a draft (ADR-0103)', () => {
     await waitFor(() => expect(puts()).toHaveLength(2));
     expect(await bodyOf(puts()[1])).toEqual({
       discounts: [
-        { kind: 'NOTE', pct: '5', amount: null, lineIds: [] },
-        { kind: 'LINES', pct: null, amount: '1000', lineIds: [1, 2] },
+        { kind: 'NOTE', pct: '5', amount: null, lineIds: [], onGross: false },
+        { kind: 'LINES', pct: null, amount: '1000', lineIds: [1, 2], onGross: false },
       ],
     });
     const chosen = within(
@@ -1486,7 +1488,15 @@ describe('discounts and free goods of a draft (ADR-0103)', () => {
       totals: { ...PRICED_DRAFT.totals!, discountTooLarge: true },
       discounts: [
         NOTE_5,
-        { id: 2, kind: 'LINES', pct: null, amount: '9000', lineIds: [2], total: null },
+        {
+          id: 2,
+          kind: 'LINES',
+          pct: null,
+          amount: '9000',
+          lineIds: [2],
+          onGross: false,
+          total: null,
+        },
       ],
     };
     const fetchMock = signedIn(ADMIN_ME, {
@@ -1518,7 +1528,7 @@ describe('discounts and free goods of a draft (ADR-0103)', () => {
       expect(calls(fetchMock, 'PUT', '/api/v1/receipts/5/discounts')).toHaveLength(1),
     );
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/receipts/5/discounts')[0])).toEqual({
-      discounts: [{ kind: 'NOTE', pct: '5', amount: null, lineIds: [] }],
+      discounts: [{ kind: 'NOTE', pct: '5', amount: null, lineIds: [], onGross: false }],
     });
     await waitFor(() => expect(card.queryByText(discountsText.tooLarge)).toBeNull());
     expect(card.queryByRole('row', { name: new RegExp(discountsText.kinds.LINES) })).toBeNull();
@@ -1694,7 +1704,7 @@ describe('costs of a posted receipt (ADR-0047 #1)', () => {
     );
     expect(await bodyOf(calls(fetchMock, 'PUT', '/api/v1/receipts/5/costs')[0])).toEqual({
       costingVersion: 0,
-      discounts: [{ kind: 'NOTE', pct: null, amount: '2500', lineIds: [] }],
+      discounts: [{ kind: 'NOTE', pct: null, amount: '2500', lineIds: [], onGross: false }],
       lines: [
         { lineId: 1, unitPrice: '24000' },
         { lineId: 2, freeGoods: true },
