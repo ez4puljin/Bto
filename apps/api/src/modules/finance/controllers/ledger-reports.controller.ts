@@ -10,13 +10,17 @@ import {
 import { type AuthContext, CurrentUser, RequirePermission } from '../../identity';
 import {
   LedgerAccountOptionsDto,
+  LedgerCreatorLinesDto,
+  LedgerCreatorQueryDto,
+  type LedgerLineDto,
   LedgerLinesDto,
   LedgerLinesQueryDto,
   LedgerReportDto,
   LedgerReportQueryDto,
 } from '../dto/ledger-reports.dto';
 import { VOUCHER_MEMO } from '../services/fin-books';
-import { LedgerReportsService } from '../services/ledger-reports.service';
+import { type LedgerLines, LedgerReportsService } from '../services/ledger-reports.service';
+import { Decimal } from '@tugeel/shared/money';
 import { money } from './mappers';
 
 /**
@@ -80,27 +84,34 @@ export class LedgerReportsController {
     return {
       opening: money(lines.opening),
       truncated: lines.truncated,
-      data: lines.rows.map((row) => ({
-        lineId: row.lineId,
-        entryId: row.entryId,
-        entryNumber: row.entryNumber,
-        entryDate: row.entryDate,
-        entryDescription: row.entryDescription,
-        lineDescription: row.lineDescription,
-        memo: lines.memoLabels.get(row.lineId) ?? memoOf(row.documentAttributes[VOUCHER_MEMO]),
-        orderNumber: (row.sourceDocId && lines.orderNumbers.get(row.sourceDocId)) || null,
-        system: row.system,
-        sourceDocType: row.sourceDocType,
-        sourceDocId: row.sourceDocId,
-        documentId: row.documentId,
-        documentNumber: row.documentNumber,
-        sourceDocNo: row.sourceDocNo,
-        party: row.partyId === null ? null : (lines.parties.get(row.partyId) ?? null),
-        debit: money(row.debit),
-        credit: money(row.credit),
-        counters: row.counters,
-        balanceAfter: money(row.balanceAfter),
+      data: lines.rows.map((row) => lineDto(row, lines, lines.creators.get(row.lineId))),
+    };
+  }
+
+  @Get('creators')
+  @RequirePermission('finance.read')
+  @ApiOkResponse({ type: LedgerCreatorLinesDto })
+  async creators(
+    @CurrentUser() ctx: AuthContext,
+    @Query() query: LedgerCreatorQueryDto,
+  ): Promise<LedgerCreatorLinesDto> {
+    const found = await this.ledger.byCreator(ctx, query);
+    let debit = new Decimal(0);
+    let credit = new Decimal(0);
+    for (const row of found.rows) {
+      debit = debit.plus(row.debit);
+      credit = credit.plus(row.credit);
+    }
+    return {
+      creators: found.creators,
+      accounts: found.accounts,
+      data: found.rows.map((row) => ({
+        ...lineDto(row, found, found.creatorOf.get(row.lineId)),
+        accountId: row.accountId,
       })),
+      debit: money(debit),
+      credit: money(credit),
+      truncated: found.truncated,
     };
   }
 
@@ -118,6 +129,36 @@ export class LedgerReportsController {
       `${mn.reports.ledger.titles[query.kind]} ${query.from} – ${query.to}`,
     );
   }
+}
+
+/** A journal line as the report shows it. */
+function lineDto(
+  row: LedgerLines['rows'][number],
+  found: Pick<LedgerLines, 'memoLabels' | 'orderNumbers' | 'parties'>,
+  creator: { key: string; label: string } | undefined,
+): LedgerLineDto {
+  return {
+    lineId: row.lineId,
+    entryId: row.entryId,
+    entryNumber: row.entryNumber,
+    entryDate: row.entryDate,
+    entryDescription: row.entryDescription,
+    lineDescription: row.lineDescription,
+    memo: found.memoLabels.get(row.lineId) ?? memoOf(row.documentAttributes[VOUCHER_MEMO]),
+    orderNumber: (row.sourceDocId && found.orderNumbers.get(row.sourceDocId)) || null,
+    system: row.system,
+    sourceDocType: row.sourceDocType,
+    sourceDocId: row.sourceDocId,
+    documentId: row.documentId,
+    documentNumber: row.documentNumber,
+    sourceDocNo: row.sourceDocNo,
+    party: row.partyId === null ? null : (found.parties.get(row.partyId) ?? null),
+    debit: money(row.debit),
+    credit: money(row.credit),
+    counters: row.counters,
+    balanceAfter: money(row.balanceAfter),
+    creator: creator ?? null,
+  };
 }
 
 /** A voucher's stored text, or null. */

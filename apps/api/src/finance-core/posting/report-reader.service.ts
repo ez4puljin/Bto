@@ -214,6 +214,8 @@ export interface FinLedgerLine {
   counters: string[];
   /** Debit − credit after this line, from the opening. */
   balanceAfter: Decimal;
+  /** Who posted the entry, as its source named them (attribution only, ADR-0071 #7). */
+  actor: { kind: string; ref: string; label: string };
 }
 
 export interface FinLedgerLines {
@@ -224,6 +226,8 @@ export interface FinLedgerLines {
 }
 
 const MAX_LEDGER_LINES = 2_000;
+/** The most lines one account gives a caller that reads them all (`limit`). */
+const MAX_ALL_LINES = 50_000;
 
 /**
  * The core's reports over the journal (F6, ADR-0105): the trial balance of any dates, the month's
@@ -592,10 +596,12 @@ export class FinReports {
    */
   async ledgerLines(
     ctx: FinCallContext,
-    query: FinLedgerFilter & { accountId: number; partyId?: string | null },
+    query: FinLedgerFilter & { accountId: number; partyId?: string | null; limit?: number },
     executor: FinExecutor = this.db,
   ): Promise<FinLedgerLines> {
     checkRange(query.from, query.to);
+    // A caller that sums every line of an account (the creator view) asks for more than a screen.
+    const max = Math.min(Math.max(Math.trunc(query.limit ?? MAX_LEDGER_LINES), 1), MAX_ALL_LINES);
     const scope = await this.scope(executor, ctx, query.company);
     const party =
       query.partyId === undefined
@@ -618,7 +624,8 @@ export class FinReports {
              d.number AS document_number, d.source_doc_no, d.attributes AS document_attributes,
              coalesce(l.party_id, c.party_id) AS party_id,
              p.name AS party_name,
-             l.debit::text AS debit, l.credit::text AS credit, c.counters
+             l.debit::text AS debit, l.credit::text AS credit, c.counters,
+             e.actor_kind, e.actor_ref, e.actor_label
         FROM fin.journal_lines l
         JOIN fin.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
         JOIN fin.source_systems s ON s.id = e.source_system_id
@@ -633,9 +640,9 @@ export class FinReports {
         LEFT JOIN fin.parties p ON p.id = coalesce(l.party_id, c.party_id)
        WHERE ${where} AND e.entry_date BETWEEN ${query.from}::date AND ${query.to}::date
        ORDER BY e.entry_date, e.id, l.line_no
-       LIMIT ${MAX_LEDGER_LINES + 1}`);
+       LIMIT ${max + 1}`);
     let balance = opening;
-    const rows = result.rows.slice(0, MAX_LEDGER_LINES).map((row): FinLedgerLine => {
+    const rows = result.rows.slice(0, max).map((row): FinLedgerLine => {
       const debit = dec(row.debit);
       const credit = dec(row.credit);
       balance = balance.plus(debit).minus(credit);
@@ -659,9 +666,10 @@ export class FinReports {
         credit,
         counters: Array.isArray(row.counters) ? row.counters.map(str) : [],
         balanceAfter: balance,
+        actor: { kind: str(row.actor_kind), ref: str(row.actor_ref), label: str(row.actor_label) },
       };
     });
-    return { opening, rows, truncated: result.rows.length > MAX_LEDGER_LINES };
+    return { opening, rows, truncated: result.rows.length > max };
   }
 
   private scope(

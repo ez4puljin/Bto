@@ -2,7 +2,7 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Decimal } from '@tugeel/shared/money';
-import { inArray } from 'drizzle-orm';
+import { inArray, or } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import {
@@ -18,12 +18,19 @@ import {
   type FinLedgerReportRow,
   FinReports,
 } from '../../../finance-core';
+import { ERKHET_BOOKS } from '@tugeel/shared/erkhet';
 import { FinPartiesBridge } from '../../fin-bridge';
-import type { AuthContext } from '../../identity';
+import { type AuthContext, UserNamesService } from '../../identity';
 import { GoodsIssuesService, ReceiptsService } from '../../inventory';
 import { CustomersService, SuppliersService } from '../../partners';
-import { VOUCHER_MEMO_LABELS, type VoucherMemoLabels } from '../hooks';
-import { invoices } from '../schema';
+import { SalesOrderQueryService } from '../../sales';
+import {
+  LEDGER_TILLS,
+  type LedgerTills,
+  VOUCHER_MEMO_LABELS,
+  type VoucherMemoLabels,
+} from '../hooks';
+import { bankStatementLines, creditNotes, invoices } from '../schema';
 import { FinBooks, VOUCHER_COUNTERPARTY, VOUCHER_MEMO } from './fin-books';
 
 /** The two ledger reports (ADR-0133): receivables and payables by party, and cash and bank. */
@@ -77,6 +84,30 @@ export interface LedgerReport {
   totals: { opening: Decimal; debit: Decimal; credit: Decimal; closing: Decimal };
 }
 
+/**
+ * Who made a line (owner 2026-12-17, «Үүсгэсэн хэрэглэгч»): `user:<id>` the staff member who
+ * created the receipt, the issue or the order (or posted the voucher), `till:<id>` a supermarket
+ * till, `bank` a bank statement, `app` the customer app, `erkhet` a copy of Erkhet, `system`.
+ */
+export interface LedgerCreator {
+  key: string;
+  label: string;
+}
+
+/** «Үүсгэсэн хэрэглэгч»'s view: every line of the report one creator made (owner 2026-12-17). */
+export interface LedgerCreatorLines {
+  /** Everyone who made a line of the report, with their line counts, by name. */
+  creators: (LedgerCreator & { lines: number })[];
+  /** The chosen creator's lines, by account and party; none without a choice. */
+  rows: (FinLedgerLine & { accountId: number })[];
+  accounts: { accountId: number; code: string; name: string }[];
+  parties: Map<string, LedgerParty>;
+  orderNumbers: Map<string, string>;
+  memoLabels: Map<number, string>;
+  creatorOf: Map<number, LedgerCreator>;
+  truncated: boolean;
+}
+
 export interface LedgerLines extends FinLedgerLines {
   /** Bto's parties of the lines, by the core's party id. */
   parties: Map<string, LedgerParty>;
@@ -91,6 +122,8 @@ export interface LedgerLines extends FinLedgerLines {
    * reads like the new ones (owner 2026-12-14).
    */
   memoLabels: Map<number, string>;
+  /** Who made each line, by line id; empty unless asked (`withCreators`). */
+  creators: Map<number, LedgerCreator>;
 }
 
 /**
@@ -102,6 +135,7 @@ export interface LedgerLines extends FinLedgerLines {
 @Injectable()
 export class LedgerReportsService implements OnModuleInit {
   private memoLabeller: VoucherMemoLabels | null = null;
+  private ledgerTills: LedgerTills | null = null;
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -112,6 +146,8 @@ export class LedgerReportsService implements OnModuleInit {
     private readonly suppliers: SuppliersService,
     private readonly receipts: ReceiptsService,
     private readonly issues: GoodsIssuesService,
+    private readonly orders: SalesOrderQueryService,
+    private readonly userNames: UserNamesService,
     private readonly moduleRef: ModuleRef,
   ) {}
 
@@ -122,6 +158,11 @@ export class LedgerReportsService implements OnModuleInit {
       });
     } catch {
       this.memoLabeller = null;
+    }
+    try {
+      this.ledgerTills = this.moduleRef.get<LedgerTills>(LEDGER_TILLS, { strict: false });
+    } catch {
+      this.ledgerTills = null;
     }
   }
 
@@ -187,7 +228,7 @@ export class LedgerReportsService implements OnModuleInit {
   /** The lines of one row: the account and the party (`none`: lines without one; unset: all). */
   async lines(
     ctx: AuthContext,
-    query: LedgerReportQuery & { accountId: number; partyId?: string },
+    query: LedgerReportQuery & { accountId: number; partyId?: string; withCreators?: boolean },
   ): Promise<LedgerLines> {
     const filter = await this.filterOf(query);
     if (filter === null)
@@ -198,6 +239,7 @@ export class LedgerReportsService implements OnModuleInit {
         parties: new Map(),
         orderNumbers: new Map(),
         memoLabels: new Map(),
+        creators: new Map(),
       };
     // A merged partner row (ADR-0306) opens the lines of both of its cards.
     const pair =
@@ -215,7 +257,237 @@ export class LedgerReportsService implements OnModuleInit {
     const parties = await this.partiesOf(rows.flatMap((row) => (row.partyId ? [row] : [])));
     const orderNumbers = await this.orderNumbersOf(rows);
     const memoLabels = await this.memoLabelsOf(rows);
-    return { ...found, rows, parties, orderNumbers, memoLabels };
+    const creators = query.withCreators
+      ? await this.creatorsOf(rows)
+      : new Map<number, LedgerCreator>();
+    return { ...found, rows, parties, orderNumbers, memoLabels, creators };
+  }
+
+  /**
+   * «Үүсгэсэн хэрэглэгч» (owner 2026-12-17): every line of the report's accounts in the period
+   * under its conditions, who made each, and the chosen creator's lines with their sums; no
+   * opening (a creator has no balance of their own).
+   */
+  async byCreator(
+    ctx: AuthContext,
+    query: LedgerReportQuery & { creator?: string },
+  ): Promise<LedgerCreatorLines> {
+    const empty: LedgerCreatorLines = {
+      creators: [],
+      rows: [],
+      accounts: [],
+      parties: new Map(),
+      orderNumbers: new Map(),
+      memoLabels: new Map(),
+      creatorOf: new Map(),
+      truncated: false,
+    };
+    const filter = await this.filterOf(query);
+    if (filter === null) return empty;
+    const report = await this.report(ctx, query);
+    const accounts = new Map<number, { accountId: number; code: string; name: string }>();
+    for (const row of report.rows) {
+      if (row.debit.isZero() && row.credit.isZero()) continue;
+      accounts.set(row.accountId, { accountId: row.accountId, code: row.code, name: row.name });
+    }
+    let truncated = false;
+    const all: (FinLedgerLine & { accountId: number })[] = [];
+    // One account at a time: a pooled connection each, never the whole pool at once.
+    for (const account of accounts.values()) {
+      const found = await this.reports.ledgerLines(this.books.user(ctx), {
+        ...filter,
+        accountId: account.accountId,
+        limit: MAX_CREATOR_LINES,
+      });
+      truncated ||= found.truncated;
+      // Lines of one party next to each other, so a document's lines merge as on the report.
+      const byParty = [...found.rows].sort((a, b) =>
+        (a.partyId ?? '').localeCompare(b.partyId ?? ''),
+      );
+      for (const row of byDocument(byParty)) all.push({ ...row, accountId: account.accountId });
+    }
+    const creatorOf = await this.creatorsOf(all);
+    const counts = new Map<string, LedgerCreator & { lines: number }>();
+    for (const row of all) {
+      const creator = creatorOf.get(row.lineId) ?? unknownCreator();
+      const known = counts.get(creator.key);
+      if (known) known.lines += 1;
+      else counts.set(creator.key, { ...creator, lines: 1 });
+    }
+    const creators = [...counts.values()].sort((a, b) => a.label.localeCompare(b.label, 'mn'));
+    const chosen = query.creator;
+    if (!chosen) return { ...empty, creators, accounts: [...accounts.values()], truncated };
+    const picked = all.filter(
+      (row) => (creatorOf.get(row.lineId) ?? unknownCreator()).key === chosen,
+    );
+    // ADR-0306: a supplier and its buyer card are one partner, as on the report's rows.
+    const partnerOf = await this.partnersOf(
+      picked.flatMap((row) => (row.partyId ? [row.partyId] : [])),
+    );
+    const rows = picked.map((row) => {
+      const partyId =
+        row.partyId === null ? null : (partnerOf.get(row.partyId)?.supplierParty ?? row.partyId);
+      return partyId === row.partyId ? row : { ...row, partyId };
+    });
+    const [parties, orderNumbers, memoLabels] = await Promise.all([
+      this.partiesOf(rows.flatMap((row) => (row.partyId ? [row] : []))),
+      this.orderNumbersOf(rows),
+      this.memoLabelsOf(rows),
+    ]);
+    return {
+      creators,
+      rows,
+      accounts: [...accounts.values()],
+      parties,
+      orderNumbers,
+      memoLabels,
+      creatorOf,
+      truncated,
+    };
+  }
+
+  /**
+   * Who made each line (owner 2026-12-17): a goods receipt's or issue's creator, a sale's order's
+   * creator (the rep), the customer app or the system, a till sale's, return's or close's till, a
+   * bank statement's line, a copy of Erkhet; any other line its entry's poster.
+   */
+  private async creatorsOf(rows: readonly FinLedgerLine[]): Promise<Map<number, LedgerCreator>> {
+    const labels = mn.reports.ledger.creators;
+    const receiptIds = new Set<number>();
+    const issueIds = new Set<number>();
+    const invoiceIds = new Set<number>();
+    const noteIds = new Set<number>();
+    const shiftIds = new Set<number>();
+    const finDocs = new Set<number>();
+    const finEntries = new Set<number>();
+    const userIds = new Set<number>();
+    const source = (row: FinLedgerLine) => creatorSourceOf(row);
+    for (const row of rows) {
+      const of = source(row);
+      if (of?.kind === 'RECEIPT') receiptIds.add(of.id);
+      else if (of?.kind === 'ISSUE') issueIds.add(of.id);
+      else if (of?.kind === 'INVOICE') invoiceIds.add(of.id);
+      else if (of?.kind === 'CREDIT_NOTE') noteIds.add(of.id);
+      else if (of?.kind === 'SHIFT') shiftIds.add(of.id);
+      if (row.system === 'FIN') {
+        if (row.documentId !== null) finDocs.add(row.documentId);
+        finEntries.add(row.entryId);
+      }
+      const staff = staffOf(row.actor);
+      if (staff !== null) userIds.add(staff);
+    }
+    const noTills = {
+      invoices: new Map<number, { tillId: number; label: string }>(),
+      creditNotes: new Map<number, { tillId: number; label: string }>(),
+      shifts: new Map<number, { tillId: number; label: string }>(),
+    };
+    const [receiptBy, issueBy, invoiceRows, noteRows, tills, bankRows] = await Promise.all([
+      this.receipts.creatorsOf([...receiptIds]),
+      this.issues.creatorsOf([...issueIds]),
+      invoiceIds.size
+        ? this.db
+            .select({ id: invoices.id, orderId: invoices.orderId, createdBy: invoices.createdBy })
+            .from(invoices)
+            .where(inArray(invoices.id, [...invoiceIds]))
+        : [],
+      noteIds.size
+        ? this.db
+            .select({ id: creditNotes.id, createdBy: creditNotes.createdBy })
+            .from(creditNotes)
+            .where(inArray(creditNotes.id, [...noteIds]))
+        : [],
+      this.ledgerTills && invoiceIds.size + noteIds.size + shiftIds.size > 0
+        ? this.ledgerTills.tillsOf({
+            invoiceIds: [...invoiceIds],
+            creditNoteIds: [...noteIds],
+            shiftIds: [...shiftIds],
+          })
+        : noTills,
+      finDocs.size + finEntries.size > 0
+        ? this.db
+            .select({
+              paymentId: bankStatementLines.paymentId,
+              entryId: bankStatementLines.journalEntryId,
+            })
+            .from(bankStatementLines)
+            .where(
+              or(
+                finDocs.size ? inArray(bankStatementLines.paymentId, [...finDocs]) : undefined,
+                finEntries.size
+                  ? inArray(bankStatementLines.journalEntryId, [...finEntries])
+                  : undefined,
+              ),
+            )
+        : [],
+    ]);
+    const orderBy = await this.orders.creatorsOf(
+      invoiceRows.flatMap((row) => (row.orderId === null ? [] : [row.orderId])),
+    );
+    const invoiceBy = new Map(invoiceRows.map((row) => [row.id, row]));
+    const noteBy = new Map(noteRows.map((row) => [row.id, row.createdBy]));
+    const bankDocs = new Set(bankRows.flatMap((row) => (row.paymentId ? [row.paymentId] : [])));
+    const bankEntries = new Set(bankRows.flatMap((row) => (row.entryId ? [row.entryId] : [])));
+    for (const id of receiptBy.values()) userIds.add(id);
+    for (const id of issueBy.values()) userIds.add(id);
+    for (const row of invoiceRows) if (row.createdBy !== null) userIds.add(row.createdBy);
+    for (const id of noteBy.values()) if (id !== null) userIds.add(id);
+    for (const order of orderBy.values())
+      if (order.createdBy !== null) userIds.add(order.createdBy);
+    const names = await this.userNames.namesOf([...userIds]);
+    const user = (id: number | null | undefined): LedgerCreator | null =>
+      id === null || id === undefined
+        ? null
+        : { key: `user:${id}`, label: names.get(id) ?? `#${id}` };
+    const till = (found: { tillId: number; label: string } | undefined): LedgerCreator | null =>
+      found ? { key: `till:${found.tillId}`, label: found.label } : null;
+    const out = new Map<number, LedgerCreator>();
+    for (const row of rows) {
+      const of = source(row);
+      let creator: LedgerCreator | null = null;
+      switch (of?.kind) {
+        case 'RECEIPT':
+          creator = user(receiptBy.get(of.id));
+          break;
+        case 'ISSUE':
+          creator = user(issueBy.get(of.id));
+          break;
+        case 'INVOICE': {
+          const invoice = invoiceBy.get(of.id);
+          const order = invoice?.orderId ? orderBy.get(invoice.orderId) : undefined;
+          creator =
+            till(tills.invoices.get(of.id)) ??
+            (order?.app
+              ? { key: 'app', label: labels.app }
+              : order?.auto
+                ? { key: 'system', label: labels.system }
+                : (user(order?.createdBy) ?? user(invoice?.createdBy)));
+          break;
+        }
+        case 'CREDIT_NOTE':
+          creator = till(tills.creditNotes.get(of.id)) ?? user(noteBy.get(of.id));
+          break;
+        case 'SHIFT':
+          creator = till(tills.shifts.get(of.id));
+          break;
+        case 'ERKHET':
+          creator = { key: 'erkhet', label: labels.erkhet };
+          break;
+        default:
+          break;
+      }
+      if (
+        creator === null &&
+        row.system === 'FIN' &&
+        ((row.documentId !== null && bankDocs.has(row.documentId)) || bankEntries.has(row.entryId))
+      ) {
+        creator = { key: 'bank', label: labels.bank };
+      }
+      creator ??=
+        user(staffOf(row.actor)) ??
+        (row.actor.kind === 'SYSTEM' ? { key: 'system', label: labels.system } : null);
+      if (creator) out.set(row.lineId, creator);
+    }
+    return out;
   }
 
   /**
@@ -451,6 +723,61 @@ export class LedgerReportsService implements OnModuleInit {
 }
 
 type FinLedgerLine = FinLedgerLines['rows'][number];
+
+/** The most lines of one account «Үүсгэсэн хэрэглэгч»'s view reads. */
+const MAX_CREATOR_LINES = 20_000;
+
+/** A line nobody can be named for. */
+function unknownCreator(): LedgerCreator {
+  return { key: 'unknown', label: mn.reports.ledger.creators.unknown };
+}
+
+/** The staff member an entry's poster names (`user:<id>`), or null. */
+function staffOf(actor: FinLedgerLine['actor']): number | null {
+  if (actor.kind !== 'STAFF') return null;
+  const match = /^user:(\d+)$/.exec(actor.ref);
+  return match?.[1] ? Number.parseInt(match[1], 10) : null;
+}
+
+const ERKHET_DOC_TYPES: readonly string[] = [
+  ERKHET_BOOKS.trDocType,
+  ERKHET_BOOKS.openingDocType,
+  ERKHET_BOOKS.allocationDocType,
+];
+
+/** The Bto document whose maker names a line, or null for a voucher, a manual entry and the rest. */
+function creatorSourceOf(row: FinLedgerLine): {
+  kind: 'RECEIPT' | 'ISSUE' | 'INVOICE' | 'CREDIT_NOTE' | 'SHIFT' | 'ERKHET';
+  id: number;
+} | null {
+  if (row.system === 'FIN' || !row.sourceDocType) return null;
+  if (ERKHET_DOC_TYPES.includes(row.sourceDocType)) return { kind: 'ERKHET', id: 0 };
+  if (!row.sourceDocId) return null;
+  const leading = /^(\d+)/.exec(row.sourceDocId)?.[1];
+  const id = leading ? Number.parseInt(leading, 10) : null;
+  switch (row.sourceDocType) {
+    case 'GOODS_RECEIPT':
+    case 'RECEIPT_RECOST':
+    case 'STOCK_REVALUE':
+      return id === null ? null : { kind: 'RECEIPT', id };
+    case 'SUPPLIER_RETURN':
+    case 'DAMAGE_CHARGE':
+      return id === null ? null : { kind: 'ISSUE', id };
+    case 'SALES_INVOICE':
+      return id === null ? null : { kind: 'INVOICE', id };
+    case 'SALES_RETURN':
+      return id === null ? null : { kind: 'CREDIT_NOTE', id };
+    case 'POS_SHIFT':
+      return id === null ? null : { kind: 'SHIFT', id };
+    case 'STOCK': {
+      const match = /^(GR|GI):(\d+)/.exec(row.sourceDocId);
+      if (!match?.[2]) return null;
+      return { kind: match[1] === 'GR' ? 'RECEIPT' : 'ISSUE', id: Number.parseInt(match[2], 10) };
+    }
+    default:
+      return null;
+  }
+}
 
 /**
  * One line per source document (owner 2026-12-12, «баримтаар дүнгээр»): a document posted in

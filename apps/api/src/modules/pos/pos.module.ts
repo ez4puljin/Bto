@@ -3,7 +3,7 @@ import { JobWorkerService } from '../../common/jobs/worker/job-worker.service';
 import { JobsWorkerModule } from '../../common/jobs/worker/jobs-worker.module';
 import { CatalogModule } from '../catalog';
 import { EbarimtModule } from '../ebarimt';
-import { FinanceModule, VOUCHER_MEMO_LABELS } from '../finance';
+import { FinanceModule, LEDGER_TILLS, VOUCHER_MEMO_LABELS } from '../finance';
 import { HrModule } from '../hr';
 import { IdentityModule } from '../identity';
 import { InventoryModule } from '../inventory';
@@ -21,6 +21,7 @@ import {
   PosTillsController,
 } from './controllers/pos-admin.controller';
 import { PosHandinLabelsService } from './services/pos-handin-labels.service';
+import { PosLedgerTillsService } from './services/pos-ledger-tills.service';
 import { PosConversionsController } from './controllers/pos-conversions.controller';
 import { PosOfficeReturnsController } from './controllers/pos-office-returns.controller';
 import { PosStockOutsController } from './controllers/pos-stock-outs.controller';
@@ -87,6 +88,7 @@ import { PosVouchersService } from './services/pos-vouchers.service';
 const SERVICES = [
   PinHasher,
   PosHandinLabelsService,
+  PosLedgerTillsService,
   PosSettingsService,
   PosEdgeNodesService,
   PosTillsService,
@@ -140,8 +142,10 @@ const SERVICES = [
     { provide: DELIVERED_GOODS_USE, useExisting: PosConversionsService },
     // Owner 2026-12-14: an old till hand-in reads «<hall> - <till> бэлэн мөнгө» in the reports.
     { provide: VOUCHER_MEMO_LABELS, useExisting: PosHandinLabelsService },
+    // Owner 2026-12-17: the ledger reports name a till's sale, return or close by its till.
+    { provide: LEDGER_TILLS, useExisting: PosLedgerTillsService },
   ],
-  exports: [...SERVICES, DELIVERED_GOODS_USE, VOUCHER_MEMO_LABELS],
+  exports: [...SERVICES, DELIVERED_GOODS_USE, VOUCHER_MEMO_LABELS, LEDGER_TILLS],
 })
 export class PosModule {}
 

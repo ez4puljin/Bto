@@ -13,7 +13,10 @@ import { saveBlob } from '@/lib/download';
 import { problemFromError } from '@/lib/problem';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
+import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/native-select';
 import {
+  type LedgerCreatorLine,
   type LedgerKind,
   type LedgerLine,
   type LedgerQuery,
@@ -21,6 +24,7 @@ import {
   useBookDownloads,
   useBookOptions,
   useLedgerAccounts,
+  useLedgerCreators,
   useLedgerLines,
   useLedgerReport,
   usePrefetchLedgerLines,
@@ -106,7 +110,11 @@ function useLedgerQuery(kind: LedgerKind) {
   }, [kind, params.ready, params.from, params.to, search]);
   const grouping: Grouping =
     search.get('by') === 'PARTY_ACCOUNT' ? 'PARTY_ACCOUNT' : 'ACCOUNT_PARTY';
-  return { ...params, query, grouping };
+  // «Үүсгэсэн хэрэглэгч» (owner 2026-12-17): who made each line, and the lines of one of them.
+  const showCreators = kind === 'PARTY' && search.get('u') === '1';
+  const creator = showCreators ? search.get('cr') || null : null;
+  const creatorName = creator ? (search.get('crn') ?? creator) : null;
+  return { ...params, query, grouping, showCreators, creator, creatorName };
 }
 
 /** «Тайлан → Авлага өглөгийн тайлан» (ADR-0133). */
@@ -129,8 +137,19 @@ function LedgerPage({ kind }: { kind: LedgerKind }) {
   const accounts = useLedgerAccounts();
   const options = useBookOptions();
   const title = t(`reports.ledger.titles.${kind}`);
-  const filters = describe(state, accounts.data ?? [], options.data?.customerCategories ?? []);
-  const columns = kind === 'PARTY' ? PARTY_COLUMNS : MONEY_COLUMNS;
+  const conditions = describe(state, accounts.data ?? [], options.data?.customerCategories ?? []);
+  // A creator chosen: the paper names whose lines it holds after the conditions, no opening.
+  const filters = state.creatorName
+    ? [...conditions, t('reports.ledger.creators.title', { name: state.creatorName })]
+    : conditions;
+  const columns =
+    kind !== 'PARTY'
+      ? MONEY_COLUMNS
+      : state.creator
+        ? CREATOR_COLUMNS
+        : state.showCreators
+          ? PARTY_CREATOR_COLUMNS
+          : PARTY_COLUMNS;
   const openPrompt = () => setPrompting(true);
   const rows = report.data?.data ?? null;
   return (
@@ -168,6 +187,13 @@ function LedgerPage({ kind }: { kind: LedgerKind }) {
         title={title}
       />
       <ProblemAlert problem={action.problem ?? problemFromError(report.error)} />
+      {state.showCreators && state.query ? (
+        <CreatorPick
+          query={state.query}
+          value={state.creator}
+          onChange={(key, name) => state.update({ cr: key, crn: name })}
+        />
+      ) : null}
       {state.query && (report.data || report.isPending) ? (
         <BookSheet
           title={title}
@@ -176,13 +202,22 @@ function LedgerPage({ kind }: { kind: LedgerKind }) {
           orientation="portrait"
           loading={!report.data}
         >
-          {kind === 'PARTY' ? (
+          {kind === 'PARTY' && state.creator ? (
+            <CreatorTable
+              query={state.query}
+              creator={state.creator}
+              grouping={state.grouping}
+              precision={state.precision}
+              onPrompt={openPrompt}
+            />
+          ) : kind === 'PARTY' ? (
             <PartyTable
               rows={rows}
               totals={report.data ?? null}
               grouping={state.grouping}
               query={state.query}
               precision={state.precision}
+              creators={state.showCreators}
               onPrompt={openPrompt}
             />
           ) : (
@@ -217,6 +252,20 @@ const PARTY_COLUMNS: readonly BookColumn[] = [
   COL.code,
   textColumn(16, 8.75),
   ...Array<BookColumn>(6).fill(COL.money),
+];
+/** The same with «Үүсгэсэн» last (owner 2026-12-17). */
+const PARTY_CREATOR_COLUMNS: readonly BookColumn[] = [...PARTY_COLUMNS, COL.person];
+/**
+ * One creator's lines (owner 2026-12-17): code, name, the other side's accounts, debit, credit and
+ * who made it; no opening and no closing, a creator has no balance of their own.
+ */
+const CREATOR_COLUMNS: readonly BookColumn[] = [
+  COL.code,
+  textColumn(22, 10),
+  textColumn(9, 6),
+  COL.money,
+  COL.money,
+  COL.person,
 ];
 /**
  * Code, name, opening, in, out, closing (portrait A4). The name gives way down to 6.5rem, so a
@@ -283,6 +332,7 @@ function LedgerPrompt(props: {
   const [counter, setCounter] = useState(search.get('x') ?? '');
   const [grouping, setGrouping] = useState<Grouping>(props.state.grouping);
   const [precision, setPrecision] = useState<Precision>(props.state.precision);
+  const [showCreators, setShowCreators] = useState(props.state.showCreators);
 
   // Opening the prompt again starts from what the report shows.
   useEffect(() => {
@@ -297,6 +347,7 @@ function LedgerPrompt(props: {
     setWithEmpty(search.get('e') === '1');
     setDescription(search.get('d') ?? '');
     setCounter(search.get('x') ?? '');
+    setShowCreators(search.get('u') === '1');
   }, [props.open, search]);
 
   const own = (accounts.data ?? []).filter((account) =>
@@ -331,6 +382,10 @@ function LedgerPrompt(props: {
       d: description.trim(),
       x: counter.trim(),
       by: props.kind === 'PARTY' && grouping !== 'ACCOUNT_PARTY' ? grouping : null,
+      u: props.kind === 'PARTY' && showCreators ? '1' : null,
+      // The chosen creator stays while «Үүсгэсэн хэрэглэгч» stays on.
+      cr: props.kind === 'PARTY' && showCreators ? search.get('cr') : null,
+      crn: props.kind === 'PARTY' && showCreators ? search.get('crn') : null,
     });
     props.onOpenChange(false);
   };
@@ -467,6 +522,14 @@ function LedgerPrompt(props: {
             checked={withEmpty}
             onChange={setWithEmpty}
           />
+          {props.kind === 'PARTY' ? (
+            <CheckField
+              id="book-creators"
+              label={t('reports.ledger.creators.show')}
+              checked={showCreators}
+              onChange={setShowCreators}
+            />
+          ) : null}
         </>
       }
     />
@@ -534,7 +597,7 @@ function SixCells(props: { totals: Totals; precision: Precision; sum?: boolean }
   );
 }
 
-function SixHead() {
+function SixHead({ creators = false }: { creators?: boolean }) {
   const { t } = useTranslation();
   return (
     <TableHeader>
@@ -548,6 +611,7 @@ function SixHead() {
             {t(`reports.ledger.table.${group}`)}
           </TableHead>
         ))}
+        {creators ? <TableHead rowSpan={2}>{t('reports.ledger.table.creator')}</TableHead> : null}
       </TableRow>
       <TableRow>
         {['opening', 'turnover', 'closing'].flatMap((group) => [
@@ -570,11 +634,15 @@ function PartyTable(props: {
   grouping: Grouping;
   query: LedgerQuery;
   precision: Precision;
+  creators: boolean;
   onPrompt: () => void;
 }) {
   const { t } = useTranslation();
   const prefetch = usePrefetchLedgerLines(props.query);
   const byAccount = props.grouping === 'ACCOUNT_PARTY';
+  const columns = props.creators ? PARTY_CREATOR_COLUMNS : PARTY_COLUMNS;
+  const span = props.creators ? 9 : 8;
+  const creatorCell = props.creators ? <TableCell /> : null;
   const groups = useMemo(() => {
     const map = new Map<string, LedgerRow[]>();
     for (const row of props.rows ?? []) {
@@ -590,25 +658,25 @@ function PartyTable(props: {
   const drill = useDrill(order);
   if (props.rows === null || props.totals === null) {
     return (
-      <BookTable columns={PARTY_COLUMNS}>
-        <SixHead />
-        <SkeletonBody columns={8} />
+      <BookTable columns={columns}>
+        <SixHead creators={props.creators} />
+        <SkeletonBody columns={span} />
       </BookTable>
     );
   }
   if (props.rows.length === 0) {
     return (
-      <BookTable columns={PARTY_COLUMNS}>
-        <SixHead />
-        <EmptyRow colSpan={8} onPrompt={props.onPrompt} />
+      <BookTable columns={columns}>
+        <SixHead creators={props.creators} />
+        <EmptyRow colSpan={span} onPrompt={props.onPrompt} />
       </BookTable>
     );
   }
   return (
-    <BookTable columns={PARTY_COLUMNS}>
-      <SixHead />
+    <BookTable columns={columns}>
+      <SixHead creators={props.creators} />
       <TableBody>
-        <DetailCapRow colSpan={8} hidden={drill.hidden} />
+        <DetailCapRow colSpan={span} hidden={drill.hidden} />
         {groups.map(([key, rows]) => {
           const first = rows[0];
           if (!first) return null;
@@ -624,6 +692,7 @@ function PartyTable(props: {
                 <TextCell text={head.code} />
                 <TextCell text={head.name} className={GROUP_END} />
                 <SixCells totals={sumOf(rows)} precision={props.precision} sum />
+                {creatorCell}
               </GroupRow>
               {rows.map((row) => {
                 const rowKey = partyRowKey(row);
@@ -658,6 +727,7 @@ function PartyTable(props: {
                       />
                       <TextCell text={label.name} className={GROUP_END} />
                       <SixCells totals={row} precision={props.precision} />
+                      {creatorCell}
                     </DrillRow>
                     {expanded && drillable ? (
                       <LedgerDetail
@@ -667,6 +737,7 @@ function PartyTable(props: {
                         partyId={row.party?.partyId ?? 'none'}
                         omit={[head.name, label.name]}
                         precision={props.precision}
+                        creators={props.creators}
                       />
                     ) : null}
                   </Fragment>
@@ -677,6 +748,7 @@ function PartyTable(props: {
         })}
         <TotalRow labelSpan={2}>
           <SixCells totals={props.totals} precision={props.precision} sum />
+          {creatorCell}
         </TotalRow>
       </TableBody>
     </BookTable>
@@ -803,13 +875,16 @@ function LedgerDetail(props: {
   /** Names already on screen (the group's, the row's), left out of the lines. */
   omit: readonly string[];
   precision: Precision;
+  /** «Үүсгэсэн» last on each line (owner 2026-12-17). */
+  creators?: boolean;
 }) {
   const { t } = useTranslation();
   const lines = useLedgerLines(props.query, {
     accountId: props.accountId,
     ...(props.partyId ? { partyId: props.partyId } : {}),
+    ...(props.creators ? { withCreators: true } : {}),
   });
-  const span = props.kind === 'PARTY' ? 8 : 6;
+  const span = (props.kind === 'PARTY' ? 8 : 6) + (props.creators ? 1 : 0);
   if (lines.isPending) return <DetailSkeleton colSpan={span} />;
   if (lines.error) {
     return (
@@ -831,41 +906,7 @@ function LedgerDetail(props: {
       .join(', ');
   const money = (value: string) => amount(value, props.precision);
   const renderLine = (line: LedgerLine, itemLabel?: string) => {
-    const party = line.party?.name ?? null;
-    // A voucher's own text (гүйлгээний утга) first: its entry is named only by the party.
-    const description =
-      line.memo ??
-      withoutNumber(line.lineDescription ?? line.entryDescription, [
-        line.sourceDocNo,
-        line.documentNumber,
-        line.entryNumber,
-      ]);
-    // A supplier's receipt keeps its number even when the memo is shared by many receipts.
-    const receipt = props.kind === 'PARTY' && isSupplierReceipt(line);
-    const docNo = receipt
-      ? (line.sourceDocNo ?? line.documentNumber)
-      : line.system === 'FIN' || line.memo
-        ? null
-        : line.sourceDocNo;
-    // A sale names its board order and its customer by name and code, even when the row
-    // above already does (owner 2026-12-12).
-    const parts = itemLabel
-      ? [itemLabel]
-      : line.orderNumber
-        ? detailParts(null, [
-            line.entryDate,
-            line.orderNumber,
-            line.party
-              ? line.party.code
-                ? `${line.party.name} (${line.party.code})`
-                : line.party.name
-              : null,
-          ])
-        : detailParts(
-            null,
-            [line.entryDate, docNo, party, description === party ? null : description],
-            props.omit,
-          );
+    const parts = itemLabel ? [itemLabel] : lineParts(line, props.kind, props.omit);
     return (
       <DetailRow
         key={line.lineId}
@@ -892,6 +933,7 @@ function LedgerDetail(props: {
         ) : (
           <TableCell className={NUM}>{amount(line.balanceAfter, props.precision, '0')}</TableCell>
         )}
+        {props.creators ? <TextCell text={line.creator?.label ?? ''} /> : null}
       </DetailRow>
     );
   };
@@ -910,6 +952,7 @@ function LedgerDetail(props: {
             receipt={line}
             discount={discount}
             precision={props.precision}
+            creator={props.creators ? (line.creator?.label ?? '') : null}
           >
             {renderLine(line, t('reports.ledger.table.receiptGross'))}
             {renderLine(
@@ -926,6 +969,46 @@ function LedgerDetail(props: {
       ) : null}
     </>
   );
+}
+
+/**
+ * What a detail line says (date · number · party · text): a voucher by its own text, a receipt by
+ * its number and note, a sale by its board order and customer (owner 2026-12-12).
+ */
+function lineParts(line: LedgerLine, kind: LedgerKind, omit: readonly string[]): string[] {
+  const party = line.party?.name ?? null;
+  // A voucher's own text (гүйлгээний утга) first: its entry is named only by the party.
+  const description =
+    line.memo ??
+    withoutNumber(line.lineDescription ?? line.entryDescription, [
+      line.sourceDocNo,
+      line.documentNumber,
+      line.entryNumber,
+    ]);
+  // A supplier's receipt keeps its number even when the memo is shared by many receipts.
+  const receipt = kind === 'PARTY' && isSupplierReceipt(line);
+  const docNo = receipt
+    ? (line.sourceDocNo ?? line.documentNumber)
+    : line.system === 'FIN' || line.memo
+      ? null
+      : line.sourceDocNo;
+  // A sale names its board order and its customer by name and code, even when the row
+  // above already does (owner 2026-12-12).
+  return line.orderNumber
+    ? detailParts(null, [
+        line.entryDate,
+        line.orderNumber,
+        line.party
+          ? line.party.code
+            ? `${line.party.name} (${line.party.code})`
+            : line.party.name
+          : null,
+      ])
+    : detailParts(
+        null,
+        [line.entryDate, docNo, party, description === party ? null : description],
+        omit,
+      );
 }
 
 function isSupplierReceipt(line: LedgerLine) {
@@ -963,6 +1046,8 @@ function ReceiptGroup(props: {
   receipt: LedgerLine;
   discount: LedgerLine;
   precision: Precision;
+  /** «Үүсгэсэн» when the report shows it, null otherwise. */
+  creator: string | null;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -990,7 +1075,7 @@ function ReceiptGroup(props: {
           </div>
         </TableCell>
         {expanded ? (
-          <TableCell colSpan={4} />
+          <TableCell colSpan={props.creator === null ? 4 : 5} />
         ) : (
           <>
             <TableCell className={NUM}>{amount(discount.debit, precision)}</TableCell>
@@ -998,10 +1083,231 @@ function ReceiptGroup(props: {
               {amount(receipt.credit, precision)}
             </TableCell>
             <BalanceCells balance={discount.balanceAfter} precision={precision} />
+            {props.creator === null ? null : <TextCell text={props.creator} />}
           </>
         )}
       </DrillRow>
       {expanded ? props.children : null}
     </>
+  );
+}
+
+/**
+ * «Үүсгэсэн хэрэглэгч» over the report (owner 2026-12-17): everyone who made a line of it with
+ * their counts; picking one shows only their lines.
+ */
+function CreatorPick(props: {
+  query: LedgerQuery;
+  value: string | null;
+  onChange: (key: string | null, name: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const found = useLedgerCreators(props.query, null);
+  const options = found.data?.creators ?? [];
+  const known = props.value === null || options.some((option) => option.key === props.value);
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-end gap-2 print:hidden">
+      <Label htmlFor="ledger-creator">{t('reports.ledger.creators.filter')}</Label>
+      <NativeSelect
+        id="ledger-creator"
+        variant="filter"
+        className="max-w-96"
+        value={props.value ?? ''}
+        disabled={found.isPending && props.value === null}
+        onChange={(event) => {
+          const key = event.target.value || null;
+          props.onChange(key, options.find((option) => option.key === key)?.label ?? null);
+        }}
+      >
+        <option value="">
+          {found.isPending
+            ? t('reports.ledger.creators.loading')
+            : t('reports.ledger.creators.all')}
+        </option>
+        {options.map((option) => (
+          <option key={option.key} value={option.key}>
+            {`${option.label} · ${t('reports.ledger.creators.count', { count: option.lines })}`}
+          </option>
+        ))}
+        {known || props.value === null ? null : <option value={props.value}>{props.value}</option>}
+      </NativeSelect>
+      {found.error ? <ProblemAlert problem={problemFromError(found.error)} /> : null}
+    </div>
+  );
+}
+
+function CreatorHead() {
+  const { t } = useTranslation();
+  return (
+    <TableHeader>
+      <TableRow>
+        <TableHead>{t('reports.ledger.table.code')}</TableHead>
+        <TableHead colSpan={2} className={GROUP_END}>
+          {t('reports.ledger.table.name')}
+        </TableHead>
+        <TableHead className="text-right">{t('reports.ledger.table.debit')}</TableHead>
+        <TableHead className={cn('text-right', GROUP_END)}>
+          {t('reports.ledger.table.credit')}
+        </TableHead>
+        <TableHead>{t('reports.ledger.table.creator')}</TableHead>
+      </TableRow>
+    </TableHeader>
+  );
+}
+
+/** The lines of a row (an account × party) and their sums. */
+interface CreatorRow {
+  key: string;
+  code: string;
+  name: string;
+  debit: string;
+  credit: string;
+  lines: LedgerCreatorLine[];
+}
+
+/**
+ * One creator's lines (owner 2026-12-17, e.g. «Милко ХТ үүсгэсэн гүйлгээнүүд»): grouped as the
+ * report is, every row open under its sums, the total of what was found last; no opening and no
+ * closing balance.
+ */
+function CreatorTable(props: {
+  query: LedgerQuery;
+  creator: string;
+  grouping: Grouping;
+  precision: Precision;
+  onPrompt: () => void;
+}) {
+  const { t } = useTranslation();
+  const found = useLedgerCreators(props.query, props.creator);
+  const byAccount = props.grouping === 'ACCOUNT_PARTY';
+  const groups = useMemo(() => {
+    const data = found.data;
+    if (!data) return [];
+    const accountOf = new Map(data.accounts.map((account) => [account.accountId, account]));
+    const noParty = t('reports.ledger.table.noParty');
+    const groupMap = new Map<
+      string,
+      { code: string; name: string; rows: Map<string, CreatorRow> }
+    >();
+    for (const line of data.data) {
+      const account = accountOf.get(line.accountId);
+      const accountHead = {
+        key: `a${line.accountId}`,
+        code: account?.code ?? '',
+        name: account?.name ?? '',
+      };
+      const partyHead = {
+        key: `p${line.party?.partyId ?? 'none'}`,
+        code: line.party?.code ?? '',
+        name: line.party?.name ?? noParty,
+      };
+      const [outer, inner] = byAccount ? [accountHead, partyHead] : [partyHead, accountHead];
+      let group = groupMap.get(outer.key);
+      if (!group) {
+        group = { code: outer.code, name: outer.name, rows: new Map() };
+        groupMap.set(outer.key, group);
+      }
+      let row = group.rows.get(inner.key);
+      if (!row) {
+        row = { ...inner, debit: '0', credit: '0', lines: [] };
+        group.rows.set(inner.key, row);
+      }
+      row.debit = addMoney(row.debit, line.debit) ?? '0';
+      row.credit = addMoney(row.credit, line.credit) ?? '0';
+      row.lines.push(line);
+    }
+    return [...groupMap.entries()].map(([key, group]) => {
+      const rows = [...group.rows.values()];
+      return {
+        key,
+        code: group.code,
+        name: group.name,
+        rows,
+        debit: rows.reduce((sum, row) => addMoney(sum, row.debit) ?? '0', '0'),
+        credit: rows.reduce((sum, row) => addMoney(sum, row.credit) ?? '0', '0'),
+      };
+    });
+  }, [found.data, byAccount, t]);
+  const money = (value: string, zero = '') => amount(value, props.precision, zero);
+  if (found.isPending) {
+    return (
+      <BookTable columns={CREATOR_COLUMNS}>
+        <CreatorHead />
+        <SkeletonBody columns={6} />
+      </BookTable>
+    );
+  }
+  if (found.error) {
+    return <ProblemAlert problem={problemFromError(found.error)} />;
+  }
+  if (found.data.data.length === 0) {
+    return (
+      <BookTable columns={CREATOR_COLUMNS}>
+        <CreatorHead />
+        <EmptyRow colSpan={6} onPrompt={props.onPrompt} />
+      </BookTable>
+    );
+  }
+  const counters = (line: LedgerLine) =>
+    line.counters
+      .map((counter) =>
+        counter.startsWith('D:')
+          ? t('reports.ledger.table.counterDebit', { code: counter.slice(2) })
+          : t('reports.ledger.table.counterCredit', { code: counter.slice(2) }),
+      )
+      .join(', ');
+  return (
+    <BookTable columns={CREATOR_COLUMNS}>
+      <CreatorHead />
+      <TableBody>
+        {found.data.truncated ? (
+          <NoteRow colSpan={6}>{t('reports.ledger.creators.truncated')}</NoteRow>
+        ) : null}
+        {groups.map((group) => (
+          <Fragment key={group.key}>
+            <GroupRow>
+              <TextCell text={group.code} />
+              <TextCell text={group.name} colSpan={2} className={GROUP_END} />
+              <TableCell className={NUM}>{money(group.debit, '0')}</TableCell>
+              <TableCell className={cn(NUM, GROUP_END)}>{money(group.credit, '0')}</TableCell>
+              <TableCell />
+            </GroupRow>
+            {group.rows.map((row) => (
+              <Fragment key={row.key}>
+                <tr data-slot="table-row" className="bg-card">
+                  <TextCell text={row.code} />
+                  <TextCell text={row.name} colSpan={2} className={GROUP_END} />
+                  <TableCell className={NUM}>{money(row.debit)}</TableCell>
+                  <TableCell className={cn(NUM, GROUP_END)}>{money(row.credit)}</TableCell>
+                  <TableCell />
+                </tr>
+                {row.lines.map((line) => {
+                  const parts = lineParts(line, 'PARTY', [group.name, row.name]);
+                  return (
+                    <DetailRow
+                      key={`${line.accountId}:${line.lineId}`}
+                      href={ledgerLineHref(line)}
+                      peek={ledgerLinePeek(line)}
+                      label={detailText(null, parts)}
+                    >
+                      <DetailLabel number={null} parts={parts} colSpan={2} />
+                      <TextCell text={counters(line)} className={cn('text-right', GROUP_END)} />
+                      <TableCell className={NUM}>{money(line.debit)}</TableCell>
+                      <TableCell className={cn(NUM, GROUP_END)}>{money(line.credit)}</TableCell>
+                      <TextCell text={line.creator?.label ?? ''} />
+                    </DetailRow>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </Fragment>
+        ))}
+        <TotalRow labelSpan={3}>
+          <TableCell className={NUM}>{money(found.data.debit, '0')}</TableCell>
+          <TableCell className={cn(NUM, GROUP_END)}>{money(found.data.credit, '0')}</TableCell>
+          <TableCell />
+        </TotalRow>
+      </TableBody>
+    </BookTable>
   );
 }
