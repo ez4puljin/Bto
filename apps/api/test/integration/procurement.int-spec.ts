@@ -443,7 +443,8 @@ describe('purchase orders and receiving', () => {
     expect(detail).toMatchObject({ lineCount: 3, ordererId, canEdit: true, canMoveNext: true });
     // Estimated cost: 60 juice × 1,200₮ (the others have no price yet).
     expect(detail.estimatedCost).toBe('72000.00');
-    expect((await order(manager, id)).canArchive).toBe(false);
+    // ADR-0373: a manager may archive an order in any status, not only a finished one.
+    expect((await order(manager, id)).canArchive).toBe(true);
 
     // «Илгээсэн»: keepers may no longer type, the orderer still may; nobody but a manager steps back;
     // shipped quantities are not taken yet.
@@ -733,19 +734,8 @@ describe('purchase orders and receiving', () => {
       expect((file.body as Buffer).length).toBeGreaterThan(1000);
     }
 
-    // Archiving waits for the whole order: supplier B still prepares, so it is refused; without
-    // supplier B the order is received, archived, out of the list, and back again.
-    expect(
-      (
-        (
-          await http()
-            .post(`/api/v1/purchase-orders/${id}/archive`)
-            .set(bearer(manager))
-            .set(idempotency())
-            .expect(409)
-        ).body as { code: string }
-      ).code,
-    ).toBe('PO_NOT_ARCHIVABLE');
+    // Without supplier B the order is received, archived, out of the list, and back again (any
+    // order may be archived since ADR-0373; the in-progress case is checked above by `canArchive`).
     await http()
       .delete(`/api/v1/purchase-orders/${id}/suppliers/${supplierB}`)
       .set(bearer(manager))
