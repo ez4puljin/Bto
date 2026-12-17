@@ -210,6 +210,8 @@ export interface ReceiptLine {
   unitName: string;
   /** A boxed line on a draft order receipt whose base unit is actually PCS. */
   pieceUnitId?: number;
+  /** The product's current box unit (BOX), to show the line's quantity in boxes; null when none. */
+  box?: { factor: Decimal; baseUnitName: string } | null;
   /** The line unit's primary barcode (else its oldest); null when it has none. */
   barcode: string | null;
   enteredQty: Decimal;
@@ -3511,6 +3513,17 @@ export class ReceiptsService implements OnModuleInit {
         if (base?.uomCode === 'PCS') pieceUnits.set(box.unitId, base.unitId);
       }
     }
+    // Each product's box and base unit, to show a line in boxes (owner 2026-12-17).
+    const boxOf = new Map<number, { factor: Decimal; baseUnitName: string }>();
+    for (const [productId, current] of await this.units.currentUnits(
+      [...products.keys()],
+      executor,
+    )) {
+      const base = current.find((unit) => unit.isBase);
+      const box = current.find((unit) => unit.uomCode === 'BOX' && !unit.isBase);
+      if (base && box)
+        boxOf.set(productId, { factor: box.factorToBase, baseUnitName: base.uomName });
+    }
     const barcodeOf = new Map<number, string>();
     for (const code of await this.barcodes.ofUnits(
       [...new Set(lines.map((line) => line.productUnitId))],
@@ -3544,6 +3557,7 @@ export class ReceiptsService implements OnModuleInit {
       ...(line.expectedQty !== null && pieceUnits.has(line.productUnitId)
         ? { pieceUnitId: pieceUnits.get(line.productUnitId)! }
         : {}),
+      box: boxOf.get(line.productId) ?? null,
       barcode: barcodeOf.get(line.productUnitId) ?? null,
       enteredQty: line.enteredQty,
       factorSnapshot: line.factorSnapshot,
