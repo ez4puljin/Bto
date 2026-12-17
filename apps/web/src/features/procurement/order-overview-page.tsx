@@ -49,6 +49,7 @@ import { useAction } from '@/lib/use-action';
 import { randomUuid } from '@/lib/uuid';
 import { cn } from '@/lib/utils';
 import { AddProductDialog } from './add-product-dialog';
+import { ArchiveOrderButton } from './archive-order-button';
 import { BuyersDialog } from './buyers-dialog';
 import { DeliveryChip } from './delivery-time';
 import {
@@ -215,6 +216,7 @@ function Overview({ detail, onRefresh }: { detail: PurchaseOrderDetail; onRefres
                 {t('procurement.buyers.open')}
               </Button>
             ) : null}
+            {canManage ? <ArchiveOrderButton detail={detail} /> : null}
             <Button variant="outline" asChild>
               <Link to={`${base}/history`}>
                 <History aria-hidden />

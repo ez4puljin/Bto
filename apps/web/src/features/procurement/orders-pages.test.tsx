@@ -284,7 +284,33 @@ describe('purchase orders', () => {
     );
   });
 
-  it('lists orders with their suppliers and lowest status, and the archive toggle', async () => {
+  it('archives an order still in «Бэлдэж» from its page after asking (owner 2026-12-17)', async () => {
+    const user = userEvent.setup();
+    let archivedCalls = 0;
+    const fetchMock = signedIn(
+      ADMIN_ME,
+      base({
+        'GET /api/v1/purchase-orders/7': () =>
+          json({ ...DETAIL, canArchive: true, archivedAt: archivedCalls > 0 ? STAMP : null }),
+        'GET /api/v1/procurement/orderer-candidates': () => json([]),
+        'POST /api/v1/purchase-orders/7/archive': () => {
+          archivedCalls += 1;
+          return json({ ...DETAIL, archivedAt: STAMP });
+        },
+      }),
+    );
+    renderApp('/procurement/orders/7', fetchMock);
+    await user.click(await screen.findByRole('button', { name: mn.procurement.detail.archive }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(mn.procurement.detail.archiveDescription)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: mn.procurement.detail.archive }));
+    expect(
+      await screen.findByRole('button', { name: mn.procurement.detail.unarchive }),
+    ).toBeInTheDocument();
+    expect(archivedCalls).toBe(1);
+  });
+
+  it('lists orders with their lowest status, and the archive toggle', async () => {
     const fetchMock = signedIn(ADMIN_ME, {
       'GET /api/v1/purchase-orders': (request) =>
         new URL(request.url).searchParams.get('archived') === 'true'
@@ -296,7 +322,8 @@ describe('purchase orders', () => {
     const link = await screen.findByRole('link', { name: SUMMARY.number });
     expect(link).toHaveAttribute('href', '/procurement/orders/7');
     const row = link.closest('tr');
-    expect(within(row as HTMLElement).getByText('МСМ ХХК, Сүү ХК')).toBeInTheDocument();
+    // No suppliers column (owner 2026-12-17): the order's page shows them.
+    expect(within(row as HTMLElement).queryByText('МСМ ХХК, Сүү ХК')).toBeNull();
     expect(within(row as HTMLElement).getByText(mn.procurement.status.PREPARING)).toBeVisible();
     // The old system's columns (owner 2026-12-14): lines, boxes, weight, trucks, the maker.
     expect(within(row as HTMLElement).getByText('953.78')).toBeVisible();

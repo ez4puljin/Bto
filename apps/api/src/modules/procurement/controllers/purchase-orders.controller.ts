@@ -523,7 +523,7 @@ export class PurchaseOrdersController {
     return toDetailDto(await this.orders.removeSupplier(ctx, id, supplierId));
   }
 
-  /** Takes a finished order out of the list (ADR-0118 #7); a repeated click changes nothing. */
+  /** Takes an order out of the list, any status (ADR-0118 #7); a repeated click changes nothing. */
   @Post(':id/archive')
   @HttpCode(200)
   @RequirePermission(MANAGE)

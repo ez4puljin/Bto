@@ -132,7 +132,7 @@ export interface PurchaseOrderDetail {
   updatedAt: Date;
   archivedAt: Date | null;
   archivedBy: string | null;
-  /** A manager may archive it now (received, or nothing ordered). */
+  /** A manager may archive it now (any order not archived yet). */
   canArchive: boolean;
   suppliers: PurchaseOrderSupplierView[];
   loads: OrderLoad[];
@@ -212,7 +212,7 @@ export interface PurchaseOrderVersion {
  * ordered ones where none was typed) with the last prices filled in; only a manager steps back,
  * from «Ирсэн» only while no keeper confirmed the receipt. The receipt's keepers and accountant
  * move it on («Нягтлан шалгаж», «Орлого авсан») through the inventory hook
- * (`OrderProgressService`). Managers archive a received order out of the list. Every write locks
+ * (`OrderProgressService`). Managers archive any order out of the list. Every write locks
  * the order first, then its supplier rows.
  */
 @Injectable()
@@ -547,17 +547,17 @@ export class PurchaseOrdersService {
     });
   }
 
-  /** Takes a finished order out of the list (ADR-0118 #7): received, or nothing ordered. */
+  /**
+   * Takes an order out of the list (ADR-0118 #7; owner 2026-12-17: any order, in any status).
+   * Nothing is deleted and no stock or book moves; an archived order stops counting as ordered in
+   * the reorder window, the plan and the stock-outs (they all read orders not archived), so what it
+   * still owed is suggested again; «Архиваас гаргах» brings it back as it was.
+   */
   archive(ctx: AuthContext, id: number): Promise<PurchaseOrderDetail> {
     assertManage(ctx);
     return inTransaction(this.db, async (tx) => {
       const order = await this.lockOrder(tx, id);
       if (order.archivedAt !== null) return this.get(ctx, id, tx);
-      if (!(await this.archivable(tx, order))) {
-        throw new AppError('PO_NOT_ARCHIVABLE', `order ${id} is not finished`, {
-          status: order.status,
-        });
-      }
       await tx
         .update(purchaseOrders)
         .set({ archivedAt: sql`now()`, archivedBy: actorUserId(ctx), updatedAt: sql`now()` })
@@ -689,8 +689,7 @@ export class PurchaseOrdersService {
       updatedAt: order.updatedAt,
       archivedAt: order.archivedAt,
       archivedBy: order.archivedBy === null ? null : (names.get(order.archivedBy) ?? null),
-      canArchive:
-        manage && order.archivedAt === null && (order.status === 'RECEIVED' || lines.length === 0),
+      canArchive: manage && order.archivedAt === null,
       suppliers: rows
         .map((row) => {
           const own = lines.filter((line) => line.orderSupplierId === row.id);
@@ -1002,20 +1001,6 @@ export class PurchaseOrdersService {
       .update(purchaseOrders)
       .set({ status: lowestPoStatus(rows.map((row) => row.status)), updatedAt: sql`now()` })
       .where(eq(purchaseOrders.id, orderId));
-  }
-
-  /** Received in full, or nothing ordered on any supplier (ADR-0118 #7). */
-  private async archivable(tx: Tx, order: OrderRow): Promise<boolean> {
-    if (order.status === 'RECEIVED') return true;
-    const [row] = await tx
-      .select({ count: sql<number>`count(*)::int` })
-      .from(purchaseOrderLines)
-      .innerJoin(
-        purchaseOrderSuppliers,
-        eq(purchaseOrderSuppliers.id, purchaseOrderLines.orderSupplierId),
-      )
-      .where(eq(purchaseOrderSuppliers.orderId, order.id));
-    return (row?.count ?? 0) === 0;
   }
 
   /**
