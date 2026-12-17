@@ -194,6 +194,23 @@ export function useLedgerCreators(query: LedgerQuery | null, creator: string | n
   });
 }
 
+/** A receipt's padaan discount by kind, once its «Падааны хөнгөлөлт» row is opened (owner 2026-12-17). */
+export function useLedgerReceiptDiscounts(receiptId: number | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: ['reports', 'ledger', 'receipt-discounts', receiptId],
+    enabled: receiptId !== null,
+    staleTime: 60_000,
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/finance/reports/ledger/receipt-discounts', {
+          params: { query: { receiptId: receiptId ?? 0 } },
+          signal,
+        }),
+      ),
+  });
+}
+
 /** Starts loading a row's lines before it is opened (the pointer is on the row). */
 export function usePrefetchLedgerLines(query: LedgerQuery | null) {
   const api = useApiClient();

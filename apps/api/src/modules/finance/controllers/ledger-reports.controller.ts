@@ -15,6 +15,8 @@ import {
   type LedgerLineDto,
   LedgerLinesDto,
   LedgerLinesQueryDto,
+  LedgerReceiptDiscountQueryDto,
+  LedgerReceiptDiscountsDto,
   LedgerReportDto,
   LedgerReportQueryDto,
 } from '../dto/ledger-reports.dto';
@@ -112,6 +114,23 @@ export class LedgerReportsController {
       debit: money(debit),
       credit: money(credit),
       truncated: found.truncated,
+    };
+  }
+
+  /** A receipt's padaan discount by kind, for its «Падааны хөнгөлөлт» row (owner 2026-12-17). */
+  @Get('receipt-discounts')
+  @RequirePermission('finance.read')
+  @ApiOkResponse({ type: LedgerReceiptDiscountsDto })
+  async receiptDiscounts(
+    @Query() query: LedgerReceiptDiscountQueryDto,
+  ): Promise<LedgerReceiptDiscountsDto> {
+    const found = await this.ledger.receiptDiscounts(query.receiptId);
+    return {
+      data: found.map((row) => ({
+        kind: row.kind,
+        pct: row.pct?.toFixed() ?? null,
+        amount: money(row.amount),
+      })),
     };
   }
 
