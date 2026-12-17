@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0229",
+  "who": "claude-thread-nch013",
+  "slug": "transfer-part-push",
+  "at": "2026-12-17T09:40:25.438Z"
+}
