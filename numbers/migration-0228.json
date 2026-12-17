@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0228",
+  "who": "claude-thread-nch013",
+  "slug": "transfer-checks",
+  "at": "2026-12-17T09:09:11.308Z"
+}
