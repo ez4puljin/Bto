@@ -1002,6 +1002,9 @@ describe('stock counts', () => {
   });
 
   it('corrects only the changed product of an approved count, and its shares (ADR-0372)', async () => {
+    // Enough on hand that five short is still a count of zero or more.
+    await receive(rice, '10', '5000');
+    await receive(water, '5', '1000');
     const riceNow = new Decimal((await onHand(rice.id)) ?? 0);
     const waterNow = new Decimal((await onHand(water.id)) ?? 0);
     const counted = await create({ scopeMode: 'SCANNED' });
