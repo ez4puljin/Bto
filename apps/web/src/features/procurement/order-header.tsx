@@ -1,8 +1,6 @@
 import { Decimal } from '@tugeel/shared/money';
 import { nextPoStatus, poStatusRank, previousPoStatus } from '@tugeel/shared/procurement';
 import {
-  Archive,
-  ArchiveRestore,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -38,7 +36,6 @@ import { formatCount, formatQty, formatTugrik } from '@/lib/money';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
 import { cn } from '@/lib/utils';
-import { randomUuid } from '@/lib/uuid';
 import {
   PO_STATUSES,
   type PurchaseOrderDetail,
@@ -48,6 +45,7 @@ import {
   usePurchaseOrderMutations,
   useSetSupplierOrderer,
 } from './api';
+import { ArchiveOrderButton } from './archive-order-button';
 import { DeliveryChip } from './delivery-time';
 import { PoStatusBadge, SupplierTicks } from './parts';
 
@@ -79,9 +77,7 @@ export function OrderHeader(props: {
   const [adding, setAdding] = useState(false);
   const [editingNote, setEditingNote] = useState(false);
   const downloads = usePurchaseOrderDownloads();
-  const mutations = usePurchaseOrderMutations();
   const exporting = useAction();
-  const archiving = useAction();
   const archived = detail.archivedAt !== null;
 
   const totals = detail.suppliers.reduce(
@@ -144,31 +140,7 @@ export function OrderHeader(props: {
                 >
                   <Plus />
                 </Button>
-                {detail.canArchive || archived ? (
-                  <Button
-                    variant="outline"
-                    pending={mutations.archive.isPending}
-                    onClick={() =>
-                      void archiving.run(async () => {
-                        await mutations.archive.mutateAsync({
-                          key: randomUuid(),
-                          id: detail.id,
-                          archived: !archived,
-                        });
-                        toast.success(
-                          t(
-                            archived
-                              ? 'procurement.detail.unarchived'
-                              : 'procurement.detail.archivedDone',
-                          ),
-                        );
-                      })
-                    }
-                  >
-                    {archived ? <ArchiveRestore /> : <Archive />}
-                    {t(archived ? 'procurement.detail.unarchive' : 'procurement.detail.archive')}
-                  </Button>
-                ) : null}
+                <ArchiveOrderButton detail={detail} />
               </>
             ) : null}
             <Button
@@ -210,7 +182,7 @@ export function OrderHeader(props: {
           </>
         }
       />
-      <ProblemAlert problem={exporting.problem ?? archiving.problem} />
+      <ProblemAlert problem={exporting.problem} />
       {props.focus ? (
         <SupplierStrip orderId={detail.id} supplier={props.focus} canManage={canManage} />
       ) : null}

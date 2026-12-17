@@ -67,7 +67,7 @@ Services (the rest are not exported beyond the module):
 **`PurchaseOrdersService`**
 - `create`, `update` (the note), `addSuppliers`, `removeSupplier`;
 - `move` (one step forward or back);
-- `archive`, `unarchive`;
+- `archive`, `unarchive`: any order not archived yet, in any status (ADR-0373); an archived order is read-only and stops counting as ordered;
 - `get`, `list`, `version`;
 - `refreshStatus(tx, orderId)`.
 

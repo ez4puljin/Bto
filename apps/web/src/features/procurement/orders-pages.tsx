@@ -82,7 +82,6 @@ const ORDER_LIST_COLUMNS: readonly ColumnSpec[] = [
   { key: 'boxes', kind: 'qty', width: 7, drop: 2 },
   { key: 'weightKg', kind: 'qty', width: 8 },
   { key: 'trucks', kind: 'text', weight: 1, min: 6, drop: 2 },
-  { key: 'suppliers', kind: 'text', weight: 3, min: 9, drop: 3 },
   { key: 'note', kind: 'text', weight: 2, min: 6, drop: 1 },
   { key: 'createdBy', kind: 'text', weight: 1, min: 6, drop: 1 },
   { key: 'chevron', kind: 'chevron' },
@@ -168,14 +167,13 @@ export function PurchaseOrdersPage() {
               <TableHead className="text-right">{t('procurement.orders.boxes')}</TableHead>
               <TableHead className="text-right">{t('procurement.orders.weightKg')}</TableHead>
               <TableHead>{t('procurement.orders.trucks')}</TableHead>
-              <TableHead>{t('procurement.orders.suppliers')}</TableHead>
               <TableHead>{t('procurement.orders.note')}</TableHead>
               <TableHead>{t('procurement.orders.createdBy')}</TableHead>
               <ChevronHead />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {orders.isPending ? <SkeletonRows columns={11} /> : null}
+            {orders.isPending ? <SkeletonRows columns={10} /> : null}
             {rows.map((order) => (
               <LinkRow key={order.id} to={`/procurement/orders/${order.id}`}>
                 <TableCell className="font-mono">
@@ -230,7 +228,6 @@ export function PurchaseOrdersPage() {
                     order.truckNames.length === 0 ? t('common.none') : order.truckNames.join(', ')
                   }
                 />
-                <TruncateCell text={order.supplierNames.join(', ')} />
                 <TruncateCell
                   className="text-muted-foreground"
                   text={order.note ?? t('common.none')}
