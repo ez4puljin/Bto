@@ -329,6 +329,42 @@ describe('pos edge', () => {
     });
   });
 
+  it('offers no bulk price a product program already beats, on the till and its label (owner 2026-12-17)', async () => {
+    // The store's profile: the supermarket 1,300, from 24 pieces 1,200; a PRICE «Үргэлж» 1,100.
+    const juice = await store.product('9306', 'Үргэлж жүүс касс', '1000', '40');
+    await store.pos
+      .http()
+      .post('/api/v1/discount-programs')
+      .set('Authorization', `Bearer ${admin}`)
+      .set('Idempotency-Key', randomUUID())
+      .send({
+        name: 'Үргэлж 1100',
+        list: 'RETAIL',
+        scope: 'PRODUCT',
+        measure: 'QTY',
+        effect: 'PRICE',
+        targetKind: 'PRODUCT',
+        targetIds: [juice.id],
+        validFrom: businessDate(),
+        steps: [{ threshold: '0', value: '1100' }],
+        tillIds: [],
+      })
+      .expect(201);
+    expect(await sync.pullOnce()).toBe('changed');
+    const hit = (
+      (await kiosk.get('/products/search?q=үргэлж жүүс').expect(200)).body as EdgeProductHit[]
+    )[0]?.units[0];
+    expect(hit).toMatchObject({ price: '1100.00', bulkOffer: null });
+    for (const qty of ['5', '24']) {
+      const quote = (
+        await kiosk
+          .post('/quote', { lines: [{ productUnitId: unitOf(juice, 'PCS').id, qty }] })
+          .expect(200)
+      ).body as EdgeQuoteResponse;
+      expect(quote.lines[0]).toMatchObject({ unitPrice: '1100.00', bulk: null, bulkOffer: null });
+    }
+  });
+
   it('sells with change and by card; the centre posts them, filling the empty shelf', async () => {
     // The till shows the number the sale will take while it is rung up.
     const expected = (await kiosk.get('/sales/next-number').expect(200)).body as { number: string };
