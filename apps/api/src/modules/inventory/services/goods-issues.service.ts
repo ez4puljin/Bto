@@ -155,8 +155,11 @@ export interface IssueRevisionLineInput {
 
 /** What one edit did to one line, with the names as they were (ADR-0335). */
 export interface IssueRevisionChange {
-  /** `NOTE`: a receipt's «Гүйлгээний утга» changed (no product; `noteBefore` → `noteAfter`). */
-  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'NOTE';
+  /**
+   * `NOTE`: a receipt's «Гүйлгээний утга» changed (no product; `noteBefore` → `noteAfter`);
+   * `DOC_DATE`: its delivery note's date, in the same two fields.
+   */
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'NOTE' | 'DOC_DATE';
   productSku: string;
   productName: string;
   unitName: string;

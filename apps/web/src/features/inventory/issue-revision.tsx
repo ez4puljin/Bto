@@ -308,6 +308,17 @@ function changeTexts(t: TFunction, change: IssueRevision['changes'][number], ind
       ),
     ];
   }
+  if (change.kind === 'DOC_DATE') {
+    return [
+      item(
+        'date',
+        t('inventory.revision.changedDate', {
+          before: change.noteBefore ?? t('common.none'),
+          after: change.noteAfter ?? t('common.none'),
+        }),
+      ),
+    ];
+  }
   if (change.kind === 'ADDED') {
     return [
       item(

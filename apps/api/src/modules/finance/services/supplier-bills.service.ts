@@ -5,8 +5,8 @@ import { Decimal } from '@tugeel/shared/money';
 import { businessDate } from '@tugeel/shared/time';
 import type { Tx } from '../../../common/db/db.types';
 import { AppError } from '../../../common/errors/app-error';
-import { FinPurge, finPurgeRefusal, FinReader } from '../../../finance-core';
-import { BTO_SOURCE, FIN_DOC_TYPES, FinPartiesBridge } from '../../fin-bridge';
+import { FinChartService, FinPurge, finPurgeRefusal, FinReader } from '../../../finance-core';
+import { BTO_SOURCE, FIN_DOC_TYPES, FinPartiesBridge, POSTING_KEY_OF_ROLE } from '../../fin-bridge';
 import { type Actor, OrgService } from '../../identity';
 import {
   type PurchaseBooks,
@@ -62,6 +62,7 @@ export class SupplierBillsService implements PurchaseBooks {
     private readonly org: OrgService,
     private readonly stock: StockPostingService,
     private readonly purge: FinPurge,
+    private readonly chart: FinChartService,
   ) {}
 
   /**
@@ -176,6 +177,7 @@ export class SupplierBillsService implements PurchaseBooks {
       ...(source.revision > 1 ? { revision: source.revision } : {}),
       documentType: type.code,
       date: facts.date,
+      bookDate: facts.bookDate,
       warehouseIds: facts.warehouseIds,
       lines: [
         signed('INVENTORY', delta.stock.minus(variance).minus(cleared)),
@@ -202,6 +204,7 @@ export class SupplierBillsService implements PurchaseBooks {
       docNo: `${facts.number}/e${facts.revision}`,
       documentType: FIN_DOC_TYPES.RECEIPT_RECOST.code,
       date: facts.date,
+      bookDate: facts.bookDate,
       warehouseIds: facts.warehouseIds,
       lines: [signed('INVENTORY', facts.gap), signed('COGS', facts.gap.negated())],
     });
@@ -348,6 +351,11 @@ export class SupplierBillsService implements PurchaseBooks {
       docNo: string;
       documentType: string;
       date: string;
+      /**
+       * The receipt's own day: the entry goes there when the chart has no account yet for one of
+       * its keys on the delivery note's date (owner 2026-12-18, a note dated before the books).
+       */
+      bookDate?: string;
       revision?: number;
       warehouseIds: readonly number[];
       lines: RoleLine[];
@@ -358,11 +366,23 @@ export class SupplierBillsService implements PurchaseBooks {
     const lines = doc.lines.filter((line) => !(line.debit.isZero() && line.credit.isZero()));
     if (lines.length < 2) return false;
     // A closed month never stops a costing or a return: the entry goes on today then (ADR-0233).
-    const accountingDate = await this.reader.postingDate(
-      this.books.source(actor),
-      { company: await this.books.company(), date: doc.date },
-      this.books.executor(tx),
-    );
+    const company = await this.books.company();
+    const postingDate = (date: string) =>
+      this.reader.postingDate(this.books.source(actor), { company, date }, this.books.executor(tx));
+    let accountingDate = await postingDate(doc.date);
+    // A delivery note dated before the chart's accounts (a typo, an old note): the receipt's day.
+    if (doc.bookDate !== undefined && doc.bookDate !== accountingDate) {
+      const rules = await this.chart.rules(
+        this.books.source(),
+        { company, on: accountingDate },
+        this.books.executor(tx),
+      );
+      const unmapped = lines.some((line) => {
+        const key = line.key ?? POSTING_KEY_OF_ROLE[line.role].code;
+        return (rules.get(key)?.accountId ?? null) === null;
+      });
+      if (unmapped) accountingDate = await postingDate(doc.bookDate);
+    }
     const body: PostBody = {
       action: 'POST',
       documentType: doc.documentType,

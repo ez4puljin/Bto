@@ -179,6 +179,8 @@ export interface ReceiptBookFacts {
   supplierId: number;
   /** The delivery note's date, else the posting's business date. */
   date: string;
+  /** The receipt's own date: the books' day when the chart had no account on `date` (2026-12-18). */
+  bookDate?: string;
   version: number;
   totals: ReceiptBookTotals;
   previous: ReceiptBookTotals | null;
@@ -200,6 +202,8 @@ export interface ReceiptRevisionBookFacts {
   supplierId: number;
   /** The delivery note's date, else the posting's business date. */
   date: string;
+  /** The receipt's own date: the books' day when the chart had no account on `date` (2026-12-18). */
+  bookDate?: string;
   /** The edit's number on the receipt (1, 2, …). */
   revision: number;
   /** Book value of the replaced lines less the value their reversal took out. */
