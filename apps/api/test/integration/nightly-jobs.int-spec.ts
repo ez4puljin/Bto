@@ -540,6 +540,13 @@ describe('nightly jobs', () => {
           timezone: 'Asia/Ulaanbaatar',
           missed: 'once',
         },
+        // «Оргил»'s month settlement hold (ADR-0377): Мөрөн on the 21st, Орон нутаг on the 1st.
+        {
+          name: 'partners.monthHold',
+          cron: '5 0 1,21 * *',
+          timezone: 'Asia/Ulaanbaatar',
+          missed: 'once',
+        },
         // The phone AI order line (ADR-0232 #3): closes the calls a dead bridge left open.
         {
           name: 'phoneagent.sweep',
