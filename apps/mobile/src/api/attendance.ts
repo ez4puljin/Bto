@@ -5,7 +5,8 @@ import { usePunchQueue } from '../attendance/punch-queue';
 import { ubDate } from '../dates/dates';
 import { readJson, userKey, writeJson } from '../device/storage';
 import { useSignedIn } from '../state/session';
-import { unwrap } from './problem';
+import { unreachable } from '../later/queue';
+import { problemFrom, unwrap } from './problem';
 
 // «Ирц» (ADR-0131): the signed-in person's own attendance — today, a month's days, and the punch.
 // Every write refreshes `['attendance']`.
@@ -20,10 +21,12 @@ export type AttendancePunchRequest = components['schemas']['AttendancePunchReque
  * Today's state, events and figures, the schedule and the person's work sites. Every answer is kept
  * on the phone: without the server (ADR-0366) the last one stands in, so the sites are known for a
  * punch kept on the phone (a copy from another day starts the day empty). The state follows the
- * punches still waiting on the phone; `fromPhone` says the server did not answer.
+ * punches still waiting on the phone; `fromPhone` says the server did not answer. `offline` says the
+ * server did not answer at all (whether or not a copy stands in): the screens then say so calmly
+ * instead of an error, and «Ирлээ» still keeps its punch on the phone (2026-12-18).
  */
 export function useMyAttendance() {
-  const { session, server, me } = useSignedIn();
+  const { session, server, me, offline: signedOffline } = useSignedIn();
   const keptKey = userKey('attendance', server, me.id);
   const { pending } = usePunchQueue();
   const query = useQuery({
@@ -43,10 +46,14 @@ export function useMyAttendance() {
     staleTime: Infinity,
     networkMode: 'always',
   });
-  const fromPhone = query.data === undefined && query.isError && kept.data != null;
+  const offline =
+    query.data === undefined &&
+    query.isError &&
+    (signedOffline || unreachable(problemFrom(query.error)));
+  const fromPhone = offline && kept.data != null;
   const base = query.data ?? (fromPhone && kept.data ? keptForToday(kept.data) : undefined);
   const data = base ? { ...base, state: stateWith(base.state, pending) } : undefined;
-  return Object.assign({}, query, { data, fromPhone });
+  return Object.assign({}, query, { data, fromPhone, offline });
 }
 
 /** A copy kept on another day: the same sites and schedule, nothing punched yet. */

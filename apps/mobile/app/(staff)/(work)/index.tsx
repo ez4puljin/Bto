@@ -16,6 +16,9 @@ import { useMyAttendance } from '../../../src/api/attendance';
 import { feedCount, useCalendar, useFeed, useToday } from '../../../src/api/community';
 import { useNotificationSummary } from '../../../src/api/notifications';
 import { usePunchNow } from '../../../src/attendance/punch-now';
+import { usePunchQueue } from '../../../src/attendance/punch-queue';
+import { problemFrom } from '../../../src/api/problem';
+import { unreachable } from '../../../src/later/queue';
 import { isWorkdayFlag, liveWorkedMinutes } from '../../../src/attendance/status';
 import { isOnDay } from '../../../src/community/calendar-day';
 import { calendarItemTitle, CalendarItemIcon } from '../../../src/community/calendar-item';
@@ -71,7 +74,11 @@ export default function StaffHomeScreen() {
 
   const data = attendance.data;
   const state = data?.state ?? null;
-  const punchNow = usePunchNow(data);
+  // The server not answering, with no copy of the day on the phone: «Ирлээ» still keeps its punch.
+  const bare = !data && attendance.offline;
+  const punchNow = usePunchNow(data, attendance.offline);
+  const { pending } = usePunchQueue();
+  const lastKept = pending.filter((punch) => punch.status === 'waiting').at(-1) ?? null;
 
   // The worked time and the greeting follow the clock: once a minute while the screen is open.
   useEffect(() => {
@@ -120,9 +127,15 @@ export default function StaffHomeScreen() {
   const waiting = !!data && data.tracked && state === null && !offDay;
   // The one thing this card must say: did the person punch today.
   const stateLine = !data
-    ? attendance.error
-      ? t('mobile.staffHome.attendanceUnknown')
-      : t('common.loading')
+    ? bare
+      ? lastKept
+        ? t(lastKept.kind === 'IN' ? 'mobile.staffHome.punchedIn' : 'mobile.staffHome.punchedOut', {
+            time: ubTime(lastKept.writtenAt),
+          })
+        : t('mobile.staffHome.offlineAttendance')
+      : attendance.error
+        ? t('mobile.staffHome.attendanceUnknown')
+        : t('common.loading')
     : !data.tracked
       ? t('mobile.attendance.untracked')
       : state === 'IN'
@@ -245,7 +258,7 @@ export default function StaffHomeScreen() {
             </View>
           </Pressable>
           {/* The next punch, ready to press: «Ирлээ» until the person is in, then «Явлаа». */}
-          {data?.tracked ? (
+          {data?.tracked || bare ? (
             punchNow.kind === 'IN' ? (
               <PillButton
                 height={48}
@@ -375,7 +388,9 @@ export default function StaffHomeScreen() {
                 {calendar.isLoading
                   ? t('common.loading')
                   : calendar.error
-                    ? t('mobile.staffHome.eventsUnknown')
+                    ? unreachable(problemFrom(calendar.error))
+                      ? t('mobile.staffHome.eventsOffline')
+                      : t('mobile.staffHome.eventsUnknown')
                     : t('mobile.staffHome.noEvents')}
               </Text>
             </Card>
