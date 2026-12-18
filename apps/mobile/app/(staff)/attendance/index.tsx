@@ -6,6 +6,7 @@ import {
   Bell,
   CalendarDays,
   ChevronDown,
+  CloudOff,
   History,
   LocateFixed,
   MapPin,
@@ -34,7 +35,9 @@ import { formatDistance } from '../../../src/attendance/distance';
 import { MapSheet } from '../../../src/attendance/map-sheet';
 import { PendingPunches } from '../../../src/attendance/pending-list';
 import { PUNCH_SIZE, PunchButton } from '../../../src/attendance/punch-button';
-import { usePunchAction } from '../../../src/attendance/punch-queue';
+import { stateWith } from '../../../src/attendance/pending';
+import { looseFix, readFixOnce } from '../../../src/attendance/punch-now';
+import { usePunchAction, usePunchQueue } from '../../../src/attendance/punch-queue';
 import SiteMap from '../../../src/attendance/site-map';
 import {
   blockerOf,
@@ -88,6 +91,11 @@ export default function AttendanceScreen() {
   const feed = useFeed();
   const attendance = useMyAttendance();
   const punch = usePunchAction();
+  const { pending } = usePunchQueue();
+  // No answer from the server and no copy of the day on the phone (2026-12-18): the press is still
+  // kept on the phone, and the server checks the site when it arrives.
+  const bare = !attendance.data && attendance.offline;
+  const [locating, setLocating] = useState(false);
   const [problem, setProblem] = useState<AppProblem | null>(null);
   const [fix, setFix] = useState<Fix | null>(null);
   const [where, setWhere] = useState<Whereabouts>('asking');
@@ -200,7 +208,7 @@ export default function AttendanceScreen() {
   };
 
   // The worked minutes grow with the clock while the person is in.
-  const state = attendance.data?.state ?? null;
+  const state = attendance.data?.state ?? (bare ? stateWith(null, pending) : null);
   useEffect(() => {
     if (state !== 'IN') return;
     const timer = setInterval(() => setClock(Date.now()), TICK_MS);
@@ -210,7 +218,13 @@ export default function AttendanceScreen() {
   const data = attendance.data;
   const sites = useMemo(() => data?.sites ?? [], [data]);
   const nearest = useMemo(() => (fix ? nearestSite(fix, sites) : null), [fix, sites]);
-  const blocker = data ? blockerOf(fix, sites, nearest) : 'NO_FIX';
+  const blocker = data
+    ? blockerOf(fix, sites, nearest)
+    : bare && fix
+      ? looseFix(fix)
+        ? 'IMPRECISE'
+        : null
+      : 'NO_FIX';
   const kind = nextKind(state);
   const blocked = where === 'denied' || where === 'off';
 
@@ -228,18 +242,48 @@ export default function AttendanceScreen() {
   }, [sites, pickedSite, nearest, fix]);
 
   const onPunch = () => {
-    if (!data) return;
-    if (!fix || blocker !== null) {
+    if (!data && !bare) return;
+    if (locating || punch.busy) return;
+    if (where === 'denied' || where === 'off') {
+      toast.show({
+        message: t(
+          where === 'denied' ? 'mobile.attendance.locationDenied' : 'mobile.attendance.locationOff',
+        ),
+      });
+      return;
+    }
+    if (fix && blocker !== null) {
       if (blockerText) toast.show({ message: blockerText });
       return;
     }
     setProblem(null);
     void (async () => {
+      // No position yet (inside a building the watch may stay silent): the press reads one itself
+      // rather than looking off (2026-12-18).
+      let place = fix;
+      if (!place) {
+        setLocating(true);
+        place = await readFixOnce();
+        setLocating(false);
+        if (!alive.current) return;
+        if (place) setFix(place);
+      }
+      const why = !place
+        ? 'NO_FIX'
+        : data
+          ? blockerOf(place, sites)
+          : looseFix(place)
+            ? 'IMPRECISE'
+            : null;
+      if (!place || why !== null) {
+        toast.show({ message: blockerTextOf(why ?? 'NO_FIX', place) });
+        return;
+      }
       try {
         const result = await punch.press(kind, {
-          lat: coordinateText(fix.lat),
-          lng: coordinateText(fix.lng),
-          accuracyM: fix.accuracyM,
+          lat: coordinateText(place.lat),
+          lng: coordinateText(place.lng),
+          accuracyM: place.accuracyM,
         });
         // Without the server the punch is kept on the phone and goes once it can (ADR-0366).
         toast.show({
@@ -261,6 +305,27 @@ export default function AttendanceScreen() {
       }
     })();
   };
+
+  function blockerTextOf(which: NonNullable<typeof blocker>, at: Fix | null): string {
+    switch (which) {
+      case 'NO_SITE':
+        return t('mobile.attendance.blockers.NO_SITE');
+      case 'NO_FIX':
+        return t('mobile.attendance.blockers.NO_FIX');
+      case 'IMPRECISE':
+        return t('mobile.attendance.blockers.IMPRECISE', {
+          m: at?.accuracyM ?? 0,
+          max: HR_LIMITS.maxAccuracyM,
+        });
+      case 'OUT_OF_RANGE': {
+        const near = at ? nearestSite(at, sites) : null;
+        return t('mobile.attendance.blockers.OUT_OF_RANGE', {
+          site: near?.site.name ?? '',
+          radius: near?.site.radiusM ?? 0,
+        });
+      }
+    }
+  }
 
   const blockerText = (() => {
     switch (blocker) {
@@ -288,6 +353,7 @@ export default function AttendanceScreen() {
     if (where === 'denied') return t('mobile.attendance.locationDenied');
     if (where === 'off') return t('mobile.attendance.locationOff');
     if (data && sites.length === 0) return t('mobile.attendance.blockers.NO_SITE');
+    if (bare && fix && blocker === null) return t('mobile.attendance.offline.located');
     if (!fix || !shown) return t('mobile.attendance.locating');
     if (blocker === 'IMPRECISE') return blockerText ?? '';
     if (shown.inside) return t('mobile.attendance.stateInside');
@@ -331,7 +397,9 @@ export default function AttendanceScreen() {
     workedMinutes,
     schedule ? scheduledMinutes(schedule.workStart, schedule.workEnd) : 0,
   );
-  const punchOff = !data || blocker !== null;
+  // «Байршил тодорхойлж байна» alone does not grey the button: a press reads the place itself.
+  const punchOff =
+    (!data && !bare) || blocked || (blocker !== null && !(blocker === 'NO_FIX' && !fix));
 
   const sheetBottom = Math.max(insets.bottom, spacing.md);
   const collapsedHeight = COLLAPSED + sheetBottom;
@@ -353,7 +421,17 @@ export default function AttendanceScreen() {
   const mapMe = fix ? { lat: fix.lat, lng: fix.lng } : null;
 
   let sheetBody;
-  if (!data || !day || !schedule) {
+  if (bare) {
+    sheetBody = (
+      <>
+        <ProblemText problem={problem} style={styles.problem} />
+        <Notice icon={CloudOff} tone="warn">
+          {t('mobile.attendance.offline.noCopy')}
+        </Notice>
+        <PendingPunches fromPhone={false} />
+      </>
+    );
+  } else if (!data || !day || !schedule) {
     sheetBody = attendance.error ? (
       <View style={styles.centered}>
         <ProblemText problem={problemFrom(attendance.error)} />
@@ -623,7 +701,7 @@ export default function AttendanceScreen() {
             hoursUnit={t('mobile.attendance.unitHours')}
             minutesUnit={t('mobile.attendance.unitMinutes')}
             disabled={punchOff}
-            loading={punch.busy}
+            loading={punch.busy || locating}
             label={t(kind === 'IN' ? 'mobile.attendance.punchIn' : 'mobile.attendance.punchOut')}
             onPress={onPunch}
           />
