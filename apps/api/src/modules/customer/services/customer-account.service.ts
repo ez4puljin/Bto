@@ -15,7 +15,7 @@ import {
   MoneyAccountsService,
   PaymentsService,
 } from '../../finance';
-import { type CustomerContext, OrgService } from '../../identity';
+import { CustomerAccountsService, type CustomerContext, OrgService } from '../../identity';
 import { CustomersService } from '../../partners';
 import {
   AppSettingsService,
@@ -144,6 +144,7 @@ export class CustomerAccountService {
     private readonly pipelines: SalesPipelinesService,
     private readonly org: OrgService,
     private readonly settings: AppSettingsService,
+    private readonly appAccounts: CustomerAccountsService,
   ) {}
 
   async account(ctx: CustomerContext): Promise<CustomerAccount> {
@@ -284,6 +285,8 @@ export class CustomerAccountService {
         : null,
       settlementGroup: terms.settlementGroup,
       ordersOpen: await this.pipelines.customerAppOpen(),
+      // The month's settlement hold (ADR-0377): the app shows only the accountant's message.
+      ordersHeld: (await this.appAccounts.get(ctx.customerId))?.ordersHeldAt != null,
       today: businessDate(),
       ...(await this.appRules()),
     };

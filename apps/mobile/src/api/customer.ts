@@ -54,12 +54,13 @@ export const STORE_KEY = ['customer'] as const;
 const PAGE = 30;
 
 /** The store, its centre, its default address, its term, whether orders are open and «today». */
-export function useStoreMe() {
+export function useStoreMe(options: { refetchInterval?: number } = {}) {
   const { session } = useCustomer();
   return useQuery({
     queryKey: [...STORE_KEY, 'me'],
     queryFn: async () => unwrap(await session.client.GET('/api/v1/customer-app/me')),
     staleTime: 60_000,
+    refetchInterval: options.refetchInterval,
   });
 }
 

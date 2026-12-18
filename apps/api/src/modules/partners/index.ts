@@ -14,7 +14,7 @@ export {
   type PartnerSetEntity,
   type PartnerSetResolver,
 } from './hooks';
-export { PartnersHttpModule, PartnersModule } from './partners.module';
+export { PartnersHttpModule, PartnersModule, PartnersWorkerModule } from './partners.module';
 export { PartnerLinksService } from './services/partner-links.service';
 export { PartnerSegmentsService } from './services/partner-segments.service';
 export {

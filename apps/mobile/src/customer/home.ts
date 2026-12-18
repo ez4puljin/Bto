@@ -36,3 +36,12 @@ export function inOrderOf<T extends { id: number }>(
     return product ? [product] : [];
   });
 }
+
+/**
+ * The people a held store calls (ADR-0377): the contacts whose role names the accountant
+ * («Нягтлан…») first, then the rest, so the call that reopens ordering is at the top.
+ */
+export function accountantsFirst<T extends { role: string }>(contacts: readonly T[]): T[] {
+  const accountant = (contact: T) => /нягтлан/i.test(contact.role);
+  return [...contacts.filter(accountant), ...contacts.filter((contact) => !accountant(contact))];
+}

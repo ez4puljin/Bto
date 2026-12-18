@@ -1513,6 +1513,13 @@
       "when": 1797500530527,
       "tag": "0229_transfer_part_push",
       "breakpoints": true
+    },
+    {
+      "idx": 226,
+      "version": "7",
+      "when": 1797577289937,
+      "tag": "0230_customer_app_month_hold",
+      "breakpoints": true
     }
   ]
 }

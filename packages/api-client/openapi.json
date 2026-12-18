@@ -75810,6 +75810,12 @@
             "format": "date-time",
             "description": "When the live one-time code runs out; null when none is live"
           },
+          "ordersHeldAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "Since when the month's settlement hold keeps the store from ordering (ADR-0377); «Аппыг нээх» lifts it"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -75827,6 +75833,7 @@
           "lastSignInAt",
           "lockedUntil",
           "codeExpiresAt",
+          "ordersHeldAt",
           "createdAt",
           "updatedAt"
         ]
@@ -123324,6 +123331,10 @@
             "type": "boolean",
             "description": "False while no stage takes app orders: the app does not send"
           },
+          "ordersHeld": {
+            "type": "boolean",
+            "description": "True while the month's settlement hold keeps the store from ordering (ADR-0377): the app shows only the accountant's message"
+          },
           "today": {
             "type": "string",
             "format": "date",
@@ -123354,6 +123365,7 @@
           "defaultAddress",
           "settlementGroup",
           "ordersOpen",
+          "ordersHeld",
           "today",
           "minOrderAmount",
           "appName",
@@ -147662,6 +147674,7 @@
           "PIPELINE_IN_USE",
           "ORDER_NUMBER_TAKEN",
           "CUSTOMER_APP_CLOSED",
+          "CUSTOMER_ORDERS_HELD",
           "PRODUCT_NOT_IN_APP",
           "ORDER_BELOW_MINIMUM",
           "PRODUCT_OUT_OF_APP_STOCK",

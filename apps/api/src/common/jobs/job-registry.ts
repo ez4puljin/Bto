@@ -68,6 +68,8 @@ declare module './job-catalog' {
     'stockproblems.morningSheets': ScheduledPayload;
     /** Nights at 03:40: the cleaning photos past their days let go of their pictures (ADR-0271). */
     'facility.purgePhotos': ScheduledPayload;
+    /** 00:05 on the 1st and 21st: the month's settlement hold of «Оргил» stores (ADR-0377). */
+    'partners.monthHold': ScheduledPayload;
     /** Sends one settlement SMS batch through WeSend, message by message (ADR-0216). */
     'notifications.sendSms': { batchId: number };
     /** Fills one ended phone call's transcript from the provider's copy (ADR-0232 #3). */
@@ -161,6 +163,7 @@ const BTO_JOB_QUEUES = {
   'stockproblems.morningSheets': scheduledQueue(),
   'pos.hallMin': scheduledQueue(),
   'facility.purgePhotos': scheduledQueue(),
+  'partners.monthHold': scheduledQueue(),
   // One job per batch (singletonKey = the batch id). A retry skips what is no longer QUEUED and
   // resends with each message's own Idempotency-Key, so WeSend never sends a text twice.
   'notifications.sendSms': {

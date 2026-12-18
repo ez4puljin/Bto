@@ -22,6 +22,14 @@ export class CustomerAppAccountDto {
     description: 'When the live one-time code runs out; null when none is live',
   })
   codeExpiresAt: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      "Since when the month's settlement hold keeps the store from ordering (ADR-0377); «Аппыг нээх» lifts it",
+  })
+  ordersHeldAt: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt: string;
   @ApiProperty({ format: 'date-time' }) updatedAt: string;
 }

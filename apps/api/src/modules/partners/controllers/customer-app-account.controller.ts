@@ -39,6 +39,7 @@ function toAccountDto(view: CustomerAccountView): CustomerAppAccountDto {
     lastSignInAt: iso(view.lastSignInAt),
     lockedUntil: iso(view.lockedUntil),
     codeExpiresAt: iso(view.codeExpiresAt),
+    ordersHeldAt: iso(view.ordersHeldAt),
     createdAt: view.createdAt.toISOString(),
     updatedAt: view.updatedAt.toISOString(),
   };

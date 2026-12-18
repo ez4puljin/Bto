@@ -321,6 +321,14 @@ export const customerUsers = pgTable(
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
     passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
     lastSignInAt: timestamp('last_sign_in_at', { withTimezone: true }),
+    /**
+     * The month's settlement hold (ADR-0377): set by the job on the 21st (Мөрөн) or the 1st (Орон
+     * нутаг); the store still signs in but only sees the accountant's message and cannot order.
+     * Cleared when the office turns «Апп ашиглах» on again.
+     */
+    ordersHeldAt: timestamp('orders_held_at', { withTimezone: true }),
+    /** The hold last applied ('DAY_20:2026-12', 'MONTH_END:2027-01'), so a reopened store is not held twice. */
+    ordersHeldPeriod: text('orders_held_period'),
     createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),

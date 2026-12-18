@@ -1,6 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Injectable, Module, type OnApplicationBootstrap } from '@nestjs/common';
+import { JobWorkerService } from '../../common/jobs/worker/job-worker.service';
+import { JobsWorkerModule } from '../../common/jobs/worker/jobs-worker.module';
 import { CatalogModule } from '../catalog';
 import { CUSTOMER_ACCOUNT_GATE, IdentityModule } from '../identity';
+import { CustomerAppMonthHoldJob } from './jobs/customer-app-month-hold.job';
 import { CustomerAppAccountController } from './controllers/customer-app-account.controller';
 import { CustomerCategoriesController } from './controllers/customer-categories.controller';
 import {
@@ -76,3 +79,23 @@ export class PartnersModule {}
   ],
 })
 export class PartnersHttpModule {}
+
+/** Registers the month's settlement hold once the worker has started (worker only, ADR-0377). */
+@Injectable()
+export class PartnersJobsBootstrap implements OnApplicationBootstrap {
+  constructor(
+    private readonly worker: JobWorkerService,
+    private readonly monthHold: CustomerAppMonthHoldJob,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.worker.register(this.monthHold);
+  }
+}
+
+/** The worker side of partners: the month's settlement hold of the stores' app. */
+@Module({
+  imports: [PartnersModule, JobsWorkerModule],
+  providers: [CustomerAppMonthHoldJob, PartnersJobsBootstrap],
+})
+export class PartnersWorkerModule {}

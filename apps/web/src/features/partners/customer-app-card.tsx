@@ -53,6 +53,8 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
   const [settingPassword, setSettingPassword] = useState(false);
   if (!canRead) return null;
   const current = account.data ?? null;
+  // The month's settlement hold (ADR-0377) shows the switch off; turning it on reopens the store.
+  const held = current?.status === 'ACTIVE' && current.ordersHeldAt !== null;
   // Opened or closed at once by the switch (owner 2026-12-08); closing signs every phone out.
   const turn = (next: boolean) =>
     void action.run(async () => {
@@ -89,13 +91,15 @@ export function CustomerAppCard({ customerId }: { customerId: number }) {
         {current ? (
           <StatusSwitch
             label={t('partners.app.switchLabel')}
-            checked={current.status === 'ACTIVE'}
+            checked={current.status === 'ACTIVE' && !held}
             onLabel={t('partners.app.open')}
-            offLabel={t('partners.app.statuses.DISABLED')}
+            offLabel={held ? t('partners.app.held') : t('partners.app.statuses.DISABLED')}
             hint={
-              current.status === 'ACTIVE'
-                ? t('partners.app.switchOnHint')
-                : t('partners.app.switchOffHint')
+              held
+                ? t('partners.app.heldHint', { time: when(current.ordersHeldAt ?? '') })
+                : current.status === 'ACTIVE'
+                  ? t('partners.app.switchOnHint')
+                  : t('partners.app.switchOffHint')
             }
             canChange={canManage}
             pending={mutations.enable.isPending || mutations.disable.isPending}

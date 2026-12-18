@@ -20,6 +20,7 @@ const STORE = {
   defaultAddress: { id: 3, label: null, address: 'Мөрөн, 5-р баг' },
   settlementGroup: 'DAY_20',
   ordersOpen: true,
+  ordersHeld: false,
   today: '2026-10-19',
 };
 

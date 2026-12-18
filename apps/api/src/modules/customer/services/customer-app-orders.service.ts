@@ -7,7 +7,7 @@ import type { Db } from '../../../common/db/db.types';
 import { inTransaction } from '../../../common/db/transaction';
 import { AppError, invalid } from '../../../common/errors/app-error';
 import { InvoiceQueryService } from '../../finance';
-import type { CustomerContext } from '../../identity';
+import { CustomerAccountsService, type CustomerContext } from '../../identity';
 import {
   AppSettingsService,
   type CustomerOrderDetail,
@@ -54,6 +54,7 @@ export class CustomerAppOrdersService {
     private readonly shop: CustomerShopService,
     private readonly repShop: SalesRepShopService,
     private readonly settings: AppSettingsService,
+    private readonly appAccounts: CustomerAccountsService,
   ) {}
 
   /**
@@ -62,6 +63,13 @@ export class CustomerAppOrdersService {
    * the account as its author. The sign-in phone is the order's contact (Claude's default).
    */
   async send(ctx: CustomerContext, input: CustomerOrderInput): Promise<CustomerOrderDetail> {
+    // The month's settlement hold (ADR-0377): no order until the office reopens the store.
+    if ((await this.appAccounts.get(ctx.customerId))?.ordersHeldAt) {
+      throw new AppError(
+        'CUSTOMER_ORDERS_HELD',
+        `customer ${ctx.customerId} is held for the month`,
+      );
+    }
     if (!isCustomerDeliveryDate(input.deliveryDate, businessDate())) {
       throw invalid('deliveryDate', 'customerDay', 'today or within 60 days');
     }

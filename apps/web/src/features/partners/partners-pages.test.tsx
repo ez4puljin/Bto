@@ -698,6 +698,7 @@ describe('customer app card (ADR-0079 #11)', () => {
     lastSignInAt: null,
     lockedUntil: null,
     codeExpiresAt: null,
+    ordersHeldAt: null,
     createdAt: STAMP,
     updatedAt: STAMP,
   };
@@ -820,6 +821,33 @@ describe('customer app card (ADR-0079 #11)', () => {
     await waitFor(() => expect(toggle()).toBeChecked());
     expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/enable')).toHaveLength(1);
     expect(card.getByRole('button', { name: mn.partners.app.resetPassword })).toBeInTheDocument();
+  });
+
+  it("shows the month's settlement hold off and lifts it with the switch (ADR-0377)", async () => {
+    let account: Schemas['CustomerAppAccount'] = {
+      ...ACCOUNT,
+      passwordSet: true,
+      ordersHeldAt: '2026-12-20T16:05:00.000Z',
+    };
+    const fetchMock = signedIn(APP_MANAGER, {
+      'GET /api/v1/customers/9': () => json(CUSTOMER),
+      'GET /api/v1/customers/9/app-account': () => json({ account }),
+      'POST /api/v1/customers/9/app-account/enable': () => {
+        account = { ...account, ordersHeldAt: null };
+        return json(account);
+      },
+    });
+    renderApp('/partners/customers/9', fetchMock);
+    const user = userEvent.setup();
+    const card = await appCard();
+    const toggle = () =>
+      card.getByRole('switch', { name: new RegExp(mn.partners.app.switchLabel) });
+    expect(await card.findByText(mn.partners.app.held)).toBeInTheDocument();
+    expect(toggle()).not.toBeChecked();
+    await user.click(toggle());
+    await waitFor(() => expect(toggle()).toBeChecked());
+    expect(calls(fetchMock, 'POST', '/api/v1/customers/9/app-account/enable')).toHaveLength(1);
+    expect(card.queryByText(mn.partners.app.held)).toBeNull();
   });
 
   it('shows the account read-only to the office without the app right', async () => {

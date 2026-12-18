@@ -102,6 +102,11 @@ export class CustomerAppMeDto {
   settlementGroup: SettlementGroup;
   @ApiProperty({ description: 'False while no stage takes app orders: the app does not send' })
   ordersOpen: boolean;
+  @ApiProperty({
+    description:
+      "True while the month's settlement hold keeps the store from ordering (ADR-0377): the app shows only the accountant's message",
+  })
+  ordersHeld: boolean;
   @ApiProperty({ format: 'date', description: "The server's business date" }) today: string;
   @ApiProperty({
     type: String,

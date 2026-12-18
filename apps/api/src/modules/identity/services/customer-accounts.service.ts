@@ -33,6 +33,8 @@ export interface CustomerAccountView {
   lockedUntil: Date | null;
   /** When the live one-time code runs out; null when none is live. */
   codeExpiresAt: Date | null;
+  /** Since when the month's settlement hold keeps the store from ordering (ADR-0377); null = none. */
+  ordersHeldAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -70,6 +72,7 @@ export class CustomerAccountsService {
            WHERE c.customer_user_id = customer_users.id
              AND c.used_at IS NULL AND c.revoked_at IS NULL AND c.expires_at > now()
              AND c.attempts < ${SETUP_CODE_MAX_ATTEMPTS})`,
+        ordersHeldAt: customerUsers.ordersHeldAt,
         createdAt: customerUsers.createdAt,
         updatedAt: customerUsers.updatedAt,
       })
@@ -235,12 +238,29 @@ export class CustomerAccountsService {
     status: CustomerUserStatus,
   ): Promise<CustomerAccountView> {
     const account = await this.lockAccount(tx, customerId);
+    // «Апп ашиглах» on again also lifts the month's settlement hold (ADR-0377): the accountant
+    // reopens a store that called by turning the switch back on.
+    if (status === 'ACTIVE' && account.status === 'ACTIVE' && account.ordersHeldAt !== null) {
+      await tx
+        .update(customerUsers)
+        .set({ ordersHeldAt: null, updatedBy: ctx.userId, updatedAt: sql`now()` })
+        .where(eq(customerUsers.id, account.id));
+      await this.audit.record(tx, ctx, {
+        action: 'ORDERS_RELEASED',
+        entity: AUDITED,
+        entityId: account.id,
+        before: { ordersHeldAt: account.ordersHeldAt.toISOString() },
+        after: { ordersHeldAt: null },
+      });
+    }
     if (account.status !== status) {
       await tx
         .update(customerUsers)
         .set({
           status,
-          ...(status === 'ACTIVE' ? { failedLoginCount: 0, lockedUntil: null } : {}),
+          ...(status === 'ACTIVE'
+            ? { failedLoginCount: 0, lockedUntil: null, ordersHeldAt: null }
+            : {}),
           updatedBy: ctx.userId,
           updatedAt: sql`now()`,
         })
@@ -287,6 +307,41 @@ export class CustomerAccountsService {
       });
     }
     return ended;
+  }
+
+  /**
+   * The month's settlement hold (ADR-0377): every ACTIVE account of the listed customers that was not
+   * yet held for `period` stops ordering; the store still signs in and sees the accountant's
+   * message. Marked with the period, so a store the office reopened is not held again by a second
+   * run of the same period. Returns how many accounts were held.
+   */
+  async holdOrdersInTx(
+    tx: Tx,
+    actor: Actor,
+    customerIds: readonly number[],
+    period: string,
+  ): Promise<number> {
+    if (!customerIds.length) return 0;
+    const held = await tx
+      .update(customerUsers)
+      .set({ ordersHeldAt: sql`now()`, ordersHeldPeriod: period, updatedAt: sql`now()` })
+      .where(
+        and(
+          inArray(customerUsers.customerId, [...new Set(customerIds)]),
+          eq(customerUsers.status, 'ACTIVE'),
+          sql`${customerUsers.ordersHeldPeriod} IS DISTINCT FROM ${period}`,
+        ),
+      )
+      .returning({ id: customerUsers.id });
+    for (const row of held) {
+      await this.audit.record(tx, actor, {
+        action: 'ORDERS_HELD',
+        entity: AUDITED,
+        entityId: row.id,
+        after: { period },
+      });
+    }
+    return held.length;
   }
 
   /** Each listed customer's account status; customers without an account are left out. */
