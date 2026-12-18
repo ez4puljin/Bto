@@ -635,6 +635,42 @@ describe('finance stock and cost', () => {
       expect.objectContaining({ kind: 'NOTE', noteBefore: null, noteAfter: 'Шинэ утга' }),
     ]);
     expect(await owed(priced)).toBe('6600.00');
+    // The delivery note's date (owner 2026-12-18) changes only before the prices: a priced
+    // receipt's bill is booked on it.
+    await revise(
+      priced,
+      {
+        supplierDocDate: '2026-01-02',
+        lines: [{ lineId: edited.lines[0]?.id, productUnitId: pcs, enteredQty: '6' }],
+      },
+      admin,
+      422,
+    );
+    // A note dated before the chart's accounts (a typo on live, 2026-04-02 against rules from
+    // 2026-11-05): the date is corrected in the history, and a note left that early still books,
+    // on the receipt's own day, the delivery note's date kept on the document.
+    const early = await receive('3', '3000');
+    const earlyLine = (await app.get(ReceiptsService).get(early)).lines[0];
+    const redated = (
+      await revise(early, {
+        supplierDocDate: '1999-12-20',
+        lines: [{ lineId: earlyLine?.id, productUnitId: pcs, enteredQty: '3' }],
+      })
+    ).body as Detail & { supplierDocDate: string | null };
+    expect(redated.supplierDocDate).toBe('1999-12-20');
+    expect(redated.revisions.at(-1)?.changes).toEqual([
+      expect.objectContaining({ kind: 'DOC_DATE', noteBefore: today, noteAfter: '1999-12-20' }),
+    ]);
+    await costReceiptAsTyped(app, admin, early);
+    expect(await owed(early)).toBe('3000.00');
+    const [bill] = (
+      await sql.query<{ document_date: string; accounting_date: string }>(
+        `SELECT document_date::text, accounting_date::text FROM fin.documents
+          WHERE source_doc_type = 'GOODS_RECEIPT' AND source_doc_id = $1`,
+        [String(early)],
+      )
+    ).rows;
+    expect(bill).toEqual({ document_date: '1999-12-20', accounting_date: today });
     // Prices are cost data: a keeper without the cost right cannot send one.
     const keeper = (await login(app, await seedUser(app, { roles: ['WAREHOUSE'] }))).accessToken;
     await revise(

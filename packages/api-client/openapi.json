@@ -77313,7 +77313,8 @@
               "ADDED",
               "REMOVED",
               "CHANGED",
-              "NOTE"
+              "NOTE",
+              "DOC_DATE"
             ],
             "type": "string"
           },
@@ -77356,7 +77357,7 @@
           "noteBefore": {
             "type": "string",
             "nullable": true,
-            "description": "NOTE: the receipt’s «Гүйлгээний утга» before the edit"
+            "description": "NOTE: the receipt’s «Гүйлгээний утга» before the edit; DOC_DATE: its note date"
           },
           "noteAfter": {
             "type": "string",
@@ -80123,6 +80124,12 @@
             "nullable": true,
             "description": "The receipt's «Гүйлгээний утга»; left out keeps it, null or '' clears it.",
             "maxLength": 500
+          },
+          "supplierDocDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "The delivery note's date; left out keeps it, only before the prices (owner 2026-12-18).",
+            "format": "date"
           }
         },
         "required": [

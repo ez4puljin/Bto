@@ -807,4 +807,9 @@ export class ReviseReceiptDto {
   @IsString()
   @MaxLength(500)
   note?: string | null;
+  /** The delivery note's date; left out keeps it, only before the prices (owner 2026-12-18). */
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
+  @IsOptional()
+  @Matches(ISO_DATE)
+  supplierDocDate?: string | null;
 }

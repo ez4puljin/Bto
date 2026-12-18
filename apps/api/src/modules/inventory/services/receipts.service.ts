@@ -1817,6 +1817,8 @@ export class ReceiptsService implements OnModuleInit {
       reason?: string | null;
       /** The new «Гүйлгээний утга»; undefined keeps it (owner 2026-12-14). */
       note?: string | null;
+      /** The delivery note's date; undefined keeps it, only before the prices (owner 2026-12-18). */
+      supplierDocDate?: string | null;
     },
   ): Promise<ReceiptDetail> {
     return inTransaction(this.db, async (tx) => {
@@ -1907,19 +1909,56 @@ export class ReceiptsService implements OnModuleInit {
               noteBefore: header.note,
               noteAfter,
             };
+      // The delivery note's date (owner 2026-12-18): a mistyped date kept «Үнэ батлах» from
+      // booking. Changed only before the prices are confirmed, when nothing is booked by it yet.
+      const docDateAfter =
+        input.supplierDocDate === undefined ? header.supplierDocDate : input.supplierDocDate;
+      const docDateChange: IssueRevisionChange | null =
+        docDateAfter === header.supplierDocDate
+          ? null
+          : {
+              kind: 'DOC_DATE',
+              productSku: '',
+              productName: '',
+              unitName: '',
+              warehouseName: '',
+              warehouseNameBefore: null,
+              qtyBefore: null,
+              qtyAfter: null,
+              priceBefore: null,
+              priceAfter: null,
+              noteBefore: header.supplierDocDate,
+              noteAfter: docDateAfter,
+            };
+      if (docDateChange !== null && costed) {
+        throw invalid('supplierDocDate', 'costed', 'the prices are confirmed: the date is booked');
+      }
+      // The supplier's VAT status is read on the note's date: a new date reads it again.
+      const vatRatePct =
+        docDateChange === null
+          ? header.vatRatePct
+          : await this.vatRateOf(tx, header.supplierId, docDateAfter);
+      const headerChanges = [noteChange, docDateChange].filter(
+        (change): change is IssueRevisionChange => change !== null,
+      );
       if (removed.length === 0 && changed.length === 0) {
-        if (noteChange === null) return this.get(id, tx);
+        if (headerChanges.length === 0) return this.get(id, tx);
         await tx
           .update(goodsReceipts)
-          .set({ note: noteAfter, updatedAt: new Date() })
+          .set({
+            note: noteAfter,
+            supplierDocDate: docDateAfter,
+            vatRatePct,
+            updatedAt: new Date(),
+          })
           .where(eq(goodsReceipts.id, id));
-        const revision = await this.saveRevision(tx, ctx, id, [noteChange], input.reason);
+        const revision = await this.saveRevision(tx, ctx, id, headerChanges, input.reason);
         await this.audit.record(tx, ctx, {
           action: 'REVISE',
           entity: 'goods_receipts',
           entityId: id,
-          before: { note: header.note },
-          after: { revision, note: noteAfter },
+          before: { note: header.note, supplierDocDate: header.supplierDocDate },
+          after: { revision, note: noteAfter, supplierDocDate: docDateAfter },
         });
         return this.get(id, tx);
       }
@@ -2208,17 +2247,25 @@ export class ReceiptsService implements OnModuleInit {
       }
       await tx
         .update(goodsReceipts)
-        .set({ noteTotalQty, noteTotalAmount, note: noteAfter, updatedAt: now })
+        .set({
+          noteTotalQty,
+          noteTotalAmount,
+          note: noteAfter,
+          supplierDocDate: docDateAfter,
+          vatRatePct,
+          updatedAt: now,
+        })
         .where(eq(goodsReceipts.id, id));
 
-      if (noteChange) changes.push(noteChange);
+      changes.push(...headerChanges);
       const reason = optionalText(input.reason) ?? null;
       const revision = await this.saveRevision(tx, ctx, id, changes, reason);
       await this.purchases.receiptRevisedInTx(tx, ctx, {
         receiptId: id,
         number: header.number,
         supplierId: header.supplierId,
-        date: header.supplierDocDate ?? header.effectiveDate ?? businessDate(),
+        date: docDateAfter ?? header.effectiveDate ?? businessDate(),
+        bookDate: header.effectiveDate ?? businessDate(),
         revision,
         gap: gap.toDecimalPlaces(2),
         warehouseIds: [...new Set([...replaced, ...added].map((line) => line.warehouseId))],
@@ -3119,6 +3166,7 @@ export class ReceiptsService implements OnModuleInit {
       number: header.number,
       supplierId: header.supplierId,
       date: header.supplierDocDate ?? header.effectiveDate ?? businessDate(),
+      bookDate: header.effectiveDate ?? businessDate(),
       version: header.costingVersion,
       totals,
       previous,

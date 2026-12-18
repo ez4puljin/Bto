@@ -6,8 +6,8 @@ import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
  */
 @ApiSchema({ name: 'IssueRevisionChange' })
 export class IssueRevisionChangeDto {
-  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED', 'NOTE'] })
-  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'NOTE';
+  @ApiProperty({ enum: ['ADDED', 'REMOVED', 'CHANGED', 'NOTE', 'DOC_DATE'] })
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED' | 'NOTE' | 'DOC_DATE';
   @ApiProperty() productSku: string;
   @ApiProperty() productName: string;
   @ApiProperty() unitName: string;
@@ -22,7 +22,7 @@ export class IssueRevisionChangeDto {
   @ApiPropertyOptional({
     type: String,
     nullable: true,
-    description: 'NOTE: the receipt’s «Гүйлгээний утга» before the edit',
+    description: 'NOTE: the receipt’s «Гүйлгээний утга» before the edit; DOC_DATE: its note date',
   })
   noteBefore?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true, description: 'NOTE: after the edit' })

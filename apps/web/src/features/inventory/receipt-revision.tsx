@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { useHasPermission } from '@/app/auth-context';
+import { DateInput } from '@/components/date-input';
 import { FormField } from '@/components/form';
 import { ProblemAlert } from '@/components/problem-alert';
 import { StickyActions } from '@/components/sticky-actions';
@@ -134,6 +135,7 @@ export function ReceiptRevisionEditor({
   );
   const [reason, setReason] = useState('');
   const [note, setNote] = useState(detail.note ?? '');
+  const [docDate, setDocDate] = useState(detail.supplierDocDate ?? '');
   const [adding, setAdding] = useState(false);
   const priced = detail.costingStatus === 'COSTED';
   const change = (rowKey: string, patch: Partial<Row>) =>
@@ -160,6 +162,11 @@ export function ReceiptRevisionEditor({
       ...(note.trim() === (detail.note ?? '')
         ? {}
         : { note: note.trim() === '' ? null : note.trim() }),
+      // The delivery note's date only before the prices (owner 2026-12-18): a costed receipt's
+      // bill is already booked on it.
+      ...(priced || docDate === (detail.supplierDocDate ?? '')
+        ? {}
+        : { supplierDocDate: docDate === '' ? null : docDate }),
       lines: cancelling
         ? []
         : [
@@ -221,6 +228,26 @@ export function ReceiptRevisionEditor({
         </CardHeader>
         <CardContent>
           <form id={FORM_ID} onSubmit={save} className="@container flex min-w-0 flex-col gap-4">
+            {/* The header's text where it is looked for first (owner 2026-12-18 «Засах дарахад
+                гүйлгээний утга засах боломжтой болго»); the date only before the prices. */}
+            <div className="grid gap-3 @3xl:grid-cols-[12rem_minmax(0,1fr)]">
+              <FormField label={t('inventory.receipt.form.date')} htmlFor="receipt-revision-date">
+                <DateInput
+                  id="receipt-revision-date"
+                  value={docDate}
+                  disabled={priced}
+                  onChange={(value) => setDocDate(value)}
+                />
+              </FormField>
+              <FormField label={t('inventory.receipt.form.note')} htmlFor="receipt-revision-note">
+                <Input
+                  id="receipt-revision-note"
+                  value={note}
+                  maxLength={500}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              </FormField>
+            </div>
             <div className="min-w-0 overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -367,24 +394,14 @@ export function ReceiptRevisionEditor({
             {rows.some(missingPrice) ? (
               <p className="text-sm text-danger">{t('inventory.revision.priceNeeded')}</p>
             ) : null}
-            <div className="grid gap-3 @3xl:grid-cols-2">
-              <FormField label={t('inventory.receipt.form.note')} htmlFor="receipt-revision-note">
-                <Input
-                  id="receipt-revision-note"
-                  value={note}
-                  maxLength={500}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </FormField>
-              <FormField label={t('inventory.revision.reason')} htmlFor="receipt-revision-reason">
-                <Input
-                  id="receipt-revision-reason"
-                  value={reason}
-                  maxLength={500}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              </FormField>
-            </div>
+            <FormField label={t('inventory.revision.reason')} htmlFor="receipt-revision-reason">
+              <Input
+                id="receipt-revision-reason"
+                value={reason}
+                maxLength={500}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </FormField>
             <ProblemAlert problem={action.problem} />
           </form>
         </CardContent>
