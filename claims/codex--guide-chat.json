@@ -1,0 +1,33 @@
+{
+  "who": "codex",
+  "slug": "guide-chat",
+  "paths": [
+    "apps/api/src/modules/ai/controllers/ai.controller.ts",
+    "apps/api/src/modules/ai/dto/ai.dto.ts",
+    "apps/api/src/modules/ai/semantic/guide-topic.ts",
+    "apps/api/src/modules/ai/services/ai-limits.service.ts",
+    "apps/api/src/modules/ai/services/ask-flow.service.spec.ts",
+    "apps/api/src/modules/ai/services/ask-flow.service.ts",
+    "apps/web/src/features/ai/ai-pages.test.tsx",
+    "apps/web/src/features/ai/ai-settings-tab.tsx",
+    "apps/web/src/features/guide/content/catalog/09-product-create.md",
+    "apps/web/src/features/guide/content/inventory/103-stock-loss.md",
+    "apps/web/src/features/guide/content/inventory/12-receipt-cancel.md",
+    "apps/web/src/features/guide/content/reports/31-stock-documents.md",
+    "apps/web/src/features/guide/guide-answer.tsx",
+    "apps/web/src/features/guide/guide-chat.tsx",
+    "apps/web/src/features/guide/guide-conversation.test.ts",
+    "apps/web/src/features/guide/guide-conversation.ts",
+    "apps/web/src/features/guide/guide-error.ts",
+    "apps/web/src/features/guide/guide-help.tsx",
+    "apps/web/src/features/guide/help-launcher.tsx",
+    "apps/web/src/features/guide/help-search.ts",
+    "apps/web/src/features/guide/is-guide-question.ts",
+    "apps/web/src/features/news/content/2026-12-19-guide-chat.md",
+    "docs/modules/ai.md",
+    "packages/api-client/openapi.json",
+    "packages/api-client/src/generated/schema.ts"
+  ],
+  "what": "Clarify ambiguous guide questions and follow-ups, with optional metered Haiku chat and a model connection check",
+  "since": "2026-12-19T05:56:23.998Z"
+}
