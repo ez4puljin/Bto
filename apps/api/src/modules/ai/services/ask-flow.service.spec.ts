@@ -3,6 +3,8 @@ import { LlmError } from '../../../integrations/llm';
 import type { AuthContext } from '../../identity';
 import type { AiReaderService, AiResult } from '../sql/ai-reader.service';
 import { AiQueryError } from '../sql/ai-reader.service';
+import { Decimal } from '@tugeel/shared/money';
+import { guideWithinBudget } from './ai-limits.service';
 import type { AiLimitsService } from './ai-limits.service';
 import { AskFlowService } from './ask-flow.service';
 import type { ConversationsService, QuestionRecord } from './conversations.service';
@@ -60,14 +62,39 @@ describe('AskFlowService', () => {
     const gateway = {
       current: () => Promise.resolve(llm),
       forWork: () => Promise.resolve(llm),
+      guideClient: () => Promise.resolve(llm),
     } as unknown as LlmGateway;
     const limits = {
       assertUserMayAsk: () => Promise.resolve(),
+      withGuideBudget: (run: () => Promise<string>) => run(),
       budgetState: () => Promise.resolve('NONE'),
     } as unknown as AiLimitsService;
     flow = new AskFlowService(gateway, reader, conversations, limits);
   });
 
+  it('uses only a guide excerpt, no database or report conversation', async () => {
+    answers.push('1. Open the menu');
+    expect(await flow.guide(actor, { question: 'how?', excerpt: 'manual' })).toEqual({
+      answer: '1. Open the menu',
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.messages).toEqual([
+      { role: 'user', content: JSON.stringify({ question: 'how?', excerpt: 'manual' }) },
+    ]);
+    expect(logged).toHaveLength(0);
+  });
+  it('leaves room for a whole call below the MNT cap', () => {
+    expect(guideWithinBudget(new Decimal('2.75'))).toBe(true);
+    expect(guideWithinBudget(new Decimal('2.761'))).toBe(false);
+    expect(guideWithinBudget(new Decimal('3'))).toBe(false);
+  });
+  it('does not use the reporting model if the provider is unavailable', async () => {
+    answers.push(new LlmError('REFUSED', 'not available'));
+    expect(await flow.guide(actor, { question: 'how?', excerpt: 'manual' })).toEqual({
+      answer: null,
+    });
+    expect(calls).toHaveLength(1);
+  });
   const query = (sql: string) => JSON.stringify({ kind: 'query', sql, explanation: 'x' });
 
   it('never asks the model to repair a timeout', async () => {

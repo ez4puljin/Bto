@@ -5563,6 +5563,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Ai_guide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/questions": {
         parameters: {
             query?: never;
@@ -24314,6 +24330,13 @@ export interface components {
             budget: "NONE" | "OK" | "WARN" | "REACHED";
             /** @description The views this person may ask about */
             datasets: string[];
+        };
+        AiGuideRequest: {
+            question: string;
+            excerpt: string;
+        };
+        AiGuideAnswer: {
+            answer: string | null;
         };
         AiAskRequest: {
             /** @description Continue this conversation; omitted: a new one */
@@ -53443,6 +53466,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiStatus"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Ai_guide: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, kept until a response arrives */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiGuideRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiGuideAnswer"];
                 };
             };
             /** @description RFC 9457 problem details */

@@ -21760,6 +21760,62 @@
         ]
       }
     },
+    "/api/v1/ai/guide": {
+      "post": {
+        "operationId": "Ai_guide",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiGuideRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGuideAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/ai/questions": {
       "post": {
         "operationId": "Ai_ask",
@@ -91462,6 +91518,35 @@
           "model",
           "budget",
           "datasets"
+        ]
+      },
+      "AiGuideRequest": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "excerpt": {
+            "type": "string",
+            "maxLength": 1800
+          }
+        },
+        "required": [
+          "question",
+          "excerpt"
+        ]
+      },
+      "AiGuideAnswer": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "answer"
         ]
       },
       "AiAskRequest": {

@@ -210,3 +210,18 @@ The registration form's «AI ашиглах» uses this module's connection and 
 - **What is kept.** No prompt, page or raw answer is logged or stored; the checked proposal built from the answer is (`receipt_note_readings.result`), with the model's name and, for a failure, the provider's reason, status and code.
 - **What returns to the model.** Its own notes on a supplier's form (`receipt_note_templates.notes`, at most 2000 characters) go back with that supplier's next note as a hint. They were written from a supplier's document, so they are treated as data: bounded, labelled a hint in the instructions, and able only to shape a proposal a person checks.
 
+## In-app guide (local preview)
+
+The web header loads the existing Markdown manual on demand. Search, navigation hints and
+suggested questions stay on the device and work with the model disabled. The assistant routes
+how-to questions here first, with an explicit choice to submit the original as a report instead.
+Only an explicit explanation request uses POST /ai/guide (ai.ask, idempotent). It sends the
+typed question and up to 1,800 characters of manual text, no page, account or business rows.
+The response is plain text, never executed or used to form links. No SQL reader is required.
+
+The optional explanation uses the active Anthropic connection and claude-haiku-5-5 only.
+Normal reports keep their configured model. Tagged ASK usage (claude-haiku-5-5:guide)
+is charged at the Haiku catalog rate and counts against both existing limits. The guide alone
+has a monthly 10,000 MNT ceiling on recorded usage (fixed 3,621.67 MNT/USD, UB month).
+A PostgreSQL session lock serializes admission through metering without an open transaction.
+Contention, an unavailable provider or insufficient budget leave the free guide available.

@@ -50,24 +50,29 @@ export class AnthropicClient implements LlmClient {
       timeoutOf(this.config, request),
       MessagesAnswer,
     );
+    const usage = {
+      inputTokens: answer.usage.input_tokens,
+      outputTokens: answer.usage.output_tokens,
+    };
     if (answer.stop_reason === 'refusal') {
-      throw new LlmError('REFUSED', 'the model refused to answer');
+      throw new LlmError('REFUSED', 'the model refused to answer', { usage });
     }
     if (answer.stop_reason !== 'end_turn') {
       throw new LlmError(
         'INCOMPLETE',
         `the answer stopped early (${answer.stop_reason ?? 'none'})`,
+        { usage },
       );
     }
     const text = answer.content
       .filter((block) => block.type === 'text')
       .map((block) => block.text ?? '')
       .join('');
-    if (!text) throw new LlmError('INVALID_RESPONSE', 'the answer has no text');
+    if (!text) throw new LlmError('INVALID_RESPONSE', 'the answer has no text', { usage });
     return {
       text,
       model: answer.model,
-      usage: { inputTokens: answer.usage.input_tokens, outputTokens: answer.usage.output_tokens },
+      usage,
     };
   }
 }

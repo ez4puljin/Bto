@@ -32,6 +32,8 @@ import {
   AiResultDto,
   AiStatusDto,
   AskQuestionDto,
+  GuideRequestDto,
+  GuideAnswerDto,
   CreateReportDto,
   RenameReportDto,
 } from '../dto/ai.dto';
@@ -71,6 +73,14 @@ export class AiController {
   @ApiOkResponse({ type: AiStatusDto })
   status(@CurrentUser() ctx: AuthContext): Promise<AiStatusDto> {
     return this.flow.status(ctx);
+  }
+
+  @Post('guide')
+  @RequirePermission(ASK)
+  @Idempotent()
+  @ApiCreatedResponse({ type: GuideAnswerDto })
+  guide(@CurrentUser() ctx: AuthContext, @Body() body: GuideRequestDto): Promise<GuideAnswerDto> {
+    return this.flow.guide(ctx, body);
   }
 
   @Post('questions')

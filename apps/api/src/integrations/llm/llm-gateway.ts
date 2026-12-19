@@ -22,6 +22,7 @@ export interface LlmWork {
 
 /** A call the provider answered, as the usage page counts it. */
 export interface LlmCallFacts extends LlmWork {
+  guide?: boolean;
   provider: LlmClient['provider'];
   /** The model asked for: it prices the call. */
   model: string;
@@ -76,6 +77,7 @@ export class LlmGateway {
   private store: LlmConnectionStore | null = null;
   private fallback: LlmFallbackSource | null = null;
   private failure: LlmFailure | null = null;
+  private guideMeterFailed = false;
 
   constructor(
     /** The client of the server's .env, in force while no connection is saved. */
@@ -122,6 +124,30 @@ export class LlmGateway {
     };
   }
 
+  /** Help never falls back to the more expensive reporting model or to a second provider. */
+  async guideClient(userId: number): Promise<LlmClient | null> {
+    const saved = await this.store?.saved();
+    if (saved?.off || this.guideMeterFailed) return null;
+    const config =
+      saved?.config ??
+      llmConfigFromEnv({
+        LLM_PROVIDER: this.config.get('LLM_PROVIDER'),
+        LLM_MODEL: this.config.get('LLM_MODEL'),
+        LLM_API_KEY: this.config.get('LLM_API_KEY'),
+        LLM_BASE_URL: this.config.get('LLM_BASE_URL'),
+        LLM_TIMEOUT_MS: this.config.get('LLM_TIMEOUT_MS'),
+      });
+    if (config?.provider !== 'anthropic' || !this.store) return null;
+    const client = createLlmClient({ ...config, model: 'claude-haiku-5-5' }, this.fetchFn);
+    if (!client) return null;
+    await this.store.assertWithinLimits();
+    return {
+      provider: client.provider,
+      model: client.model,
+      complete: (request) => this.metered(client, { purpose: 'ASK', userId }, request, true),
+    };
+  }
+
   /** The last failed call, until a later one succeeds. */
   get lastFailure(): LlmFailure | null {
     return this.failure;
@@ -147,12 +173,20 @@ export class LlmGateway {
     return checkLlm(config, this.fetchFn);
   }
 
-  private async metered(client: LlmClient, work: LlmWork, request: LlmRequest): Promise<LlmResult> {
+  private async metered(
+    client: LlmClient,
+    work: LlmWork,
+    request: LlmRequest,
+    guide = false,
+  ): Promise<LlmResult> {
     let result: LlmResult;
     try {
       result = await client.complete(request);
     } catch (error: unknown) {
       if (error instanceof LlmError) {
+        if (guide && error.usage) {
+          await this.recordUsage(client, work, { model: client.model, usage: error.usage }, true);
+        }
         this.failure = {
           reason: error.reason,
           status: error.status,
@@ -163,9 +197,20 @@ export class LlmGateway {
       throw error;
     }
     this.failure = null;
+    await this.recordUsage(client, work, result, guide);
+    return result;
+  }
+
+  private async recordUsage(
+    client: LlmClient,
+    work: LlmWork,
+    result: Pick<LlmResult, 'model' | 'usage'>,
+    guide: boolean,
+  ) {
     try {
       await this.store?.recordCall({
         ...work,
+        ...(guide && { guide: true }),
         provider: client.provider,
         model: client.model,
         answeredModel: result.model,
@@ -174,8 +219,8 @@ export class LlmGateway {
       });
     } catch (error: unknown) {
       // A paid answer is not thrown away because its usage row failed.
+      if (guide) this.guideMeterFailed = true;
       this.logger.warn({ err: error }, 'AI usage was not recorded');
     }
-    return result;
   }
 }

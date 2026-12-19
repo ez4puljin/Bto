@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { components } from '@tugeel/api-client';
 import mn from '@tugeel/shared/i18n/mn.json';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_ME,
   findSidebar,
@@ -311,4 +311,50 @@ describe('saved AI reports', () => {
       '/ai',
     );
   });
+});
+
+it('answers a how-to locally before offering a single paid explanation, never a SQL question', async () => {
+  let payload: unknown;
+  const ask = vi.fn(() => json({}, 500));
+  renderApp(
+    '/ai',
+    signedIn(ADMIN_ME, {
+      ...AI_ROUTES,
+      'GET /api/v1/ai/status': () => json({ ...READY, provider: 'anthropic' }),
+      'POST /api/v1/ai/questions': ask,
+      'POST /api/v1/ai/guide': async (request) => {
+        payload = await request.json();
+        return json({ answer: 'Simple steps' }, 201);
+      },
+    }),
+  );
+  const user = userEvent.setup();
+  const box = await screen.findByRole('textbox', { name: mn.ai.placeholder });
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.type(box, 'orlogo yaj avah ve{Enter}');
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByRole('link', { name: mn.guideHelp.full })).toHaveAttribute(
+    'href',
+    '/guide/inventory/receipt-create',
+  );
+  expect(payload).toBeUndefined();
+  await user.click(await dialog.findByRole('button', { name: mn.guideHelp.extra }));
+  expect(await dialog.findByText('Simple steps')).toBeInTheDocument();
+  expect(payload).toEqual({
+    question: 'orlogo yaj avah ve',
+    excerpt: expect.stringContaining(mn.inventory.receipts.create),
+  });
+  expect(ask).not.toHaveBeenCalled();
+});
+it('offers free instructions without ai.ask, with no paid button', async () => {
+  renderApp('/guide', signedIn(WORKER_ME));
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: mn.guideHelp.open }));
+  const dialog = within(await screen.findByRole('dialog'));
+  await user.click(dialog.getByText(mn.guideHelp.examples[2]!));
+  expect(dialog.getByRole('link', { name: mn.guideHelp.full })).toHaveAttribute(
+    'href',
+    '/guide/inventory/movement-history',
+  );
+  expect(dialog.queryByRole('button', { name: mn.guideHelp.extra })).toBeNull();
 });

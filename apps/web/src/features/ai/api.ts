@@ -23,10 +23,11 @@ export const KEYS = {
 type Keyed<T> = T & { key: string };
 
 /** Whether questions can be asked and saved reports run (ADR-0045). */
-export function useAiStatus() {
+export function useAiStatus(enabled = true) {
   const api = useApiClient();
   return useQuery({
     queryKey: KEYS.status,
+    enabled,
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/ai/status', { signal })),
     staleTime: 60_000,
   });

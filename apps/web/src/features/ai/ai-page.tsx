@@ -1,7 +1,7 @@
 import { AI_QUESTION_MAX_LENGTH } from '@tugeel/shared/ai';
 import mn from '@tugeel/shared/i18n/mn.json';
 import { Database, Loader2, MessageSquarePlus, SendHorizontal, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { ListCard, LoadMore } from '@/components/list';
@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { formatUbDateTime } from '@/lib/dayjs';
 import { saveBlob } from '@/lib/download';
@@ -27,6 +28,8 @@ import {
   useConversation,
   useConversations,
 } from './api';
+import { GuideHelp, HelpLauncher } from '@/features/guide/help-launcher';
+import { isGuideQuestion } from '@/features/guide/is-guide-question';
 import { AnswerStep } from './answer-step';
 import { ReportNameDialog } from './report-name-dialog';
 
@@ -54,6 +57,8 @@ export function AiPage() {
   const mutations = useAiMutations();
   const asking = useAction();
   const rows = useAction();
+  const [freeSearch, setFreeSearch] = useState('');
+  const [guideQuestion, setGuideQuestion] = useState('');
   const [draft, setDraft] = useState('');
   const [key, setKey] = useState(randomUuid);
   const [pending, setPending] = useState<string | null>(null);
@@ -109,9 +114,13 @@ export function AiPage() {
     box.current?.focus();
   };
 
-  const submit = async () => {
+  const submit = async (asData = false) => {
     const question = draft.trim();
     if (!question || !configured || pending) return;
+    if (!asData && isGuideQuestion(question)) {
+      setGuideQuestion(question);
+      return;
+    }
     setPending(question);
     await asking.run(async () => {
       const answer = await mutations.ask.mutateAsync({ key, question, conversationId });
@@ -151,17 +160,75 @@ export function AiPage() {
         title={t('ai.title')}
         meta={status.data?.model ? <Badge variant="secondary">{status.data.model}</Badge> : null}
         actions={
-          <Button variant="outline" onClick={startNew}>
-            <MessageSquarePlus />
-            {t('ai.newConversation')}
-          </Button>
+          <>
+            <HelpLauncher label />
+            <Button variant="outline" onClick={startNew}>
+              <MessageSquarePlus />
+              {t('ai.newConversation')}
+            </Button>
+          </>
         }
       />
+      {guideQuestion ? (
+        <Suspense fallback={null}>
+          <GuideHelp
+            initial={guideQuestion}
+            close={() => setGuideQuestion('')}
+            askData={
+              configured
+                ? () => {
+                    setGuideQuestion('');
+                    void submit(true);
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
+      ) : null}
       {status.data && !configured ? (
-        <Alert>
-          <AlertTitle>{t('ai.notConfigured.title')}</AlertTitle>
-          <AlertDescription>{t('ai.notConfigured.body')}</AlertDescription>
-        </Alert>
+        <>
+          <Card>
+            <CardContent className="space-y-3">
+              <label htmlFor="guide-search" className="font-semibold">
+                {t('guideHelp.hint')}
+              </label>
+              <form
+                className="flex gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setGuideQuestion(freeSearch.trim());
+                }}
+              >
+                <Input
+                  id="guide-search"
+                  placeholder={t('guideHelp.placeholder')}
+                  value={freeSearch}
+                  maxLength={600}
+                  onChange={(e) => setFreeSearch(e.target.value)}
+                />
+                <Button type="submit" disabled={!freeSearch.trim()}>
+                  {t('guideHelp.search')}
+                </Button>
+              </form>
+              <div className="flex flex-wrap gap-2">
+                {mn.guideHelp.examples.map((example) => (
+                  <Button
+                    key={example}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setGuideQuestion(example)}
+                  >
+                    {example}
+                  </Button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          <Alert>
+            <AlertTitle>{t('ai.notConfigured.title')}</AlertTitle>
+            <AlertDescription>{t('ai.notConfigured.body')}</AlertDescription>
+          </Alert>
+        </>
       ) : null}
       {configured && status.data?.datasets.length === 0 ? (
         <Alert variant="destructive">

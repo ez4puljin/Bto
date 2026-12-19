@@ -105,16 +105,18 @@ export class LlmError extends Error {
   readonly reason: LlmErrorReason;
   readonly status?: number;
   readonly providerCode?: string;
+  readonly usage?: LlmUsage;
 
   constructor(
     reason: LlmErrorReason,
     message: string,
-    details: { status?: number; providerCode?: string } = {},
+    details: { status?: number; providerCode?: string; usage?: LlmUsage } = {},
   ) {
     super(message);
     this.name = 'LlmError';
     this.reason = reason;
     this.status = details.status;
     this.providerCode = details.providerCode;
+    this.usage = details.usage;
   }
 }

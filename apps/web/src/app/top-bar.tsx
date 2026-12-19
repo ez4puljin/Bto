@@ -24,6 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { HelpLauncher } from '@/features/guide/help-launcher';
 import { InboxBell } from '@/features/notifications/inbox';
 import { useFavoritePages } from '@/lib/favorite-pages';
 import { cn } from '@/lib/utils';
@@ -146,6 +147,7 @@ export function TopBar(props: {
             </kbd>
           </button>
           <FavoritesMenu permissions={permissions} />
+          <HelpLauncher key={pathname} />
           <InboxBell />
           {system ? <ModuleMenu module={system} active={current === 'system'} iconOnly /> : null}
           {/* «Бүх цэс» again beside the account, where the eye ends (owner 2026-12-02). */}

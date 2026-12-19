@@ -167,6 +167,7 @@ export class AiSettingsFlowService implements OnModuleInit, LlmConnectionStore {
   recordCall(facts: LlmCallFacts): Promise<void> {
     return this.limits.record({
       purpose: facts.purpose,
+      guide: facts.guide,
       userId: facts.userId,
       provider: facts.provider,
       model: facts.model,

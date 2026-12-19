@@ -180,3 +180,26 @@ export class AiReportPageDto {
   @ApiProperty({ type: [AiReportDto] }) data: AiReportDto[];
   @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
 }
+
+@ApiSchema({ name: 'AiGuideRequest' })
+export class GuideRequestDto {
+  @ApiProperty({ maxLength: 300 })
+  @Transform(trimmed)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  question: string;
+
+  @ApiProperty({ maxLength: 1800 })
+  @Transform(trimmed)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1800)
+  excerpt: string;
+}
+
+@ApiSchema({ name: 'AiGuideAnswer' })
+export class GuideAnswerDto {
+  @ApiProperty({ type: String, nullable: true })
+  answer: string | null;
+}

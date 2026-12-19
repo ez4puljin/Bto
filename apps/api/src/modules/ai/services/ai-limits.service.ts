@@ -53,7 +53,18 @@ export function budgetStateOf(limit: Decimal | null, spent: Decimal): AiBudgetSt
   return spent.gte(limit.mul(WARN_FROM)) ? 'WARN' : 'OK';
 }
 
+// Tag ASK rows in the existing usage ledger. This separates help even if reports also use Haiku.
+const GUIDE_MODEL = 'claude-haiku-5-5:guide';
+const GUIDE_RATE_MNT = new Decimal('3621.67');
+const GUIDE_LIMIT_MNT = new Decimal(10000);
+
+// Allow for a UTF-8 byte per input token plus message overhead and 600 output tokens.
+export function guideWithinBudget(spentUsd: Decimal): boolean {
+  return spentUsd.plus('0.0015').mul(GUIDE_RATE_MNT).lte(GUIDE_LIMIT_MNT);
+}
+
 export interface AiUsageCall {
+  guide?: boolean;
   purpose: AiUsagePurpose;
   userId: number | null;
   provider: AiProvider;
@@ -135,15 +146,55 @@ export class AiLimitsService {
       .select({ asked: sql<number>`count(*)::int` })
       .from(aiQuestions)
       .where(and(eq(aiQuestions.userId, userId), gte(aiQuestions.createdAt, today())));
-    if ((row?.asked ?? 0) >= limit) {
+    const [help] = await this.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(aiUsage)
+      .where(
+        and(
+          eq(aiUsage.userId, userId),
+          eq(aiUsage.model, GUIDE_MODEL),
+          gte(aiUsage.createdAt, today()),
+        ),
+      );
+    if ((row?.asked ?? 0) + (help?.count ?? 0) >= limit) {
       throw new AppError('AI_USER_LIMIT_REACHED', 'the AI day limit of this person is reached', {
         limit,
       });
     }
   }
 
-  async record(call: AiUsageCall): Promise<void> {
-    const price = priceOf(await this.settings(), call.provider, call.model);
+  /** One guide request at a time, across API processes. A session lock, never a transaction
+   * during a network call. Fail closed when the pool cannot spare a session. */
+  async withGuideBudget<T>(run: () => Promise<T>): Promise<T | null> {
+    const pool = this.db.$client;
+    if ((pool.options.max ?? 1) < 2) return null;
+    const client = await pool.connect();
+    let locked = false;
+    try {
+      const result = await client.query<{ ok: boolean }>(
+        "select pg_try_advisory_lock(hashtext('bto.ai.guide')) as ok",
+      );
+      locked = result.rows[0]?.ok === true;
+      if (!locked) return null;
+      const [row] = await this.db
+        .select({ spent: sql<string>`coalesce(sum(${aiUsage.costUsd}),0)::text` })
+        .from(aiUsage)
+        .where(and(eq(aiUsage.model, GUIDE_MODEL), gte(aiUsage.createdAt, thisMonth())));
+      if (!guideWithinBudget(new Decimal(row?.spent ?? '0'))) return null;
+      return await run();
+    } finally {
+      let reusable = false;
+      try {
+        if (locked) await client.query("select pg_advisory_unlock(hashtext('bto.ai.guide'))");
+        reusable = true;
+      } finally {
+        client.release(!reusable);
+      }
+    }
+  }
+
+  async record({ guide, ...call }: AiUsageCall): Promise<void> {
+    const price = priceOf(guide ? null : await this.settings(), call.provider, call.model);
     const costUsd = price
       ? price.input
           .mul(call.inputTokens)
@@ -151,7 +202,9 @@ export class AiLimitsService {
           .div(MILLION)
           .toDecimalPlaces(6)
       : null;
-    await this.db.insert(aiUsage).values({ ...call, costUsd });
+    await this.db
+      .insert(aiUsage)
+      .values({ ...call, model: guide ? GUIDE_MODEL : call.model, costUsd });
   }
 
   async totalsToday(): Promise<AiUsageTotals> {
@@ -165,6 +218,7 @@ export class AiLimitsService {
   private async totals(from: SQL): Promise<AiUsageTotals> {
     const [usage] = await this.db
       .select({
+        guides: sql<number>`count(*) FILTER (WHERE ${aiUsage.model} = ${GUIDE_MODEL})::int`,
         invoiceChecks: sql<number>`count(*) FILTER (WHERE ${aiUsage.purpose} = 'INVOICE_CHECK')::int`,
         productReads: sql<number>`count(*) FILTER (WHERE ${aiUsage.purpose} = 'PRODUCT_READ')::int`,
         receiptReads: sql<number>`count(*) FILTER (WHERE ${aiUsage.purpose} = 'RECEIPT_READ')::int`,
@@ -180,7 +234,7 @@ export class AiLimitsService {
       .from(aiQuestions)
       .where(gte(aiQuestions.createdAt, from));
     return {
-      questions: asked?.questions ?? 0,
+      questions: (asked?.questions ?? 0) + (usage?.guides ?? 0),
       invoiceChecks: usage?.invoiceChecks ?? 0,
       productReads: usage?.productReads ?? 0,
       receiptReads: usage?.receiptReads ?? 0,
@@ -196,6 +250,7 @@ export class AiLimitsService {
     const rows = await this.db
       .select({
         userId: aiUsage.userId,
+        guides: sql<number>`count(*) FILTER (WHERE ${aiUsage.model} = ${GUIDE_MODEL})::int`,
         invoiceChecks: sql<number>`count(*) FILTER (WHERE ${aiUsage.purpose} = 'INVOICE_CHECK')::int`,
         inputTokens: sql<number>`coalesce(sum(${aiUsage.inputTokens}), 0)::int`,
         outputTokens: sql<number>`coalesce(sum(${aiUsage.outputTokens}), 0)::int`,
@@ -222,7 +277,7 @@ export class AiLimitsService {
               ...row,
               userId: row.userId,
               fullName: names.get(row.userId) ?? '',
-              questions: questions.get(row.userId) ?? 0,
+              questions: (questions.get(row.userId) ?? 0) + row.guides,
             },
           ],
     );

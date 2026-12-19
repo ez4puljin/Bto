@@ -114,3 +114,58 @@ describe('LlmGateway (ADR-0162)', () => {
     await expect(client?.complete(REQUEST)).resolves.toMatchObject({ text: 'hi' });
   });
 });
+
+it('selects Haiku for guide calls only and counts them separately', async () => {
+  const { store, calls } = storeWith({
+    saved: () => Promise.resolve({ off: false, config: SAVED }),
+  });
+  const gateway = new LlmGateway(
+    null,
+    (_url, init) => {
+      if (typeof init.body !== 'string') throw new Error('missing JSON body');
+      expect(JSON.parse(init.body)).toMatchObject({ model: 'claude-haiku-5-5' });
+      return Promise.resolve(
+        Response.json({
+          model: 'claude-haiku-5-5',
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: 'answer' }],
+          usage: { input_tokens: 50, output_tokens: 10 },
+        }),
+      );
+    },
+    noEnv,
+  );
+  gateway.attach(store);
+  const guide = await gateway.guideClient(3);
+  expect(guide?.model).toBe('claude-haiku-5-5');
+  await guide?.complete(REQUEST);
+  expect(calls).toMatchObject([
+    { guide: true, model: 'claude-haiku-5-5', userId: 3, inputTokens: 50, outputTokens: 10 },
+  ]);
+  expect((await gateway.forWork({ purpose: 'ASK', userId: 3 }))?.model).toBe('saved-model');
+  gateway.attach(storeWith({ saved: () => Promise.resolve({ off: true, config: SAVED }) }).store);
+  expect(await gateway.guideClient(3)).toBeNull();
+});
+
+it('counts a paid but truncated guide even though it cannot be displayed', async () => {
+  const { store, calls } = storeWith({
+    saved: () => Promise.resolve({ off: false, config: SAVED }),
+  });
+  const gateway = new LlmGateway(
+    null,
+    () =>
+      Promise.resolve(
+        Response.json({
+          model: 'claude-haiku-5-5',
+          stop_reason: 'max_tokens',
+          content: [],
+          usage: { input_tokens: 150, output_tokens: 600 },
+        }),
+      ),
+    noEnv,
+  );
+  gateway.attach(store);
+  const guide = await gateway.guideClient(3);
+  await expect(guide?.complete(REQUEST)).rejects.toMatchObject({ reason: 'INCOMPLETE' });
+  expect(calls).toMatchObject([{ guide: true, inputTokens: 150, outputTokens: 600 }]);
+});
