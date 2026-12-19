@@ -358,3 +358,60 @@ it('offers free instructions without ai.ask, with no paid button', async () => {
   );
   expect(dialog.queryByRole('button', { name: mn.guideHelp.extra })).toBeNull();
 });
+
+it('asks before charging the driver and keeps the question across manual lookups', async () => {
+  renderApp('/guide', signedIn(WORKER_ME));
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: mn.guideHelp.open }));
+  const d = within(await screen.findByRole('dialog'));
+  const t = mn.guideHelp;
+  await user.type(
+    d.getByRole('textbox', { name: t.follow }),
+    'жолоочийн хорогдолыг яаж гаргах вж{Enter}',
+  );
+  expect(d.getByText(t.questionLoss)).toBeVisible();
+  expect(d.queryByRole('link', { name: t.full })).toBeNull();
+  await user.click(d.getByRole('button', { name: t.library }));
+  await user.click(d.getByRole('button', { name: t.chat }));
+  await user.type(d.getByRole('textbox', { name: t.follow }), 'жолоочоор{Enter}');
+  expect(d.getByText(t.charge, { exact: false })).toBeVisible();
+  expect(d.getByRole('link', { name: t.full })).toHaveAttribute(
+    'href',
+    '/guide/inventory/stock-loss',
+  );
+  await user.click(d.getByRole('button', { name: t.reset }));
+  expect(d.queryByText(t.questionLoss)).toBeNull();
+});
+it('uses a short conversation only on request, and can recover from provider errors', async () => {
+  const bodies: { history: string[]; question: string }[] = [];
+  const prompt = 'Ямар цэснээс эхлэх вэ?';
+  renderApp(
+    '/ai',
+    signedIn(ADMIN_ME, {
+      ...AI_ROUTES,
+      'GET /api/v1/ai/status': () => json({ ...READY, provider: 'anthropic' }),
+      'POST /api/v1/ai/guide/search': async (request) => {
+        bodies.push(await request.json());
+        return bodies.length === 1
+          ? json({ index: -1, keywords: '', reply: prompt }, 201)
+          : json({ code: 'AI_PROVIDER_FAILED', params: { status: 404 } }, 502);
+      },
+    }),
+  );
+  const user = userEvent.setup();
+  const t = mn.guideHelp;
+  await user.click(await screen.findByRole('button', { name: t.startChat }));
+  const d = within(await screen.findByRole('dialog'));
+  expect(bodies).toHaveLength(0);
+  await user.click(await d.findByRole('checkbox', { name: t.useAI }));
+  const input = d.getByRole('textbox', { name: t.follow });
+  await user.type(input, 'юм асууя{Enter}');
+  expect(await d.findByText(prompt)).toBeVisible();
+  await user.type(input, 'орлого яаж авах вэ{Enter}');
+  expect(await d.findByText(t.modelError)).toBeVisible();
+  expect(bodies[1]?.history).toEqual(['юм асууя', prompt]);
+  expect(d.getByRole('link', { name: t.full })).toHaveAttribute(
+    'href',
+    '/guide/inventory/receipt-create',
+  );
+});

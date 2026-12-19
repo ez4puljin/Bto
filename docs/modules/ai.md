@@ -215,7 +215,7 @@ The registration form's «AI ашиглах» uses this module's connection and 
 The web header loads the existing Markdown manual on demand. Search, navigation hints and
 suggested questions stay on the device and work with the model disabled. The assistant routes
 how-to questions here first, with an explicit choice to submit the original as a report instead.
-Only an explicit explanation request uses POST /ai/guide (ai.ask, idempotent). It sends the
+An explicit explanation request uses POST /ai/guide (ai.ask, idempotent). It sends the
 typed question and up to 1,800 characters of manual text, no page, account or business rows.
 The response is plain text, never executed or used to form links. No SQL reader is required.
 
@@ -225,3 +225,14 @@ is charged at the Haiku catalog rate and counts against both existing limits. Th
 has a monthly 10,000 MNT ceiling on recorded usage (fixed 3,621.67 MNT/USD, UB month).
 A PostgreSQL session lock serializes admission through metering without an open transaction.
 Contention, an unavailable provider or insufficient budget leave the free guide available.
+
+The guide dialog keeps its own conversation in memory until reset or close. Local decisions
+clarify responsibility for missing stock, the return channel and receipt actions, including
+short follow-up answers. The separate manual search preserves the conversation when switching tabs.
+
+With AI chat selected, POST /ai/guide/search (ai.ask, idempotent) sends a question, up to four
+recent guide exchanges, the menu label, manual titles and an optional 1,800-character excerpt.
+This history includes messages typed in free mode. No financial report thread is attached.
+A validated article index selects local instructions. A reply without a match uses index -1.
+Model replies render as plain text. Direct choices and known sensitive branches remain local.
+Provider errors leave manual guidance available. The same Haiku and usage limits apply.

@@ -21760,6 +21760,62 @@
         ]
       }
     },
+    "/api/v1/ai/guide/search": {
+      "post": {
+        "operationId": "Ai_guideSearch",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Client-generated UUID, kept until a response arrives",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiGuideSearchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiGuideTopic"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/ai/guide": {
       "post": {
         "operationId": "Ai_guide",
@@ -91518,6 +91574,63 @@
           "model",
           "budget",
           "datasets"
+        ]
+      },
+      "AiGuideSearchRequest": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "page": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "history": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "excerpt": {
+            "type": "string",
+            "maxLength": 1800
+          },
+          "titles": {
+            "minItems": 1,
+            "maxItems": 160,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 140
+            }
+          }
+        },
+        "required": [
+          "question",
+          "titles"
+        ]
+      },
+      "AiGuideTopic": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "keywords": {
+            "type": "string"
+          },
+          "reply": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "keywords",
+          "reply"
         ]
       },
       "AiGuideRequest": {

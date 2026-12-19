@@ -13,12 +13,12 @@ export function HelpLauncher({ label = false }: { label?: boolean }) {
         type="button"
         variant={label ? 'outline' : 'ghost'}
         size={label ? 'default' : 'icon'}
-        aria-label={t(label ? 'guideHelp.title' : 'guideHelp.open')}
+        aria-label={t(label ? 'guideHelp.startChat' : 'guideHelp.open')}
         title={t('guideHelp.open')}
         onClick={() => setOpen(true)}
       >
         <CircleHelp />
-        {label ? t('guideHelp.title') : null}
+        {label ? t('guideHelp.startChat') : null}
       </Button>
       {open ? (
         <Suspense fallback={null}>

@@ -90,10 +90,39 @@ describe('AskFlowService', () => {
   });
   it('does not use the reporting model if the provider is unavailable', async () => {
     answers.push(new LlmError('REFUSED', 'not available'));
-    expect(await flow.guide(actor, { question: 'how?', excerpt: 'manual' })).toEqual({
-      answer: null,
+    await expect(flow.guide(actor, { question: 'how?', excerpt: 'manual' })).rejects.toMatchObject({
+      code: 'AI_PROVIDER_FAILED',
+      params: { reason: 'REFUSED' },
     });
     expect(calls).toHaveLength(1);
+  });
+  it('clarifies a missing payer, then resolves the short follow-up from the chat without SQL', async () => {
+    const titles = ['НӨАТ баримт гаргах', 'Жолоочийн хорогдол'];
+    const question = 'жолоочийн хорогдолыг яаж гаргах вж';
+    const reply = 'Жолоочоор төлүүлэх үү?';
+    answers.push(
+      JSON.stringify({ index: -1, keywords: '', reply }),
+      JSON.stringify({ index: 1, keywords: 'жолооч хорогдол', reply: 'Хүнд тооцох' }),
+    );
+    expect(await flow.guideSearch(actor, { question, titles })).toEqual({
+      index: -1,
+      keywords: '',
+      reply,
+    });
+    const history = [question, reply];
+    expect(await flow.guideSearch(actor, { question: 'тийм', titles, history })).toMatchObject({
+      index: 1,
+    });
+    const content = calls[1]?.messages[0]?.content;
+    if (typeof content !== 'string') throw Error('missing question');
+    expect(JSON.parse(content)).toMatchObject({ history, question: 'тийм' });
+    expect(logged).toHaveLength(0);
+  });
+  it('rejects an unknown article even if the model is confident', async () => {
+    answers.push(JSON.stringify({ index: 3, keywords: 'bad', reply: 'bad' }));
+    await expect(
+      flow.guideSearch(actor, { question: 'how?', titles: ['one'] }),
+    ).rejects.toMatchObject({ code: 'AI_PROVIDER_FAILED' });
   });
   const query = (sql: string) => JSON.stringify({ kind: 'query', sql, explanation: 'x' });
 

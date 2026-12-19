@@ -190,6 +190,7 @@ function ConnectionCard({ view }: { view: AiSettings }) {
             <ProblemAlert
               problem={problemFromError(mutations.test.error ?? mutations.update.error)}
             />
+            {view.provider === 'anthropic' && view.enabled ? <CheckGuideModel /> : null}
             {view.updatedAt && view.updatedBy ? (
               <p className="px-1 text-xs text-muted-foreground">
                 {t('aiSettings.connection.updated', {
@@ -221,6 +222,28 @@ function ConnectionCard({ view }: { view: AiSettings }) {
 /** The chosen model's published prices, or nothing for a model the catalog does not know. */
 function catalogPrice(provider: AiProvider, model: string) {
   return AI_MODEL_CATALOG[provider].find((entry) => entry.id === model);
+}
+
+function CheckGuideModel() {
+  const { test } = useAiSettingsMutations();
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-2 p-2">
+      <p className="text-xs text-muted-foreground">{t('guideHelp.modelInfo')}</p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={test.isPending}
+        onClick={() => test.mutate({ provider: 'anthropic', model: 'claude-haiku-5-5' })}
+      >
+        {test.isPending ? <Loader2 className="animate-spin" /> : <PlugZap />}
+        {t('guideHelp.modelCheck')}
+      </Button>
+      {test.data ? <CheckResult result={test.data} /> : null}
+      <ProblemAlert problem={problemFromError(test.error)} />
+    </div>
+  );
 }
 
 function ConnectionForm({ view, onClose }: { view: AiSettings; onClose: () => void }) {

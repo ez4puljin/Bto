@@ -10,7 +10,17 @@ import {
   type AiBudgetState,
 } from '@tugeel/shared/ai';
 import { Transform, Type } from 'class-transformer';
-import { IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import {
+  IsArray,
+  ArrayMinSize,
+  ArrayMaxSize,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import type { AiColumnKind } from '../sql/ai-reader.service';
 
 const trimmed = ({ value }: { value: unknown }) =>
@@ -202,4 +212,45 @@ export class GuideRequestDto {
 export class GuideAnswerDto {
   @ApiProperty({ type: String, nullable: true })
   answer: string | null;
+}
+
+@ApiSchema({ name: 'AiGuideSearchRequest' })
+export class GuideSearchDto {
+  @ApiProperty({ maxLength: 300 })
+  @Transform(trimmed)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  question: string;
+  @ApiPropertyOptional({ maxLength: 100 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  page?: string;
+  @ApiPropertyOptional({ type: [String], maxItems: 8 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(8)
+  @IsString({ each: true })
+  @MaxLength(300, { each: true })
+  history?: string[];
+  @ApiPropertyOptional({ maxLength: 1800 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1800)
+  excerpt?: string;
+
+  @ApiProperty({ type: [String], maxItems: 160, minItems: 1 })
+  @IsArray()
+  @ArrayMaxSize(160)
+  @ArrayMinSize(1)
+  @IsString({ each: true })
+  @MaxLength(140, { each: true })
+  titles: string[];
+}
+@ApiSchema({ name: 'AiGuideTopic' })
+export class GuideTopicDto {
+  @ApiProperty({ type: 'integer' }) index: number;
+  @ApiProperty() keywords: string;
+  @ApiProperty() reply: string;
 }

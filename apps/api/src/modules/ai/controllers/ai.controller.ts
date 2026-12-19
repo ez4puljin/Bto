@@ -33,6 +33,8 @@ import {
   AiStatusDto,
   AskQuestionDto,
   GuideRequestDto,
+  GuideSearchDto,
+  GuideTopicDto,
   GuideAnswerDto,
   CreateReportDto,
   RenameReportDto,
@@ -73,6 +75,17 @@ export class AiController {
   @ApiOkResponse({ type: AiStatusDto })
   status(@CurrentUser() ctx: AuthContext): Promise<AiStatusDto> {
     return this.flow.status(ctx);
+  }
+
+  @Post('guide/search')
+  @RequirePermission(ASK)
+  @Idempotent()
+  @ApiCreatedResponse({ type: GuideTopicDto })
+  guideSearch(
+    @CurrentUser() ctx: AuthContext,
+    @Body() body: GuideSearchDto,
+  ): Promise<GuideTopicDto> {
+    return this.flow.guideSearch(ctx, body);
   }
 
   @Post('guide')

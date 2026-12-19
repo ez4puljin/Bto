@@ -58,9 +58,9 @@ const GUIDE_MODEL = 'claude-haiku-5-5:guide';
 const GUIDE_RATE_MNT = new Decimal('3621.67');
 const GUIDE_LIMIT_MNT = new Decimal(10000);
 
-// Allow for a UTF-8 byte per input token plus message overhead and 600 output tokens.
+// Allow for a UTF-8 byte per input token plus message overhead and 1,000 output tokens.
 export function guideWithinBudget(spentUsd: Decimal): boolean {
-  return spentUsd.plus('0.0015').mul(GUIDE_RATE_MNT).lte(GUIDE_LIMIT_MNT);
+  return spentUsd.plus('0.0032').mul(GUIDE_RATE_MNT).lte(GUIDE_LIMIT_MNT);
 }
 
 export interface AiUsageCall {
@@ -180,7 +180,8 @@ export class AiLimitsService {
         .select({ spent: sql<string>`coalesce(sum(${aiUsage.costUsd}),0)::text` })
         .from(aiUsage)
         .where(and(eq(aiUsage.model, GUIDE_MODEL), gte(aiUsage.createdAt, thisMonth())));
-      if (!guideWithinBudget(new Decimal(row?.spent ?? '0'))) return null;
+      if (!guideWithinBudget(new Decimal(row?.spent ?? '0')))
+        throw new AppError('AI_BUDGET_REACHED', 'guide limit reached', { scope: 'guide' });
       return await run();
     } finally {
       let reusable = false;
