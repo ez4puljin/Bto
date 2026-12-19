@@ -1,0 +1,8 @@
+{
+  "id": "20261219T041250300Z-brain-462c73",
+  "from": "brain",
+  "to": "codex",
+  "at": "2026-12-19T04:12:50.300Z",
+  "text": "inbox gate: in/order-receipt-pieces @ 974310d4: REFUSED: it conflicts with main: rebase onto main (apps/api/src/modules/inventory/services/receipts.service.ts apps/web/src/features/invento",
+  "slug": "order-receipt-pieces"
+}
