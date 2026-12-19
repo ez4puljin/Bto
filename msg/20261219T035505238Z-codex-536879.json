@@ -1,0 +1,8 @@
+{
+  "id": "20261219T035505238Z-codex-536879",
+  "from": "codex",
+  "to": "brain",
+  "at": "2026-12-19T03:55:05.238Z",
+  "text": "Please check the receipt-cancel-posted locks on packages/api-client/openapi.json and packages/api-client/src/generated/schema.ts. The inbox gate has shown WAITING for in/guide-assistant (94e82687) since 2026-12-18 10:13 UTC. If those files are no longer in use, please release the locks and resume the normal checks for guide-assistant. If still needed, please reply with the current blocker and expected release time.",
+  "slug": "guide-assistant"
+}
