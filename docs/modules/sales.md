@@ -453,7 +453,7 @@ ADR-0376 (migration `0229_transfer_part_push`): `SalesPicksService.pickInTx` pus
 `SalesVoiceController` (`/sales-voice/understand`, `/sales-voice/speak`, right `sales.orders.pick`)
 and `VoicePickFlowService`: a recorded clip plus what the staff app's screen shows → one command
 (`OPEN_ORDER`, `TAKE`, `COUNT`, `CONFIRM`, `YES`, `NO`, `NEXT`, `REPEAT`, `STOP`, `NONE`) and a
-short reply; ElevenLabs Scribe recognises, else OpenAI `gpt-4o-transcribe` with the connected or
+short reply; Chimege recognises (`CHIMEGE_API_TOKEN`), else ElevenLabs Scribe, else OpenAI `gpt-4o-transcribe` with the connected or
 «Маркетингийн зураг» key; Claude Haiku (`LlmGateway.guideClient`) understands; the answer is
 sanitised against the screen. No table, no transaction, nothing kept or logged. The phone applies
 the counts and confirms through `POST /sales-orders/:id/picks/:warehouseId/pick` as before. App

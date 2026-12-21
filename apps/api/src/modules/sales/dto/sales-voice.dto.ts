@@ -130,7 +130,7 @@ export class SalesVoiceAnswerDto {
   @ApiProperty({ description: 'The short reply, in Mongolian' }) say: string;
   @ApiProperty({ type: String, nullable: true, description: 'The reply spoken, MP3 base64' })
   audio: string | null;
-  @ApiProperty({ enum: ['ELEVENLABS', 'OPENAI'], nullable: true })
+  @ApiProperty({ enum: ['CHIMEGE', 'ELEVENLABS', 'OPENAI'], nullable: true })
   recogniser: VoiceRecogniser | null;
 }
 

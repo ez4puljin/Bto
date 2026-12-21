@@ -28,7 +28,10 @@ invoice), so a second recogniser is needed for the trial to run at all.
    through the ordinary «Батлах» (ADR-0132): every picking rule (the ordered quantity never
    edited, more than ordered allowed, ADR-0316) stays where it is. Nothing is written, kept or
    logged: no clip, words or answer (ADR-0045 #7).
-2. **Recognition**: ElevenLabs Scribe (`scribe_v2`, `mon`, the screen's product names as key terms)
+2. **Recognition**: first Chimege (`POST https://api.chimege.com/v1.2/transcribe`, the clip as the
+   raw body, the server's `CHIMEGE_API_TOKEN`, added 2026-12-21 at the owner's request; Chimege
+   converts the AAC clip itself, and a clip under 5 KB is padded with zero bytes because Chimege
+   refuses smaller files); when it is not configured or fails, ElevenLabs Scribe (`scribe_v2`, `mon`, the screen's product names as key terms)
    with the server's `ELEVENLABS_API_KEY`; when it is not configured or refuses (an account refused
    with 401/402 is skipped for five minutes), OpenAI's `gpt-4o-transcribe` (`mn`) with the
    connected OpenAI key, else the key saved for «Маркетингийн зураг» (ADR-0261). Neither: 503

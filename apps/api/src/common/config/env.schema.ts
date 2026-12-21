@@ -102,6 +102,12 @@ export const EnvSchema = z.object({
   ELEVENLABS_API_KEY: unsetWhenEmpty(z.string().trim().min(1)),
   ELEVENLABS_AGENT_ID: unsetWhenEmpty(z.string().trim().min(1)),
   /**
+   * Chimege's Mongolian speech-to-text (voice picking, ADR-0380), api only: the account's token (a
+   * secret like LLM_API_KEY: never logged, sent only to Chimege). Unset: ElevenLabs, then OpenAI
+   * recognise the picker's words.
+   */
+  CHIMEGE_API_TOKEN: unsetWhenEmpty(z.string().trim().min(1)),
+  /**
    * QPay Merchant v2 at the supermarket till (ADR-0290), api only: the base URL
    * (https://merchant.qpay.mn, or the sandbox), the merchant's client id and secret (a secret like
    * JWT_SECRET: never logged, sent only to QPay), the invoice code QPay gave, and the public https
