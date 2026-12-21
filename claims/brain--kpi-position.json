@@ -11,9 +11,13 @@
     "apps/api/test/integration/payroll-position-kpis.int-spec.ts",
     "apps/web/src/app/nav-items.ts",
     "apps/web/src/app/router.tsx",
+    "apps/web/src/features/guide/content/hr/14-position-kpi.md",
     "apps/web/src/features/hr",
+    "apps/web/src/features/hr/manager-card.tsx",
+    "apps/web/src/features/news/content/2026-12-21-position-kpi.md",
     "apps/web/src/features/payroll",
     "docs/decisions/ADR-0378-position-kpi-definitions.md",
+    "docs/modules/hr-positions.md",
     "docs/modules/payroll.md",
     "packages/shared/src/payroll"
   ],
