@@ -3,6 +3,7 @@ import { JobsWorkerModule } from '../../common/jobs/worker/jobs-worker.module';
 import { JobWorkerService } from '../../common/jobs/worker/job-worker.service';
 import { IdentityModule } from '../identity';
 import { BookReportsController } from './controllers/book-reports.controller';
+import { ReceivedProductsController } from './controllers/received-products.controller';
 import { ReportViewsController } from './controllers/report-views.controller';
 import { ReportsController } from './controllers/reports.controller';
 import { StockOutsController } from './controllers/stock-outs.controller';
@@ -15,6 +16,7 @@ import { PriceGainService } from './services/price-gain.service';
 import { ProductSalesService } from './services/product-sales.service';
 import { ProfitBoardService } from './services/profit-board.service';
 import { ProfitService } from './services/profit.service';
+import { ReceivedProductsService } from './services/received-products.service';
 import { RefreshService } from './services/refresh.service';
 import { ReportContext } from './services/report-context';
 import { ReportViewsService } from './services/report-views.service';
@@ -48,6 +50,7 @@ const SERVICES = [
   ProductSalesService,
   StockDocumentsService,
   ReportViewsService,
+  ReceivedProductsService,
 ];
 
 @Module({ imports: [IdentityModule], providers: SERVICES, exports: SERVICES })
@@ -61,6 +64,7 @@ export class ReportingModule {}
     BookReportsController,
     ReportViewsController,
     StockOutsController,
+    ReceivedProductsController,
   ],
 })
 export class ReportingHttpModule {}

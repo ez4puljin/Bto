@@ -833,6 +833,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Factory,
         permission: 'reports.view',
       },
+      {
+        // The goods received in a period with pictures and prices, as a PDF for customers
+        // (owner 2026-12-21).
+        to: '/reports/received-products',
+        label: 'nav.reportsReceivedProducts',
+        icon: PackageOpen,
+        permission: 'reports.view',
+      },
     ],
   },
   {
