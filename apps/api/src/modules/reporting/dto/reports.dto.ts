@@ -502,25 +502,40 @@ export class SupplierSalesProductDto {
   @ApiProperty() sku: string;
   @ApiProperty() name: string;
   @ApiProperty({ type: String, nullable: true }) unit: string | null;
-  @ApiProperty({ description: 'Base units: sold, or (store) received into the halls' })
-  qty: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'Who wrote the order (others only)' })
+  creatorId: number | null;
+  @ApiProperty({ type: String, nullable: true }) creatorName: string | null;
+  @ApiProperty({ description: 'An order of the customer app' }) app: boolean;
+  @ApiProperty({ description: 'Base units' }) qty: string;
   @ApiProperty({ description: 'Net of VAT' }) sales: string;
-  @ApiProperty() wholesaleQty: string;
-  @ApiProperty() wholesaleSales: string;
-  @ApiProperty() posQty: string;
-  @ApiProperty() posSales: string;
-  @ApiProperty() transferQty: string;
-  @ApiProperty() receiptQty: string;
-  @ApiProperty() conversionQty: string;
-  @ApiProperty({ description: 'In the halls now' }) hallStock: string;
+}
+
+@ApiSchema({ name: 'SupplierSalesMove' })
+export class SupplierSalesMoveDto {
+  @ApiProperty() transferId: number;
+  @ApiProperty({ type: String, nullable: true }) number: string | null;
+  @ApiProperty() date: string;
+  @ApiProperty({ type: String, nullable: true }) sourceWarehouse: string | null;
+  @ApiProperty({ type: String, nullable: true }) destWarehouse: string | null;
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ type: String, nullable: true }) unit: string | null;
+  @ApiProperty({ description: 'Received in base units' }) qty: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Per base unit: the moved cost, else the last receipt price (Bto, then Erkhet)',
+  })
+  unitPrice: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Null without margins' })
+  amount: string | null;
 }
 
 @ApiSchema({ name: 'SupplierSalesTotals' })
 export class SupplierSalesTotalsDto {
   @ApiProperty() qty: string;
-  @ApiProperty() sales: string;
-  @ApiProperty() wholesaleSales: string;
-  @ApiProperty() posSales: string;
+  @ApiProperty({ description: "Sales, or the moves' amount" }) sales: string;
 }
 
 @ApiSchema({ name: 'SupplierSalesReport' })
@@ -534,8 +549,8 @@ export class SupplierSalesReportDto extends ReportRangeDto {
   @ApiProperty({ type: SupplierSalesTotalsDto }) repProductsTotals: SupplierSalesTotalsDto;
   @ApiProperty({ type: [SupplierSalesProductDto] }) otherProducts: SupplierSalesProductDto[];
   @ApiProperty({ type: SupplierSalesTotalsDto }) otherProductsTotals: SupplierSalesTotalsDto;
-  @ApiProperty({ type: [SupplierSalesProductDto] }) storeProducts: SupplierSalesProductDto[];
-  @ApiProperty({ type: SupplierSalesTotalsDto }) storeProductsTotals: SupplierSalesTotalsDto;
+  @ApiProperty({ type: [SupplierSalesMoveDto] }) moves: SupplierSalesMoveDto[];
+  @ApiProperty({ type: SupplierSalesTotalsDto }) movesTotals: SupplierSalesTotalsDto;
   @ApiProperty() truncated: boolean;
 }
 
