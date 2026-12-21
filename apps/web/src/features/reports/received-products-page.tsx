@@ -61,7 +61,9 @@ function readContact(): { phone: string; name: string } {
 
 const dotted = (date: string) => date.replaceAll('-', '.');
 
-const COLUMNS: readonly ColumnSpec[] = [
+type ColumnKey = 'picture' | 'code' | 'name' | 'unit' | 'received' | 'price';
+
+const COLUMNS: readonly (ColumnSpec & { key: ColumnKey })[] = [
   { key: 'picture', kind: 'image' },
   { key: 'code', kind: 'code' },
   { key: 'name', kind: 'text', weight: 3, min: 14 },
