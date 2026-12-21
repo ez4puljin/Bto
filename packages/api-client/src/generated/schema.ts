@@ -14150,6 +14150,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/received-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReceivedProducts_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/invoice-checks": {
         parameters: {
             query?: never;
@@ -35568,6 +35584,30 @@ export interface components {
             days: number;
             rows: components["schemas"]["StockOutChargeRow"][];
             people: components["schemas"]["StockOutChargePerson"][];
+        };
+        ReceivedProductsCategory: {
+            id: number | null;
+            name: string | null;
+            count: number;
+        };
+        ReceivedProduct: {
+            productId: number;
+            sku: string;
+            name: string;
+            categoryId: number | null;
+            unit: string | null;
+            /** @description Today's warehouse price of one base unit */
+            price: string | null;
+            thumbUrl: string | null;
+            /** @description The last receipt date in the period */
+            receivedOn: string;
+        };
+        ReceivedProductsReport: {
+            from: string;
+            to: string;
+            categories: components["schemas"]["ReceivedProductsCategory"][];
+            products: components["schemas"]["ReceivedProduct"][];
+            truncated: boolean;
         };
         PurchaseOrderInvoiceCheckLine: {
             productId: number | null;
@@ -73466,6 +73506,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockOutCharges"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReceivedProducts_list: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                /** @description Warehouses or halls (repeated); every location when absent */
+                warehouseIds?: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivedProductsReport"];
                 };
             };
             /** @description RFC 9457 problem details */

@@ -145,6 +145,7 @@ import { DashboardPage, DashboardPrintPage } from '@/features/reports/dashboard-
 import { ProfitBoardPage } from '@/features/reports/profit-board-page';
 import { ProfitPage, ProfitPrintPage } from '@/features/reports/profit-page';
 import { StockPrintPage, StockReportPage } from '@/features/reports/stock-page';
+import { ReceivedProductsPage } from '@/features/reports/received-products-page';
 import { SupplierSalesPage } from '@/features/reports/supplier-sales-page';
 import { SuppliersPrintPage, SuppliersReportPage } from '@/features/reports/suppliers-page';
 import { AiReportsPage } from '@/features/ai/reports-page';
@@ -1630,6 +1631,12 @@ function reportRoutes(): RouteObject[] {
       path: 'reports/supplier-sales',
       handle: { width: 'wide' },
       element: view(<SupplierSalesPage />),
+    },
+    {
+      // «Агуулахад буусан бараа» (owner 2026-12-21): received goods with pictures, as a PDF.
+      path: 'reports/received-products',
+      handle: { width: 'wide' },
+      element: view(<ReceivedProductsPage />),
     },
     {
       path: 'reports/price-gain',
