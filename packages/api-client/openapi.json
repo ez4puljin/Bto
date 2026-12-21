@@ -54182,6 +54182,82 @@
         ]
       }
     },
+    "/api/v1/reports/supplier-sales": {
+      "get": {
+        "operationId": "Reports_supplierSalesReport",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "supplierId",
+            "required": false,
+            "in": "query",
+            "description": "Main supplier; the first named «Милко…» when absent",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "repUserId",
+            "required": false,
+            "in": "query",
+            "description": "The rep; the staff whose staff-app setting names the supplier when absent",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierSalesReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "«Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the\nsupplier's products sold by others, and its products that went into the halls. No costs.",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/reports/suppliers/{partyId}/entries": {
       "get": {
         "operationId": "Reports_supplierEntries",
@@ -128877,6 +128953,250 @@
           "to",
           "rows",
           "totals"
+        ]
+      },
+      "SupplierSalesName": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "SupplierSalesDocument": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "INVOICE",
+              "CREDIT_NOTE"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "date": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "number",
+            "nullable": true
+          },
+          "orderNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerId": {
+            "type": "number",
+            "nullable": true
+          },
+          "customerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lines": {
+            "type": "number"
+          },
+          "sales": {
+            "type": "string",
+            "description": "Net of VAT and city tax; a return negative"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "number",
+          "date",
+          "orderId",
+          "orderNumber",
+          "customerId",
+          "customerName",
+          "lines",
+          "sales"
+        ]
+      },
+      "SupplierSalesProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "qty": {
+            "type": "string",
+            "description": "Base units: sold, or (store) received into the halls"
+          },
+          "sales": {
+            "type": "string",
+            "description": "Net of VAT"
+          },
+          "wholesaleQty": {
+            "type": "string"
+          },
+          "wholesaleSales": {
+            "type": "string"
+          },
+          "posQty": {
+            "type": "string"
+          },
+          "posSales": {
+            "type": "string"
+          },
+          "transferQty": {
+            "type": "string"
+          },
+          "receiptQty": {
+            "type": "string"
+          },
+          "conversionQty": {
+            "type": "string"
+          },
+          "hallStock": {
+            "type": "string",
+            "description": "In the halls now"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unit",
+          "qty",
+          "sales",
+          "wholesaleQty",
+          "wholesaleSales",
+          "posQty",
+          "posSales",
+          "transferQty",
+          "receiptQty",
+          "conversionQty",
+          "hallStock"
+        ]
+      },
+      "SupplierSalesTotals": {
+        "type": "object",
+        "properties": {
+          "qty": {
+            "type": "string"
+          },
+          "sales": {
+            "type": "string"
+          },
+          "wholesaleSales": {
+            "type": "string"
+          },
+          "posSales": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "qty",
+          "sales",
+          "wholesaleSales",
+          "posSales"
+        ]
+      },
+      "SupplierSalesReport": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-10-01"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-10-24"
+          },
+          "supplier": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierSalesName"
+              }
+            ]
+          },
+          "reps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierSalesName"
+            }
+          },
+          "repDocuments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierSalesDocument"
+            }
+          },
+          "repDocumentsTotal": {
+            "type": "string"
+          },
+          "repProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierSalesProduct"
+            }
+          },
+          "repProductsTotals": {
+            "$ref": "#/components/schemas/SupplierSalesTotals"
+          },
+          "otherProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierSalesProduct"
+            }
+          },
+          "otherProductsTotals": {
+            "$ref": "#/components/schemas/SupplierSalesTotals"
+          },
+          "storeProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplierSalesProduct"
+            }
+          },
+          "storeProductsTotals": {
+            "$ref": "#/components/schemas/SupplierSalesTotals"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "supplier",
+          "reps",
+          "repDocuments",
+          "repDocumentsTotal",
+          "repProducts",
+          "repProductsTotals",
+          "otherProducts",
+          "otherProductsTotals",
+          "storeProducts",
+          "storeProductsTotals",
+          "truncated"
         ]
       },
       "SupplierEntry": {

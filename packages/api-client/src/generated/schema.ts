@@ -13834,6 +13834,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/supplier-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * «Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the
+         *     supplier's products sold by others, and its products that went into the halls. No costs.
+         */
+        get: operations["Reports_supplierSalesReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/suppliers/{partyId}/entries": {
         parameters: {
             query?: never;
@@ -35013,6 +35033,66 @@ export interface components {
             /** @description Largest purchases first */
             rows: components["schemas"]["SupplierReportRow"][];
             totals: components["schemas"]["SupplierReportTotals"];
+        };
+        SupplierSalesName: {
+            id: number;
+            name: string;
+        };
+        SupplierSalesDocument: {
+            /** @enum {string} */
+            kind: "INVOICE" | "CREDIT_NOTE";
+            id: number;
+            number: string | null;
+            date: string;
+            orderId: number | null;
+            orderNumber: string | null;
+            customerId: number | null;
+            customerName: string | null;
+            lines: number;
+            /** @description Net of VAT and city tax; a return negative */
+            sales: string;
+        };
+        SupplierSalesProduct: {
+            productId: number;
+            sku: string;
+            name: string;
+            unit: string | null;
+            /** @description Base units: sold, or (store) received into the halls */
+            qty: string;
+            /** @description Net of VAT */
+            sales: string;
+            wholesaleQty: string;
+            wholesaleSales: string;
+            posQty: string;
+            posSales: string;
+            transferQty: string;
+            receiptQty: string;
+            conversionQty: string;
+            /** @description In the halls now */
+            hallStock: string;
+        };
+        SupplierSalesTotals: {
+            qty: string;
+            sales: string;
+            wholesaleSales: string;
+            posSales: string;
+        };
+        SupplierSalesReport: {
+            /** @example 2026-10-01 */
+            from: string;
+            /** @example 2026-10-24 */
+            to: string;
+            supplier: components["schemas"]["SupplierSalesName"] | null;
+            reps: components["schemas"]["SupplierSalesName"][];
+            repDocuments: components["schemas"]["SupplierSalesDocument"][];
+            repDocumentsTotal: string;
+            repProducts: components["schemas"]["SupplierSalesProduct"][];
+            repProductsTotals: components["schemas"]["SupplierSalesTotals"];
+            otherProducts: components["schemas"]["SupplierSalesProduct"][];
+            otherProductsTotals: components["schemas"]["SupplierSalesTotals"];
+            storeProducts: components["schemas"]["SupplierSalesProduct"][];
+            storeProductsTotals: components["schemas"]["SupplierSalesTotals"];
+            truncated: boolean;
         };
         SupplierEntry: {
             entryId: number;
@@ -72588,6 +72668,41 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Reports_supplierSalesReport: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                /** @description Main supplier; the first named «Милко…» when absent */
+                supplierId?: number;
+                /** @description The rep; the staff whose staff-app setting names the supplier when absent */
+                repUserId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierSalesReport"];
                 };
             };
             /** @description RFC 9457 problem details */
