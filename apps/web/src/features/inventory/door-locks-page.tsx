@@ -80,82 +80,84 @@ export function DoorLocksPage() {
   const renewAction = useAction();
 
   return (
-    <div className="flex flex-col gap-6">
+    <div>
       <PageHeader
         title={t('doorLocks.title')}
         description={t('doorLocks.description')}
         actions={<Button onClick={() => setEditing('new')}>{t('doorLocks.add')}</Button>}
       />
-      <section className="flex flex-col gap-2">
-        <h2 className="text-base font-semibold">{t('doorLocks.devices')}</h2>
-        <ProblemAlert problem={problemFromError(devices.error)} onRetry={devices.refetch} />
-        <ListCard>
-          <ListTable columns={DEVICE_COLUMNS}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('doorLocks.name')}</TableHead>
-                <TableHead>{t('doorLocks.warehouse')}</TableHead>
-                <TableHead>{t('doorLocks.token')}</TableHead>
-                <TableHead className="text-right">{t('doorLocks.validHours')}</TableHead>
-                <TableHead className="text-right">{t('doorLocks.openSeconds')}</TableHead>
-                <TableHead>{t('doorLocks.lastSeen')}</TableHead>
-                <TableHead>{t('inventory.status')}</TableHead>
-                <TableHead>
-                  <span className="sr-only">{t('common.actions')}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {devices.isPending ? <SkeletonRows columns={8} /> : null}
-              {(devices.data ?? []).map((device) => (
-                <TableRow key={device.id}>
-                  <TableCell className="font-medium">{device.name}</TableCell>
-                  <TableCell>{device.warehouseName}</TableCell>
-                  <TableCell className="font-mono text-muted-foreground">
-                    {`${device.tokenHint}…`}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {t('doorLocks.hours', { n: device.validHours })}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {t('doorLocks.seconds', { n: device.openSeconds })}
-                  </TableCell>
-                  <TableCell className="font-mono">
-                    {device.lastSeenAt
-                      ? formatUbDateTime(Date.parse(device.lastSeenAt))
-                      : t('doorLocks.never')}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={device.active ? 'success' : 'secondary'}>
-                      {device.active ? t('doorLocks.active') : t('doorLocks.inactive')}
-                    </Badge>
-                  </TableCell>
-                  <RowActions>
-                    <RowAction
-                      label={t('doorLocks.edit')}
-                      icon={Pencil}
-                      onClick={() => setEditing(device)}
-                    />
-                    <RowAction
-                      label={t('doorLocks.renew')}
-                      icon={KeyRound}
-                      onClick={() => setRenewing(device)}
-                    />
-                  </RowActions>
+      <div className="flex flex-col gap-6">
+        <section className="flex flex-col gap-2">
+          <h2 className="text-base font-semibold">{t('doorLocks.devices')}</h2>
+          <ProblemAlert problem={problemFromError(devices.error)} onRetry={devices.refetch} />
+          <ListCard>
+            <ListTable columns={DEVICE_COLUMNS}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('doorLocks.name')}</TableHead>
+                  <TableHead>{t('doorLocks.warehouse')}</TableHead>
+                  <TableHead>{t('doorLocks.token')}</TableHead>
+                  <TableHead className="text-right">{t('doorLocks.validHours')}</TableHead>
+                  <TableHead className="text-right">{t('doorLocks.openSeconds')}</TableHead>
+                  <TableHead>{t('doorLocks.lastSeen')}</TableHead>
+                  <TableHead>{t('inventory.status')}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{t('common.actions')}</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </ListTable>
-          {devices.data?.length === 0 ? (
-            <EmptyState
-              icon={DoorOpen}
-              title={t('doorLocks.empty')}
-              action={<Button onClick={() => setEditing('new')}>{t('doorLocks.add')}</Button>}
-            />
-          ) : null}
-        </ListCard>
-      </section>
-      <DoorLog devices={devices.data ?? []} />
+              </TableHeader>
+              <TableBody>
+                {devices.isPending ? <SkeletonRows columns={8} /> : null}
+                {(devices.data ?? []).map((device) => (
+                  <TableRow key={device.id}>
+                    <TableCell className="font-medium">{device.name}</TableCell>
+                    <TableCell>{device.warehouseName}</TableCell>
+                    <TableCell className="font-mono text-muted-foreground">
+                      {`${device.tokenHint}…`}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {t('doorLocks.hours', { n: device.validHours })}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {t('doorLocks.seconds', { n: device.openSeconds })}
+                    </TableCell>
+                    <TableCell className="font-mono">
+                      {device.lastSeenAt
+                        ? formatUbDateTime(Date.parse(device.lastSeenAt))
+                        : t('doorLocks.never')}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={device.active ? 'success' : 'secondary'}>
+                        {device.active ? t('doorLocks.active') : t('doorLocks.inactive')}
+                      </Badge>
+                    </TableCell>
+                    <RowActions>
+                      <RowAction
+                        label={t('doorLocks.edit')}
+                        icon={Pencil}
+                        onClick={() => setEditing(device)}
+                      />
+                      <RowAction
+                        label={t('doorLocks.renew')}
+                        icon={KeyRound}
+                        onClick={() => setRenewing(device)}
+                      />
+                    </RowActions>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </ListTable>
+            {devices.data?.length === 0 ? (
+              <EmptyState
+                icon={DoorOpen}
+                title={t('doorLocks.empty')}
+                action={<Button onClick={() => setEditing('new')}>{t('doorLocks.add')}</Button>}
+              />
+            ) : null}
+          </ListCard>
+        </section>
+        <DoorLog devices={devices.data ?? []} />
+      </div>
       {editing !== null ? (
         <DeviceDialog
           device={editing === 'new' ? null : editing}
