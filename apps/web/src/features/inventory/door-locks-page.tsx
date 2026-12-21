@@ -1,5 +1,6 @@
 import { DoorOpen, KeyRound, Pencil } from 'lucide-react';
 import { useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { FormField } from '@/components/form';
@@ -265,9 +266,7 @@ function DoorLog({ devices }: { devices: readonly DoorDevice[] }) {
                   </Badge>
                 </TableCell>
                 <TableCell className="whitespace-normal text-sm">
-                  {reasonOf(row.reason)
-                    ? t(`doorLocks.reasons.${reasonOf(row.reason)}`)
-                    : row.reason}
+                  {reasonLabel(t, row.reason)}
                 </TableCell>
               </TableRow>
             ))}
@@ -293,6 +292,31 @@ const REASONS = [
   'EXPIRED',
   'USED',
 ] as const;
+
+function reasonLabel(t: TFunction, reason: string | null): string {
+  switch (reasonOf(reason)) {
+    case 'TOKEN_INVALID':
+      return t('doorLocks.reasons.TOKEN_INVALID');
+    case 'DEVICE_INACTIVE':
+      return t('doorLocks.reasons.DEVICE_INACTIVE');
+    case 'CODE_EMPTY':
+      return t('doorLocks.reasons.CODE_EMPTY');
+    case 'NOT_FOUND':
+      return t('doorLocks.reasons.NOT_FOUND');
+    case 'NOT_CONFIRMED':
+      return t('doorLocks.reasons.NOT_CONFIRMED');
+    case 'CANCELLED':
+      return t('doorLocks.reasons.CANCELLED');
+    case 'OTHER_WAREHOUSE':
+      return t('doorLocks.reasons.OTHER_WAREHOUSE');
+    case 'EXPIRED':
+      return t('doorLocks.reasons.EXPIRED');
+    case 'USED':
+      return t('doorLocks.reasons.USED');
+    case undefined:
+      return reason ?? '';
+  }
+}
 
 function reasonOf(reason: string | null) {
   return REASONS.find((value) => value === reason);
