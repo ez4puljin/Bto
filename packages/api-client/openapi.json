@@ -106067,6 +106067,7 @@
           "recogniser": {
             "nullable": true,
             "enum": [
+              "CHIMEGE",
               "ELEVENLABS",
               "OPENAI"
             ],

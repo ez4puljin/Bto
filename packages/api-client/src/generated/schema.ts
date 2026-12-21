@@ -28427,7 +28427,7 @@ export interface components {
             /** @description The reply spoken, MP3 base64 */
             audio: string | null;
             /** @enum {string|null} */
-            recogniser: "ELEVENLABS" | "OPENAI" | null;
+            recogniser: "CHIMEGE" | "ELEVENLABS" | "OPENAI" | null;
         };
         SalesSpeakRequest: {
             text: string;
