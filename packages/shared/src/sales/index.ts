@@ -203,7 +203,7 @@ export const PARTY_EDIT_STATUSES: readonly OrderStatus[] = [
 ];
 
 /** Lines one «Засвар» save may touch, added ones included. */
-export const LINE_EDIT_LIMIT = 200;
+export const LINE_EDIT_LIMIT = 300;
 
 export function isEditable(status: OrderStatus): boolean {
   return EDITABLE_STATUSES.includes(status);
@@ -338,7 +338,7 @@ export const TRANSFER_CHECKS_FROM = '2026-12-17';
 export const TRANSFER_CHECK_LIMITS = { maxReason: 300, maxLines: 500 } as const;
 
 export const ORDER_LIMITS = {
-  maxLines: 200,
+  maxLines: 300,
   maxNote: 500,
   maxContactName: 120,
   maxCancelReason: 500,
