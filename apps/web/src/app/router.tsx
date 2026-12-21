@@ -38,6 +38,7 @@ import { StockOutsPage } from '@/features/inventory/stock-outs-page';
 import { BinMovesPage } from '@/features/inventory/moves-page';
 import { IssueConfirmPage } from '@/features/inventory/issue-confirm-page';
 import { IssuePrintPage } from '@/features/inventory/issue-print-page';
+import { DoorLocksPage } from '@/features/inventory/door-locks-page';
 import { IssuePage, IssuesPage } from '@/features/inventory/issues-pages';
 import { CustomerReturnPage, CustomerReturnsPage } from '@/features/finance/customer-returns-page';
 import { CustomerReturnPrintPage } from '@/features/inventory/customer-return-print-page';
@@ -1173,6 +1174,16 @@ export const routes: RouteObject[] = [
             element: (
               <RequirePermission permission="inventory.stocktakes.manage">
                 <ErkhetStockPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            // Warehouse door locks and every attempt to open one (ADR-0381).
+            path: 'inventory/door-locks',
+            handle: { width: 'wide' },
+            element: (
+              <RequirePermission permission="inventory.setup.manage">
+                <DoorLocksPage />
               </RequirePermission>
             ),
           },

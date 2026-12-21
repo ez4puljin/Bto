@@ -55,6 +55,8 @@ export {
   binMoves,
   bins,
   binStock,
+  doorAccessLog,
+  doorDevices,
   goodsIssueConfirmations,
   goodsIssueLines,
   goodsIssueRevisions,

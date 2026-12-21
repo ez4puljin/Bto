@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { code128CModules } from './code128';
+import { code128Modules } from './code128';
 
 /**
  * A Code 128 (set C) barcode as inline SVG: black bars in `currentColor` with a quiet zone of
@@ -11,7 +11,7 @@ export function Code128Svg({
   quiet = 10,
   className,
 }: {
-  /** An even-length string of digits. */
+  /** Printable ASCII: an even-length string of digits packs into set C, anything else set B. */
   value: string;
   /** The accessible name (the code as printed under the bars). */
   label: string;
@@ -21,7 +21,7 @@ export function Code128Svg({
   const bars = useMemo(() => {
     const result: { x: number; width: number }[] = [];
     let x = quiet;
-    code128CModules(value).forEach((width, index) => {
+    code128Modules(value).forEach((width, index) => {
       if (index % 2 === 0) result.push({ x, width });
       x += width;
     });

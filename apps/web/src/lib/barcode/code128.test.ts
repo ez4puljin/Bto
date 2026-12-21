@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CODE128_PATTERNS, code128CModules, code128CSymbols } from './code128';
+import {
+  CODE128_PATTERNS,
+  code128BSymbols,
+  code128CModules,
+  code128CSymbols,
+  code128Modules,
+} from './code128';
 
 const widths = (pattern: string) => [...pattern].map((digit) => digit.charCodeAt(0) - 48);
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -46,5 +52,18 @@ describe('Code 128, set C', () => {
     expect(() => code128CSymbols('123')).toThrow();
     expect(() => code128CSymbols('12a4')).toThrow();
     expect(() => code128CSymbols('')).toThrow();
+  });
+});
+
+describe('Code 128, set B (ADR-0381)', () => {
+  it('encodes a document number with its checksum', () => {
+    // T 52, R 50, - 13, 1 17; checksum = (104 + 52 + 2·50 + 3·13 + 4·17) mod 103 = 363 mod 103 = 54.
+    expect(code128BSymbols('TR-1')).toEqual([104, 52, 50, 13, 17, 54, 106]);
+  });
+
+  it('picks set C for even digits and set B for the rest', () => {
+    expect(code128Modules('1234')).toEqual(code128CModules('1234'));
+    expect(code128Modules('123').slice(0, 6).join('')).toBe(CODE128_PATTERNS[104]);
+    expect(() => code128BSymbols('ТР-1')).toThrow();
   });
 });

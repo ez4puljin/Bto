@@ -115,6 +115,7 @@ import {
   WalletCards,
   Warehouse,
   Weight,
+  DoorOpen,
 } from 'lucide-react';
 
 type NavKey =
@@ -272,6 +273,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: 'nav.locationMoves',
         icon: Shuffle,
         permission: 'inventory.transfers.manage',
+      },
+      {
+        // Warehouse door locks that open for a confirmed movement document (ADR-0381).
+        to: '/inventory/door-locks',
+        label: 'nav.doorLocks',
+        icon: DoorOpen,
+        permission: 'inventory.setup.manage',
       },
       {
         to: '/inventory/transfers',
