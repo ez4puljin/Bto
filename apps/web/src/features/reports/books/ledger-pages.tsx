@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/native-select';
 import {
+  type BookOption,
   type LedgerCreatorLine,
   type LedgerKind,
   type LedgerLine,
@@ -34,6 +35,7 @@ import {
   addMoney,
   amount,
   type BookColumn,
+  categoryOptions,
   COL,
   detailParts,
   detailText,
@@ -95,6 +97,7 @@ function useLedgerQuery(kind: LedgerKind) {
     const groupCodes = search.getAll('g');
     const customerId = idParamOf(search, 'c');
     const supplierId = idParamOf(search, 's');
+    const customerCategoryIds = [...new Set(idsParam(search, 'cc'))];
     return {
       kind,
       from: params.from,
@@ -103,7 +106,8 @@ function useLedgerQuery(kind: LedgerKind) {
       ...(groupCodes.length ? { groupCodes } : {}),
       ...(customerId ? { customerIds: [customerId] } : {}),
       ...(supplierId ? { supplierIds: [supplierId] } : {}),
-      ...(idParamOf(search, 'cc') ? { customerCategoryId: idParamOf(search, 'cc') } : {}),
+      // Several customer groups, each with the groups below it (ADR-0379).
+      ...(customerCategoryIds.length ? { customerCategoryIds } : {}),
       ...(search.get('d') ? { description: search.get('d') ?? '' } : {}),
       ...(search.get('x') ? { counterAccount: search.get('x') ?? '' } : {}),
       ...(search.get('e') === '1' ? { withEmpty: true } : {}),
@@ -284,7 +288,7 @@ const MONEY_COLUMNS: readonly BookColumn[] = [
 function describe(
   state: ReturnType<typeof useLedgerQuery>,
   accounts: readonly { accountId: number; code: string; name: string }[],
-  categories: readonly { id: number; name: string }[],
+  categories: readonly BookOption[],
 ): string[] {
   const { search } = state;
   const out: string[] = [];
@@ -300,8 +304,11 @@ function describe(
   }
   const groups = search.getAll('g');
   if (groups.length) out.push(groups.join(', '));
-  const category = categories.find((c) => c.id === idParamOf(search, 'cc'));
-  if (category) out.push(category.name);
+  const customerGroups = categoryOptions(categories);
+  const picked = idsParam(search, 'cc')
+    .map((id) => customerGroups.find((c) => c.value === String(id))?.label)
+    .filter((label) => label !== undefined);
+  if (picked.length) out.push(picked.join(', '));
   for (const key of ['cn', 'sn', 'd', 'x']) {
     const value = search.get(key);
     if (value) out.push(value);
@@ -323,7 +330,7 @@ function LedgerPrompt(props: {
   const dates = usePromptDates(props.state.from, props.state.to);
   const [groupCodes, setGroupCodes] = useState<string[]>(search.getAll('g'));
   const [accountIds, setAccountIds] = useState<string[]>(search.getAll('a'));
-  const [categoryId, setCategoryId] = useState(search.get('cc') ?? '');
+  const [categoryIds, setCategoryIds] = useState<string[]>(search.getAll('cc'));
   const [customer, setCustomer] = useState<PickedCustomer | null>(null);
   const [customerLabel, setCustomerLabel] = useState(search.get('cn'));
   const [supplier, setSupplier] = useState<PickedSupplier | null>(null);
@@ -340,7 +347,7 @@ function LedgerPrompt(props: {
     if (!props.open) return;
     setGroupCodes(search.getAll('g'));
     setAccountIds(search.getAll('a'));
-    setCategoryId(search.get('cc') ?? '');
+    setCategoryIds(search.getAll('cc'));
     setCustomer(null);
     setCustomerLabel(search.get('cn'));
     setSupplier(null);
@@ -374,7 +381,7 @@ function LedgerPrompt(props: {
       p: precision === '2' ? null : precision,
       g: props.kind === 'PARTY' ? groupCodes : null,
       a: accountIds,
-      cc: props.kind === 'PARTY' ? categoryId : null,
+      cc: props.kind === 'PARTY' ? categoryIds : null,
       c: customerId,
       cn: customerId ? (customer ? `${customer.name} · ${customer.code}` : customerLabel) : null,
       s: supplierId,
@@ -475,15 +482,11 @@ function LedgerPrompt(props: {
             />
             {accountsField}
             {options.data ? (
-              <SelectField
-                id="book-customer-category"
+              <MultiPick
                 label={t('reports.ledger.prompt.customerCategory')}
-                value={categoryId}
-                options={options.data.customerCategories.map((c) => ({
-                  value: String(c.id),
-                  label: c.name,
-                }))}
-                onChange={setCategoryId}
+                options={categoryOptions(options.data.customerCategories)}
+                values={categoryIds}
+                onChange={setCategoryIds}
               />
             ) : null}
             {customerField}

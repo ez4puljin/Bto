@@ -217,7 +217,10 @@ export function useCustomerCategoryMutations() {
   const changed = () => queryClient.invalidateQueries({ queryKey: KEYS.customerCategories });
   return {
     create: useMutation({
-      mutationFn: async ({ key, ...body }: Keyed<{ name: string; sortOrder?: number }>) =>
+      mutationFn: async ({
+        key,
+        ...body
+      }: Keyed<{ name: string; parentId?: number | null; sortOrder?: number }>) =>
         unwrap(
           await api.POST('/api/v1/customer-categories', {
             params: { header: idempotencyKey(key) },

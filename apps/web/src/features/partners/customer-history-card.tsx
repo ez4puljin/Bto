@@ -151,7 +151,7 @@ function HistoryList({ customerId }: { customerId: number }) {
     if (raw === '') return field === 'creditLimit' ? t('partners.credit.limitUndecided') : none;
     switch (field) {
       case 'categoryId':
-        return categories.data?.find((entry) => String(entry.id) === raw)?.name ?? raw;
+        return categories.data?.find((entry) => String(entry.id) === raw)?.path ?? raw;
       case 'kind':
         return t(`partners.kinds.${raw}`, { defaultValue: raw });
       case 'status':

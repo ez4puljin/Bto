@@ -155,7 +155,8 @@ describe('salesReport', () => {
       ),
     ).toEqual([100]);
     expect(
-      salesReport(cube, { ...ALL, customerCategoryId: 9 }, 'none', false, NAMES).totals.sales,
+      salesReport(cube, { ...ALL, customerCategoryIds: new Set([9]) }, 'none', false, NAMES).totals
+        .sales,
     ).toBe('1200.00');
     const tree = categoryTree(
       [

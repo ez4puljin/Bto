@@ -241,7 +241,7 @@ export function CustomersPage() {
           <option value="">{t('partners.customers.allCategories')}</option>
           {(categories.data ?? []).map((category) => (
             <option key={category.id} value={category.id}>
-              {category.name}
+              {category.path}
             </option>
           ))}
         </NativeSelect>

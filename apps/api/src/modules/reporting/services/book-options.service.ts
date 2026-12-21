@@ -51,7 +51,8 @@ export class BookOptionsService {
         ),
         rowsOf(
           this.db,
-          sql`SELECT id, NULL AS code, name, NULL AS parent_id FROM public.customer_categories
+          // With where each sits (ADR-0379), so a prompt shows the path and takes the groups below.
+          sql`SELECT id, NULL AS code, name, parent_id FROM public.customer_categories
              WHERE active ORDER BY sort_order, name`,
         ),
         rowsOf(

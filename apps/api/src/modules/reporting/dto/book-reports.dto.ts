@@ -188,6 +188,8 @@ export class ProductSalesQueryDto extends RangeQueryDto {
 
   @optionalId() repUserId?: number;
   @optionalId() customerCategoryId?: number;
+  /** Several customer groups, each with the groups below it (ADR-0379). */
+  @optionalIds() customerCategoryIds?: number[];
   @optionalId() customerId?: number;
   @optionalId() productId?: number;
   /** Several products at once (2026-12-16), together with `productId`. */

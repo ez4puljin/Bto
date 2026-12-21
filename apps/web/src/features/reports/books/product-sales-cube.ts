@@ -22,7 +22,8 @@ export interface SalesConditions {
   source: 'ALL' | 'WHOLESALE' | 'POS';
   kind: 'ALL' | 'SALES' | 'RETURNS';
   repUserId?: number;
-  customerCategoryId?: number;
+  /** Customer groups, each with the groups below it (`categoryTree`, ADR-0379). */
+  customerCategoryIds?: ReadonlySet<number>;
   customerId?: number;
   /** Products picked by name (none: every product). */
   productIds?: readonly number[];
@@ -165,9 +166,10 @@ function docPasses(doc: Doc, cond: SalesConditions, cube: SalesCube): boolean {
   if (cond.kind === 'RETURNS' && !RETURN_KINDS.has(doc.kind)) return false;
   if (cond.customerId !== undefined && doc.customerId !== cond.customerId) return false;
   if (cond.repUserId !== undefined && doc.userId !== cond.repUserId) return false;
-  if (cond.customerCategoryId !== undefined) {
+  if (cond.customerCategoryIds) {
     const category = doc.customerId === null ? null : cube.customerCategory.get(doc.customerId);
-    if (category !== cond.customerCategoryId) return false;
+    if (category === null || category === undefined || !cond.customerCategoryIds.has(category))
+      return false;
   }
   return true;
 }

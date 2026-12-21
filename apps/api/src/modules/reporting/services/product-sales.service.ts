@@ -4,7 +4,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import { DB } from '../../../common/db/db.tokens';
 import type { Db } from '../../../common/db/db.types';
 import type { AuthContext } from '../../identity';
-import { idsIn, inCategory } from './book-sql';
+import { idsIn, inCategory, inCustomerCategories } from './book-sql';
 import type { SalesDocKind, SalesSource } from './profit.service';
 import { ReportContext } from './report-context';
 import { checkedRange, type DateRange } from './report-periods';
@@ -44,6 +44,8 @@ export interface ProductSalesFilter {
   /** The user who took the order, or the cashier of a till's sale. */
   repUserId?: number;
   customerCategoryId?: number;
+  /** Several customer groups, each with the groups below it (ADR-0379), with `customerCategoryId`. */
+  customerCategoryIds?: readonly number[];
   customerId?: number;
   productId?: number;
   /** Several products (the prompt's pick-many, 2026-12-16). */
@@ -255,6 +257,16 @@ function groupSql(by: ProductSalesGrouping): SQL {
 }
 
 /** The filter over `reporting.sales_lines` (alias `m`). */
+/** The customer groups a filter names: the one of an older link and the pick-many together. */
+function customerGroupsOf(filter: ProductSalesFilter): number[] {
+  return [
+    ...new Set([
+      ...(filter.customerCategoryId ? [filter.customerCategoryId] : []),
+      ...(filter.customerCategoryIds ?? []),
+    ]),
+  ];
+}
+
 function filterSql(filter: ProductSalesFilter, range: DateRange): SQL {
   const kinds: Record<ProductSalesKind, SQL | null> = {
     ALL: null,
@@ -269,9 +281,7 @@ function filterSql(filter: ProductSalesFilter, range: DateRange): SQL {
     filter.source && filter.source !== 'ALL' ? sql`m.source = ${filter.source}` : null,
     kinds[filter.kind ?? 'ALL'],
     filter.customerId ? sql`m.customer_id = ${filter.customerId}` : null,
-    filter.customerCategoryId
-      ? sql`m.customer_id IN (SELECT c.id FROM public.customers c WHERE c.category_id = ${filter.customerCategoryId})`
-      : null,
+    inCustomerCategories(sql`m.customer_id`, customerGroupsOf(filter)),
     filter.productId ? sql`m.product_id = ${filter.productId}` : null,
     idsIn(sql`m.product_id`, filter.productIds),
     filter.repUserId ? sql`(${CREATOR}) = ${filter.repUserId}` : null,
