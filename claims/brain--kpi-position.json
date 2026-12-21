@@ -3,6 +3,9 @@
   "slug": "kpi-position",
   "paths": [
     "apps/api/src/db/migrations/0232_payroll_position_kpis.sql",
+    "apps/api/src/db/migrations/meta/0232_snapshot.json",
+    "apps/api/src/db/migrations/meta/_journal.json",
+    "apps/api/src/db/schema.ts",
     "apps/api/src/modules/hr",
     "apps/api/src/modules/payroll",
     "apps/api/test/integration/payroll-position-kpis.int-spec.ts",
