@@ -61,14 +61,14 @@ function readContact(): { phone: string; name: string } {
 
 const dotted = (date: string) => date.replaceAll('-', '.');
 
-const COLUMNS: readonly ColumnSpec[] = [
+const COLUMNS = [
   { key: 'picture', kind: 'image' },
   { key: 'code', kind: 'code' },
   { key: 'name', kind: 'text', weight: 3, min: 14 },
   { key: 'unit', kind: 'status', drop: 1 },
   { key: 'received', kind: 'date', drop: 2 },
   { key: 'price', kind: 'money' },
-];
+] as const satisfies readonly ColumnSpec[];
 
 function ProductsTable(props: { report: ReceivedProductsReport }) {
   const { t } = useTranslation();
