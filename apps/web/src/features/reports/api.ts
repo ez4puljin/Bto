@@ -537,3 +537,36 @@ export function useSupplierSales(filter: SupplierSalesFilter | null) {
     },
   });
 }
+
+export type ReceivedProductsReport = Body<'/api/v1/reports/received-products'>;
+
+export interface ReceivedProductsFilter {
+  from: string;
+  to: string;
+  warehouseIds: number[];
+}
+
+/** «Агуулахад буусан бараа» (owner 2026-12-21): products received in a period, for the PDF. */
+export function useReceivedProducts(filter: ReceivedProductsFilter | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...REPORTS, 'received-products', filter],
+    enabled: filter !== null,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const query = filter ?? { from: '', to: '', warehouseIds: [] };
+      return unwrap(
+        await api.GET('/api/v1/reports/received-products', {
+          params: {
+            query: {
+              from: query.from,
+              to: query.to,
+              ...(query.warehouseIds.length ? { warehouseIds: query.warehouseIds } : {}),
+            },
+          },
+          signal,
+        }),
+      );
+    },
+  });
+}
