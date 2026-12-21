@@ -1,0 +1,7 @@
+{
+  "kind": "migration",
+  "number": "0234",
+  "who": "claude-door",
+  "slug": "door-lock",
+  "at": "2026-12-21T08:40:58.875Z"
+}
