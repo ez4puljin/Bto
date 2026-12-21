@@ -77,6 +77,12 @@ export function configureHttpApp<T extends NestExpressApplication>(app: T): T {
   app.use(`/${API_PREFIX}/facebook/webhook`, rawBody);
   app.useBodyParser('json', { limit: '1mb' });
   app.use('/health', healthForBrowsers);
-  app.setGlobalPrefix(API_PREFIX, { exclude: [{ path: 'health', method: RequestMethod.GET }] });
+  // The door locks' question keeps the short path their firmware calls (ADR-0381).
+  app.setGlobalPrefix(API_PREFIX, {
+    exclude: [
+      { path: 'health', method: RequestMethod.GET },
+      { path: 'api/door/verify', method: RequestMethod.GET },
+    ],
+  });
   return app;
 }

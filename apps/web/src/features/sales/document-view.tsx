@@ -21,6 +21,7 @@ import { formatUbDateTime } from '@/lib/dayjs';
 import { BINS_SOON } from '@/lib/features';
 import { formatMnt, plainDecimal } from '@/lib/money';
 import { QrCode } from '@/pos/components/qr-code';
+import { DocumentBarcode } from '@/components/document-barcode';
 import type { SalesOrder, SalesOrderLine } from './api';
 import { bonusSplitOf } from './pick-drafts';
 import { deliveryParts, deliveryQuantity } from './delivery-lines';
@@ -306,6 +307,8 @@ function Heading({
   const { t } = useTranslation();
   const { order, narrow, company, kind } = context;
   const title = block.title ?? t(`sales.printKinds.${kind}`);
+  // A pick list carries the order's number as a barcode for the warehouse's door lock (ADR-0381).
+  const doorCode = kind === 'PICK_LIST' && !context.reprint ? order.number : null;
   const number = [
     order.number ?? t('sales.order.draftNo', { id: order.id }),
     ...(context.reprint ? [t('sales.print.reprintMark')] : []),
@@ -329,6 +332,7 @@ function Heading({
         {block.showPrintedAt ? (
           <p>{t('sales.print.printedAt', { at: formatUbDateTime(context.printedAt) })}</p>
         ) : null}
+        {doorCode ? <DocumentBarcode number={doorCode} className="mt-1 items-center" /> : null}
       </header>
     );
   }
@@ -350,6 +354,7 @@ function Heading({
       </div>
       {tin ? <p className="text-[0.9em] text-muted-foreground">{tin}</p> : null}
       <h2 className="mt-1 text-[1.15em] font-semibold">{`${title} · ${number}`}</h2>
+      {doorCode ? <DocumentBarcode number={doorCode} className="mt-1" /> : null}
     </header>
   );
 }

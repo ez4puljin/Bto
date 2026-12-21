@@ -4684,6 +4684,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/door-locks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DoorLocks_list"];
+        put?: never;
+        post: operations["DoorLocks_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/door-locks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DoorLocks_update"];
+        trace?: never;
+    };
+    "/api/v1/door-locks/{id}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DoorLocks_renew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/door-locks/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DoorLocks_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/door/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DoorVerify_verify"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transfers": {
         parameters: {
             query?: never;
@@ -23271,6 +23351,61 @@ export interface components {
             warehouseId: number;
             /** @enum {string} */
             side: "SOURCE" | "DEST";
+        };
+        DoorDevice: {
+            id: number;
+            name: string;
+            warehouseId: number;
+            warehouseName: string;
+            /** @description The token’s first characters */
+            tokenHint: string;
+            tokenIssuedAt: string;
+            validHours: number;
+            openSeconds: number;
+            active: boolean;
+            lastSeenAt: string | null;
+            createdAt: string;
+        };
+        DoorDeviceInputDto: {
+            name: string;
+            warehouseId: number;
+            /** @default 24 */
+            validHours: number;
+            /** @default 5 */
+            openSeconds: number;
+            active?: boolean;
+        };
+        DoorDeviceWithToken: {
+            device: components["schemas"]["DoorDevice"];
+            /** @description Shown once: the device sends it as `Authorization: Bearer <token>` */
+            token: string;
+        };
+        DoorLogEntry: {
+            id: number;
+            deviceId: number | null;
+            deviceName: string | null;
+            code: string;
+            /** @enum {string|null} */
+            docKind: "TR" | "MV" | "ORDER" | null;
+            docNumber: string | null;
+            ok: boolean;
+            /** @description One of TOKEN_INVALID, DEVICE_INACTIVE, CODE_EMPTY, NOT_FOUND, NOT_CONFIRMED, CANCELLED, OTHER_WAREHOUSE, EXPIRED, USED */
+            reason: string | null;
+            ip: string | null;
+            createdAt: string;
+        };
+        DoorLogPage: {
+            data: components["schemas"]["DoorLogEntry"][];
+            nextCursor: string | null;
+        };
+        DoorVerdict: {
+            ok: boolean;
+            /** @description The document’s number (let in) */
+            doc?: string;
+            /** @description Seconds the lock stays open (let in) */
+            sec?: number;
+            /** @description Why not, in Mongolian (refused) */
+            reason?: string;
         };
         TransferSummary: {
             id: number;
@@ -51572,6 +51707,198 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocationMoveDetail"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DoorLocks_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoorDevice"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DoorLocks_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DoorDeviceInputDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoorDeviceWithToken"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DoorLocks_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DoorDeviceInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoorDevice"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DoorLocks_renew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoorDeviceWithToken"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DoorLocks_log: {
+        parameters: {
+            query?: {
+                /** @description nextCursor of the previous page */
+                cursor?: string;
+                limit?: number;
+                deviceId?: number;
+                ok?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoorLogPage"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DoorVerify_verify: {
+        parameters: {
+            query?: {
+                /** @description What the scanner read */
+                code?: string;
+            };
+            header?: {
+                /** @description Bearer door_<secret> */
+                Authorization?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoorVerdict"];
                 };
             };
             /** @description RFC 9457 problem details */

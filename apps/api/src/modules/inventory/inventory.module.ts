@@ -24,6 +24,8 @@ import { StoreReceivingsController } from './controllers/store-receivings.contro
 import { StockCountsController } from './controllers/stock-counts.controller';
 import { StocktakesController } from './controllers/stocktakes.controller';
 import { LocationMovesController } from './controllers/location-moves.controller';
+import { DoorLocksController, DoorVerifyController } from './controllers/door-locks.controller';
+import { DoorLocksService } from './services/door-locks.service';
 import { TransferRequestsController } from './controllers/transfer-requests.controller';
 import { TransferLinesController, TransfersController } from './controllers/transfers.controller';
 import { ReconcileJob } from './jobs/reconcile.job';
@@ -60,6 +62,7 @@ import { TransfersService } from './services/transfers.service';
 
 const CORE_SERVICES = [
   ArchiveService,
+  DoorLocksService,
   TransferRequestsService,
   LocationMovesService,
   AdjustmentsService,
@@ -159,6 +162,8 @@ export class InventoryBootstrap implements OnApplicationBootstrap {
     StoreReceivingBatchesController,
     TransferRequestsController,
     LocationMovesController,
+    DoorLocksController,
+    DoorVerifyController,
     TransfersController,
     TransferLinesController,
     InventoryAttentionController,
