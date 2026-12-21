@@ -12,6 +12,7 @@
     "apps/web/src/app/nav-items.ts",
     "apps/web/src/app/router.tsx",
     "apps/web/src/features/guide/content/hr/14-position-kpi.md",
+    "apps/web/src/features/guide/content/hr/15-position-kpi.md",
     "apps/web/src/features/hr",
     "apps/web/src/features/hr/manager-card.tsx",
     "apps/web/src/features/news/content/2026-12-21-position-kpi.md",
