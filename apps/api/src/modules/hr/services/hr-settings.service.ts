@@ -76,6 +76,8 @@ export interface EmployeeCard {
   district: string | null;
   jobLevel: JobLevel | null;
   leftReasonKind: LeftReasonKind | null;
+  /** «Шууд дарга» (ADR-0378 #5). */
+  managerUserId: number | null;
 }
 
 export interface Employee extends EmployeeTerms, EmployeeCard {
@@ -244,6 +246,7 @@ export class HrSettingsService {
         district: mine?.district ?? null,
         jobLevel: mine?.jobLevel ?? null,
         leftReasonKind: mine?.leftReasonKind ?? null,
+        managerUserId: mine?.managerUserId ?? null,
         plan,
         grace: merged.graceMinutes,
         schedule: scheduleOnDate(plan, weekdayIndex(today), merged.graceMinutes),

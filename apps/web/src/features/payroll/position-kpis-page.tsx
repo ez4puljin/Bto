@@ -1,0 +1,579 @@
+import { Decimal } from '@tugeel/shared/money';
+import {
+  KPI_FREQUENCIES,
+  type KpiEvaluatorKind,
+  type KpiFrequency,
+  PAYROLL_AMOUNT_PATTERN,
+  PAYROLL_LIMITS,
+  PAYROLL_PERCENT_PATTERN,
+  PAYROLL_SALARY_EFFECTIVE,
+  type PayrollSalaryEffective,
+} from '@tugeel/shared/payroll';
+import { BriefcaseBusiness, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import { type FormEvent, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
+import { useHasPermission } from '@/app/auth-context';
+import { DialogFormFooter, FormField } from '@/components/form';
+import {
+  EmptyState,
+  FilterBar,
+  FilterToggle,
+  ListCard,
+  ListTable,
+  RowAction,
+  RowActions,
+  SegmentedControl,
+  SkeletonRows,
+} from '@/components/list';
+import { MoneyInput } from '@/components/money-input';
+import { NativeSelect } from '@/components/native-select';
+import { PageHeader } from '@/components/page-header';
+import { ProblemAlert } from '@/components/problem-alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import type { ColumnSpec } from '@/lib/column-layout';
+import { problemFromError } from '@/lib/problem';
+import { useSetParam } from '@/lib/search-params';
+import { toast } from '@/lib/toast';
+import { useAction } from '@/lib/use-action';
+import { randomUuid } from '@/lib/uuid';
+import { cn } from '@/lib/utils';
+import {
+  type PayrollPositionKpiItem,
+  type PayrollPositionKpiItemRequest,
+  type PayrollPositionPay,
+  useAllTerms,
+  usePayrollMutations,
+  usePositionPays,
+} from './payroll-api';
+import { cleanPercent, money, percent } from './payroll-helpers';
+
+const COLUMNS: readonly ColumnSpec[] = [
+  { key: 'name', kind: 'text', weight: 3, min: 14 },
+  { key: 'items', kind: 'text', weight: 4, min: 14, drop: 1 },
+  { key: 'base', kind: 'money', width: 9.5 },
+  { key: 'kpi', kind: 'money', width: 9.5 },
+  { key: 'total', kind: 'money', width: 9.5, drop: 2 },
+  { key: 'people', kind: 'count', width: 6 },
+  { key: 'actions', kind: 'actions', actions: 2 },
+];
+
+const EVALUATORS: readonly KpiEvaluatorKind[] = ['MANAGER', 'USER', 'AUTO'];
+const plain = (amount: string): string => amount.replace(/\.00$/, '');
+
+/** One KPI item while it is edited; amounts and the threshold are text as typed. */
+interface KpiDraft {
+  rid: string;
+  key: string | null;
+  name: string;
+  amount: string;
+  threshold: string;
+  evaluatorKind: KpiEvaluatorKind;
+  evaluatorUserId: string;
+  frequency: KpiFrequency;
+}
+
+const draftOf = (item: PayrollPositionKpiItem): KpiDraft => ({
+  rid: randomUuid(),
+  key: item.key,
+  name: item.name,
+  amount: plain(item.amount),
+  threshold: item.thresholdPercent,
+  evaluatorKind: item.evaluatorKind,
+  evaluatorUserId: item.evaluatorUserId === null ? '' : String(item.evaluatorUserId),
+  frequency: item.frequency,
+});
+
+const emptyDraft = (): KpiDraft => ({
+  rid: randomUuid(),
+  key: null,
+  name: '',
+  amount: '',
+  threshold: '0',
+  evaluatorKind: 'MANAGER',
+  evaluatorUserId: '',
+  frequency: 'MONTHLY',
+});
+
+/** The first thing wrong with the items as an i18n key, or null. */
+function draftsProblem(drafts: readonly KpiDraft[]): string | null {
+  for (const draft of drafts) {
+    if (draft.name.trim() === '') return 'validation.required';
+    if (!PAYROLL_AMOUNT_PATTERN.test(draft.amount) || new Decimal(draft.amount).lte(0)) {
+      return 'validation.money';
+    }
+    if (!PAYROLL_PERCENT_PATTERN.test(draft.threshold)) return 'validation.percent';
+    if (draft.evaluatorKind === 'USER' && draft.evaluatorUserId === '') {
+      return 'validation.kpiEvaluator';
+    }
+  }
+  if (drafts.filter((draft) => draft.evaluatorKind === 'AUTO').length > 1) {
+    return 'validation.kpiOneAttendance';
+  }
+  return null;
+}
+
+const requestOf = (drafts: readonly KpiDraft[]): PayrollPositionKpiItemRequest[] =>
+  drafts.map((draft, index) => ({
+    ...(draft.key ? { key: draft.key } : {}),
+    name: draft.name.trim(),
+    // Bto scores only from its own data: today that is the attendance.
+    source: draft.evaluatorKind === 'AUTO' ? 'ATTENDANCE' : 'MANUAL',
+    amount: draft.amount,
+    sort: index + 1,
+    thresholdPercent: draft.threshold,
+    evaluatorKind: draft.evaluatorKind,
+    evaluatorUserId: draft.evaluatorKind === 'USER' ? Number(draft.evaluatorUserId) : null,
+    // Bto's own score is the month's.
+    frequency: draft.evaluatorKind === 'AUTO' ? 'MONTHLY' : draft.frequency,
+  }));
+
+/** The monthly items' sum typed so far, as money text; null while an amount is not valid. */
+function monthlyTotalOf(drafts: readonly KpiDraft[]): string | null {
+  let total = new Decimal(0);
+  for (const draft of drafts) {
+    if (draft.frequency !== 'MONTHLY' && draft.evaluatorKind !== 'AUTO') continue;
+    if (!PAYROLL_AMOUNT_PATTERN.test(draft.amount)) return null;
+    total = total.plus(draft.amount);
+  }
+  return total.toFixed(2);
+}
+
+/** The items of a position: name, amount, threshold, who scores and how often; any number of rows. */
+function PositionKpiEditor(props: {
+  items: readonly KpiDraft[];
+  onChange: (items: KpiDraft[]) => void;
+}) {
+  const { t } = useTranslation();
+  const terms = useAllTerms();
+  const people = useMemo(
+    () =>
+      (terms.data ?? [])
+        .filter((row) => !row.left)
+        .sort((a, b) => a.fullName.localeCompare(b.fullName, 'mn')),
+    [terms.data],
+  );
+  const update = (rid: string, patch: Partial<KpiDraft>) =>
+    props.onChange(props.items.map((item) => (item.rid === rid ? { ...item, ...patch } : item)));
+  const grid =
+    '@3xl:grid-cols-[minmax(0,1fr)_8.5rem_5.5rem_minmax(0,14rem)_8.5rem_2.25rem] @3xl:items-start';
+  return (
+    <div className="@container flex flex-col gap-2">
+      {props.items.length === 0 ? (
+        <p className="rounded-lg border border-dashed px-3 py-4 text-center text-sm text-muted-foreground">
+          {t('payroll.web.positions.noItems')}
+        </p>
+      ) : (
+        <>
+          <div
+            aria-hidden
+            className={cn('hidden gap-2 px-1 text-xs text-muted-foreground @3xl:grid', grid)}
+          >
+            <span>{t('payroll.web.positions.itemName')}</span>
+            <span>{t('payroll.web.positions.amount')}</span>
+            <span>{t('payroll.web.positions.threshold')}</span>
+            <span>{t('payroll.web.positions.evaluator')}</span>
+            <span>{t('payroll.web.positions.frequency')}</span>
+            <span />
+          </div>
+          <ul className="flex flex-col gap-2">
+            {props.items.map((item, index) => {
+              const at = { index: index + 1 };
+              return (
+                <li
+                  key={item.rid}
+                  className={cn(
+                    'grid gap-2 rounded-lg border bg-card p-2 @3xl:border-0 @3xl:bg-transparent @3xl:p-0',
+                    grid,
+                  )}
+                >
+                  <Input
+                    aria-label={t('payroll.web.positions.itemNameFor', at)}
+                    placeholder={t('payroll.web.positions.itemName')}
+                    maxLength={PAYROLL_LIMITS.maxName}
+                    value={item.name}
+                    onChange={(event) => update(item.rid, { name: event.target.value })}
+                  />
+                  <MoneyInput
+                    aria-label={t('payroll.web.positions.amountFor', at)}
+                    placeholder={t('payroll.web.positions.amount')}
+                    suffix="₮"
+                    value={item.amount}
+                    onValueChange={(raw) => update(item.rid, { amount: raw })}
+                  />
+                  <Input
+                    aria-label={t('payroll.web.positions.thresholdFor', at)}
+                    inputMode="decimal"
+                    placeholder="0–100"
+                    className="text-right"
+                    value={item.threshold}
+                    onChange={(event) =>
+                      update(item.rid, { threshold: cleanPercent(event.target.value) })
+                    }
+                  />
+                  <div className="flex min-w-0 flex-col gap-2">
+                    <NativeSelect
+                      aria-label={t('payroll.web.positions.evaluatorFor', at)}
+                      value={item.evaluatorKind}
+                      onChange={(event) =>
+                        update(item.rid, {
+                          evaluatorKind:
+                            EVALUATORS.find((kind) => kind === event.target.value) ?? 'MANAGER',
+                        })
+                      }
+                    >
+                      {EVALUATORS.map((kind) => (
+                        <option key={kind} value={kind}>
+                          {t(`payroll.web.positions.evaluators.${kind}`)}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                    {item.evaluatorKind === 'USER' ? (
+                      <NativeSelect
+                        aria-label={t('payroll.web.positions.evaluatorUserFor', at)}
+                        value={item.evaluatorUserId}
+                        onChange={(event) =>
+                          update(item.rid, { evaluatorUserId: event.target.value })
+                        }
+                      >
+                        <option value="">{t('payroll.web.positions.chooseEmployee')}</option>
+                        {people.map((person) => (
+                          <option key={person.userId} value={person.userId}>
+                            {person.fullName}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    ) : null}
+                  </div>
+                  <NativeSelect
+                    aria-label={t('payroll.web.positions.frequencyFor', at)}
+                    disabled={item.evaluatorKind === 'AUTO'}
+                    value={item.evaluatorKind === 'AUTO' ? 'MONTHLY' : item.frequency}
+                    onChange={(event) =>
+                      update(item.rid, {
+                        frequency:
+                          KPI_FREQUENCIES.find((value) => value === event.target.value) ??
+                          'MONTHLY',
+                      })
+                    }
+                  >
+                    {KPI_FREQUENCIES.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`payroll.web.positions.frequencies.${value}`)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('payroll.web.positions.removeFor', at)}
+                    onClick={() =>
+                      props.onChange(props.items.filter((other) => other.rid !== item.rid))
+                    }
+                  >
+                    <Trash2 />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      <div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => props.onChange([...props.items, emptyDraft()])}
+        >
+          <Plus />
+          {t('payroll.web.positions.addItem')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function PositionDialog(props: { position: PayrollPositionPay; onClose: () => void }) {
+  const { t } = useTranslation();
+  const mutations = usePayrollMutations();
+  const action = useAction();
+  const [base, setBase] = useState(() => plain(props.position.baseSalary));
+  const [items, setItems] = useState<KpiDraft[]>(() => props.position.items.map(draftOf));
+  const [baseError, setBaseError] = useState<string | undefined>();
+  const [itemsError, setItemsError] = useState<string | undefined>();
+  const kpiTotal = monthlyTotalOf(items);
+  const total =
+    kpiTotal !== null && PAYROLL_AMOUNT_PATTERN.test(base)
+      ? new Decimal(base).plus(kpiTotal).toFixed(2)
+      : null;
+  const close = () => {
+    action.clear();
+    props.onClose();
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!PAYROLL_AMOUNT_PATTERN.test(base)) {
+      setBaseError('validation.money');
+      return;
+    }
+    const problem = draftsProblem(items);
+    if (problem) {
+      setItemsError(problem);
+      return;
+    }
+    const ok = await action.run(() =>
+      mutations.savePositionPay.mutateAsync({
+        positionId: props.position.positionId,
+        baseSalary: base,
+        items: requestOf(items),
+      }),
+    );
+    if (ok) {
+      toast.success(t('payroll.web.positions.saved'));
+      close();
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : close())}>
+      <DialogContent closeLabel={t('common.close')} size="xl">
+        <DialogHeader>
+          <DialogTitle>
+            {t('payroll.web.positions.editTitle', { name: props.position.name })}
+          </DialogTitle>
+        </DialogHeader>
+        <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void submit(event)}>
+          <ProblemAlert problem={action.problem} />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <FormField
+              label={t('payroll.web.positions.base')}
+              htmlFor="position-base"
+              error={baseError}
+            >
+              <MoneyInput
+                id="position-base"
+                suffix="₮"
+                value={base}
+                onValueChange={(raw) => {
+                  setBaseError(undefined);
+                  setBase(raw);
+                }}
+              />
+            </FormField>
+            <div className="rounded-lg bg-muted/50 p-3">
+              <p className="text-xs text-muted-foreground">{t('payroll.web.positions.kpi')}</p>
+              <p className="font-mono font-medium">{kpiTotal === null ? '' : money(kpiTotal)}</p>
+            </div>
+            <div className="rounded-lg bg-muted/50 p-3">
+              <p className="text-xs text-muted-foreground">{t('payroll.web.positions.total')}</p>
+              <p className="font-mono font-semibold">{total === null ? '' : money(total)}</p>
+            </div>
+          </div>
+          <FormField
+            label={t('payroll.web.positions.items')}
+            error={itemsError}
+            hint={t('payroll.web.positions.itemsHint')}
+          >
+            <PositionKpiEditor
+              items={items}
+              onChange={(next) => {
+                setItemsError(undefined);
+                setItems(next);
+              }}
+            />
+          </FormField>
+          <p className="text-[0.8125rem] text-muted-foreground">
+            {t('payroll.web.positions.saveHint')}
+          </p>
+          <DialogFormFooter
+            pending={mutations.savePositionPay.isPending}
+            onCancel={close}
+            submitLabel={t('common.save')}
+          />
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** «Ажилтнуудад хэрэглэх»: the holders' salaries take the position's amounts. */
+function ApplyDialog(props: { position: PayrollPositionPay; onClose: () => void }) {
+  const { t } = useTranslation();
+  const mutations = usePayrollMutations();
+  const action = useAction();
+  const [effective, setEffective] = useState<PayrollSalaryEffective>('NEXT_MONTH');
+  const { position } = props;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    let applied = position.employeeCount;
+    const ok = await action.run(async () => {
+      const result = await mutations.applyPositionPay.mutateAsync({
+        positionId: position.positionId,
+        effective,
+      });
+      applied = result.applied;
+    });
+    if (ok) {
+      toast.success(t('payroll.web.positions.applied', { count: applied }));
+      props.onClose();
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : props.onClose())}>
+      <DialogContent closeLabel={t('common.close')} size="md">
+        <DialogHeader>
+          <DialogTitle>
+            {t('payroll.web.positions.applyTitle', { name: position.name })}
+          </DialogTitle>
+        </DialogHeader>
+        <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void submit(event)}>
+          <ProblemAlert problem={action.problem} />
+          <p className="text-sm">
+            {t('payroll.web.positions.applyText', {
+              count: position.employeeCount,
+              base: money(position.baseSalary),
+              kpi: money(position.kpiMonthlyTotal),
+            })}
+          </p>
+          <SegmentedControl
+            name={t('payroll.web.positions.effective')}
+            options={PAYROLL_SALARY_EFFECTIVE}
+            value={effective}
+            label={(value) => t(`payroll.web.positions.effectiveOptions.${value}`)}
+            onChange={setEffective}
+          />
+          <p className="text-[0.8125rem] text-muted-foreground">
+            {effective === 'THIS_MONTH'
+              ? t('payroll.web.staff.thisMonthHint')
+              : t('payroll.web.staff.nextMonthHint')}
+          </p>
+          <DialogFormFooter
+            pending={mutations.applyPositionPay.isPending}
+            onCancel={props.onClose}
+            disabled={position.employeeCount === 0}
+            submitLabel={t('payroll.web.positions.apply')}
+          />
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * «Албан тушаалын KPI» (ADR-0378, hr.payroll.view): each position's base salary and its KPI items —
+ * the amount, the threshold below which an item pays nothing, who scores it and how often. A
+ * manager edits them and gives the amounts to the position's holders; nothing is paid from here.
+ */
+export function PayrollPositionKpisPage() {
+  const { t } = useTranslation();
+  const [search] = useSearchParams();
+  const setParam = useSetParam();
+  const canManage = useHasPermission('hr.payroll.manage');
+  const showArchived = search.get('archived') === '1';
+  const positions = usePositionPays(showArchived);
+  const [editing, setEditing] = useState<PayrollPositionPay | null>(null);
+  const [applying, setApplying] = useState<PayrollPositionPay | null>(null);
+  const rows = positions.data ?? [];
+
+  return (
+    <div>
+      <PageHeader
+        title={t('payroll.web.positions.title')}
+        description={t('payroll.web.positions.description')}
+      />
+      <FilterBar>
+        <FilterToggle
+          label={t('payroll.web.positions.showArchived')}
+          checked={showArchived}
+          onCheckedChange={(checked) => setParam('archived', checked ? '1' : null)}
+        />
+      </FilterBar>
+      <ProblemAlert problem={problemFromError(positions.error)} onRetry={positions.refetch} />
+      <ListCard scroll>
+        {positions.data && rows.length === 0 ? (
+          <EmptyState title={t('payroll.web.positions.empty')} icon={BriefcaseBusiness} />
+        ) : (
+          <ListTable columns={COLUMNS}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('payroll.web.positions.position')}</TableHead>
+                <TableHead>{t('payroll.web.positions.items')}</TableHead>
+                <TableHead className="text-right">{t('payroll.web.positions.base')}</TableHead>
+                <TableHead className="text-right">{t('payroll.web.positions.kpi')}</TableHead>
+                <TableHead className="text-right">{t('payroll.web.positions.total')}</TableHead>
+                <TableHead className="text-right">{t('payroll.web.positions.people')}</TableHead>
+                <TableHead>
+                  <span className="sr-only">{t('common.actions')}</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {positions.isPending ? <SkeletonRows columns={7} /> : null}
+              {rows.map((row) => {
+                const archived = row.archivedAt !== null;
+                return (
+                  <TableRow
+                    key={row.positionId}
+                    className={cn(archived && 'text-muted-foreground')}
+                  >
+                    <TableCell className="font-medium">
+                      {row.name}
+                      {archived ? (
+                        <Badge variant="outline" className="ml-2">
+                          {t('payroll.web.positions.archived')}
+                        </Badge>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="truncate text-muted-foreground">
+                      {row.items
+                        .map((item) =>
+                          item.thresholdPercent === '0'
+                            ? item.name
+                            : `${item.name} (${percent(item.thresholdPercent)})`,
+                        )
+                        .join(', ') || t('payroll.web.positions.none')}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{money(row.baseSalary)}</TableCell>
+                    <TableCell className="text-right font-mono">
+                      {money(row.kpiMonthlyTotal)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {money(row.monthlyTotal)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{row.employeeCount}</TableCell>
+                    {canManage ? (
+                      <RowActions>
+                        <RowAction
+                          label={t('payroll.web.positions.applyFor', { name: row.name })}
+                          icon={UserPlus}
+                          disabled={
+                            archived || row.employeeCount === 0 || row.baseSalary === '0.00'
+                          }
+                          onClick={() => setApplying(row)}
+                        />
+                        <RowAction
+                          label={t('payroll.web.positions.editFor', { name: row.name })}
+                          icon={Pencil}
+                          onClick={() => setEditing(row)}
+                        />
+                      </RowActions>
+                    ) : (
+                      <TableCell />
+                    )}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </ListTable>
+        )}
+      </ListCard>
+      {editing ? <PositionDialog position={editing} onClose={() => setEditing(null)} /> : null}
+      {applying ? <ApplyDialog position={applying} onClose={() => setApplying(null)} /> : null}
+    </div>
+  );
+}

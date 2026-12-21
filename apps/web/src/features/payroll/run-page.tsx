@@ -289,6 +289,29 @@ function LineDialog(props: { run: PayrollRunDetail; line: PayrollLine; onClose: 
                           <span className="block text-xs text-muted-foreground">
                             {t(`payroll.web.items.sources.${item.source}`)}
                           </span>
+                          {item.evaluatorKind ? (
+                            <span className="block text-xs text-muted-foreground">
+                              {[
+                                item.thresholdPercent && item.thresholdPercent !== '0'
+                                  ? t('payroll.web.positions.thresholdNote', {
+                                      percent: percent(item.thresholdPercent),
+                                    })
+                                  : null,
+                                item.evaluatorKind === 'AUTO'
+                                  ? null
+                                  : t('payroll.web.positions.evaluatorNote', {
+                                      name:
+                                        item.evaluatorName ??
+                                        t(`payroll.web.positions.evaluators.${item.evaluatorKind}`),
+                                    }),
+                                item.frequency === 'MONTHLY'
+                                  ? null
+                                  : t(`payroll.web.positions.frequencies.${item.frequency}`),
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          ) : null}
                         </TableCell>
                         <TableCell className="text-right align-top font-mono">
                           {money(item.amount)}

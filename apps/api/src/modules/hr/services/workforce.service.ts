@@ -98,6 +98,9 @@ export interface EmployeeRow {
   district: string | null;
   jobLevel: JobLevel | null;
   leftReasonKind: LeftReasonKind | null;
+  /** «Шууд дарга» (ADR-0378 #5): the person who scores this employee's manager-scored KPI items. */
+  managerUserId: number | null;
+  managerName: string | null;
   children: EmployeeChild[];
 }
 
@@ -314,6 +317,7 @@ export class WorkforceService implements OnApplicationBootstrap {
     const divisionName = new Map(divisions.map((row) => [row.id, row.name]));
     const scheduleName = new Map(schedules.map((row) => [row.id, row.name]));
     const userIds = people.map((person) => person.userId);
+    const nameOf = new Map(people.map((person) => [person.userId, person.fullName]));
     const [positionSalaries, effectiveMonths] = await Promise.all([
       this.positions.salarySchedulesForUsers(this.db, userIds, businessDate().slice(0, 7)),
       this.positions.assignmentEffectiveMonths(this.db, userIds),
@@ -356,6 +360,9 @@ export class WorkforceService implements OnApplicationBootstrap {
         district: person.district,
         jobLevel: person.jobLevel,
         leftReasonKind: person.leftReasonKind,
+        managerUserId: person.managerUserId,
+        managerName:
+          person.managerUserId === null ? null : (nameOf.get(person.managerUserId) ?? null),
         children: childrenOf.get(person.userId) ?? [],
       }))
       .sort(
@@ -602,6 +609,64 @@ export class WorkforceService implements OnApplicationBootstrap {
         after: { details: true, children: input.children.length },
       });
     });
+  }
+
+  /**
+   * «Шууд дарга» (ADR-0378 #5): another employee of the list, or nobody. Never the person
+   * themselves, and never someone who reports to them, directly or through others.
+   */
+  async setManager(
+    ctx: AuthContext,
+    userId: number,
+    managerUserId: number | null,
+  ): Promise<EmployeeRow> {
+    this.assertManage(ctx);
+    const people = await this.settings.employees();
+    const byId = new Map(people.map((person) => [person.userId, person]));
+    if (!byId.has(userId)) throw notFound('user', userId);
+    if (managerUserId !== null) {
+      if (managerUserId === userId) {
+        throw invalid('managerUserId', 'notSelf', 'a person is not their own manager');
+      }
+      if (!byId.has(managerUserId)) {
+        throw invalid('managerUserId', 'exists', `employee ${managerUserId} is not in the list`);
+      }
+      const seen = new Set<number>([userId]);
+      for (
+        let at: number | null = managerUserId;
+        at !== null;
+        at = byId.get(at)?.managerUserId ?? null
+      ) {
+        if (seen.has(at)) {
+          if (at === userId) {
+            throw invalid('managerUserId', 'noCycle', 'that person reports to this employee');
+          }
+          break;
+        }
+        seen.add(at);
+      }
+    }
+    await inTransaction(this.db, async (tx) => {
+      const [before] = await tx
+        .select({ managerUserId: hrEmployees.managerUserId })
+        .from(hrEmployees)
+        .where(eq(hrEmployees.userId, userId));
+      await tx
+        .insert(hrEmployees)
+        .values({ userId, managerUserId, updatedBy: actorUserId(ctx) })
+        .onConflictDoUpdate({
+          target: hrEmployees.userId,
+          set: { managerUserId, updatedBy: actorUserId(ctx), updatedAt: sql`now()` },
+        });
+      await this.audit.record(tx, ctx, {
+        action: 'UPDATE',
+        entity: 'hr_employee',
+        entityId: userId,
+        before: { managerUserId: before?.managerUserId ?? null },
+        after: { managerUserId },
+      });
+    });
+    return this.employee(userId);
   }
 
   /** The photo uploaded in the browser (verified before, confirmed inside the transaction). */

@@ -16,6 +16,8 @@ export interface PayrollPerson {
   leftOn: string | null;
   left: boolean;
   tracked: boolean;
+  /** «Шууд дарга» (ADR-0378 #5): scores this person's manager-scored KPI items. */
+  managerUserId: number | null;
 }
 
 /**
@@ -44,6 +46,7 @@ export class PayrollPeopleService {
       leftOn: card.leftOn,
       left: isEmployeeLeft(card),
       tracked: card.tracked,
+      managerUserId: card.managerUserId,
     }));
   }
 

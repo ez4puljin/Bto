@@ -1,6 +1,12 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
 import {
+  KPI_EVALUATOR_KINDS,
+  KPI_FREQUENCIES,
+  KPI_RULES,
   KPI_SOURCES,
+  type KpiEvaluatorKind,
+  type KpiFrequency,
+  type KpiRule,
   type KpiSource,
   PAYROLL_ADJUSTMENT_KINDS,
   type PayrollAdjustmentKind,
@@ -124,10 +130,117 @@ export class PayrollKpiTemplateRequestDto {
   @ApiProperty() @Transform(trimmed) @IsString() @MaxLength(PAYROLL_LIMITS.maxName) name: string;
   @ApiProperty({ type: [PayrollKpiItemRequestDto] })
   @IsArray()
-  @ArrayMaxSize(PAYROLL_LIMITS.maxItems)
   @ValidateNested({ each: true })
   @Type(() => PayrollKpiItemRequestDto)
   items: PayrollKpiItemRequestDto[];
+}
+
+// ── a position's pay definition (ADR-0378) ─────────────────────────────────
+
+const THRESHOLD = {
+  description: 'A percent 0–100 as text: a score below it earns nothing; «0» = no threshold',
+  example: '80',
+};
+
+@ApiSchema({ name: 'PayrollPositionKpiItem' })
+export class PayrollPositionKpiItemDto {
+  @ApiProperty() key: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ enum: KPI_SOURCES, enumName: 'KpiSource' }) source: KpiSource;
+  @ApiProperty({ ...AMOUNT, description: 'What a full score pays for one period' })
+  amount: string;
+  @ApiProperty() sort: number;
+  @ApiProperty(THRESHOLD) thresholdPercent: string;
+  @ApiProperty({ enum: KPI_EVALUATOR_KINDS, enumName: 'KpiEvaluatorKind' })
+  evaluatorKind: KpiEvaluatorKind;
+  @ApiProperty({ type: Number, nullable: true, description: 'The named employee (USER)' })
+  evaluatorUserId: number | null;
+  @ApiProperty({ type: String, nullable: true }) evaluatorName: string | null;
+  @ApiProperty({ enum: KPI_FREQUENCIES, enumName: 'KpiFrequency' }) frequency: KpiFrequency;
+  @ApiProperty({ enum: KPI_RULES, enumName: 'KpiRule' }) rule: KpiRule;
+}
+
+@ApiSchema({ name: 'PayrollPositionKpiItemRequest' })
+export class PayrollPositionKpiItemRequestDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Send the key of an existing item back so its score survives; omit for a new item',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  key?: string | null;
+  @ApiProperty() @Transform(trimmed) @IsString() @MaxLength(PAYROLL_LIMITS.maxName) name: string;
+  @ApiProperty({ enum: KPI_SOURCES, enumName: 'KpiSource' }) @IsIn(KPI_SOURCES) source: KpiSource;
+  @ApiProperty(AMOUNT) @IsString() @Matches(PAYROLL_AMOUNT_PATTERN) amount: string;
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(9999)
+  sort?: number | null;
+  @ApiProperty(THRESHOLD) @IsString() @Matches(PAYROLL_PERCENT_PATTERN) thresholdPercent: string;
+  @ApiProperty({
+    enum: KPI_EVALUATOR_KINDS,
+    enumName: 'KpiEvaluatorKind',
+    description: 'MANAGER: the direct manager; USER: evaluatorUserId; AUTO: an automatic source',
+  })
+  @IsIn(KPI_EVALUATOR_KINDS)
+  evaluatorKind: KpiEvaluatorKind;
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  evaluatorUserId?: number | null;
+  @ApiProperty({ enum: KPI_FREQUENCIES, enumName: 'KpiFrequency' })
+  @IsIn(KPI_FREQUENCIES)
+  frequency: KpiFrequency;
+  @ApiPropertyOptional({ enum: KPI_RULES, enumName: 'KpiRule', nullable: true })
+  @IsOptional()
+  @IsIn(KPI_RULES)
+  rule?: KpiRule | null;
+}
+
+@ApiSchema({ name: 'PayrollPositionPay' })
+export class PayrollPositionPayDto {
+  @ApiProperty() positionId: number;
+  @ApiProperty() name: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) archivedAt: string | null;
+  @ApiProperty({ description: 'People holding the position now' }) employeeCount: number;
+  @ApiProperty(AMOUNT) baseSalary: string;
+  @ApiProperty({ type: [PayrollPositionKpiItemDto] }) items: PayrollPositionKpiItemDto[];
+  @ApiProperty({ ...AMOUNT, description: "The monthly items' sum" }) kpiMonthlyTotal: string;
+  @ApiProperty({ ...AMOUNT, description: 'Base salary + the monthly KPI amount' })
+  monthlyTotal: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) updatedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) updatedByName: string | null;
+}
+
+@ApiSchema({ name: 'PayrollPositionPayRequest' })
+export class PayrollPositionPayRequestDto {
+  @ApiProperty(AMOUNT) @IsString() @Matches(PAYROLL_AMOUNT_PATTERN) baseSalary: string;
+  @ApiProperty({ type: [PayrollPositionKpiItemRequestDto], description: 'Any number of items' })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => PayrollPositionKpiItemRequestDto)
+  items: PayrollPositionKpiItemRequestDto[];
+}
+
+@ApiSchema({ name: 'PayrollPositionApplyRequest' })
+export class PayrollPositionApplyRequestDto {
+  @ApiProperty({
+    enum: PAYROLL_SALARY_EFFECTIVE,
+    description: "From when the holders' salaries take the position's amounts",
+  })
+  @IsIn(PAYROLL_SALARY_EFFECTIVE)
+  effective: PayrollSalaryEffective;
+}
+
+@ApiSchema({ name: 'PayrollPositionApplyResult' })
+export class PayrollPositionApplyResultDto {
+  @ApiProperty({ description: 'How many employees took the amounts' }) applied: number;
+  @ApiProperty({ type: PayrollPositionPayDto }) position: PayrollPositionPayDto;
 }
 
 @ApiSchema({ name: 'PayrollArchiveRequest' })
@@ -352,6 +465,17 @@ export class PayrollPayslipItemDto {
   @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({ type: String, nullable: true }) scoredByName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) scoredAt: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'A score below this percent earns nothing (ADR-0378); null: no threshold',
+  })
+  thresholdPercent: string | null;
+  @ApiProperty({ enum: KPI_EVALUATOR_KINDS, enumName: 'KpiEvaluatorKind', nullable: true })
+  evaluatorKind: KpiEvaluatorKind | null;
+  @ApiProperty({ type: String, nullable: true }) evaluatorName: string | null;
+  @ApiProperty({ enum: KPI_FREQUENCIES, enumName: 'KpiFrequency' }) frequency: KpiFrequency;
+  @ApiProperty({ enum: KPI_RULES, enumName: 'KpiRule' }) rule: KpiRule;
 }
 
 @ApiSchema({ name: 'PayrollPayslipAdjustment' })
@@ -640,6 +764,12 @@ export class PayrollScoringItemDto {
   @ApiProperty({ type: String, nullable: true }) note: string | null;
   @ApiProperty({ type: String, nullable: true }) scoredByName: string | null;
   @ApiProperty({ type: String, format: 'date-time', nullable: true }) scoredAt: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Below it the item earns nothing' })
+  thresholdPercent: string | null;
+  @ApiProperty({ enum: KPI_EVALUATOR_KINDS, enumName: 'KpiEvaluatorKind', nullable: true })
+  evaluatorKind: KpiEvaluatorKind | null;
+  @ApiProperty({ type: String, nullable: true }) evaluatorName: string | null;
+  @ApiProperty({ enum: KPI_FREQUENCIES, enumName: 'KpiFrequency' }) frequency: KpiFrequency;
 }
 
 @ApiSchema({ name: 'PayrollScoringLine' })

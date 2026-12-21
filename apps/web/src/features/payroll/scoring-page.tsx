@@ -22,7 +22,7 @@ import {
   useScoring,
   useScoringRuns,
 } from './payroll-api';
-import { cleanPercent } from './payroll-helpers';
+import { cleanPercent, percent } from './payroll-helpers';
 
 type Draft = { score: string; note: string };
 
@@ -156,6 +156,13 @@ function ScoringSheet({ scoring }: { scoring: PayrollScoring }) {
                         >
                           <span className="flex min-w-0 items-center gap-2">
                             <span className="truncate text-[0.8125rem]">{item.name}</span>
+                            {item.thresholdPercent && item.thresholdPercent !== '0' ? (
+                              <span className="shrink-0 text-xs text-muted-foreground">
+                                {t('payroll.web.positions.thresholdNote', {
+                                  percent: percent(item.thresholdPercent),
+                                })}
+                              </span>
+                            ) : null}
                             {item.scorePercent === null ? (
                               <Badge variant="warning">{t('payroll.web.line.notScored')}</Badge>
                             ) : null}

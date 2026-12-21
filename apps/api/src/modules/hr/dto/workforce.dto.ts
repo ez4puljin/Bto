@@ -39,6 +39,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { queryBoolean, queryInteger } from '../../../common/pagination/page';
@@ -147,6 +148,9 @@ export class HrStaffDto {
   jobLevel: JobLevel | null;
   @ApiProperty({ enum: LEFT_REASON_KINDS, enumName: 'HrLeftReasonKind', nullable: true })
   leftReasonKind: LeftReasonKind | null;
+  @ApiProperty({ type: Number, nullable: true, description: '«Шууд дарга» (ADR-0378)' })
+  managerUserId: number | null;
+  @ApiProperty({ type: String, nullable: true }) managerName: string | null;
   @ApiProperty({ type: [HrStaffChildDto] }) children: HrStaffChildDto[];
 }
 
@@ -227,6 +231,15 @@ export class HrStaffLeftRequestDto {
 @ApiSchema({ name: 'HrStaffPasswordRequest' })
 export class HrStaffPasswordRequestDto {
   @ApiProperty() @IsString() @MaxLength(200) password: string;
+}
+
+@ApiSchema({ name: 'HrStaffManagerRequest' })
+export class HrStaffManagerRequestDto {
+  @ApiProperty({ type: Number, nullable: true, description: '«Шууд дарга»; null = nobody' })
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(1)
+  managerUserId: number | null;
 }
 
 @ApiSchema({ name: 'HrStaffPhotoRequest' })

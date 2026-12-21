@@ -36,6 +36,7 @@ import {
   HrStaffDto,
   HrStaffPasswordRequestDto,
   HrStaffLeftRequestDto,
+  HrStaffManagerRequestDto,
   HrStaffPhotoRequestDto,
   HrStaffRequestDto,
   HrTimeRequestCreateDto,
@@ -216,6 +217,20 @@ export class WorkforceController {
     return this.positions.staffResponse(
       ctx,
       this.workforce.resetPassword(ctx, userId, body.password),
+    );
+  }
+
+  @Put('staff/:userId/manager')
+  @RequirePermission(ATTENDANCE_MANAGE)
+  @ApiOkResponse({ type: HrStaffDto })
+  setManager(
+    @CurrentUser() ctx: AuthContext,
+    @Param('userId', ParseIntPipe) userId: number,
+    @Body() body: HrStaffManagerRequestDto,
+  ): Promise<HrStaffDto> {
+    return this.positions.staffResponse(
+      ctx,
+      this.workforce.setManager(ctx, userId, body.managerUserId),
     );
   }
 

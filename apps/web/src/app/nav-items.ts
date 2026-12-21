@@ -16,6 +16,7 @@ import {
   BookUser,
   Boxes,
   Briefcase,
+  BriefcaseBusiness,
   Building2,
   Calculator,
   CalendarCheck,
@@ -629,6 +630,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: '/hr/payroll/terms',
         label: 'payroll.web.nav.staff',
         icon: WalletCards,
+        permission: 'hr.payroll.view',
+      },
+      {
+        to: '/hr/payroll/positions',
+        label: 'payroll.web.nav.positions',
+        icon: BriefcaseBusiness,
         permission: 'hr.payroll.view',
       },
       {

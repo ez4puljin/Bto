@@ -182,6 +182,30 @@ export class PositionsService {
     });
   }
 
+  /**
+   * Every position by name with its head count, and nothing of its rights: what payroll's
+   * «Албан тушаалын KPI» lists (ADR-0378). The caller checks its own right.
+   */
+  async catalog(
+    executor: Db | Tx = this.db,
+  ): Promise<{ id: number; name: string; archivedAt: Date | null; employeeCount: number }[]> {
+    const [positions, counts] = await Promise.all([
+      executor
+        .select({ id: hrPositions.id, name: hrPositions.name, archivedAt: hrPositions.archivedAt })
+        .from(hrPositions)
+        .orderBy(asc(hrPositions.name)),
+      executor
+        .select({ positionId: hrEmployees.positionId, count: sql<number>`count(*)::int` })
+        .from(hrEmployees)
+        .where(isNull(hrEmployees.leftOn))
+        .groupBy(hrEmployees.positionId),
+    ]);
+    return positions.map((position) => ({
+      ...position,
+      employeeCount: counts.find((row) => row.positionId === position.id)?.count ?? 0,
+    }));
+  }
+
   async get(ctx: AuthContext, id: number, executor: Db | Tx = this.db): Promise<Position> {
     const found = (await this.list(ctx, true, executor)).find((row) => row.id === id);
     if (!found) throw notFound('hr_position', id);

@@ -1534,6 +1534,13 @@
       "when": 1797842762895,
       "tag": "0234_door_locks",
       "breakpoints": true
+    },
+    {
+      "idx": 229,
+      "version": "7",
+      "when": 1797850441683,
+      "tag": "0232_payroll_position_kpis",
+      "breakpoints": true
     }
   ]
 }
