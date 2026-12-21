@@ -1527,6 +1527,13 @@
       "when": 1797822964185,
       "tag": "0233_customer_category_tree",
       "breakpoints": true
+    },
+    {
+      "idx": 228,
+      "version": "7",
+      "when": 1797842762895,
+      "tag": "0234_door_locks",
+      "breakpoints": true
     }
   ]
 }

@@ -2037,3 +2037,80 @@ export const locationMoveSignoffs = pgTable(
     ),
   ],
 );
+
+/**
+ * A door lock on the building's network (ADR-0381): an ESP32 beside a warehouse's door asks the api
+ * whether a scanned movement document opens it. It signs its calls with a token whose sha-256 is
+ * kept here; the token itself is shown once, when made.
+ */
+export const doorDevices = pgTable(
+  'door_devices',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    warehouseId: ref('warehouse_id')
+      .notNull()
+      .references(() => warehouses.id),
+    tokenHash: text('token_hash').notNull(),
+    /** The token's first characters, shown on the list to tell tokens apart. */
+    tokenHint: text('token_hint').notNull(),
+    tokenIssuedAt: timestamp('token_issued_at', { withTimezone: true }).notNull().defaultNow(),
+    /** How long after its confirmation a document still opens this door. */
+    validHours: integer('valid_hours').notNull().default(24),
+    /** How many seconds the lock stays open. */
+    openSeconds: integer('open_seconds').notNull().default(5),
+    active: boolean('active').notNull().default(true),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    createdBy: userRef('created_by'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('door_devices_token_hash').on(t.tokenHash),
+    check(
+      'door_devices_values',
+      sql`length(${t.name}) BETWEEN 1 AND 60
+        AND ${t.validHours} BETWEEN 1 AND 720
+        AND ${t.openSeconds} BETWEEN 1 AND 60
+        AND length(${t.tokenHash}) = 64`,
+    ),
+  ],
+);
+
+export const DOOR_DOC_KINDS = ['TR', 'MV', 'ORDER'] as const;
+
+/**
+ * Every attempt to open a door (ADR-0381), let in or refused; append-only. A document opens a door
+ * once: the let-in rows are unique by door and document.
+ */
+export const doorAccessLog = pgTable(
+  'door_access_log',
+  {
+    id: id(),
+    /** Null: the token named no door. */
+    deviceId: ref('device_id').references(() => doorDevices.id),
+    /** What the scanner read, trimmed and cut to 100 characters. */
+    code: text('code').notNull(),
+    /** The document the code named, when one was found. */
+    docKind: text('doc_kind', { enum: DOOR_DOC_KINDS }),
+    docNumber: text('doc_number'),
+    ok: boolean('ok').notNull(),
+    reason: text('reason'),
+    ip: text('ip'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('door_access_log_device_idx').on(t.deviceId, t.id),
+    uniqueIndex('door_access_log_once')
+      .on(t.deviceId, t.docNumber)
+      .where(sql`${t.ok}`),
+    check(
+      'door_access_log_values',
+      sql`length(${t.code}) <= 100
+        AND (${t.docKind} IS NULL OR ${inList(t.docKind, DOOR_DOC_KINDS)})
+        AND (NOT ${t.ok} OR (${t.deviceId} IS NOT NULL AND ${t.docNumber} IS NOT NULL))
+        AND (${t.reason} IS NULL OR length(${t.reason}) <= 200)
+        AND (${t.ip} IS NULL OR length(${t.ip}) <= 64)`,
+    ),
+  ],
+);

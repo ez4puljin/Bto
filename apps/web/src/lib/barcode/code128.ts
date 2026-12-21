@@ -47,3 +47,27 @@ export function code128CModules(digits: string): number[] {
     [...(CODE128_PATTERNS[symbol] ?? '')].map((width) => width.charCodeAt(0) - 48),
   );
 }
+
+export const CODE128_START_B = 104;
+
+/**
+ * The symbols of printable ASCII text in code set B (a document number such as «TR-2026-000123»,
+ * ADR-0381): start B, one symbol per character (its code − 32), the checksum and the stop.
+ */
+export function code128BSymbols(text: string): number[] {
+  if (!/^[\x20-\x7e]+$/.test(text)) {
+    throw new Error('code set B takes a non-empty string of printable ASCII');
+  }
+  const values = [...text].map((char) => char.charCodeAt(0) - 32);
+  const checksum =
+    values.reduce((sum, value, index) => sum + value * (index + 1), CODE128_START_B) % 103;
+  return [CODE128_START_B, ...values, checksum, CODE128_STOP];
+}
+
+/** The module widths of any printable ASCII text: set C for even-length digits, set B otherwise. */
+export function code128Modules(text: string): number[] {
+  const symbols = /^(?:[0-9]{2})+$/.test(text) ? code128CSymbols(text) : code128BSymbols(text);
+  return symbols.flatMap((symbol) =>
+    [...(CODE128_PATTERNS[symbol] ?? '')].map((width) => width.charCodeAt(0) - 48),
+  );
+}
