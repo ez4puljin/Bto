@@ -1,13 +1,20 @@
 import { addDays, businessDate, businessDateTime } from '@tugeel/shared/time';
-import { FileDown, PackageOpen } from 'lucide-react';
+import { ChevronDown, FileDown, PackageOpen } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
-import { Combobox } from '@/components/combobox';
 import { EmptyState, FilterBar, ListCard, ListTable, SkeletonRows } from '@/components/list';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   Table,
@@ -19,7 +26,6 @@ import {
 } from '@/components/ui/table';
 import { useCompanyName } from '@/features/company/api';
 import { DateRangeFilter } from '@/features/finance/date-range-filter';
-import { useWarehouseOptions } from '@/features/inventory/helpers';
 import type { ColumnSpec } from '@/lib/column-layout';
 import { saveBlob } from '@/lib/download';
 import { formatTugrik } from '@/lib/money';
@@ -29,14 +35,13 @@ import { toast } from '@/lib/toast';
 import { type ReceivedProductsReport, useReceivedProducts } from './api';
 import logoUrl from './orgil-logo.png';
 import { receivedProductsPdf } from './received-products-pdf';
-import { idParam } from './report-helpers';
+import { useBookOptions } from './books/book-api';
+import { idsParam } from './books/book-state';
 
 const L = 'reports.receivedProducts';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** The order phone and its person, kept on this PC for the next list. */
 const CONTACT_KEY = 'bto.receivedProducts.contact';
-/** Receipts land in wholesale warehouses only (ADR-0099 #1). */
-const KINDS = ['WHOLESALE'] as const;
 
 function readContact(): { phone: string; name: string } {
   try {
@@ -128,15 +133,29 @@ function ProductsTable(props: { report: ReceivedProductsReport }) {
  */
 export function ReceivedProductsPage() {
   const { t } = useTranslation();
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const setParam = useSetParam();
   const today = businessDate();
   const from = search.get('from') ?? addDays(today, -29);
   const to = search.get('to') ?? today;
   const valid = DATE.test(from) && DATE.test(to) && from <= to;
-  const warehouseId = idParam(search.get('warehouse'));
-  const warehouses = useWarehouseOptions(KINDS);
-  const report = useReceivedProducts(valid ? { from, to, warehouseId } : null);
+  const warehouseIds = idsParam(search, 'w');
+  const options = useBookOptions();
+  const locations = options.data?.warehouses ?? [];
+  const chosenNames = warehouseIds.map(
+    (id) => locations.find((warehouse) => warehouse.id === id)?.name ?? String(id),
+  );
+  const report = useReceivedProducts(valid ? { from, to, warehouseIds } : null);
+  const setLocations = (ids: number[]) =>
+    setSearch(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.delete('w');
+        for (const id of ids) next.append('w', String(id));
+        return next;
+      },
+      { replace: true },
+    );
   const company = useCompanyName();
   const [contact, setContact] = useState(readContact);
   const [progress, setProgress] = useState<string | null>(null);
@@ -165,6 +184,9 @@ export function ReceivedProductsPage() {
           company,
           title: t(`${L}.pdf.title`),
           period: t(`${L}.pdf.period`, { from: dotted(data.from), to: dotted(data.to) }),
+          locations: chosenNames.length
+            ? t(`${L}.pdf.locations`, { names: chosenNames.join(', ') })
+            : '',
           phoneLabel: t(`${L}.pdf.phoneLabel`),
           phone,
           contact: contact.name.trim(),
@@ -216,16 +238,40 @@ export function ReceivedProductsPage() {
           onFrom={(value) => setParam('from', value)}
           onTo={(value) => setParam('to', value)}
         />
-        <Combobox
-          aria-label={t(`${L}.warehouse`)}
-          value={warehouseId ? String(warehouseId) : ''}
-          emptyLabel={t(`${L}.allWarehouses`)}
-          options={warehouses.options.map((warehouse) => ({
-            value: String(warehouse.id),
-            label: warehouse.name,
-          }))}
-          onChange={(value) => setParam('warehouse', value || null)}
-        />
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="max-w-80">
+              <span className="truncate">
+                {chosenNames.length
+                  ? t(`${L}.pdf.locations`, { names: chosenNames.join(', ') })
+                  : t(`${L}.allLocations`)}
+              </span>
+              <ChevronDown aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-h-96 w-72 overflow-y-auto">
+            <DropdownMenuItem onSelect={() => setLocations([])}>
+              {t(`${L}.allLocations`)}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {locations.map((warehouse) => (
+              <DropdownMenuCheckboxItem
+                key={warehouse.id}
+                checked={warehouseIds.includes(warehouse.id)}
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={(checked) =>
+                  setLocations(
+                    checked
+                      ? [...warehouseIds, warehouse.id]
+                      : warehouseIds.filter((id) => id !== warehouse.id),
+                  )
+                }
+              >
+                {warehouse.name}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Input
           className="w-40"
           inputMode="tel"

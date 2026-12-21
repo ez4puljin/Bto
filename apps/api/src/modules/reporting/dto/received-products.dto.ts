@@ -1,18 +1,22 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { ArrayMaxSize, IsInt, IsOptional } from 'class-validator';
+import { queryIds } from '../../../common/pagination/page';
 import { IsDateOnly } from '../../../common/validation/date-only';
 
 @ApiSchema({ name: 'ReceivedProductsQuery' })
 export class ReceivedProductsQueryDto {
   @ApiProperty({ example: '2026-11-22' }) @IsDateOnly() from: string;
   @ApiProperty({ example: '2026-12-21' }) @IsDateOnly() to: string;
-  @ApiPropertyOptional({ description: 'One warehouse; every wholesale warehouse when absent' })
+  @ApiPropertyOptional({
+    type: [Number],
+    description: 'Warehouses or halls (repeated); every location when absent',
+  })
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  warehouseId?: number;
+  @Transform(queryIds)
+  @ArrayMaxSize(100)
+  @IsInt({ each: true })
+  warehouseIds?: number[];
 }
 
 @ApiSchema({ name: 'ReceivedProduct' })

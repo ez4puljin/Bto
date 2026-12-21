@@ -73499,8 +73499,8 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
-                /** @description One warehouse; every wholesale warehouse when absent */
-                warehouseId?: number;
+                /** @description Warehouses or halls (repeated); every location when absent */
+                warehouseIds?: number[];
             };
             header?: never;
             path?: never;

@@ -15,8 +15,8 @@ import { dateText, int, intOrNull, rowsOf, scalar, textOrNull } from './report-s
 export interface ReceivedProductsFilter {
   from: string;
   to: string;
-  /** One warehouse or hall; absent: every wholesale warehouse. */
-  warehouseId?: number;
+  /** Warehouses or halls; absent or empty: every location. */
+  warehouseIds?: number[];
 }
 
 export interface ReceivedProduct {
@@ -63,7 +63,13 @@ export class ReceivedProductsService {
 
   async report(filter: ReceivedProductsFilter): Promise<ReceivedProductsReport> {
     const range = checkedRange(filter.from, filter.to);
-    const warehouse = filter.warehouseId ?? null;
+    const ids = filter.warehouseIds ?? [];
+    const where = ids.length
+      ? sql`l.warehouse_id IN (${sql.join(
+          ids.map((id) => sql`${id}::bigint`),
+          sql`, `,
+        )})`
+      : sql`TRUE`;
     const rows = await rowsOf(
       this.db,
       sql`WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Ulaanbaatar')::date AS d),
@@ -71,11 +77,9 @@ export class ReceivedProductsService {
             SELECT l.product_id, max(r.effective_date) AS received_on
               FROM public.goods_receipt_lines l
               JOIN public.goods_receipts r ON r.id = l.receipt_id
-              JOIN public.warehouses w ON w.id = l.warehouse_id
              WHERE r.status = 'POSTED'
                AND r.effective_date BETWEEN ${range.from}::date AND ${range.to}::date
-               AND (CASE WHEN ${warehouse}::bigint IS NULL THEN w.kind = 'WHOLESALE'
-                         ELSE l.warehouse_id = ${warehouse}::bigint END)
+               AND ${where}
              GROUP BY l.product_id)
           SELECT p.id AS product_id, p.sku, p.name, p.category_id, c.name AS category_name,
                  rc.received_on,

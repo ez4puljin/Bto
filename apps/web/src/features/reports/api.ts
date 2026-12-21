@@ -543,7 +543,7 @@ export type ReceivedProductsReport = Body<'/api/v1/reports/received-products'>;
 export interface ReceivedProductsFilter {
   from: string;
   to: string;
-  warehouseId?: number | undefined;
+  warehouseIds: number[];
 }
 
 /** «Агуулахад буусан бараа» (owner 2026-12-21): products received in a period, for the PDF. */
@@ -554,14 +554,14 @@ export function useReceivedProducts(filter: ReceivedProductsFilter | null) {
     enabled: filter !== null,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
-      const query = filter ?? { from: '', to: '' };
+      const query = filter ?? { from: '', to: '', warehouseIds: [] };
       return unwrap(
         await api.GET('/api/v1/reports/received-products', {
           params: {
             query: {
               from: query.from,
               to: query.to,
-              ...(query.warehouseId ? { warehouseId: query.warehouseId } : {}),
+              ...(query.warehouseIds.length ? { warehouseIds: query.warehouseIds } : {}),
             },
           },
           signal,

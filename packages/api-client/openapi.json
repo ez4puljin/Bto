@@ -56313,13 +56313,16 @@
             }
           },
           {
-            "name": "warehouseId",
+            "name": "warehouseIds",
             "required": false,
             "in": "query",
-            "description": "One warehouse; every wholesale warehouse when absent",
+            "description": "Warehouses or halls (repeated); every location when absent",
             "schema": {
-              "minimum": 1,
-              "type": "number"
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
             }
           }
         ],

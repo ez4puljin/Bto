@@ -15,6 +15,8 @@ export interface ReceivedPdfTexts {
   title: string;
   /** «Огноо: 2026.11.22 – 2026.12.21» */
   period: string;
+  /** «Байршил: …» when locations were chosen, or empty. */
+  locations: string;
   phoneLabel: string;
   phone: string;
   /** Under the phone, in brackets when given («Орон нутгийн ХТ - Долгор»). */
@@ -274,6 +276,14 @@ function drawCover(page: Page, texts: ReceivedPdfTexts, logo: HTMLImageElement |
   ctx.font = font(400, 10);
   y += 17;
   ctx.fillText(texts.period, W / 2, y);
+  if (texts.locations) {
+    ctx.font = font(400, 9);
+    ctx.fillStyle = GREY;
+    for (const line of clip(ctx, wrap(ctx, texts.locations, W - 2 * M), W - 2 * M, 2)) {
+      y += 13;
+      ctx.fillText(line, W / 2, y);
+    }
+  }
   y += 12;
   if (texts.phone) {
     const boxH = texts.contact ? 68 : 54;
