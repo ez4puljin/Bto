@@ -3,6 +3,7 @@ import type { AiUsagePurpose } from '@tugeel/shared/ai';
 import { AppConfig } from '../../common/config/app-config';
 import { createLlmClient, llmConfigFromEnv } from './create-llm-client';
 import { checkLlm, type LlmCheck } from './llm-check';
+import { transcribeWithOpenAi } from './openai-transcribe';
 import { LLM_CLIENT, LLM_FETCH } from './llm.tokens';
 import {
   type FetchFn,
@@ -122,6 +123,20 @@ export class LlmGateway {
       model: client.model,
       complete: (request) => this.metered(client, work, request),
     };
+  }
+
+  /**
+   * A clip's Mongolian words with an OpenAI key (voice picking, ADR-0380): the connection in force
+   * when it is OpenAI's, else the key saved for «Маркетингийн зураг»; null without either.
+   */
+  async transcribe(audio: Uint8Array, mimeType: string, prompt: string): Promise<string | null> {
+    const saved = await this.store?.saved();
+    const config =
+      saved?.config?.provider === 'openai'
+        ? saved.config
+        : ((await this.fallback?.config()) ?? null);
+    if (config?.provider !== 'openai' || !config.apiKey) return null;
+    return transcribeWithOpenAi(config, this.fetchFn, audio, mimeType, prompt);
   }
 
   /** Help never falls back to the more expensive reporting model or to a second provider. */

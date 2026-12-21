@@ -109,6 +109,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     'expo-router',
     ['expo-camera', { recordAudioAndroid: variantName === 'staff' }],
+    // Voice picking (ADR-0380): the staff app records a picker's short spoken commands.
+    [
+      'expo-audio',
+      variantName === 'staff'
+        ? {
+            microphonePermission: 'Bto uses the microphone for voice picking.',
+            enableBackgroundPlayback: false,
+          }
+        : {
+            microphonePermission: false,
+            recordAudioAndroid: false,
+            enableBackgroundPlayback: false,
+          },
+    ],
     // The staff app's own photo (ADR-0209): the camera or the pictures, never the microphone.
     ['expo-image-picker', { microphonePermission: false }],
     'expo-secure-store',

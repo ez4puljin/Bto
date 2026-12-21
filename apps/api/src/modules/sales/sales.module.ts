@@ -8,6 +8,8 @@ import { PricingModule } from '../pricing';
 import { SalesBoardsController } from './controllers/sales-boards.controller';
 import { SalesOrdersController } from './controllers/sales-orders.controller';
 import { SalesPicksController } from './controllers/sales-picks.controller';
+import { SalesVoiceController } from './controllers/sales-voice.controller';
+import { VoicePickFlowService } from './services/voice-pick-flow.service';
 import { SalesBatchesController } from './controllers/sales-batches.controller';
 import { SalesBatchesService } from './services/sales-batches.service';
 import { SalesLoadingController } from './controllers/sales-loading.controller';
@@ -134,8 +136,10 @@ export class SalesLiveModule {}
     SalesLoadingController,
     SalesRepVisitsController,
     RepVisitsController,
+    SalesVoiceController,
   ],
-  // ADR-0302: the board's VAT-receipt buyer, looked up between transactions (api only).
-  providers: [SalesEbarimtBuyerFlowService],
+  // ADR-0302: the board's VAT-receipt buyer, looked up between transactions (api only); ADR-0380:
+  // voice picking's recogniser and model, called with no transaction open.
+  providers: [SalesEbarimtBuyerFlowService, VoicePickFlowService],
 })
 export class SalesHttpModule {}

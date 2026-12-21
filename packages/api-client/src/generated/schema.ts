@@ -9215,6 +9215,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sales-voice/understand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesVoice_understand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales-voice/speak": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalesVoice_speak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invoices": {
         parameters: {
             query?: never;
@@ -28339,6 +28371,70 @@ export interface components {
             visits: number;
             /** @description Different stores among them */
             stores: number;
+        };
+        SalesVoiceOrderOption: {
+            /** @description The phone's key of the part, e.g. "123:4" */
+            key: string;
+            /** @description Number and customer as the list shows them */
+            label: string;
+        };
+        SalesVoiceLineUnit: {
+            /** @description 0 = the base unit */
+            id: number;
+            name: string;
+            /** @description Base units in one */
+            factor: string;
+        };
+        SalesVoiceLineOption: {
+            id: number;
+            name: string;
+            /** @description What was ordered, as text */
+            ordered: string;
+            units: components["schemas"]["SalesVoiceLineUnit"][];
+            /** @description The count so far in base units */
+            counted: string | null;
+        };
+        SalesVoiceRequest: {
+            /** @description The recorded clip, base64 */
+            audio: string;
+            /** @example audio/mp4 */
+            mimeType: string;
+            /** @enum {string} */
+            mode: "ORDERS" | "LINES";
+            orders?: components["schemas"]["SalesVoiceOrderOption"][];
+            lines?: components["schemas"]["SalesVoiceLineOption"][];
+            currentLineId?: number | null;
+            awaitingConfirm?: boolean;
+            /** @description Speak the reply back (an MP3 in `audio`) */
+            speak?: boolean;
+        };
+        SalesVoiceCount: {
+            lineId: number;
+            /** @enum {string} */
+            result: "FULL" | "OUT" | "QTY";
+            qty: string | null;
+            unitId: number | null;
+        };
+        SalesVoiceAnswer: {
+            /** @description What the recogniser heard */
+            heard: string;
+            /** @enum {string} */
+            intent: "OPEN_ORDER" | "TAKE" | "COUNT" | "CONFIRM" | "YES" | "NO" | "NEXT" | "REPEAT" | "STOP" | "NONE";
+            orderKey: string | null;
+            counts: components["schemas"]["SalesVoiceCount"][];
+            /** @description The short reply, in Mongolian */
+            say: string;
+            /** @description The reply spoken, MP3 base64 */
+            audio: string | null;
+            /** @enum {string|null} */
+            recogniser: "ELEVENLABS" | "OPENAI" | null;
+        };
+        SalesSpeakRequest: {
+            text: string;
+        };
+        SalesSpeakAnswer: {
+            /** @description MP3 base64; null without a voice */
+            audio: string | null;
         };
         VatWaiver: {
             id: number;
@@ -62068,6 +62164,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RepVisitSummaryRow"][];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesVoice_understand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesVoiceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesVoiceAnswer"];
+                };
+            };
+            /** @description RFC 9457 problem details */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SalesVoice_speak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesSpeakRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesSpeakAnswer"];
                 };
             };
             /** @description RFC 9457 problem details */
