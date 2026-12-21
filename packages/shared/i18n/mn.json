@@ -215,6 +215,7 @@
     "reportsStock": "Барааны эргэлт",
     "reportsSuppliers": "Нийлүүлэгчийн тайлан",
     "reportsSupplierSales": "Милко нийлүүлэгч",
+    "reportsReceivedProducts": "Агуулахад буусан бараа",
     "reportsPartyLedger": "Авлага өглөгийн тайлан",
     "reportsMoneyLedger": "Мөнгөн хөрөнгийн тайлан",
     "reportsStockBalance": "Бараа материалын үлдэгдэл",
@@ -16800,6 +16801,43 @@
         "phone": "Утас: {{value}}",
         "email": "И-мэйл: {{value}}",
         "page": "{{page}} / {{pages}}"
+      }
+    },
+    "receivedProducts": {
+      "title": "Агуулахад буусан бараа",
+      "description": "Сонгосон хугацаа, байршилд орлогоор орж ирсэн бараа ангиллаараа, зураг, код, бөөний үнэтэй. «PDF татах» нь харилцагчид илгээх утсан дээр уншихад зориулсан жагсаалт гаргана.",
+      "allLocations": "Байршил: бүгд",
+      "phone": "Захиалгын утас",
+      "contactName": "Утасны ард хэн (жишээ нь: Орон нутгийн ХТ - Долгор)",
+      "download": "PDF татах",
+      "preparing": "PDF бэлдэж байна…",
+      "loadingPictures": "Зураг ачаалж байна {{done}}/{{total}}",
+      "failed": "PDF гаргаж чадсангүй. Дахин оролдоно уу.",
+      "summary": "Нийт {{products}} бараа · {{categories}} ангилал",
+      "hint": "Хугацаагаа сонгоно уу.",
+      "empty": "Энэ хугацаанд орлогоор орсон бараа алга.",
+      "truncated": "Бараа хэт олон байна: эхний 3000-ыг харуулав. Хугацааг богиносгоно уу.",
+      "noCategory": "Ангилалгүй",
+      "count": "{{count}} бараа",
+      "columns": {
+        "picture": "Зураг",
+        "code": "Код",
+        "name": "Нэр",
+        "unit": "Нэгж",
+        "received": "Орсон огноо",
+        "price": "Үнэ"
+      },
+      "pdf": {
+        "title": "Агуулахад буусан барааны жагсаалт",
+        "period": "Огноо: {{from}} – {{to}}",
+        "phoneLabel": "Захиалгын утас",
+        "summary": "Нийт {{products}} бараа · {{categories}} ангилал · ангилал дээр дарж шилжинэ",
+        "continued": "{{name}} (үргэлжлэл)",
+        "code": "Код: {{sku}}",
+        "noPrice": "Үнэ тодорхойгүй",
+        "footerPhone": "Захиалга: {{phone}}",
+        "fileName": "Агуулахад_буусан_бараа_{{from}}_{{to}}.pdf",
+        "locations": "Байршил: {{names}}"
       }
     },
     "priceGain": {

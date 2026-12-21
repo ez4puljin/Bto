@@ -56290,6 +56290,74 @@
         ]
       }
     },
+    "/api/v1/reports/received-products": {
+      "get": {
+        "operationId": "ReceivedProducts_list",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-22",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-21",
+              "type": "string"
+            }
+          },
+          {
+            "name": "warehouseIds",
+            "required": false,
+            "in": "query",
+            "description": "Warehouses or halls (repeated); every location when absent",
+            "schema": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivedProductsReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/purchase-orders/{id}/suppliers/{supplierId}/invoice-checks": {
       "get": {
         "operationId": "PurchaseOrders_invoiceChecksOf",
@@ -131169,6 +131237,105 @@
           "days",
           "rows",
           "people"
+        ]
+      },
+      "ReceivedProductsCategory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "count"
+        ]
+      },
+      "ReceivedProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "number",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "price": {
+            "type": "string",
+            "nullable": true,
+            "description": "Today's warehouse price of one base unit"
+          },
+          "thumbUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "receivedOn": {
+            "type": "string",
+            "description": "The last receipt date in the period"
+          }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "categoryId",
+          "unit",
+          "price",
+          "thumbUrl",
+          "receivedOn"
+        ]
+      },
+      "ReceivedProductsReport": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedProductsCategory"
+            }
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedProduct"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "categories",
+          "products",
+          "truncated"
         ]
       },
       "PurchaseOrderInvoiceCheckLine": {
