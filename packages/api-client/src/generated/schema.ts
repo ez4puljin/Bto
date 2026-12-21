@@ -13843,7 +13843,8 @@ export interface paths {
         };
         /**
          * «Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the
-         *     supplier's products sold by others, and its products that went into the halls. No costs.
+         *     supplier's products sold by others, and its transfers into the halls (their unit prices are
+         *     costs, so only with `reports.margins.view`).
          */
         get: operations["Reports_supplierSalesReport"];
         put?: never;
@@ -35073,25 +35074,37 @@ export interface components {
             sku: string;
             name: string;
             unit: string | null;
-            /** @description Base units: sold, or (store) received into the halls */
+            /** @description Who wrote the order (others only) */
+            creatorId: number | null;
+            creatorName: string | null;
+            /** @description An order of the customer app */
+            app: boolean;
+            /** @description Base units */
             qty: string;
             /** @description Net of VAT */
             sales: string;
-            wholesaleQty: string;
-            wholesaleSales: string;
-            posQty: string;
-            posSales: string;
-            transferQty: string;
-            receiptQty: string;
-            conversionQty: string;
-            /** @description In the halls now */
-            hallStock: string;
         };
         SupplierSalesTotals: {
             qty: string;
+            /** @description Sales, or the moves' amount */
             sales: string;
-            wholesaleSales: string;
-            posSales: string;
+        };
+        SupplierSalesMove: {
+            transferId: number;
+            number: string | null;
+            date: string;
+            sourceWarehouse: string | null;
+            destWarehouse: string | null;
+            productId: number;
+            sku: string;
+            name: string;
+            unit: string | null;
+            /** @description Received in base units */
+            qty: string;
+            /** @description Per base unit: the moved cost, else the last receipt price (Bto, then Erkhet) */
+            unitPrice: string | null;
+            /** @description Null without margins */
+            amount: string | null;
         };
         SupplierSalesReport: {
             /** @example 2026-10-01 */
@@ -35106,8 +35119,8 @@ export interface components {
             repProductsTotals: components["schemas"]["SupplierSalesTotals"];
             otherProducts: components["schemas"]["SupplierSalesProduct"][];
             otherProductsTotals: components["schemas"]["SupplierSalesTotals"];
-            storeProducts: components["schemas"]["SupplierSalesProduct"][];
-            storeProductsTotals: components["schemas"]["SupplierSalesTotals"];
+            moves: components["schemas"]["SupplierSalesMove"][];
+            movesTotals: components["schemas"]["SupplierSalesTotals"];
             truncated: boolean;
         };
         SupplierEntry: {
