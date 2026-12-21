@@ -14,6 +14,7 @@ export type ImageCheck = Schemas['MarketingImageSettingsTestResult'];
 export type MarketingUsage = Schemas['MarketingUsage'];
 export type MarketingUsageTotals = Schemas['MarketingUsageTotals'];
 export type GalleryItem = Schemas['MarketingGalleryItem'];
+export type ProductFacts = Schemas['MarketingProductFacts'];
 
 const KEYS = {
   skills: ['marketing', 'skills'] as const,

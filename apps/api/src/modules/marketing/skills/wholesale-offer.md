@@ -9,11 +9,11 @@ order: 30
 
 Дэлгүүр, ресторан зэрэг бөөний харилцагчдад Viber, Facebook-ээр илгээх зураг.
 
-| key | type | label | required | hint |
-| --- | --- | --- | --- | --- |
+| key | type | label | required | hint | fill |
+| --- | --- | --- | --- | --- | --- |
 | product | product | Бараа | тийм | |
 | headline | text | Гарчиг | тийм | БӨӨНИЙ ҮНЭ |
-| boxPrice | text | Хайрцагны үнэ | тийм | 1 хайрцаг 98 000₮ |
+| boxPrice | text | Хайрцагны үнэ | тийм | 1 хайрцаг 98 000₮ | price |
 | minimum | text | Доод хэмжээ | үгүй | 5 хайрцагнаас дээш |
 | phone | text | Утас | үгүй | 9911-2233 |
 

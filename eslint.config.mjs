@@ -119,7 +119,9 @@ const MODULE_DEPS = {
   facility: ['identity'],
   // «Маркетингийн зураг» (ADR-0261): product names and photos (catalog) for advertising pictures;
   // it writes only its own settings; nobody imports it.
-  marketing: ['identity', 'catalog', 'pricing'], // ADR-0265: a product's prices for its skill fields
+  // ADR-0265: a product's prices for its skill fields; printing for the supermarket's prices as the
+  // till charges them (owner 2026-12-21).
+  marketing: ['identity', 'catalog', 'pricing', 'printing'],
   // The company's Facebook Page (ADR-0276): a kept marketing picture to publish (marketing's
   // gallery, read only); it writes only its own tables; nobody imports it.
   facebook: ['identity', 'marketing'],

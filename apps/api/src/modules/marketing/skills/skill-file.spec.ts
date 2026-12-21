@@ -46,6 +46,21 @@ describe('marketing skill files (ADR-0261)', () => {
     expect(renderPrompt(skill, { ...values, badge: '-10%' }, '')).toContain('A sticker "-10%".');
   });
 
+  it('lists several products with their own prices and drops a line left with an empty quote', () => {
+    const skill = parseSkill('sample', SAMPLE.replace('End.', 'Price "{{price}}" big.\nEnd.'));
+    const prompt = renderPrompt(skill, { product: 'Milk; Tea', tone: 'Calm' }, '', {
+      products: [
+        { name: 'Milk', price: '3 500₮' },
+        { name: 'Tea', price: '' },
+      ],
+    });
+    expect(prompt).not.toContain('""');
+    expect(prompt).toContain('End.');
+    expect(prompt).toContain('these 2 products together');
+    expect(prompt).toContain('- "Milk": price tag "3 500₮"');
+    expect(prompt).toContain('- "Tea": no price tag');
+  });
+
   it('flattens a typed value onto one line', () => {
     const skill = parseSkill('sample', SAMPLE);
     const prompt = renderPrompt(
