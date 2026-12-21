@@ -454,6 +454,91 @@ export class SupplierReportDto extends ReportRangeDto {
   @ApiProperty({ type: SupplierReportTotalsDto }) totals: SupplierReportTotalsDto;
 }
 
+// ---------------------------------------------------------------- one supplier's sales
+
+@ApiSchema({ name: 'SupplierSalesQuery' })
+export class SupplierSalesQueryDto {
+  @ApiProperty({ example: '2026-12-01' }) @IsDateOnly() from: string;
+  @ApiProperty({ example: '2026-12-21' }) @IsDateOnly() to: string;
+  @ApiPropertyOptional({ description: 'Main supplier; the first named «Милко…» when absent' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  supplierId?: number;
+  @ApiPropertyOptional({
+    description: 'The rep; the staff whose staff-app setting names the supplier when absent',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  repUserId?: number;
+}
+
+@ApiSchema({ name: 'SupplierSalesName' })
+export class SupplierSalesNameDto {
+  @ApiProperty() id: number;
+  @ApiProperty() name: string;
+}
+
+@ApiSchema({ name: 'SupplierSalesDocument' })
+export class SupplierSalesDocumentDto {
+  @ApiProperty({ enum: ['INVOICE', 'CREDIT_NOTE'] }) kind: 'INVOICE' | 'CREDIT_NOTE';
+  @ApiProperty() id: number;
+  @ApiProperty({ type: String, nullable: true }) number: string | null;
+  @ApiProperty() date: string;
+  @ApiProperty({ type: Number, nullable: true }) orderId: number | null;
+  @ApiProperty({ type: String, nullable: true }) orderNumber: string | null;
+  @ApiProperty({ type: Number, nullable: true }) customerId: number | null;
+  @ApiProperty({ type: String, nullable: true }) customerName: string | null;
+  @ApiProperty() lines: number;
+  @ApiProperty({ description: 'Net of VAT and city tax; a return negative' }) sales: string;
+}
+
+@ApiSchema({ name: 'SupplierSalesProduct' })
+export class SupplierSalesProductDto {
+  @ApiProperty() productId: number;
+  @ApiProperty() sku: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ type: String, nullable: true }) unit: string | null;
+  @ApiProperty({ description: 'Base units: sold, or (store) received into the halls' })
+  qty: string;
+  @ApiProperty({ description: 'Net of VAT' }) sales: string;
+  @ApiProperty() wholesaleQty: string;
+  @ApiProperty() wholesaleSales: string;
+  @ApiProperty() posQty: string;
+  @ApiProperty() posSales: string;
+  @ApiProperty() transferQty: string;
+  @ApiProperty() receiptQty: string;
+  @ApiProperty() conversionQty: string;
+  @ApiProperty({ description: 'In the halls now' }) hallStock: string;
+}
+
+@ApiSchema({ name: 'SupplierSalesTotals' })
+export class SupplierSalesTotalsDto {
+  @ApiProperty() qty: string;
+  @ApiProperty() sales: string;
+  @ApiProperty() wholesaleSales: string;
+  @ApiProperty() posSales: string;
+}
+
+@ApiSchema({ name: 'SupplierSalesReport' })
+export class SupplierSalesReportDto extends ReportRangeDto {
+  @ApiProperty({ type: SupplierSalesNameDto, nullable: true })
+  supplier: SupplierSalesNameDto | null;
+  @ApiProperty({ type: [SupplierSalesNameDto] }) reps: SupplierSalesNameDto[];
+  @ApiProperty({ type: [SupplierSalesDocumentDto] }) repDocuments: SupplierSalesDocumentDto[];
+  @ApiProperty() repDocumentsTotal: string;
+  @ApiProperty({ type: [SupplierSalesProductDto] }) repProducts: SupplierSalesProductDto[];
+  @ApiProperty({ type: SupplierSalesTotalsDto }) repProductsTotals: SupplierSalesTotalsDto;
+  @ApiProperty({ type: [SupplierSalesProductDto] }) otherProducts: SupplierSalesProductDto[];
+  @ApiProperty({ type: SupplierSalesTotalsDto }) otherProductsTotals: SupplierSalesTotalsDto;
+  @ApiProperty({ type: [SupplierSalesProductDto] }) storeProducts: SupplierSalesProductDto[];
+  @ApiProperty({ type: SupplierSalesTotalsDto }) storeProductsTotals: SupplierSalesTotalsDto;
+  @ApiProperty() truncated: boolean;
+}
+
 @ApiSchema({ name: 'SupplierEntriesQuery' })
 export class SupplierEntriesQueryDto {
   @ApiProperty({ example: '2026-10-01' }) @IsDateOnly() from: string;

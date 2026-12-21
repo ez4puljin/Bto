@@ -45,6 +45,8 @@ import {
   SupplierEntriesQueryDto,
   SupplierReportDto,
   SupplierReportQueryDto,
+  SupplierSalesQueryDto,
+  SupplierSalesReportDto,
 } from '../dto/reports.dto';
 import { AgingService } from '../services/aging.service';
 import { type Dashboard, DashboardService } from '../services/dashboard.service';
@@ -61,6 +63,7 @@ import {
 } from '../services/report-workbooks';
 import { type StockReport, StockReportService } from '../services/stock-report.service';
 import { SupplierReportService } from '../services/supplier-report.service';
+import { SupplierSalesService } from '../services/supplier-sales.service';
 
 const L = mn.reports.excel;
 /** The Excel of the stock report holds at most this many products (500 a page). */
@@ -97,6 +100,7 @@ export class ReportsController {
     private readonly priceGains: PriceGainService,
     private readonly refresher: RefreshService,
     private readonly boards: ProfitBoardService,
+    private readonly supplierSales: SupplierSalesService,
   ) {}
 
   @Get('refresh-state')
@@ -306,6 +310,17 @@ export class ReportsController {
       `suppliers-${report.from}-${report.to}`,
       `${L.suppliers.title} ${report.from} – ${report.to}`,
     );
+  }
+
+  /**
+   * «Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep's sales by document and product, the
+   * supplier's products sold by others, and its products that went into the halls. No costs.
+   */
+  @Get('supplier-sales')
+  @RequirePermission('reports.view')
+  @ApiOkResponse({ type: SupplierSalesReportDto })
+  supplierSalesReport(@Query() query: SupplierSalesQueryDto): Promise<SupplierSalesReportDto> {
+    return this.supplierSales.report(query);
   }
 
   @Get('suppliers/:partyId/entries')

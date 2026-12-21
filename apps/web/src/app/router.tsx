@@ -145,6 +145,7 @@ import { DashboardPage, DashboardPrintPage } from '@/features/reports/dashboard-
 import { ProfitBoardPage } from '@/features/reports/profit-board-page';
 import { ProfitPage, ProfitPrintPage } from '@/features/reports/profit-page';
 import { StockPrintPage, StockReportPage } from '@/features/reports/stock-page';
+import { SupplierSalesPage } from '@/features/reports/supplier-sales-page';
 import { SuppliersPrintPage, SuppliersReportPage } from '@/features/reports/suppliers-page';
 import { AiReportsPage } from '@/features/ai/reports-page';
 import { MarketingPage } from '@/features/marketing/marketing-page';
@@ -1623,6 +1624,12 @@ function reportRoutes(): RouteObject[] {
       path: 'reports/suppliers',
       handle: { width: 'wide' },
       element: margins(<SuppliersReportPage />),
+    },
+    {
+      // «Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep, products and halls; no costs.
+      path: 'reports/supplier-sales',
+      handle: { width: 'wide' },
+      element: view(<SupplierSalesPage />),
     },
     {
       path: 'reports/price-gain',

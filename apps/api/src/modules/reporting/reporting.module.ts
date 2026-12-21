@@ -23,6 +23,7 @@ import { StockDocumentsService } from './services/stock-documents.service';
 import { StockOutsService } from './services/stock-outs.service';
 import { StockReportService } from './services/stock-report.service';
 import { SupplierReportService } from './services/supplier-report.service';
+import { SupplierSalesService } from './services/supplier-sales.service';
 
 /**
  * Management reports (ADR-0108, docs/modules/reporting.md): read only, imported by nobody. Other
@@ -40,6 +41,7 @@ const SERVICES = [
   StockReportService,
   StockOutsService,
   SupplierReportService,
+  SupplierSalesService,
   PriceGainService,
   BookOptionsService,
   StockBalanceService,
