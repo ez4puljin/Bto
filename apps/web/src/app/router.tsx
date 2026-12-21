@@ -212,6 +212,7 @@ import { PhoneCallPage } from '@/features/phone-agent/phone-call-page';
 import { PhoneCallsPage } from '@/features/phone-agent/phone-calls-page';
 import { PhoneLinesPage } from '@/features/phone-agent/phone-lines-page';
 import { PrintersPage } from '@/features/printing/printers-page';
+import { DocumentsPage } from '@/features/documents/documents-page';
 import { SystemStatusPage } from '@/features/system/system-status-page';
 import { UsagePage } from '@/features/system/usage-page';
 
@@ -493,6 +494,8 @@ export const routes: RouteObject[] = [
           ...posRoutes(),
           ...appRoutes(),
           ...hrRoutes(),
+          // Official papers from templates (owner 2026-12-21): every staff member.
+          { path: 'documents', handle: { width: 'full' }, element: <DocumentsPage /> },
           { path: 'guide', handle: { width: 'reading' }, element: <GuidePage /> },
           // ADR-0251: every «Шинэ өөрчлөлт», to read again what the dialog showed.
           { path: 'news', handle: { width: 'reading' }, element: <NewsPage /> },

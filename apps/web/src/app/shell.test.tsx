@@ -150,7 +150,7 @@ describe('home page (ADR-0114)', () => {
   it('gives an admin every module and the tools', async () => {
     renderApp('/', signedIn(ADMIN_ME));
     const modules = within(await screen.findByRole('region', { name: mn.home.modules }));
-    expect(modules.getAllByRole('link')).toHaveLength(10);
+    expect(modules.getAllByRole('link')).toHaveLength(11);
     // «AI» stands among the modules, after «Апп» (owner 2026-12-02).
     expect(modules.getByRole('link', { name: mn.nav.modules.ai })).toHaveAttribute('href', '/m/ai');
     expect(modules.getByRole('link', { name: mn.nav.modules.app })).toHaveAttribute(
