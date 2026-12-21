@@ -2,7 +2,9 @@
 export {
   ELEVENLABS_BASE_URL,
   ELEVENLABS_READ_TIMEOUT_MS,
+  ELEVENLABS_SPEECH_TIMEOUT_MS,
   ElevenLabsClient,
+  type ElevenLabsVoice,
 } from './elevenlabs.client';
 export { elevenLabsConfigFromEnv } from './elevenlabs.config';
 export { ElevenLabsGateway } from './elevenlabs.gateway';

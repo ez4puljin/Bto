@@ -447,3 +447,14 @@ ADR-0178: the same file, «keeps every line’s first ordered quantity» (a draf
 Migration `0228_transfer_checks`: `sales_transfer_checks` (one per DELIVERED transfer order and source warehouse; `COUNTING` → `COUNTED` → `DONE`, `RETURNED` when the keeper sends it back; `correction_ids` the ADR-0314 corrections it posted; DELETE/TRUNCATE revoked from `app`) and `sales_transfer_check_lines` (product, `sent_qty`, `arrived_qty` null until scanned). `SalesTransferChecksService` behind `/sales-transfer-checks`: `GET` (today's and every open part, or `?day=`; `mine`), `GET :orderId/:warehouseId`, `PUT …/counts` [`sales.transfers.check`, hall in scope], `POST …/submit` (unscanned → 0; equal → DONE, else COUNTED), `POST …/confirm` and `…/return` (the source warehouse's keeper: `sales.transfers.check` or `sales.orders.pick`, the warehouse in scope). Rules: only orders delivered from `TRANSFER_CHECKS_FROM`; a line or part prepared as 0 is not checked; a count never passes what was sent and a product not sent is refused (`TRANSFER_CHECK_NOT_ON_ORDER`); the keeper's confirm posts the shortfall through `SalesTransferCorrectionsService.postInTx` in the same transaction. Nothing waits on a check; a part older than its day is `late`. Screens: web `/inventory/transfer-checks`, staff app «Цэс → Хөдөлгөөн тулгах» (finger scanner as keyboard input). Suite: `test/integration/sales-transfer-checks.int-spec.ts`.
 
 ADR-0376 (migration `0229_transfer_part_push`): `SalesPicksService.pickInTx` pushes a TRANSFER pipeline order's part into the hall when it is DONE (`sales_order_picks.transfer_id`, `transferred_at`; the lines' `qty_delivered` set); `transferInTx` skips pushed parts; `unpickInTx` refuses a pushed part (`PICK_PART_TRANSFERRED`, so reopen, edit and cancel too); corrections accept PICKING/PACKED orders with pushes; checks list a part from `coalesce(transferred_at, delivered_at)`.
+
+## 13. Voice picking (ADR-0380, a trial)
+
+`SalesVoiceController` (`/sales-voice/understand`, `/sales-voice/speak`, right `sales.orders.pick`)
+and `VoicePickFlowService`: a recorded clip plus what the staff app's screen shows → one command
+(`OPEN_ORDER`, `TAKE`, `COUNT`, `CONFIRM`, `YES`, `NO`, `NEXT`, `REPEAT`, `STOP`, `NONE`) and a
+short reply; ElevenLabs Scribe recognises, else OpenAI `gpt-4o-transcribe` with the connected or
+«Маркетингийн зураг» key; Claude Haiku (`LlmGateway.guideClient`) understands; the answer is
+sanitised against the screen. No table, no transaction, nothing kept or logged. The phone applies
+the counts and confirms through `POST /sales-orders/:id/picks/:warehouseId/pick` as before. App
+side: `apps/mobile/src/voice/` (loop, end-of-speech detection, pure helpers with tests).

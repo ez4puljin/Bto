@@ -35803,6 +35803,98 @@
         ]
       }
     },
+    "/api/v1/sales-voice/understand": {
+      "post": {
+        "operationId": "SalesVoice_understand",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesVoiceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesVoiceAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
+    "/api/v1/sales-voice/speak": {
+      "post": {
+        "operationId": "SalesVoice_speak",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesSpeakRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesSpeakAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "RFC 9457 problem details",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sales"
+        ]
+      }
+    },
     "/api/v1/invoices": {
       "get": {
         "operationId": "Invoices_list",
@@ -105763,6 +105855,258 @@
           "result",
           "visits",
           "stores"
+        ]
+      },
+      "SalesVoiceOrderOption": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "The phone's key of the part, e.g. \"123:4\""
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Number and customer as the list shows them"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ]
+      },
+      "SalesVoiceLineUnit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "minimum": 0,
+            "description": "0 = the base unit"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "factor": {
+            "type": "string",
+            "description": "Base units in one"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "factor"
+        ]
+      },
+      "SalesVoiceLineOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "ordered": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "What was ordered, as text"
+          },
+          "units": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesVoiceLineUnit"
+            }
+          },
+          "counted": {
+            "type": "string",
+            "nullable": true,
+            "description": "The count so far in base units"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "ordered",
+          "units",
+          "counted"
+        ]
+      },
+      "SalesVoiceRequest": {
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 700000,
+            "description": "The recorded clip, base64"
+          },
+          "mimeType": {
+            "type": "string",
+            "example": "audio/mp4"
+          },
+          "mode": {
+            "enum": [
+              "ORDERS",
+              "LINES"
+            ],
+            "type": "string"
+          },
+          "orders": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesVoiceOrderOption"
+            }
+          },
+          "lines": {
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesVoiceLineOption"
+            }
+          },
+          "currentLineId": {
+            "type": "number",
+            "nullable": true
+          },
+          "awaitingConfirm": {
+            "type": "boolean"
+          },
+          "speak": {
+            "type": "boolean",
+            "description": "Speak the reply back (an MP3 in `audio`)"
+          }
+        },
+        "required": [
+          "audio",
+          "mimeType",
+          "mode"
+        ]
+      },
+      "SalesVoiceCount": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "number"
+          },
+          "result": {
+            "enum": [
+              "FULL",
+              "OUT",
+              "QTY"
+            ],
+            "type": "string"
+          },
+          "qty": {
+            "type": "string",
+            "nullable": true
+          },
+          "unitId": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "lineId",
+          "result",
+          "qty",
+          "unitId"
+        ]
+      },
+      "SalesVoiceAnswer": {
+        "type": "object",
+        "properties": {
+          "heard": {
+            "type": "string",
+            "description": "What the recogniser heard"
+          },
+          "intent": {
+            "enum": [
+              "OPEN_ORDER",
+              "TAKE",
+              "COUNT",
+              "CONFIRM",
+              "YES",
+              "NO",
+              "NEXT",
+              "REPEAT",
+              "STOP",
+              "NONE"
+            ],
+            "type": "string"
+          },
+          "orderKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesVoiceCount"
+            }
+          },
+          "say": {
+            "type": "string",
+            "description": "The short reply, in Mongolian"
+          },
+          "audio": {
+            "type": "string",
+            "nullable": true,
+            "description": "The reply spoken, MP3 base64"
+          },
+          "recogniser": {
+            "nullable": true,
+            "enum": [
+              "ELEVENLABS",
+              "OPENAI"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "heard",
+          "intent",
+          "orderKey",
+          "counts",
+          "say",
+          "audio",
+          "recogniser"
+        ]
+      },
+      "SalesSpeakRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "SalesSpeakAnswer": {
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "string",
+            "nullable": true,
+            "description": "MP3 base64; null without a voice"
+          }
+        },
+        "required": [
+          "audio"
         ]
       },
       "VatWaiver": {

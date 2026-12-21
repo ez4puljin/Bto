@@ -99,9 +99,11 @@ export const REQUEST_TIMEOUT_MS = 10_000;
 /**
  * Calls that wait for an outside service by design (ADR-0199): a model reading product photos and
  * the background service cutting a picture out take tens of seconds, and giving up at ten would
- * throw away an answer already paid for. Everything else keeps the short limit.
+ * throw away an answer already paid for. A spoken command (ADR-0380) waits for a recogniser and a
+ * model in turn. Everything else keeps the short limit.
  */
-export const SLOW_ROUTES = /^\/api\/v1\/product-registrations\/ai\/(read|image)$/;
+export const SLOW_ROUTES =
+  /^\/api\/v1\/(product-registrations\/ai\/(read|image)|sales-voice\/(understand|speak))$/;
 export const SLOW_REQUEST_TIMEOUT_MS = 120_000;
 
 /** How long a call to `path` may take before it counts as no connection. */

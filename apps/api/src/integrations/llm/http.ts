@@ -30,6 +30,18 @@ export async function postJson<T>(
   );
 }
 
+/** A multipart POST with the same errors as `postJson` (an audio clip, ADR-0380). */
+export function postForm<T>(
+  fetchFn: FetchFn,
+  url: string,
+  headers: Record<string, string>,
+  body: FormData,
+  timeoutMs: number,
+  answer: z.ZodType<T>,
+): Promise<T> {
+  return exchange(fetchFn, url, { method: 'POST', headers, body }, timeoutMs, answer);
+}
+
 /** A GET with the same errors as `postJson`: the connection check (ADR-0162). */
 export function getJson<T>(
   fetchFn: FetchFn,

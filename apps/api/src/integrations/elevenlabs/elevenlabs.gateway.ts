@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ElevenLabsClient } from './elevenlabs.client';
+import { ElevenLabsClient, type ElevenLabsVoice } from './elevenlabs.client';
 import { ELEVENLABS_CONFIG, ELEVENLABS_FETCH } from './elevenlabs.tokens';
 import {
   type ElevenLabsConfig,
@@ -16,6 +16,8 @@ import {
 @Injectable()
 export class ElevenLabsGateway {
   private readonly client: ElevenLabsClient | null;
+  /** The agent's voice, read once per process (the owner changes it rarely, with push.mjs). */
+  private voice: Promise<ElevenLabsVoice | null> | null = null;
 
   constructor(
     @Inject(ELEVENLABS_CONFIG) config: ElevenLabsConfig | null,
@@ -35,6 +37,23 @@ export class ElevenLabsGateway {
 
   getConversation(conversationId: string): Promise<ElevenLabsConversation> {
     return this.ready().getConversation(conversationId);
+  }
+
+  /** A clip's Mongolian words (voice picking, ADR-0380). */
+  transcribe(audio: Uint8Array, mimeType: string, keyterms: readonly string[]): Promise<string> {
+    return this.ready().transcribe(audio, mimeType, keyterms);
+  }
+
+  /** An MP3 of a short Mongolian sentence in the phone line's voice; null when it has none. */
+  async speak(text: string): Promise<Uint8Array | null> {
+    const client = this.ready();
+    this.voice ??= client.agentVoice().catch((error: unknown) => {
+      this.voice = null;
+      throw error;
+    });
+    const voice = await this.voice;
+    if (!voice) return null;
+    return client.speak(text, voice);
   }
 
   private ready(): ElevenLabsClient {

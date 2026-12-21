@@ -26,6 +26,10 @@ import { EmptyState, ProblemText } from '../../../src/ui/kit';
 import { Page } from '../../../src/ui/layout';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { Text } from '../../../src/ui/text';
+import { FooterBar } from '../../../src/ui/staff-kit';
+import type { VoiceAnswer } from '../../../src/api/voice';
+import { useVoiceLoop } from '../../../src/voice/use-voice-loop';
+import { VoiceBar } from '../../../src/voice/voice-bar';
 
 /**
  * «Бэлтгэл» (ADR-0132): the keeper's parts from `GET /sales-picks`, in four lists — to take, mine,
@@ -59,6 +63,40 @@ export default function PickingHomeScreen() {
   const batchRows = batchesOf(shown);
   const countOf = (key: WorkSection) =>
     (sections.find((section) => section.key === key)?.data.length ?? 0) + batchesOf(key).length;
+
+  // Voice picking (ADR-0380): «<customer> захиалга» opens that part, and the talk goes on there.
+  const voiceOptions = singles.filter((row) => row.status !== 'DONE');
+  const voiceLoop = useVoiceLoop({
+    screen: () => ({
+      mode: 'ORDERS',
+      orders: voiceOptions.slice(0, 100).map((row) => ({
+        key: `${row.orderId}:${row.warehouseId}`,
+        label: [
+          row.orderNumber ?? t('mobile.picking.draftNo', { id: row.orderId }),
+          row.customerName,
+        ]
+          .join(' ')
+          .slice(0, 200),
+      })),
+    }),
+    onAnswer: (answer: VoiceAnswer) => {
+      if (answer.intent === 'OPEN_ORDER' && answer.orderKey) {
+        const [orderId, warehouseId] = answer.orderKey.split(':');
+        router.push(`/picking/${orderId}?warehouse=${warehouseId}&voice=1`);
+        return { say: null, keepListening: false };
+      }
+      if (answer.intent === 'STOP') {
+        return { say: t('mobile.picking.voice.stopped'), keepListening: false };
+      }
+      return { say: answer.say || null, keepListening: true };
+    },
+  });
+  const startVoice = () =>
+    void voiceLoop.start(
+      voiceOptions.length > 0
+        ? t('mobile.picking.voice.whichOrder')
+        : t('mobile.picking.voice.noOrders'),
+    );
 
   const renderRow = ({ item, index }: { item: PickWork; index: number }) => (
     <View
@@ -228,6 +266,20 @@ export default function PickingHomeScreen() {
           )
         }
       />
+      {voiceOptions.length > 0 ? (
+        <FooterBar column>
+          <VoiceBar
+            phase={voiceLoop.phase}
+            heard={voiceLoop.heard}
+            said={voiceLoop.said}
+            problem={voiceLoop.problem}
+            hint={t('mobile.picking.voice.homeHint')}
+            onStart={startVoice}
+            onStop={() => void voiceLoop.stop()}
+            onSend={voiceLoop.sendNow}
+          />
+        </FooterBar>
+      ) : null}
     </Page>
   );
 }

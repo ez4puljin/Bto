@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, Minus, PackageOpen, ScanLine, X } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useConfirmPart, usePickInfo, usePickOrder, useTakePart } from '../../../src/api/picking';
@@ -36,6 +36,10 @@ import { Card, FooterBar, ProgressBar } from '../../../src/ui/staff-kit';
 import { StoreHeader } from '../../../src/ui/store-header';
 import { Text } from '../../../src/ui/text';
 import { useToast } from '../../../src/ui/toast';
+import type { VoiceAnswer } from '../../../src/api/voice';
+import { applyVoiceCounts, nextUncounted, voiceLines } from '../../../src/voice/pick-voice';
+import { useVoiceLoop } from '../../../src/voice/use-voice-loop';
+import { VoiceBar } from '../../../src/voice/voice-bar';
 
 const DASH = '—';
 
@@ -61,7 +65,11 @@ export default function PickingPartScreen() {
   const router = useRouter();
   const toast = useToast();
   const { me, server } = useSignedIn();
-  const { id, warehouse } = useLocalSearchParams<{ id: string; warehouse: string }>();
+  const { id, warehouse, voice } = useLocalSearchParams<{
+    id: string;
+    warehouse: string;
+    voice?: string;
+  }>();
   const orderId = Number.parseInt(id ?? '0', 10);
   const warehouseId = Number.parseInt(warehouse ?? '0', 10);
   const order = usePickOrder(orderId);
@@ -138,6 +146,126 @@ export default function PickingPartScreen() {
       setProblem(problemFrom(error));
     }
   };
+
+  const detail = order.data;
+  // Voice picking (ADR-0380): the line the phone read last and a question waiting for «тийм».
+  const [current, setCurrent] = useState<number | null>(null);
+  const [awaiting, setAwaiting] = useState<'take' | 'confirm' | null>(null);
+  const itemText = (line: PickLine) =>
+    t('mobile.picking.voice.item', {
+      name: line.productName,
+      qty: formatQty(line.qtyBase),
+      unit: line.baseUnitName,
+    });
+  const readLine = (line: PickLine | null): string => {
+    setCurrent(line?.id ?? null);
+    setHighlighted(line?.id ?? null);
+    if (line) {
+      const index = lines.findIndex((entry) => entry.id === line.id);
+      if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.3, animated: true });
+      return itemText(line);
+    }
+    setAwaiting('confirm');
+    return t('mobile.picking.voice.allCounted');
+  };
+  const canFinish = !!info.data && body.missingBins === 0 && lines.length > 0;
+  const onVoice = (answer: VoiceAnswer): { say: string | null; keepListening: boolean } => {
+    const join = (...parts: (string | null | undefined)[]) =>
+      parts.filter((part) => part && part.trim() !== '').join('. ');
+    switch (answer.intent) {
+      case 'COUNT': {
+        if (canTake) void takePart();
+        const next = applyVoiceCounts(lines, counts, answer.counts);
+        setCounts(next);
+        setAwaiting(null);
+        const last = answer.counts[answer.counts.length - 1]?.lineId ?? current;
+        return {
+          say: join(answer.say, readLine(nextUncounted(lines, next, last))),
+          keepListening: true,
+        };
+      }
+      case 'NEXT':
+        setAwaiting(null);
+        return { say: readLine(nextUncounted(lines, counts, current)), keepListening: true };
+      case 'REPEAT': {
+        const line = lines.find((entry) => entry.id === current) ?? null;
+        return { say: line ? itemText(line) : answer.say || null, keepListening: true };
+      }
+      case 'CONFIRM':
+        if (!canConfirm) return { say: t('mobile.picking.voice.takeFirst'), keepListening: true };
+        if (!canFinish)
+          return { say: t('mobile.picking.voice.cannotConfirm'), keepListening: true };
+        setAwaiting('confirm');
+        return {
+          say:
+            body.uncounted > 0
+              ? t('mobile.picking.voice.confirmUncounted', { n: body.uncounted })
+              : t('mobile.picking.voice.confirmAsk'),
+          keepListening: true,
+        };
+      case 'TAKE':
+      case 'YES':
+        if (awaiting === 'confirm' && answer.intent === 'YES') {
+          if (!canConfirm || !canFinish) {
+            setAwaiting(null);
+            return { say: t('mobile.picking.voice.cannotConfirm'), keepListening: true };
+          }
+          void confirmPart();
+          return { say: t('mobile.picking.voice.confirmed'), keepListening: false };
+        }
+        if (canTake) {
+          void takePart();
+          setAwaiting(null);
+          return {
+            say: join(
+              t('mobile.picking.voice.taken'),
+              readLine(nextUncounted(lines, counts, null)),
+            ),
+            keepListening: true,
+          };
+        }
+        return { say: answer.say || null, keepListening: true };
+      case 'NO':
+        setAwaiting(null);
+        return { say: t('mobile.picking.voice.goOn'), keepListening: true };
+      case 'STOP':
+        return { say: t('mobile.picking.voice.stopped'), keepListening: false };
+      default:
+        return { say: answer.say || null, keepListening: true };
+    }
+  };
+  const voiceLoop = useVoiceLoop({
+    screen: () => ({
+      mode: 'LINES',
+      lines: voiceLines(lines, counts),
+      currentLineId: current,
+      awaitingConfirm: awaiting !== null,
+    }),
+    onAnswer: onVoice,
+  });
+  const startVoice = () => {
+    if (!detail || !part) return;
+    const intro = t('mobile.picking.voice.intro', {
+      customer: detail.customerName,
+      n: lines.length,
+    });
+    if (canTake) {
+      setAwaiting('take');
+      void voiceLoop.start(`${intro}. ${t('mobile.picking.voice.takeAsk')}`);
+      return;
+    }
+    void voiceLoop.start(`${intro}. ${readLine(nextUncounted(lines, counts, null))}`);
+  };
+  // Opened by voice from «Бэлтгэл»: the conversation goes on here once the order is read.
+  const voiceStarted = useRef(false);
+  const startVoiceRef = useRef(startVoice);
+  startVoiceRef.current = startVoice;
+  const ready = !!detail && !!part && lines.length > 0 && (canTake || canConfirm);
+  useEffect(() => {
+    if (voice !== '1' || voiceStarted.current || !ready) return;
+    voiceStarted.current = true;
+    startVoiceRef.current();
+  }, [voice, ready]);
 
   const opened = keypad
     ? {
@@ -250,7 +378,18 @@ export default function PickingPartScreen() {
     );
   };
 
-  const detail = order.data;
+  const voiceBar = (
+    <VoiceBar
+      phase={voiceLoop.phase}
+      heard={voiceLoop.heard}
+      said={voiceLoop.said}
+      problem={voiceLoop.problem}
+      hint={t('mobile.picking.voice.hint')}
+      onStart={startVoice}
+      onStop={() => void voiceLoop.stop()}
+      onSend={voiceLoop.sendNow}
+    />
+  );
   const title = detail
     ? (detail.number ?? t('mobile.picking.draftNo', { id: detail.id }))
     : t('mobile.picking.part.title');
@@ -342,7 +481,8 @@ export default function PickingPartScreen() {
         }
       />
       {canTake ? (
-        <FooterBar>
+        <FooterBar column>
+          {voiceBar}
           <PillButton
             title={t('mobile.picking.part.take')}
             style={styles.button}
@@ -353,6 +493,7 @@ export default function PickingPartScreen() {
       ) : null}
       {canConfirm ? (
         <FooterBar column>
+          {voiceBar}
           {info.data && body.missingBins > 0 ? (
             <Text style={[type.secondary, styles.center, styles.warning]}>
               {t('mobile.picking.part.missingShelves', { n: body.missingBins })}
