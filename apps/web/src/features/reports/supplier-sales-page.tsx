@@ -51,14 +51,14 @@ function QtyCell(props: { value: string }) {
   );
 }
 
-const DOCUMENT_COLUMNS: readonly ColumnSpec[] = [
+const DOCUMENT_COLUMNS = [
   { key: 'date', kind: 'date' },
   { key: 'number', kind: 'number' },
   { key: 'order', kind: 'number', drop: 1 },
   { key: 'customer', kind: 'text', weight: 3, min: 12 },
   { key: 'lines', kind: 'count' },
   { key: 'sales', kind: 'money', width: 10 },
-];
+] as const satisfies readonly ColumnSpec[];
 
 function DocumentsTable(props: { report: SupplierSalesReport }) {
   const { t } = useTranslation();
