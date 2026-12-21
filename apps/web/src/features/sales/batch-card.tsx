@@ -236,6 +236,23 @@ export function BatchCard({
                 <span className={cn('shrink-0 font-medium', tone.text)}>
                   {t(`sales.pick.card.${part.status}`)}
                 </span>
+                {/* A done warehouse prints its own sheet, at the prepared counts, to hand the
+                    goods over (owner 2026-12-21). */}
+                {part.status === 'DONE' ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="-my-0.5 size-6 shrink-0 text-muted-foreground touch:size-11"
+                    aria-label={t('sales.batch.printWarehouse', { warehouse: part.name })}
+                    title={t('sales.batch.printWarehouse', { warehouse: part.name })}
+                    onClick={(event: MouseEvent) => {
+                      event.stopPropagation();
+                      openPrint(batchSheetPath(id, format, part.warehouseId));
+                    }}
+                  >
+                    <Printer className="size-3.5" />
+                  </Button>
+                ) : null}
               </li>
             );
           })}

@@ -500,3 +500,40 @@ export function usePriceGainSales(productId: number | null, range: { from: strin
       ),
   });
 }
+
+export type SupplierSalesReport = Body<'/api/v1/reports/supplier-sales'>;
+export type SupplierSalesProduct = SupplierSalesReport['repProducts'][number];
+export type SupplierSalesDocument = SupplierSalesReport['repDocuments'][number];
+
+export interface SupplierSalesFilter {
+  from: string;
+  to: string;
+  supplierId?: number | undefined;
+  repUserId?: number | undefined;
+}
+
+/** «Милко нийлүүлэгч» (owner 2026-12-21): one supplier's rep, its products sold, its halls. */
+export function useSupplierSales(filter: SupplierSalesFilter | null) {
+  const api = useApiClient();
+  return useQuery({
+    queryKey: [...REPORTS, 'supplier-sales', filter],
+    enabled: filter !== null,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const query = filter ?? { from: '', to: '' };
+      return unwrap(
+        await api.GET('/api/v1/reports/supplier-sales', {
+          params: {
+            query: {
+              from: query.from,
+              to: query.to,
+              ...(query.supplierId ? { supplierId: query.supplierId } : {}),
+              ...(query.repUserId ? { repUserId: query.repUserId } : {}),
+            },
+          },
+          signal,
+        }),
+      );
+    },
+  });
+}

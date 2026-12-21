@@ -1,3 +1,4 @@
+import { Decimal } from '@tugeel/shared/money';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
 import { PrintFrame } from '@/components/print-frame';
@@ -200,8 +201,19 @@ function Sheet({
                             name: nameOf(share.orderId),
                           })}
                         </span>
+                        {/* Once the warehouse confirmed, each orderer's share is what was prepared
+                            for them, the ordered count beside it when it differs (owner 2026-12-21:
+                            the sheet goes with the goods when they are handed over). */}
                         <span className="shrink-0 font-mono">
-                          {`${formatQty(share.qtyBase)} ${product.baseUnitName}`}
+                          {share.qtyPicked !== null &&
+                          !new Decimal(share.qtyPicked).eq(share.qtyBase) ? (
+                            <span className="mr-1.5 text-muted-foreground print:text-foreground">
+                              {t('sales.batch.sheet.orderedWas', {
+                                qty: formatQty(share.qtyBase),
+                              })}
+                            </span>
+                          ) : null}
+                          {`${formatQty(share.qtyPicked ?? share.qtyBase)} ${product.baseUnitName}`}
                         </span>
                       </li>
                     ))}

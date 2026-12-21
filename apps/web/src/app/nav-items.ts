@@ -834,6 +834,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: ChartBar,
         permission: 'reports.margins.view',
       },
+      {
+        // One supplier's rep, products sold and halls (owner 2026-12-21, «Милко нийлүүлэгч»).
+        to: '/reports/supplier-sales',
+        label: 'nav.reportsSupplierSales',
+        icon: Factory,
+        permission: 'reports.view',
+      },
     ],
   },
   {

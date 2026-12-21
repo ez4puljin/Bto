@@ -1,11 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../../../common/errors/app-error';
+import { ChimegeError, ChimegeGateway } from '../../../integrations/chimege';
 import { ElevenLabsError, ElevenLabsGateway } from '../../../integrations/elevenlabs';
 import { type LlmClient, LlmError, LlmGateway } from '../../../integrations/llm';
 import type { AuthContext } from '../../identity';
 
 // Voice picking (ADR-0380, owner 2026-12-21, a trial in the staff app): the picker speaks, the
-// clip's Mongolian words come from ElevenLabs Scribe (else OpenAI's speech model with the key of
+// clip's Mongolian words come from Chimege (else ElevenLabs Scribe, else OpenAI's speech model with the key of
 // «Маркетингийн зураг»), the connected Claude model turns them into one command over what the
 // phone shows, and the phone applies it to its own counts. Nothing here reads or writes the
 // database: the counts are confirmed through the ordinary «Батлах» (ADR-0132), so every picking
@@ -28,7 +29,7 @@ export type VoiceIntent = (typeof VOICE_INTENTS)[number];
 export const VOICE_RESULTS = ['FULL', 'OUT', 'QTY'] as const;
 export type VoiceResult = (typeof VOICE_RESULTS)[number];
 
-export type VoiceRecogniser = 'ELEVENLABS' | 'OPENAI';
+export type VoiceRecogniser = 'CHIMEGE' | 'ELEVENLABS' | 'OPENAI';
 
 export interface VoiceOrderOption {
   key: string;
@@ -133,6 +134,7 @@ export class VoicePickFlowService {
   private elevenLabsRefusedUntil = 0;
 
   constructor(
+    private readonly chimege: ChimegeGateway,
     private readonly elevenLabs: ElevenLabsGateway,
     private readonly llm: LlmGateway,
   ) {}
@@ -164,6 +166,19 @@ export class VoicePickFlowService {
   private async recognise(
     request: VoiceRequest,
   ): Promise<{ heard: string; recogniser: VoiceRecogniser | null }> {
+    if (this.chimege.configured) {
+      try {
+        const heard = await this.chimege.transcribe(request.audio);
+        return { heard, recogniser: 'CHIMEGE' };
+      } catch (error: unknown) {
+        if (!(error instanceof ChimegeError)) throw error;
+        // An outage or a refused token: the next recogniser takes over.
+        this.logger.warn(
+          { code: error.code, status: error.status },
+          'Chimege could not transcribe',
+        );
+      }
+    }
     const names = keytermsOf(request);
     if (this.elevenLabs.configured && Date.now() >= this.elevenLabsRefusedUntil) {
       try {

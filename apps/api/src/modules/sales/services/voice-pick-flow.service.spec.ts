@@ -1,3 +1,5 @@
+import type { ChimegeGateway } from '../../../integrations/chimege';
+import { ChimegeError } from '../../../integrations/chimege';
 import type { ElevenLabsGateway } from '../../../integrations/elevenlabs';
 import { ElevenLabsError } from '../../../integrations/elevenlabs';
 import type { LlmClient, LlmGateway, LlmRequest } from '../../../integrations/llm';
@@ -30,6 +32,7 @@ const request: VoiceRequest = {
 
 /** Voice picking (ADR-0380) with stubs: the recogniser's fallback and what survives the model. */
 describe('VoicePickFlowService', () => {
+  let chimege: { configured: boolean; transcribe: jest.Mock };
   let elevenLabs: { configured: boolean; transcribe: jest.Mock; speak: jest.Mock };
   let llm: { transcribe: jest.Mock; guideClient: jest.Mock; forWork: jest.Mock };
   let calls: LlmRequest[];
@@ -54,6 +57,7 @@ describe('VoicePickFlowService', () => {
         });
       },
     };
+    chimege = { configured: false, transcribe: jest.fn().mockResolvedValue('кока кола авсан') };
     elevenLabs = {
       configured: true,
       transcribe: jest.fn().mockResolvedValue('кока кола хоёр хайрцаг'),
@@ -65,6 +69,7 @@ describe('VoicePickFlowService', () => {
       forWork: jest.fn(),
     };
     flow = new VoicePickFlowService(
+      chimege as unknown as ChimegeGateway,
       elevenLabs as unknown as ElevenLabsGateway,
       llm as unknown as LlmGateway,
     );
@@ -87,6 +92,22 @@ describe('VoicePickFlowService', () => {
     elevenLabs.transcribe.mockRejectedValue(new ElevenLabsError('HTTP', 'HTTP 402', 402));
     const answer = await flow.understand(actor, request);
     expect(answer.recogniser).toBe('OPENAI');
+  });
+
+  it('hears with Chimege first when it is configured', async () => {
+    chimege.configured = true;
+    const answer = await flow.understand(actor, request);
+    expect(answer.recogniser).toBe('CHIMEGE');
+    expect(chimege.transcribe).toHaveBeenCalledWith(request.audio);
+    expect(elevenLabs.transcribe).not.toHaveBeenCalled();
+    expect(calls[0]?.messages[0]?.content).toContain('кока кола авсан');
+  });
+
+  it('falls back to ElevenLabs when Chimege fails', async () => {
+    chimege.configured = true;
+    chimege.transcribe.mockRejectedValue(new ChimegeError('HTTP', 'refused', 503));
+    const answer = await flow.understand(actor, request);
+    expect(answer.recogniser).toBe('ELEVENLABS');
   });
 
   it('asks no model when nothing was heard', async () => {
