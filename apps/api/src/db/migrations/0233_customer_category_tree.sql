@@ -1,0 +1,3 @@
+ALTER TABLE "customer_categories" ADD COLUMN "parent_id" bigint;--> statement-breakpoint
+ALTER TABLE "customer_categories" ADD CONSTRAINT "customer_categories_parent_id_customer_categories_id_fk" FOREIGN KEY ("parent_id") REFERENCES "public"."customer_categories"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "customer_categories_parent_idx" ON "customer_categories" USING btree ("parent_id");

@@ -37,7 +37,7 @@ import {
 } from '../hooks';
 import { customerAddresses, customerContacts, customers, type PARTNER_STATUSES } from '../schema';
 import { type AddressInput, CustomerAddressesService } from './customer-addresses.service';
-import { CustomerCategoriesService } from './customer-categories.service';
+import { CustomerCategoriesService, categoryTreeSql } from './customer-categories.service';
 import {
   advisoryLock,
   codeOnOtherSide,
@@ -561,12 +561,19 @@ export class CustomersService implements OnModuleInit {
     );
   }
 
-  /** The ids of the customers in a group (a report filter, ADR-0133). */
-  async idsInCategory(categoryId: number, executor: Db | Tx = this.db): Promise<number[]> {
+  /**
+   * The ids of the customers in these groups and in every group below them (a report filter,
+   * ADR-0133; several groups and their sub-groups since ADR-0379).
+   */
+  async idsInCategories(
+    categoryIds: readonly number[],
+    executor: Db | Tx = this.db,
+  ): Promise<number[]> {
+    if (categoryIds.length === 0) return [];
     const rows = await executor
       .select({ id: customers.id })
       .from(customers)
-      .where(eq(customers.categoryId, categoryId));
+      .where(sql`${customers.categoryId} IN (${categoryTreeSql(categoryIds)})`);
     return rows.map((row) => row.id);
   }
 
@@ -749,7 +756,10 @@ export class CustomersService implements OnModuleInit {
     if (query.status) filters.push(eq(customers.status, query.status));
     if (query.creditHold !== undefined) filters.push(eq(customers.creditHold, query.creditHold));
     if (query.settlementGroup) filters.push(eq(customers.settlementGroup, query.settlementGroup));
-    if (query.categoryId) filters.push(eq(customers.categoryId, query.categoryId));
+    // A group with everything below it (ADR-0379): «Мөрөн сум» shows its zones' customers too.
+    if (query.categoryId) {
+      filters.push(sql`${customers.categoryId} IN (${categoryTreeSql([query.categoryId])})`);
+    }
     if (query.tinPending)
       filters.push(sql`${customers.kind} = 'COMPANY' AND ${customers.tin} IS NULL`);
     if (query.gpsMissing) {

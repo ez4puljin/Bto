@@ -52,8 +52,10 @@ export interface LedgerReportQuery {
   groupCodes?: readonly string[];
   customerIds?: readonly number[];
   supplierIds?: readonly number[];
-  /** Customers of this group. */
+  /** Customers of this group and of the groups below it. */
   customerCategoryId?: number;
+  /** Customers of these groups and of the groups below them (ADR-0379). */
+  customerCategoryIds?: readonly number[];
   description?: string;
   counterAccount?: string;
   /** Also rows without an opening or a turnover. */
@@ -640,8 +642,14 @@ export class LedgerReportsService implements OnModuleInit {
   private async filterOf(query: LedgerReportQuery): Promise<FinLedgerFilter | null> {
     const picked = (query.accountIds?.length ?? 0) > 0 || (query.groupCodes?.length ?? 0) > 0;
     const customerIds = new Set(query.customerIds ?? []);
-    if (query.customerCategoryId !== undefined) {
-      const inGroup = await this.customers.idsInCategory(query.customerCategoryId);
+    const groups = [
+      ...new Set([
+        ...(query.customerCategoryId === undefined ? [] : [query.customerCategoryId]),
+        ...(query.customerCategoryIds ?? []),
+      ]),
+    ];
+    if (groups.length > 0) {
+      const inGroup = await this.customers.idsInCategories(groups);
       if (customerIds.size === 0) for (const id of inGroup) customerIds.add(id);
       else for (const id of [...customerIds]) if (!inGroup.includes(id)) customerIds.delete(id);
       if (customerIds.size === 0) return null;

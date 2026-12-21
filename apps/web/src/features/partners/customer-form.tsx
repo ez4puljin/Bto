@@ -107,7 +107,7 @@ export function CustomerForm(props: {
             <option value="">{t('partners.customer.noCategory')}</option>
             {options.map((category) => (
               <option key={category.id} value={String(category.id)}>
-                {category.name}
+                {category.path}
               </option>
             ))}
           </NativeSelect>
@@ -381,7 +381,7 @@ export function CustomerFacts({ customer }: { customer: CustomerDetail }) {
         columns={2}
         title={t('partners.customer.sectionGeneral')}
         items={[
-          { label: t('partners.customer.category'), value: category?.name ?? null },
+          { label: t('partners.customer.category'), value: category?.path ?? null },
           { label: t('partners.customer.code'), value: mono(customer.code) },
           { label: t('partners.customer.name'), value: customer.name },
           { label: t('partners.customer.kind'), value: t(`partners.kinds.${customer.kind}`) },

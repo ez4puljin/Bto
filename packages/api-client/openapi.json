@@ -38839,6 +38839,19 @@
             }
           },
           {
+            "name": "customerCategoryIds",
+            "required": false,
+            "in": "query",
+            "description": "Customers of these groups and of the groups below them (ADR-0379)",
+            "schema": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
             "name": "description",
             "required": false,
             "in": "query",
@@ -39000,6 +39013,19 @@
             "schema": {
               "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "name": "customerCategoryIds",
+            "required": false,
+            "in": "query",
+            "description": "Customers of these groups and of the groups below them (ADR-0379)",
+            "schema": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
             }
           },
           {
@@ -39192,6 +39218,19 @@
             "schema": {
               "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "name": "customerCategoryIds",
+            "required": false,
+            "in": "query",
+            "description": "Customers of these groups and of the groups below them (ADR-0379)",
+            "schema": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
             }
           },
           {
@@ -39414,6 +39453,19 @@
             "schema": {
               "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "name": "customerCategoryIds",
+            "required": false,
+            "in": "query",
+            "description": "Customers of these groups and of the groups below them (ADR-0379)",
+            "schema": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
             }
           },
           {
@@ -54632,6 +54684,18 @@
             }
           },
           {
+            "name": "customerCategoryIds",
+            "required": false,
+            "in": "query",
+            "description": "Several customer groups, each with the groups below it (ADR-0379).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          {
             "name": "customerId",
             "required": false,
             "in": "query",
@@ -54843,6 +54907,18 @@
             "in": "query",
             "schema": {
               "type": "number"
+            }
+          },
+          {
+            "name": "customerCategoryIds",
+            "required": false,
+            "in": "query",
+            "description": "Several customer groups, each with the groups below it (ADR-0379).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
             }
           },
           {
@@ -55114,6 +55190,18 @@
             "in": "query",
             "schema": {
               "type": "number"
+            }
+          },
+          {
+            "name": "customerCategoryIds",
+            "required": false,
+            "in": "query",
+            "description": "Several customer groups, each with the groups below it (ADR-0379).",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
             }
           },
           {
@@ -76021,9 +76109,22 @@
           "id": {
             "type": "number"
           },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "description": "The group it sits under (ADR-0379)"
+          },
           "name": {
             "type": "string",
             "maxLength": 80
+          },
+          "path": {
+            "type": "string",
+            "description": "From the top: Мөрөн сум / Мөрөн зүүн бүс"
+          },
+          "depth": {
+            "type": "number",
+            "description": "0 at the top"
           },
           "active": {
             "type": "boolean",
@@ -76031,13 +76132,21 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "customerCount": {
+            "type": "number",
+            "description": "Customers in it and everything below it"
           }
         },
         "required": [
           "id",
+          "parentId",
           "name",
+          "path",
+          "depth",
           "active",
-          "sortOrder"
+          "sortOrder",
+          "customerCount"
         ]
       },
       "CustomerCategoryCreateRequest": {
@@ -76046,6 +76155,12 @@
           "name": {
             "type": "string",
             "maxLength": 80
+          },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "Null or absent: at the top"
           },
           "sortOrder": {
             "type": "number",
@@ -76064,12 +76179,19 @@
             "type": "string",
             "maxLength": 80
           },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "Null: to the top"
+          },
           "sortOrder": {
             "type": "number",
             "minimum": 0
           },
           "active": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "False: retired; refused while anything active sits below"
           }
         }
       },
@@ -147850,6 +147972,7 @@
           "PARTNER_CODE_TAKEN",
           "EXPENSE_TYPE_INACTIVE",
           "CUSTOMER_CATEGORY_INACTIVE",
+          "CUSTOMER_CATEGORY_HAS_CHILDREN",
           "SUPPLIER_CATEGORY_INACTIVE",
           "SUPPLIER_CATEGORY_HAS_CHILDREN",
           "PRODUCT_INACTIVE",

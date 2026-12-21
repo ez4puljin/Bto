@@ -489,4 +489,77 @@ describe('customers', () => {
     ).body as { name: string; active: boolean }[];
     expect(listed.map((entry) => entry.name)).toEqual(['Хасагдсан', '1-р хороо', 'Алаг-Эрдэнэ']);
   });
+
+  it('keeps sub-categories under a category and filters a category with its children (ADR-0379)', async () => {
+    const category = async (name: string, parentId?: number | null) =>
+      (
+        await http()
+          .post('/api/v1/customer-categories')
+          .set(bearer(office))
+          .set(idempotency())
+          .send({ name, ...(parentId === undefined ? {} : { parentId }) })
+          .expect(201)
+      ).body as { id: number; parentId: number | null; path: string; depth: number };
+    const town = await category('Мөрөн сум');
+    const east = await category('Мөрөн зүүн бүс', town.id);
+    const west = await category('Мөрөн баруун бүс', town.id);
+    expect(east).toMatchObject({ parentId: town.id, path: 'Мөрөн сум / Мөрөн зүүн бүс', depth: 1 });
+    // A name stays unique over the whole list, under any parent.
+    await http()
+      .post('/api/v1/customer-categories')
+      .set(bearer(office))
+      .set(idempotency())
+      .send({ name: 'Мөрөн зүүн бүс', parentId: west.id })
+      .expect(409);
+
+    const a = await api.customer({ code: '90201', name: 'Зүүн дэлгүүр', categoryId: east.id });
+    const b = await api.customer({ code: '90202', name: 'Баруун дэлгүүр', categoryId: west.id });
+    const c = await api.customer({ code: '90203', name: 'Сумын дэлгүүр', categoryId: town.id });
+    const codesOf = async (categoryId: number) =>
+      (
+        (
+          await http()
+            .get('/api/v1/customers')
+            .query({ categoryId })
+            .set(bearer(office))
+            .expect(200)
+        ).body.data as { code: string }[]
+      )
+        .map((row) => row.code)
+        .sort();
+    expect(await codesOf(town.id)).toEqual(['90201', '90202', '90203']);
+    expect(await codesOf(east.id)).toEqual(['90201']);
+    expect([a.id, b.id, c.id]).toHaveLength(3);
+
+    const listed = (await http().get('/api/v1/customer-categories').set(bearer(office)).expect(200))
+      .body as { id: number; path: string; customerCount: number }[];
+    const ofTown = listed.filter((entry) => entry.path.startsWith('Мөрөн сум'));
+    expect(ofTown.map((entry) => [entry.path, entry.customerCount])).toEqual([
+      ['Мөрөн сум', 3],
+      ['Мөрөн сум / Мөрөн зүүн бүс', 1],
+      ['Мөрөн сум / Мөрөн баруун бүс', 1],
+    ]);
+
+    // No circles, and a parent retires only once its children are retired.
+    const circle = await http()
+      .patch(`/api/v1/customer-categories/${town.id}`)
+      .set(bearer(office))
+      .send({ parentId: east.id })
+      .expect(422);
+    expect(circle.body.code).toBe('VALIDATION_FAILED');
+    const busy = await http()
+      .patch(`/api/v1/customer-categories/${town.id}`)
+      .set(bearer(office))
+      .send({ active: false })
+      .expect(409);
+    expect(busy.body.code).toBe('CUSTOMER_CATEGORY_HAS_CHILDREN');
+    // A zone moved to the top keeps its customers.
+    await http()
+      .patch(`/api/v1/customer-categories/${west.id}`)
+      .set(bearer(office))
+      .send({ parentId: null })
+      .expect(200)
+      .then((res) => expect(res.body).toMatchObject({ parentId: null, path: 'Мөрөн баруун бүс' }));
+    expect(await codesOf(town.id)).toEqual(['90201', '90203']);
+  });
 });

@@ -130,7 +130,6 @@ function useProductSalesQuery() {
     const kind = KINDS.find((value) => value === search.get('kind'));
     const ids = {
       repUserId: idParamOf(search, 'rep'),
-      customerCategoryId: idParamOf(search, 'cc'),
       customerId: idParamOf(search, 'c'),
       categoryId: idParamOf(search, 'cat'),
     };
@@ -139,6 +138,8 @@ function useProductSalesQuery() {
     const warehouseIds = [...new Set(idsParam(search, 'w'))];
     const brandIds = idsParam(search, 'br');
     const segmentIds = idsParam(search, 'sg');
+    // Several customer groups (ADR-0379); one in an older link.
+    const customerCategoryIds = [...new Set(idsParam(search, 'cc'))];
     return {
       from: params.from,
       to: params.to,
@@ -149,6 +150,7 @@ function useProductSalesQuery() {
       ...(warehouseIds.length ? { warehouseIds } : {}),
       ...(brandIds.length ? { brandIds } : {}),
       ...(segmentIds.length ? { segmentIds } : {}),
+      ...(customerCategoryIds.length ? { customerCategoryIds } : {}),
       ...(grouping === 'none' ? {} : { by: grouping }),
       ...(payments ? { payments: true } : {}),
     };
@@ -160,12 +162,20 @@ function useProductSalesQuery() {
 function conditionsOf(
   query: ProductSalesQuery,
   categories: BookOptions['categories'] | undefined,
+  customerCategories: BookOptions['customerCategories'] | undefined,
 ): SalesConditions {
   return {
     source: query.source ?? 'ALL',
     kind: query.kind ?? 'ALL',
     repUserId: query.repUserId,
-    customerCategoryId: query.customerCategoryId,
+    // Each customer group with the groups below it (ADR-0379).
+    customerCategoryIds: query.customerCategoryIds?.length
+      ? new Set(
+          query.customerCategoryIds.flatMap((id) => [
+            ...categoryTree(customerCategories ?? [], id),
+          ]),
+        )
+      : undefined,
     customerId: query.customerId,
     productIds: query.productIds ?? [],
     categoryIds:
@@ -198,8 +208,15 @@ export function ProductSalesPage() {
   // The table follows the conditions a moment later, so a pill answers at once on a long period.
   const query = useDeferredValue(state.query);
   const conditions = useMemo(
-    () => (query ? conditionsOf(query, options.data?.categories) : null),
-    [query, options.data?.categories],
+    () =>
+      query
+        ? conditionsOf(query, options.data?.categories, options.data?.customerCategories)
+        : null,
+    [query, options.data?.categories, options.data?.customerCategories],
+  );
+  const customerGroupOptions = useMemo(
+    () => categoryOptions(options.data?.customerCategories ?? []),
+    [options.data?.customerCategories],
   );
   const grouping: Grouping = query?.by ?? 'none';
   const payments = query?.payments === true;
@@ -228,9 +245,9 @@ export function ProductSalesPage() {
     ...(idParamOf(search, 'rep')
       ? [options.data?.users.find((u) => u.id === idParamOf(search, 'rep'))?.name ?? '']
       : []),
-    ...(idParamOf(search, 'cc')
-      ? [options.data?.customerCategories.find((c) => c.id === idParamOf(search, 'cc'))?.name ?? '']
-      : []),
+    ...idsParam(search, 'cc').map(
+      (id) => customerGroupOptions.find((c) => c.value === String(id))?.label ?? String(id),
+    ),
     ...idsParam(search, 'w').map(
       (id) => options.data?.warehouses.find((w) => w.id === id)?.name ?? String(id),
     ),
@@ -458,11 +475,11 @@ function SalesConditionBar(props: {
         t('reports.books.bar.allReps'),
         named(props.data?.names.users ?? props.options?.users ?? []),
       )}
-      {pill(
+      {many(
         'cc',
         t('reports.books.prompt.customerCategory'),
+        categoryOptions(props.options?.customerCategories ?? []),
         t('reports.books.bar.allCustomerCategories'),
-        named(props.options?.customerCategories ?? []),
       )}
       <Combobox
         aria-label={t('reports.books.prompt.category')}
@@ -536,7 +553,7 @@ function ProductSalesPrompt(props: {
   const { search } = props.state;
   const dates = usePromptDates(props.state.from, props.state.to);
   const [rep, setRep] = useState(search.get('rep') ?? '');
-  const [categoryOfCustomers, setCategoryOfCustomers] = useState(search.get('cc') ?? '');
+  const [categoryOfCustomers, setCategoryOfCustomers] = useState<string[]>(search.getAll('cc'));
   const [customer, setCustomer] = useState<PickedCustomer | null>(null);
   const [customerLabel, setCustomerLabel] = useState(search.get('cn'));
   const [source, setSource] = useState(search.get('src') ?? 'ALL');
@@ -552,7 +569,7 @@ function ProductSalesPrompt(props: {
   useEffect(() => {
     if (!props.open) return;
     setRep(search.get('rep') ?? '');
-    setCategoryOfCustomers(search.get('cc') ?? '');
+    setCategoryOfCustomers(search.getAll('cc'));
     setCustomer(null);
     setCustomerLabel(search.get('cn'));
     setSource(search.get('src') ?? 'ALL');
@@ -614,14 +631,10 @@ function ProductSalesPrompt(props: {
             }))}
             onChange={setRep}
           />
-          <SelectField
-            id="book-customer-category"
+          <MultiPick
             label={t('reports.books.prompt.customerCategory')}
-            value={categoryOfCustomers}
-            options={(props.options?.customerCategories ?? []).map((c) => ({
-              value: String(c.id),
-              label: c.name,
-            }))}
+            options={categoryOptions(props.options?.customerCategories ?? [])}
+            values={categoryOfCustomers}
             onChange={setCategoryOfCustomers}
           />
           <PickedField

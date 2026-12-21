@@ -79,3 +79,23 @@ export function inCategory(productColumn: SQL, categoryId: number | undefined): 
         UNION ALL SELECT k.id FROM public.categories k JOIN sub ON k.parent_id = sub.id)
       SELECT id FROM sub))`;
 }
+
+/**
+ * The customers of these customer groups and of every group below them (`<column> IN (…)`), or
+ * null (ADR-0379: «Мөрөн сум» takes «Мөрөн зүүн бүс» and «Мөрөн баруун бүс» with it).
+ */
+export function inCustomerCategories(
+  customerColumn: SQL,
+  categoryIds: readonly number[] | undefined,
+): SQL | null {
+  if (!categoryIds || categoryIds.length === 0) return null;
+  return sql`${customerColumn} IN (
+    SELECT c.id FROM public.customers c WHERE c.category_id IN (
+      WITH RECURSIVE sub AS (
+        SELECT id FROM public.customer_categories WHERE id IN (${sql.join(
+          categoryIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})
+        UNION SELECT k.id FROM public.customer_categories k JOIN sub ON k.parent_id = sub.id)
+      SELECT id FROM sub))`;
+}

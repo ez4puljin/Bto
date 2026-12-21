@@ -48,6 +48,8 @@ export const customerCategories = pgTable(
   'customer_categories',
   {
     id: id(),
+    /** The category it sits under (ADR-0379): «Мөрөн зүүн бүс» under «Мөрөн сум»; NULL at the top. */
+    parentId: ref('parent_id').references((): AnyPgColumn => customerCategories.id),
     name: text('name').notNull(),
     nameKey: text('name_key').notNull(),
     active: boolean('active').notNull().default(true),
@@ -57,6 +59,7 @@ export const customerCategories = pgTable(
   },
   (t) => [
     unique('customer_categories_name_key_key').on(t.nameKey),
+    index('customer_categories_parent_idx').on(t.parentId),
     check('customer_categories_name', sql`length(${t.name}) BETWEEN 1 AND 80`),
   ],
 );

@@ -95,7 +95,7 @@ export function CustomerPage() {
             code={detail.code}
             codeLabel={t('partners.customer.code')}
             kind={t(`partners.kinds.${detail.kind}`)}
-            category={category?.name ?? null}
+            category={category?.path ?? null}
             badges={
               <>
                 <Badge variant={detail.status === 'ACTIVE' ? 'success' : 'secondary'}>

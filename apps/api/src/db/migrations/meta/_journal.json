@@ -1520,6 +1520,13 @@
       "when": 1797577289937,
       "tag": "0230_customer_app_month_hold",
       "breakpoints": true
+    },
+    {
+      "idx": 227,
+      "version": "7",
+      "when": 1797822964185,
+      "tag": "0233_customer_category_tree",
+      "breakpoints": true
     }
   ]
 }

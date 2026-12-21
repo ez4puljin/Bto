@@ -75,6 +75,16 @@ export class LedgerReportQueryDto {
   @Min(1)
   customerCategoryId?: number;
 
+  @ApiPropertyOptional({
+    type: [Number],
+    description: 'Customers of these groups and of the groups below them (ADR-0379)',
+  })
+  @IsOptional()
+  @Transform(queryIds)
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  customerCategoryIds?: number[];
+
   @ApiPropertyOptional({ description: 'Lines whose description holds this text' })
   @IsOptional()
   @Transform(trimmed)

@@ -12,6 +12,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../../common/pagination/page';
@@ -452,10 +453,15 @@ export class NextCustomerCodeQueryDto {
 @ApiSchema({ name: 'CustomerCategory' })
 export class CustomerCategoryDto {
   @ApiProperty() id: number;
+  @ApiProperty({ type: Number, nullable: true, description: 'The group it sits under (ADR-0379)' })
+  parentId: number | null;
   @ApiProperty({ maxLength: 80 }) name: string;
+  @ApiProperty({ description: 'From the top: Мөрөн сум / Мөрөн зүүн бүс' }) path: string;
+  @ApiProperty({ description: '0 at the top' }) depth: number;
   @ApiProperty({ description: 'false = retired: kept on its customers, left out of the pickers' })
   active: boolean;
   @ApiProperty() sortOrder: number;
+  @ApiProperty({ description: 'Customers in it and everything below it' }) customerCount: number;
 }
 
 @ApiSchema({ name: 'CustomerCategoryCreateRequest' })
@@ -466,6 +472,12 @@ export class CreateCustomerCategoryDto {
   @IsNotEmpty()
   @MaxLength(80)
   name: string;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Null or absent: at the top' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  parentId?: number | null;
 
   @ApiPropertyOptional({ description: 'Omitted: after the others' })
   @IsOptional()
@@ -484,9 +496,19 @@ export class UpdateCustomerCategoryDto {
   @MaxLength(80)
   name?: string;
 
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Null: to the top' })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(1)
+  parentId?: number | null;
+
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) sortOrder?: number;
 
-  @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
+  @ApiPropertyOptional({ description: 'False: retired; refused while anything active sits below' })
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
 }
 
 @ApiSchema({ name: 'CustomerHistoryEntry' })

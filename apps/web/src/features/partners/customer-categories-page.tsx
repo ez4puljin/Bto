@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Archive, ArchiveRestore, Pencil, Plus, Tags } from 'lucide-react';
+import { Archive, ArchiveRestore, CornerDownRight, Pencil, Plus, Tags } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,7 @@ import {
   SpacerCell,
   SpacerHead,
 } from '@/components/list';
+import { NativeSelect } from '@/components/native-select';
 import { PageHeader } from '@/components/page-header';
 import { ProblemAlert } from '@/components/problem-alert';
 import { Badge } from '@/components/ui/badge';
@@ -31,6 +32,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { ColumnSpec } from '@/lib/column-layout';
+import { formatCount } from '@/lib/money';
 import { problemFromError } from '@/lib/problem';
 import { toast } from '@/lib/toast';
 import { useAction } from '@/lib/use-action';
@@ -41,17 +43,21 @@ import { type CustomerCategory, useCustomerCategories, useCustomerCategoryMutati
 /** The list's columns (ADR-0119); without the actions column for a reader. */
 const COLUMNS: readonly ColumnSpec[] = [
   { key: 'name', kind: 'text', weight: 3, min: 12 },
+  { key: 'customers', kind: 'count', width: 6.5 },
   { key: 'sortOrder', kind: 'count' },
   { key: 'status', kind: 'status' },
   { key: 'spacer', kind: 'spacer' },
-  { key: 'actions', kind: 'actions', actions: 2 },
+  { key: 'actions', kind: 'actions', actions: 3 },
 ];
 const READER_COLUMNS = COLUMNS.slice(0, -1);
 
+type DialogState = { category: CustomerCategory } | { parentId: number | null };
+
 /**
- * Customer categories (ADR-0107): the office's flat list, the Erkhet groups at the migration. A
- * name opens the customers of that category; a retired category stays on its customers and leaves
- * the pickers. Readers see the list; `partners.customers.manage` adds, renames, orders and retires.
+ * Customer categories (ADR-0107; a tree since ADR-0379): each child indented under its parent
+ * («Мөрөн зүүн бүс» under «Мөрөн сум»). A name opens the customers of that category and everything
+ * below it; a retired one stays on its customers and leaves the pickers. Readers see the list;
+ * `partners.customers.manage` adds, moves, renames, orders and retires.
  */
 export function CustomerCategoriesPage() {
   const { t } = useTranslation();
@@ -60,9 +66,9 @@ export function CustomerCategoriesPage() {
   const mutations = useCustomerCategoryMutations();
   const action = useAction();
   const [creating, setCreating] = useCreateParam();
-  const [editing, setEditing] = useState<CustomerCategory | null>(null);
-  const dialog: CustomerCategory | 'new' | null = editing ?? (creating && canManage ? 'new' : null);
+  const [editing, setEditing] = useState<DialogState | null>(null);
   const rows = categories.data ?? [];
+  const dialog: DialogState | null = editing ?? (creating && canManage ? { parentId: null } : null);
 
   const toggle = (category: CustomerCategory) =>
     void action.run(async () => {
@@ -81,7 +87,7 @@ export function CustomerCategoriesPage() {
     <div>
       <PageHeader
         title={t('partners.categories.title')}
-        description={t('partners.categories.description')}
+        description={t('partners.categories.treeDescription')}
         actions={
           canManage ? (
             <Button onClick={() => setCreating(true)}>
@@ -97,6 +103,7 @@ export function CustomerCategoriesPage() {
           <TableHeader>
             <TableRow>
               <TableHead>{t('partners.categories.name')}</TableHead>
+              <TableHead className="text-right">{t('partners.categories.customers')}</TableHead>
               <TableHead className="text-right">{t('partners.categories.sortOrder')}</TableHead>
               <TableHead>{t('partners.categories.status')}</TableHead>
               <SpacerHead />
@@ -104,21 +111,38 @@ export function CustomerCategoriesPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {categories.isPending ? <SkeletonRows columns={canManage ? 5 : 4} /> : null}
+            {categories.isPending ? <SkeletonRows columns={canManage ? 6 : 5} /> : null}
             {rows.map((category) => (
               <TableRow key={category.id}>
                 <TableCell className="font-medium">
-                  <Link
-                    to={`/partners/customers?category=${category.id}`}
-                    aria-label={t('partners.categories.showCustomers', { name: category.name })}
-                    className={
-                      category.active
-                        ? 'underline-offset-4 hover:underline'
-                        : 'text-muted-foreground underline-offset-4 hover:underline'
-                    }
+                  {/* Each level a step in; the parents above it say where it sits. */}
+                  <div
+                    className="flex min-w-0 items-center gap-1.5"
+                    style={{ paddingLeft: `${category.depth * 1.25}rem` }}
                   >
-                    {category.name}
-                  </Link>
+                    {category.depth > 0 ? (
+                      <CornerDownRight
+                        aria-hidden
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                      />
+                    ) : null}
+                    <Link
+                      to={`/partners/customers?category=${category.id}`}
+                      aria-label={t('partners.categories.showCustomers', {
+                        name: category.path,
+                      })}
+                      className={
+                        category.active
+                          ? 'truncate underline-offset-4 hover:underline'
+                          : 'truncate text-muted-foreground underline-offset-4 hover:underline'
+                      }
+                    >
+                      {category.name}
+                    </Link>
+                  </div>
+                </TableCell>
+                <TableCell className="text-right font-mono">
+                  {formatCount(category.customerCount)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{category.sortOrder}</TableCell>
                 <TableCell>
@@ -134,9 +158,15 @@ export function CustomerCategoriesPage() {
                 {canManage ? (
                   <RowActions>
                     <RowAction
+                      icon={Plus}
+                      label={t('partners.categories.addChild', { name: category.name })}
+                      disabled={!category.active}
+                      onClick={() => setEditing({ parentId: category.id })}
+                    />
+                    <RowAction
                       icon={Pencil}
                       label={t('common.editRecord', { name: category.name })}
-                      onClick={() => setEditing(category)}
+                      onClick={() => setEditing({ category })}
                     />
                     <RowAction
                       icon={category.active ? Archive : ArchiveRestore}
@@ -161,7 +191,8 @@ export function CustomerCategoriesPage() {
       </ListCard>
       {dialog ? (
         <CategoryDialog
-          category={dialog}
+          state={dialog}
+          categories={rows}
           onClose={() => (editing ? setEditing(null) : setCreating(false))}
         />
       ) : null}
@@ -171,6 +202,7 @@ export function CustomerCategoriesPage() {
 
 const categorySchema = z.object({
   name: z.string().trim().min(1, 'validation.required').max(80, 'validation.tooLong'),
+  parentId: z.string(),
   sortOrder: z
     .string()
     .trim()
@@ -178,28 +210,54 @@ const categorySchema = z.object({
 });
 type CategoryValues = z.infer<typeof categorySchema>;
 
-function CategoryDialog(props: { category: CustomerCategory | 'new'; onClose: () => void }) {
+/** The category and everything below it: none of them can become its parent. */
+function selfAndBelow(categories: readonly CustomerCategory[], id: number): Set<number> {
+  const found = new Set([id]);
+  // Parents come before their children in the list, so one pass reaches the whole subtree.
+  for (const category of categories) {
+    if (category.parentId !== null && found.has(category.parentId)) found.add(category.id);
+  }
+  return found;
+}
+
+function CategoryDialog(props: {
+  state: DialogState;
+  categories: readonly CustomerCategory[];
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const mutations = useCustomerCategoryMutations();
   const action = useAction();
   const [key] = useState(randomUuid);
-  const { category } = props;
-  const isNew = category === 'new';
+  const category = 'category' in props.state ? props.state.category : null;
+  const startParent = category
+    ? category.parentId
+    : 'parentId' in props.state
+      ? props.state.parentId
+      : null;
   const form = useForm<CategoryValues>({
     resolver: zodResolver(categorySchema),
-    defaultValues: isNew
-      ? { name: '', sortOrder: '' }
-      : { name: category.name, sortOrder: String(category.sortOrder) },
+    defaultValues: {
+      name: category?.name ?? '',
+      parentId: startParent === null ? '' : String(startParent),
+      sortOrder: category ? String(category.sortOrder) : '',
+    },
   });
+  const blocked = category ? selfAndBelow(props.categories, category.id) : new Set<number>();
+  // A retired parent stays offered only where the category already sits.
+  const parents = props.categories.filter(
+    (entry) => !blocked.has(entry.id) && (entry.active || entry.id === startParent),
+  );
   const submit = form.handleSubmit(async (values) => {
     const sortOrder = values.sortOrder === '' ? undefined : Number.parseInt(values.sortOrder, 10);
+    const parentId = values.parentId === '' ? null : Number.parseInt(values.parentId, 10);
     const ok = await action.run(() =>
-      isNew
-        ? mutations.create.mutateAsync({ key, name: values.name, sortOrder })
-        : mutations.update.mutateAsync({
+      category
+        ? mutations.update.mutateAsync({
             id: category.id,
-            body: { name: values.name, sortOrder },
-          }),
+            body: { name: values.name, parentId, sortOrder },
+          })
+        : mutations.create.mutateAsync({ key, name: values.name, parentId, sortOrder }),
     );
     if (ok) {
       toast.success(t('partners.categories.saved'));
@@ -213,32 +271,42 @@ function CategoryDialog(props: { category: CustomerCategory | 'new'; onClose: ()
       <DialogContent size="sm" closeLabel={t('common.close')}>
         <DialogHeader>
           <DialogTitle>
-            {isNew ? t('partners.categories.create') : t('partners.categories.edit')}
+            {category ? t('partners.categories.edit') : t('partners.categories.create')}
           </DialogTitle>
-          <DialogDescription>{t('partners.categories.description')}</DialogDescription>
+          <DialogDescription>{t('partners.categories.treeDescription')}</DialogDescription>
         </DialogHeader>
         <ProblemAlert problem={action.problem} />
         <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void submit(event)}>
           <FormField
             label={t('partners.categories.name')}
-            htmlFor="category-name"
+            htmlFor="customer-category-name"
             error={errors.name?.message}
           >
             <Input
-              id="category-name"
+              id="customer-category-name"
               autoComplete="off"
               maxLength={80}
               {...form.register('name')}
             />
           </FormField>
+          <FormField label={t('partners.categories.parent')} htmlFor="customer-category-parent">
+            <NativeSelect id="customer-category-parent" {...form.register('parentId')}>
+              <option value="">{t('partners.categories.noParent')}</option>
+              {parents.map((entry) => (
+                <option key={entry.id} value={String(entry.id)}>
+                  {entry.path}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
           <FormField
             label={t('partners.categories.sortOrder')}
-            htmlFor="category-sort"
+            htmlFor="customer-category-sort"
             hint={t('partners.categories.sortOrderHint')}
             error={errors.sortOrder?.message}
           >
             <Input
-              id="category-sort"
+              id="customer-category-sort"
               inputMode="numeric"
               autoComplete="off"
               className="w-32"
