@@ -985,6 +985,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
     ],
   },
+  {
+    // Official papers (албан тоот, тушаал, журам, тодорхойлолт …) filled from templates and printed;
+    // every staff member may open it (owner 2026-12-21: no secretary, anyone writes them).
+    label: 'nav.groups.documents',
+    items: [{ to: '/documents', label: 'nav.officeDocuments', icon: ScrollText }],
+  },
   // «Систем» in four parts, so the long list reads at a glance (owner 2026-12-02): the
   // organisation, rights and settings, the watch over the system, and the help.
   {
@@ -1098,7 +1104,8 @@ export type ModuleKey =
   | 'pos'
   | 'app'
   | 'system'
-  | 'ai';
+  | 'ai'
+  | 'documents';
 
 export interface NavModule {
   key: ModuleKey;
@@ -1149,6 +1156,13 @@ export const NAV_MODULES: readonly NavModule[] = [
       'nav.groups.hr',
       'payroll.web.nav.group',
     ],
+  },
+  // «Бичиг баримт»: official papers from templates, for an office with no secretary (owner 2026-12-21).
+  {
+    key: 'documents',
+    label: 'nav.modules.documents',
+    icon: FileStack,
+    groups: ['nav.groups.documents'],
   },
   {
     key: 'finance',
