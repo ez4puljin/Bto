@@ -201,7 +201,13 @@ export function renderPrompt(
   skill: MarketingSkill,
   values: Readonly<Record<string, string>>,
   common: string,
-  extras: { style?: string | null; brand?: string | null; logo?: boolean } = {},
+  extras: {
+    style?: string | null;
+    brand?: string | null;
+    logo?: boolean;
+    /** Several products on one picture, each with the price written beside it (owner 2026-12-21). */
+    products?: readonly { name: string; price: string }[];
+  } = {},
 ): string {
   const value = (key: string) => (values[key] ?? '').replace(/\s+/g, ' ').trim();
   // sections may sit inside each other ({{#showBadge}}{{#badge}}…{{/badge}}{{/showBadge}})
@@ -217,7 +223,35 @@ export function renderPrompt(
   const filled = kept.replace(/\{\{([A-Za-z][A-Za-z0-9_]*)\}\}/g, (_all, key: string) =>
     value(key),
   );
-  const parts = [filled.replace(/\n{3,}/g, '\n\n').trim()];
+  // a line that would write an empty quote ("") asks for nothing: a field left empty or carried
+  // by the products' own prices
+  const lines = filled.split('\n').filter((line) => !line.includes('""'));
+  const parts = [
+    lines
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim(),
+  ];
+  const products = (extras.products ?? []).map((item) => ({
+    name: item.name.replace(/\s+/g, ' ').trim(),
+    price: item.price.replace(/\s+/g, ' ').trim(),
+  }));
+  if (products.length === 1 && products[0]?.price) {
+    parts.push(
+      `Show a neat price tag "${products[0].price}" beside the product, written exactly like that.`,
+    );
+  } else if (products.length > 1) {
+    parts.push(
+      [
+        `This picture shows these ${products.length} products together, each one clearly visible and arranged neatly (in a row or a grid), with its own price tag right beside it. Write each price exactly as given, and only the prices given:`,
+        ...products.map((item) =>
+          item.price
+            ? `- "${item.name}": price tag "${item.price}"`
+            : `- "${item.name}": no price tag`,
+        ),
+      ].join('\n'),
+    );
+  }
   if (extras.style) parts.push(`Visual style for this picture: ${extras.style}`);
   if (extras.brand) {
     parts.push(

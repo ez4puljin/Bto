@@ -3,3 +3,6 @@
 // reads (ADR-0288). Named exports only (ESLint G2).
 export { PrintingHttpModule, PrintingModule } from './printing.module';
 export { type LabelFollowUpCounts, LabelFollowUpService } from './services/label-follow-up.service';
+// «Маркетингийн зураг» (owner 2026-12-21): the supermarket's prices of chosen products.
+export { PriceLabelsService } from './services/price-labels.service';
+export type { LabelItem } from './services/till-prices.service';

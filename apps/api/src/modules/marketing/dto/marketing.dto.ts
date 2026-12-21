@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, ApiSchema } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -13,8 +13,10 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { queryBoolean, queryInteger } from '../../../common/pagination/page';
+import { MAX_PICTURE_PRODUCTS } from '../services/ad-image-flow.service';
 import {
   IMAGE_CHECK_REASONS,
   IMAGE_QUALITIES,
@@ -65,6 +67,22 @@ export class MarketingStatusDto {
   @ApiProperty({ description: 'An image service key is saved and readable' }) configured: boolean;
 }
 
+@ApiSchema({ name: 'AdImageProduct' })
+export class AdImageProductDto {
+  @ApiProperty()
+  @IsInt()
+  @Min(1)
+  productId: number;
+
+  @ApiProperty({
+    description: 'The price written beside it, «8 900₮»; empty writes none',
+  })
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(120)
+  price: string;
+}
+
 @ApiSchema({ name: 'AdImageRequest' })
 export class StartAdImageDto {
   @ApiProperty({ description: 'A skill id from GET /marketing/skills' })
@@ -90,6 +108,18 @@ export class StartAdImageDto {
   @IsInt({ each: true })
   @Min(1, { each: true })
   photoFileIds?: number[];
+
+  @ApiPropertyOptional({
+    type: [AdImageProductDto],
+    description:
+      "The products on the picture with their prices (owner 2026-12-21); in place of the skill's product field",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PICTURE_PRODUCTS)
+  @ValidateNested({ each: true })
+  @Type(() => AdImageProductDto)
+  products?: AdImageProductDto[];
 }
 
 @ApiSchema({ name: 'AdImageStarted' })
@@ -120,6 +150,20 @@ export class AdImageDto {
   savedId: number | null;
 }
 
+@ApiSchema({ name: 'MarketingListPrice' })
+export class ListPriceDto {
+  @ApiProperty({ description: '«12 900₮», with the discounts' }) price: string;
+  @ApiProperty({ type: String, nullable: true, description: 'Before the discounts' })
+  regularPrice: string | null;
+  @ApiProperty({ type: String, nullable: true, description: '«-20%»' }) discount: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'Bulk quantity in base units' })
+  bulkQty: string | null;
+  @ApiProperty({ type: String, nullable: true, description: 'One base unit from that quantity' })
+  bulkPrice: string | null;
+  @ApiProperty({ description: 'The price line for the picture, «8 900₮ · 12+ ш: 8 500₮»' })
+  text: string;
+}
+
 @ApiSchema({ name: 'MarketingProductFacts' })
 export class ProductFactsDto {
   @ApiProperty() name: string;
@@ -131,6 +175,14 @@ export class ProductFactsDto {
   discount: string | null;
   @ApiProperty({ type: String, enum: ['RETAIL', 'WHOLESALE'], nullable: true })
   list: 'RETAIL' | 'WHOLESALE' | null;
+  @ApiProperty({ type: ListPriceDto, nullable: true, description: 'The wholesale list today' })
+  wholesale: ListPriceDto | null;
+  @ApiProperty({
+    type: ListPriceDto,
+    nullable: true,
+    description: "The supermarket till's price today with its bulk price",
+  })
+  retail: ListPriceDto | null;
 }
 
 @ApiSchema({ name: 'MarketingGalleryQuery' })

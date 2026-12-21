@@ -32,6 +32,8 @@ import { marketingImages } from '../schema';
 import { imageCostUsd } from './image-cost';
 import { ImageSettingsFlowService } from './image-settings-flow.service';
 
+/** How many products one picture may show (owner 2026-12-21). */
+export const MAX_PICTURE_PRODUCTS = 8;
 /** A person's pictures being made at once. */
 export const MAX_PENDING_PER_USER = 2;
 /** A person's pictures a Ulaanbaatar day, against a runaway bill (counted in marketing_images). */
@@ -76,7 +78,15 @@ export interface AdImageInput {
   values: Record<string, string>;
   /** Photos the person uploaded (kind marketing.photo), shown to the model (ADR-0263). */
   photoFileIds?: number[];
+  /**
+   * The products on the picture with the price written beside each (owner 2026-12-21), in place
+   * of the skill's product field: one fills the skill's price fields, several are listed together.
+   */
+  products?: readonly { productId: number; price: string }[];
 }
+
+/** The skill fields a product's price fills; several products carry their own prices instead. */
+const PRICE_FACTS: ReadonlySet<string> = new Set(['price', 'regularPrice', 'discount']);
 
 /** The file kind of a photo given to «Маркетингийн зураг», private and never attached. */
 export const MARKETING_PHOTO = 'marketing.photo';
@@ -156,15 +166,45 @@ export class AdImageFlowService implements OnModuleInit {
     for (const fileId of [...new Set(input.photoFileIds ?? [])].slice(0, 3)) {
       uploaded.push(await this.uploadedPhoto(ctx, fileId));
     }
-    const values = this.checked(skill, input.values, uploaded.length > 0);
-    const references: ImageReference[] = [];
     const productField = skill.fields.find((field) => field.type === 'product');
-    if (productField && values[productField.key]) {
+    const listed = productField ? distinctProducts(input.products ?? []) : [];
+    const raw: Record<string, string> = { ...input.values };
+    const dropped = new Set<string>();
+    if (productField && listed.length > 0) {
+      raw[productField.key] = String(listed[0]?.productId);
+      for (const field of skill.fields) {
+        if (!field.fill || !PRICE_FACTS.has(field.fill)) continue;
+        if (listed.length > 1) {
+          // each product carries its own price in the list below
+          dropped.add(field.key);
+          delete raw[field.key];
+        } else if (field.fill === 'price' && listed[0]?.price) {
+          raw[field.key] = listed[0].price;
+        }
+      }
+    }
+    const values = this.checked(skill, raw, uploaded.length > 0, dropped);
+    const references: ImageReference[] = [];
+    const shown: { name: string; price: string }[] = [];
+    if (productField && listed.length > 1) {
+      for (const item of listed) {
+        const product = await this.catalog.get(item.productId);
+        shown.push({ name: product.name, price: item.price });
+        const photo = await this.productPhoto(product.images);
+        if (photo) references.push(photo);
+      }
+      values[productField.key] = shown.map((item) => item.name).join('; ');
+    } else if (productField && values[productField.key]) {
       const productId = Number.parseInt(values[productField.key] ?? '', 10);
       const product = await this.catalog.get(productId);
       values[productField.key] = product.name;
       const photo = await this.productPhoto(product.images);
       if (photo) references.push(photo);
+      // a skill with no price field of its own: the product's price goes beside it
+      const price = listed[0]?.price;
+      if (price && !skill.fields.some((field) => field.fill === 'price')) {
+        shown.push({ name: product.name, price });
+      }
     } else if (productField && uploaded.length > 0) {
       values[productField.key] = PHOTO_PRODUCT;
     }
@@ -181,6 +221,7 @@ export class AdImageFlowService implements OnModuleInit {
       style,
       brand: connection.brandName,
       logo: logo !== null,
+      products: shown,
     });
 
     const size = SHAPE_SIZE[skill.shape];
@@ -372,9 +413,11 @@ export class AdImageFlowService implements OnModuleInit {
     skill: MarketingSkill,
     raw: Record<string, string>,
     withPhoto: boolean,
+    dropped: ReadonlySet<string> = new Set(),
   ): Record<string, string> {
     const values: Record<string, string> = {};
     for (const field of skill.fields) {
+      if (dropped.has(field.key)) continue;
       const given = raw[field.key];
       const value = typeof given === 'string' ? given.trim() : '';
       const path = `values.${field.key}`;
@@ -442,6 +485,21 @@ export class AdImageFlowService implements OnModuleInit {
       if (job.status === 'PENDING' && now - job.createdAt > 4 * KEEP_MS) this.jobs.delete(id);
     }
   }
+}
+
+/** The products in the order given, each once, at most MAX_PICTURE_PRODUCTS. */
+function distinctProducts(
+  products: readonly { productId: number; price: string }[],
+): { productId: number; price: string }[] {
+  const seen = new Set<number>();
+  const out: { productId: number; price: string }[] = [];
+  for (const item of products) {
+    if (seen.has(item.productId)) continue;
+    seen.add(item.productId);
+    out.push({ productId: item.productId, price: item.price.trim() });
+    if (out.length >= MAX_PICTURE_PRODUCTS) break;
+  }
+  return out;
 }
 
 async function bytesOf(body: AsyncIterable<unknown>): Promise<Buffer> {

@@ -148710,6 +148710,47 @@
           "configured"
         ]
       },
+      "MarketingListPrice": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "string",
+            "description": "«12 900₮», with the discounts"
+          },
+          "regularPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "Before the discounts"
+          },
+          "discount": {
+            "type": "string",
+            "nullable": true,
+            "description": "«-20%»"
+          },
+          "bulkQty": {
+            "type": "string",
+            "nullable": true,
+            "description": "Bulk quantity in base units"
+          },
+          "bulkPrice": {
+            "type": "string",
+            "nullable": true,
+            "description": "One base unit from that quantity"
+          },
+          "text": {
+            "type": "string",
+            "description": "The price line for the picture, «8 900₮ · 12+ ш: 8 500₮»"
+          }
+        },
+        "required": [
+          "price",
+          "regularPrice",
+          "discount",
+          "bulkQty",
+          "bulkPrice",
+          "text"
+        ]
+      },
       "MarketingProductFacts": {
         "type": "object",
         "properties": {
@@ -148738,6 +148779,26 @@
               "WHOLESALE"
             ],
             "type": "string"
+          },
+          "wholesale": {
+            "nullable": true,
+            "description": "The wholesale list today",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketingListPrice"
+              }
+            ]
+          },
+          "retail": {
+            "nullable": true,
+            "description": "The supermarket till's price today with its bulk price",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MarketingListPrice"
+              }
+            ]
           }
         },
         "required": [
@@ -148745,7 +148806,27 @@
           "regularPrice",
           "price",
           "discount",
-          "list"
+          "list",
+          "wholesale",
+          "retail"
+        ]
+      },
+      "AdImageProduct": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "price": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "The price written beside it, «8 900₮»; empty writes none"
+          }
+        },
+        "required": [
+          "productId",
+          "price"
         ]
       },
       "AdImageRequest": {
@@ -148770,6 +148851,13 @@
             "items": {
               "type": "number",
               "minimum": 1
+            }
+          },
+          "products": {
+            "description": "The products on the picture with their prices (owner 2026-12-21); in place of the skill's product field",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdImageProduct"
             }
           }
         },

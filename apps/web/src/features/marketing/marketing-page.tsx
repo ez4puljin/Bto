@@ -21,18 +21,20 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { GalleryTab } from './gallery-tab';
+import { type PictureProduct, type PriceMode, priceOf } from './picture-products';
+import { ProductListField } from './product-list-field';
 import { type PickedPhoto, PhotoPicker } from './photo-picker';
 import { ShareActions } from './share-actions';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { problemFromError } from '@/lib/problem';
-import { ProductSearch } from '../inventory/shared';
 import {
   adImageFailureCodeOf,
   adImageFailureOf,
   type MarketingSkill,
   type MarketingSkillField,
+  type ProductFacts,
   pngBlobOf,
   useAdImage,
   useMarketingSkills,
@@ -197,30 +199,64 @@ function SkillDialog(props: {
     ),
   );
   const facts = useFetchProductFacts();
-  const [filling, setFilling] = useState(false);
-  // ADR-0265: a chosen product fills its name, prices and discount into the fields that ask
-  const fillFrom = async (productId: number) => {
-    if (!skill.fields.some((field) => field.fill)) return;
-    setFilling(true);
-    try {
-      const known = await facts(productId);
-      const next: Record<string, string> = {};
-      for (const field of skill.fields) {
-        if (!field.fill) continue;
-        const value = known[field.fill];
-        next[field.key] = value ?? '';
-      }
-      setValues((before) => ({ ...before, ...next }));
-      setMissing((before) => before.filter((key) => !(key in next) || !next[key]));
-    } catch {
-      // the fields stay as typed: the person fills them by hand
-    } finally {
-      setFilling(false);
+  // owner 2026-12-21: several products on one picture, each with its price from the chosen list
+  const productField = skill.fields.find((field) => field.type === 'product') ?? null;
+  const [items, setItems] = useState<PictureProduct[]>([]);
+  const [mode, setMode] = useState<PriceMode>(() => defaultMode(skill, productField));
+  const fillFirst = (known: ProductFacts, chosen: PriceMode) => {
+    // the first product's own facts fill the skill's fields that ask (ADR-0265); its price is
+    // the product's row, and the struck price and percent follow the chosen list
+    const list =
+      chosen === 'RETAIL' ? known.retail : chosen === 'WHOLESALE' ? known.wholesale : null;
+    const next: Record<string, string> = {};
+    for (const field of skill.fields) {
+      if (!field.fill || field.fill === 'price') continue;
+      if (field.fill === 'name') next[field.key] = known.name;
+      else if (chosen === 'MANUAL') continue;
+      else if (field.fill === 'regularPrice') next[field.key] = list?.regularPrice ?? '';
+      else if (field.fill === 'discount') next[field.key] = list?.discount ?? '';
     }
+    setValues((before) => ({ ...before, ...next }));
+    setMissing((before) => before.filter((key) => !(key in next) || !next[key]));
+  };
+  const addProduct = async (id: number, name: string) => {
+    if (items.some((item) => item.id === id)) return;
+    const first = items.length === 0;
+    setItems((before) => [...before, { id, name, price: '', typed: false, facts: null }]);
+    setMissing((before) => before.filter((key) => key !== productField?.key));
+    try {
+      const known = await facts(id);
+      setItems((before) =>
+        before.map((item) =>
+          item.id === id
+            ? { ...item, facts: known, price: item.typed ? item.price : priceOf(known, mode) }
+            : item,
+        ),
+      );
+      if (first) fillFirst(known, mode);
+    } catch {
+      // the price stays empty: the person types it
+      setItems((before) =>
+        before.map((item) => (item.id === id ? { ...item, facts: { name, ...NO_FACTS } } : item)),
+      );
+    }
+  };
+  const changeMode = (next: PriceMode) => {
+    setMode(next);
+    setItems((before) =>
+      before.map((item) => (item.typed ? item : { ...item, price: priceOf(item.facts, next) })),
+    );
+    const first = items[0]?.facts;
+    if (first && items.length === 1) fillFirst(first, next);
+  };
+  const priceFieldShown = (field: MarketingSkillField) => {
+    if (!productField || !field.fill || items.length === 0) return true;
+    if (field.fill === 'price') return false;
+    if (field.fill === 'regularPrice' || field.fill === 'discount') return items.length === 1;
+    return true;
   };
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   useRevokeOnUnmount(photos);
-  const [productNames, setProductNames] = useState<Record<string, string>>({});
   const [missing, setMissing] = useState<string[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
 
@@ -231,10 +267,16 @@ function SkillDialog(props: {
 
   const submit = async () => {
     const empty = skill.fields
+      .filter((field) => field.type !== 'product' && priceFieldShown(field))
       .filter((field) => field.required && !(values[field.key] ?? '').trim())
-      // a photo of their own stands in for the product (ADR-0263)
-      .filter((field) => !(field.type === 'product' && photos.length > 0))
       .map((field) => field.key);
+    // a photo of their own stands in for the product (ADR-0263)
+    if (productField?.required && items.length === 0 && photos.length === 0) {
+      empty.unshift(productField.key);
+    }
+    // one product carries the skill's required price in its row
+    const priceField = skill.fields.find((field) => field.fill === 'price' && field.required);
+    if (priceField && items.length === 1 && !items[0]?.price.trim()) empty.push(priceField.key);
     setMissing(empty);
     if (empty.length > 0) {
       document.getElementById(`marketing-field-${empty[0]}`)?.focus();
@@ -245,6 +287,9 @@ function SkillDialog(props: {
         skillId: skill.id,
         values,
         ...(photos.length > 0 ? { photoFileIds: photos.map((photo) => photo.fileId) } : {}),
+        ...(items.length > 0
+          ? { products: items.map((item) => ({ productId: item.id, price: item.price })) }
+          : {}),
       });
       setCurrent(id);
       props.onStarted(id);
@@ -268,27 +313,57 @@ function SkillDialog(props: {
               void submit();
             }}
           >
-            {skill.fields.map((field) => (
-              <SkillFieldInput
-                key={field.key}
-                field={field}
-                value={values[field.key] ?? ''}
-                productName={productNames[field.key] ?? null}
-                error={missing.includes(field.key) ? t('marketing.required') : undefined}
-                onChange={(value) => set(field.key, value)}
-                onProduct={(id, name) => {
-                  set(field.key, id);
-                  setProductNames((before) => ({ ...before, [field.key]: name }));
-                  void fillFrom(Number.parseInt(id, 10));
-                }}
-              />
-            ))}
-            {filling ? (
-              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 aria-hidden className="size-4 animate-spin" />
-                {t('marketing.filling')}
-              </p>
-            ) : null}
+            {skill.fields.map((field) =>
+              field.type === 'product' ? (
+                <ProductListField
+                  key={field.key}
+                  id={`marketing-field-${field.key}`}
+                  label={field.label}
+                  items={items}
+                  mode={mode}
+                  error={
+                    missing.includes(field.key)
+                      ? t('marketing.required')
+                      : items.length === 1 &&
+                          missing.some(
+                            (key) =>
+                              skill.fields.find((other) => other.key === key)?.fill === 'price',
+                          )
+                        ? t('marketing.products.priceRequired')
+                        : undefined
+                  }
+                  onMode={changeMode}
+                  onAdd={(id, name) => void addProduct(id, name)}
+                  onPrice={(id, price) => {
+                    setItems((before) =>
+                      before.map((item) =>
+                        item.id === id ? { ...item, price, typed: true } : item,
+                      ),
+                    );
+                    setMissing((before) =>
+                      before.filter(
+                        (key) => skill.fields.find((other) => other.key === key)?.fill !== 'price',
+                      ),
+                    );
+                  }}
+                  onRemove={(id) => {
+                    const left = items.filter((item) => item.id !== id);
+                    setItems(left);
+                    // the one product left fills the struck price and percent again
+                    const only = left.length === 1 ? left[0]?.facts : null;
+                    if (only) fillFirst(only, mode);
+                  }}
+                />
+              ) : priceFieldShown(field) ? (
+                <SkillFieldInput
+                  key={field.key}
+                  field={field}
+                  value={values[field.key] ?? ''}
+                  error={missing.includes(field.key) ? t('marketing.required') : undefined}
+                  onChange={(value) => set(field.key, value)}
+                />
+              ) : null,
+            )}
             <FormField label={t('marketing.photos.label')}>
               <PhotoPicker photos={photos} onChange={setPhotos} />
             </FormField>
@@ -332,48 +407,11 @@ function SkillDialog(props: {
 function SkillFieldInput(props: {
   field: MarketingSkillField;
   value: string;
-  productName: string | null;
   error: string | undefined;
   onChange: (value: string) => void;
-  onProduct: (id: string, name: string) => void;
 }) {
-  const { t } = useTranslation();
   const { field } = props;
   const id = `marketing-field-${field.key}`;
-  const [searching, setSearching] = useState(false);
-  if (field.type === 'product') {
-    const chosen = props.value && props.productName && !searching;
-    return (
-      <FormField
-        label={field.label}
-        htmlFor={id}
-        hint={t('marketing.productHint')}
-        error={props.error}
-      >
-        {chosen ? (
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate rounded-lg border border-input px-3 py-2 text-sm">
-              {props.productName}
-            </span>
-            <Button type="button" variant="outline" size="sm" onClick={() => setSearching(true)}>
-              {t('marketing.productChange')}
-            </Button>
-          </div>
-        ) : (
-          <ProductSearch
-            id={id}
-            className="max-w-none"
-            autoFocus={searching}
-            pickLabel={t('marketing.pick')}
-            onPick={(product) => {
-              props.onProduct(String(product.id), product.name);
-              setSearching(false);
-            }}
-          />
-        )}
-      </FormField>
-    );
-  }
   if (field.type === 'check') {
     return (
       <label htmlFor={id} className="flex items-center gap-3 text-sm touch:min-h-11">
@@ -419,6 +457,26 @@ function SkillFieldInput(props: {
       )}
     </FormField>
   );
+}
+
+/** What a product with no readable prices shows: the person types its price. */
+const NO_FACTS = {
+  regularPrice: null,
+  price: null,
+  discount: null,
+  list: null,
+  wholesale: null,
+  retail: null,
+} as const;
+
+/**
+ * The price choice a skill starts with (owner 2026-12-21: the system's price by default): the
+ * wholesale list for a wholesale offer, typed by hand where the product is only decoration (a
+ * greeting), the supermarket's price otherwise.
+ */
+function defaultMode(skill: MarketingSkill, productField: MarketingSkillField | null): PriceMode {
+  if (!productField?.required) return 'MANUAL';
+  return skill.id.includes('wholesale') ? 'WHOLESALE' : 'RETAIL';
 }
 
 /** A picture being made, made or failed; made ones show with «Татах». */

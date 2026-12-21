@@ -40397,6 +40397,20 @@ export interface components {
             /** @description An image service key is saved and readable */
             configured: boolean;
         };
+        MarketingListPrice: {
+            /** @description «12 900₮», with the discounts */
+            price: string;
+            /** @description Before the discounts */
+            regularPrice: string | null;
+            /** @description «-20%» */
+            discount: string | null;
+            /** @description Bulk quantity in base units */
+            bulkQty: string | null;
+            /** @description One base unit from that quantity */
+            bulkPrice: string | null;
+            /** @description The price line for the picture, «8 900₮ · 12+ ш: 8 500₮» */
+            text: string;
+        };
         MarketingProductFacts: {
             name: string;
             /** @description «15 900₮», before the discounts */
@@ -40407,6 +40421,15 @@ export interface components {
             discount: string | null;
             /** @enum {string|null} */
             list: "RETAIL" | "WHOLESALE" | null;
+            /** @description The wholesale list today */
+            wholesale: components["schemas"]["MarketingListPrice"] | null;
+            /** @description The supermarket till's price today with its bulk price */
+            retail: components["schemas"]["MarketingListPrice"] | null;
+        };
+        AdImageProduct: {
+            productId: number;
+            /** @description The price written beside it, «8 900₮»; empty writes none */
+            price: string;
         };
         AdImageRequest: {
             /** @description A skill id from GET /marketing/skills */
@@ -40417,6 +40440,8 @@ export interface components {
             };
             /** @description Up to 3 uploads of kind marketing.photo the model is shown (ADR-0263) */
             photoFileIds?: number[];
+            /** @description The products on the picture with their prices (owner 2026-12-21); in place of the skill's product field */
+            products?: components["schemas"]["AdImageProduct"][];
         };
         AdImageStarted: {
             id: string;

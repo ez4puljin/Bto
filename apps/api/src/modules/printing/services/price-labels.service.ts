@@ -129,6 +129,20 @@ export class PriceLabelsService {
     return { till, date: businessDate(), labels, missing };
   }
 
+  /**
+   * These products at the supermarket's prices today, for «Маркетингийн зураг» (owner 2026-12-21):
+   * the first active till's, as the owner keeps one markup on every till (2026-12-05); a product
+   * the till does not sell or price is null. No till: every product null.
+   */
+  async storeItems(productIds: readonly number[]): Promise<(LabelItem | null)[]> {
+    const active = (await this.tills.list())
+      .filter((till) => till.status === 'ACTIVE')
+      .sort((a, b) => a.id - b.id);
+    const first = active[0];
+    if (!first) return productIds.map(() => null);
+    return this.prices.items(labelTill(first), productIds);
+  }
+
   /** The labels' bytes for the phone's own printer; each label cut after. */
   async escPos(
     ctx: AuthContext,
